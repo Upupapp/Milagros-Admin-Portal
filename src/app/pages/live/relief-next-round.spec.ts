@@ -1,13 +1,14 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { DamageApi, type DamageEvent } from '../../core/damage-api';
 import { manilaDay } from '../../core/dates';
-import type { ReliefContext } from '../../core/relief-api';
+import type { ReliefContext, ReliefCycle } from '../../core/relief-api';
+import { ReliefStockApi, type StockLot } from '../../core/relief-stock-api';
 import { ReliefApi } from '../../core/relief-api';
 import { CurrentRound, type CurrentRoundRow } from '../../core/relief-current-round';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
@@ -75,8 +76,45 @@ const context = (over: Partial<ReliefContext> = {}): ReliefContext => ({
   ...over,
 });
 
+const W_A = '00000000-0000-4000-8000-00000000000a',
+  ITEM = '00000000-0000-4000-8000-0000000000f1',
+  TAWAD = '00000000-0000-4000-8000-0000000000b1',
+  BARA = '00000000-0000-4000-8000-0000000000b2';
+const stockContext = {
+  contract: 'S07-STOCK-1',
+  capabilities: { view_inventory: true },
+  warehouses: [{ id: W_A, version: 1, office_id: office, name: 'Sample warehouse A', barangay_id: TAWAD }],
+  items: [{ id: ITEM, version: 1, office_id: office, name: 'Family food pack', unit_code: 'pack', precision: 0, active: true }],
+};
+const sampleLot = (available: string) =>
+  ({
+    lot_id: '00000000-0000-4000-8000-0000000000c1',
+    lot_version: 1,
+    warehouse: stockContext.warehouses[0],
+    item: stockContext.items[0],
+    lot_code: 'SAMPLE-1',
+    unit: { unit_code: 'pack', precision: 0, item_version: 1 },
+    expiry_kind: 'known',
+    expires_on: '2099-01-01',
+    opening: { state: 'declared', declaration: {} },
+    balance: { on_hand: available, reserved: '0', quarantined: '0', available, low_stock: false },
+    receive: { allowed: true, reasons: [] },
+    server_time: new Date().toISOString(),
+  }) as unknown as StockLot;
+
 async function setup(
-  opts: { who?: Person; ctx?: ReliefContext; complete?: boolean; events?: DamageEvent[]; rows?: CurrentRoundRow[] } = {},
+  opts: {
+    who?: Person;
+    ctx?: ReliefContext;
+    complete?: boolean;
+    events?: DamageEvent[];
+    rows?: CurrentRoundRow[];
+    /** Relief stage C on the server: its operations carry `draft`. */
+    stageC?: boolean;
+    /** A draft opened with ?draft=<id>. */
+    draft?: ReliefCycle;
+    free?: string;
+  } = {},
 ) {
   const who = opts.who ?? person();
   const rows = signal<CurrentRoundRow[] | null>(opts.rows ?? []);
@@ -85,7 +123,18 @@ async function setup(
     context: vi.fn().mockResolvedValue(opts.ctx ?? context()),
     offices: vi.fn().mockResolvedValue([]),
     officeChoices: vi.fn(),
-    cycles: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    cycles: vi.fn().mockResolvedValue({
+      items: opts.stageC
+        ? [{ id: 'old', draft: false, code: 'SAMPLE-2026-1', name: 'Sample earlier operation', opens_at: '2026-01-01T00:00:00Z' }]
+        : [],
+      next_cursor: null,
+    }),
+    cycle: vi.fn().mockResolvedValue(opts.draft),
+    editCycle: vi.fn(async (id: string, b: { data: Record<string, unknown> }) => ({ id, version: 2, ...b.data })),
+    barangays: vi.fn().mockResolvedValue([
+      { id: TAWAD, name: 'Tawad' },
+      { id: BARA, name: 'Bara' },
+    ]),
     createCycle: vi.fn(async (b: { client_uuid: string; data: { name: string; opens_at: string; closes_at: string } }) => ({
       id: b.client_uuid,
       ...b.data,
@@ -93,6 +142,10 @@ async function setup(
   };
   api.officeChoices.mockImplementation(() => ReliefApi.prototype.officeChoices.call(api as never));
   const intakes = { queue: vi.fn().mockResolvedValue({ items: [], next_cursor: null }) };
+  const stock = {
+    context: vi.fn().mockResolvedValue(stockContext),
+    inventory: vi.fn().mockResolvedValue({ items: [sampleLot(opts.free ?? '200')], next_cursor: null }),
+  };
   const damage = {
     events: vi.fn().mockResolvedValue({ items: opts.events ?? [], next_cursor: null }),
     createEvent: vi.fn(async (b: { client_uuid: string; name: string; started_on: string; source?: string | null }) =>
@@ -113,6 +166,10 @@ async function setup(
       { provide: ReliefIntakeApi, useValue: intakes },
       { provide: ReliefOperationsApi, useValue: {} },
       { provide: DamageApi, useValue: damage },
+      { provide: ReliefStockApi, useValue: stock },
+      ...(opts.draft
+        ? [{ provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ draft: opts.draft.id }) } } }]
+        : []),
     ],
   });
   const fixture = TestBed.createComponent(ReliefNextRoundPage);
@@ -124,7 +181,7 @@ async function setup(
     fixture.detectChanges();
     return el.textContent ?? '';
   };
-  return { page, api, intakes, damage, el, render };
+  return { page, api, intakes, damage, stock, el, render };
 }
 
 describe('New relief operation with no relief program yet (19 Dec 2026)', () => {
@@ -286,5 +343,148 @@ describe('New relief operation: families still to collect (19 Dec 2026)', () => 
     expect(intakes.queue.mock.calls.every(([q]) => q.stage === 'approved' && q.limit <= 20 && q.program_key === 'tulong_food')).toBe(true);
     page.choose('regular');
     expect(render()).not.toContain('could not be counted');
+  });
+});
+
+describe('New relief operation in steps, with a distribution plan (relief stage C, 21 Dec 2026)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+  const planned = (page: ReliefNextRoundPage, q: string, barangay = TAWAD) =>
+    page.rows.set([
+      {
+        id: '00000000-0000-4000-8000-0000000000d1',
+        barangay_id: barangay,
+        warehouse_id: W_A,
+        item_id: ITEM,
+        planned_quantity: q,
+        from: '2026-12-22',
+        to: '',
+      },
+    ]);
+
+  it('keeps the one-card form, sending no draft or plan, on a server without stage C', async () => {
+    const { page, api, render } = await setup();
+    await vi.waitFor(() => expect(page.office()).toBe(office));
+    page.choose('regular');
+    const text = render();
+    expect(page.stageC()).toBe(false);
+    expect(text).not.toContain('Distribution plan');
+    expect(text).toContain('Start the operation');
+    await page.start();
+    expect(api.createCycle.mock.calls[0]![0].data).not.toHaveProperty('draft');
+    expect(api.createCycle.mock.calls[0]![0].data).not.toHaveProperty('sites');
+  });
+
+  it('shows Details, Distribution plan and Review, with the stock free to give in each warehouse', async () => {
+    const { page, render, stock, el } = await setup({ stageC: true });
+    await vi.waitFor(() => expect(page.stageC()).toBe(true));
+    await vi.waitFor(() => expect(page.office()).toBe(office));
+    page.choose('regular');
+    render();
+    await vi.waitFor(() => expect(page.plan.giveable()?.size).toBe(1));
+    planned(page, '150');
+    const text = render();
+    expect(text).toContain('Distribution plan');
+    expect(text).toContain('Review');
+    expect(text).not.toContain('Save as a draft');
+    const review = [...el.querySelectorAll<HTMLAnchorElement>('app-page-parts .steps a')].find((a) => a.textContent?.includes('Review'));
+    review!.click();
+    await vi.waitFor(() => expect(render()).toContain('Save as a draft'));
+    expect(el.querySelector('app-page-parts .pager')?.textContent).toContain('Start the operation');
+    expect(stock.inventory).toHaveBeenCalledWith(W_A, undefined, undefined);
+    expect(page.planProblem()).toBe('');
+    expect(page.planLines()).toEqual(['Tawad: 150 pack of Family food pack from Sample warehouse A, 22 Dec 2026']);
+  });
+
+  it('holds a plan that asks for more than the warehouse can give, and says how much is free', async () => {
+    const { page, api } = await setup({ stageC: true, free: '50' });
+    await vi.waitFor(() => expect(page.stageC()).toBe(true));
+    await vi.waitFor(() => expect(page.office()).toBe(office));
+    page.choose('regular');
+    await vi.waitFor(() => expect(page.plan.giveable()).not.toBeNull());
+    planned(page, '60');
+    expect(page.planProblem()).toBe(
+      'Sample warehouse A has 50 pack of Family food pack free to give, and the plan asks for 60. Lower the quantities or choose another warehouse.',
+    );
+    expect(await page.leave(true, 'Distribution plan')).toBe(false);
+    expect(await page.leave(false, 'Distribution plan')).toBe(true);
+    await page.start(true);
+    expect(api.createCycle).not.toHaveBeenCalled();
+  });
+
+  it('saves a draft with its plan and moves no program; the server words a short plan', async () => {
+    const { page, api, render } = await setup({ stageC: true });
+    await vi.waitFor(() => expect(page.stageC()).toBe(true));
+    await vi.waitFor(() => expect(page.office()).toBe(office));
+    page.choose('regular');
+    await vi.waitFor(() => expect(page.plan.giveable()).not.toBeNull());
+    planned(page, '150');
+    await page.start(true);
+    const data = api.createCycle.mock.calls[0]![0].data as unknown as Record<string, unknown>;
+    expect(data).toMatchObject({
+      office_id: office,
+      draft: true,
+      sites: [{ barangay_id: TAWAD, warehouse_id: W_A, item_id: ITEM, planned_quantity: '150' }],
+    });
+    expect(page.done()).toMatchObject({ draft: true, plan: '1 barangay' });
+    expect(render()).toContain('Draft saved');
+
+    TestBed.resetTestingModule();
+    const again = await setup({ stageC: true });
+    await vi.waitFor(() => expect(again.page.stageC()).toBe(true));
+    await vi.waitFor(() => expect(again.page.office()).toBe(office));
+    again.page.choose('regular');
+    await vi.waitFor(() => expect(again.page.plan.giveable()).not.toBeNull());
+    planned(again.page, '150');
+    again.api.createCycle.mockRejectedValueOnce(
+      new ApiError(409, 'RELIEF_SITE_SHORT', 'short', { warehouse_id: W_A, item_id: ITEM, planned: '150', giveable: '120', site_ids: [] }),
+    );
+    await again.page.start();
+    expect(again.page.error()).toBe(
+      'Sample warehouse A has only 120 pack of Family food pack free to give, and the plan asks for 150. Lower the quantities or choose another warehouse.',
+    );
+  });
+
+  it('finishes a draft: fills the steps from it and starts it by editing, keeping its code', async () => {
+    const draft = {
+      id: '00000000-0000-4000-8000-0000000000dd',
+      version: 3,
+      created_at: '2026-12-21T00:00:00Z',
+      updated_at: '2026-12-21T00:00:00Z',
+      office_id: office,
+      code: 'SAMPLE-2026-12-D',
+      name: 'Sample draft operation',
+      opens_at: '2026-12-22T00:00:00.000Z',
+      closes_at: '2027-03-22T00:00:00.000Z',
+      event_id: null,
+      active: true,
+      kind: 'regular',
+      provenance: { source: 'Sample (synthetic)', checked_at: '2026-12-21T00:00:00Z', expires_at: '2027-03-22T00:00:00Z' },
+      status: 'draft',
+      draft: true,
+      sites: [
+        {
+          id: '00000000-0000-4000-8000-0000000000d1',
+          barangay_id: BARA,
+          warehouse_id: W_A,
+          item_id: ITEM,
+          planned_quantity: '40',
+          starts_at: null,
+          ends_at: null,
+        },
+      ],
+    } as ReliefCycle;
+    const { page, api } = await setup({ draft });
+    await vi.waitFor(() => expect(page.draftOf()?.id).toBe(draft.id));
+    expect(page.name()).toBe('Sample draft operation');
+    expect(page.rows()[0]).toMatchObject({ barangay_id: BARA, planned_quantity: '40' });
+    await vi.waitFor(() => expect(page.plan.giveable()).not.toBeNull());
+    await page.start();
+    expect(api.createCycle).not.toHaveBeenCalled();
+    expect(api.editCycle).toHaveBeenCalledTimes(1);
+    const [id, body] = api.editCycle.mock.calls[0]! as unknown as [string, { expected_version: number; data: Record<string, unknown> }];
+    expect(id).toBe(draft.id);
+    expect(body.expected_version).toBe(3);
+    expect(body.data).toMatchObject({ code: 'SAMPLE-2026-12-D', draft: false, sites: [{ barangay_id: BARA, planned_quantity: '40' }] });
+    expect(page.done()).toMatchObject({ draft: false });
   });
 });

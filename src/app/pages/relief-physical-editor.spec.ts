@@ -380,6 +380,37 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
     expect(page.handLot()).toBe(key(physicalId(20)));
   });
 
+  it('starts from the warehouse the operation plan names for the barangay, when it has a batch (relief stage C)', async () => {
+    const c = physicalFixture();
+    c.approved.policy.actors.separate_issuer_receiver = false;
+    const p = physicalStockFixture(c);
+    const base = p.items[0];
+    const planned = {
+      ...physicalClone(base),
+      lot_id: physicalId(30),
+      lot_label: 'SYNTHETIC lot 30',
+      expiry_kind: 'known' as const,
+      expires_on: '2027-06-01',
+      selection_binding: 'SYNTHETIC selection 30',
+      warehouse: { ...base.warehouse, id: physicalId(31) },
+    };
+    const sooner = {
+      ...physicalClone(base),
+      lot_id: physicalId(32),
+      lot_label: 'SYNTHETIC lot 32',
+      expiry_kind: 'known' as const,
+      expires_on: '2027-01-15',
+      selection_binding: 'SYNTHETIC selection 32',
+    };
+    p.items = [sooner, planned];
+    const { fixture, page } = await setup(c);
+    fixture.componentRef.setInput('options', { ...p, site_warehouse_id: physicalId(31) });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.handRows()[0]!.lot_id).toBe(physicalId(32));
+    expect(page.handLot()).toBe(physicalId(30) + '|' + physicalId(31));
+  });
+
   it('is not offered where the program needs a different staff member to record the receipt', async () => {
     const { fixture } = await setup(physicalFixture());
     expect(fixture.nativeElement.querySelector('section.handover')).toBeNull();

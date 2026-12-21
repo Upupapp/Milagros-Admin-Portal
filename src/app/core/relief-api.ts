@@ -48,10 +48,51 @@ export interface ReliefCycle extends ReliefRow {
   closed_at?: string | null;
   closed_by_user_id?: string | null;
   close_reason?: string | null;
-  /** Relief stage B: worked out by the server on read (never sent back as data). */
-  status?: 'scheduled' | 'open' | 'closed';
+  /** Relief stage B (draft from stage C): worked out by the server on read (never sent back as data). */
+  status?: 'draft' | 'scheduled' | 'open' | 'closed';
   /** Relief stage B: the barangays the operation serves ([] or absent: not set). */
   barangay_ids?: string[];
+  /**
+   * Relief stage C (backend b745441): a draft takes no requests and no program's allowance can name it until it is
+   * started (edit with `draft: false`). Answers always carry it from stage C on; absent on an older server.
+   */
+  draft?: boolean;
+  /** Relief stage C: the distribution plan, one site per barangay and item. Reserves nothing; checked against stock. */
+  sites?: ReliefSite[];
+}
+/** Relief stage C: where and how much of an item an operation plans to hand out, from which warehouse. */
+export interface ReliefSite {
+  /** Made by the portal (a UUID), kept across edits. */
+  id: string;
+  barangay_id: string;
+  warehouse_id: string;
+  item_id: string;
+  /** A decimal string at the item's precision, more than zero. */
+  planned_quantity: string;
+  starts_at?: string | null;
+  ends_at?: string | null;
+  note?: string | null;
+}
+/** Relief stage C: GET /staff/relief-cycles/:id/plan, the plan read against stock and requests now. */
+export interface ReliefPlanRead {
+  cycle_id: string;
+  sites: {
+    id: string;
+    barangay_id: string;
+    warehouse_id: string;
+    item_id: string;
+    planned_quantity: string;
+    giveable_now: string;
+    approved_waiting: number;
+    handed_out: number;
+    handed_out_quantity?: string;
+    unit_code: string;
+  }[];
+  server_time: string;
+}
+/** Relief stage C is on the server when its operations carry `draft` (true or false). */
+export function reliefStageC(cycles: readonly Pick<ReliefCycle, 'draft'>[] | null | undefined): boolean {
+  return !!cycles?.some((c) => typeof c.draft === 'boolean');
 }
 /** Relief plan 4.1: who closing a relief operation affects, counted before it is closed. */
 export interface ReliefCloseImpact {
@@ -284,6 +325,10 @@ export class ReliefApi {
   }
   editCycle(id: string, body: ReliefReferenceEdit<ReliefCycleData>) {
     return this.client.patch<ReliefCycle>('/staff/relief-cycles/' + encodeURIComponent(id), body);
+  }
+  /** Relief stage C: the operation's plan against stock and requests now. */
+  cyclePlan(id: string, signal?: AbortSignal) {
+    return this.client.get<ReliefPlanRead>('/staff/relief-cycles/' + encodeURIComponent(id) + '/plan', { signal });
   }
   /** Relief plan 4.1: the requests closing an operation affects. */
   closeImpact(id: string, signal?: AbortSignal) {

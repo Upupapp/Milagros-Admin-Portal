@@ -1,12 +1,15 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { allDamageEvents, DamageApi, type DamageEvent } from '../../core/damage-api';
 import { fmtDate, manilaDay } from '../../core/dates';
-import { ReliefApi, type ReliefCycle, type ReliefOfficeOption } from '../../core/relief-api';
+import { ReliefApi, reliefStageC, type ReliefCycle, type ReliefCycleData, type ReliefOfficeOption } from '../../core/relief-api';
+import { PlanStock, fromSites, fromUnits, planError, planProblem, toSites, toUnits, type PlanRow } from '../../core/relief-plan';
+import { ReliefStockApi } from '../../core/relief-stock-api';
 import { CurrentRound, canStartRound } from '../../core/relief-current-round';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
@@ -17,7 +20,9 @@ import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { Icon } from '../../core/ui';
 import { SavedCard } from '../saved-card';
 import { BackLink } from '../back-link';
+import { PageParts } from '../page-parts';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
+import { ReliefPlanEditor } from './relief-plan-editor';
 
 type Kind = 'regular' | 'disaster';
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -49,7 +54,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
  */
 @Component({
   selector: 'app-relief-next-round',
-  imports: [FormsModule, RouterLink, Icon, SavedCard, ReliefTabs, BackLink],
+  imports: [FormsModule, RouterLink, NgTemplateOutlet, Icon, SavedCard, ReliefTabs, BackLink, PageParts, ReliefPlanEditor],
   template: `
     @if (canOpen()) {
       <app-relief-tabs active="operations" sub="operations" desc="Start a new relief operation, after a disaster or when regular relief ends." />
@@ -69,6 +74,19 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
     } @else if (current.rows() !== null && !mayStart()) {
       <p class="rnote" role="status">Starting a relief operation needs Manage relief catalogue and the right to publish the allowance of every relief program. Ask the Super Admin if you need it.</p>
     } @else if (done(); as d) {
+      @if (d.draft) {
+        <app-saved-card
+          [title]="'Draft saved: ' + d.name"
+          sub="It takes no requests until it is started. Start it from Operations when you are ready."
+          [facts]="[
+            { label: 'Opens', value: day(d.opens) },
+            { label: 'Plan', value: d.plan || 'None yet', highlight: true },
+          ]"
+        >
+          <a class="btn primary" routerLink="/sakuna/relief-and-logistics/operations">Go to Operations</a>
+          <a class="btn" [routerLink]="['/sakuna/relief-and-logistics/operations', d.id]">Open the draft</a>
+        </app-saved-card>
+      } @else {
       <app-saved-card
         [title]="'Operation started: ' + d.name"
         [sub]="d.programs ? 'New requests go into it from now on.' : 'Requests go into it once a program has its allowance.'"
@@ -92,11 +110,16 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
           <a class="btn" routerLink="/sakuna/relief-and-logistics/operations">Go to Operations</a>
         }
       </app-saved-card>
+      }
     } @else {
       @if (current.rows() === null) {
         <p class="rhint" role="status">Reading the current relief operation…</p>
       } @else {
+        <!-- Relief stage C (21 Dec 2026): with the server's distribution plan, New operation is three steps: Details,
+             Distribution plan, Review (save as a draft, or start). Without it the Details card starts the operation. -->
+        <app-page-parts label="New operation steps" [wide]="true" [leave]="leave">
         <section class="rcard nr">
+          <h2>Details</h2>
           @if (programs().length) {
             <p class="now">
               Now: <b>{{ programs()[0].label }}</b> · {{ day(programs()[0].opens_at) }} {{ openEnded(programs()[0]) ? 'until it is closed' : 'to ' + day(programs()[0].closes_at) }}
@@ -224,29 +247,77 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
             @if (problem()) {
               <p class="rnote warn" role="status">{{ problem() }}</p>
             }
-            @if (error()) {
-              <div class="rnote bad" role="alert">
-                <p>{{ error() }}</p>
-                @if (suggestDamage() && canOpenDamage()) {
-                  <div class="racts"><a class="btn small" routerLink="/sakuna/damage-and-needs">Open Damage &amp; needs</a></div>
-                }
+            @if (!stageC()) {
+              <ng-container *ngTemplateOutlet="outcome" />
+              <div class="racts rfoot">
+                <span class="sp"></span>
+                <button class="btn primary" type="button" [disabled]="!!problem() || busy()" (click)="start()">Start the operation</button>
               </div>
             }
-            @if (busy()) {
-              <ul class="progress" role="status">
-                @for (s of progress(); track s.label) {
-                  <li [class.ok]="s.done"><app-icon [name]="s.done ? 'tick' : 'clock'" [size]="14" />{{ s.label }}</li>
-                }
-              </ul>
-            }
-            <div class="racts rfoot">
-              <span class="sp"></span>
-              <button class="btn primary" type="button" [disabled]="!!problem() || busy()" (click)="start()">Start the operation</button>
-            </div>
           }
         </section>
+        @if (stageC() && kind()) {
+          <section class="rcard nr">
+            <h2>Distribution plan</h2>
+            <app-relief-plan-editor [stock]="plan" [office]="officeId()" [(rows)]="rows" [disabled]="busy()" />
+            @if (rows().length && planProblem()) {
+              <p class="rnote warn" role="status">{{ planProblem() }}</p>
+            }
+          </section>
+          <section class="rcard nr">
+            <h2>Review</h2>
+            <dl class="rev">
+              <dt>Name</dt><dd>{{ name() || 'Not given yet' }}</dd>
+              <dt>Kind</dt><dd>{{ kind() === 'disaster' ? 'Typhoon or other disaster' + (disasterName() ? ': ' + disasterName() : '') : 'Regular relief' }}</dd>
+              <dt>Dates</dt><dd>{{ day(opens()) }} {{ kind() === 'disaster' ? 'until it is closed' : 'to ' + day(closes()) }}</dd>
+              <dt>Programs</dt><dd>{{ programNames() || 'None yet: give a program its allowance after it starts' }}</dd>
+              <dt>Plan</dt>
+              <dd>
+                @if (planLines().length) {
+                  <ul class="plines">
+                    @for (l of planLines(); track l) {
+                      <li>{{ l }}</li>
+                    }
+                  </ul>
+                } @else {
+                  No plan: staff choose the warehouse on hand-out day.
+                }
+              </dd>
+            </dl>
+            <p class="rhint">A draft takes no requests and moves no program. Start it later from Operations. Starting moves {{ programNames() || 'no program' }} to it{{ programs().length ? ', so new requests go into it' : '' }}.</p>
+            @if (problem() || planProblem()) {
+              <p class="rnote warn" role="status">{{ problem() || planProblem() }}</p>
+            }
+            <ng-container *ngTemplateOutlet="outcome" />
+          </section>
+        }
+        <!-- One node in its own @if, so it is projected into the pager slot (NG8011). -->
+        @if (stageC() && kind()) {
+          <span pagerLast class="racts">
+            <button class="btn" type="button" [disabled]="!!problem() || !!planProblem() || busy()" (click)="start(true)">Save as a draft</button>
+            <button class="btn primary" type="button" [disabled]="!!problem() || !!planProblem() || busy()" (click)="start()">Start the operation</button>
+          </span>
+        }
+        </app-page-parts>
       }
     }
+    <ng-template #outcome>
+      @if (error()) {
+        <div class="rnote bad" role="alert">
+          <p>{{ error() }}</p>
+          @if (suggestDamage() && canOpenDamage()) {
+            <div class="racts"><a class="btn small" routerLink="/sakuna/damage-and-needs">Open Damage &amp; needs</a></div>
+          }
+        </div>
+      }
+      @if (busy()) {
+        <ul class="progress" role="status">
+          @for (s of progress(); track s.label) {
+            <li [class.ok]="s.done"><app-icon [name]="s.done ? 'tick' : 'clock'" [size]="14" />{{ s.label }}</li>
+          }
+        </ul>
+      }
+    </ng-template>
   `,
   styles: [
     RELIEF_STYLES,
@@ -256,7 +327,10 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
     .pick input{grid-row:span 2;margin-top:var(--s-0)}.pick b{font-weight:500;color:var(--ink)}.pick span{grid-column:2;color:var(--muted);font-size:var(--fs-sm)}
     .pick.on{border-color:var(--brand);background:var(--brand-50);box-shadow:inset 3px 0 0 var(--brand)}
     .progress{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-1);font-size:var(--fs-sm);color:var(--muted)}
-    .progress li{display:flex;align-items:center;gap:var(--s-2)}.progress li.ok{color:var(--brand-700)}`,
+    .progress li{display:flex;align-items:center;gap:var(--s-2)}.progress li.ok{color:var(--brand-700)}
+    .nr h2{margin:0}
+    .rev{display:grid;grid-template-columns:max-content 1fr;gap:var(--s-2) var(--s-4);margin:0}.rev dt{color:var(--muted)}.rev dd{margin:0;color:var(--ink)}
+    .plines{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1)}`,
   ],
 })
 export class ReliefNextRoundPage {
@@ -288,7 +362,23 @@ export class ReliefNextRoundPage {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly progress = signal<{ label: string; done: boolean }[]>([]);
-  readonly done = signal<{ name: string; kind: Kind; opens: string; closes: string; programs: string } | null>(null);
+  readonly done = signal<{
+    id: string;
+    name: string;
+    kind: Kind;
+    opens: string;
+    closes: string;
+    programs: string;
+    draft: boolean;
+    plan: string;
+  } | null>(null);
+  /** Relief stage C: the server keeps drafts and a distribution plan (its operations carry `draft`). */
+  readonly stageC = signal(false);
+  /** The plan as typed, one row per barangay and item. */
+  readonly rows = signal<PlanRow[]>([]);
+  readonly plan = new PlanStock(inject(ReliefStockApi), inject(ReliefApi));
+  /** A draft opened to finish (Operations › Finish and start: `?draft=<id>`); null for a new operation. */
+  readonly draftOf = signal<ReliefCycle | null>(null);
   /** With no relief program yet, the first operation's office is chosen here (null while the offices are read). */
   readonly offices = signal<ReliefOfficeOption[] | null>(null);
   readonly officesError = signal('');
@@ -315,6 +405,30 @@ export class ReliefNextRoundPage {
   readonly newDisaster = computed(() => this.kind() === 'disaster' && (this.disaster() === 'new' || this.disasters()?.length === 0));
   private autoName = '';
   readonly programs = computed(() => this.current.rows() ?? []);
+  /** The office the operation belongs to: the draft's, the relief programs', or the one chosen for a first operation. */
+  readonly officeId = computed(() => this.draftOf()?.office_id ?? (this.programs().length ? this.programs()[0]!.office_id : this.office()));
+  readonly planProblem = computed(() => (this.stageC() ? planProblem(this.rows(), this.plan.giveable(), this.plan.look()) : ''));
+  /** The plan in words for Review: "Tawad: 150 pack of Family food pack from Municipal Relief Warehouse, 22 Dec". */
+  readonly planLines = computed(() => {
+    const look = this.plan.look();
+    return this.rows().map((r) => {
+      const item = look.items.find((i) => i.id === r.item_id),
+        q = item ? toUnits(r.planned_quantity, item.precision) : null,
+        days =
+          r.from && r.to && r.to !== r.from
+            ? `, ${this.day(r.from)} to ${this.day(r.to)}`
+            : r.from || r.to
+              ? ', ' + this.day(r.from || r.to)
+              : '';
+      return (
+        `${look.barangays.find((b) => b.id === r.barangay_id)?.name ?? 'A barangay'}: ${q !== null && item ? fromUnits(q, item.precision) : r.planned_quantity || '?'} ${item?.unit_code ?? ''} of ${item?.name ?? 'an item'} ` +
+        `from ${look.warehouses.find((w) => w.id === r.warehouse_id)?.name ?? 'a warehouse'}${days}`
+      ).replace(/\s+/g, ' ');
+    });
+  });
+  /** Next is held on a step with something missing; its message is already on the step. Back is never held. */
+  readonly leave = async (forward: boolean, from: string) =>
+    !forward || !((from.startsWith('Details') && this.problem()) || (from.startsWith('Distribution') && this.planProblem()));
   readonly programNames = computed(() =>
     this.programs()
       .map((p) => p.program.label)
@@ -346,15 +460,60 @@ export class ReliefNextRoundPage {
     const a = this.access;
     return this.config.mode === 'api' && !!a.signedIn() && a.signedIn()?.id === a.current().id && !a.viewingAs() && this.canOpen();
   }
+  private readonly route = inject(ActivatedRoute, { optional: true });
   constructor() {
     effect(() => {
       if (this.allowed()) untracked(() => void this.current.load());
+    });
+    effect(() => {
+      if (!this.allowed()) return;
+      untracked(() => {
+        const draft = this.route?.snapshot.queryParamMap.get('draft');
+        void (draft ? this.openDraft(draft) : this.detectStageC());
+      });
+    });
+    effect(() => {
+      const office = this.officeId();
+      if (this.stageC() && this.kind() && office) untracked(() => void this.plan.load(office));
     });
     effect(() => {
       const rows = this.current.rows();
       if (!this.allowed() || !this.mayStart() || !rows) return;
       untracked(() => void (rows.length ? this.countWaiting() : this.readOffices()));
     });
+  }
+  /** Relief stage C is on when the server's operations carry `draft`; an older server keeps the one-card form. */
+  private async detectStageC() {
+    try {
+      this.stageC.set(reliefStageC((await this.relief.cycles({ limit: 1 })).items));
+    } catch {
+      this.stageC.set(false);
+    }
+  }
+  /** Finish a draft: its details and plan fill the steps; Save or Start edits it rather than making a new one. */
+  private async openDraft(id: string) {
+    try {
+      const c = await this.relief.cycle(id);
+      if (!c.draft || c.closed_at) {
+        this.error.set('This operation is no longer a draft. Open it from Operations.');
+        return void this.detectStageC();
+      }
+      this.draftOf.set(c);
+      this.stageC.set(true);
+      const kind: Kind = c.kind === 'disaster' || c.event_id ? 'disaster' : 'regular';
+      this.kind.set(kind);
+      this.name.set(c.name);
+      this.opens.set(c.opens_at);
+      this.closes.set(c.closes_at);
+      if (!this.programs().length) this.office.set(c.office_id);
+      this.rows.set(fromSites(c.sites));
+      if (kind === 'disaster') {
+        this.disaster.set(c.event_id ?? '');
+        void this.readDisasters();
+      }
+    } catch (e) {
+      this.error.set('The draft could not be read. ' + describeError(e));
+    }
   }
   /** The offices the first operation can belong to; the only one is chosen already. */
   private async readOffices() {
@@ -453,7 +612,7 @@ export class ReliefNextRoundPage {
     this.autoName = n;
   }
   /** The disaster's name the operation's name is made from: the one typed for a new disaster, else the chosen one's. */
-  private disasterName() {
+  disasterName() {
     return this.newDisaster() ? this.event() : (this.disasters()?.find((e) => e.id === this.disaster())?.name ?? '');
   }
   /**
@@ -494,11 +653,16 @@ export class ReliefNextRoundPage {
    * pressing Start again carries on instead of making a second one (audit 21 Dec 2026).
    */
   private started: { form: string; eventId: string | null; round: ReliefCycle | null } | null = null;
-  async start() {
+  /**
+   * Relief stage C: `asDraft` saves the operation as a draft (no program moves, it takes no requests); a draft opened to
+   * finish is edited, not made again, and starting it moves the programs only after the server has started it.
+   */
+  async start(asDraft = false) {
     const kind = this.kind();
-    if (!kind || this.problem() || this.busy() || !this.mayStart()) return;
-    const programs = this.programs(),
-      office = programs.length ? programs[0]!.office_id : this.office(),
+    if (!kind || this.problem() || this.planProblem() || this.busy() || !this.mayStart()) return;
+    const programs = asDraft ? [] : this.programs(),
+      draft = this.draftOf(),
+      office = this.officeId(),
       me = this.access.signedIn()?.name || this.access.current().name;
     const recordNew = kind === 'disaster' && this.newDisaster(),
       first = recordNew ? 1 : 0;
@@ -507,12 +671,22 @@ export class ReliefNextRoundPage {
     this.suggestDamage.set(false);
     this.progress.set([
       ...(recordNew ? [{ label: 'Record the disaster', done: false }] : []),
-      { label: 'Make the new operation', done: false },
+      { label: asDraft ? 'Save the draft' : draft ? 'Start the operation' : 'Make the new operation', done: false },
       ...programs.map((p) => ({ label: 'Move ' + p.program.label, done: false })),
     ]);
     const tick = (i: number) => this.progress.update((list) => list.map((s, j) => (j === i ? { ...s, done: true } : s)));
     try {
-      const form = JSON.stringify([kind, office, this.name().trim(), this.opens(), this.closes(), recordNew || this.disaster()]);
+      const form = JSON.stringify([
+        kind,
+        office,
+        this.name().trim(),
+        this.opens(),
+        this.closes(),
+        recordNew || this.disaster(),
+        asDraft,
+        draft?.id,
+        this.rows(),
+      ]);
       if (this.started?.form !== form) this.started = { form, eventId: null, round: null };
       const started = this.started;
       let eventId: string | null = null;
@@ -521,31 +695,34 @@ export class ReliefNextRoundPage {
         if (recordNew) tick(0);
       }
       const existing: { code: string; name: string; opens_at: string }[] = [];
-      for (let cursor: string | undefined, i = 0; i < 10; i++) {
+      for (let cursor: string | undefined, i = 0; i < 10 && !draft; i++) {
         const page = await this.relief.cycles({ office_id: office, cursor, limit: 50 });
         existing.push(...page.items);
         if (!page.next_cursor) break;
         cursor = page.next_cursor;
       }
-      const round = (started.round ??= await this.relief.createCycle({
-        client_uuid: crypto.randomUUID(),
-        data: {
-          office_id: office,
-          code: nextCycleCode(existing),
-          name: this.name().trim(),
-          opens_at: this.opens(),
-          closes_at: this.closes(),
-          // A disaster operation names its damage event (plan 4.1); the server refuses one without it.
-          event_id: eventId,
-          active: true,
-          kind,
-          provenance: {
-            source: 'Started in the admin portal by ' + me,
-            checked_at: new Date(Date.now() - 60_000).toISOString(),
-            expires_at: this.closes(),
-          },
+      const data: ReliefCycleData = {
+        office_id: office,
+        code: draft?.code ?? nextCycleCode(existing),
+        name: this.name().trim(),
+        opens_at: this.opens(),
+        closes_at: this.closes(),
+        // A disaster operation names its damage event (plan 4.1); the server refuses one without it.
+        event_id: eventId,
+        active: true,
+        kind,
+        provenance: draft?.provenance ?? {
+          source: 'Started in the admin portal by ' + me,
+          checked_at: new Date(Date.now() - 60_000).toISOString(),
+          expires_at: this.closes(),
         },
-      }));
+        ...(draft?.barangay_ids?.length ? { barangay_ids: draft.barangay_ids } : {}),
+        // Relief stage C: sent only to a server that keeps them (an older one refuses unknown fields).
+        ...(this.stageC() ? { draft: asDraft, sites: toSites(this.rows()) } : {}),
+      };
+      const round = (started.round ??= draft
+        ? await this.relief.editCycle(draft.id, { client_uuid: crypto.randomUUID(), expected_version: draft.version, data })
+        : await this.relief.createCycle({ client_uuid: crypto.randomUUID(), data }));
       tick(first);
       for (const [i, p] of programs.entries()) {
         const model = new ReliefRuleModel(
@@ -574,17 +751,21 @@ export class ReliefNextRoundPage {
         model.destroy();
         tick(first + i + 1);
       }
-      await this.current.load(true);
+      if (!asDraft) await this.current.load(true);
       this.started = null;
+      const n = this.rows().length;
       this.done.set({
+        id: round.id,
         name: round.name,
         kind,
         opens: round.opens_at,
         closes: round.closes_at,
-        programs: this.programNames() || programs.map((p) => p.program.label).join(', '),
+        programs: asDraft ? '' : this.programNames() || programs.map((p) => p.program.label).join(', '),
+        draft: asDraft,
+        plan: n ? n + (n === 1 ? ' barangay' : ' barangays') : '',
       });
     } catch (e) {
-      this.error.set(e instanceof Error && !('code' in e) ? e.message : describeError(e as never));
+      this.error.set(planError(e, this.plan.look()) ?? (e instanceof Error && !('code' in e) ? e.message : describeError(e as never)));
     } finally {
       this.busy.set(false);
     }

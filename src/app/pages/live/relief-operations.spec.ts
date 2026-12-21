@@ -1,5 +1,5 @@
 import type { CurrentRoundRow } from '../../core/relief-current-round';
-import { closeCarriesOn, operationDates } from './relief-operations';
+import { closeCarriesOn, operationDates, operationStatus } from './relief-operations';
 
 const old = '00000000-0000-4000-8000-0000000000c1',
   next = '00000000-0000-4000-8000-0000000000c2';
@@ -37,5 +37,15 @@ describe('relief plan 4.1 and 5.10: the Operations list', () => {
     expect(
       operationDates({ opens_at: opens, closes_at: '2027-12-01T00:00:00+08:00', closed_at: '2026-12-18T05:00:00Z', active: false }),
     ).toBe('1 Dec 2026 to 18 Dec 2026');
+  });
+});
+
+describe('relief stage C: a draft operation reads Draft (21 Dec 2026)', () => {
+  it('words each status the server sends, and an older server by active and closed', () => {
+    expect(operationStatus({ active: true, closed_at: null, status: 'draft' })).toEqual({ label: 'Draft', tone: 'tone-gold' });
+    expect(operationStatus({ active: true, closed_at: null, status: 'scheduled' }).label).toBe('Scheduled');
+    expect(operationStatus({ active: true, closed_at: null, status: 'open' }).label).toBe('Open');
+    expect(operationStatus({ active: true, closed_at: '2026-12-20T00:00:00Z', status: 'closed' }).label).toBe('Closed');
+    expect(operationStatus({ active: true, closed_at: null }).label).toBe('Open');
   });
 });

@@ -28,11 +28,13 @@ export function closeCarriesOn(n: Pick<ReliefCloseImpact, 'cycle_id' | 'programs
  */
 export function operationStatus(c: Pick<ReliefCycle, 'active' | 'closed_at' | 'status'>): { label: string; tone: string } {
   const s = c.status ?? (c.active && !c.closed_at ? 'open' : 'closed');
-  return s === 'scheduled'
-    ? { label: 'Scheduled', tone: 'tone-sky' }
-    : s === 'open'
-      ? { label: 'Open', tone: 'tone-green' }
-      : { label: 'Closed', tone: 'tone-slate' };
+  return s === 'draft'
+    ? { label: 'Draft', tone: 'tone-gold' }
+    : s === 'scheduled'
+      ? { label: 'Scheduled', tone: 'tone-sky' }
+      : s === 'open'
+        ? { label: 'Open', tone: 'tone-green' }
+        : { label: 'Closed', tone: 'tone-slate' };
 }
 export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | 'closed_at' | 'active'>) {
   const from = fmtDate(c.opens_at);
@@ -95,7 +97,10 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                         }
                       </td>
                       <td class="act">
-                        @if (isOpen(c) && catalogue()) {
+                        <!-- Relief stage C (21 Dec 2026): a draft is finished in New operation, where it is started. -->
+                        @if (c.draft && !c.closed_at && mayStart()) {
+                          <a class="btn small" [routerLink]="'/sakuna/relief-and-logistics/next-round'" [queryParams]="{ draft: c.id }">Finish and start</a>
+                        } @else if (isOpen(c) && catalogue()) {
                           <button type="button" class="btn small" [disabled]="busy()" (click)="startClose(c)">Close operation</button>
                         }
                       </td>

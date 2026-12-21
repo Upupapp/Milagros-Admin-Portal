@@ -284,13 +284,18 @@ export class ReliefPhysicalEditor {
   });
   /**
    * Hand over now starts with the batch that expires first and the only family member chosen (owner, 17 Dec 2026;
-   * relief plan, 19 Dec 2026: first expiry, first out). Staff can still choose another batch.
+   * relief plan, 19 Dec 2026: first expiry, first out). Staff can still choose another batch. Relief stage C: from the
+   * warehouse the operation's plan names for the family's barangay, when it has a batch to give.
    */
   private readonly handDefaults = effect(() => {
     const rows = this.handRows(),
-      people = this.context().recipients;
+      people = this.context().recipients,
+      site = this.options()?.site_warehouse_id;
     untracked(() => {
-      if (!this.handLot() && rows.length) this.handLot.set(rows[0]!.lot_id + '|' + rows[0]!.warehouse.id);
+      if (!this.handLot() && rows.length) {
+        const first = rows.find((r) => r.warehouse.id === site) ?? rows[0]!;
+        this.handLot.set(first.lot_id + '|' + first.warehouse.id);
+      }
       if (!this.handRecipient() && people.length === 1) this.handRecipient.set(people[0]!.member_id);
     });
   });

@@ -4,7 +4,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { AccessService, type Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
-import { ReliefApi, type ReliefCloseImpact, type ReliefCycle } from '../../core/relief-api';
+import { ReliefApi, type ReliefCloseImpact, type ReliefCycle, type ReliefPlanRead } from '../../core/relief-api';
 import { CurrentRound, type CurrentRoundRow } from '../../core/relief-current-round';
 import { until } from '../../../testing/until';
 import { ReliefOperationDetailPage } from './relief-operation-detail';
@@ -57,11 +57,65 @@ const round = (label: string, cycleId = id): CurrentRoundRow => ({
   canMove: true,
 });
 
-async function setup(opts: { actions?: string[]; op?: ReliefCycle; impactFails?: boolean } = {}) {
+const W_A = '00000000-0000-4000-8000-00000000000a',
+  ITEM = '00000000-0000-4000-8000-0000000000f1',
+  TAWAD = '00000000-0000-4000-8000-0000000000b1',
+  BARA = '00000000-0000-4000-8000-0000000000b2';
+const site = (barangay_id: string, planned_quantity: string) => ({
+  id: crypto.randomUUID(),
+  barangay_id,
+  warehouse_id: W_A,
+  item_id: ITEM,
+  planned_quantity,
+  starts_at: null,
+  ends_at: null,
+});
+const planRead = (giveable: string): ReliefPlanRead => ({
+  cycle_id: id,
+  sites: [
+    {
+      id: 's1',
+      barangay_id: TAWAD,
+      warehouse_id: W_A,
+      item_id: ITEM,
+      planned_quantity: '150',
+      giveable_now: giveable,
+      approved_waiting: 4,
+      handed_out: 2,
+      handed_out_quantity: '2',
+      unit_code: 'pack',
+    },
+    {
+      id: 's2',
+      barangay_id: BARA,
+      warehouse_id: W_A,
+      item_id: ITEM,
+      planned_quantity: '50',
+      giveable_now: giveable,
+      approved_waiting: 0,
+      handed_out: 0,
+      unit_code: 'pack',
+    },
+  ],
+  server_time: '2026-12-21T00:00:00Z',
+});
+
+async function setup(opts: { actions?: string[]; op?: ReliefCycle; impactFails?: boolean; plan?: ReliefPlanRead } = {}) {
   const who = person(opts.actions ?? ['View', 'Manage relief catalogue']);
   const api = {
     cycle: vi.fn().mockResolvedValue(opts.op ?? cycle()),
     closeImpact: opts.impactFails ? vi.fn().mockRejectedValue(new ApiError(500, 'INTERNAL', 'x')) : vi.fn().mockResolvedValue(impact),
+    cyclePlan: vi.fn().mockResolvedValue(opts.plan ?? planRead('200')),
+    context: vi.fn().mockResolvedValue({
+      inventory: {
+        warehouses: [{ id: W_A, version: 1, office_id: 'office', name: 'Sample warehouse A', barangay_id: TAWAD }],
+        items: [{ id: ITEM, version: 1, office_id: 'office', name: 'Family food pack', unit_code: 'pack', precision: 0, active: true }],
+      },
+    }),
+    barangays: vi.fn().mockResolvedValue([
+      { id: TAWAD, name: 'Tawad' },
+      { id: BARA, name: 'Bara' },
+    ]),
   };
   const rows = signal<CurrentRoundRow[] | null>([round('Sample food packs'), round('Other program', 'other-op')]);
   TestBed.configureTestingModule({
@@ -127,5 +181,40 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     const x = await setup({ impactFails: true });
     expect(x.render()).toContain('Its requests could not be counted.');
     expect(x.el.querySelector('.rhead h2')!.textContent).toBe('Sample relief operation (synthetic)');
+  });
+
+  it('offers a draft Finish and start (to New operation) and Put the draft away, never Close operation', async () => {
+    const x = await setup({ op: cycle({ draft: true, status: 'draft' }) });
+    const text = x.render();
+    expect(x.el.querySelector('.rhead .pill')!.textContent!.trim()).toBe('Draft');
+    const links = [...x.el.querySelectorAll('.rhead a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+    expect(links).toContainEqual(['Finish and start', '/sakuna/relief-and-logistics/next-round?draft=' + id]);
+    expect(links).toContainEqual(['Put the draft away', '/sakuna/relief-and-logistics/operations?close=' + id]);
+    expect(text).not.toContain('Close operation');
+    expect(x.api.cyclePlan).not.toHaveBeenCalled();
+  });
+
+  it('shows the plan by barangay against the stock free now and the families waiting and served', async () => {
+    const x = await setup({ op: cycle({ sites: [site(TAWAD, '150'), site(BARA, '50')] }) });
+    await until(
+      () => x.el.querySelectorAll('.ptable tbody tr').length === 2,
+      () => x.render(),
+    );
+    const rows = [...x.el.querySelectorAll('.ptable tbody tr')].map((r) => [...r.querySelectorAll('td')].map((d) => d.textContent!.trim()));
+    expect(rows[0]).toEqual(['Tawad', 'Sample warehouse A', 'Family food pack', '150 pack', '200 pack', '4', '2 (2 pack)']);
+    expect(rows[1]![0]).toBe('Bara');
+    expect(x.render()).not.toContain('the plan needs');
+  });
+
+  it('says when the warehouse no longer has enough free for the plan (stock is held only on hand-out day)', async () => {
+    const x = await setup({ op: cycle({ sites: [site(TAWAD, '150'), site(BARA, '50')] }), plan: planRead('120') });
+    await until(
+      () => (x.el.textContent ?? '').includes('Receive or move stock'),
+      () => x.render(),
+    );
+    expect(x.render()).toContain(
+      'Sample warehouse A has 120 pack of Family food pack free, and the plan needs 200 pack. Receive or move stock there before hand-out day.',
+    );
+    expect(x.el.querySelectorAll('td.short').length).toBe(2);
   });
 });

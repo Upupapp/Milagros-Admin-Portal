@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import { ApiError } from './api-client';
+import {
+  batchGiveable,
+  fromSites,
+  fromUnits,
+  planError,
+  planKey,
+  planProblem,
+  toSites,
+  toUnits,
+  type PlanLook,
+  type PlanRow,
+} from './relief-plan';
+import type { StockLot } from './relief-stock-api';
+
+const W_A = '00000000-0000-4000-8000-00000000000a',
+  W_B = '00000000-0000-4000-8000-00000000000b',
+  ITEM = '00000000-0000-4000-8000-0000000000f1',
+  TAWAD = '00000000-0000-4000-8000-0000000000b1',
+  BARA = '00000000-0000-4000-8000-0000000000b2';
+const look: PlanLook = {
+  barangays: [
+    { id: TAWAD, name: 'Tawad' },
+    { id: BARA, name: 'Bara' },
+  ],
+  warehouses: [
+    { id: W_A, version: 1, office_id: 'o', name: 'Sample warehouse A', barangay_id: TAWAD },
+    { id: W_B, version: 1, office_id: 'o', name: 'Sample warehouse B', barangay_id: BARA },
+  ],
+  items: [{ id: ITEM, version: 1, office_id: 'o', name: 'Family food pack', unit_code: 'pack', precision: 0, active: true }],
+};
+const row = (over: Partial<PlanRow> = {}): PlanRow => ({
+  id: crypto.randomUUID(),
+  barangay_id: TAWAD,
+  warehouse_id: W_A,
+  item_id: ITEM,
+  planned_quantity: '100',
+  from: '',
+  to: '',
+  ...over,
+});
+const lot = (over: Partial<StockLot> & { available?: string | null } = {}): StockLot =>
+  ({
+    lot_id: crypto.randomUUID(),
+    lot_version: 1,
+    warehouse: look.warehouses[0],
+    item: look.items[0],
+    lot_code: 'SAMPLE-1',
+    unit: { unit_code: 'pack', precision: 0, item_version: 1 },
+    expiry_kind: 'known',
+    expires_on: '2099-01-01',
+    opening: { state: 'declared', declaration: {} },
+    balance: {
+      on_hand: '200',
+      reserved: '0',
+      quarantined: '0',
+      available: over.available === undefined ? '200' : over.available,
+      low_stock: false,
+    },
+    receive: { allowed: true, reasons: [] },
+    server_time: new Date().toISOString(),
+    ...over,
+  }) as StockLot;
+
+describe('relief plan (stage C, 21 Dec 2026)', () => {
+  it('adds decimal quantities exactly', () => {
+    expect(toUnits('12.5', 2)).toBe(1250n);
+    expect(toUnits('3', 0)).toBe(3n);
+    expect(toUnits('1.25', 1)).toBeNull();
+    expect(toUnits('abc', 0)).toBeNull();
+    expect(fromUnits(1250n, 2)).toBe('12.50');
+    expect(fromUnits(-5n, 0)).toBe('-5');
+  });
+
+  it('counts only stock that can be given: counted, same unit, expiry known and not past, or not applicable', () => {
+    const item = look.items[0];
+    expect(batchGiveable(lot(), item)).toBe(200n);
+    expect(batchGiveable(lot({ expiry_kind: 'not_applicable', expires_on: null }), item)).toBe(200n);
+    expect(batchGiveable(lot({ opening: { state: 'unknown', declaration: null }, available: null }), item)).toBe(0n);
+    expect(batchGiveable(lot({ expiry_kind: 'unknown', expires_on: null }), item)).toBe(0n);
+    expect(batchGiveable(lot({ expires_on: '2020-01-01' }), item)).toBe(0n);
+    expect(batchGiveable(lot({ unit: { unit_code: 'box', precision: 0, item_version: 1 } }), item)).toBe(0n);
+  });
+
+  it('says what is missing, row by row, in plain words', () => {
+    const free = new Map([[planKey(W_A, ITEM), 200n]]);
+    expect(planProblem([row({ barangay_id: '' })], free, look)).toBe('Row 1: choose the barangay.');
+    expect(planProblem([row({ warehouse_id: '' })], free, look)).toBe('Tawad: choose the warehouse the goods come from.');
+    expect(planProblem([row({ item_id: '' })], free, look)).toBe('Tawad: choose what is handed out.');
+    expect(planProblem([row({ planned_quantity: '0' })], free, look)).toBe(
+      'Tawad: enter how many pack to hand out, more than zero, a whole number.',
+    );
+    expect(planProblem([row({ from: '2026-12-23', to: '2026-12-22' })], free, look)).toBe(
+      'Tawad: the last hand-out day is before the first.',
+    );
+    expect(planProblem([row(), row()], free, look)).toBe('Tawad has Family food pack twice. Keep one row for it.');
+    expect(planProblem([row()], null, look)).toBe('Reading the stock free to give…');
+    expect(planProblem([], null, look)).toBe('');
+  });
+
+  it('checks the total planned from each warehouse against what it can give (Typhoon Ada: A 200, B 50)', () => {
+    const free = new Map([
+      [planKey(W_A, ITEM), 200n],
+      [planKey(W_B, ITEM), 50n],
+    ]);
+    expect(
+      planProblem([row({ planned_quantity: '150' }), row({ barangay_id: BARA, warehouse_id: W_B, planned_quantity: '50' })], free, look),
+    ).toBe('');
+    expect(planProblem([row({ planned_quantity: '150' }), row({ barangay_id: BARA, planned_quantity: '60' })], free, look)).toBe(
+      'Sample warehouse A has 200 pack of Family food pack free to give, and the plan asks for 210. Lower the quantities or choose another warehouse.',
+    );
+    expect(planProblem([row({ barangay_id: BARA, warehouse_id: W_B, planned_quantity: '51' })], free, look)).toContain(
+      'Sample warehouse B has 50 pack',
+    );
+  });
+
+  it('sends hand-out days as Manila day bounds and reads them back as the same days', () => {
+    const [site] = toSites([row({ planned_quantity: ' 20 ', from: '2026-12-22', to: '2026-12-23' })]);
+    expect(site).toMatchObject({ planned_quantity: '20', starts_at: '2026-12-21T16:00:00.000Z', ends_at: '2026-12-23T15:59:00.000Z' });
+    expect(fromSites([site!])[0]).toMatchObject({ from: '2026-12-22', to: '2026-12-23' });
+    expect(toSites([row()])[0]).toMatchObject({ starts_at: null, ends_at: null });
+  });
+
+  it('words the server plan codes with the warehouse and item names', () => {
+    const short = new ApiError(409, 'RELIEF_SITE_SHORT', 'x', {
+      warehouse_id: W_B,
+      item_id: ITEM,
+      planned: '60',
+      giveable: '50',
+      site_ids: [],
+    });
+    expect(planError(short, look)).toBe(
+      'Sample warehouse B has only 50 pack of Family food pack free to give, and the plan asks for 60. Lower the quantities or choose another warehouse.',
+    );
+    expect(planError(new ApiError(422, 'RELIEF_SITE_WAREHOUSE', 'x', { reason: 'INACTIVE' }), look)).toBe(
+      'A warehouse in the plan is archived. Choose a warehouse in use.',
+    );
+    expect(planError(new ApiError(409, 'RELIEF_OPERATION_NOT_DRAFT', 'x'), look)).toContain('already started');
+    expect(planError(new ApiError(409, 'VERSION_CONFLICT', 'x'), look)).toBeNull();
+    expect(planError(new Error('x'), look)).toBeNull();
+  });
+});

@@ -121,6 +121,8 @@ export type B2Context = {
 export type B2StockOptions = Omit<StockOptions, 'items'> & {
   binding: string;
   valid_until: string;
+  /** Relief stage C (backend b745441): the warehouse the operation's plan names for this barangay and item; a suggestion. */
+  site_warehouse_id?: UUID | null;
   items: (StockOptions['items'][number] & {
     warehouse: { id: UUID; label: string; version: number };
     expected_claim_version: number;
