@@ -20,13 +20,13 @@
    <!-- Owner (17 Dec 2026): "make this a table list". With no request open the requests are one table; a row opens on
         a double click (or its family name), the same as every other list. With a request open they stay a narrow list. -->
    @if(!id()){<div class="table-wrap reqwrap"><table class="reqtable"><caption class="sr-only">Relief requests</caption>
-    <thead><tr><th scope="col">Family</th><th scope="col">What they need</th><th scope="col">Program</th><th scope="col">Status</th><th scope="col">Sent</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+    <thead><tr><th scope="col">Family</th><th scope="col">What they need</th><th scope="col">Relief</th><th scope="col">Status</th><th scope="col">Sent</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
     <tbody>@for(row of rows();track row.intake.id){<tr [appRowOpen]="['/sakuna/relief-and-logistics/needs',row.intake.id]">
      <td class="famcell"><a [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]">{{row.family.family_name}}</a></td>
      <!-- Owner, 19 Dec 2026: a request is what the family wrote in the app (and the needs it ticked), not a Tulong program. -->
      <td class="needcell"><span class="needtext" [attr.title]="row.intake.need">{{row.intake.need}}</span></td>
      <!-- Redesign brief (21 Dec 2026): the program staff chose in step 2, or that none is chosen yet. -->
-     <td class="progcell" [class.unset]="!row.program">{{row.program?.label ?? 'Not decided yet'}}</td>
+     <td class="progcell" [class.unset]="!row.program&&!row.intake.item">{{row.program?.label ?? row.intake.item?.label ?? 'Not chosen yet'}}</td>
      <td><span class="pill" [class]="tone(row.intake.stage)">{{rowStatus(row.intake.stage,row.intake.eligible_from)}}</span></td>
      <td class="when">{{sentAt(row.intake)}}</td>
      <td class="act"><a class="btn small" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [attr.aria-label]="'Open the request: ' + row.family.family_name">Open</a></td>

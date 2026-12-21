@@ -7,7 +7,8 @@ import { RELIEF_STYLES } from './relief-kit';
 /**
  * Relief stage C (21 Dec 2026), New operation step 2: the distribution plan, one row per barangay and item. Each row
  * shows the stock free to give in its warehouse now; a new row copies the warehouse and item above it, so a plan for
- * many barangays is quick to fill. The plan holds nothing: stock comes off when a family collects.
+ * many barangays is quick to fill. The plan holds nothing: stock comes off when a family collects. Fields carry a
+ * `name` attribute (`attr.name`: ngModel takes a bound `name` as its own input and leaves the element without one).
  */
 @Component({
   selector: 'app-relief-plan-editor',
@@ -46,7 +47,7 @@ import { RELIEF_STYLES } from './relief-kit';
                 @for (r of rows(); track r.id; let i = $index) {
                   <tr>
                     <td>
-                      <select [name]="'plan-b-' + i" [attr.aria-label]="'Barangay, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.barangay_id" (ngModelChange)="set(i, 'barangay_id', $event)">
+                      <select [attr.name]="'plan-b-' + i" [attr.aria-label]="'Barangay, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.barangay_id" (ngModelChange)="set(i, 'barangay_id', $event)">
                         <option value="">Choose</option>
                         @for (b of stock().barangays(); track b.id) {
                           <option [value]="b.id">{{ b.name }}</option>
@@ -54,7 +55,7 @@ import { RELIEF_STYLES } from './relief-kit';
                       </select>
                     </td>
                     <td>
-                      <select [name]="'plan-w-' + i" [attr.aria-label]="'Warehouse, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.warehouse_id" (ngModelChange)="set(i, 'warehouse_id', $event)">
+                      <select [attr.name]="'plan-w-' + i" [attr.aria-label]="'Warehouse, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.warehouse_id" (ngModelChange)="set(i, 'warehouse_id', $event)">
                         <option value="">Choose</option>
                         @for (w of stock().warehouses(); track w.id) {
                           <option [value]="w.id">{{ w.name }}</option>
@@ -62,7 +63,7 @@ import { RELIEF_STYLES } from './relief-kit';
                       </select>
                     </td>
                     <td>
-                      <select [name]="'plan-i-' + i" [attr.aria-label]="'Item, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.item_id" (ngModelChange)="set(i, 'item_id', $event)">
+                      <select [attr.name]="'plan-i-' + i" [attr.aria-label]="'Item, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.item_id" (ngModelChange)="set(i, 'item_id', $event)">
                         <option value="">Choose</option>
                         @for (it of stock().items(); track it.id) {
                           <option [value]="it.id">{{ it.name }}</option>
@@ -71,10 +72,10 @@ import { RELIEF_STYLES } from './relief-kit';
                     </td>
                     <td class="num">{{ free(r) }}</td>
                     <td>
-                      <input class="qty" [name]="'plan-q-' + i" inputmode="decimal" maxlength="25" [attr.aria-label]="'Quantity, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.planned_quantity" (ngModelChange)="set(i, 'planned_quantity', $event)" />
+                      <input class="qty" [attr.name]="'plan-q-' + i" inputmode="decimal" maxlength="25" [attr.aria-label]="'Quantity, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.planned_quantity" (ngModelChange)="set(i, 'planned_quantity', $event)" />
                     </td>
-                    <td><input [name]="'plan-f-' + i" type="date" [attr.aria-label]="'Hand out from, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.from" (ngModelChange)="set(i, 'from', $event)" /></td>
-                    <td><input [name]="'plan-t-' + i" type="date" [attr.aria-label]="'Hand out to, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.to" (ngModelChange)="set(i, 'to', $event)" /></td>
+                    <td><input [attr.name]="'plan-f-' + i" type="date" [attr.aria-label]="'Hand out from, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.from" (ngModelChange)="set(i, 'from', $event)" /></td>
+                    <td><input [attr.name]="'plan-t-' + i" type="date" [attr.aria-label]="'Hand out to, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.to" (ngModelChange)="set(i, 'to', $event)" /></td>
                     <td>
                       <button type="button" class="ibtn" [attr.aria-label]="'Remove row ' + (i + 1)" [disabled]="disabled()" (click)="remove(i)"><app-icon name="x" [size]="14" /></button>
                     </td>

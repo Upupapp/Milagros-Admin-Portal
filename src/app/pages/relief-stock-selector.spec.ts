@@ -49,6 +49,24 @@ async function setup() {
   return { fixture, page: fixture.componentInstance };
 }
 describe('explicit physical stock selection presentation', () => {
+  it('starts from the warehouse the operation plan names for the barangay, and only when it is listed (Typhoon Ada run)', async () => {
+    TestBed.configureTestingModule({ imports: [ReliefStockSelector] });
+    const fixture = TestBed.createComponent(ReliefStockSelector);
+    fixture.componentRef.setInput('context', { ...context(), site_warehouse_id: id(6) });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.warehouse()).toBe(id(6));
+    expect(fixture.componentInstance.lot()).toBe('');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ imports: [ReliefStockSelector] });
+    const other = TestBed.createComponent(ReliefStockSelector);
+    other.componentRef.setInput('context', { ...context(), site_warehouse_id: id(99) });
+    other.detectChanges();
+    await other.whenStable();
+    expect(other.componentInstance.warehouse()).toBe('');
+    TestBed.resetTestingModule();
+  });
+
   it('starts unselected and emits the exact reviewed claim/lot intent without mutating balances', async () => {
     const { page } = await setup(),
       emit = vi.spyOn(page.action, 'emit');

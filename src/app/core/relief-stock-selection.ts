@@ -15,6 +15,8 @@ export interface PhysicalStockSelectionView {
   operation_version: number;
   claim: { id: string; version: number; item_id: string; quantity: string; unit: Unit };
   options: PhysicalStockChoice[];
+  /** Relief stage C: the warehouse the operation's plan names for the family's barangay; chosen first when listed. */
+  site_warehouse_id?: string | null;
   has_next_page: boolean;
   checked_at: string;
   source_label: string | null;

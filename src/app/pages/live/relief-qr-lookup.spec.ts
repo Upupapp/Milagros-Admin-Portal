@@ -322,7 +322,29 @@ describe('ReliefQrLookupPage', () => {
     expect(text).toContain('Sample relief program');
     const go = x.el().querySelector<HTMLAnchorElement>('app-relief-handout-waiting a.btn')!;
     expect(go.textContent!.trim()).toBe('Hand out');
-    expect(go.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs/intake-1/handout');
+    // Typhoon Ada run (21 Dec 2026): the hand-out is step 5 of the request's own page (there is no /handout page).
+    expect(go.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs/intake-1');
+  });
+
+  it('says what an app request gets when it names no program: the item staff chose (Typhoon Ada run, 21 Dec 2026)', async () => {
+    const waitingRow = {
+      intake: {
+        id: 'intake-2',
+        item: { label: 'Family food pack', unit_code: 'pack', precision: 0 },
+        decision: { kind: 'approve', recorded_at: '2026-12-21T15:43:00Z', citizen_reason: null },
+        history: [],
+      },
+      family: { family_id: 'f2', family_name: 'Sample family two (synthetic)', members: [] },
+      program: null,
+    };
+    const x = await setup({ waiting: [waitingRow] });
+    await until(
+      () => !!x.el().querySelector('app-relief-handout-waiting tbody tr'),
+      () => x.render(),
+    );
+    const cells = [...x.el().querySelectorAll('app-relief-handout-waiting tbody td')].map((d) => d.textContent!.trim());
+    expect(cells).toContain('Family food pack');
+    expect(x.render()).not.toContain('Not decided yet');
   });
 
   it('says plainly when no approved family is waiting', async () => {

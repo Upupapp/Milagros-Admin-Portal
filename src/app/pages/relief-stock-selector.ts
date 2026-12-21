@@ -126,7 +126,9 @@ export class ReliefStockSelector {
     });
   }
   private clear() {
-    this.warehouse.set('');
+    // Typhoon Ada run (21 Dec 2026): the plan's warehouse for this barangay is chosen first, as Hand over now does.
+    const site = this.context().site_warehouse_id;
+    this.warehouse.set(site && this.warehouses().some((w) => w.id === site) ? site : '');
     this.lot.set('');
     this.reference.set('');
     this.reviewed.set(false);

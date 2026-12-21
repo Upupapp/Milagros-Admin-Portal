@@ -44,7 +44,7 @@ const PAGE = 10;
             <thead>
               <tr>
                 <th scope="col">Family</th>
-                <th scope="col">Program</th>
+                <th scope="col">Relief</th>
                 <th scope="col">Approved</th>
                 <th scope="col"><span class="sr-only">Hand out</span></th>
               </tr>
@@ -53,12 +53,15 @@ const PAGE = 10;
               @for (r of rows(); track r.intake.id) {
                 <tr>
                   <th scope="row" class="fam">{{ r.family.family_name }}</th>
-                  <td class="prog">{{ r.program?.label ?? 'Not decided yet' }}</td>
+                  <!-- Typhoon Ada run (21 Dec 2026): an app request names no program (staff choose it in step 2, on the
+                       operation), so the row says what the family gets: the program when the request names one, else
+                       the item. -->
+                  <td class="prog">{{ r.program?.label ?? r.intake.item?.label ?? 'Not chosen yet' }}</td>
                   <td class="nw when">{{ approvedAt(r) }}</td>
                   <td class="act">
                     <a
                       class="btn small primary"
-                      [routerLink]="['/sakuna/relief-and-logistics/needs', r.intake.id, 'handout']"
+                      [routerLink]="['/sakuna/relief-and-logistics/needs', r.intake.id]"
                       [attr.aria-label]="'Hand out to ' + r.family.family_name"
                       >Hand out</a
                     >

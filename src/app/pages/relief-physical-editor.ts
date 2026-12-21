@@ -149,6 +149,7 @@ export class ReliefPhysicalEditor {
             unit: c.approved.unit,
           },
           options: p.items,
+          site_warehouse_id: p.site_warehouse_id ?? null,
           has_next_page: p.next_cursor !== null,
           checked_at: p.server_time,
           source_label: 'Stock you can use',
