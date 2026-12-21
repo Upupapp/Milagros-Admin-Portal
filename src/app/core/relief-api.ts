@@ -17,7 +17,13 @@ export interface ReliefWarehouse extends ReliefRow {
   name: string;
   active: boolean;
   provenance: ReliefProvenance;
+  /** Relief stage B (backend 9c06d2b, 21 Dec 2026): optional; an older server leaves them out. */
+  address?: string | null;
+  description?: string | null;
 }
+/** Relief stage B: what kind of goods an item is. */
+export const RELIEF_ITEM_CATEGORIES = ['food', 'water', 'hygiene', 'shelter', 'medical', 'clothing', 'other'] as const;
+export type ReliefItemCategory = (typeof RELIEF_ITEM_CATEGORIES)[number];
 export interface ReliefItem extends ReliefRow {
   office_id: string;
   name: string;
@@ -26,6 +32,7 @@ export interface ReliefItem extends ReliefRow {
   low_buffer: string;
   active: boolean;
   provenance: ReliefProvenance;
+  category?: ReliefItemCategory | null;
 }
 export interface ReliefCycle extends ReliefRow {
   office_id: string;
@@ -41,6 +48,10 @@ export interface ReliefCycle extends ReliefRow {
   closed_at?: string | null;
   closed_by_user_id?: string | null;
   close_reason?: string | null;
+  /** Relief stage B: worked out by the server on read (never sent back as data). */
+  status?: 'scheduled' | 'open' | 'closed';
+  /** Relief stage B: the barangays the operation serves ([] or absent: not set). */
+  barangay_ids?: string[];
 }
 /** Relief plan 4.1: who closing a relief operation affects, counted before it is closed. */
 export interface ReliefCloseImpact {
@@ -135,6 +146,12 @@ export interface ReliefHistory extends ReliefRow {
 export interface ReliefContextInventory {
   warehouses: { id: string; version: number; office_id: string; name: string; barangay_id: string }[];
   items: { id: string; version: number; office_id: string; name: string; unit_code: string; precision: number; active: boolean }[];
+  /** The stock capabilities; `transfer_stock` is there (true or false) only from relief stage B (backend 9c06d2b) on. */
+  capabilities?: Partial<Record<string, boolean>>;
+}
+/** True when the server has relief stage B (address, category, receipt reference, set aside, transfer). */
+export function reliefStageB(capabilities: Partial<Record<string, boolean>> | null | undefined): boolean {
+  return !!capabilities && typeof capabilities['transfer_stock'] === 'boolean';
 }
 /** `offices` names the caller's relief offices (all offices for the Super Admin); older servers leave it out. */
 export interface ReliefContext {
@@ -151,7 +168,7 @@ export interface ReliefContext {
 /** The body of a warehouse, item or cycle create: the record without its server-set row fields. */
 export type ReliefWarehouseData = Omit<ReliefWarehouse, keyof ReliefRow>;
 export type ReliefItemData = Omit<ReliefItem, keyof ReliefRow>;
-export type ReliefCycleData = Omit<ReliefCycle, keyof ReliefRow | 'closed_at' | 'closed_by_user_id' | 'close_reason'>;
+export type ReliefCycleData = Omit<ReliefCycle, keyof ReliefRow | 'closed_at' | 'closed_by_user_id' | 'close_reason' | 'status'>;
 export type ReliefReferenceKind = 'warehouse' | 'item' | 'cycle';
 export interface ReliefReferenceCreate<T> {
   client_uuid: string;

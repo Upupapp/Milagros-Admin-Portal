@@ -61,6 +61,9 @@ import { plainQty, qtyUnit } from '../../core/relief-qty';
                 @if (e.provider) {
                   <small>From {{ e.provider }}</small>
                 }
+                @if (e.reference) {
+                  <small>Ref. {{ e.reference }}</small>
+                }
                 @if (reason(e); as r) {
                   <small>{{ r }}</small>
                 }

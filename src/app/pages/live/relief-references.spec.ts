@@ -150,6 +150,22 @@ const fill = (panel: ReliefReferencesPanel, d: ReferenceDraft) => {
 const cycleDraft = () => draft({ name: 'Sample cycle (synthetic)', code: 'SAMPLE-1', opens_at: at(DAY), closes_at: at(30 * DAY) });
 
 describe('relief reference body checks', () => {
+  it('sends address, description and category only when filled in, and clears them with null (relief stage B, 21 Dec 2026)', () => {
+    const w = referenceData('warehouse', draft({ address: ' Purok 2, Tawad ', description: '' }));
+    expect('data' in w && w.data).toMatchObject({ address: 'Purok 2, Tawad' });
+    expect('data' in w && 'description' in w.data).toBe(false);
+    // A record that had an address: emptying it sends null, which clears it.
+    const was = { address: 'Old address', description: null } as never;
+    const cleared = referenceData('warehouse', draft({ address: '' }), Date.now(), was);
+    expect('data' in cleared && (cleared.data as { address?: unknown }).address).toBeNull();
+    expect('data' in cleared && 'description' in cleared.data).toBe(false);
+    const i = referenceData('item', draft({ unit_code: 'pack', category: 'food' }));
+    expect('data' in i && i.data).toMatchObject({ category: 'food' });
+    const none = referenceData('item', draft({ unit_code: 'pack' }));
+    expect('data' in none && 'category' in none.data).toBe(false);
+    expect(referenceData('warehouse', draft({ address: 'x'.repeat(301) }))).toMatchObject({ fields: ['address'] });
+  });
+
   it('builds each kind with only its own fields', () => {
     expect(referenceData('warehouse', draft(), now)).toEqual({
       data: { office_id: office, barangay_id: barangay, name: 'Sample warehouse (synthetic)', active: true, provenance: source },
@@ -304,6 +320,21 @@ describe('ReliefReferencesPanel', () => {
     x.render();
     expect(x.panel.formShown()).toBe(false);
     expect(x.el().querySelector('input[name=ref-name]')).toBeNull();
+  });
+
+  it('asks for address and description only once the server takes them (relief stage B, 21 Dec 2026)', async () => {
+    const open = async (ctx?: ReliefContext) => {
+      const x = await setup(ctx ? { ctx } : {});
+      x.render();
+      [...x.el().querySelectorAll('button')].find((b) => b.textContent!.includes('New warehouse'))!.click();
+      x.render();
+      return x;
+    };
+    expect((await open()).el().querySelector('[name=ref-address]')).toBeNull();
+    TestBed.resetTestingModule();
+    const x = await open(context({ inventory: { warehouses: [], items: [], capabilities: { transfer_stock: false } } }));
+    expect(x.el().querySelector('[name=ref-address]')).not.toBeNull();
+    expect(x.el().querySelector('[name=ref-description]')).not.toBeNull();
   });
 
   it('on its own page shows only that list, named once, with no switch (Inventory › Warehouses / Items, 21 Dec 2026)', async () => {

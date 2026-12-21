@@ -19,6 +19,9 @@ export interface InventoryContext {
     view_ledger: boolean;
     recover_own_commands: boolean;
     adjust_stock?: boolean;
+    /** Relief stage B (backend 9c06d2b): set aside / release, and move to another warehouse. Absent on an older server. */
+    quarantine_stock?: boolean;
+    transfer_stock?: boolean;
   };
   dependencies: { stock_recording: 'available' | 'unavailable'; entitlement: 'unavailable'; distribution: 'unavailable' };
   warehouses: WarehouseSummary[];
@@ -59,6 +62,8 @@ export interface StockLot {
   };
   receive: { allowed: boolean; reasons: StockReason[] };
   adjust?: { allowed: boolean; reasons: string[] };
+  /** Relief stage B: whether this batch can be moved to another warehouse now, and why not. */
+  transfer?: { allowed: boolean; reasons: string[] };
   server_time: string;
 }
 export interface LotBalance {
@@ -96,6 +101,8 @@ export interface ReceiveStock {
     occurred_at: string;
     source: string;
     provider: string;
+    /** Relief stage B (backend 9c06d2b): a delivery receipt or PO number, up to 120 characters. */
+    reference?: string;
     reason: string;
     follow_up: string;
     condition: 'usable';
@@ -125,12 +132,24 @@ export interface StockOutcome {
   server_time: string;
 }
 export type InventoryPage = Page<StockLot> & { server_time: string };
-export type LedgerMovementKind = StockReceipt['kind'] | 'stock_reserve' | 'stock_unreserve' | 'stock_release' | 'stock_adjustment';
+export type LedgerMovementKind =
+  | StockReceipt['kind']
+  | 'stock_reserve'
+  | 'stock_unreserve'
+  | 'stock_release'
+  | 'stock_adjustment'
+  // Relief stage B (backend 9c06d2b, 21 Dec 2026): set aside and moved between warehouses.
+  | 'stock_quarantine'
+  | 'stock_unquarantine'
+  | 'stock_transfer_out'
+  | 'stock_transfer_in';
 export type LedgerEntry = Omit<StockReceipt, 'kind'> & {
   kind: LedgerMovementKind;
   source: string;
   reason: string;
   provider: string | null;
+  /** Relief stage B: the delivery receipt or PO number, or the transfer's reference (null when none; absent on an older server). */
+  reference?: string | null;
 };
 export function stockLedgerLabel(kind: LedgerMovementKind): string {
   return (
@@ -143,6 +162,10 @@ export function stockLedgerLabel(kind: LedgerMovementKind): string {
         stock_unreserve: 'Reservation freed',
         stock_release: 'Released from the warehouse',
         stock_adjustment: 'Physical count correction',
+        stock_quarantine: 'Set aside (quarantined)',
+        stock_unquarantine: 'Released from quarantine',
+        stock_transfer_out: 'Moved to another warehouse',
+        stock_transfer_in: 'Moved in from another warehouse',
       } as Record<string, string>
     )[kind] ?? 'Unrecognized stock movement'
   );

@@ -8,6 +8,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
+import { reliefStageB } from '../../core/relief-api';
 import { STOCK_STATUS, StockStatus, stockStatus } from '../../core/relief-stock-status';
 import { ApiError, describeError } from '../../core/api-client';
 import type { FieldLabels } from '../../core/api-client';
@@ -33,7 +34,15 @@ import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { StockHistory } from './stock-history';
 import { Pager, pageOf } from '../pager';
 
-type Input = { quantity: string; source: string; provider: string; reason: string; occurred_at: string; confirmed: boolean };
+type Input = {
+  quantity: string;
+  source: string;
+  provider: string;
+  reference: string;
+  reason: string;
+  occurred_at: string;
+  confirmed: boolean;
+};
 type Pending = {
   schema: 1;
   actor: string;
@@ -80,7 +89,11 @@ function validStockPending(value: unknown, actor: string): value is Pending {
     text(receive.provider, 500) &&
     !!receive.provider.trim() &&
     receive.follow_up === '' &&
-    Object.keys(f).sort().join(',') === 'condition,damaged,follow_up,occurred_at,provider,quantity,reason,source'
+    (receive.reference === undefined || text(receive.reference, 120)) &&
+    Object.keys(f)
+      .filter((k) => k !== 'reference')
+      .sort()
+      .join(',') === 'condition,damaged,follow_up,occurred_at,provider,quantity,reason,source'
   );
 }
 /** The form's labels by the server's field path, so a refused save names the field (Final-QA L-3). */
@@ -89,9 +102,10 @@ const STOCK_LABELS: FieldLabels = {
   '/fields/occurred_at': 'Count or receipt time',
   '/fields/source': 'Delivery proof',
   '/fields/provider': 'Supplier or donor',
+  '/fields/reference': 'Receipt or PO number',
   '/fields/reason': 'Reason',
 };
-const blank = (): Input => ({ quantity: '', source: '', provider: '', reason: '', occurred_at: '', confirmed: false });
+const blank = (): Input => ({ quantity: '', source: '', provider: '', reference: '', reason: '', occurred_at: '', confirmed: false });
 
 @Component({
   selector: 'app-relief-stock',
@@ -184,6 +198,13 @@ export class ReliefStockPage {
   readonly actor = computed(() => JSON.stringify([this.access.signedIn()?.id, this.access.current().id, this.access.viewingAs()]));
   /** The warehouses, items & cycles card shows only to someone who can edit them: `core/relief-catalogue-access.ts`. */
   readonly catalogueShown = computed(() => reliefCatalogueShown(this.access, this.config));
+  /** Relief stage B: the receipt number shows only once the server takes it. */
+  readonly stageB = computed(() => reliefStageB(this.context()?.capabilities as Partial<Record<string, boolean>> | undefined));
+  /** Relief stage B: Move or set aside shows when the server offers either to this account (an older server offers neither). */
+  readonly canMove = computed(() => {
+    const c = this.context()?.capabilities;
+    return !this.access.viewingAs() && !!(c?.transfer_stock || c?.quarantine_stock);
+  });
   /** A new system: no warehouse yet, and this person can add one (in Warehouses & items, which then fills the page). */
   readonly noWarehouseYet = computed(
     () => this.view === 'inventory' && this.catalogueShown() && !!this.context() && !this.context()!.warehouses.length,
@@ -569,6 +590,8 @@ export class ReliefStockPage {
             occurred_at: d.occurred_at,
             source: d.source,
             provider: d.provider,
+            // Relief stage B (21 Dec 2026): a delivery receipt or PO number, sent only when filled in.
+            ...(d.reference.trim() ? { reference: d.reference.trim() } : {}),
             reason: d.reason,
             follow_up: '',
           },

@@ -1,0 +1,163 @@
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { AccessService, type Person } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { ApiError } from '../../core/api-client';
+import { CurrentRound } from '../../core/relief-current-round';
+import { ReliefStockApi, type StockLot } from '../../core/relief-stock-api';
+import { StockMoveApi } from '../../core/stock-move-api';
+import { until } from '../../../testing/until';
+import { StockMovePage, moveProblem } from './stock-move';
+
+const office = 'office-1';
+const wA = { id: 'wa', version: 1, office_id: office, name: 'Sample warehouse A (synthetic)', barangay_id: 'b1' },
+  wB = { id: 'wb', version: 1, office_id: office, name: 'Sample warehouse B (synthetic)', barangay_id: 'b2' },
+  wOther = { id: 'wo', version: 1, office_id: 'office-2', name: 'Other office warehouse (synthetic)', barangay_id: 'b3' };
+const lot = (over: Partial<StockLot['balance']> = {}): StockLot =>
+  ({
+    lot_id: 'lot-1',
+    lot_version: 3,
+    warehouse: wA,
+    item: { id: 'i1', version: 1, office_id: office, name: 'Sample food pack', unit_code: 'pack', precision: 0, active: true },
+    lot_code: 'SAMPLE-1',
+    unit: { unit_code: 'pack', precision: 0 },
+    expiry_kind: 'known',
+    expires_on: '2099-01-01',
+    opening: { state: 'declared' },
+    balance: { on_hand: '200', reserved: '10', quarantined: '5', available: '185', low_stock: false, ...over },
+    receive: { allowed: true, reasons: [] },
+    transfer: { allowed: true, reasons: [] },
+    server_time: '2026-12-21T00:00:00Z',
+  }) as unknown as StockLot;
+const who: Person = {
+  id: 'sa',
+  name: 'Synthetic staff',
+  role: 'Test',
+  superAdmin: true,
+  scope: 'lgu',
+  tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': ['View', 'Adjust stock'] } } },
+} as Person;
+
+describe('what is wrong with a move before it is sent (relief stage B, 21 Dec 2026)', () => {
+  const d = (over = {}) => ({ quantity: '20', to: 'wb', reference: '', reason: '', ...over });
+  it('moves only what is free, to a chosen warehouse', () => {
+    expect(moveProblem('transfer', lot(), d())).toBe('');
+    expect(moveProblem('transfer', lot(), d({ quantity: '186' }))).toBe('This batch has only 185 packs free.');
+    expect(moveProblem('transfer', lot(), d({ to: '' }))).toBe('Choose the warehouse to move it to.');
+    expect(moveProblem('transfer', lot(), d({ quantity: '1.5' }))).toContain('whole numbers');
+    expect(moveProblem('transfer', null, d())).toBe('Choose the batch.');
+  });
+  it('sets aside only what is free, releases only what is set aside, and asks why', () => {
+    expect(moveProblem('set_aside', lot(), d({ reason: 'Wet packs' }))).toBe('');
+    expect(moveProblem('set_aside', lot(), d())).toBe('Say why.');
+    expect(moveProblem('release', lot(), d({ quantity: '5', reason: 'Checked' }))).toBe('');
+    expect(moveProblem('release', lot(), d({ quantity: '6', reason: 'Checked' }))).toBe('This batch has only 5 packs set aside.');
+  });
+});
+
+async function setup(opts: { caps?: object; transfer?: () => Promise<unknown> } = {}) {
+  const stock = {
+    context: vi.fn().mockResolvedValue({
+      contract: 'S07-STOCK-1',
+      capabilities: { view_inventory: true, transfer_stock: true, quarantine_stock: true, ...opts.caps },
+      dependencies: { stock_recording: 'available' },
+      warehouses: [wA, wB, wOther],
+    }),
+    inventory: vi.fn().mockResolvedValue({ items: [lot()], next_cursor: null }),
+  };
+  const move = {
+    transfer: vi.fn(opts.transfer ?? (() => Promise.resolve({ original: { to: { lot_id: 'lot-2', lot_created: true } }, current: lot() }))),
+    quarantine: vi.fn().mockResolvedValue({ original: {}, current: lot() }),
+  };
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ warehouse: 'wa', lot: 'lot-1' }) } } },
+      { provide: AccessService, useValue: { current: signal(who), signedIn: signal({ id: 'sa' }), viewingAs: signal(null) } },
+      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
+      { provide: ReliefStockApi, useValue: stock },
+      { provide: StockMoveApi, useValue: move },
+      { provide: CurrentRound, useValue: { rows: signal([]), summaries: signal([]), complete: signal(true), load: vi.fn() } },
+    ],
+  });
+  const fixture = TestBed.createComponent(StockMovePage);
+  const el = fixture.nativeElement as HTMLElement;
+  const render = () => {
+    fixture.detectChanges();
+    return el.textContent ?? '';
+  };
+  await until(
+    () => !!fixture.componentInstance.lot(),
+    () => render(),
+  );
+  render();
+  return { fixture, el, page: fixture.componentInstance, move, render };
+}
+
+describe('Move or set aside stock (relief stage B, 21 Dec 2026)', () => {
+  it('moves stock to another warehouse of the same office only, and says what happened', async () => {
+    const x = await setup();
+    expect([...x.el.querySelectorAll('select[name=to] option')].map((o) => o.textContent!.trim())).toEqual([
+      'Choose the warehouse',
+      'Sample warehouse B (synthetic)',
+    ]);
+    x.page.set('to', 'wb');
+    x.page.set('quantity', '50');
+    x.page.set('reference', 'TR-1');
+    x.render();
+    await x.page.save();
+    expect(x.move.transfer).toHaveBeenCalledWith(
+      'lot-1',
+      expect.objectContaining({ expected_version: 3, to_warehouse_id: 'wb', quantity: '50', reference: 'TR-1' }),
+    );
+    const text = x.render();
+    expect(text).toContain('Moved 50 packs');
+    expect(text).toContain('from Sample warehouse A (synthetic) to Sample warehouse B (synthetic)');
+    expect(text).toContain('A batch with the same name was made there.');
+  });
+
+  it('resends the same request after an unclear answer, so it is never done twice', async () => {
+    let calls = 0;
+    const x = await setup({
+      transfer: () =>
+        ++calls === 1 ? Promise.reject(new ApiError(503, 'UNAVAILABLE', 'x')) : Promise.resolve({ original: {}, current: lot() }),
+    });
+    x.page.set('to', 'wb');
+    x.page.set('quantity', '10');
+    await x.page.save();
+    expect(x.render()).toContain('We could not confirm it was saved.');
+    await x.page.save();
+    const [first, second] = x.move.transfer.mock.calls.map((c) => ((c as unknown[])[1] as { client_uuid: string }).client_uuid);
+    expect(second).toBe(first);
+  });
+
+  it('names a refusal by its code in plain words', async () => {
+    const x = await setup({ transfer: () => Promise.reject(new ApiError(422, 'RELIEF_WAREHOUSE_INACTIVE', 'x')) });
+    x.page.set('to', 'wb');
+    x.page.set('quantity', '10');
+    await x.page.save();
+    expect(x.render()).toContain('That warehouse is archived. Choose a warehouse in use.');
+  });
+
+  it('sets stock aside with a reason', async () => {
+    const x = await setup();
+    x.page.pickAction('set_aside');
+    x.page.set('quantity', '5');
+    x.page.set('reason', 'Packs got wet');
+    await x.page.save();
+    expect(x.move.quarantine).toHaveBeenCalledWith(
+      'lot-1',
+      expect.objectContaining({ direction: 'set_aside', quantity: '5', reason: 'Packs got wet' }),
+    );
+    expect(x.render()).toContain('Set aside 5 packs');
+  });
+
+  it('offers only what the server allows this account', async () => {
+    const x = await setup({ caps: { transfer_stock: false } });
+    expect([...x.el.querySelectorAll('[role=radio]')].map((b) => b.textContent!.trim())).toEqual([
+      'Set aside',
+      'Release what was set aside',
+    ]);
+  });
+});

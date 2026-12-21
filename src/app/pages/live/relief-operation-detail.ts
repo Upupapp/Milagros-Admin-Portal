@@ -9,7 +9,8 @@ import { CurrentRound } from '../../core/relief-current-round';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
-import { operationDates } from './relief-operations';
+import { operationDates, operationStatus } from './relief-operations';
+import { barangaysText } from '../../core/barangays';
 
 /**
  * One relief operation on a page of its own (redesign brief, 21 Dec 2026), from today's data: what it is, the programs
@@ -30,7 +31,8 @@ import { operationDates } from './relief-operations';
         >
         @if (op(); as c) {
           <h2>{{ c.name }}</h2>
-          <span class="pill" [class.tone-green]="open()" [class.tone-slate]="!open()">{{ open() ? 'Open' : 'Closed' }}</span>
+          @let st = statusOf(c);
+          <span class="pill {{ st.tone }}">{{ st.label }}</span>
           <span class="sp"></span>
           <button type="button" class="ibtn" aria-label="Refresh" title="Refresh" [disabled]="busy()" (click)="load()">
             <app-icon name="rotate" [size]="16" />
@@ -58,6 +60,9 @@ import { operationDates } from './relief-operations';
               <div><dt>Kind</dt><dd>{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }}</dd></div>
               <div><dt>Dates</dt><dd>{{ dates(c) }}</dd></div>
               <div><dt>Code</dt><dd class="rmono">{{ c.code }}</dd></div>
+              @if (served(c); as where) {
+                <div><dt>Serves</dt><dd>{{ where }}</dd></div>
+              }
               @if (!open() && c.close_reason) {
                 <div><dt>Why it closed</dt><dd>{{ c.close_reason }}</dd></div>
               }
@@ -134,6 +139,8 @@ export class ReliefOperationDetailPage {
   readonly op = signal<ReliefCycle | null>(null);
   readonly impact = signal<ReliefCloseImpact | null>(null);
   readonly impactError = signal('');
+  /** Barangay names by ID, read only when the operation names its barangays. */
+  readonly barangayNames = signal(new Map<string, string>());
   readonly busy = signal(false);
   readonly error = signal('');
   readonly open = computed(() => {
@@ -146,6 +153,11 @@ export class ReliefOperationDetailPage {
     return rows ? [...new Set(rows.filter((r) => r.cycleId === this.id).map((r) => r.program.label))] : null;
   });
   protected readonly dates = operationDates;
+  protected readonly statusOf = operationStatus;
+  /** The barangays it serves (relief stage B), in words; empty when not set. */
+  protected served(c: ReliefCycle) {
+    return c.barangay_ids?.length ? barangaysText(c.barangay_ids.map((id) => this.barangayNames().get(id) ?? '').filter(Boolean)) : '';
+  }
   private epoch = 0;
   private controller: AbortController | null = null;
 
@@ -169,6 +181,11 @@ export class ReliefOperationDetailPage {
       const c = await this.api.cycle(this.id, controller.signal);
       if (epoch !== this.epoch) return;
       this.op.set(c);
+      if (c.barangay_ids?.length)
+        void this.api.barangays(controller.signal).then(
+          (list) => epoch === this.epoch && this.barangayNames.set(new Map(list.map((b) => [b.id, b.name]))),
+          () => undefined,
+        );
     } catch (e) {
       if (epoch === this.epoch && !controller.signal.aborted) this.error.set(describeError(e));
       if (epoch === this.epoch) this.busy.set(false);

@@ -22,6 +22,18 @@ export function closeCarriesOn(n: Pick<ReliefCloseImpact, 'cycle_id' | 'programs
   if (n.programs.length || !rows?.length || !rows.every((r) => r.open && r.cycleId !== n.cycle_id)) return '';
   return [...new Set(rows.map((r) => r.label))].join(', ');
 }
+/**
+ * An operation's status in words (relief stage B, 21 Dec 2026): Scheduled before it opens, Open, or Closed (closed by
+ * staff, or past its end). The server works it out; an older server without it reads as Open or Closed here.
+ */
+export function operationStatus(c: Pick<ReliefCycle, 'active' | 'closed_at' | 'status'>): { label: string; tone: string } {
+  const s = c.status ?? (c.active && !c.closed_at ? 'open' : 'closed');
+  return s === 'scheduled'
+    ? { label: 'Scheduled', tone: 'tone-sky' }
+    : s === 'open'
+      ? { label: 'Open', tone: 'tone-green' }
+      : { label: 'Closed', tone: 'tone-slate' };
+}
 export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | 'closed_at' | 'active'>) {
   const from = fmtDate(c.opens_at);
   if (c.closed_at) return `${from} to ${fmtDate(c.closed_at)}`;
@@ -76,7 +88,8 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                       <!-- Review run 3 (19 Dec 2026): a closed operation's reason sits, labelled, under its status, so it
                            no longer widens the actions column and squeezes the names. -->
                       <td>
-                        <span class="pill" [class.tone-green]="isOpen(c)" [class.tone-slate]="!isOpen(c)">{{ isOpen(c) ? 'Open' : 'Closed' }}</span>
+                        @let st = statusOf(c);
+                        <span class="pill {{ st.tone }}">{{ st.label }}</span>
                         @if (!isOpen(c) && c.close_reason) {
                           <small class="why">Reason: {{ c.close_reason }}</small>
                         }
@@ -171,6 +184,7 @@ export class ReliefOperationsPage {
   readonly impact = signal<ReliefCloseImpact | null>(null);
   readonly reason = signal('');
   protected readonly dates = operationDates;
+  protected readonly statusOf = operationStatus;
   constructor() {
     effect(() => {
       if (this.allowed()) untracked(() => void this.load());

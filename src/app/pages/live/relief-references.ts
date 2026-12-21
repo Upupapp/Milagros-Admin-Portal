@@ -7,7 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
 import { exactDecimalValid } from '../../core/relief-stock-api';
-import { ReliefApi, reliefOfficeChoices } from '../../core/relief-api';
+import { RELIEF_ITEM_CATEGORIES, type ReliefItemCategory, ReliefApi, reliefOfficeChoices, reliefStageB } from '../../core/relief-api';
 import type {
   ReliefBarangayOption,
   ReliefContext,
@@ -41,6 +41,10 @@ export interface ReferenceDraft {
   source: string;
   checked_at: string;
   expires_at: string;
+  /** Relief stage B (21 Dec 2026): warehouse address and description, item category; all optional. */
+  address: string;
+  description: string;
+  category: string;
 }
 export type DraftField = keyof ReferenceDraft;
 export type ReferenceData = ReliefWarehouseData | ReliefItemData | ReliefCycleData;
@@ -73,6 +77,9 @@ export const blankReferenceDraft = (): ReferenceDraft => ({
   source: '',
   checked_at: '',
   expires_at: '',
+  address: '',
+  description: '',
+  category: '',
 });
 const referenceKindLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouse', item: 'Item', cycle: 'Relief operation' };
 const referenceFieldLabel: Record<DraftField, string> = {
@@ -90,7 +97,28 @@ const referenceFieldLabel: Record<DraftField, string> = {
   source: 'Where these details come from',
   checked_at: 'Details checked',
   expires_at: 'Check again by',
+  address: 'Address',
+  description: 'Description',
+  category: 'Category',
 };
+/** Item categories in plain words. */
+export const categoryLabel: Record<ReliefItemCategory, string> = {
+  food: 'Food',
+  water: 'Water',
+  hygiene: 'Hygiene',
+  shelter: 'Shelter',
+  medical: 'Medical',
+  clothing: 'Clothing',
+  other: 'Other',
+};
+/**
+ * An optional text the server added in stage B: sent when filled in; when emptied on a record that had one, sent as
+ * null (which clears it); otherwise left out, so an older server that does not know the field is never sent it.
+ */
+function optional(key: 'address' | 'description' | 'category', v: string, was?: ReferenceRecord): Record<string, string | null> {
+  if (v.trim()) return { [key]: v.trim() };
+  return was && (was as unknown as Record<string, unknown>)[key] ? { [key]: null } : {};
+}
 const usedByLabel: Record<string, string> = {
   stock_batches: 'stock batches',
   stock_movements: 'stock movements',
@@ -115,7 +143,12 @@ type Problem = { problem: string; fields: DraftField[] };
  * Builds the create or edit body for one kind from the shared draft, or says what is wrong and which field. It
  * mirrors the server's checks so most mistakes are caught before sending; the server still has the last word.
  */
-export function referenceData(kind: ReliefReferenceKind, d: ReferenceDraft, now = Date.now()): { data: ReferenceData } | Problem {
+export function referenceData(
+  kind: ReliefReferenceKind,
+  d: ReferenceDraft,
+  now = Date.now(),
+  was?: ReferenceRecord,
+): { data: ReferenceData } | Problem {
   if (!uuid.test(d.office_id)) return { problem: 'Choose the office this record belongs to.', fields: ['office_id'] };
   if (!text(d.name)) return { problem: 'Enter a name.', fields: ['name'] };
   if (!text(d.source)) return { problem: 'Enter where these details come from.', fields: ['source'] };
@@ -133,7 +166,19 @@ export function referenceData(kind: ReliefReferenceKind, d: ReferenceDraft, now 
     name = d.name.trim();
   if (kind === 'warehouse') {
     if (!uuid.test(d.barangay_id)) return { problem: 'Choose the warehouse barangay.', fields: ['barangay_id'] };
-    return { data: { office_id: d.office_id, barangay_id: d.barangay_id, name, active: d.active, provenance } };
+    if (d.address.trim().length > 300) return { problem: 'Keep the address to 300 characters.', fields: ['address'] };
+    if (d.description.trim().length > 1000) return { problem: 'Keep the description to 1000 characters.', fields: ['description'] };
+    return {
+      data: {
+        office_id: d.office_id,
+        barangay_id: d.barangay_id,
+        name,
+        active: d.active,
+        provenance,
+        ...optional('address', d.address, was),
+        ...optional('description', d.description, was),
+      },
+    };
   }
   if (kind === 'item') {
     const precision = Number(d.precision);
@@ -153,6 +198,7 @@ export function referenceData(kind: ReliefReferenceKind, d: ReferenceDraft, now 
         low_buffer: d.low_buffer,
         active: d.active,
         provenance,
+        ...(d.category && !(RELIEF_ITEM_CATEGORIES as readonly string[]).includes(d.category) ? {} : optional('category', d.category, was)),
       },
     };
   }
@@ -192,10 +238,13 @@ export function referenceDraftOf(kind: ReliefReferenceKind, r: ReferenceRecord):
     checked_at: r.provenance.checked_at,
     expires_at: r.provenance.expires_at,
   };
-  if (kind === 'warehouse') return { ...d, barangay_id: (r as ReliefWarehouse).barangay_id };
+  if (kind === 'warehouse') {
+    const w = r as ReliefWarehouse;
+    return { ...d, barangay_id: w.barangay_id, address: w.address ?? '', description: w.description ?? '' };
+  }
   if (kind === 'item') {
     const i = r as ReliefItem;
-    return { ...d, unit_code: i.unit_code, precision: String(i.precision), low_buffer: i.low_buffer };
+    return { ...d, unit_code: i.unit_code, precision: String(i.precision), low_buffer: i.low_buffer, category: i.category ?? '' };
   }
   const c = r as ReliefCycle;
   return { ...d, code: c.code, opens_at: c.opens_at, closes_at: c.closes_at, event_id: c.event_id ?? '' };
@@ -341,6 +390,10 @@ export class ReliefReferencesPanel {
   readonly list = signal<ReliefReferenceKind>('warehouse');
   readonly formOpen = signal(false);
   readonly lookupOpen = signal(false);
+  readonly categories = RELIEF_ITEM_CATEGORIES;
+  /** Address, description and category show only once the server takes them (an older server refuses unknown fields). */
+  readonly stageB = computed(() => reliefStageB(this.context()?.inventory?.capabilities));
+  readonly categoryLabel = categoryLabel;
   readonly listLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouses', item: 'Items', cycle: 'Operations' };
   /** On a list's own page the tray above names it, so the heading counts instead of repeating the name (STYLE.md, Name once). */
   countLine(kind: 'warehouse' | 'item') {
@@ -579,8 +632,8 @@ export class ReliefReferencesPanel {
   async save() {
     if (this.sample || !this.canManage() || this.busy() || this.formLocked()) return;
     const kind = this.kind(),
-      checked = referenceData(kind, this.draft()),
-      editing = this.editing();
+      editing = this.editing(),
+      checked = referenceData(kind, this.draft(), Date.now(), editing?.record);
     if ('problem' in checked) {
       this.fail(join(checked.problem, 'Nothing was sent'), checked.fields);
       return;
@@ -855,6 +908,7 @@ export class ReliefReferencesPanel {
     if (typeof v === 'boolean') return v ? 'Active' : 'Inactive';
     if (f === 'office_id') return this.officeLabel(v);
     if (f === 'barangay_id') return this.barangayName(v);
+    if (f === 'category') return v ? (categoryLabel[v as ReliefItemCategory] ?? v) : '(empty)';
     if (['opens_at', 'closes_at', 'checked_at', 'expires_at'].includes(f)) return dateTime(v);
     return v || '(empty)';
   }

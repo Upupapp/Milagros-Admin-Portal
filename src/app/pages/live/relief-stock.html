@@ -11,6 +11,15 @@
     ><app-icon name="edit" [size]="16" />Correct a count</a
   >
   }
+  @if (canMove()) {
+  <a
+    inBanner
+    class="btn ghost"
+    [routerLink]="link('stock-move')"
+    [queryParams]="selected() ? { warehouse: selected()!.warehouse.id, lot: selected()!.lot_id } : warehouse() ? { warehouse: warehouse() } : {}"
+    ><app-icon name="arrow" [size]="16" />Move or set aside</a
+  >
+  }
 </app-relief-tabs>
 } @if (error()) {
 <p class="rnote bad" role="alert" data-reveal tabindex="-1">{{ error() }}</p>
@@ -345,7 +354,17 @@
         required
         aria-required="true"
     /></label>
-    }
+    @if (stageB()) {
+    <label class="rfield"
+      >Receipt or PO number (Optional)<input
+        name="reference"
+        maxlength="120"
+        autocomplete="off"
+        placeholder="For example DR-2026-0142"
+        [ngModel]="input().reference"
+        (ngModelChange)="set('reference', $event)"
+    /></label>
+    } }
     <label class="rfield"
       >{{ mode() === 'opening' ? 'Why you are entering the starting count *' : 'Notes (Optional)' }}<textarea
         name="reason"
