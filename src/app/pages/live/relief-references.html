@@ -1,7 +1,7 @@
 <section class="rcard" aria-labelledby="references-heading">
  <div class="rtitle"><h2 id="references-heading">Warehouses &amp; items</h2><span class="sp"></span>@if(!sample&&canManage()&&context()){<button type="button" class="ibtn" aria-label="Refresh lists" title="Refresh lists" [disabled]="busy()||writing()" (click)="refreshLists()"><app-icon name="rotate" [size]="16" /></button>}</div>
  @if(sample){
-  <p class="rnote" role="note"><b>Sample data.</b> This sample cannot add or change warehouses and items.</p>
+  <p class="rnote" role="note"><span><b>Sample data.</b> This sample cannot add or change warehouses and items.</span></p>
  }@else if(canManage()){
   @if(error()){<p id="ref-error" class="rnote bad" role="alert">{{error()}}</p>}@if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}
   <!-- 17 Dec 2026: the reading line shows only until the lists first arrive; it stayed on screen beside them. -->@if((busy()&&!context())||writing()){<p role="status" aria-live="polite" class="rhint">{{writing()?'Saving the record…':'Reading current records…'}}</p>}

@@ -205,8 +205,8 @@
     <p class="rhint">Choose a batch to see what it holds@if (context()?.capabilities?.view_ledger) { and open its stock history}.</p>
     } @else if (view === 'stock-receive' && lots().length && !selected()) {
     <p class="rnote">
-      Click the batch the stock goes into.@if (catalogueShown()) { No batch for it yet?
-      <a routerLink="/sakuna/relief-and-logistics/batch-create">Make a new empty batch</a> first. }
+      <span>Click the batch the stock goes into.@if (catalogueShown()) { No batch for it yet?
+      <a routerLink="/sakuna/relief-and-logistics/batch-create">Make a new empty batch</a> first. }</span>
     </p>
     }
   </section>
