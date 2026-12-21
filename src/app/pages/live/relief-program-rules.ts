@@ -21,7 +21,7 @@ import { BackLink } from '../back-link';
   imports: [BackLink, ManilaPipe, RouterLink, ReliefRuleEditor, Icon, ReliefTabs, RowOpen, SavedCard],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="none" sub="rules" desc="What each relief program gives a family, and how often." />
+      <app-relief-tabs active="rules" sub="rules" desc="What each relief program gives a family, and how often." />
     }
 
     @if (!key()) {
@@ -177,7 +177,7 @@ import { BackLink } from '../back-link';
           [facts]="[{ label: 'Saved', value: (original.recorded_at | manila) ?? '' }]"
         >
           <a class="btn" routerLink="/sakuna/relief-and-logistics/program-rules">All programs</a>
-          <a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Back to Requests</a>
+          <a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Go to Requests</a>
         </app-saved-card>
       }
     }

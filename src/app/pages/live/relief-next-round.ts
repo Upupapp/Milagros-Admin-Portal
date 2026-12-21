@@ -52,7 +52,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
   imports: [FormsModule, RouterLink, Icon, SavedCard, ReliefTabs, BackLink],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="none" sub="operations" desc="Start a new relief operation, after a disaster or when regular relief ends." />
+      <app-relief-tabs active="operations" sub="operations" desc="Start a new relief operation, after a disaster or when regular relief ends." />
     }
     <header class="rhead">
       <a class="rlink" appBackLink="/sakuna/relief-and-logistics/operations" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Operations') }}</a>

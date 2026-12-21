@@ -39,7 +39,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
   selector: 'app-relief-operations',
   imports: [FormsModule, RouterLink, ReliefTabs, Pager, Icon],
   template: `
-    <app-relief-tabs active="none" sub="operations" desc="Relief operations: when relief is given, and which programs give it.">
+    <app-relief-tabs active="operations" sub="operations" desc="Relief operations: when relief is given, and which programs give it.">
       @if (mayStart()) {
         <a inBanner class="btn light" routerLink="/sakuna/relief-and-logistics/next-round"><app-icon name="plus" [size]="16" />New operation</a>
       }
