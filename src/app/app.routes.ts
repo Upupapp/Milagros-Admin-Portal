@@ -312,15 +312,17 @@ export const routes: Routes = [
         title: 'Hand out · Milagros Admin',
         loadComponent: () => import('./pages/live/relief-qr-lookup').then((m) => m.ReliefQrLookupPage),
       },
-      ...['program-rules', 'program-rules/:programKey'].map((path): Routes[number] => ({
-        path: 'sakuna/relief-and-logistics/' + path,
+      // A program's allowance (owner, 22 Dec 2026: no Programs tab; it is changed from an operation's page). The old
+      // Programs list's address opens Operations (the redirects below).
+      {
+        path: 'sakuna/relief-and-logistics/program-rules/:programKey',
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
-        title: 'Relief programs · Milagros Admin',
+        title: 'Program allowance · Milagros Admin',
         loadComponent: () => import('./pages/live/relief-program-rules').then((m) => m.ReliefProgramRulesPage),
-      })),
+      },
       {
         path: 'sakuna/relief-and-logistics/next-round',
         pathMatch: 'full',
@@ -476,7 +478,8 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/relief').then((m) => m.ReliefPage),
       },
       // Relief plan B12 / 5.13 (18 Dec 2026): the old Family drafts and Staff draft reviews pages are gone. Their addresses
-      // open the page that does that job now: the Overview tab, the Requests list, or Hand out. They sit after the sample
+      // open the page that does that job now: the Overview tab, the Requests list, or Hand out. The Programs list (owner,
+      // 22 Dec 2026) opens Operations, where what each family gets is shown and changed. They sit after the sample
       // build's own routes for these addresses (a redirect can't carry canMatch), so the sample build keeps its pages.
       ...(
         [
@@ -488,6 +491,7 @@ export const routes: Routes = [
           ['distribution', '/distribution-lookup'],
           ['delivery', '/distribution-lookup'],
           ['receipt', '/distribution-lookup'],
+          ['program-rules', '/operations'],
         ] as const
       ).map(([path, to]): Routes[number] => ({
         path: 'sakuna/relief-and-logistics/' + path,

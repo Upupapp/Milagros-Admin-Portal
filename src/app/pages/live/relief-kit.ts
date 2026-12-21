@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../../core/ui';
 import { tabByKey } from '../../core/nav';
@@ -7,6 +7,7 @@ import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { CurrentRound } from '../../core/relief-current-round';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
+import { pendingRuleProgram } from '../../core/relief-rule-model';
 
 const BASE = '/sakuna/relief-and-logistics';
 
@@ -26,7 +27,7 @@ export function officeShortName(name: string) {
     .join('');
 }
 
-export type ReliefTabKey = 'overview' | 'requests' | 'handoff' | 'stock' | 'operations' | 'rules';
+export type ReliefTabKey = 'overview' | 'requests' | 'handoff' | 'stock' | 'operations';
 /** Older tab names some pages still pass: Inventory and Ledger are both the Stock tab (owner's pick A, 17 Dec 2026). */
 export type ReliefTabInput = ReliefTabKey | 'inventory' | 'ledger';
 /** The Inventory tab's own views (Ella's redesign, 21 Dec 2026). */
@@ -36,14 +37,14 @@ const DESC: Record<ReliefTabKey, string> = {
   requests: 'Families’ requests for relief. Open one to review it, step by step.',
   handoff: 'Scan a family’s relief QR to hand out what was approved.',
   stock: 'What goods we have, and where they are kept.',
-  operations: 'When relief is given, and which programs give it.',
-  rules: 'What each relief program gives a family, and how often.',
+  operations: 'When relief is given, and what each family gets.',
 };
 
 /**
  * Owner's pick A (17 Dec 2026, "standardize/centralize the ui"): every relief page opens under the same green banner and
  * one row of tabs. Ella (21 Dec 2026): no More menu; every relief page is a tab, daily work first (Overview, Requests,
- * Hand out, Stock), setup last (Operations, Programs; Ella, 22 Dec 2026: renamed from Programs & allowances). Warehouses & items is the bottom of Stock and New
+ * Hand out, Stock), setup last (Operations). Owner, 22 Dec 2026: no Programs tab; what each family gets is seen and set on
+ * Operations and an operation's own page ("combine them but still the name is operations"). Warehouses & items is the bottom of Stock and New
  * empty batch is offered on Receive stock, so neither has a tab of its own. A page puts its buttons in the banner
  * (`inBanner`) and anything that belongs at the right of the tabs (the Overview's period) in `reliefAside`. `stock`
  * false (no stock recording on this server) leaves out the Stock tab.
@@ -137,7 +138,6 @@ export class ReliefTabs {
       tab('handoff', 'Hand out', '/distribution-lookup'),
       ...(stock ? [tab('stock', 'Inventory', '/inventory')] : []),
       tab('operations', 'Operations', '/operations'),
-      tab('rules', 'Programs', '/program-rules'),
     ];
   });
   private readonly config = inject(API_CONFIG);
@@ -167,9 +167,48 @@ export class ReliefTabs {
       key: r.program.key,
       program: r.program.label,
       operation: r.label,
-      summary: summaries.get(r.program.key) || 'its allowance is under Programs',
+      summary: summaries.get(r.program.key) || 'its allowance is on the operation’s page',
     }));
   });
+}
+
+/**
+ * A change to a program's allowance this person made and could not confirm (the browser kept its backup): said on
+ * Operations and an operation's own page, with the way to that program's allowance, where Check if it was saved runs.
+ * It replaces the card the Programs list showed (owner, 22 Dec 2026: no Programs tab).
+ */
+@Component({
+  selector: 'app-relief-rule-pending',
+  imports: [RouterLink],
+  template: `
+    @if (key(); as k) {
+      <div class="rnote warn racts" role="status">
+        <span><b>We could not confirm your last allowance change</b>{{ label() ? ' (' + label() + ')' : '' }}. Check whether it went through before changing anything else.</span>
+        <span class="sp"></span>
+        <a class="btn small" [routerLink]="['/sakuna/relief-and-logistics/program-rules', k]">Check it</a>
+      </div>
+    }
+  `,
+  styles: `
+    /* No box of its own: with nothing to say it leaves no gap in the page's column. */
+    :host { display: contents; }
+    .rnote { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); }
+    .rnote b { font-weight: 500; }
+    .racts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .sp { flex: 1 1 auto; }
+  `,
+})
+export class ReliefRulePending {
+  private readonly access = inject(AccessService);
+  private readonly config = inject(API_CONFIG);
+  private readonly current = inject(CurrentRound);
+  /** Read once, when the page opens: the backup changes only on the allowance page. */
+  readonly key = signal(
+    typeof sessionStorage === 'undefined'
+      ? null
+      : pendingRuleProgram(sessionStorage, this.config.baseUrl ?? 'unconfigured', this.access.current().id),
+  );
+  protected readonly label = computed(() => this.current.summaries().find((p) => p.key === this.key())?.label ?? '');
 }
 
 /**

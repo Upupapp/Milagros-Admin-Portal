@@ -27,10 +27,14 @@ import { ReliefPlanEditor } from './relief-plan-editor';
 type Kind = 'regular' | 'disaster';
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const manila = (t: number) => new Date(t + 8 * 3600_000);
-/** "Regular relief, Jan–Mar 2027" for a round opening now and lasting three months. */
-export function regularRoundName(opens: number, closes: number) {
-  const a = manila(opens),
-    b = manila(closes - 1000);
+/**
+ * "Regular relief, Jan–Mar 2027" for a round opening now and lasting three months; "Regular relief from Dec 2026" for
+ * one that stays open until it is closed (owner, 22 Dec 2026), when `closes` is null.
+ */
+export function regularRoundName(opens: number, closes: number | null) {
+  const a = manila(opens);
+  if (closes === null) return `Regular relief from ${MONTH[a.getUTCMonth()]} ${a.getUTCFullYear()}`;
+  const b = manila(closes - 1000);
   const y = a.getUTCFullYear() === b.getUTCFullYear() ? ' ' + b.getUTCFullYear() : '';
   return `Regular relief, ${MONTH[a.getUTCMonth()]}${y ? '' : ' ' + a.getUTCFullYear()}–${MONTH[b.getUTCMonth()]}${y || ' ' + b.getUTCFullYear()}`;
 }
@@ -92,7 +96,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         [sub]="d.programs ? 'New requests go into it from now on.' : 'Requests go into it once a program has its allowance.'"
         [facts]="[
           { label: 'Opens', value: day(d.opens) },
-          { label: 'Closes', value: d.kind === 'disaster' ? 'When you close it' : day(d.closes) },
+          { label: 'Closes', value: openEnded({ opens_at: d.opens, closes_at: d.closes }) ? 'When you close it' : day(d.closes) },
           { label: 'Programs', value: d.programs || 'None yet', highlight: true },
         ]"
         [note]="
@@ -105,8 +109,9 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
           <a class="btn primary" routerLink="/sakuna/relief-and-logistics/operations">Go to Operations</a>
           <a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Go to Requests</a>
         } @else {
-          <!-- 19 Dec 2026: the first operation on a new system; a program's allowance is set next. -->
-          <a class="btn primary" routerLink="/sakuna/relief-and-logistics/program-rules">Next: give a program its allowance</a>
+          <!-- 19 Dec 2026: the first operation on a new system; a program's allowance is set next, from the operation's own
+               page (Add a program; owner, 22 Dec 2026: no Programs tab). -->
+          <a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/operations', d.id]">Next: give a program its allowance</a>
           <a class="btn" routerLink="/sakuna/relief-and-logistics/operations">Go to Operations</a>
         }
       </app-saved-card>
@@ -126,7 +131,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
             </p>
           } @else {
             <!-- 19 Dec 2026: no relief program yet (a new system). The first operation is made here, then a program gets its
-                 allowance in Programs. -->
+                 allowance on the operation's own page (Add a program). -->
             <p class="now">No relief program gives relief yet. Start the first operation here; then give a program its allowance.</p>
             @if (offices(); as list) {
               <label class="rfield"
@@ -151,7 +156,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
             <div class="picks">
               <label class="pick" [class.on]="kind() === 'regular'">
                 <input type="radio" name="round-kind" value="regular" [checked]="kind() === 'regular'" (change)="choose('regular')" />
-                <b>Regular relief</b><span>For families who ask on normal days. Lasts 3 months.</span>
+                <b>Regular relief</b><span>For families who ask on normal days. Lasts 3 months, or stays open until you close it.</span>
               </label>
               <label class="pick" [class.on]="kind() === 'disaster'">
                 <input type="radio" name="round-kind" value="disaster" [checked]="kind() === 'disaster'" (change)="choose('disaster')" />
@@ -218,11 +223,25 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                 >Opens<span class="req-mark" aria-hidden="true">*</span><input name="round-opens" type="datetime-local" step="60" required aria-required="true" [ngModel]="local(opens())" (ngModelChange)="setTime('opens', $event)"
               /></label>
               @if (kind() === 'regular') {
-                <label class="rfield"
-                  >Closes<span class="req-mark" aria-hidden="true">*</span><input name="round-closes" type="datetime-local" step="60" required aria-required="true" [ngModel]="local(closes())" (ngModelChange)="setTime('closes', $event)"
-                /></label>
+                <!-- Owner, 22 Dec 2026: a regular operation closes on a date (3 months by default) or stays open until it is
+                     closed, as a disaster's does. The choice sits on the label's line, so both fields stay one height. -->
+                <div class="rfield">
+                  <div class="ends">
+                    <span id="closes-label">Closes@if (!endless()) {<span class="req-mark" aria-hidden="true">*</span>}</span>
+                    <span class="sp"></span>
+                    <span class="endpick" role="radiogroup" aria-labelledby="closes-label">
+                      <label><input type="radio" name="round-ends" value="date" [checked]="!endless()" [disabled]="busy()" (change)="setEndless(false)" />On a date</label>
+                      <label><input type="radio" name="round-ends" value="open" [checked]="endless()" [disabled]="busy()" (change)="setEndless(true)" />When you close it</label>
+                    </span>
+                  </div>
+                  @if (!endless()) {
+                    <input name="round-closes" type="datetime-local" step="60" required aria-required="true" aria-labelledby="closes-label" [ngModel]="local(closes())" (ngModelChange)="setTime('closes', $event)" />
+                  } @else {
+                    <p class="endless">Stays open until you close it.</p>
+                  }
+                </div>
               } @else {
-                <div class="rfield"><span>Closes</span><p class="rhint">When you close it.</p></div>
+                <div class="rfield"><span>Closes</span><p class="endless">When you close it.</p></div>
               }
             </div>
             @if (programs().length) {
@@ -289,7 +308,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
             <dl class="rev">
               <dt>Name</dt><dd>{{ name() || 'Not given yet' }}</dd>
               <dt>Kind</dt><dd>{{ kind() === 'disaster' ? 'Typhoon or other disaster' + (disasterName() ? ': ' + disasterName() : '') : 'Regular relief' }}</dd>
-              <dt>Dates</dt><dd>{{ day(opens()) }} {{ kind() === 'disaster' ? 'until it is closed' : 'to ' + day(closes()) }}</dd>
+              <dt>Dates</dt><dd>{{ day(opens()) }} {{ untilClosed() ? 'until it is closed' : 'to ' + day(closes()) }}</dd>
               <dt>Programs</dt><dd>{{ programNames() || (programs().length ? 'None ticked: each program stays in its operation' : 'None yet: give a program its allowance after it starts') }}</dd>
               <dt>Plan</dt>
               <dd>
@@ -350,7 +369,10 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
     .progress li{display:flex;align-items:center;gap:var(--s-2)}.progress li.ok{color:var(--brand-700)}
     .nr h2{margin:0}
     .rev{display:grid;grid-template-columns:max-content 1fr;gap:var(--s-2) var(--s-4);margin:0}.rev dt{color:var(--muted)}.rev dd{margin:0;color:var(--ink)}
-    .plines{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1)}`,
+    .plines{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1)}
+    .ends{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-1) var(--s-2)}.ends .sp{flex:1 1 auto}
+    .endpick{display:inline-flex;flex-wrap:wrap;gap:var(--s-1) var(--s-3)}.endpick label{display:inline-flex;align-items:center;gap:var(--s-1);cursor:pointer}.endpick input{width:auto;min-height:0;margin:0;padding:0}
+    .endless{display:flex;align-items:center;min-height:var(--ctl);margin:0;color:var(--muted);font-size:var(--fs-sm)}`,
   ],
 })
 export class ReliefNextRoundPage {
@@ -379,6 +401,10 @@ export class ReliefNextRoundPage {
   readonly name = signal('');
   readonly opens = signal('');
   readonly closes = signal('');
+  /** A regular operation that stays open until it is closed (owner, 22 Dec 2026); a disaster's always does. */
+  readonly endless = signal(false);
+  /** The operation has no end date: a disaster, or a regular one left open until it is closed. */
+  readonly untilClosed = computed(() => this.kind() === 'disaster' || (this.kind() === 'regular' && this.endless()));
   readonly busy = signal(false);
   readonly error = signal('');
   readonly progress = signal<{ label: string; done: boolean }[]>([]);
@@ -529,6 +555,7 @@ export class ReliefNextRoundPage {
       this.name.set(c.name);
       this.opens.set(c.opens_at);
       this.closes.set(c.closes_at);
+      this.endless.set(kind === 'regular' && this.openEnded(c));
       if (!this.programs().length) this.office.set(c.office_id);
       this.rows.set(fromSites(c.sites));
       if (kind === 'disaster') {
@@ -597,7 +624,7 @@ export class ReliefNextRoundPage {
     if (this.busy()) return;
     this.kind.set(kind);
     const now = Math.floor((Date.now() - 60_000) / 60_000) * 60_000,
-      closes = kind === 'regular' ? addMonths(now, 3) : now + 365 * 86400_000;
+      closes = kind === 'regular' && !this.endless() ? addMonths(now, 3) : untilClosedEnd(now);
     this.opens.set(new Date(now).toISOString());
     this.closes.set(new Date(closes).toISOString());
     this.fillName();
@@ -638,13 +665,25 @@ export class ReliefNextRoundPage {
   }
   setTime(which: 'opens' | 'closes', v: string) {
     (which === 'opens' ? this.opens : this.closes).set(reliefTimeFromPHT(v));
+    // With no end date, the far-off end follows the opening, so it always reads "until closed".
+    const o = Date.parse(this.opens());
+    if (which === 'opens' && this.untilClosed() && Number.isFinite(o)) this.closes.set(new Date(untilClosedEnd(o)).toISOString());
     if (this.kind() === 'regular') this.fillName();
+  }
+  /** A regular operation: on a date (3 months from its opening) or until it is closed. */
+  setEndless(on: boolean) {
+    if (this.busy() || this.kind() !== 'regular') return;
+    this.endless.set(on);
+    const o = Date.parse(this.opens()),
+      from = Number.isFinite(o) ? o : Math.floor((Date.now() - 60_000) / 60_000) * 60_000;
+    this.closes.set(new Date(on ? untilClosedEnd(from) : addMonths(from, 3)).toISOString());
+    this.fillName();
   }
   private fillName() {
     const k = this.kind(),
       n =
         k === 'regular'
-          ? regularRoundName(Date.parse(this.opens()), Date.parse(this.closes()))
+          ? regularRoundName(Date.parse(this.opens()), this.endless() ? null : Date.parse(this.closes()))
           : disasterRoundName(this.disasterName(), (this.moving()[0] ?? this.programs()[0])?.label ?? '');
     if (!this.name().trim() || this.name() === this.autoName) this.name.set(n);
     this.autoName = n;
@@ -777,7 +816,8 @@ export class ReliefNextRoundPage {
           form = c?.head?.draft?.form;
         if (!c?.head || !form)
           throw new Error(
-            p.program.label + ': its allowance could not be read. Open it under Programs and move it to the new operation there.',
+            p.program.label +
+              ': its allowance could not be read. Open the operation it is in now, choose Change beside it under What families get, and choose the new operation there.',
           );
         const saved = await model.save({ ...form, cycle_id: round.id }, c.head.version, c.head.draft?.version ?? 0);
         const after = model.context()?.head;
@@ -808,6 +848,13 @@ export class ReliefNextRoundPage {
       this.busy.set(false);
     }
   }
+}
+/**
+ * The end sent for an operation with no end date: a year after it opens, as a disaster's has always been. The server
+ * needs an end; the portal reads one more than 200 days away as "until closed" (operationDates).
+ */
+function untilClosedEnd(opens: number) {
+  return opens + 365 * 86400_000;
 }
 function addMonths(t: number, months: number) {
   const d = new Date(t);

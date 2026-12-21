@@ -29,7 +29,7 @@ import { serviceStatus } from '../../core/status';
     @if (adding()) {
       <form class="card stack rise addp" (ngSubmit)="add()" aria-labelledby="addp-h">
         <h2 id="addp-h">Add a program</h2>
-        <p class="muted">It is saved as a draft that only staff see. Finish it on its own page, then publish it. A program that gives relief goods then gets its allowance in Relief &amp; logistics › Programs.</p>
+        <p class="muted">It is saved as a draft that only staff see. Finish it on its own page, then publish it. A program that gives relief goods then gets its allowance on its relief operation, in Relief &amp; logistics › Operations.</p>
         <!-- Ella (22 Dec 2026, "fix this ui"): the shared field look, each red mark beside its label, every box one height. -->
         <div class="addgrid">
           <label class="field">Program name<span class="req-mark" aria-hidden="true">*</span>
@@ -103,7 +103,7 @@ import { serviceStatus } from '../../core/status';
         <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
           <h2 id="sc-relief-h">Relief goods</h2>
           @if (canOpenRelief()) {
-            <a class="btn small" routerLink="/sakuna/relief-and-logistics/program-rules">Open Relief &amp; logistics › Programs</a>
+            <a class="btn small" routerLink="/sakuna/relief-and-logistics/operations">Open Relief &amp; logistics › Operations</a>
           }
         </div>
         <p class="muted">Families ask for these through Family relief in the app. Their requests, stock and hand-out are in Relief &amp; logistics.</p>
@@ -185,7 +185,7 @@ export class LiveServicesCatalogue {
   protected readonly canOpenRelief = computed(() => canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics'));
   /**
    * Relief goods programs (Ella, 22 Dec 2026): Food / Relief Assistance (tulong_food, the app's relief goods program) and
-   * any program with a relief allowance, as Relief & logistics › Programs lists them. They are listed apart on Tulong.
+   * any program with a relief allowance, as Relief & logistics › Operations shows them. They are listed apart on Tulong.
    */
   protected readonly reliefKeys = computed(
     () =>

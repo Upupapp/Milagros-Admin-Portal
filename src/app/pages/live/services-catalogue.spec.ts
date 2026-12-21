@@ -165,9 +165,9 @@ describe('Tulong › Programs: relief goods listed apart (Ella, 22 Dec 2026)', (
     expect(x.render()).toContain('0 of 0');
   });
 
-  it('links to Relief & logistics › Programs only for someone who can open it', async () => {
+  it('links to Relief & logistics › Operations (where allowances are set) only for someone who can open it', async () => {
     const link = (el: HTMLElement) =>
-      [...el.querySelectorAll('a')].some((a) => a.textContent?.includes('Open Relief & logistics › Programs'));
+      [...el.querySelectorAll('a')].some((a) => a.textContent?.includes('Open Relief & logistics › Operations'));
     let x = await setup();
     expect(link(x.el())).toBe(false);
     TestBed.resetTestingModule();

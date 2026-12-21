@@ -5,7 +5,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
-import { ReliefRuleModel } from '../../core/relief-rule-model';
+import { ReliefRuleModel, pendingRuleProgram } from '../../core/relief-rule-model';
+import { routes } from '../../app.routes';
 import type { RuleEditorIntent } from '../relief-rule-editor';
 import { ReliefProgramRulesPage } from './relief-program-rules';
 import { until } from '../../../testing/until';
@@ -60,12 +61,7 @@ async function setup(
   const init = vi.spyOn(ReliefRuleModel.prototype, 'initialize').mockResolvedValue(undefined as never);
   TestBed.configureTestingModule({
     providers: [
-      provideRouter(
-        ['sakuna/relief-and-logistics/program-rules', 'sakuna/relief-and-logistics/program-rules/:programKey'].map((path) => ({
-          path,
-          component: ReliefProgramRulesPage,
-        })),
-      ),
+      provideRouter([{ path: 'sakuna/relief-and-logistics/program-rules/:programKey', component: ReliefProgramRulesPage }]),
       { provide: AccessService, useValue: { current, signedIn, viewingAs, scopeFilter } },
       {
         provide: API_CONFIG,
@@ -84,7 +80,7 @@ async function setup(
     ],
   });
   const harness = await RouterTestingHarness.create();
-  const page = await harness.navigateByUrl(opts.url ?? '/sakuna/relief-and-logistics/program-rules', ReliefProgramRulesPage);
+  const page = await harness.navigateByUrl(opts.url ?? '/sakuna/relief-and-logistics/program-rules/sample-program', ReliefProgramRulesPage);
   const el = () => harness.routeNativeElement as HTMLElement;
   const render = () => {
     harness.fixture.detectChanges();
@@ -100,12 +96,7 @@ describe('ReliefProgramRulesPage', () => {
     sessionStorage.clear();
   });
 
-  it('loads the program list, or one routed program, for the actual staff member', async () => {
-    const list = await setup();
-    expect(list.init).toHaveBeenCalledWith('staff-person', undefined);
-    expect(list.render()).toContain('Programs');
-    vi.restoreAllMocks();
-    TestBed.resetTestingModule();
+  it('loads the routed program’s allowance for the actual staff member', async () => {
     const one = await setup({ url: '/sakuna/relief-and-logistics/program-rules/sample-program' });
     expect(one.init).toHaveBeenCalledWith('staff-person', 'sample-program');
   });
@@ -120,56 +111,49 @@ describe('ReliefProgramRulesPage', () => {
     }
   });
 
-  it('lists only relief programs (owner, 19 Dec 2026); other programs it may open are behind Give relief from another program', async () => {
-    const x = await setup({ rules: { food: 'published', hygiene: 'draft', medical: 'none' } });
-    x.page.model.programs.set({
-      items: [
-        { program: { key: 'hygiene', label: 'Sample hygiene kits' }, can_open: { allowed: true, reasons: [] } },
-        { program: { key: 'medical', label: 'Medical Assistance (AICS)' }, can_open: { allowed: true, reasons: [] } },
-        {
-          program: { key: 'pension', label: 'Social Pension (Indigent Senior Citizen)' },
-          can_open: { allowed: false, reasons: [{ code: 'RULE_OFFICE_SOURCE_UNAVAILABLE', detail: 'office missing' }] },
-        },
-        { program: { key: 'food', label: 'Food / Relief Assistance' }, can_open: { allowed: true, reasons: [] } },
-      ],
-      next_cursor: 'next',
-      server_time: '2026-11-10T02:00:00Z',
-    } as never);
-    await until(
-      () => x.page.givesReady(),
-      () => x.render(),
-    );
-    const text = x.render();
-    const rows = [...x.el().querySelectorAll('tbody tr')];
-    // Relief programs only, the one that gives relief first; no Tulong column.
-    expect(rows.map((r) => r.querySelector('th')!.textContent!.trim())).toEqual(['Food / Relief Assistance', 'Sample hygiene kits']);
-    expect(rows[0]!.textContent).toContain('1 pack of Family food pack per family, every 7 days');
-    expect(rows[1]!.textContent).toContain('Not published');
-    expect(x.el().querySelector('a[href="/sakuna/relief-and-logistics/program-rules/food"]')).not.toBeNull();
-    expect(x.el().querySelector('thead')!.textContent).not.toContain('You change it through');
-    expect(text).not.toContain('All of Tulong');
-    // A Tulong program with no relief rule is only behind the closed "Give relief from another program"; one it can't open is not shown.
-    const other = x.el().querySelector('details.other')!;
-    expect(other.querySelector('summary')!.textContent).toContain('Give relief from another program');
-    expect(other.hasAttribute('open')).toBe(false);
-    expect(other.querySelector('a[href="/sakuna/relief-and-logistics/program-rules/medical"]')).not.toBeNull();
-    expect(text).not.toContain('Social Pension');
-    expect(text).toContain('Show more programs');
-    expect(text).toContain('Checked');
+  it('sits under the Operations tab, with no Programs tab, and its way back leads to Operations (owner, 22 Dec 2026)', async () => {
+    const x = await setup();
+    x.render();
+    const tabs = [...x.el().querySelectorAll<HTMLAnchorElement>('.rtabs a')];
+    expect(tabs.map((a) => a.textContent!.trim())).not.toContain('Programs');
+    expect(x.el().querySelector('.rtabs a[aria-current="page"]')!.textContent!.trim()).toBe('Operations');
+    const back = x.el().querySelector<HTMLAnchorElement>('.rhead a.rlink')!;
+    expect(back.getAttribute('href')).toBe('/sakuna/relief-and-logistics/operations');
+    expect(back.textContent!.trim()).toBe('Operations');
+    expect(x.render()).not.toContain('New program');
   });
 
-  it('shows the empty state with its reason and Refresh programs', async () => {
-    const x = await setup();
-    x.page.model.programs.set({ items: [], next_cursor: null, server_time: '2026-11-10T02:00:00Z' } as never);
-    await until(
-      () => x.page.givesReady(),
-      () => x.render(),
-    );
-    const text = x.render();
-    expect(text).toContain('No relief program is open to you yet');
-    const refresh = [...x.el().querySelectorAll('button')].filter((b) => b.textContent!.includes('Refresh programs'));
-    expect(refresh.length).toBeGreaterThan(0);
+  it('opens Operations from the old Programs list address, and keeps a program’s allowance page', () => {
+    const shell = routes.find((r) => r.path === '' && r.children)!;
+    const list = shell.children!.find((r) => r.path === 'sakuna/relief-and-logistics/program-rules')!;
+    expect(list.redirectTo).toBe('sakuna/relief-and-logistics/operations');
+    const one = shell.children!.find((r) => r.path === 'sakuna/relief-and-logistics/program-rules/:programKey')!;
+    expect(one.loadComponent).toBeDefined();
+    expect(one.title).toBe('Program allowance · Milagros Admin');
+    // The list's own route comes first, so nothing else answers that address.
+    expect(shell.children!.filter((r) => r.path === 'sakuna/relief-and-logistics/program-rules')).toHaveLength(1);
   });
+
+  it('finds this person’s unconfirmed allowance change in the browser’s backup, and no one else’s', () => {
+    const env = 'https://api.test/api/v1',
+      backup = (person_id: string, program_key: string) =>
+        JSON.stringify({
+          actor: { user_id: 'u', person_id },
+          program_key,
+          kind: 'publish',
+          uuid: 'x',
+          attempt_id: 'y',
+          namespace: 'n',
+          environment: env,
+        });
+    sessionStorage.setItem('unrelated', 'x');
+    sessionStorage.setItem('milagros.relief.rules.pending.v2:' + encodeURIComponent(env) + ':other', backup('other-person', 'food'));
+    expect(pendingRuleProgram(sessionStorage, env, 'staff-person')).toBeNull();
+    sessionStorage.setItem('milagros.relief.rules.pending.v2:' + encodeURIComponent(env) + ':mine', backup('staff-person', 'hygiene'));
+    expect(pendingRuleProgram(sessionStorage, env, 'staff-person')).toBe('hygiene');
+    expect(pendingRuleProgram(sessionStorage, 'https://elsewhere.test', 'staff-person')).toBeNull();
+  });
+
   it('sends save, publish and revoke with the reviewed versions', async () => {
     const x = await setup({ url: '/sakuna/relief-and-logistics/program-rules/sample-program' });
     const m = x.page.model;

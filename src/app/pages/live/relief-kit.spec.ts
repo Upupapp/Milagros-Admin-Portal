@@ -24,14 +24,14 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     expect(x.el.querySelector('.rmenu, .rpop')).toBeNull();
     expect(x.el.querySelector('app-page-frame h1')!.textContent).toContain('Relief & logistics');
     const tabs = x.links('.rtabs a');
-    expect(tabs.map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Hand out', 'Inventory', 'Operations', 'Programs']);
+    // Owner, 22 Dec 2026: no Programs tab; what each family gets is on Operations.
+    expect(tabs.map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Hand out', 'Inventory', 'Operations']);
     expect(tabs.map((a) => a.getAttribute('href'))).toEqual([
       '/sakuna/relief-and-logistics',
       '/sakuna/relief-and-logistics/needs',
       '/sakuna/relief-and-logistics/distribution-lookup',
       '/sakuna/relief-and-logistics/inventory',
       '/sakuna/relief-and-logistics/operations',
-      '/sakuna/relief-and-logistics/program-rules',
     ]);
     expect(tabs[3]!.getAttribute('aria-current')).toBe('page');
     // No separate links for Warehouses & items (they are Inventory views) or New empty batch (offered on Receive stock).
@@ -51,17 +51,12 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     expect(h.el.textContent).toContain('Scan a family’s relief QR to hand out what was approved.');
   });
 
-  it('marks Operations and Programs as tabs of their own', () => {
-    for (const [active, label] of [
-      ['operations', 'Operations'],
-      ['rules', 'Programs'],
-    ]) {
-      const x = render({ active, desc: 'Own line.' });
-      expect(x.links('.rtabs a[aria-current="page"]').map((a) => a.textContent!.trim())).toEqual([label]);
-      expect(x.el.textContent).toContain('Own line.');
-      expect(x.el.querySelector('app-page-frame section.banner')!.classList).toContain('steady');
-      TestBed.resetTestingModule();
-    }
+  it('marks Operations as a tab of its own, and has no Programs tab (owner, 22 Dec 2026)', () => {
+    const x = render({ active: 'operations', desc: 'Own line.' });
+    expect(x.links('.rtabs a[aria-current="page"]').map((a) => a.textContent!.trim())).toEqual(['Operations']);
+    expect(x.el.textContent).toContain('Own line.');
+    expect(x.el.querySelector('app-page-frame section.banner')!.classList).toContain('steady');
+    expect(x.links('.rtabs a').some((a) => a.textContent!.includes('Programs'))).toBe(false);
   });
 
   it('puts the page’s buttons in the banner and its aside at the right of the tabs', () => {
@@ -81,13 +76,12 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
       ['Hand out', ''],
       ['Inventory', '1 low'],
       ['Operations', ''],
-      ['Programs', ''],
     ]);
   });
 
   it('leaves out Stock when the server has no stock recording', () => {
     const x = render({ active: 'requests', stock: false });
-    expect(x.links('.rtabs a').map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Hand out', 'Operations', 'Programs']);
+    expect(x.links('.rtabs a').map((a) => a.textContent!.trim())).toEqual(['Overview', 'Requests', 'Hand out', 'Operations']);
   });
 
   it('shows Inventory’s own views only on an Inventory page that names one (Ella’s redesign, 21 Dec 2026)', () => {

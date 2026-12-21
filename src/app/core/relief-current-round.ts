@@ -71,6 +71,31 @@ export class CurrentRound {
   }
 }
 
+/** One program's allowance in an operation, as Operations shows it under What families get (22 Dec 2026). */
+export interface OperationGets {
+  key: string;
+  program: string;
+  /** "1 pack of Family food pack per family, every 7 days"; '' when its words could not be made. */
+  summary: string;
+  /** This person may change the allowance (save and publish the program's rule). */
+  canMove: boolean;
+}
+/**
+ * What families get in each operation (owner, 22 Dec 2026: "combine them but still the name is operations"): each program
+ * whose published allowance names the operation, with that allowance in words, by operation id.
+ */
+export function getsByOperation(rows: CurrentRoundRow[] | null, summaries: ProgramRuleSummary[]): Map<string, OperationGets[]> {
+  const words = new Map(summaries.map((p) => [p.key, p.summary])),
+    out = new Map<string, OperationGets[]>();
+  for (const r of rows ?? []) {
+    const list = out.get(r.cycleId) ?? [];
+    if (!list.some((g) => g.key === r.program.key))
+      list.push({ key: r.program.key, program: r.program.label, summary: words.get(r.program.key) ?? '', canMove: r.canMove });
+    out.set(r.cycleId, list);
+  }
+  return out;
+}
+
 /**
  * Relief plan B2 (18 Dec 2026): a new relief operation moves every relief program to it, so it is offered only to
  * someone who can add operations (Manage relief catalogue, on their own account) and may save and publish the rule of

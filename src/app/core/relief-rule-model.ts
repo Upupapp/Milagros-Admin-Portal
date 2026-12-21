@@ -27,6 +27,31 @@ export interface RulePending {
   uuid: string;
   attempt_id: string;
 }
+const PENDING_PREFIX = 'milagros.relief.rules.pending.v2:';
+
+/**
+ * The program whose last allowance change this person could not confirm, read from the browser's backup without asking
+ * the server (22 Dec 2026: the Programs list is gone, so Operations says it and links to that program's allowance, where
+ * "Check if it was saved" runs). Null when there is none, or it is someone else's.
+ */
+export function pendingRuleProgram(
+  storage: Pick<Storage, 'length' | 'key' | 'getItem'>,
+  environment: string,
+  personId: string,
+): string | null {
+  const prefix = PENDING_PREFIX + encodeURIComponent(environment) + ':';
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (!k?.startsWith(prefix)) continue;
+      const p = JSON.parse(storage.getItem(k) ?? 'null') as Partial<RulePending> | null;
+      if (p?.actor?.person_id === personId && typeof p.program_key === 'string' && p.program_key) return p.program_key;
+    }
+  } catch {
+    // An unreadable backup is reported where the change is made, on the program's allowance page.
+  }
+  return null;
+}
 
 /** Normal configuration commands only; publication and draft are separate server facts. */
 export class ReliefRuleModel {
@@ -50,12 +75,7 @@ export class ReliefRuleModel {
     readonly environment: string,
   ) {}
   private key() {
-    return (
-      'milagros.relief.rules.pending.v2:' +
-      encodeURIComponent(this.environment) +
-      ':' +
-      encodeURIComponent(canonicalAssessmentJSON(this.actor))
-    );
+    return PENDING_PREFIX + encodeURIComponent(this.environment) + ':' + encodeURIComponent(canonicalAssessmentJSON(this.actor));
   }
   private clearPrivate() {
     this.context.set(null);

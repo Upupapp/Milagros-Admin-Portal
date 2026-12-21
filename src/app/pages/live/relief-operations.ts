@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
@@ -7,9 +7,10 @@ import { ApiError, describeError } from '../../core/api-client';
 import { fmtDate } from '../../core/dates';
 import { ReliefApi, reliefArchive, type ReliefCloseImpact, type ReliefCycle } from '../../core/relief-api';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
-import { CurrentRound, canStartRound, type CurrentRoundRow } from '../../core/relief-current-round';
+import { CurrentRound, canStartRound, getsByOperation, type CurrentRoundRow } from '../../core/relief-current-round';
+import { ASSESSMENT_CONTRACT, ReliefIntakeApi } from '../../core/relief-intake-api';
 import { Pager, pageOf } from '../pager';
-import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
+import { RELIEF_STYLES, ReliefRulePending, ReliefTabs } from './relief-kit';
 import { Icon } from '../../core/ui';
 
 /** An operation made to stay open (a disaster's, or one with no end set) shows "until closed", not its far-off end. */
@@ -49,6 +50,31 @@ export function archiveError(e: unknown): string | null {
         ? 'It is not archived any more. Refresh to see it with the current operations.'
         : null;
 }
+/**
+ * Handed out (owner, 22 Dec 2026: "show how many reliefs are handed out in each operation"): the families whose request
+ * in the operation was handed out. The server's "given out" requests are the released, delivery recorded and received
+ * ones; its "closed" ones are only declined and cancelled, so nothing handed out is missed or counted twice. Read 20 a
+ * page (the most the server lists), at most ten pages: past that the count ends in "+".
+ */
+export type HandedOut = 'reading' | 'failed' | { n: number; more: boolean };
+export async function countHandedOut(
+  api: Pick<ReliefIntakeApi, 'queue'>,
+  cycleId: string,
+  signal?: AbortSignal,
+): Promise<{ n: number; more: boolean }> {
+  const families = new Set<string>();
+  let cursor: string | undefined;
+  for (let i = 0; i < 10; i++) {
+    const page = await api.queue({ contract: ASSESSMENT_CONTRACT, stage: 'given_out', cycle_id: cycleId, limit: 20, cursor }, signal);
+    for (const r of page.items) if (r.operation?.id === cycleId) families.add(r.family.family_id);
+    cursor = page.next_cursor ?? undefined;
+    if (!cursor) return { n: families.size, more: false };
+  }
+  return { n: families.size, more: true };
+}
+export function handedOutText(h: HandedOut | undefined): string {
+  return !h || h === 'reading' ? 'Counting…' : h === 'failed' ? 'Not counted' : h.n + (h.more ? '+' : '');
+}
 export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | 'closed_at' | 'active'>) {
   const from = fmtDate(c.opens_at);
   if (c.closed_at) return `${from} to ${fmtDate(c.closed_at)}`;
@@ -61,12 +87,14 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
  * Relief plan 4.1, 5.10 and 5.12 (owner's decision D1, 18 Dec 2026): relief operations in one list, with their kind,
  * dates, status and the programs that give relief in them. New operation replaces Start the next round, and Close
  * operation shows who it affects first and asks for a reason. Packs approved in a closed operation stay valid.
+ * Owner, 22 Dec 2026: what families get in each (the programs' allowances) and how many were handed out; the Programs tab
+ * is gone. Tester, 22 Dec 2026: the table fits the card at a 1017px window, so kind and dates are a muted second line.
  */
 @Component({
   selector: 'app-relief-operations',
-  imports: [FormsModule, RouterLink, ReliefTabs, Pager, Icon],
+  imports: [FormsModule, RouterLink, ReliefTabs, ReliefRulePending, Pager, Icon],
   template: `
-    <app-relief-tabs active="operations" sub="operations" desc="Relief operations: when relief is given, and which programs give it.">
+    <app-relief-tabs active="operations" sub="operations" desc="Relief operations: when relief is given, and what each family gets.">
       @if (mayStart()) {
         <a inBanner class="btn light" routerLink="/sakuna/relief-and-logistics/next-round"><app-icon name="plus" [size]="16" />New operation</a>
       }
@@ -77,6 +105,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
       @if (error()) {
         <p class="rnote bad" role="alert">{{ error() }}</p>
       }
+      <app-relief-rule-pending />
       <section class="rcard">
         <div class="rtitle"><h2>Operations</h2><span class="sp"></span>
           @if (archiveOn()) {
@@ -97,22 +126,32 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
             <div class="scroll-x">
               <table class="ops">
                 <caption class="sr-only">Relief operations</caption>
-                <thead><tr><th scope="col">Operation</th><th scope="col">Kind</th><th scope="col">Dates</th><th scope="col">Programs</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+                <thead>
+                  <tr>
+                    <th scope="col">Operation</th><th scope="col">What families get</th>
+                    @if (archiveOn()) {
+                      <th scope="col">Handed out</th>
+                    }
+                    <th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
                 <tbody>
                   @for (c of shown(); track c.id) {
                     <tr [class.sel]="closing()?.id === c.id">
-                      <!-- 19 Dec 2026: names, kinds, dates and each program read on one line at desktop width; a long
-                           list of programs breaks only between programs. -->
-                      <td class="name"><a class="oplink" [routerLink]="['/sakuna/relief-and-logistics/operations', c.id]">{{ c.name }}</a></td>
-                      <td class="one">{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }}</td>
-                      <td class="one">{{ dates(c) }}</td>
-                      <td>
-                        @for (p of programList(c.id); track p; let last = $last) {
-                          <span class="one">{{ p }}{{ last ? '' : ',' }}</span>{{ last ? '' : ' ' }}
+                      <td class="name">
+                        <a class="oplink" [routerLink]="['/sakuna/relief-and-logistics/operations', c.id]">{{ c.name }}</a>
+                        <small class="sub">{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }} · {{ dates(c) }}</small>
+                      </td>
+                      <td class="gets">
+                        @for (g of gets().get(c.id) ?? []; track g.key) {
+                          <span class="g"><b>{{ g.program }}</b>{{ g.summary ? ': ' + g.summary : '' }}</span>
                         } @empty {
-                          None now
+                          <span class="none">None now</span>
                         }
                       </td>
+                      @if (archiveOn()) {
+                        <td class="num one">{{ handedText(c.id) }}</td>
+                      }
                       <!-- Review run 3 (19 Dec 2026): a closed operation's reason sits, labelled, under its status, so it
                            no longer widens the actions column and squeezes the names. -->
                       <td>
@@ -185,12 +224,17 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
   styles: [
     RELIEF_STYLES,
     // The table scrolls inside its box: its hidden "Actions" header is placed from the box, not the page, so the page never scrolls sideways.
+    // Tester, 22 Dec 2026: no sideways scroll at a 1017px window; each column as wide as its content needs, the
+    // allowance text wraps inside its cell.
     `.scroll-x{position:relative}
-    .ops th,.ops td{text-align:left;padding:var(--s-2) var(--s-3);border-top:1px solid var(--line);font-size:var(--fs-sm);vertical-align:middle}
-    .ops th{border-top:0;color:var(--muted);font-weight:500;font-size:var(--fs-xs)}
+    .ops th,.ops td{text-align:left;padding:var(--s-2);border-top:1px solid var(--line);font-size:var(--fs-sm);vertical-align:top}
+    .ops th:first-child,.ops td:first-child{padding-left:0}.ops th:last-child,.ops td:last-child{padding-right:0}
+    .ops th{border-top:0;color:var(--muted);font-weight:500;font-size:var(--fs-xs);vertical-align:bottom}
     .ops b{font-weight:500;color:var(--ink)}.ops .oplink{font-weight:500;color:var(--ink);text-decoration:none}.ops .oplink:hover{color:var(--brand-700);text-decoration:underline}.ops tr.sel td{background:var(--brand-wash)}
-    .ops td.act{text-align:right;white-space:nowrap}
-    .ops td.name{min-width:14rem}.ops .one{white-space:nowrap}.ops .why{display:block;margin-top:var(--s-1);min-width:8rem;max-width:14rem;color:var(--muted);font-size:var(--fs-xs)}
+    .ops td.act{text-align:right;white-space:nowrap;vertical-align:middle}
+    .ops td.name{min-width:9rem}.ops .one{white-space:nowrap}.ops .sub{display:block;margin-top:var(--s-0);color:var(--muted);font-size:var(--fs-xs)}
+    .ops td.gets{min-width:10rem}.ops .g{display:block}.ops .g+.g{margin-top:var(--s-1)}.ops .none{color:var(--muted)}
+    .ops .why{display:block;margin-top:var(--s-1);min-width:6rem;max-width:10rem;color:var(--muted);font-size:var(--fs-xs)}
     .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:500;color:var(--ink)}
     .req{color:var(--rose);margin-left:var(--s-0)}`,
   ],
@@ -200,6 +244,7 @@ export class ReliefOperationsPage {
   private readonly config = inject(API_CONFIG);
   private readonly api = inject(ReliefApi);
   private readonly current = inject(CurrentRound);
+  private readonly intakes = inject(ReliefIntakeApi);
   /** An operation's own page opens the close form here with ?close=<id> (one close form, 21 Dec 2026). */
   private readonly askClose = inject(ActivatedRoute).snapshot.queryParamMap.get('close');
   readonly allowed = computed(
@@ -227,6 +272,11 @@ export class ReliefOperationsPage {
     return this.archiveOn() ? all.filter((c) => !!c.archived_at === (this.view() === 'archived')) : all;
   });
   readonly shown = computed(() => pageOf(this.listed(), this.page()).rows);
+  /** What families get in each operation: each program's allowance that names it, in words. */
+  readonly gets = computed(() => getsByOperation(this.current.rows(), this.current.summaries()));
+  /** Handed out, by operation, for the operations shown (counted on a server that names each request's operation). */
+  readonly handed = signal<ReadonlyMap<string, HandedOut>>(new Map());
+  private counting: AbortController | null = null;
   /** What the last archive or bring back did, in words. */
   readonly done = signal('');
   readonly busy = signal(false);
@@ -240,6 +290,35 @@ export class ReliefOperationsPage {
     effect(() => {
       if (this.allowed()) untracked(() => void this.load());
     });
+    // Counted only for the rows on screen (10 at most), so a long list does not ask the server for every operation.
+    effect(() => {
+      if (!this.archiveOn()) return;
+      const shown = this.shown();
+      untracked(() => void this.countHanded(shown));
+    });
+    inject(DestroyRef).onDestroy(() => this.counting?.abort());
+  }
+  protected handedText(id: string) {
+    return handedOutText(this.handed().get(id));
+  }
+  /** Counts Handed out for the operations not counted yet, two at a time. A draft takes no requests: none. */
+  private async countHanded(list: ReliefCycle[]) {
+    const signal = (this.counting ??= new AbortController()).signal,
+      todo = list.filter((c) => !this.handed().has(c.id));
+    if (!todo.length) return;
+    const set = (id: string, h: HandedOut) => !signal.aborted && this.handed.update((m) => new Map(m).set(id, h));
+    for (const c of todo) set(c.id, c.draft ? { n: 0, more: false } : 'reading');
+    const queue = todo.filter((c) => !c.draft);
+    const worker = async () => {
+      for (let c = queue.shift(); c; c = queue.shift()) {
+        try {
+          set(c.id, await countHandedOut(this.intakes, c.id, signal));
+        } catch {
+          set(c.id, 'failed');
+        }
+      }
+    };
+    await Promise.all([worker(), worker()]);
   }
   /** Puts a closed operation away (archive) or brings it back. Both can be undone, so nothing is asked first. */
   async archive(c: ReliefCycle, archive: boolean) {
@@ -261,10 +340,6 @@ export class ReliefOperationsPage {
   isOpen(c: ReliefCycle) {
     return c.active && !c.closed_at;
   }
-  /** The programs giving relief in an operation now, each kept on one line in the table. */
-  programList(id: string) {
-    return (this.current.rows() ?? []).filter((r) => r.cycleId === id).map((r) => r.program.label);
-  }
   carriesOn(n: ReliefCloseImpact) {
     return closeCarriesOn(n, this.current.rows());
   }
@@ -273,6 +348,10 @@ export class ReliefOperationsPage {
   }
   async load() {
     this.error.set('');
+    // Read again: Handed out is counted afresh for the rows shown.
+    this.counting?.abort();
+    this.counting = null;
+    this.handed.set(new Map());
     void this.current.load(true);
     try {
       const out: ReliefCycle[] = [];

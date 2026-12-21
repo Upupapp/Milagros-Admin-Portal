@@ -14,24 +14,26 @@ import {
   type ReliefPlanRead,
 } from '../../core/relief-api';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
-import { CurrentRound, canStartRound } from '../../core/relief-current-round';
+import { CurrentRound, canStartRound, getsByOperation } from '../../core/relief-current-round';
+import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
-import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
-import { archiveError, operationDates, operationStatus } from './relief-operations';
+import { RELIEF_STYLES, ReliefRulePending, ReliefTabs } from './relief-kit';
+import { archiveError, countHandedOut, handedOutText, operationDates, operationStatus, type HandedOut } from './relief-operations';
 import { barangaysText } from '../../core/barangays';
 
 /**
- * One relief operation on a page of its own (redesign brief, 21 Dec 2026), from today's data: what it is, the programs
- * giving relief in it, and its requests by stage. Closing stays one form, on Operations (Close operation here opens it
+ * One relief operation on a page of its own (redesign brief, 21 Dec 2026), from today's data: what it is, what families
+ * get in it (owner, 22 Dec 2026: each program's allowance, changed from here, and Add a program; the Programs tab is
+ * gone), and its requests by stage, handed out included. Closing stays one form, on Operations (Close operation here opens it
  * there). Relief stage C: a draft is finished and started in New operation (Finish and start), and the distribution
  * plan shows each barangay's planned quantity against the stock free to give, the families waiting and those served.
  */
 @Component({
   selector: 'app-relief-operation-detail',
-  imports: [RouterLink, ReliefTabs, Icon, BackLink, Pager],
+  imports: [RouterLink, ReliefTabs, ReliefRulePending, Icon, BackLink, Pager],
   template: `
-    <app-relief-tabs active="operations" desc="Relief operations: when relief is given, and which programs give it." />
+    <app-relief-tabs active="operations" desc="Relief operations: when relief is given, and what each family gets." />
     @if (!allowed()) {
       <p class="rnote" role="status">Sign in with your own staff account to see relief operations.</p>
     } @else {
@@ -72,6 +74,7 @@ import { barangaysText } from '../../core/barangays';
       } @else if (!op()) {
         <p class="rhint" role="status">Reading the operation…</p>
       }
+      <app-relief-rule-pending />
       @if (archiveDone()) {
         <p class="rnote" role="status">{{ archiveDone() }}</p>
       } @else if (op()?.archived_at; as at) {
@@ -94,23 +97,57 @@ import { barangaysText } from '../../core/barangays';
             </dl>
           </section>
           <section class="rcard" aria-labelledby="op-programs">
-            <h3 id="op-programs">Programs giving relief in it</h3>
-            @if (programs(); as list) {
+            <h3 id="op-programs">What families get</h3>
+            @if (gets(); as list) {
               @if (list.length) {
-                <ul class="plist">
-                  @for (p of list; track p) {
-                    <li>{{ p }}</li>
+                <ul class="gets">
+                  @for (g of list; track g.key) {
+                    <li>
+                      <div class="gh">
+                        <b>{{ g.program }}</b>
+                        @if (g.canMove) {
+                          <a class="btn small" [routerLink]="['/sakuna/relief-and-logistics/program-rules', g.key]" [attr.aria-label]="'Change what families get from ' + g.program">Change</a>
+                        }
+                      </div>
+                      @if (g.summary) {
+                        <span class="gl">{{ g.summary }}</span>
+                      }
+                    </li>
                   }
                 </ul>
               } @else {
-                <p class="rhint">{{ open() ? 'None yet. A program gives relief here once its allowance names this operation.' : 'None now.' }}</p>
+                <p class="rhint">{{ open() ? 'No program gives relief in it yet.' : 'None now.' }}</p>
               }
             } @else {
-              <p class="rhint" role="status">Reading the programs…</p>
+              <p class="rhint" role="status">Reading what families get…</p>
             }
-            <div class="racts rfoot">
-              <a class="btn small" routerLink="/sakuna/relief-and-logistics/program-rules">Open Programs</a>
-            </div>
+            @if (addable() && (others().length || canMakeProgram())) {
+              <!-- The old Programs list's "Give relief from another program", moved here; a menu over the page, so opening
+                   it does not stretch the cards beside it. -->
+              <div class="racts rfoot">
+                <details class="addp">
+                  <summary class="btn small"><app-icon name="plus" [size]="14" />Add a program</summary>
+                  <div class="menu">
+                    @if (others().length) {
+                      <p class="rhint">In its allowance, choose {{ c.name }} as the relief operation.</p>
+                      <ul>
+                        @for (p of others(); track p.key) {
+                          <li>
+                            <a [routerLink]="['/sakuna/relief-and-logistics/program-rules', p.key]">{{ p.label }}</a>
+                            @if (p.hasRule) {
+                              <small>not published</small>
+                            }
+                          </li>
+                        }
+                      </ul>
+                    }
+                    @if (canMakeProgram()) {
+                      <a class="mk" routerLink="/tulong/programs">Make a new program in Tulong › Programs</a>
+                    }
+                  </div>
+                </details>
+              </div>
+            }
           </section>
           <section class="rcard" aria-labelledby="op-requests">
             <h3 id="op-requests">Its requests</h3>
@@ -119,6 +156,10 @@ import { barangaysText } from '../../core/barangays';
                 <div><dt>Approved, not handed out yet</dt><dd>{{ n.approved }}</dd></div>
                 <div><dt>Under review</dt><dd>{{ n.under_review }}</dd></div>
                 <div><dt>Waiting</dt><dd>{{ n.waiting }}</dd></div>
+                @if (handed(); as h) {
+                  <!-- Owner, 22 Dec 2026: the families handed out to, as on Operations. -->
+                  <div><dt>Handed out</dt><dd [class.wait]="h === 'reading' || h === 'failed'">{{ handedText(h) }}</dd></div>
+                }
               </dl>
             } @else if (impactError()) {
               <p class="rhint" role="status">{{ impactError() }}</p>
@@ -176,7 +217,24 @@ import { barangaysText } from '../../core/barangays';
     `
       .opgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); align-items: stretch; }
       @media (max-width: 1000px) { .opgrid { grid-template-columns: minmax(0, 1fr); } }
-      .plist { margin: 0; padding-left: var(--s-4); display: grid; gap: var(--s-1); font-size: var(--fs-sm); color: var(--ink); }
+      .gets { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-2); }
+      .gets li { display: grid; gap: var(--s-0); padding-top: var(--s-2); border-top: 1px solid var(--line); }
+      .gets li:first-child { padding-top: 0; border-top: 0; }
+      .gets .gh { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+      .gets b { font-weight: 500; color: var(--ink); font-size: var(--fs-sm); }
+      .gets .gl { color: var(--text); font-size: var(--fs-sm); }
+      .addp { position: relative; }
+      .addp summary { list-style: none; display: inline-flex; align-items: center; gap: var(--s-1); cursor: pointer; }
+      .addp summary::-webkit-details-marker { display: none; }
+      .addp .menu { position: absolute; z-index: 5; left: 0; top: calc(100% + var(--s-1)); width: max-content; min-width: 16rem; max-width: 22rem; max-height: 20rem; overflow: auto;
+        display: grid; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); box-shadow: var(--shadow); }
+      .addp ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-1); }
+      .addp li { display: flex; align-items: baseline; gap: var(--s-2); font-size: var(--fs-sm); }
+      .addp li small { color: var(--muted); font-size: var(--fs-xs); }
+      .addp a { color: var(--brand-700); font-weight: 500; text-decoration: none; } .addp a:hover { text-decoration: underline; }
+      .addp .mk { padding-top: var(--s-2); border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+      .addp .menu > .mk:first-child { padding-top: 0; border-top: 0; }
+      .figs dd.wait { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
       .figs { margin: 0; display: grid; gap: var(--s-2); }
       .ptable { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
       .ptable th { text-align: left; font-weight: 500; color: var(--muted); padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -193,6 +251,7 @@ export class ReliefOperationDetailPage {
   private readonly config = inject(API_CONFIG);
   private readonly api = inject(ReliefApi);
   private readonly current = inject(CurrentRound);
+  private readonly intakes = inject(ReliefIntakeApi);
   readonly id: string = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
   readonly allowed = computed(
     () =>
@@ -263,11 +322,25 @@ export class ReliefOperationDetailPage {
     const c = this.op();
     return !!c && c.active && !c.closed_at;
   });
-  /** The programs whose current allowance names this operation, from the same read as the Operations list. */
-  readonly programs = computed(() => {
-    const rows = this.current.rows();
-    return rows ? [...new Set(rows.filter((r) => r.cycleId === this.id).map((r) => r.program.label))] : null;
+  /** What families get here: each program whose published allowance names this operation, from the Operations list's read. */
+  readonly gets = computed(() =>
+    this.current.rows() ? (getsByOperation(this.current.rows(), this.current.summaries()).get(this.id) ?? []) : null,
+  );
+  /** A program can be given an allowance in an open, started operation (a draft takes none; a closed one takes no requests). */
+  readonly addable = computed(() => {
+    const c = this.op();
+    return !!c && this.open() && !c.draft && !c.archived_at;
   });
+  /**
+   * Add a program: the programs giving no relief now that this person may give an allowance (those with none yet, and
+   * those whose allowance is saved but not published), as the Programs list's "Give relief from another program" did.
+   */
+  readonly others = computed(() => this.current.summaries().filter((p) => p.state === 'none' && p.canMove));
+  /** Make a new program opens Tulong › Programs, where programs are added: only for someone who can open it. */
+  readonly canMakeProgram = computed(() => canOpenSub(this.access.current(), 'tulong', 'programs'));
+  /** Handed out: shown on a server that names each request's operation (its operations carry archived_at). */
+  readonly handed = signal<HandedOut | null>(null);
+  protected readonly handedText = handedOutText;
   protected readonly dates = operationDates;
   protected readonly statusOf = operationStatus;
   /** The barangays it serves (relief stage B), in words; empty when not set. */
@@ -296,6 +369,17 @@ export class ReliefOperationDetailPage {
     } catch (e) {
       if (epoch === this.epoch && !signal.aborted)
         this.planError.set('The plan could not be read against the stock now. ' + describeError(e));
+    }
+  }
+  /** Handed out in this operation (as on Operations); a draft takes no requests. */
+  private async countHanded(c: ReliefCycle, epoch: number, signal: AbortSignal) {
+    if (c.draft) return this.handed.set({ n: 0, more: false });
+    this.handed.set('reading');
+    try {
+      const n = await countHandedOut(this.intakes, c.id, signal);
+      if (epoch === this.epoch) this.handed.set(n);
+    } catch {
+      if (epoch === this.epoch && !signal.aborted) this.handed.set('failed');
     }
   }
   protected day(iso: string) {
@@ -333,6 +417,7 @@ export class ReliefOperationDetailPage {
       if (epoch !== this.epoch) return;
       this.op.set(c);
       if (c.sites?.length) void this.readPlan(epoch, controller.signal);
+      if (c.archived_at !== undefined) void this.countHanded(c, epoch, controller.signal);
       if (c.barangay_ids?.length || c.sites?.length)
         void this.api.barangays(controller.signal).then(
           (list) => epoch === this.epoch && this.barangayNames.set(new Map(list.map((b) => [b.id, b.name]))),

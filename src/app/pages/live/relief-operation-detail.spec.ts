@@ -6,6 +6,8 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { ReliefApi, type ReliefCloseImpact, type ReliefCycle, type ReliefPlanRead } from '../../core/relief-api';
 import { CurrentRound, type CurrentRoundRow } from '../../core/relief-current-round';
+import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import type { ProgramRuleSummary } from '../../core/relief-program-summary';
 import { until } from '../../../testing/until';
 import { ReliefOperationDetailPage } from './relief-operation-detail';
 
@@ -46,7 +48,7 @@ const impact: ReliefCloseImpact = {
   waiting: 1,
   server_time: '2026-12-21T00:00:00Z',
 };
-const round = (label: string, cycleId = id): CurrentRoundRow => ({
+const round = (label: string, cycleId = id, canMove = true): CurrentRoundRow => ({
   program: { key: label, label },
   cycleId,
   label: 'Sample relief operation (synthetic)',
@@ -54,7 +56,17 @@ const round = (label: string, cycleId = id): CurrentRoundRow => ({
   closes_at: '2027-03-01T00:00:00Z',
   office_id: 'office',
   open: true,
+  canMove,
+});
+const summary = (key: string, over: Partial<ProgramRuleSummary> = {}): ProgramRuleSummary => ({
+  key,
+  label: key,
+  state: 'published',
+  summary: '1 pack of Family food pack per family, every 7 days',
+  cycleId: id,
   canMove: true,
+  hasRule: true,
+  ...over,
 });
 
 const W_A = '00000000-0000-4000-8000-00000000000a',
@@ -100,8 +112,26 @@ const planRead = (giveable: string): ReliefPlanRead => ({
   server_time: '2026-12-21T00:00:00Z',
 });
 
-async function setup(opts: { actions?: string[]; op?: ReliefCycle; impactFails?: boolean; plan?: ReliefPlanRead } = {}) {
+async function setup(
+  opts: {
+    actions?: string[];
+    op?: ReliefCycle;
+    impactFails?: boolean;
+    plan?: ReliefPlanRead;
+    rows?: CurrentRoundRow[];
+    summaries?: ProgramRuleSummary[];
+    tulong?: boolean;
+    handedFails?: boolean;
+  } = {},
+) {
   const who = person(opts.actions ?? ['View', 'Manage relief catalogue']);
+  if (opts.tulong) who.tabs['tulong'] = { subs: ['programs'], items: {} };
+  const queue = opts.handedFails
+    ? vi.fn().mockRejectedValue(new ApiError(500, 'INTERNAL', 'x'))
+    : vi.fn().mockResolvedValue({
+        items: ['f1', 'f2', 'f1'].map((f) => ({ family: { family_id: f }, operation: { id, code: 'X', name: 'X' } })),
+        next_cursor: null,
+      });
   const api = {
     cycle: vi.fn().mockResolvedValue(opts.op ?? cycle()),
     closeImpact: opts.impactFails ? vi.fn().mockRejectedValue(new ApiError(500, 'INTERNAL', 'x')) : vi.fn().mockResolvedValue(impact),
@@ -120,7 +150,7 @@ async function setup(opts: { actions?: string[]; op?: ReliefCycle; impactFails?:
       cycle({ ...(opts.op ?? {}), version: b.expected_version + 1, archived_at: on ? '2026-12-22T01:00:00Z' : null }),
     ),
   };
-  const rows = signal<CurrentRoundRow[] | null>([round('Sample food packs'), round('Other program', 'other-op')]);
+  const rows = signal<CurrentRoundRow[] | null>(opts.rows ?? [round('Sample food packs'), round('Other program', 'other-op')]);
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -128,9 +158,10 @@ async function setup(opts: { actions?: string[]; op?: ReliefCycle; impactFails?:
       { provide: AccessService, useValue: { current: signal(who), signedIn: signal({ id: who.id }), viewingAs: signal(null) } },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
       { provide: ReliefApi, useValue: api },
+      { provide: ReliefIntakeApi, useValue: { queue } },
       {
         provide: CurrentRound,
-        useValue: { rows, summaries: signal([]), complete: signal(true), load: vi.fn().mockResolvedValue(undefined) },
+        useValue: { rows, summaries: signal(opts.summaries ?? []), complete: signal(true), load: vi.fn().mockResolvedValue(undefined) },
       },
     ],
   });
@@ -145,7 +176,7 @@ async function setup(opts: { actions?: string[]; op?: ReliefCycle; impactFails?:
     () => render(),
   );
   render();
-  return { fixture, el, api, render };
+  return { fixture, el, api, render, queue };
 }
 
 describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => {
@@ -156,9 +187,84 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     expect(x.el.querySelector('.rhead h2')!.textContent).toBe('Sample relief operation (synthetic)');
     expect(text).toContain('Open');
     expect(text).toContain('SAMPLE-OP-1');
-    expect([...x.el.querySelectorAll('.plist li')].map((li) => li.textContent!.trim())).toEqual(['Sample food packs']);
+    expect([...x.el.querySelectorAll('.gets li b')].map((b) => b.textContent!.trim())).toEqual(['Sample food packs']);
     const figs = [...x.el.querySelectorAll('.figs dd')].map((d) => d.textContent);
     expect(figs).toEqual(['3', '2', '1']);
+    // An older server names no request's operation: no Handed out, nothing asked.
+    expect(x.queue).not.toHaveBeenCalled();
+  });
+
+  it('shows what families get, with Change only for whoever may change it, and no Open Programs (owner, 22 Dec 2026)', async () => {
+    const x = await setup({
+      rows: [round('Sample food packs'), round('Sample hygiene kits', id, false)],
+      summaries: [
+        summary('Sample food packs'),
+        summary('Sample hygiene kits', { summary: '1 kit of Hygiene kit per family, once a month', canMove: false }),
+      ],
+    });
+    expect(x.el.querySelector('#op-programs')!.textContent).toBe('What families get');
+    const items = [...x.el.querySelectorAll('.gets li')];
+    expect(items.map((li) => li.querySelector('.gl')!.textContent!.trim())).toEqual([
+      '1 pack of Family food pack per family, every 7 days',
+      '1 kit of Hygiene kit per family, once a month',
+    ]);
+    expect(items[0]!.querySelector('a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/program-rules/Sample%20food%20packs');
+    expect(items[1]!.querySelector('a')).toBeNull();
+    expect(x.render()).not.toContain('Open Programs');
+    expect(x.el.querySelector('a[href="/sakuna/relief-and-logistics/program-rules"]')).toBeNull();
+  });
+
+  it('offers Add a program: the programs giving no relief now that this person may give an allowance, and Tulong › Programs', async () => {
+    const summaries = [
+      summary('Sample food packs'),
+      summary('Sample hygiene kits', { state: 'none', summary: '', cycleId: null, hasRule: false }),
+      summary('Sample water', { state: 'none', summary: '', cycleId: null, hasRule: true }),
+      summary('Sample not mine', { state: 'none', summary: '', cycleId: null, hasRule: false, canMove: false }),
+    ];
+    const x = await setup({ summaries, tulong: true });
+    const add = x.el.querySelector('details.addp')!;
+    expect(add.querySelector('summary')!.textContent!.trim()).toBe('Add a program');
+    expect(add.hasAttribute('open')).toBe(false);
+    expect(
+      [...add.querySelectorAll('li')].map((li) => [
+        li.querySelector('a')!.textContent!.trim(),
+        li.querySelector('small')?.textContent ?? '',
+      ]),
+    ).toEqual([
+      ['Sample hygiene kits', ''],
+      ['Sample water', 'not published'],
+    ]);
+    expect(add.querySelector('a[href="/sakuna/relief-and-logistics/program-rules/Sample%20hygiene%20kits"]')).not.toBeNull();
+    expect(
+      [...add.querySelectorAll('a')].find((a) => a.textContent!.includes('Make a new program in Tulong › Programs'))!.getAttribute('href'),
+    ).toBe('/tulong/programs');
+    TestBed.resetTestingModule();
+    // Without Tulong › Programs, no link to it; on a closed operation, nothing to add.
+    const noTulong = await setup({ summaries });
+    expect(noTulong.render()).not.toContain('Make a new program');
+    TestBed.resetTestingModule();
+    const closedOp = await setup({ summaries, tulong: true, op: cycle({ active: false, closed_at: '2026-12-18T05:00:00Z' }) });
+    expect(closedOp.el.querySelector('details.addp')).toBeNull();
+  });
+
+  it('counts the families handed out to in it, each once, on a server that names each request’s operation', async () => {
+    const x = await setup({ op: cycle({ archived_at: null, status: 'open' }) });
+    await until(
+      () => [...x.el.querySelectorAll('.figs dd')].length === 4 && x.el.querySelectorAll('.figs dd')[3]!.textContent !== 'Counting…',
+      () => x.render(),
+    );
+    const figs = [...x.el.querySelectorAll('.figs div')].map((d) => [
+      d.querySelector('dt')!.textContent,
+      d.querySelector('dd')!.textContent,
+    ]);
+    expect(figs[3]).toEqual(['Handed out', '2']);
+    expect(x.queue).toHaveBeenCalledWith(expect.objectContaining({ stage: 'given_out', cycle_id: id, limit: 20 }), expect.anything());
+    TestBed.resetTestingModule();
+    const failed = await setup({ op: cycle({ archived_at: null, status: 'open' }), handedFails: true });
+    await until(
+      () => failed.render().includes('Not counted'),
+      () => failed.render(),
+    );
   });
 
   it('offers Close operation to catalogue staff, opening the one close form on Operations', async () => {

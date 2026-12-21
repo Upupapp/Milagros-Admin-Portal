@@ -24,6 +24,8 @@ describe('Start the next round names', () => {
     expect(regularRoundName(Date.parse('2026-12-17T09:00:00+08:00'), Date.parse('2027-03-17T09:00:00+08:00'))).toBe(
       'Regular relief, Dec 2026–Mar 2027',
     );
+    // Owner, 22 Dec 2026: one left open until it is closed is named from its first month.
+    expect(regularRoundName(Date.parse('2026-12-22T09:00:00+08:00'), null)).toBe('Regular relief from Dec 2026');
   });
   it('names a disaster operation by the disaster and month, never "round" (relief plan 5.10)', () => {
     const dec = Date.parse('2026-12-18T02:00:00Z');
@@ -206,8 +208,9 @@ describe('New relief operation with no relief program yet (19 Dec 2026)', () => 
     expect(page.error()).toBe('');
     expect(text).toContain('None yet');
     expect(text).not.toContain('The earlier operation is still open');
+    // Owner, 22 Dec 2026: no Programs tab; a program is given its allowance from the operation's own page (Add a program).
     const next = [...el.querySelectorAll('a')].find((a) => a.textContent?.includes('Next: give a program its allowance'));
-    expect(next?.getAttribute('href')).toBe('/sakuna/relief-and-logistics/program-rules');
+    expect(next?.getAttribute('href')).toBe('/sakuna/relief-and-logistics/operations/' + api.createCycle.mock.calls[0]![0].client_uuid);
   });
 
   it('asks for the office when there is more than one, and starts nothing until one is chosen', async () => {
@@ -242,6 +245,55 @@ describe('New relief operation with no relief program yet (19 Dec 2026)', () => 
     expect(text).toContain('The relief programs could not all be read');
     expect(text).not.toContain('Start the operation');
     expect(api.createCycle).not.toHaveBeenCalled();
+  });
+});
+
+describe('A regular operation that stays open until it is closed (owner, 22 Dec 2026)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('closes on a date by default, or when staff close it, named and reviewed that way', async () => {
+    const { page, api, el, render } = await setup({ stageC: true });
+    await vi.waitFor(() => expect(page.office()).toBe(office));
+    page.choose('regular');
+    let text = render();
+    expect(text).toContain('Lasts 3 months, or stays open until you close it.');
+    const radios = () => [...el.querySelectorAll<HTMLInputElement>('input[name="round-ends"]')];
+    expect(radios().map((r) => [r.parentElement!.textContent!.trim(), r.checked])).toEqual([
+      ['On a date', true],
+      ['When you close it', false],
+    ]);
+    expect(el.querySelector('input[name="round-closes"]')).not.toBeNull();
+    const days = () => (Date.parse(page.closes()) - Date.parse(page.opens())) / 86400_000;
+    expect(days()).toBeLessThan(100);
+
+    radios()[1]!.click();
+    text = render();
+    expect(page.endless()).toBe(true);
+    expect(el.querySelector('input[name="round-closes"]')).toBeNull();
+    expect(text).toContain('Stays open until you close it.');
+    expect(days()).toBeGreaterThan(200);
+    expect(page.name()).toMatch(/^Regular relief from [A-Z][a-z]{2} \d{4}$/);
+    expect(page.problem()).toBe('');
+    // The far-off end follows a new opening, so it still reads "until closed".
+    page.setTime('opens', '2027-01-05T08:00');
+    expect(days()).toBeGreaterThan(200);
+
+    [...el.querySelectorAll<HTMLAnchorElement>('app-page-parts .steps a')].find((a) => a.textContent?.includes('Review'))?.click();
+    await vi.waitFor(() => expect(render()).toContain('until it is closed'));
+    await page.start();
+    expect(page.error()).toBe('');
+    expect(api.createCycle.mock.calls[0]![0].data).toMatchObject({ kind: 'regular', event_id: null });
+    const facts = render();
+    expect(facts).toContain('When you close it');
+
+    TestBed.resetTestingModule();
+    const again = await setup();
+    await vi.waitFor(() => expect(again.page.office()).toBe(office));
+    again.page.choose('regular');
+    again.page.setEndless(true);
+    again.page.setEndless(false);
+    expect((Date.parse(again.page.closes()) - Date.parse(again.page.opens())) / 86400_000).toBeLessThan(100);
+    expect(again.page.name()).toMatch(/^Regular relief, /);
   });
 });
 
@@ -364,7 +416,7 @@ describe('Choosing the programs that move (Ella, 22 Dec 2026)', () => {
   });
 
   it('ticks every program to start, and moves only the ones left ticked', async () => {
-    const { page, intakes, render } = await setup({
+    const { page, intakes, render, el } = await setup({
       rows: [row('tulong_food', 'Food / Relief Assistance'), row('tulong_hygiene', 'Hygiene kits')],
     });
     await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
@@ -373,6 +425,17 @@ describe('Choosing the programs that move (Ella, 22 Dec 2026)', () => {
     expect(text).toContain('Programs that move to it');
     expect(text).toContain('Now in Regular relief, Dec 2026–Mar 2027');
     expect(page.moving().map((p) => p.program.key)).toEqual(['tulong_food', 'tulong_hygiene']);
+    // A tester's screenshot showed one unticked: each box is ticked in the page itself before anyone clicks.
+    const boxes = [...el.querySelectorAll<HTMLInputElement>('input[type="checkbox"][name^="move-"]')];
+    expect(boxes.map((b) => [b.name, b.checked])).toEqual([
+      ['move-tulong_food', true],
+      ['move-tulong_hygiene', true],
+    ]);
+    expect(
+      [...el.querySelectorAll('label.pick')]
+        .filter((l) => l.querySelector('input[type="checkbox"]'))
+        .every((l) => l.classList.contains('on')),
+    ).toBe(true);
 
     intakes.queue.mockClear();
     page.toggleProgram('tulong_hygiene', false);

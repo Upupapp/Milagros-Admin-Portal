@@ -5,8 +5,11 @@ import { AccessService, type Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ReliefApi, type ReliefCycle } from '../../core/relief-api';
 import { CurrentRound, type CurrentRoundRow } from '../../core/relief-current-round';
+import type { ProgramRuleSummary } from '../../core/relief-program-summary';
+import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import type { StaffQueueQuery } from '../../core/relief-intake-types';
 import { until } from '../../../testing/until';
-import { ReliefOperationsPage, closeCarriesOn, operationDates, operationStatus } from './relief-operations';
+import { ReliefOperationsPage, closeCarriesOn, countHandedOut, handedOutText, operationDates, operationStatus } from './relief-operations';
 
 const old = '00000000-0000-4000-8000-0000000000c1',
   next = '00000000-0000-4000-8000-0000000000c2';
@@ -85,7 +88,24 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       updated_at: '2026-12-01T00:00:00Z',
       ...over,
     }) as ReliefCycle;
-  async function setup(items: ReliefCycle[]) {
+  /** Handed out requests by operation: one request per family unless `twice` names a family with two. */
+  const given = (byOp: Record<string, number>, fail: string[] = []) =>
+    vi.fn(async (q: StaffQueueQuery) => {
+      if (fail.includes(q.cycle_id!)) throw new Error('Not readable in this test');
+      const n = byOp[q.cycle_id!] ?? 0;
+      return {
+        items: Array.from({ length: n }, (_, i) => ({
+          family: { family_id: 'fam-' + i },
+          operation: { id: q.cycle_id, code: 'X', name: 'X' },
+        })),
+        next_cursor: null,
+      };
+    });
+  async function setup(
+    items: ReliefCycle[],
+    opts: { rows?: CurrentRoundRow[]; summaries?: ProgramRuleSummary[]; queue?: ReturnType<typeof given> } = {},
+  ) {
+    const intakesQueue = opts.queue ?? given({});
     const api = {
       cycles: vi.fn().mockResolvedValue({ items, next_cursor: null }),
       archiveCycle: vi.fn(async (id: string, b: { expected_version: number }, on: boolean) => ({
@@ -101,9 +121,15 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
         { provide: AccessService, useValue: { current: signal(who), signedIn: signal({ id: who.id }), viewingAs: signal(null) } },
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
         { provide: ReliefApi, useValue: api },
+        { provide: ReliefIntakeApi, useValue: { queue: intakesQueue } },
         {
           provide: CurrentRound,
-          useValue: { rows: signal([]), summaries: signal([]), complete: signal(true), load: vi.fn().mockResolvedValue(undefined) },
+          useValue: {
+            rows: signal(opts.rows ?? []),
+            summaries: signal(opts.summaries ?? []),
+            complete: signal(true),
+            load: vi.fn().mockResolvedValue(undefined),
+          },
         },
       ],
     });
@@ -121,7 +147,7 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     const button = (name: string) => [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === name);
     const chip = (start: string) =>
       [...el.querySelectorAll<HTMLButtonElement>('.segbar button')].find((b) => b.textContent?.trim().startsWith(start));
-    return { page: fixture.componentInstance, el, api, render, button, chip };
+    return { page: fixture.componentInstance, el, api, render, button, chip, queue: intakesQueue };
   }
   const closed = { closed_at: '2026-12-20T00:00:00Z', status: 'closed' as const };
 
@@ -163,5 +189,85 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     expect(
       operationStatus({ active: true, closed_at: '2026-12-20T00:00:00Z', status: 'archived', archived_at: '2026-12-21T00:00:00Z' }).label,
     ).toBe('Archived');
+  });
+  it('shows what families get in each operation, from each program’s allowance, and None now otherwise (owner, 22 Dec 2026)', async () => {
+    const rows = [row('tulong_food', op(1).id), row('tulong_hygiene', op(1).id)];
+    const summaries: ProgramRuleSummary[] = [
+      {
+        key: 'tulong_food',
+        label: 'tulong_food',
+        state: 'published',
+        summary: '1 pack of Family food pack per family, every 7 days',
+        cycleId: op(1).id,
+      },
+      {
+        key: 'tulong_hygiene',
+        label: 'tulong_hygiene',
+        state: 'published',
+        summary: '1 kit of Hygiene kit per family, once a month',
+        cycleId: op(1).id,
+      },
+    ];
+    const x = await setup([op(1, { archived_at: null, status: 'open' }), op(2, { ...closed, archived_at: null })], { rows, summaries });
+    const head = [...x.el.querySelectorAll('thead th')].map((th) => th.textContent!.trim());
+    expect(head).toEqual(['Operation', 'What families get', 'Handed out', 'Status', 'Actions']);
+    expect(head).not.toContain('Programs');
+    const [first, second] = [...x.el.querySelectorAll('tbody tr')];
+    expect([...first!.querySelectorAll('td.gets .g')].map((g) => g.textContent!.trim())).toEqual([
+      'tulong_food: 1 pack of Family food pack per family, every 7 days',
+      'tulong_hygiene: 1 kit of Hygiene kit per family, once a month',
+    ]);
+    // Kind and dates are a muted second line under the name, not columns of their own.
+    expect(first!.querySelector('td.name .sub')!.textContent).toContain('Regular');
+    expect(second!.querySelector('td.gets')!.textContent!.trim()).toBe('None now');
+  });
+
+  it('counts the families handed out to in each operation shown, and says when it cannot', async () => {
+    const queue = given({ [op(1).id]: 3, [op(2).id]: 0 }, [op(3).id]);
+    const x = await setup(
+      [op(1, { archived_at: null, status: 'open' }), op(2, { ...closed, archived_at: null }), op(3, { ...closed, archived_at: null })],
+      { queue },
+    );
+    const cells = () => [...x.el.querySelectorAll('tbody tr')].map((tr) => tr.querySelectorAll('td')[2]!.textContent!.trim());
+    await until(
+      () => !cells().includes('Counting…'),
+      () => x.render(),
+    );
+    // Open operations first, then the newest.
+    expect(cells()).toEqual(['3', 'Not counted', '0']);
+    expect(queue.mock.calls.every(([q]) => q.stage === 'given_out' && q.limit === 20 && !!q.cycle_id)).toBe(true);
+  });
+
+  it('shows no Handed out column on an older server', async () => {
+    const x = await setup([op(1), op(2, { ...closed })]);
+    expect([...x.el.querySelectorAll('thead th')].map((th) => th.textContent!.trim())).not.toContain('Handed out');
+    expect(x.queue).not.toHaveBeenCalled();
+  });
+});
+
+describe('Handed out, counted (owner, 22 Dec 2026)', () => {
+  const page = (ids: string[], next: string | null, cycle = old) => ({
+    items: ids.map((f) => ({ family: { family_id: f }, operation: { id: cycle, code: 'X', name: 'X' } })),
+    next_cursor: next,
+  });
+  it('counts each family once, only requests in that operation, 20 a page', async () => {
+    const queue = vi
+      .fn()
+      .mockResolvedValueOnce(page(['a', 'b', 'a'], 'p2'))
+      .mockResolvedValueOnce({ ...page(['c'], null), items: [...page(['c'], null).items, ...page(['d'], null, next).items] });
+    expect(await countHandedOut({ queue } as never, old)).toEqual({ n: 3, more: false });
+    expect(queue.mock.calls[0]![0]).toMatchObject({ stage: 'given_out', cycle_id: old, limit: 20 });
+    expect(queue.mock.calls[1]![0]).toMatchObject({ cursor: 'p2' });
+  });
+  it('stops after ten pages and says there are more', async () => {
+    let i = 0;
+    const queue = vi.fn(async () => page(['f' + i++], 'more'));
+    const n = await countHandedOut({ queue } as never, old);
+    expect(queue).toHaveBeenCalledTimes(10);
+    expect(n).toEqual({ n: 10, more: true });
+    expect(handedOutText(n)).toBe('10+');
+    expect(handedOutText({ n: 4, more: false })).toBe('4');
+    expect(handedOutText('reading')).toBe('Counting…');
+    expect(handedOutText('failed')).toBe('Not counted');
   });
 });
