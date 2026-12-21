@@ -141,7 +141,12 @@ export class StockBook {
         this.lots.set([]);
         return;
       }
-      const warehouses = scope.warehouse ? ctx.warehouses.filter((w) => w.id === scope.warehouse) : ctx.warehouses;
+      // An item is kept only in its own office's warehouses: the server refuses to read it in another office's (one
+      // refusal would fail the whole read), so an item's page reads only those.
+      const office = scope.item ? ctx.items.find((i) => i.id === scope.item)?.office_id : undefined;
+      const warehouses = ctx.warehouses.filter(
+        (w) => (!scope.warehouse || w.id === scope.warehouse) && (!office || w.office_id === office),
+      );
       const pages = await Promise.all(warehouses.map((w) => readAllLots(this.stock, w.id, scope.item, signal)));
       if (run === this.run) this.lots.set(pages.flat());
     } catch (e) {

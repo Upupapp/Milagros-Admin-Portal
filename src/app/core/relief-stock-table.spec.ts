@@ -121,6 +121,21 @@ describe('reading every warehouse’s stock', () => {
     expect(barangays).toHaveBeenCalledTimes(1);
   });
 
+  it('reads an item only in its own office’s warehouses, so another office’s warehouse cannot fail the page', async () => {
+    const other = { ...wh('w3', 'Farm store'), office_id: 'mao' };
+    const rice = { id: 'i-Rice', version: 1, office_id: 'o', name: 'Rice', unit_code: 'pack', precision: 0, active: true };
+    const context = vi.fn().mockResolvedValue({ capabilities: { view_inventory: true }, warehouses: [north, other, south], items: [rice] });
+    const inventory = vi.fn(async (w: string) => {
+      if (w === 'w3') throw new Error('The warehouse, item and relief cycle must all belong to the same office.');
+      return { items: [lot('in-' + w, w === 'w1' ? north : south, 'Rice')], next_cursor: null, server_time: '' };
+    });
+    const book = new StockBook({ context, inventory } as never, { barangays: vi.fn().mockResolvedValue([]) });
+    await book.load({ item: 'i-Rice' });
+    expect(book.error()).toBe('');
+    expect(book.lots().map((l) => l.lot_id)).toEqual(['in-w1', 'in-w2']);
+    expect(inventory.mock.calls.map((c) => c[0])).toEqual(['w1', 'w2']);
+  });
+
   it('says why the stock could not be read, and reads no batches without the inventory permission', async () => {
     const failing = new StockBook({ context: vi.fn().mockRejectedValue(new Error('offline')), inventory: vi.fn() } as never, {
       barangays: vi.fn().mockRejectedValue(new Error('offline')),
