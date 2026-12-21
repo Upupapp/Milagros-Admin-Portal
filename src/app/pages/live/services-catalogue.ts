@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { FormsModule } from '@angular/forms';
 import { AccessService } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
@@ -14,9 +15,44 @@ import { serviceStatus } from '../../core/status';
 /** Dokyu › Services catalogue and Tulong › Programs from the server (API mode). */
 @Component({
   selector: 'app-live-services-catalogue',
-  imports: [PageFrame, RouterLink, Icon, ListState],
+  imports: [PageFrame, RouterLink, Icon, ListState, FormsModule],
   template: `
-    <app-page-frame [tab]="tab()" [active]="sub()" [title]="title()" [desc]="desc()" [live]="true" />
+    <app-page-frame [tab]="tab()" [active]="sub()" [title]="title()" [desc]="desc()" [live]="true">
+      @if (kind() === 'tulong' && canAdd() && !adding()) {
+        <button inBanner type="button" class="btn light" (click)="startAdd()"><app-icon name="plus" [size]="16" />Add a program</button>
+      }
+    </app-page-frame>
+    <!-- Ella's relief redesign (21 Dec 2026): a new program starts as a draft with its name, group and office; its page
+         then holds the rest (requirements, form) and Publish. A relief allowance can be set once it is published. -->
+    @if (adding()) {
+      <form class="card stack rise addp" (ngSubmit)="add()" aria-labelledby="addp-h">
+        <h2 id="addp-h">Add a program</h2>
+        <p class="muted">It is saved as a draft that only staff see. Finish it on its own page, then publish it.</p>
+        <div class="addgrid">
+          <label>Program name<span class="req" aria-hidden="true">*</span>
+            <input name="pname" required minlength="3" maxlength="120" [(ngModel)]="draft.name" placeholder="For example: Typhoon relief packs" />
+          </label>
+          <label>Group<span class="req" aria-hidden="true">*</span>
+            <input name="pgroup" required maxlength="80" list="addp-groups" [(ngModel)]="draft.group" placeholder="Choose or type a group" />
+            <datalist id="addp-groups">@for (g of groups(); track g) { <option [value]="g"></option> }</datalist>
+          </label>
+          <label>Office<span class="req" aria-hidden="true">*</span>
+            <select name="poffice" required [(ngModel)]="draft.office">
+              <option value="">Choose the office</option>
+              @for (o of offices(); track o) { <option [value]="o">{{ o }}</option> }
+            </select>
+          </label>
+          <label class="wide">What it gives · optional
+            <textarea name="pdesc" rows="2" maxlength="1000" [(ngModel)]="draft.description"></textarea>
+          </label>
+        </div>
+        @if (addError()) { <p class="notice bad" role="alert">{{ addError() }}</p> }
+        <div class="wrap">
+          <button class="btn primary" type="submit" [disabled]="saving() || !addReady()">{{ saving() ? 'Saving…' : 'Save as a draft' }}</button>
+          <button class="btn" type="button" [disabled]="saving()" (click)="adding.set(false)">Cancel</button>
+        </div>
+      </form>
+    }
     <div class="toolbar rise">
       <label class="search">
         <span class="sr-only">Search {{ title().toLowerCase() }}</span>
@@ -82,12 +118,21 @@ import { serviceStatus } from '../../core/status';
       </section>
     }
   `,
-  styles: LIST_STYLES,
+  styles: [
+    LIST_STYLES,
+    `.addgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); }
+    .addgrid label { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--text); }
+    .addgrid .wide { grid-column: 1 / -1; }
+    @media (max-width: 900px) { .addgrid { grid-template-columns: minmax(0, 1fr); } }
+    .req { color: var(--rose); margin-left: var(--s-0); }
+    .notice.bad { background: var(--rose-50); color: var(--rose); }`,
+  ],
 })
 export class LiveServicesCatalogue {
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   protected readonly kind = signal<'dokyu' | 'tulong'>(this.route.snapshot.data['tab'] === 'tulong' ? 'tulong' : 'dokyu');
   protected readonly tab = computed(() => tabByKey(this.kind())!);
   protected readonly sub = computed(() => (this.kind() === 'tulong' ? 'programs' : 'services-catalogue'));
@@ -122,6 +167,59 @@ export class LiveServicesCatalogue {
       this.error.set(describeError(e));
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  /** Add a program (Tulong): name, group and office; the server fills the rest and keeps it a draft. */
+  protected readonly adding = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly addError = signal('');
+  protected draft = { name: '', group: '', office: '', description: '' };
+  /** Groups and offices the programs already use: the app's own groups and the LGU's office names. */
+  protected readonly groups = computed(() =>
+    [
+      ...new Set(
+        this.items()
+          .map((s) => s.group)
+          .filter(Boolean),
+      ),
+    ].sort(),
+  );
+  protected readonly offices = computed(() =>
+    [
+      ...new Set(
+        this.items()
+          .map((s) => s.office)
+          .filter(Boolean),
+      ),
+    ].sort(),
+  );
+  protected addReady() {
+    return this.draft.name.trim().length >= 3 && !!this.draft.group.trim() && !!this.draft.office;
+  }
+  protected startAdd() {
+    this.draft = { name: '', group: '', office: '', description: '' };
+    this.addError.set('');
+    this.adding.set(true);
+  }
+  async add() {
+    if (this.saving() || !this.addReady()) return;
+    this.saving.set(true);
+    this.addError.set('');
+    try {
+      const d = this.draft;
+      const made = await this.api.create('tulong', {
+        name: d.name.trim(),
+        group: d.group.trim(),
+        office: d.office,
+        description: d.description.trim(),
+      });
+      this.adding.set(false);
+      await this.router.navigate(['/services', made.key]);
+    } catch (e) {
+      this.addError.set(describeError(e, { name: 'Program name', group: 'Group', office: 'Office', description: 'What it gives' }));
+    } finally {
+      this.saving.set(false);
     }
   }
 

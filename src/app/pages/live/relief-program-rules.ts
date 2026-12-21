@@ -21,7 +21,12 @@ import { BackLink } from '../back-link';
   imports: [BackLink, ManilaPipe, RouterLink, ReliefRuleEditor, Icon, ReliefTabs, RowOpen, SavedCard],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="rules" sub="rules" desc="What each relief program gives a family, and how often." />
+      <app-relief-tabs active="rules" sub="rules" desc="What each relief program gives a family, and how often.">
+        <!-- Ella's relief redesign (21 Dec 2026): programs are Tulong programs; a new one is added there as a draft. -->
+        @if (canAddProgram()) {
+          <a inBanner class="btn light" routerLink="/tulong/programs"><app-icon name="plus" [size]="16" />New program</a>
+        }
+      </app-relief-tabs>
     }
 
     @if (!key()) {
@@ -201,6 +206,8 @@ import { BackLink } from '../back-link';
   ],
 })
 export class ReliefProgramRulesPage {
+  /** New program opens Tulong › Programs, where programs are added; shown only to someone who can open it. */
+  protected readonly canAddProgram = computed(() => canOpenSub(this.access.current(), 'tulong', 'programs'));
   readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
   private readonly route = inject(ActivatedRoute);

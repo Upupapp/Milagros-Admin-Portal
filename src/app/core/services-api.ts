@@ -405,6 +405,13 @@ export class ServicesApi {
       ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}),
     });
   }
+  /**
+   * A new service as a draft (POST /staff/services): the server fills the rest from its blank service. Needs the Approve
+   * action on something in the tab (Ella's relief redesign, 21 Dec 2026: staff can add relief programs).
+   */
+  create(kind: 'tulong', definition: Pick<ServiceDefinition, 'name' | 'group' | 'office' | 'description'>) {
+    return this.api.post<ServiceDetail>('/staff/services', { kind, definition });
+  }
   /** A draft copy of a service (POST /staff/services/:key/copy); Dokyu: Super Admin only (DOKYU-TWO-SERVICES). */
   copy(key: string) {
     return this.api.post<ServiceDetail>('/staff/services/' + this.id(key) + '/copy', {});
