@@ -191,7 +191,7 @@ export function centreCommandCopy(
     .ptitle .sub { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
     .ptitle .sub:empty { display: none; }
     .cform { display: block; min-width: 0; }
-    .cset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem); gap: var(--s-3); align-items: start; }
+    .cset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem); gap: var(--s-3); align-items: stretch; }
     .cfields, .cfac { margin: 0; }
     .frow { display: grid; gap: var(--s-3); }
     .f2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

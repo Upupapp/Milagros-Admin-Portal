@@ -113,7 +113,7 @@ const PAGE = 50;
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }
 
-    <div class="wrap rise d2" style="gap: var(--s-3); align-items: flex-start">
+    <div class="wrap rise d2" style="gap: var(--s-3); align-items: stretch">
       <section class="card stack" style="flex: 999 1 520px; min-width: 0; gap: var(--s-2)" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
         <!-- Owner (11 Dec 2026): the status tabs and the search sit on the card's own top row, the count at its right end;
              no row holds only the tabs or only the count. -->
