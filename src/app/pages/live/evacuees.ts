@@ -211,9 +211,9 @@ export class LiveEvacuees {
   readonly tab = tabByKey('sakuna')!;
   readonly title =
     this.view === 'registry'
-      ? 'Family identity registry'
+      ? 'Evacuee families'
       : this.view === 'preparation'
-        ? 'Arrival / departure preparation'
+        ? 'Get ready for arrivals and departures'
         : this.view === 'family'
           ? 'Family registry and assistance'
           : 'Arrival, transfer and checkout aren’t available';

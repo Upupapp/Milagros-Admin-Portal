@@ -623,7 +623,7 @@
       <small>{{ why }}</small>
       }
       <button class="btn small" [disabled]="busy() || conflict() || dirty() || !b.assessment.publication" (click)="save('withdraw')">
-        {{ b.assessment.publication ? 'Withdraw publication' : 'Withdraw publication (nothing published)' }}
+        {{ b.assessment.publication ? 'Take it off the app' : 'Not on the app' }}
       </button>
     </div>
     @if (noteFor('validate'); as n) { @if (n.kind !== 'validation') {
