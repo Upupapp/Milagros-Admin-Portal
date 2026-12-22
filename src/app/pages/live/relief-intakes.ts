@@ -418,6 +418,10 @@ export class ReliefIntakesPage {
   search() {
     void this.firstPage();
   }
+  /** The list's Refresh button: reads it again from its first page, keeping the filter. */
+  refreshList() {
+    if (!this.list.busy()) void this.firstPage();
+  }
   private readonly assignments = inject(ReliefIntakeAssignmentApi);
   readonly starting = signal(false);
   readonly startError = signal('');

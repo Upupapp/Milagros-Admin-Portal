@@ -428,6 +428,23 @@ form > .btn {
   margin: 0;
   font-size: var(--fs-lg);
 }
+.sidehead .ibtn {
+  margin-left: auto;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--brand-700);
+  cursor: pointer;
+}
+.sidehead .ibtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .count {
   min-width: var(--s-6);
   padding: 0 var(--s-2);

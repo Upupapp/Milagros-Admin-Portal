@@ -114,6 +114,24 @@ describe('ReliefIntakesPage', () => {
     expect(x.page.list.filter().query).toBe('Sample');
   });
 
+  it('Refresh the list reads it again from its first page, keeping the filter (walkthrough, 23 Dec 2026)', async () => {
+    const x = await setup();
+    const load = vi.spyOn(x.page.list, 'loadQueue').mockResolvedValue(undefined as never);
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    x.page.list.filter.update((f) => ({ ...f, stage: 'requested' }));
+    x.render();
+    const button = (x.harness.routeNativeElement as HTMLElement).querySelector(
+      'button[aria-label="Refresh the list"]',
+    ) as HTMLButtonElement;
+    expect(button).toBeTruthy();
+    button.click();
+    expect(load).toHaveBeenCalledExactlyOnceWith();
+    expect(x.page.list.filter().stage).toBe('requested');
+    x.page.list.busy.set(true);
+    x.page.refreshList();
+    expect(load).toHaveBeenCalledOnce();
+  });
+
   it('recovers only its own pending start, not one for another need', async () => {
     const x = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3' });
     const recover = vi.spyOn(x.page.model, 'recover').mockResolvedValue(undefined as never);
