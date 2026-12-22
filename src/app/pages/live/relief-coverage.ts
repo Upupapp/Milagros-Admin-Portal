@@ -1,10 +1,13 @@
-import { Component, DestroyRef, ViewChild, computed, effect, inject, input, output, untracked } from '@angular/core';
+import { Component, DestroyRef, ViewChild, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ReliefCoverageApi } from '../../core/relief-coverage-api';
 import { ReliefCoverageModel } from '../../core/relief-coverage-model';
+import { verifyOperationContext } from '../../core/relief-operation-checks';
+import { systemRelief, type SystemRelief } from '../../core/relief-operation-projections';
+import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { ReliefCoverageEditor } from '../relief-coverage-editor';
 import type { CoverageEditorIntent } from '../relief-coverage-editor';
 import { ReliefSteps } from '../relief-steps';
@@ -24,7 +27,7 @@ import { Icon } from '../../core/ui';
 @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
 @if(model.blockingDecision();as pending){<section class="card stack"><h2>Another step on this request is not confirmed yet</h2><p>Check it before you save anything else here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'decision']">Open the decision</a></section>}
 @if(model.pending();as pending){@if(pendingElsewhere()){<section class="card stack"><h2>Another past relief check is not confirmed yet</h2><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'coverage']">Open that request</a></section>}@else if(!model.context()){<section class="card stack"><h2>We could not confirm your last save</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></section>}}
-@if(model.context();as context){<app-relief-coverage-editor [context]="context" [embedded]="embedded()" [sources]="model.sources()" [entries]="model.entries()" [sourcesComplete]="model.sourcesComplete()" [entriesComplete]="model.entriesComplete()" [busy]="model.busy()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingDecision()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" (action)="dispatch($event)"/>}
+@if(model.context();as context){<app-relief-coverage-editor [context]="context" [embedded]="embedded()" [sources]="model.sources()" [entries]="model.entries()" [sourcesComplete]="model.sourcesComplete()" [entriesComplete]="model.entriesComplete()" [busy]="model.busy()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingDecision()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" [systemRelief]="systemRelief()" (action)="dispatch($event)"/>}
 
 }`,
   styleUrl: '../relief-rule-editor.css',
@@ -61,7 +64,27 @@ export class ReliefCoveragePage {
   );
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.intake_id !== this.id());
   @ViewChild(ReliefCoverageEditor) private editor?: ReliefCoverageEditor;
+  private readonly operations = inject(ReliefOperationsApi);
+  /**
+   * Ella (22 Dec 2026): the relief the family got through this system, read once per request from the same read as
+   * step 2 (What to give), so this step never says "none" while step 2 names an earlier pack.
+   */
+  readonly systemRelief = signal<SystemRelief>({ state: 'unknown' });
+  private systemFor = '';
+  private systemRead?: AbortController;
   constructor() {
+    effect(() => {
+      const person = this.access.current().id,
+        id = this.id(),
+        key = this.canView() && this.enabled && !!this.model.context() ? JSON.stringify([person, id]) : '';
+      untracked(() => {
+        if (key === this.systemFor) return;
+        this.systemRead?.abort();
+        this.systemFor = key;
+        this.systemRelief.set({ state: 'unknown' });
+        if (key) void this.readSystemRelief(person, id, key);
+      });
+    });
     effect(() => {
       const allowed = this.canView(),
         id = this.id(),
@@ -72,7 +95,20 @@ export class ReliefCoveragePage {
         if (allowed && this.enabled) void this.model.initialize(this.access.current().id, id);
       });
     });
-    inject(DestroyRef).onDestroy(() => this.model.destroy());
+    inject(DestroyRef).onDestroy(() => {
+      this.model.destroy();
+      this.systemRead?.abort();
+    });
+  }
+  private async readSystemRelief(person: string, id: string, key: string) {
+    const read = (this.systemRead = new AbortController());
+    try {
+      const c = await this.operations.operation(id, read.signal);
+      verifyOperationContext(c, person, id);
+      if (this.systemFor === key) this.systemRelief.set(systemRelief(c));
+    } catch {
+      // Past this step, or on a failed read, the program is not read again here: the lists below say what they hold.
+    }
   }
   refresh() {
     if (!this.canView() || !this.enabled) return;

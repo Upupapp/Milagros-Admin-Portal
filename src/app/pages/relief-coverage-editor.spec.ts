@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { ReliefCoverageEditor } from './relief-coverage-editor';
 import type { CoverageContextR3 } from '../core/relief-coverage-read-types';
 import type { CoverageSource } from '../core/relief-coverage-types';
+import { systemRelief, type SystemRelief } from '../core/relief-operation-projections';
+import type * as OT from '../core/relief-operations-types';
 
 const id = (n: number) => '00000000-0000-4000-8000-' + n.toString(16).padStart(12, '0'),
   time = '2026-10-18T10:00:00Z';
@@ -70,7 +72,7 @@ describe('Flow 3 (14 Dec 2026): past relief reads as three steps', () => {
     const { el } = await setup();
     const rows = el.querySelectorAll('.rows tbody tr');
     expect(rows.length).toBe(1);
-    expect(rows[0].textContent).toContain('Not checked yet');
+    expect(rows[0].textContent).toContain('Paper list: check it by hand');
   });
 
   it('keeps the add-a-record form closed until staff ask for it, and Cancel closes it without touching the check', async () => {
@@ -125,7 +127,7 @@ describe('Flow 3 (14 Dec 2026): past relief reads as three steps', () => {
     const el = fixture.nativeElement as HTMLElement;
     const text = el.textContent!;
     expect(text.indexOf('Check saved')).toBeGreaterThan(-1);
-    expect(text.indexOf('Check saved')).toBeLessThan(text.indexOf('What the system checked'));
+    expect(text.indexOf('Check saved')).toBeLessThan(text.indexOf('Other relief lists checked'));
     expect(text).toContain('Go to the decision');
     expect(text).not.toContain('Confirm and continue');
     const button = Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.includes('Save a new check'))!;
@@ -214,7 +216,7 @@ describe('Flow 3 walk (17 Dec 2026): relief the portal already counts', () => {
     const rows = [...el.querySelectorAll('.rows tbody tr th')].map((r) => r.textContent?.trim());
     expect(rows[0]).toBe('Relief from another request · 1.25 kg · Approved');
     expect(el.textContent).not.toContain('Portal records');
-    expect(el.textContent).not.toContain('No relief recorded for this family yet.');
+    expect(el.textContent).not.toContain('No relief found for this family');
     expect(el.querySelector('.entry h3')?.textContent).toContain('Relief from another request · 1.25 kg · Approved');
     expect(page.result()).toBe('reconciled_records');
     const matched = el.querySelector<HTMLInputElement>('input[value="reconciled_records"]')!;
@@ -222,5 +224,104 @@ describe('Flow 3 walk (17 Dec 2026): relief the portal already counts', () => {
     // Owner (17 Dec 2026, "fill in what can be"): the note is written for the chosen result; only the tick is left.
     expect(page.reviewReference()).toContain('the relief recorded for this family in this operation is matched');
     expect(page.reviewBlocker()).toContain('Tick the box');
+  });
+});
+
+describe('Past relief through this system, beside the other lists (Ella, 22 Dec 2026)', () => {
+  type Pack = { cycle_id: string; date: string; quantity: string; unit_code: string; stage: 'approved' | 'received'; make_up: boolean };
+  const program = { key: 'synthetic', label: 'SYNTHETIC program' },
+    cycle = { id: id(6), label: 'SYNTHETIC cycle' };
+  const pack = (over: Partial<Pack> = {}): Pack => ({
+    cycle_id: id(30),
+    date: '2026-12-15',
+    quantity: '1',
+    unit_code: 'pack',
+    stage: 'received',
+    make_up: false,
+    ...over,
+  });
+  /** Step 2's read of the request (GET /staff/relief-operations/:id), only the parts the line is made from. */
+  const operation = (o: { here?: Pack | null; last?: (Pack & { operation_label: string | null }) | null; mapped?: boolean }) =>
+    ({
+      mapping: o.mapped === false ? null : { program, cycle },
+      programs: [
+        {
+          program,
+          cycle,
+          publication: {},
+          items: [],
+          operations: [{ cycle, latest: true, publication: {}, items: [], family_last_pack: o.here ?? null }],
+          ...('last' in o ? { family_last_pack: o.last } : {}),
+        },
+      ],
+      server_time: '2026-12-22T02:00:00Z',
+    }) as unknown as OT.OperationContext;
+  async function setup(sys: SystemRelief, sources = [source()]) {
+    TestBed.configureTestingModule({ imports: [ReliefCoverageEditor] });
+    const fixture = TestBed.createComponent(ReliefCoverageEditor);
+    fixture.componentRef.setInput('context', context());
+    fixture.componentRef.setInput('sources', sources);
+    fixture.componentRef.setInput('sourcesComplete', true);
+    fixture.componentRef.setInput('entriesComplete', true);
+    fixture.componentRef.setInput('systemRelief', sys);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    return { page: fixture.componentInstance, el, text: () => el.textContent ?? '' };
+  }
+
+  it('names the lists table and its purpose, with status words that say who checks each list', async () => {
+    const { el, text } = await setup({ state: 'unknown' }, [source(), { ...source(), source_id: id(31), status: 'available' }]);
+    expect(el.querySelector('details.checked summary')?.textContent).toBe('Other relief lists checked');
+    expect(text()).toContain(
+      'Before relief is approved, these lists are checked for relief this family got outside this system, in the dates shown.',
+    );
+    const pills = [...el.querySelectorAll('.rows tbody .pill')].map((p) => [p.textContent, p.className]);
+    expect(pills).toEqual([
+      ['Paper list: check it by hand', 'pill tone-gold'],
+      ['Read by the system', 'pill tone-green'],
+    ]);
+    expect(text()).not.toContain('Ready: read by the system');
+  });
+
+  it('shows relief from another operation, as step 2 does, and the top answer names it too', async () => {
+    const sys = systemRelief(operation({ last: { ...pack(), operation_label: 'Typhoon Ada Relief' } }));
+    expect(sys).toMatchObject({ state: 'given', here: false, operation: 'Typhoon Ada Relief' });
+    const { el, text, page } = await setup(sys);
+    const line = 'Given through this system: 1 pack from SYNTHETIC program, 7 days ago (15 Dec 2026), in Typhoon Ada Relief.';
+    expect(el.querySelector('.entry.system')?.textContent).toBe(line + 'Step 4 counts this against their allowance.');
+    expect(text()).not.toContain('No relief found');
+    expect(page.answer().title).toBe('No relief yet in this operation');
+    expect(page.answer().sub).toContain(line + ' Step 4 counts this against their allowance.');
+    // What is saved stays as it was: nothing in this operation's lists, so "No relief yet".
+    expect(page.result()).toBe('confirmed_no_records');
+  });
+
+  it('shows relief in this operation, approved and not collected yet', async () => {
+    const sys = systemRelief(
+      operation({
+        here: pack({ cycle_id: id(6), date: '2026-12-20', stage: 'approved' }),
+        last: { ...pack(), operation_label: 'Older relief' },
+      }),
+    );
+    expect(sys).toMatchObject({ state: 'given', here: true });
+    const { el } = await setup(sys);
+    expect(el.querySelector('.entry.system p')?.textContent).toBe(
+      'Approved through this system: 1 pack from SYNTHETIC program, 2 days ago (20 Dec 2026), in SYNTHETIC cycle (this operation), not collected yet.',
+    );
+  });
+
+  it('says none was found anywhere only when this system has none too', async () => {
+    expect(systemRelief(operation({ last: null }))).toEqual({ state: 'none' });
+    const none = await setup({ state: 'none' });
+    expect(none.el.querySelector('.entry.system')).toBeNull();
+    expect(none.text()).toContain('No relief found for this family, in this system or in these lists.');
+    TestBed.resetTestingModule();
+    // No program saved yet, or a server that sends no packs: nothing extra, and only the lists are spoken for.
+    expect(systemRelief(operation({ mapped: false, last: { ...pack(), operation_label: 'X' } }))).toEqual({ state: 'unknown' });
+    expect(systemRelief(operation({}))).toEqual({ state: 'unknown' });
+    const unknown = await setup({ state: 'unknown' });
+    expect(unknown.text()).toContain('No relief found for this family in these lists.');
+    expect(unknown.text()).not.toContain('in this system');
   });
 });

@@ -6,6 +6,7 @@ import { exactDecimalValid } from '../core/relief-stock-api';
 import type * as T from '../core/relief-coverage-types';
 import type { AddCoverageEntryR2, CorrectCoverageEntryR2 } from '../core/relief-coverage-extension';
 import type { CoverageContextR3 } from '../core/relief-coverage-read-types';
+import type { SystemRelief } from '../core/relief-operation-projections';
 import { distributionPhaseLabel, type DistributionPhase } from '../core/relief-distribution-view';
 import { reasonText } from '../core/relief-reason-text';
 import { Icon } from '../core/ui';
@@ -83,6 +84,18 @@ export class ReliefCoverageEditor {
   readonly error = input('');
   /** The support reference of a check saved in this visit (designer, 15 Dec 2026). */
   readonly savedRef = input<string | null>(null);
+  /** Relief the family got through this system for the saved program, as step 2 reads it (Ella, 22 Dec 2026). */
+  readonly systemRelief = input<SystemRelief>({ state: 'unknown' });
+  readonly systemLine = computed(() => {
+    const s = this.systemRelief();
+    return s.state === 'given' ? s.text : '';
+  });
+  /** The one line under "Relief this family already got" when nothing is found anywhere. */
+  readonly noneFound = computed(() =>
+    this.systemRelief().state === 'none'
+      ? 'No relief found for this family, in this system or in these lists.'
+      : 'No relief found for this family in these lists.',
+  );
   readonly action = output<CoverageEditorIntent>();
   readonly form = signal<FactForm>(blankFact());
   readonly mode = signal<'add' | 'correct'>('add');
@@ -135,7 +148,7 @@ export class ReliefCoverageEditor {
   readonly hasKnownRecords = computed(() => coverageHasKnownRecords(this.entries(), this.sources()));
   /**
    * Flow 3 walk (17 Dec 2026): relief the portal already counts for this family in this cycle (another request, or a
-   * center hand-out). Shown under "Relief already recorded", so that card never says "none" while a list has some.
+   * center hand-out). Shown under "Relief this family already got", so that card never says "none" while a list has some.
    */
   readonly portalRelief = computed(() =>
     this.sources().filter((s) => s.kind === 'authoritative_system' && s.reference !== null && s.reference !== 'normal-local-S05-S06'),
@@ -234,7 +247,7 @@ export class ReliefCoverageEditor {
     if (this.locked() || !c.capabilities.review.allowed) return '';
     if (c.gaps_complete !== true) return 'Some checks could not be read. Press Reload lists.';
     if (!this.sourcePagesComplete() || !this.entryPagesComplete())
-      return 'Open “What the system checked” and show all lists and records first.';
+      return 'Open “Other relief lists checked” and show all lists and records first.';
     const down = this.sources().filter((x) => x.status === 'unavailable');
     if (down.length) return 'A list can’t be read right now. Try again later or press Reload lists.';
     const open = c.gaps.find((x) => x.resolution !== 'review_source');
@@ -442,11 +455,16 @@ export class ReliefCoverageEditor {
   );
   /** The system's answer to "Has this family already received relief in this operation?", in plain words. */
   readonly answer = computed<{ kind: 'none' | 'cancelled' | 'given'; title: string; sub: string }>(() => {
+    const sys = this.systemRelief();
     if (!this.hasKnownRecords())
       return {
         kind: 'none',
         title: 'No relief yet in this operation',
-        sub: 'Nothing was found for this family in this operation. Confirm to go on to the decision.',
+        // Ella (22 Dec 2026): relief from another operation, which step 2 names, is named here too, so the steps agree.
+        sub:
+          sys.state === 'given' && !sys.here
+            ? `Nothing was found for this family in this operation. ${sys.text} Step 4 counts this against their allowance. Confirm to go on to the decision.`
+            : 'Nothing was found for this family in this operation. Confirm to go on to the decision.',
       };
     if (this.cancelledOnly())
       return {
@@ -513,7 +531,7 @@ export class ReliefCoverageEditor {
     return amount + ' · ' + (state ?? claim[1]);
   }
   sourceStatus(status: T.CoverageSource['status']) {
-    return { available: 'Ready', unavailable: 'Cannot be read', unreviewed: 'Not checked yet' }[status];
+    return { available: 'Read by the system', unavailable: 'Cannot be read', unreviewed: 'Paper list: check it by hand' }[status];
   }
   entryState(state: T.CoverageEntry['state']) {
     return { current: 'Current', superseded: 'Replaced by a correction', void: 'Removed as a mistake' }[state];

@@ -7,7 +7,8 @@ import { RELIEF_STYLES } from './relief-kit';
 /**
  * Relief stage C (21 Dec 2026), New operation step 2: the distribution plan, one row per barangay and item. Each row
  * shows the stock free to give in its warehouse now; a new row copies the warehouse and item above it, so a plan for
- * many barangays is quick to fill. The plan holds nothing: stock comes off when a family collects. Fields carry a
+ * many barangays is quick to fill; "Free to give now" above the rows says what each warehouse can give and fills a row
+ * with Use. The plan holds nothing: stock comes off when a family collects. Fields carry a
  * `name` attribute (`attr.name`: ngModel takes a bound `name` as its own input and leaves the element without one).
  */
 @Component({
@@ -26,6 +27,46 @@ import { RELIEF_STYLES } from './relief-kit';
       } @else {
         @if (!stock().warehouses().length || !stock().items().length) {
           <p class="rnote warn" role="status">This office has no warehouse or item in use yet, so no plan can be made. Add them in Inventory › Warehouses and Items, or start without a plan.</p>
+        } @else {
+          <!-- Ella (22 Dec 2026), "how can I know where the stock for an operation will come from": each warehouse in use
+               with what it can give now, and how much of it this plan already uses. -->
+          <div class="free">
+            <h3>Free to give now</h3>
+            <table class="ftable">
+              <caption class="sr-only">Free to give now, by warehouse and item</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Warehouse</th>
+                  <th scope="col">Item</th>
+                  <th scope="col" class="num">Free now</th>
+                  <th scope="col" class="num">In this plan</th>
+                  <th scope="col"><span class="sr-only">Use in a row</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (w of freeNow(); track w.id) {
+                  @for (l of w.lines; track l.key; let first = $first) {
+                    <tr [class.over]="l.over">
+                      @if (first) {
+                        <th scope="row" class="wh" [attr.rowspan]="w.lines.length">{{ w.name }}</th>
+                      }
+                      <td>{{ l.item }}</td>
+                      <td class="num">{{ l.free }} {{ l.unit }}</td>
+                      <td class="num">{{ l.planned }} {{ l.unit }}</td>
+                      <td class="act">
+                        <button class="btn small" type="button" [attr.aria-label]="'Use ' + w.name + ', ' + l.item + ' in a row'" [disabled]="disabled() || !canUse()" (click)="use(w.id, l.itemId)">Use</button>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <th scope="row" class="wh">{{ w.name }}</th>
+                      <td class="none" colspan="4">Nothing free to give now</td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
         }
         @if (rows().length) {
           <div class="scroll-x">
@@ -84,13 +125,6 @@ import { RELIEF_STYLES } from './relief-kit';
               </tbody>
             </table>
           </div>
-          @if (totals().length) {
-            <ul class="totals" aria-label="Planned against the stock free to give">
-              @for (t of totals(); track t.key) {
-                <li [class.over]="t.over"><b>{{ t.planned }}</b> of {{ t.free }} {{ t.unit }} {{ t.item }} free in {{ t.warehouse }}</li>
-              }
-            </ul>
-          }
         } @else {
           <p class="rhint">No barangay in the plan yet. A plan is optional: without one, staff choose the warehouse on hand-out day.</p>
         }
@@ -110,9 +144,16 @@ import { RELIEF_STYLES } from './relief-kit';
     .ptable td{padding:var(--s-1) var(--s-2);border-bottom:1px solid var(--line);vertical-align:middle}
     .ptable select,.ptable input{height:var(--ctl-sm);min-width:0;width:100%}
     .ptable .qty{width:6rem}.ptable .num{white-space:nowrap}
-    .totals{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--s-2);font-size:var(--fs-sm);color:var(--text)}
-    .totals li{padding:var(--s-1) var(--s-2);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--white)}
-    .totals li.over{border-color:var(--rose);background:var(--rose-50);color:var(--rose)}`,
+    .free{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--paper);min-width:0;overflow-x:auto}
+    .free h3{margin:0;font-size:var(--fs-sm);font-weight:600;color:var(--ink)}
+    .ftable{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+    .ftable thead th{text-align:left;font-weight:500;font-size:var(--fs-xs);color:var(--muted);padding:0 var(--s-2) var(--s-1);white-space:nowrap}
+    .ftable td,.ftable th.wh{padding:var(--s-1) var(--s-2);border-top:1px solid var(--line);vertical-align:middle;text-align:left}
+    .ftable th.wh{font-weight:500;color:var(--ink);vertical-align:top;padding-top:var(--s-2)}
+    .ftable .num{white-space:nowrap}
+    .ftable .act{width:1%}
+    .ftable td.none{color:var(--muted)}
+    .ftable tr.over td{color:var(--rose)}`,
   ],
 })
 export class ReliefPlanEditor {
@@ -121,33 +162,84 @@ export class ReliefPlanEditor {
   readonly rows = model<PlanRow[]>([]);
   readonly disabled = input(false);
   protected readonly max = PLAN_MAX_ROWS;
-  /** Planned against free, per warehouse and item in the plan. */
-  readonly totals = computed(() => {
-    const s = this.stock(),
-      free = s.giveable(),
+  /** What the rows plan so far, per warehouse and item (planKey). */
+  private readonly planned = computed(() => {
+    const items = this.stock().items(),
       sums = new Map<string, bigint>();
-    if (!free) return [];
     for (const r of this.rows()) {
-      const item = s.items().find((i) => i.id === r.item_id);
+      const item = items.find((i) => i.id === r.item_id);
       if (!r.warehouse_id || !item) continue;
       const k = planKey(r.warehouse_id, r.item_id);
       sums.set(k, (sums.get(k) ?? 0n) + (toUnits(r.planned_quantity, item.precision) ?? 0n));
     }
-    return [...sums].map(([key, planned]) => {
-      const [w, i] = key.split('|') as [string, string],
-        item = s.items().find((x) => x.id === i)!,
-        f = free.get(key) ?? 0n;
-      return {
-        key,
-        planned: fromUnits(planned, item.precision),
-        free: fromUnits(f, item.precision),
-        unit: item.unit_code,
-        item: item.name,
-        warehouse: s.warehouses().find((x) => x.id === w)?.name ?? 'a warehouse',
-        over: planned > f,
-      };
-    });
+    return sums;
   });
+  /**
+   * "Free to give now" (Ella, 22 Dec 2026): every warehouse in use of the office (PlanStock leaves out removed ones and
+   * other offices'), each item it can give now or the plan already takes from it, with the plan's share so far.
+   */
+  readonly freeNow = computed(() => {
+    const s = this.stock(),
+      free = s.giveable(),
+      planned = this.planned();
+    if (!free) return [];
+    const items = [...s.items()].sort((a, b) => a.name.localeCompare(b.name));
+    return s.warehouses().map((w) => ({
+      id: w.id,
+      name: w.name,
+      lines: items.flatMap((it) => {
+        const key = planKey(w.id, it.id),
+          f = free.get(key) ?? 0n,
+          p = planned.get(key) ?? 0n;
+        return f > 0n || p > 0n
+          ? [
+              {
+                key,
+                itemId: it.id,
+                item: it.name,
+                unit: it.unit_code,
+                free: fromUnits(f, it.precision),
+                planned: fromUnits(p, it.precision),
+                over: p > f,
+              },
+            ]
+          : [];
+      }),
+    }));
+  });
+  /** A row a Use button fills: the first without a warehouse in use, or a new one while there is room. */
+  private openRow() {
+    const inUse = new Set(
+      this.stock()
+        .warehouses()
+        .map((w) => w.id),
+    );
+    return this.rows().findIndex((r) => !r.warehouse_id || !inUse.has(r.warehouse_id));
+  }
+  readonly canUse = computed(() => this.openRow() >= 0 || this.rows().length < this.max);
+  /** Fills a warehouse and item into the first row without a warehouse, or adds a row with them. */
+  use(warehouse: string, item: string) {
+    if (this.disabled()) return;
+    const i = this.openRow();
+    if (i >= 0) {
+      this.rows.update((list) => list.map((r, j) => (j === i ? { ...r, warehouse_id: warehouse, item_id: item } : r)));
+      return;
+    }
+    if (this.rows().length >= this.max) return;
+    const last = this.rows().at(-1);
+    this.rows.update((list) => [
+      ...list,
+      {
+        id: crypto.randomUUID(),
+        barangay_id: '',
+        warehouse_id: warehouse,
+        item_id: item,
+        planned_quantity: '',
+        from: last?.from ?? '',
+        to: last?.to ?? '',
+      },
+    ]);
+  }
   free(r: PlanRow) {
     const s = this.stock(),
       item = s.items().find((i) => i.id === r.item_id),

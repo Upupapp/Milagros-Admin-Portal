@@ -6,6 +6,9 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ReliefCoverageApi } from '../../core/relief-coverage-api';
 import { ReliefCoverageModel } from '../../core/relief-coverage-model';
+import type { CoverageContextR3 } from '../../core/relief-coverage-read-types';
+import { ApiError } from '../../core/api-client';
+import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import type { CoverageEditorIntent } from '../relief-coverage-editor';
 import { ReliefCoveragePage } from './relief-coverage';
 
@@ -24,6 +27,7 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
     viewingAs = signal<string | null>(opts.viewingAs ?? null),
     scopeFilter = signal(null);
   const init = vi.spyOn(ReliefCoverageModel.prototype, 'initialize').mockResolvedValue(undefined as never);
+  const operations = { operation: vi.fn().mockRejectedValue(new ApiError(409, 'RELIEF_INTAKE_STAGE', 'synthetic')) };
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: 'sakuna/relief-and-logistics/needs/:id/coverage', component: ReliefCoveragePage }]),
@@ -33,6 +37,7 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
         useValue: opts.mode === 'local' ? { mode: 'local', baseUrl: null } : { mode: 'api', baseUrl: 'https://api.test/api/v1' },
       },
       { provide: ReliefCoverageApi, useValue: {} },
+      { provide: ReliefOperationsApi, useValue: operations },
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -44,7 +49,7 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
     harness.fixture.detectChanges();
     return (harness.routeNativeElement as HTMLElement).textContent ?? '';
   };
-  return { harness, page, init, current, signedIn, viewingAs, render };
+  return { harness, page, init, operations, current, signedIn, viewingAs, render };
 }
 
 describe('ReliefCoveragePage', () => {
@@ -57,6 +62,8 @@ describe('ReliefCoveragePage', () => {
   it('initializes the coverage register for the actual staff member and the routed need', async () => {
     const x = await setup();
     expect(x.init).toHaveBeenCalledWith('staff-person', 'intake-1');
+    // Step 2's read is made only once this step's lists are there.
+    expect(x.operations.operation).not.toHaveBeenCalled();
     // Flow 3 (14 Dec 2026): the stepper names every step of the request.
     expect(x.render()).toContain('Decision');
   });
@@ -133,5 +140,51 @@ describe('ReliefCoveragePage', () => {
     expect(
       (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/needs/intake-2/decision"]'),
     ).not.toBeNull();
+  });
+
+  it('reads step 2’s record of the request once, for relief given through this system, and says nothing extra when refused', async () => {
+    const x = await setup();
+    const t = '2026-12-22T02:00:00Z',
+      context = {
+        contract: 'S07-RELIEF-COVERAGE-1',
+        actor: { user_id: 'synthetic-user', person_id: 'staff-person' },
+        intake_id: 'intake-1',
+        intake_stage: 'under_review',
+        intake_version: 1,
+        operation_version: 1,
+        applicable_assignment: null,
+        scope: {
+          id: 'scope',
+          version: 1,
+          target: { kind: 'canonical_family', id: 'family', label: 'SYNTHETIC family', identity_fingerprint: 'f' },
+          program: { key: 'synthetic', label: 'SYNTHETIC program', label_source: 'current_lookup' },
+          cycle: { id: 'cycle', version: 1, label: 'SYNTHETIC cycle', starts_at: t, ends_at: t },
+          item: { id: 'item', version: 1, label: 'SYNTHETIC rice', unit: { unit_code: 'kg', precision: 3, item_version: 1 } },
+        },
+        generation: 'g',
+        source_inventory_hash: 'h',
+        source_count: 0,
+        entry_count: 0,
+        status: 'needs_verification',
+        gaps: [],
+        gaps_complete: true,
+        sources: { items: [], next_cursor: null, complete_page: true, server_time: t },
+        entries: { items: [], next_cursor: null, complete_page: true, server_time: t },
+        review: null,
+        capabilities: {
+          add_entry: { allowed: false, reasons: [] },
+          correct_entry: { allowed: false, reasons: [] },
+          review: { allowed: false, reasons: [] },
+        },
+        server_time: t,
+      } as unknown as CoverageContextR3;
+    x.page.model.context.set(context);
+    x.render();
+    await vi.waitFor(() => expect(x.operations.operation).toHaveBeenCalledWith('intake-1', expect.any(AbortSignal)));
+    x.page.model.context.set({ ...context, generation: 'g2' });
+    x.render();
+    expect(x.operations.operation).toHaveBeenCalledTimes(1);
+    expect(x.page.systemRelief()).toEqual({ state: 'unknown' });
+    expect(x.render()).toContain('No relief found for this family in these lists.');
   });
 });

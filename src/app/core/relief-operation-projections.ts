@@ -4,6 +4,8 @@ import type { ReliefAssessmentContext } from '../pages/relief-assessment-editor'
 import { ruleFormToDraft } from './relief-rule-form';
 import { reasonTexts } from './relief-reason-text';
 import { operationChoices } from './relief-operation-choice';
+import { daysAgo, fmtDate } from './dates';
+import { qtyUnit } from './relief-qty';
 type Reasons = { reasons: readonly { code: string }[] };
 /**
  * Why mapping or the eligibility check is unavailable, in plain words. Before a program is saved the server marks the
@@ -197,5 +199,36 @@ export function projectAssessment(c: T.OperationContext, actorLabel: string): Re
       reasons: capabilityReasons(c.capabilities, !!m),
     },
     server_time: c.server_time,
+  };
+}
+
+/**
+ * Ella (22 Dec 2026), "earlier it said they already got relief in another round, now it says none": the Past relief step
+ * also shows the relief the family got through this system, read the way step 2 (What to give) reads it: the family's
+ * last pack in the saved relief operation, else its last from any operation of the saved program. `unknown` when no
+ * program is saved, the program is no longer offered, or the server is from before 20 Dec (it sends no packs).
+ */
+export type SystemRelief =
+  { state: 'unknown' } | { state: 'none' } | { state: 'given'; text: string; here: boolean; operation: string | null; received: boolean };
+export function systemRelief(c: T.OperationContext): SystemRelief {
+  const m = c.mapping,
+    program = m ? c.programs.find((p) => p.program.key === m.program.key) : undefined;
+  if (!m || !program) return { state: 'unknown' };
+  const op = operationChoices(program).find((o) => o.cycle.id === m.cycle.id),
+    pack = op?.family_last_pack ? { ...op.family_last_pack, operation_label: op.cycle.label } : (program.family_last_pack ?? null);
+  if (!pack) return program.family_last_pack === null ? { state: 'none' } : { state: 'unknown' };
+  const here = pack.cycle_id === m.cycle.id,
+    operation = here ? m.cycle.label : pack.operation_label,
+    received = pack.stage === 'received',
+    ago = daysAgo(pack.date, c.server_time),
+    when = ago ? `${ago} (${fmtDate(pack.date)})` : 'on ' + fmtDate(pack.date);
+  return {
+    state: 'given',
+    here,
+    operation,
+    received,
+    text:
+      `${received ? 'Given' : 'Approved'} through this system: ${qtyUnit(pack.quantity, pack.unit_code)} from ${program.program.label}, ${when}` +
+      `${operation ? ', in ' + operation + (here ? ' (this operation)' : '') : ''}${received ? '' : ', not collected yet'}.`,
   };
 }
