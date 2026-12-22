@@ -100,18 +100,11 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
               </div>
             }
           </dl>
-          @if (canReceive() || catalogue()) {
+          @if (catalogue()) {
             <div class="racts rfoot">
-              @if (canReceive()) {
-                <a class="btn primary" [routerLink]="[base, 'stock-receive']" [queryParams]="kind === 'warehouse' ? { warehouse: id } : { item: id }"
-                  ><app-icon name="download" [size]="16" />{{ kind === 'warehouse' ? 'Receive stock into it' : 'Receive stock of it' }}</a
-                >
-              }
-              @if (catalogue()) {
-                <a class="btn" [routerLink]="[base, kind === 'warehouse' ? 'warehouses' : 'items']" [queryParams]="{ edit: id }"
-                  ><app-icon name="edit" [size]="16" />Edit</a
-                >
-              }
+              <a class="btn" [routerLink]="[base, kind === 'warehouse' ? 'warehouses' : 'items']" [queryParams]="{ edit: id }"
+                ><app-icon name="edit" [size]="16" />Edit</a
+              >
             </div>
           }
         </section>
@@ -125,6 +118,14 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
             [caption]="kind === 'warehouse' ? 'Batches in this warehouse' : 'Batches of this item'"
             [empty]="kind === 'warehouse' ? 'No stock in this warehouse yet.' : 'No stock of this item yet.'"
           />
+          <!-- Owner, 22 Dec 2026 ("no dead space"): the stock's own button closes the stock card, at its bottom. -->
+          @if (canReceive()) {
+            <div class="racts rfoot">
+              <a class="btn primary" [routerLink]="[base, 'stock-receive']" [queryParams]="kind === 'warehouse' ? { warehouse: id } : { item: id }"
+                ><app-icon name="download" [size]="16" />{{ kind === 'warehouse' ? 'Receive stock into it' : 'Receive stock of it' }}</a
+              >
+            </div>
+          }
         </section>
       </div>
     }

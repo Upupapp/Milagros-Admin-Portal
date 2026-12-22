@@ -81,21 +81,23 @@ import { barangaysText } from '../../core/barangays';
         <p class="rnote" role="note">Archived {{ day(at) }}. It is kept for the records, under Archived on Operations.</p>
       }
       @if (op(); as c) {
+        <!-- Owner, 22 Dec 2026 ("no dead space"): the few facts about it run across one short strip, so the two cards
+             below share the width instead of three narrow cards with an empty one. -->
+        <section class="rcard about" aria-labelledby="op-about">
+          <h3 id="op-about">About it</h3>
+          <dl class="rrows">
+            <div><dt>Kind</dt><dd>{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }}</dd></div>
+            <div><dt>Dates</dt><dd>{{ dates(c) }}</dd></div>
+            <div><dt>Code</dt><dd class="rmono">{{ c.code }}</dd></div>
+            @if (served(c); as where) {
+              <div><dt>Serves</dt><dd>{{ where }}</dd></div>
+            }
+            @if (!open() && c.close_reason) {
+              <div><dt>Why it closed</dt><dd>{{ c.close_reason }}</dd></div>
+            }
+          </dl>
+        </section>
         <div class="opgrid">
-          <section class="rcard" aria-labelledby="op-about">
-            <h3 id="op-about">About it</h3>
-            <dl class="rrows">
-              <div><dt>Kind</dt><dd>{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }}</dd></div>
-              <div><dt>Dates</dt><dd>{{ dates(c) }}</dd></div>
-              <div><dt>Code</dt><dd class="rmono">{{ c.code }}</dd></div>
-              @if (served(c); as where) {
-                <div><dt>Serves</dt><dd>{{ where }}</dd></div>
-              }
-              @if (!open() && c.close_reason) {
-                <div><dt>Why it closed</dt><dd>{{ c.close_reason }}</dd></div>
-              }
-            </dl>
-          </section>
           <section class="rcard" aria-labelledby="op-programs">
             <h3 id="op-programs">What families get</h3>
             @if (gets(); as list) {
@@ -215,7 +217,10 @@ import { barangaysText } from '../../core/barangays';
   styles: [
     RELIEF_STYLES,
     `
-      .opgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); align-items: stretch; }
+      .opgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); align-items: stretch; }
+      .about { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-5); }
+      .about .rrows { flex-direction: row; flex-wrap: wrap; gap: var(--s-2) var(--s-5); }
+      .about .rrows > div { display: flex; flex-direction: column; gap: var(--s-0); padding: 0; border-top: 0; }
       @media (max-width: 1000px) { .opgrid { grid-template-columns: minmax(0, 1fr); } }
       .gets { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-2); }
       .gets li { display: grid; gap: var(--s-0); padding-top: var(--s-2); border-top: 1px solid var(--line); }
