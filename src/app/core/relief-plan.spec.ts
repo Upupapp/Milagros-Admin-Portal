@@ -93,7 +93,8 @@ describe('relief plan (stage C, 21 Dec 2026)', () => {
     );
     expect(planProblem([row({ item_id: '' })], free, look)).toBe('Tawad: choose what is handed out.');
     expect(planProblem([row({ planned_quantity: '0' })], free, look)).toBe(
-      'Tawad: enter how many pack to hand out, more than zero, a whole number.',
+      // Walkthrough (23 Dec 2026): the unit reads as a plural, "how many packs", not "how many pack".
+      'Tawad: enter how many packs to hand out, more than zero, a whole number.',
     );
     expect(planProblem([row({ from: '2026-12-23', to: '2026-12-22' })], free, look)).toBe(
       'Tawad: the last hand-out day is before the first.',

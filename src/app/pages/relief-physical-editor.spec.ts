@@ -506,3 +506,15 @@ describe('E2E 22 Dec 2026: no "could not confirm" box while a hand-out step is b
     expect(fixture.nativeElement.textContent).toContain('We could not confirm your last step');
   });
 });
+describe('Walkthrough 23 Dec 2026: the form does not jump while it works', () => {
+  it('shows no visible "Loading the records" line above records already on screen', async () => {
+    const { fixture } = await setup();
+    fixture.componentRef.setInput('busy', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).not.toContain('Loading the records');
+    const status = el.querySelector('p[role="status"].sr-only');
+    expect(status?.textContent).toBe('Working…');
+  });
+});

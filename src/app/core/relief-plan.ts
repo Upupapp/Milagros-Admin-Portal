@@ -83,7 +83,7 @@ export function planProblem(rows: readonly PlanRow[], giveable: ReadonlyMap<stri
     if (!item) return `${b}: choose what is handed out.`;
     const q = r.planned_quantity.trim();
     if (!exactDecimalValid(q, item.precision))
-      return `${b}: enter how many ${item.unit_code} to hand out, more than zero${item.precision ? `, up to ${item.precision} decimal places` : ', a whole number'}.`;
+      return `${b}: enter how many ${unitFor(2, item.unit_code)} to hand out, more than zero${item.precision ? `, up to ${item.precision} decimal places` : ', a whole number'}.`;
     if (r.from && r.to && r.to < r.from) return `${b}: the last hand-out day is before the first.`;
     const pair = r.barangay_id + '|' + r.item_id;
     if (seen.has(pair)) return `${b} has ${item.name} twice. Keep one row for it.`;
