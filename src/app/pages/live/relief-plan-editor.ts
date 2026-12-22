@@ -144,7 +144,7 @@ import { RELIEF_STYLES } from './relief-kit';
     .ptable td{padding:var(--s-1) var(--s-2);border-bottom:1px solid var(--line);vertical-align:middle}
     .ptable select,.ptable input{height:var(--ctl-sm);min-width:0;width:100%}
     /* At the laptop's width the selects kept too little room to show what is chosen (a Use button fills them). */
-    .ptable select{min-width:8rem}
+    .ptable select{min-width:8rem;white-space:nowrap}
     /* The "Remove" header's screen-reader text stays inside the scrolling box, so the page never scrolls sideways. */
     .scroll-x{position:relative}
     .ptable .qty{width:6rem}.ptable .num{white-space:nowrap}
