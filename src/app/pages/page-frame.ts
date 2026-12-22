@@ -1,11 +1,13 @@
 import { Component, OnDestroy, OnInit, computed, effect, inject, input, output } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { NgTemplateOutlet } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { GroupBar } from '../core/group-bar';
 import { Tab } from '../core/nav';
 import { Icon } from '../core/ui';
 import { AccessTabs } from './access-tabs';
+import { PageGuide } from './page-guide';
+import { PAGE_GUIDES } from '../core/page-guides';
 
 export interface BannerFigure {
   value: string;
@@ -18,14 +20,16 @@ export interface BannerFigure {
 /** The top of every sub function page: banner and four figures. */
 @Component({
   selector: 'app-page-frame',
-  imports: [Icon, NgTemplateOutlet, AccessTabs, RouterLink],
+  imports: [Icon, NgTemplateOutlet, AccessTabs, RouterLink, PageGuide],
   template: `
     <!-- One projection slot, shown by whichever banner renders (a second <ng-content> would take the content away). -->
     <ng-template #inBannerSlot><ng-content select="[inBanner]" /></ng-template>
     <ng-template #besideTabsSlot><ng-content select="[besideTabs]" /></ng-template>
+    <!-- Kim, 23 Dec 2026: an "i" beside the title opens a short step-by-step tutorial about the page (core/page-guides.ts). -->
+    <ng-template #infoBtn let-dark="dark">@if (hasGuide()) {<button type="button" class="info" [class.dark]="dark" (click)="guide.show($event.currentTarget)" [attr.aria-label]="'About ' + title()" title="About this page"><app-icon name="info" [size]="20" /></button>}</ng-template>
     @if (plain()) {
       <!-- UX-10: the Dashboard opens with its urgent task, so its head is a plain row, not a second green banner. -->
-      <div class="plainhead"><h1>{{ title() }}</h1><span class="pill plain tone-brand-soft">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span>@if (desc()) { <p class="muted">{{ desc() }}</p> }</div>
+      <div class="plainhead"><h1>{{ title() }}</h1><ng-container [ngTemplateOutlet]="infoBtn" [ngTemplateOutletContext]="{ dark: true }" /><span class="pill plain tone-brand-soft">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span>@if (desc()) { <p class="muted">{{ desc() }}</p> }</div>
     } @else if (board()) {
     <!-- FE-01, the sub-tab boards: text, then chips and actions under it; the key figures are white cards in the banner. -->
     <section class="banner board rise" [class.steady]="steady()">
@@ -35,7 +39,7 @@ export interface BannerFigure {
       </svg>
       <span class="chip"><app-icon [name]="icon() || tab().icon" [size]="24" /></span>
       <div class="btext">
-        <h1>{{ title() }}</h1>
+        <div class="ttl"><h1>{{ title() }}</h1><ng-container [ngTemplateOutlet]="infoBtn" /></div>
         <p>{{ desc() }}</p>
         <div class="bact">
           @if (chip()) { <span class="pill plain alert">{{ chip() }}</span> }
@@ -60,7 +64,7 @@ export interface BannerFigure {
       </svg>
       <span class="chip"><app-icon [name]="tab().icon" [size]="24" /></span>
       <div class="stack" style="flex: 1 1 320px; gap: var(--s-1)">
-        <h1>{{ title() }}</h1>
+        <div class="ttl"><h1>{{ title() }}</h1><ng-container [ngTemplateOutlet]="infoBtn" /></div>
         <p>{{ desc() }}</p>
       </div>
       <div class="wrap" style="gap: var(--s-2); align-items: center">
@@ -108,8 +112,16 @@ export interface BannerFigure {
         }
       </section>
     }
+    <!-- Last, so it never comes between the banner and what a page puts under it; it takes no room. -->
+    <app-page-guide #guide [page]="guidePage" [title]="title()" />
   `,
   styles: `:host { display: flex; flex-direction: column; gap: var(--s-3); }
+    .ttl { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+    /* Kim, 23 Dec 2026: one circle only, the icon's own; the button around it has no fill or ring. */
+    .info { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--white); opacity: .85; cursor: pointer; transition: opacity 160ms ease, transform 160ms cubic-bezier(.23, 1, .32, 1); }
+    .info:hover { opacity: 1; }
+    .info:active { transform: scale(.94); }
+    .info.dark { color: var(--brand-700); }
     .pback { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); text-decoration: none; }
     .pback:hover { text-decoration: underline; }
     .plainhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); } .plainhead h1 { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.4px; } .plainhead p { flex: 1 1 100%; font-size: var(--fs-sm); }
@@ -193,4 +205,14 @@ export class PageFrame implements OnInit, OnDestroy {
   readonly icon = input('');
   /** A board shared by several pages: the button row keeps one height with or without buttons, so what is under it never moves. */
   readonly steady = input(false);
+  /**
+   * The page's address, which picks its tutorial (core/page-guides.ts). Not the sidebar key: several pages share one
+   * (a registry, its new-record form and its reports all light up Resident registry).
+   */
+  protected readonly guidePage = (inject(ActivatedRoute, { optional: true })?.snapshot?.pathFromRoot ?? [])
+    .flatMap((r) => r?.url ?? [])
+    .map((u) => u.path)
+    .join('/');
+  /** Whether this page has a tutorial behind an "i". */
+  protected readonly hasGuide = computed(() => !!PAGE_GUIDES[this.guidePage]?.length);
 }
