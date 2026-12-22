@@ -14,7 +14,8 @@ const stageText: Record<string, string> = {
   under_review: 'Under review',
   approved: 'Approved',
   declined: 'Declined',
-  reserved: 'Reserved',
+  // End-to-end run (22 Dec 2026): staff's word is Held (glossary), not Reserved.
+  reserved: 'Held, ready to hand out',
   released: 'Released from the warehouse',
   delivery_recorded: 'Delivered',
   received: 'Collected',

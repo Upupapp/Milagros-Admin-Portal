@@ -90,6 +90,13 @@ export class ReliefCoverageEditor {
     const s = this.systemRelief();
     return s.state === 'given' ? s.text : '';
   });
+  /** Whether step 4 counts that relief against the allowance: not a pack from another operation under a once-per-operation rule. */
+  readonly systemCount = computed(() => {
+    const s = this.systemRelief();
+    return s.state === 'given' && !s.counts
+      ? 'It was in another operation, so it does not count against this operation’s allowance.'
+      : 'Step 4 counts this against their allowance.';
+  });
   /** The one line under "Relief this family already got" when nothing is found anywhere. */
   readonly noneFound = computed(() =>
     this.systemRelief().state === 'none'
@@ -462,7 +469,7 @@ export class ReliefCoverageEditor {
         // Ella (22 Dec 2026): relief from another operation, which step 2 names, is named here too, so the steps agree.
         sub:
           sys.state === 'given' && !sys.here
-            ? `Nothing was found for this family in this operation. ${sys.text} Step 4 counts this against their allowance. Confirm to go on to the decision.`
+            ? `Nothing was found for this family in this operation. ${sys.text} ${this.systemCount()} Confirm to go on to the decision.`
             : 'Nothing was found for this family in this operation. Confirm to go on to the decision.',
       };
     if (this.cancelledOnly())

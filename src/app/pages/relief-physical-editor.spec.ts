@@ -492,3 +492,17 @@ describe('Flow 3 (16 Dec 2026): hand-out progress comes first and names the one 
     expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('1.250');
   });
 });
+describe('E2E 22 Dec 2026: no "could not confirm" box while a hand-out step is being saved', () => {
+  it('hides the box while busy and shows it once the step stopped without an answer', async () => {
+    const { fixture } = await setup();
+    fixture.componentRef.setInput('uncertain', physicalId(91));
+    fixture.componentRef.setInput('busy', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).not.toContain('We could not confirm your last step');
+    fixture.componentRef.setInput('busy', false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('We could not confirm your last step');
+  });
+});

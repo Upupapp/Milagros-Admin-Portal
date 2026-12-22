@@ -475,3 +475,17 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     expect(intents).toEqual([{ kind: 'make-up-refuse', reason: 'SYNTHETIC: given at the centre' }]);
   });
 });
+describe('E2E 22 Dec 2026: no "could not confirm" box while a decision is being saved', () => {
+  it('hides the box while busy and shows it once the save has stopped without an answer', async () => {
+    const { fixture } = await setup();
+    fixture.componentRef.setInput('uncertain', id(40));
+    fixture.componentRef.setInput('busy', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).not.toContain('We could not confirm your last decision');
+    fixture.componentRef.setInput('busy', false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('We could not confirm your last decision');
+  });
+});

@@ -167,4 +167,22 @@ describe('explicit program rule configuration', () => {
     expect(page.draft().sourceNote).toBe('  SYNTHETIC unfinished note  ');
     expect(page.reviewed()).toBe(false);
   });
+  it('End-to-end run (22 Dec 2026): a rule saved before allowances that gives once per operation shows that in How often', async () => {
+    const { fixture, page } = await setup();
+    const how = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('label.field')]
+        .find((l) => l.textContent?.startsWith('How often a family can get it'))!
+        .querySelector('select') as HTMLSelectElement;
+    page.update('repeat', 'once_per_cycle');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(how().value).toBe('once_per_operation');
+    expect(page.draft().allowancePeriod).toBe('');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('This allowance still says');
+    page.update('repeat', 'within_published_quantity_cap');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(how().value).toBe('');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('This allowance still says more than once, up to the maximum.');
+  });
 });

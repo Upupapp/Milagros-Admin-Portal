@@ -241,14 +241,29 @@ describe('Past relief through this system, beside the other lists (Ella, 22 Dec 
     ...over,
   });
   /** Step 2's read of the request (GET /staff/relief-operations/:id), only the parts the line is made from. */
-  const operation = (o: { here?: Pack | null; last?: (Pack & { operation_label: string | null }) | null; mapped?: boolean }) =>
+  const operation = (o: {
+    here?: Pack | null;
+    last?: (Pack & { operation_label: string | null }) | null;
+    mapped?: boolean;
+    /** The program's allowance: once per operation, or every 7 days. */
+    allowance?: 'once_per_operation' | 'rolling_days';
+  }) =>
     ({
       mapping: o.mapped === false ? null : { program, cycle },
       programs: [
         {
           program,
           cycle,
-          publication: {},
+          publication: o.allowance
+            ? {
+                material: {
+                  coverage: {
+                    repeat: 'once_per_cycle',
+                    allowance: { period: o.allowance, days: o.allowance === 'rolling_days' ? 7 : null },
+                  },
+                },
+              }
+            : {},
           items: [],
           operations: [{ cycle, latest: true, publication: {}, items: [], family_last_pack: o.here ?? null }],
           ...('last' in o ? { family_last_pack: o.last } : {}),
@@ -293,6 +308,24 @@ describe('Past relief through this system, beside the other lists (Ella, 22 Dec 
     expect(page.answer().sub).toContain(line + ' Step 4 counts this against their allowance.');
     // What is saved stays as it was: nothing in this operation's lists, so "No relief yet".
     expect(page.result()).toBe('confirmed_no_records');
+  });
+
+  it('End-to-end run (22 Dec 2026): under a once-per-operation allowance, another operation’s pack does not count', async () => {
+    const last = { ...pack(), operation_label: 'Typhoon Ada Relief' };
+    const once = systemRelief(operation({ last, allowance: 'once_per_operation' }));
+    expect(once).toMatchObject({ state: 'given', here: false, counts: false });
+    const { el, page } = await setup(once);
+    const line = 'Given through this system: 1 pack from SYNTHETIC program, 7 days ago (15 Dec 2026), in Typhoon Ada Relief.';
+    const note = 'It was in another operation, so it does not count against this operation’s allowance.';
+    expect(el.querySelector('.entry.system')?.textContent).toBe(line + note);
+    expect(page.answer().sub).toContain(line + ' ' + note);
+    expect(el.textContent).not.toContain('Step 4 counts this');
+    // Every 7 days counts a pack from any operation; a pack in this operation always counts.
+    expect(systemRelief(operation({ last, allowance: 'rolling_days' }))).toMatchObject({ counts: true });
+    expect(systemRelief(operation({ here: pack({ cycle_id: id(6) }), last, allowance: 'once_per_operation' }))).toMatchObject({
+      here: true,
+      counts: true,
+    });
   });
 
   it('shows relief in this operation, approved and not collected yet', async () => {

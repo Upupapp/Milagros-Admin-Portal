@@ -40,4 +40,12 @@ describe('ReliefQrResult', () => {
     expect(el.textContent).not.toContain('Status' + 'Approved');
     expect(el.textContent).not.toContain('then hand over below');
   });
+  it('End-to-end run (22 Dec 2026): a held request reads Held, not Reserved', () => {
+    const fixture = TestBed.createComponent(ReliefQrResult);
+    fixture.componentRef.setInput('result', { ...result(), claim: { ...result().claim, state: 'reserved' } });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Held, ready to hand out');
+    expect(el.textContent).not.toContain('Reserved');
+  });
 });

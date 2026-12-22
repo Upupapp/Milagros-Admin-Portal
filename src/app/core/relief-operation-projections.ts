@@ -209,7 +209,9 @@ export function projectAssessment(c: T.OperationContext, actorLabel: string): Re
  * program is saved, the program is no longer offered, or the server is from before 20 Dec (it sends no packs).
  */
 export type SystemRelief =
-  { state: 'unknown' } | { state: 'none' } | { state: 'given'; text: string; here: boolean; operation: string | null; received: boolean };
+  | { state: 'unknown' }
+  | { state: 'none' }
+  | { state: 'given'; text: string; here: boolean; operation: string | null; received: boolean; counts: boolean };
 export function systemRelief(c: T.OperationContext): SystemRelief {
   const m = c.mapping,
     program = m ? c.programs.find((p) => p.program.key === m.program.key) : undefined;
@@ -217,6 +219,10 @@ export function systemRelief(c: T.OperationContext): SystemRelief {
   const op = operationChoices(program).find((o) => o.cycle.id === m.cycle.id),
     pack = op?.family_last_pack ? { ...op.family_last_pack, operation_label: op.cycle.label } : (program.family_last_pack ?? null);
   if (!pack) return program.family_last_pack === null ? { state: 'none' } : { state: 'unknown' };
+  // End-to-end run (22 Dec 2026): under a once-per-operation allowance a pack from another operation does not count
+  // against this one (step 4 says Eligible); an allowance in days, weeks or months counts it.
+  const cov = program.publication?.material?.coverage,
+    perOperation = cov ? (cov.allowance ? cov.allowance.period === 'once_per_operation' : cov.repeat === 'once_per_cycle') : false;
   const here = pack.cycle_id === m.cycle.id,
     operation = here ? m.cycle.label : pack.operation_label,
     received = pack.stage === 'received',
@@ -227,6 +233,7 @@ export function systemRelief(c: T.OperationContext): SystemRelief {
     here,
     operation,
     received,
+    counts: here || !perOperation,
     text:
       `${received ? 'Given' : 'Approved'} through this system: ${qtyUnit(pack.quantity, pack.unit_code)} from ${program.program.label}, ${when}` +
       `${operation ? ', in ' + operation + (here ? ' (this operation)' : '') : ''}${received ? '' : ', not collected yet'}.`,
