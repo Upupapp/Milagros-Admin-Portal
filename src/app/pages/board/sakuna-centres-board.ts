@@ -413,8 +413,11 @@ export class SakunaCentresBoard {
         if (!p.next_cursor) break;
         cursor = p.next_cursor;
       }
+      // Sakuna review (23 Dec 2026): someone who sees every center (Super Admin) has no assignment list, so the board said
+      // "Not counted" while each center's own page showed its count. With no list, read each center's record directly,
+      // as the center page does; one the person cannot see stays "Not counted".
       const want = this.cards()
-        .filter((c) => ids.has(c.id))
+        .filter((c) => !ids.size || ids.has(c.id))
         .slice(0, MAX_COUNTS);
       const views = await Promise.all(
         want.map(async (c) => {
@@ -435,6 +438,8 @@ export class SakunaCentresBoard {
           return {
             ...c,
             counts: v.basis?.counts ?? c.counts,
+            // The approved limit, as on the center's own page ("0 of 40 approved places"), before the reported size.
+            capacity: v.declaration?.material?.centre_limit ?? c.capacity,
             approved: v.declaration?.state === 'approved',
             updated: v.counter?.updated_at ?? null,
           };

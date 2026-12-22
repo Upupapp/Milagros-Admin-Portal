@@ -517,6 +517,49 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     ]);
   });
 
+  it('Evacuation centers (Sakuna review, 23 Dec 2026): with no assigned centers, each count is read from the center, against its approved limit', async () => {
+    const profile = (id: string, name: string, cap: number) => ({
+      id,
+      version: 1,
+      created_at: iso(0),
+      updated_at: iso(0),
+      state: {
+        profile: { name, barangay_id: 'b-tawad', address: '', manager: '', contact: '', reported_capacity: cap, reported_status: 'Open' },
+        content_revision: 1,
+        supplied_by: null,
+        supplied_at: iso(0),
+        sample_origin: false,
+        sharing: null,
+      },
+      sharing_current: false,
+      location_review: 'unconfirmed',
+      operational_authority: 'unavailable',
+      server_time: iso(0),
+    });
+    const t = await open('/sakuna/evacuation-centres', (c) => {
+      if (c.path === '/staff/centre-profiles')
+        return { status: 200, body: { items: [profile('c1', 'Center One', 500), profile('c2', 'Center Two', 100)], next_cursor: null } };
+      if (c.path === '/barangays') return { status: 200, body: { items: [{ id: 'b-tawad', name: 'Tawad' }] } };
+      if (c.path === '/staff/centre-readiness-centres') return { status: 200, body: { items: [], next_cursor: null } };
+      if (c.path === '/staff/centre-readiness/c1')
+        return {
+          status: 200,
+          body: {
+            centre: { id: 'c1', name: 'Center One', profile_revision: 1, configuration_id: null },
+            basis: { counts: { present: 10, present_families: 3, reserved: 0, reserved_families: 0, rooms: [] } },
+            declaration: { state: 'approved', material: { centre_limit: 40 } },
+            counter: null,
+          },
+        };
+      if (c.path === '/staff/centre-readiness/c2') return { status: 403, body: { error: { code: 'FORBIDDEN', message: 'x' } } };
+      return undefined;
+    });
+    // The approved 40 places, as on the center's own page, not the 500 reported; Center Two cannot be read and says so.
+    await t.settle(() => t.text().includes('of 40 · 25%'));
+    expect(t.text()).not.toContain('500 places');
+    expect(t.text()).toContain('Not counted · 100 places');
+  });
+
   it("Hotlines (owner ruling c): the board is the public coordination contacts; Shown in app publishes and withdraws, and the phone is the app's Emergency contacts", async () => {
     const now = Date.now();
     const data = (name: string) => ({
