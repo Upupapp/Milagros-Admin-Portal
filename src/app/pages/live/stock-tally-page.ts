@@ -160,7 +160,7 @@ import { STOCK_BASE } from './stock-list';
                     <th scope="row">
                       {{ e.what }}
                       @if (e.detail) {
-                        <small>{{ e.detail }}</small>
+                        <small class="clip" [attr.title]="e.detail">{{ e.detail }}</small>
                       }
                     </th>
                     <td class="fit num" [class.out]="e.change.startsWith('−')">{{ e.change }}</td>
@@ -200,6 +200,8 @@ import { STOCK_BASE } from './stock-list';
       .hist thead th { border-top: 0; padding-top: 0; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); white-space: nowrap; }
       .hist tbody th { font-weight: 500; color: var(--ink); }
       .hist small { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+      /* One line of proof a row, the rest on hover (and in full on the batch's page), so ten rows stay within one scroll. */
+      .hist small.clip { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
       .hist .fit { width: 1%; white-space: nowrap; }
       .hist .num { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
       .hist .num.out { color: var(--text); }

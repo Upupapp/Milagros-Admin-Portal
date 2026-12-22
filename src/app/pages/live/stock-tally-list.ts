@@ -157,6 +157,9 @@ export const tallyLink = (r: Pick<ItemRow, 'item' | 'warehouse'>) => [STOCK_BASE
     .num b { font-weight: 500; }
     .two { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; overflow-wrap: anywhere; }
     .two small { font-size: var(--fs-xs); color: var(--muted); font-weight: 400; }
+    /* The grey lines under In stock may wrap, so a long one ("3 fewer after a count") never pushes the table past its
+       card at a 1017 px window; the column keeps room for a short line on one row. */
+    .num .two small { white-space: normal; min-width: 8rem; }
     tr.go { cursor: pointer; }
     tr.go:hover { background: var(--paper); }
     td a { color: var(--ink); font-weight: 500; text-decoration: none; }
