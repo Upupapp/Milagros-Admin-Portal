@@ -98,7 +98,8 @@ const COPY: Record<string, string> = {
   READINESS_CHECKS_REQUIRED: 'Tick every readiness check before you save.',
   DISPATCH_TEAM_LEAD_REQUIRED: 'Choose a team lead from the teams you selected.',
   CAPABILITY_SHORTFALL: "The teams you chose don't cover what this incident needs. Add a team, or change the needs.",
-  RESOURCE_NOT_AVAILABLE: "That team can't be sent now. Check its readiness and whether it is out on another incident.",
+  RESOURCE_NOT_AVAILABLE:
+    'Not enough of that team is free now. Send fewer, or check its readiness and whether it is out on another incident.',
   INCIDENT_NOT_VALIDATED: 'Validate the incident before you send a team.',
   RESPONDER_EVENT_SCOPE: "A person you chose isn't assigned to this disaster. Choose another team.",
   CANCEL_NOT_PERMITTED: "This dispatch can't be cancelled at this stage.",
