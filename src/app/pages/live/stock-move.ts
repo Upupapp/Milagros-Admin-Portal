@@ -88,9 +88,9 @@ export function moveProblem(lot: StockLot | null, d: Draft): string {
           <label class="rfield"
             >Batch<span class="req-mark" aria-hidden="true">*</span
             ><select name="lot" [ngModel]="lotId()" (ngModelChange)="pickLot($event)" [disabled]="sending() || busy()">
-              <option value="">{{ busy() ? 'Reading batches…' : lots().length ? 'Choose the batch' : 'No batches here' }}</option>
-              @for (l of lots(); track l.lot_id) {
-                <option [value]="l.lot_id">{{ l.item.name }} · {{ batchName(l.lot_code) }}</option>
+              <option value="">{{ busy() ? 'Reading batches…' : movable().length ? 'Choose the batch' : 'No batch here has stock free to move' }}</option>
+              @for (l of movable(); track l.lot_id) {
+                <option [value]="l.lot_id">{{ l.item.name }} · {{ batchName(l.lot_code) }} · {{ qty(l.balance.available, l) }} free</option>
               }
             </select></label
           >
@@ -181,6 +181,8 @@ export class StockMovePage {
   readonly lots = signal<StockLot[]>([]);
   readonly lotId = signal('');
   readonly lot = computed(() => this.lots().find((l) => l.lot_id === this.lotId()) ?? null);
+  /** Walkthrough (22 Dec 2026): only batches with stock free to give can move, so only they are offered. */
+  readonly movable = computed(() => this.lots().filter((l) => (countAtoms(l.balance.available ?? '', l.unit.precision) ?? 0n) > 0n));
   readonly draft = signal<Draft>(blank());
   readonly busy = signal(false);
   readonly sending = signal(false);

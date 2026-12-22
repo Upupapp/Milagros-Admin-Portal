@@ -110,6 +110,18 @@ describe('Move stock (relief stage B, 21 Dec 2026)', () => {
     expect(text).toContain('A batch with the same name was made there.');
   });
 
+  it('offers only batches with stock free to move, and says how much (walkthrough, 22 Dec 2026)', async () => {
+    const x = await setup();
+    const empty = { ...lot({ on_hand: null, available: null }), lot_id: 'lot-3', lot_code: 'EMPTY-1' };
+    const held = { ...lot({ on_hand: '20', reserved: '20', available: '0' }), lot_id: 'lot-4', lot_code: 'HELD-1' };
+    x.page.lots.set([lot(), empty, held]);
+    x.render();
+    expect([...x.el.querySelectorAll('select[name=lot] option')].map((o) => o.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'Choose the batch',
+      'Sample food pack · SAMPLE-1 · 185 packs free',
+    ]);
+  });
+
   it('resends the same request after an unclear answer, so it is never done twice', async () => {
     let calls = 0;
     const x = await setup({
