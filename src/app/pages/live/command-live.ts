@@ -545,13 +545,17 @@ export class LiveCommandPage {
    * Sakuna review (23 Dec 2026): a step the incident has passed shows what was done, read only, not a blank form.
    * Validate is done once the report left Received; Dispatch and Response once the incident is in closure or closed.
    */
+  /** Send another team was pressed on a report whose teams are already out. */
+  readonly moreTeams = signal(false);
   readonly stepDone = computed<'validate' | 'dispatch' | 'response' | null>(() => {
     const b = this.bundle();
     if (!b) return null;
     const p = b.incident.phase,
       ending = p === 'closure_review' || p === 'closed' || p === 'legacy_closed';
     if (this.view === 'validate' && p !== 'received') return 'validate';
-    if (this.view === 'dispatch' && ending) return 'dispatch';
+    // Live run (23 Dec 2026): once a team is out, Send a team read Done above an empty team form. It now reads as
+    // done too, with Post an update and Send another team; the form opens only when another team is wanted.
+    if (this.view === 'dispatch' && (ending || ((p === 'dispatched' || p === 'responding') && !this.moreTeams()))) return 'dispatch';
     if (this.view === 'response' && ending) return 'response';
     return null;
   });

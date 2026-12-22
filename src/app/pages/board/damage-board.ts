@@ -251,6 +251,8 @@ export class DamageBoard {
   protected readonly canAddEvent = this.canSummary;
 
   private readonly asked = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((q) => q.get('view'))));
+  /** Sakuna review (23 Dec 2026): a disaster page's Damage & needs tab opens on that disaster (`?event=`). */
+  private readonly askedEvent = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((q) => q.get('event') ?? '')));
   /** The open tab; a person who may not consolidate always gets the Overview. */
   protected readonly view = computed(() => (this.asked() === 'summary' && this.canSummary() ? 'summary' : 'board'));
   protected readonly context = signal<DamageContext | null>(null);
@@ -333,7 +335,7 @@ export class DamageBoard {
 
   async load() {
     const epoch = ++this.epoch,
-      keep = this.eventId();
+      keep = this.eventId() || this.askedEvent() || '';
     this.context.set(null);
     this.events.set([]);
     this.rows.set([]);

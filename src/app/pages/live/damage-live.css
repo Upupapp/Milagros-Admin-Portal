@@ -249,6 +249,11 @@ app-page-frame {
   text-align: center;
   cursor: pointer;
 }
+/* Sakuna review (23 Dec 2026): while the form saves, the box is dimmed and cannot take a file. */
+.drop:has(input:disabled) {
+  opacity: 0.6;
+  cursor: progress;
+}
 .drop.over {
   background: var(--brand-100);
 }

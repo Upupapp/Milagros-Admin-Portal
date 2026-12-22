@@ -1368,7 +1368,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const dispatched = { ...caseAt('dispatched', null, 3), triage: { decision: 'validate', requirements: [] } } as unknown as CommandCase;
     await next.componentInstance.executeCase('dispatch', 'Dispatch', { lead_person_id: 'lead' }, async () => bundleOf(dispatched));
     next.detectChanges();
-    expect(el.querySelector('section.disp .did-note[role="status"]')!.textContent).toBe(
+    // Live run (23 Dec 2026): with the team out, the step reads as done, and the note is on that card.
+    expect(el.querySelector('section.stepdone .did-note[role="status"]')!.textContent).toBe(
       'Incident report IR-2026-0010 dispatched. The team’s updates are posted under Response.',
     );
     expect(el.textContent).not.toContain(said);
@@ -1819,8 +1820,14 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(text()).not.toContain('Choose another barangay');
   });
   it('E2E round 9: Dispatch says the report must be validated only before it is; never once teams are sent', async () => {
-    const { fixture, el, page } = await render(['View', 'Dispatch'], caseAt('dispatched', null), 'dispatch', 'section.disp');
+    const { fixture, el, page } = await render(['View', 'Dispatch'], caseAt('validated', null), 'dispatch', 'section.disp');
     const note = () => (el.querySelector('section.disp')!.textContent ?? '').includes('must be validated');
+    // Live run (23 Dec 2026): with teams out, the step reads as done; Send another team opens the form again.
+    page.bundle.set(bundleOf(caseAt('dispatched', null)));
+    fixture.detectChanges();
+    expect(el.querySelector('section.disp')).toBeNull();
+    click(el.querySelector('section.stepdone') as HTMLElement, 'Send another team');
+    fixture.detectChanges();
     expect(note()).toBe(false);
     expect(page.dispatchNeedsValidation()).toBe(false);
     page.bundle.set(bundleOf(caseAt('received', null)));
@@ -2907,13 +2914,15 @@ describe('Sakuna review (23 Dec 2026): a step the incident passed reads as done'
       TestBed.resetTestingModule();
     }
   });
-  it('Validate is done once the report left Received; Dispatch stays open while the team responds', () => {
+  it('Validate is done once the report left Received; Dispatch reads as done while the team responds, until Send another team', () => {
     const v = setup('validate');
     v.page.bundle.set({ incident: { id: 'case', version: 3, phase: 'responding', triage: null } } as unknown as CommandBundle);
     expect(v.page.stepDone()).toBe('validate');
     TestBed.resetTestingModule();
     const d = setup('dispatch');
     d.page.bundle.set({ incident: { id: 'case', version: 3, phase: 'responding', triage: null } } as unknown as CommandBundle);
+    expect(d.page.stepDone()).toBe('dispatch');
+    d.page.moreTeams.set(true);
     expect(d.page.stepDone()).toBeNull();
   });
 });

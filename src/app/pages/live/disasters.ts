@@ -84,7 +84,8 @@ export function disasterViews(
   if (EVACUEE_LIST_SUBS.some(opens)) v.push({ label: 'Evacuee lists', link: page + '/evacuee-lists', value: 'evacuee-lists' });
   v.push({ label: 'Center teams', link: page + '/teams', value: 'teams' });
   if (opens('relief-and-logistics')) v.push({ label: 'Relief', link: '/sakuna/relief-and-logistics' });
-  if (opens('damage-and-needs')) v.push({ label: 'Damage & needs', link: '/sakuna/damage-and-needs' });
+  if (opens('damage-and-needs'))
+    v.push({ label: 'Damage & needs', link: '/sakuna/damage-and-needs', ...(id ? { query: { event: id } } : {}) });
   if (opens('incident-reports') || opens('command-and-response'))
     v.push({ label: 'Incidents', link: '/sakuna/incident-reports', count: incidents, ...(id ? { query: { event: id } } : {}) });
   if (opens('reports-and-executive')) v.push({ label: 'Reports', link: '/sakuna/reports-and-executive' });
@@ -304,7 +305,7 @@ const manilaToday = () => manilaDay(Date.now());
               <div class="col">
                 @if (it.sitrep; as sr) {
                   <section class="bcard rise d1" aria-labelledby="dz-sr-h">
-                    <div class="bhead"><div><h2 id="dz-sr-h">SitReps</h2><p class="bnote">@if (sr.every_hours) { Every {{ hours(sr.every_hours) }} at {{ levelLabel[it.disaster.level] }}{{ it.disaster.state === 'monitoring' ? ' (monitoring)' : '' }} } @else { None due: this disaster is completed }</p></div>
+                    <div class="bhead"><div><h2 id="dz-sr-h">SitReps</h2><p class="bnote">@if (sr.every_hours) { Due every {{ hours(sr.every_hours) }} · {{ levelLabel[it.disaster.level] }}{{ it.disaster.state === 'monitoring' ? ' (monitoring)' : '' }} } @else { None due: this disaster is completed }</p></div>
                       @if (canMake()) { <button type="button" class="btn primary" [disabled]="saving()" (click)="makeSitrep()">Generate SitRep</button> }</div>
                     @if (sr.next_due_at; as due) {
                       <p [class]="'due big ' + (sr.overdue ? 'late' : '')" role="status">{{ sr.overdue ? 'Overdue: SitRep ' + (sr.count + 1) + ' ' + lateSentence(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>

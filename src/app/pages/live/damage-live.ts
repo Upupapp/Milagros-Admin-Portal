@@ -1110,7 +1110,9 @@ export class LiveDamagePage {
     const input = event.target as HTMLInputElement,
       files = Array.from(input.files ?? []);
     input.value = '';
-    await this.addFiles(files);
+    // Sakuna review (23 Dec 2026): a file chosen while the last step is still saving was refused as "a newer
+    // version" and dropped; like a dropped file, it waits until the form is free (the box is dimmed meanwhile).
+    if (!this.formLocked()) await this.addFiles(files);
   }
   dragOver(event: DragEvent) {
     event.preventDefault();

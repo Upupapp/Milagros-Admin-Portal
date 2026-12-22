@@ -73,6 +73,42 @@ describe('FE-01 Damage & needs board', () => {
     return f.nativeElement as HTMLElement;
   }
 
+  it("Sakuna review (23 Dec 2026): opened from a disaster's Damage & needs tab, it shows that disaster", async () => {
+    const asked: string[] = [];
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', component: DamageBoard }]),
+        { provide: AccessService, useValue: access(person({ 'Damage & needs': ['View'] }, ['damage-and-needs'])) },
+        {
+          provide: DamageApi,
+          useValue: {
+            ...api,
+            events: async () => ({
+              items: [
+                { id: 'ada', version: 1, name: 'Typhoon Ada', started_on: '2026-12-21', source: 's', created_at: '', updated_at: '' },
+                { id: 'ben', version: 1, name: 'Typhoon Ben', started_on: '2026-12-22', source: 's', created_at: '', updated_at: '' },
+              ],
+              next_cursor: null,
+            }),
+            list: async (event: string) => {
+              asked.push(event);
+              return { items: [], next_cursor: null };
+            },
+          },
+        },
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/sakuna/damage-and-needs?event=ben', DamageBoard);
+    const el = harness.routeNativeElement as HTMLElement;
+    await until(
+      () => asked.length > 0 && !!el.querySelector('select[aria-label="Disaster event"]'),
+      () => harness.detectChanges(),
+    );
+    expect(asked).toEqual(['ben']);
+    expect((el.querySelector('select[aria-label="Disaster event"]') as HTMLSelectElement).value).toBe('ben');
+  });
+
   it('shows every barangay as a tile, the reports waiting largest first, and opens the review for a validator', async () => {
     const el = await open(
       person({ 'Damage & needs': ['View', 'Edit assessment', 'Validate assessment', 'Consolidate assessments'] }, ['damage-and-needs']),

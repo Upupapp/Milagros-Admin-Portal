@@ -308,7 +308,7 @@ describe('Sakuna step 2: Disasters', () => {
       one: item(disaster({ level: 'signal_2' }), 120, sitrep({ tier: 'middle', every_hours: 6, next_due_at: due(6 * 3_600_000) })),
     });
     await s.go('/sakuna/disasters/d1?tab=sitreps');
-    expect(s.text()).toContain('Every 6 hours at Signal no. 2');
+    expect(s.text()).toContain('Due every 6 hours · Signal no. 2');
     await s.go('/sakuna/disasters/d1');
     s.api.get.mockResolvedValue(
       item(disaster({ version: 2, level: 'signal_3' }), 120, sitrep({ every_hours: 1, next_due_at: due(3_600_000) })),
@@ -318,7 +318,7 @@ describe('Sakuna step 2: Disasters', () => {
     select.dispatchEvent(new Event('change'));
     await vi.waitFor(() => expect(s.api.get).toHaveBeenCalledTimes(2));
     await s.go('/sakuna/disasters/d1?tab=sitreps');
-    await vi.waitFor(() => expect(s.text()).toContain('Every 1 hour at Signal no. 3'));
+    await vi.waitFor(() => expect(s.text()).toContain('Due every 1 hour · Signal no. 3'));
     expect(s.text()).not.toContain('Every 6 hours');
   });
 
@@ -435,7 +435,7 @@ describe('Sakuna step 2: Disasters', () => {
       url: '/sakuna/disasters/d1?tab=sitreps',
       who: person({ 'Reports & executive': ['View', 'Generate reports', 'Manage disasters'] }),
     });
-    expect(s.text()).toContain('Every 1 hour at Signal no. 3');
+    expect(s.text()).toContain('Due every 1 hour · Signal no. 3');
     expect(s.text()).toMatch(/SitRep 3 is due in 3[45] min/);
     const links = Array.from(s.el().querySelectorAll('.timeline a'));
     expect(links.map((a) => a.textContent!.trim())).toEqual(['SitRep 2', 'SitRep 1']);
