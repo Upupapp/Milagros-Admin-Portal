@@ -17,17 +17,21 @@ import { ReliefTabs } from '../live/relief-kit';
 import { ListState } from '../live/live-bits';
 import { dateShort, manilaDay } from '../../core/dates';
 import { STOCK_STATUS, StockStatus, stockStatus } from '../../core/relief-stock-status';
+import { tallyRows, type ItemRow } from '../../core/relief-stock-tally';
 import { CurrentRound } from '../../core/relief-current-round';
 
 const BASE = '/sakuna/relief-and-logistics';
 /** Stock on hand lists the batches most in need first (21 Dec 2026). */
 const URGENCY: StockStatus[] = ['expired', 'out', 'uncounted', 'low', 'available'];
-/** Needs attention: one line per kind of stock problem, in this order. */
+/**
+ * Needs attention: one line per kind of stock problem, in this order. Since Inventory became a plain tally (Ella, 22 Dec
+ * 2026) they count its rows, each item in each warehouse, so "See them" opens exactly the rows counted.
+ */
 const ALERTS: { status: StockStatus; one: string; many: string }[] = [
-  { status: 'expired', one: 'batch is past its expiry date', many: 'batches are past their expiry date' },
-  { status: 'out', one: 'batch has nothing left to give', many: 'batches have nothing left to give' },
-  { status: 'uncounted', one: 'batch is not counted yet', many: 'batches are not counted yet' },
-  { status: 'low', one: 'batch is low', many: 'batches are low' },
+  { status: 'expired', one: 'item has stock past its expiry date', many: 'items have stock past their expiry date' },
+  { status: 'out', one: 'item has nothing left to give', many: 'items have nothing left to give' },
+  { status: 'uncounted', one: 'item is not counted yet', many: 'items are not counted yet' },
+  { status: 'low', one: 'item is low', many: 'items are low' },
 ];
 const day = (d: Date) => manilaDay(d);
 
@@ -96,7 +100,7 @@ const day = (d: Date) => manilaDay(d);
         </app-kpi-card>
         <app-kpi-card class="rise d1" label="Batches low" icon="alert" [tone]="stock() && stock()!.low_stock_lots ? 'tone-gold' : 'tone-brand-soft'"
           [value]="num(stock()?.low_stock_lots)" [unit]="stock() ? 'of ' + stock()!.lots + (stock()!.lots === 1 ? ' batch' : ' batches') : ''"
-          [note]="lowNote()" [chart]="false" [link]="stock() ? [base, 'inventory'] : null" [query]="lowQuery()" linkWords="See the low batches in Inventory"
+          [note]="lowNote()" [chart]="false" [link]="stock() ? [base, 'inventory'] : null" [query]="lowQuery()" linkWords="See the low stock in Inventory"
           [side]="!!stock()">
           <span kpiSide class="kb">@for (m of stockMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
@@ -338,7 +342,12 @@ export class ReliefBoard {
     ];
   });
   /** Plan B5: Low stock opens Inventory's table with its Low filter on, across every warehouse (master table, 22 Dec 2026). */
-  protected readonly lowQuery = computed(() => (this.stock()?.low_stock_lots ? { status: 'low' } : null));
+  /** Inventory's rows (each item in each warehouse), as its Status filter sees them. */
+  protected readonly tally = computed(() =>
+    tallyRows(this.inv()?.warehouses ?? [], this.lots()).filter((r): r is ItemRow => r.kind === 'item'),
+  );
+  /** The low figure opens Inventory on Low only when one of its rows is Low, so the link never lands on an empty table. */
+  protected readonly lowQuery = computed(() => (this.tally().some((r) => r.status === 'low') ? { status: 'low' } : null));
   /**
    * What the stock list covers: "5 of 12 batches in 3 warehouses, most urgent first". End-to-end run (22 Dec 2026): every
    * warehouse in use is read, not the first three, so a fourth warehouse's low or expired batch is never missed.
@@ -420,8 +429,9 @@ export class ReliefBoard {
         link: [this.base, 'distribution-lookup'],
         query: null,
       });
+    const rows = this.tally();
     for (const k of ALERTS) {
-      const hit = this.lots().filter((l) => stockStatus(l) === k.status);
+      const hit = rows.filter((r) => r.status === k.status);
       if (hit.length)
         out.push({
           key: k.status,

@@ -60,7 +60,8 @@ const LIST_PAGES = 5;
                 <span class="hlab">Handing out</span>
                 <span class="hname">{{ programLabel() }}</span>
               </div>
-            } @else {
+            } @else if (waiting() === 'listed') {
+              <!-- Someone with no relief program assigned sees only that (the list below says it), not this. -->
               <div class="rnote warn racts" role="status">
                 <span>No program is giving relief now. Open an operation first.</span><span class="sp"></span>
                 <a class="btn small" routerLink="/sakuna/relief-and-logistics/operations">Operations</a>
@@ -119,7 +120,7 @@ const LIST_PAGES = 5;
       <!-- Redesign brief (21 Dec 2026): who is approved and still waiting, each opening its hand-out step. It steps aside
            while a family is being looked up or handed out. -->
       @if (!model.result() && !model.busy()) {
-        <app-relief-handout-waiting />
+        <app-relief-handout-waiting (settled)="waiting.set($event.unassigned ? 'unassigned' : 'listed')" />
       }
       @if (model.result(); as result) {
         @if (model.physicalOpen() && model.binding(); as binding) {
@@ -170,6 +171,8 @@ export class ReliefQrLookupPage {
    */
   readonly programs = signal<{ key: string; label: string }[] | null>(null);
   readonly listsRead = signal(false);
+  /** The ready-to-hand-out list below: still reading, read, or refused because this person has no relief program. */
+  readonly waiting = signal<'reading' | 'listed' | 'unassigned'>('reading');
   readonly programOptions = computed(() => {
     const list = this.programs() ?? [],
       v = this.model.program();

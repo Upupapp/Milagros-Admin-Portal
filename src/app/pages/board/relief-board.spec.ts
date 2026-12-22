@@ -291,11 +291,12 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
   });
 
   it('Needs you now lists the stock problems by kind, each with a button to Inventory on that status (redesign brief, 21 Dec 2026)', async () => {
+    // Plain tally (Ella, 22 Dec 2026): the lines count Inventory's rows, each item in each warehouse; one item a batch here.
     const lot = (id: string, balance: object, over: object = {}) => ({
       lot_id: id,
       lot_code: 'SAMPLE-' + id,
       warehouse: { id: 'w1', name: 'Sample warehouse' },
-      item: { id: 'i1', name: 'Sample food pack' },
+      item: { id: 'i-' + id, name: 'Sample item ' + id },
       unit: { unit_code: 'pack', precision: 0 },
       expiry_kind: 'known',
       expires_on: '2099-01-01',
@@ -321,10 +322,10 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
       (li) => li.querySelector('.tag')!.textContent!.trim() + ' ' + li.querySelector('.at')!.textContent!.trim(),
     );
     expect(lines).toEqual([
-      '1 batch is past its expiry date',
-      '1 batch has nothing left to give',
-      '1 batch is not counted yet',
-      '1 batch is low',
+      '1 item has stock past its expiry date',
+      '1 item has nothing left to give',
+      '1 item is not counted yet',
+      '1 item is low',
     ]);
     expect(stockLines()[0]!.querySelector('a')!.textContent!.trim()).toBe('See them');
     expect(stockLines()[0]!.querySelector('a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory?status=expired');

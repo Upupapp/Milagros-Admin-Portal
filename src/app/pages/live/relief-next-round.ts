@@ -133,7 +133,12 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
           } @else {
             <!-- 19 Dec 2026: no relief program yet (a new system). The first operation is made here, then a program gets its
                  allowance on the operation's own page (Add a program). -->
-            <p class="now">No program gives relief yet. Start an operation, then set what families get.</p>
+            @if (programsHidden()) {
+              <!-- Found with an office head on staging (22 Dec 2026): programs exist, but none is assigned to this person. -->
+              <p class="now">You can’t see the relief programs because you aren’t assigned to one yet. Ask your office head or the Super Admin.</p>
+            } @else {
+              <p class="now">No program gives relief yet. Start an operation, then set what families get.</p>
+            }
             @if (offices(); as list) {
               <label class="rfield"
                 >Office<span class="req-mark" aria-hidden="true">*</span><select name="round-office" aria-required="true" [ngModel]="office()" (ngModelChange)="office.set($event)" [disabled]="busy()">
@@ -436,6 +441,11 @@ export class ReliefNextRoundPage {
   }
   /** With no relief program yet, the first operation's office is chosen here (null while the offices are read). */
   readonly offices = signal<ReliefOfficeOption[] | null>(null);
+  /**
+   * No program shows because this person has no relief program assigned (their review assignments are empty): the
+   * programs list leaves out those they are not assigned to, so "No program gives relief yet" would mislead.
+   */
+  readonly programsHidden = signal(false);
   readonly officesError = signal('');
   readonly office = signal('');
   /** The recorded disasters (damage events), newest first; null until read, when the disaster kind is chosen. */
@@ -540,6 +550,20 @@ export class ReliefNextRoundPage {
       if (!this.allowed() || !this.mayStart() || !rows) return;
       untracked(() => void (rows.length ? this.countWaiting() : this.readOffices()));
     });
+    effect(() => {
+      const rows = this.current.rows();
+      if (!this.allowed() || !rows) return;
+      untracked(() => void (rows.length || this.access.current().superAdmin ? this.programsHidden.set(false) : this.readAssignments()));
+    });
+  }
+  /** Whether this person has any relief program assigned; a failed read keeps the usual words. */
+  private async readAssignments() {
+    try {
+      const c = await this.intakes.context();
+      this.programsHidden.set(!this.access.current().superAdmin && c.assignments.length === 0);
+    } catch {
+      this.programsHidden.set(false);
+    }
   }
   /** Relief stage C is on when the server's operations carry `draft`; an older server keeps the one-card form. */
   private async detectStageC() {

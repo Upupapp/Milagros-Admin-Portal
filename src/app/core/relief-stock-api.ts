@@ -27,6 +27,11 @@ export interface InventoryContext {
   dependencies: { stock_recording: 'available' | 'unavailable'; entitlement: 'unavailable'; distribution: 'unavailable' };
   warehouses: WarehouseSummary[];
   items: ItemSummary[];
+  /**
+   * Set by `ReliefStockApi.context` (22 Dec 2026): the person has no relief office or no warehouse assigned (the relief
+   * context's `office_ids` or `warehouse_ids` is an empty list), so no warehouse shows although some may exist.
+   */
+  unassigned?: boolean;
 }
 export type Opening =
   | { state: 'unknown'; declaration: null }
@@ -151,6 +156,10 @@ export type LedgerEntry = Omit<StockReceipt, 'kind'> & {
   provider: string | null;
   /** Relief stage B: the delivery receipt or PO number, or the transfer's reference (null when none; absent on an older server). */
   reference?: string | null;
+  /** On a move between warehouses: the move's id, and the other warehouse and its batch. */
+  transfer_id?: string;
+  counterpart_warehouse_id?: string;
+  counterpart_lot_id?: string;
 };
 export function stockLedgerLabel(kind: LedgerMovementKind): string {
   return (
@@ -244,8 +253,14 @@ export async function readAllLots(
 export class ReliefStockApi {
   private readonly client = inject(ApiClient);
   async context(signal?: AbortSignal): Promise<InventoryContext | null> {
-    const result = await this.client.get<{ inventory?: InventoryContext }>('/staff/relief-context', { signal });
-    return result.inventory?.contract === 'S07-STOCK-1' ? result.inventory : null;
+    const result = await this.client.get<{ inventory?: InventoryContext; office_ids?: string[] | null; warehouse_ids?: string[] | null }>(
+      '/staff/relief-context',
+      { signal },
+    );
+    if (result.inventory?.contract !== 'S07-STOCK-1') return null;
+    // The Super Admin's lists are null (every office and warehouse); someone not assigned has an empty one.
+    const none = (v: string[] | null | undefined) => Array.isArray(v) && v.length === 0;
+    return none(result.office_ids) || none(result.warehouse_ids) ? { ...result.inventory, unassigned: true } : result.inventory;
   }
   inventory(warehouse: string, item?: string, cursor?: string, signal?: AbortSignal): Promise<InventoryPage> {
     return this.client.get('/staff/relief-inventory', {

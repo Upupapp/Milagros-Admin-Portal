@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { ApiError } from '../../core/api-client';
 import { ReliefQrApi } from '../../core/relief-qr';
 import { ReliefPhysicalApi } from '../../core/relief-physical-api';
 import { ReliefQrModel } from '../../core/relief-qr-model';
@@ -50,11 +51,14 @@ async function setup(
     page?: typeof programPage;
     rules?: (key: string) => Promise<unknown>;
     waiting?: unknown[];
+    queueFails?: unknown;
   } = {},
 ) {
   const programs = opts.listsFail ? vi.fn().mockRejectedValue(new Error('refused')) : vi.fn().mockResolvedValue(opts.page ?? programPage),
     cycles = vi.fn().mockResolvedValue({ items: [], next_cursor: null, server_time: '2026-11-10T02:00:00Z' }),
-    queue = vi.fn().mockResolvedValue({ items: opts.waiting ?? [], next_cursor: null });
+    queue = opts.queueFails
+      ? vi.fn().mockRejectedValue(opts.queueFails)
+      : vi.fn().mockResolvedValue({ items: opts.waiting ?? [], next_cursor: null });
   const who = opts.who ?? person(),
     current = signal(who),
     signedIn = signal<{ id: string } | null>({ id: who.id }),
@@ -211,10 +215,30 @@ describe('ReliefQrLookupPage', () => {
   it('says so when no program can be handed out, and keeps the camera off', async () => {
     const x = await setup({ page: { ...programPage, items: [] } });
     await listed(x);
-    expect(x.render()).toContain('No program is giving relief now.');
+    await until(
+      () => x.render().includes('No program is giving relief now.'),
+      () => x.render(),
+    );
     expect(x.page.noPrograms()).toBe(true);
     const start = [...x.el().querySelectorAll('button')].find((b) => b.textContent?.includes('Start camera')) as HTMLButtonElement;
     expect(start.disabled).toBe(true);
+  });
+
+  it('tells someone with no relief program only that, not that no program is giving relief (staging, 22 Dec 2026)', async () => {
+    const x = await setup({
+      page: { ...programPage, items: [] },
+      queueFails: new ApiError(403, 'INTAKE_ASSIGNMENT_REQUIRED', 'Current assignment required'),
+    });
+    await listed(x);
+    await until(
+      () => x.page.waiting() === 'unassigned',
+      () => x.render(),
+    );
+    const text = x.render();
+    expect(text).toContain('You aren’t assigned to a relief program yet. Ask your office head or the Super Admin.');
+    expect(text).not.toContain('No program is giving relief now');
+    expect(text).not.toContain('Choose a program you are assigned to');
+    expect(x.el().querySelector('app-relief-handout-waiting button.btn.small')).toBeNull();
   });
 
   it('offers only programs with a published relief rule (owner, 17 Dec 2026)', async () => {

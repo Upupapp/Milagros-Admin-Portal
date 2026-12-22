@@ -11,22 +11,24 @@ import { stockStatus, type StockStatus } from './relief-stock-status';
 import { lotHoldsStock, warehouseInUse } from './relief-warehouse-remove';
 
 /**
- * Inventory as one master table (Ella, 22 Dec 2026): every batch in every warehouse the person works with, one row each,
- * and one "No stock yet" row for a warehouse that holds none, so a new warehouse shows the moment it is made.
+ * A warehouse's and an item's own pages list their batches, one row each, and one "No stock yet" row for a warehouse that
+ * holds none. Inventory itself sums the batches into one row per item per warehouse (`relief-stock-tally.ts`).
  */
 export type StockRow =
   | { kind: 'lot'; key: string; lot: StockLot; warehouse: WarehouseSummary; status: StockStatus }
   | { kind: 'empty'; key: string; warehouse: WarehouseSummary };
 
-/** The Status filter: All, then each status as Inventory's rows show it. */
-export type StockFilter = 'all' | StockStatus;
+/**
+ * The Status filter: All, then the statuses that need someone (plain tally, Ella, 22 Dec 2026: All / Low / Out / Expired /
+ * Not counted). An older `?status=available` address opens All.
+ */
+export type StockFilter = 'all' | Exclude<StockStatus, 'available'>;
 export const STOCK_FILTERS: readonly { key: StockFilter; label: string }[] = [
   { key: 'all', label: 'All' },
-  { key: 'available', label: 'In stock' },
   { key: 'low', label: 'Low' },
   { key: 'out', label: 'Out' },
-  { key: 'uncounted', label: 'Not counted' },
   { key: 'expired', label: 'Expired' },
+  { key: 'uncounted', label: 'Not counted' },
 ];
 /** A Status filter from an address (`?status=low`, or the older `?level=low`); All for anything else. */
 export function stockFilterOf(value: string | null | undefined): StockFilter {
@@ -36,7 +38,7 @@ export function stockFilterOf(value: string | null | undefined): StockFilter {
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
 
 /**
- * Rows by warehouse, then item, then batch; a warehouse with no batch keeps its place as one "No stock yet" row. A removed
+ * Batch rows by warehouse, then item, then batch; a warehouse with no batch keeps its place as one "No stock yet" row. A removed
  * warehouse (Remove warehouse, 22 Dec 2026) has no row, except its batches that still hold stock: stock is never hidden.
  */
 export function stockRows(warehouses: readonly WarehouseSummary[], lots: readonly StockLot[], now = Date.now()): StockRow[] {
@@ -65,24 +67,6 @@ export interface StockQuery {
   warehouse: string;
   status: StockFilter;
 }
-/**
- * Whether a row stays under the filters. Search looks in the item, the batch, the warehouse and its barangay. Low keeps
- * every batch at or below its low-stock level (an empty one too), as the Overview's Low stock counts them; a status
- * hides the "No stock yet" rows.
- */
-export function matchesStock(row: StockRow, f: StockQuery, barangay: (id: string) => string = () => ''): boolean {
-  if (f.warehouse && row.warehouse.id !== f.warehouse) return false;
-  if (f.status !== 'all') {
-    if (row.kind !== 'lot') return false;
-    if (f.status === 'low' ? row.lot.balance.low_stock !== true : row.status !== f.status) return false;
-  }
-  const q = f.q.trim().toLowerCase();
-  if (!q) return true;
-  const words = [row.warehouse.name, barangay(row.warehouse.barangay_id)];
-  if (row.kind === 'lot') words.push(row.lot.item.name, row.lot.lot_code, batchName(row.lot.lot_code));
-  return words.some((w) => w.toLowerCase().includes(q));
-}
-
 /** Held for families, in the batch's unit ("20 held"); '' when nothing is held. */
 export function heldNote(l: StockLot): string {
   const p = l.unit.precision,

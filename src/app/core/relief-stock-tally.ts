@@ -1,0 +1,372 @@
+import { signal } from '@angular/core';
+import { fmtDate } from './dates';
+import { fromUnits, toUnits } from './relief-plan';
+import { plainQty } from './relief-qty';
+import type { ItemSummary, LedgerEntry, ReliefStockApi, StockLot, WarehouseSummary } from './relief-stock-api';
+import { stockStatus, type StockStatus } from './relief-stock-status';
+import type { StockQuery } from './relief-stock-table';
+import { lotHoldsStock, warehouseInUse } from './relief-warehouse-remove';
+
+/**
+ * Inventory as a plain stock tally (Ella, 22 Dec 2026: "just a plain stock inventory that tallies supplies and monitors
+ * what are handed out, where it is located"): one row per item per warehouse, its batches summed. What came in and what
+ * was handed out are worked out from the stock record (the ledger), so Received − Handed out, with any move or count
+ * correction named under it, always comes to In stock; a figure that does not add up is never shown.
+ */
+export interface ItemRow {
+  kind: 'item';
+  /** item|warehouse|unit|precision: a batch counted in another unit (the item's unit changed) gets its own row. */
+  key: string;
+  item: ItemSummary;
+  warehouse: WarehouseSummary;
+  lots: StockLot[];
+  unit: string;
+  precision: number;
+  status: StockStatus;
+  /** On hand now, every counted batch summed (in the unit's smallest step); null when no batch is counted yet. */
+  inStock: bigint | null;
+  /** Kept for families approved for a hand-out (the server's reserved figure). */
+  held: bigint;
+  /** The earliest known expiry among its batches with stock, or "No expiry" / "Not known"; "—" when it holds nothing. */
+  expires: string;
+}
+export type TallyRow = ItemRow | { kind: 'empty'; key: string; warehouse: WarehouseSummary };
+
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+const atoms = (v: string | null | undefined, p: number) => (v === null || v === undefined ? null : toUnits(v, p));
+const counted = (l: StockLot) => stockStatus(l) !== 'uncounted';
+const holds = (l: StockLot) => (atoms(l.balance.on_hand, l.unit.precision) ?? 0n) > 0n;
+
+/**
+ * One status for an item in a warehouse, in the words Inventory's batches used: Not counted when no batch is counted;
+ * Expired when any stock still there is past its date (it must not be given); Out when nothing is free to give; Low when
+ * every batch that has something to give is at or below the item's low-stock level (the server's flag, so the Overview
+ * counts the same rows); otherwise In stock.
+ */
+export function groupStatus(lots: readonly StockLot[], now = Date.now()): StockStatus {
+  const live = lots.filter(counted);
+  if (!live.length) return 'uncounted';
+  if (live.some((l) => holds(l) && stockStatus(l, now) === 'expired')) return 'expired';
+  const giving = live.filter((l) => stockStatus(l, now) !== 'expired' && (atoms(l.balance.available, l.unit.precision) ?? 0n) > 0n);
+  if (!giving.length) return 'out';
+  return giving.every((l) => l.balance.low_stock === true) ? 'low' : 'available';
+}
+
+/** The earliest known expiry among the batches that hold stock (or are not counted yet), else what is known about it. */
+export function groupExpiry(lots: readonly StockLot[]): string {
+  const live = lots.filter((l) => holds(l) || !counted(l));
+  if (!live.length) return '—';
+  const known = live
+    .filter((l) => l.expiry_kind === 'known' && l.expires_on)
+    .map((l) => l.expires_on!)
+    .sort()[0];
+  if (known) return fmtDate(known + 'T00:00:00+08:00');
+  return live.some((l) => l.expiry_kind !== 'not_applicable') ? 'Not known' : 'No expiry';
+}
+
+/**
+ * The tally's rows: each item in each warehouse, by item then warehouse, and one "Nothing here yet" row (last) for a
+ * warehouse in use that has no batch. A removed warehouse (Remove warehouse, 22 Dec 2026) shows only the items it still
+ * holds: stock is never hidden.
+ */
+export function tallyRows(warehouses: readonly WarehouseSummary[], lots: readonly StockLot[], now = Date.now()): TallyRow[] {
+  const removed = new Set(warehouses.filter((w) => !warehouseInUse(w)).map((w) => w.id));
+  const groups = new Map<string, StockLot[]>();
+  for (const l of lots) {
+    const key = [l.item.id, l.warehouse.id, l.unit.unit_code, l.unit.precision].join('|');
+    groups.set(key, [...(groups.get(key) ?? []), l]);
+  }
+  const rows: TallyRow[] = [];
+  for (const [key, group] of groups) {
+    const first = group[0]!,
+      p = first.unit.precision;
+    if (removed.has(first.warehouse.id) && !group.some(lotHoldsStock)) continue;
+    const live = group.filter(counted);
+    rows.push({
+      kind: 'item',
+      key,
+      item: first.item,
+      warehouse: warehouses.find((w) => w.id === first.warehouse.id) ?? first.warehouse,
+      lots: group,
+      unit: first.unit.unit_code,
+      precision: p,
+      status: groupStatus(group, now),
+      inStock: live.length ? live.reduce((s, l) => s + (atoms(l.balance.on_hand, p) ?? 0n), 0n) : null,
+      held: group.reduce((s, l) => s + (atoms(l.balance.reserved, p) ?? 0n), 0n),
+      expires: groupExpiry(group),
+    });
+  }
+  rows.sort(
+    (a, b) =>
+      byName((a as ItemRow).item.name, (b as ItemRow).item.name) ||
+      byName(a.warehouse.name, b.warehouse.name) ||
+      a.key.localeCompare(b.key),
+  );
+  for (const w of [...warehouses].sort((a, b) => byName(a.name, b.name)))
+    if (!removed.has(w.id) && !lots.some((l) => l.warehouse.id === w.id)) rows.push({ kind: 'empty', key: 'empty:' + w.id, warehouse: w });
+  return rows;
+}
+
+/**
+ * Whether a row stays under Inventory's filters. Search looks in the item, the warehouse and its barangay; a Status
+ * keeps the rows with that status and hides "Nothing here yet".
+ */
+export function matchesTally(row: TallyRow, f: StockQuery, barangay: (id: string) => string = () => ''): boolean {
+  if (f.warehouse && row.warehouse.id !== f.warehouse) return false;
+  if (f.status !== 'all' && (row.kind !== 'item' || row.status !== f.status)) return false;
+  const q = f.q.trim().toLowerCase();
+  if (!q) return true;
+  const words = [row.warehouse.name, barangay(row.warehouse.barangay_id)];
+  if (row.kind === 'item') words.push(row.item.name);
+  return words.some((w) => w.toLowerCase().includes(q));
+}
+
+/** The warehouses in use that hold something: what Inventory's heading counts ("2 items in 3 warehouses"). */
+export function warehousesHolding(rows: readonly TallyRow[]): number {
+  return new Set(
+    rows
+      .filter((r): r is ItemRow => r.kind === 'item' && warehouseInUse(r.warehouse) && r.lots.some(lotHoldsStock))
+      .map((r) => r.warehouse.id),
+  ).size;
+}
+
+/** What the stock record says came in and went out of one row, in the unit's smallest step. */
+export interface Tally {
+  /** Deliveries received and starting counts. */
+  received: bigint;
+  /** Handed out to families (hand-out releases). */
+  handedOut: bigint;
+  movedIn: bigint;
+  movedOut: bigint;
+  /** Count corrections, summed: below zero when counts came out lower. */
+  corrected: bigint;
+}
+
+/**
+ * Sums a row's stock record by what changed on hand. Holds (and the server's keep-back) do not change on hand and are
+ * left out; a transfer's empty new batch opens at zero. Null when an entry cannot be read exactly, or is of a kind that
+ * changes on hand but is not known here: then nothing is shown rather than a wrong figure.
+ */
+export function tallyOf(entries: readonly LedgerEntry[], lots: ReadonlySet<string>, precision: number): Tally | null {
+  const t: Tally = { received: 0n, handedOut: 0n, movedIn: 0n, movedOut: 0n, corrected: 0n };
+  const seen = new Set<string>();
+  for (const e of entries) {
+    if (!lots.has(e.lot_id) || seen.has(e.movement_id)) continue;
+    seen.add(e.movement_id);
+    const before = atoms(e.before.on_hand ?? '0', precision),
+      after = atoms(e.after.on_hand, precision);
+    if (before === null || after === null) return null;
+    const d = after - before;
+    if (e.kind === 'stock_opening' || e.kind === 'stock_receive') t.received += d;
+    else if (e.kind === 'stock_release') t.handedOut -= d;
+    else if (e.kind === 'stock_transfer_in') t.movedIn += d;
+    else if (e.kind === 'stock_transfer_out') t.movedOut -= d;
+    else if (e.kind === 'stock_adjustment') t.corrected += d;
+    else if (d !== 0n) return null;
+  }
+  return t;
+}
+
+/** Received − Handed out + moved in − moved out ± count corrections = In stock. */
+export function tallyAddsUp(t: Tally, inStock: bigint): boolean {
+  return t.received - t.handedOut + t.movedIn - t.movedOut + t.corrected === inStock;
+}
+
+/** An amount for people: "1,250", "2.5"; never rounded. */
+export function countText(n: bigint, precision: number): string {
+  const text = plainQty(fromUnits(n < 0n ? -n : n, precision)),
+    [whole, part] = text.split('.');
+  return (n < 0n ? '−' : '') + whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (part ? '.' + part : '');
+}
+
+/**
+ * The small lines under In stock that make the tally add up when Received − Handed out is not In stock: "3 moved out",
+ * "2 fewer after a count". Nothing when it already adds up without them.
+ */
+export function tallyLines(t: Tally, precision: number): string[] {
+  const n = (v: bigint) => countText(v, precision),
+    out: string[] = [];
+  if (t.movedIn > 0n) out.push(n(t.movedIn) + ' moved in');
+  if (t.movedOut > 0n) out.push(n(t.movedOut) + ' moved out');
+  if (t.corrected < 0n) out.push(n(-t.corrected) + ' fewer after a count');
+  if (t.corrected > 0n) out.push(n(t.corrected) + ' more after a count');
+  return out;
+}
+
+/** "20 held for hand-out", or '' when nothing is held. */
+export function heldLine(row: Pick<ItemRow, 'held' | 'precision'>): string {
+  return row.held > 0n ? countText(row.held, row.precision) + ' held for hand-out' : '';
+}
+
+/** At most this many pages (50 entries each) of one row's stock record are read; a longer record is not counted. */
+export const LEDGER_PAGES = 40;
+
+/** Every entry of one item's stock record in one warehouse (all its batches), newest first as the server lists them. */
+export async function readLedger(
+  api: Pick<ReliefStockApi, 'ledger'>,
+  item: string,
+  warehouse: string,
+  signal?: AbortSignal,
+  lot?: string,
+): Promise<LedgerEntry[]> {
+  const out: LedgerEntry[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < LEDGER_PAGES; page++) {
+    const r = await api.ledger(item, warehouse, lot, cursor, signal);
+    out.push(...r.items);
+    if (!r.next_cursor) return out;
+    cursor = r.next_cursor;
+  }
+  throw new Error('The stock record is too long to count here.');
+}
+
+/**
+ * Counts a row from its stock record: read every page, sum it, and check it adds up to the row's In stock. A record
+ * read while stock was moving may not add up; it is read once more, then given up ("changed"), and the page is read
+ * again to count it.
+ */
+export async function countRow(api: Pick<ReliefStockApi, 'ledger'>, row: ItemRow, signal?: AbortSignal): Promise<Tally | 'changed'> {
+  const ids = new Set(row.lots.map((l) => l.lot_id));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const t = tallyOf(await readLedger(api, row.item.id, row.warehouse.id, signal), ids, row.precision);
+    if (t && tallyAddsUp(t, row.inStock ?? 0n)) return t;
+  }
+  return 'changed';
+}
+
+export type TallyState = { state: 'reading' } | { state: 'done'; tally: Tally } | { state: 'failed'; changed: boolean };
+
+/**
+ * The tallies a page has counted, by row key, kept until the page reads its stock again (`clear`). Rows are counted
+ * when asked for (`want`, the rows on screen), a few at a time.
+ */
+export class TallyBook {
+  readonly states = signal<ReadonlyMap<string, TallyState>>(new Map());
+  private run = 0;
+  private active = 0;
+  private queue: ItemRow[] = [];
+  private controller = new AbortController();
+  constructor(
+    private readonly stock: Pick<ReliefStockApi, 'ledger'>,
+    private readonly limit = 3,
+  ) {}
+  clear() {
+    this.run++;
+    this.controller.abort();
+    this.controller = new AbortController();
+    this.queue = [];
+    this.active = 0;
+    this.states.set(new Map());
+  }
+  /** Starts counting the rows not counted yet (a row never counted, with no batch counted, needs no record). */
+  want(rows: readonly TallyRow[]) {
+    const fresh = rows.filter((r): r is ItemRow => r.kind === 'item' && r.inStock !== null && !this.states().has(r.key));
+    if (!fresh.length) return;
+    this.mark(fresh.map((r) => [r.key, { state: 'reading' }]));
+    this.queue.push(...fresh);
+    this.pump();
+  }
+  /** Counts one row again (Try again after a failed read). */
+  retry(row: ItemRow) {
+    if (this.states().get(row.key)?.state === 'reading') return;
+    this.mark([[row.key, { state: 'reading' }]]);
+    this.queue.push(row);
+    this.pump();
+  }
+  private mark(changes: [string, TallyState][]) {
+    const next = new Map(this.states());
+    for (const [k, v] of changes) next.set(k, v);
+    this.states.set(next);
+  }
+  private pump() {
+    while (this.active < this.limit && this.queue.length) {
+      const row = this.queue.shift()!,
+        run = this.run;
+      this.active++;
+      void countRow(this.stock, row, this.controller.signal)
+        .then(
+          (t) =>
+            run === this.run && this.mark([[row.key, t === 'changed' ? { state: 'failed', changed: true } : { state: 'done', tally: t }]]),
+          () => run === this.run && this.mark([[row.key, { state: 'failed', changed: false }]]),
+        )
+        .finally(() => {
+          if (run !== this.run) return;
+          this.active--;
+          this.pump();
+        });
+    }
+  }
+}
+
+/** One entry of what came in and went out, as the item-in-a-warehouse page lists it. */
+export interface StockEvent {
+  id: string;
+  at: string;
+  what: string;
+  /** Who or where, the proof: "From DSWD · Ref. DR-1042", the hand-out's record, a correction's reason. */
+  detail: string;
+  /** The change in on hand, signed: "+100", "−5". */
+  change: string;
+  lot: string;
+}
+
+/**
+ * The entries that changed what is on hand (deliveries, starting counts, hand-outs, moves, count corrections), newest
+ * first. Holds are left out: they keep goods for a family but do not move them. A transfer names the other warehouse.
+ */
+export function stockEvents(
+  entries: readonly LedgerEntry[],
+  lots: ReadonlySet<string>,
+  precision: number,
+  warehouseName: (id: string) => string = () => '',
+): StockEvent[] {
+  const out: [string, StockEvent][] = [];
+  const seen = new Set<string>();
+  for (const e of entries) {
+    if (!lots.has(e.lot_id) || seen.has(e.movement_id)) continue;
+    seen.add(e.movement_id);
+    const before = atoms(e.before.on_hand ?? '0', precision) ?? 0n,
+      after = atoms(e.after.on_hand, precision) ?? 0n,
+      d = after - before;
+    if (d === 0n) continue;
+    const other = e.counterpart_warehouse_id ? warehouseName(e.counterpart_warehouse_id) : '';
+    const what =
+      e.kind === 'stock_opening'
+        ? 'Starting count'
+        : e.kind === 'stock_receive'
+          ? 'Delivery received'
+          : e.kind === 'stock_release'
+            ? 'Handed out'
+            : e.kind === 'stock_transfer_out'
+              ? other
+                ? 'Moved to ' + other
+                : 'Moved to another warehouse'
+              : e.kind === 'stock_transfer_in'
+                ? other
+                  ? 'Moved in from ' + other
+                  : 'Moved in from another warehouse'
+                : e.kind === 'stock_adjustment'
+                  ? 'Count corrected'
+                  : 'Other change';
+    const proof =
+      e.kind === 'stock_receive'
+        ? [e.provider ? 'From ' + e.provider : e.source, e.reference ? 'Ref. ' + e.reference : '']
+        : e.kind === 'stock_transfer_out' || e.kind === 'stock_transfer_in'
+          ? [other ? '' : e.source, e.reference ? 'Ref. ' + e.reference : '', e.reason]
+          : e.kind === 'stock_adjustment'
+            ? [e.reason || e.source]
+            : [e.source];
+    out.push([
+      e.occurred_at + '|' + e.recorded_at,
+      {
+        id: e.movement_id,
+        at: e.occurred_at,
+        what,
+        detail: proof.filter(Boolean).join(' · '),
+        change: (d > 0n ? '+' : '') + countText(d, precision),
+        lot: e.lot_id,
+      },
+    ]);
+  }
+  return out.sort((a, b) => b[0].localeCompare(a[0])).map(([, e]) => e);
+}

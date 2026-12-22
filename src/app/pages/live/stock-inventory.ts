@@ -5,26 +5,29 @@ import { API_CONFIG } from '../../core/api-config';
 import { ReliefApi } from '../../core/relief-api';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { ReliefStockApi } from '../../core/relief-stock-api';
-import { STOCK_FILTERS, StockBook, matchesStock, stockFilterOf, stockRows, type StockQuery } from '../../core/relief-stock-table';
+import { STOCK_FILTERS, StockBook, stockFilterOf, type StockQuery } from '../../core/relief-stock-table';
+import { TallyBook, matchesTally, tallyRows, warehousesHolding, type ItemRow } from '../../core/relief-stock-tally';
 import { warehouseInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
 import { OfficeAssignmentHint } from './office-access';
 import { ActionMenu } from './report-kit';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
-import { STOCK_BASE, StockList } from './stock-list';
+import { STOCK_BASE } from './stock-list';
+import { StockTallyList } from './stock-tally-list';
+import { pageOf } from '../pager';
 
 const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH') + ' ' + (n === 1 ? one : many);
 
 /**
- * Relief & logistics › Inventory as one master table (Ella, 22 Dec 2026; her "ok" to all four picks): every batch in
- * every warehouse the person works with, with one filter row (Search, Warehouse, Status, Refresh). The stock tasks stay
- * the banner's buttons; New warehouse and New item, and the full lists, sit at the right of the table's head for someone
- * who can manage the relief catalogue. The filters live in the address, so a batch's Back returns to the same view and
- * older links (`?warehouse=…`, `?level=low`) open the table filtered. No "Now giving" strip here (her pick 3).
+ * Relief & logistics › Inventory as a plain stock tally (Ella, 22 Dec 2026: "just a plain stock inventory that tallies
+ * supplies and monitors what are handed out, where it is located"): one row per item per warehouse with what came in,
+ * what was handed out and what is in stock, and one filter row (Search, Warehouse, Status, Refresh). Receive stock is the
+ * one main button; the rest sit under More. The filters live in the address, so Back from a row returns to the same view
+ * and older links (`?warehouse=…`, `?status=low`, `?level=low`) open the table filtered; `?lot=…` opens that batch.
  */
 @Component({
   selector: 'app-relief-inventory',
-  imports: [RouterLink, Icon, ReliefTabs, StockList, OfficeAssignmentHint, ActionMenu],
+  imports: [RouterLink, Icon, ReliefTabs, StockTallyList, OfficeAssignmentHint, ActionMenu],
   template: `
     @if (canView()) {
       <app-relief-tabs active="stock">
@@ -75,6 +78,12 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
         <h2>Inventory permission required</h2>
         <p>Your current access does not include the stock inventory.</p>
       </section>
+    } @else if (!places().length && ctx()!.unassigned) {
+      <!-- Found with an office head on staging (22 Dec 2026): warehouses exist, but none is assigned to this person. -->
+      <section class="rcard">
+        <h2>You aren’t assigned to a warehouse yet</h2>
+        <p>Ask your office head or the Super Admin.</p>
+      </section>
     } @else if (!places().length) {
       <section class="rcard">
         <h2>No warehouses yet</h2>
@@ -95,8 +104,8 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
               type="search"
               maxlength="80"
               autocomplete="off"
-              placeholder="Item, batch or warehouse"
-              aria-label="Search item, batch or warehouse"
+              placeholder="Item or warehouse"
+              aria-label="Search item or warehouse"
               [value]="query().q"
               (input)="setQuery({ q: $any($event.target).value })"
           /></label>
@@ -121,13 +130,16 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
             <app-icon name="rotate" [size]="14" />{{ book.loading() ? 'Reading…' : 'Refresh' }}
           </button>
         </div>
-        <app-stock-list
+        <app-stock-tally-list
           [rows]="shown()"
+          [tallies]="tally.states()"
           [(page)]="page"
           [barangay]="barangayOf"
+          [ledger]="ledger()"
           [receiveInto]="!!ctx()?.capabilities?.receive_stock && catalogue()"
-          caption="Stock by batch"
-          [empty]="filtered() ? 'No batch matches these filters.' : 'No stock yet.'"
+          caption="Stock by item and warehouse"
+          [empty]="filtered() ? 'Nothing matches these filters.' : 'No stock yet.'"
+          (retry)="retry($event)"
         />
       </section>
     }
@@ -159,7 +171,10 @@ export class ReliefInventoryPage {
   private readonly config = inject(API_CONFIG);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  readonly book = new StockBook(inject(ReliefStockApi), inject(ReliefApi));
+  private readonly stockApi = inject(ReliefStockApi);
+  readonly book = new StockBook(this.stockApi, inject(ReliefApi));
+  /** Received and Handed out, counted from the stock record for the rows on screen, kept until the next read. */
+  readonly tally = new TallyBook(this.stockApi);
   protected readonly base = STOCK_BASE;
   protected readonly filters = STOCK_FILTERS;
   readonly ctx = this.book.context;
@@ -178,7 +193,9 @@ export class ReliefInventoryPage {
   );
   /** Move stock shows when the server lets this account move stock, on their own account. */
   readonly canMove = computed(() => !this.access.viewingAs() && !!this.ctx()?.capabilities.transfer_stock);
-  readonly rows = computed(() => stockRows(this.ctx()?.warehouses ?? [], this.book.lots()));
+  readonly rows = computed(() => tallyRows(this.ctx()?.warehouses ?? [], this.book.lots()));
+  /** Received and Handed out need the stock record (the ledger). */
+  readonly ledger = computed(() => !!this.ctx()?.capabilities.view_ledger);
   /** Remove warehouse (22 Dec 2026): the warehouses in use, which the full list's main view counts. */
   readonly inUse = computed(() => (this.ctx()?.warehouses ?? []).filter(warehouseInUse));
   /** The table's warehouses: those in use, and a removed one only while a batch of it still holds stock. */
@@ -191,18 +208,25 @@ export class ReliefInventoryPage {
     const q = this.query();
     // Reads the names so a search by barangay updates once they arrive.
     this.book.barangays();
-    return this.rows().filter((r) => matchesStock(r, q, this.barangayOf));
+    return this.rows().filter((r) => matchesTally(r, q, this.barangayOf));
   });
+  /** The rows on the page shown: only these are counted from the stock record. */
+  readonly onPage = computed(() => pageOf([...this.shown()], this.page()).rows);
   readonly filtered = computed(() => {
     const q = this.query();
     return !!q.q.trim() || !!q.warehouse || q.status !== 'all';
   });
-  /** The table's head: "24 batches in 3 warehouses", or "6 of 24 batches" under a filter. */
+  /**
+   * The table's head says what it counts: "2 items in 3 warehouses" (the warehouses in use that hold something), or
+   * "Showing 1 of 4" under a filter.
+   */
   readonly countLine = computed(() => {
-    const lots = this.rows().filter((r) => r.kind === 'lot').length,
-      shown = this.shown().filter((r) => r.kind === 'lot').length;
-    if (this.filtered()) return shown + ' of ' + plural(lots, 'batch', 'batches');
-    return plural(lots, 'batch', 'batches') + ' in ' + plural(this.places().length, 'warehouse', 'warehouses');
+    const items = this.rows().filter((r) => r.kind === 'item'),
+      kinds = new Set(items.map((r) => (r as ItemRow).item.id)).size,
+      where = warehousesHolding(this.rows());
+    if (this.filtered()) return 'Showing ' + this.shown().filter((r) => r.kind === 'item').length + ' of ' + items.length;
+    if (!kinds) return 'No stock yet';
+    return plural(kinds, 'item', 'items') + (where ? ' in ' + plural(where, 'warehouse', 'warehouses') : ', none in stock');
   });
   /** The banner's tasks open on the warehouse the table is filtered to. */
   readonly whereQuery = computed(() => (this.query().warehouse ? { warehouse: this.query().warehouse } : {}));
@@ -217,11 +241,19 @@ export class ReliefInventoryPage {
       const view = this.canView();
       untracked(() => {
         this.book.clear();
+        this.tally.clear();
         if (view) void this.refresh();
       });
     });
+    // The rows on screen are counted from the stock record (never inside a computed: counting writes the tally book).
+    effect(() => {
+      const rows = this.onPage(),
+        on = this.ledger() && this.book.loaded() && !this.book.loading();
+      if (on) untracked(() => this.tally.want(rows));
+    });
     inject(DestroyRef).onDestroy(() => {
       this.book.clear();
+      this.tally.clear();
       this.controller?.abort();
     });
   }
@@ -236,12 +268,22 @@ export class ReliefInventoryPage {
   async refresh() {
     this.controller?.abort();
     this.controller = new AbortController();
+    this.tally.clear();
     await this.book.load({}, this.controller.signal);
     // A warehouse the person no longer has is not kept as a filter.
     const w = this.query().warehouse;
     if (w && this.ctx() && !this.places().some((x) => x.id === w)) this.setQuery({ warehouse: '' });
   }
-  /** Changes the filters, starts at the first page and keeps them in the address (Back from a batch returns to them). */
+  /**
+   * Try again on a row that could not be counted: a read that failed is read again; a record that did not add up (stock
+   * moved while it was read) needs the stock read again too.
+   */
+  retry(row: ItemRow) {
+    const s = this.tally.states().get(row.key);
+    if (s?.state === 'failed' && s.changed) void this.refresh();
+    else this.tally.retry(row);
+  }
+  /** Changes the filters, starts at the first page and keeps them in the address (Back from a row returns to them). */
   setQuery(change: Partial<StockQuery>) {
     const next = { ...this.query(), ...change };
     next.status = stockFilterOf(next.status);

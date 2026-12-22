@@ -1,6 +1,6 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { describeError } from '../../core/api-client';
+import { ApiError, describeError } from '../../core/api-client';
 import { dateTime } from '../../core/dates';
 import { ASSESSMENT_CONTRACT, ReliefIntakeApi } from '../../core/relief-intake-api';
 import type { StaffQueue } from '../../core/relief-intake-types';
@@ -28,7 +28,10 @@ const PAGE = 10;
           <app-icon name="rotate" [size]="16" />
         </button>
       </div>
-      @if (error()) {
+      @if (unassigned()) {
+        <!-- Found with an office head on staging (22 Dec 2026): someone with no relief program shows only this. -->
+        <p class="rnote warn" role="status">You aren’t assigned to a relief program yet. Ask your office head or the Super Admin.</p>
+      } @else if (error()) {
         <div class="rnote bad" role="alert">
           <p>{{ error() }}</p>
           <div class="racts"><button type="button" class="btn small" [disabled]="busy()" (click)="load()">Try again</button></div>
@@ -108,6 +111,10 @@ export class ReliefHandoutWaiting {
   readonly next = signal<string | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');
+  /** The server refused the list because this person has no relief program assigned. */
+  readonly unassigned = signal(false);
+  /** Each finished read: whether the person has no relief program, so the page names only that. */
+  readonly settled = output<{ unassigned: boolean }>();
   private controller: AbortController | null = null;
   private epoch = 0;
 
@@ -149,9 +156,14 @@ export class ReliefHandoutWaiting {
       if (epoch !== this.epoch) return;
       this.rows.set(cursor ? [...(this.rows() ?? []), ...page.items] : page.items);
       this.next.set(page.next_cursor);
+      this.unassigned.set(false);
+      this.settled.emit({ unassigned: false });
     } catch (e) {
       if (epoch !== this.epoch || controller.signal.aborted) return;
+      const none = e instanceof ApiError && e.code === 'INTAKE_ASSIGNMENT_REQUIRED' && !cursor;
+      this.unassigned.set(none);
       this.error.set(describeError(e));
+      this.settled.emit({ unassigned: none });
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

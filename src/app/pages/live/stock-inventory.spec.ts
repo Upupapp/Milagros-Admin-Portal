@@ -6,7 +6,7 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ReliefApi } from '../../core/relief-api';
 import { CurrentRound } from '../../core/relief-current-round';
-import { InventoryContext, ReliefStockApi, StockLot, WarehouseSummary } from '../../core/relief-stock-api';
+import { InventoryContext, LedgerEntry, ReliefStockApi, StockLot, WarehouseSummary } from '../../core/relief-stock-api';
 import { until } from '../../../testing/until';
 import { ReliefInventoryPage } from './stock-inventory';
 
@@ -32,17 +32,31 @@ function lot(id: string, item: string, balance: Partial<StockLot['balance']> = {
     expiry_kind: 'known',
     expires_on: '2027-03-31',
     opening: { state: 'declared', declaration: {} as never },
-    balance: { on_hand: '120', reserved: '15', quarantined: '5', available: '100', low_stock: false, ...balance },
+    balance: { on_hand: '120', reserved: '15', quarantined: '0', available: '105', low_stock: false, ...balance },
     receive: { allowed: true, reasons: [] },
     server_time: '2026-12-22T00:00:00Z',
   };
 }
+let seq = 0;
+const move = (kind: LedgerEntry['kind'], l: StockLot, before: string | null, after: string): LedgerEntry =>
+  ({
+    kind,
+    movement_id: 'm' + ++seq,
+    lot_id: l.lot_id,
+    before: { on_hand: before, reserved: '0', quarantined: '0' },
+    after: { on_hand: after, reserved: '0', quarantined: '0' },
+    occurred_at: '2026-12-22T01:00:00Z',
+    recorded_at: '2026-12-22T01:00:00Z',
+    source: 'Sample',
+    reason: '',
+    provider: null,
+  }) as LedgerEntry;
 
 async function render(
   actions: string[],
   query: Record<string, string> = {},
   caps: Partial<InventoryContext['capabilities']> = {},
-  more: { warehouses?: WarehouseSummary[]; lots?: Record<string, StockLot[]> } = {},
+  more: { warehouses?: WarehouseSummary[]; lots?: Record<string, StockLot[]>; unassigned?: boolean; wait?: boolean } = {},
 ) {
   const current = signal(person(actions)),
     signedIn = signal({ id: 'staff-person' }),
@@ -60,13 +74,38 @@ async function render(
     dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' },
     warehouses: more.warehouses ?? [north, annex],
     items: [lot('1', 'Rice').item],
+    ...(more.unassigned ? { unassigned: true } : {}),
   };
-  // Twelve batches in the North warehouse: two pages of ten.
-  const lots = [lot('a', 'Rice'), lot('b', 'Water', { low_stock: true, available: '2', on_hand: '2', reserved: '0', quarantined: '0' })];
-  for (let i = 0; i < 10; i++) lots.push(lot('x' + i, 'Tents', { reserved: '0', quarantined: '0' }));
+  // Rice in two batches (one with a move and a count correction), Water low, and ten more items: thirteen rows, two pages.
+  const rice = lot('a', 'Rice'),
+    rice2 = lot('a2', 'Rice', { on_hand: '30', reserved: '0', available: '30' });
+  const lots = [rice, rice2, lot('b', 'Water', { low_stock: true, available: '2', on_hand: '2', reserved: '0' })];
+  for (let i = 0; i < 10; i++) lots.push(lot('x' + i, 'Tents ' + i, { reserved: '0', available: '120' }));
+  const byWarehouse = (w: string) => (w === 'w1' ? lots : (more.lots?.[w] ?? []));
+  // 240 received (100 + 110 + 30), 80 handed out, 5 moved out, 5 fewer after a count: 150 in stock.
+  const riceRecord = [
+    move('stock_opening', rice, null, '100'),
+    move('stock_receive', rice, '100', '210'),
+    move('stock_reserve', rice, '210', '210'),
+    move('stock_release', rice, '210', '130'),
+    move('stock_transfer_out', rice, '130', '125'),
+    move('stock_adjustment', rice, '125', '120'),
+    move('stock_opening', rice2, null, '30'),
+  ];
+  const ledger = vi.fn(async (item: string, w: string) => ({
+    items:
+      item === 'i-Rice' && w === 'w1'
+        ? riceRecord
+        : byWarehouse(w)
+            .filter((l) => l.item.id === item && l.balance.on_hand !== null)
+            .map((l) => move('stock_opening', l, null, l.balance.on_hand!)),
+    next_cursor: null,
+    server_time: '',
+  }));
   const stock = {
     context: vi.fn().mockResolvedValue(context),
-    inventory: vi.fn(async (w: string) => ({ items: w === 'w1' ? lots : (more.lots?.[w] ?? []), next_cursor: null, server_time: '' })),
+    inventory: vi.fn(async (w: string) => ({ items: byWarehouse(w), next_cursor: null, server_time: '' })),
+    ledger,
   };
   TestBed.configureTestingModule({
     imports: [ReliefInventoryPage],
@@ -85,7 +124,7 @@ async function render(
     page = fixture.componentInstance,
     el = fixture.nativeElement as HTMLElement;
   await until(
-    () => page.book.loaded() && !page.book.loading() && !!el.querySelector('app-stock-list tbody tr'),
+    () => page.book.loaded() && !page.book.loading() && (more.wait === false || !!el.querySelector('app-stock-tally-list tbody tr')),
     () => fixture.detectChanges(),
   );
   const text = () => {
@@ -94,52 +133,74 @@ async function render(
   };
   const rows = () => {
     fixture.detectChanges();
-    return [...el.querySelectorAll('app-stock-list tbody tr')].map((tr) =>
+    return [...el.querySelectorAll('app-stock-tally-list tbody tr')].map((tr) =>
       [...tr.querySelectorAll('td')].map((td) => td.textContent!.replace(/\s+/g, ' ').trim()),
     );
   };
-  return { fixture, page, el, text, rows, stock, navigate, current };
+  /** Waits until no row on the page is still being counted. */
+  const counted = () =>
+    until(
+      () => !rows().some((r) => r.some((c) => c === '…')),
+      () => fixture.detectChanges(),
+    );
+  return { fixture, page, el, text, rows, stock, navigate, current, counted };
 }
 
-describe('Inventory as one master table (Ella, 22 Dec 2026)', () => {
+describe('Inventory as a plain stock tally (Ella, 22 Dec 2026)', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('lists every warehouse’s batches in one table, ten a page, with a No stock yet row for an empty warehouse', async () => {
+  it('shows one row per item per warehouse with Received, Handed out and In stock, and no batch codes', async () => {
     const x = await render(['View', 'Receive stock']);
     expect(x.stock.inventory.mock.calls.map((c) => c[0])).toEqual(['w1', 'w2']);
-    expect(x.text()).toContain('12 batches in 2 warehouses');
-    expect([...x.el.querySelectorAll('app-stock-list thead th')].map((th) => th.textContent!.trim())).toEqual([
-      'Item · batch',
-      'Warehouse',
-      'On hand',
-      'Free to give',
+    // Twelve items, held in one warehouse: the empty Annex is not counted.
+    expect(x.text()).toContain('12 items in 1 warehouse');
+    expect([...x.el.querySelectorAll('app-stock-tally-list thead th')].map((th) => th.textContent!.trim())).toEqual([
+      'Item',
+      'Where',
+      'Received',
+      'Handed out',
+      'In stock',
       'Expires',
       'Status',
     ]);
+    await x.counted();
     const rows = x.rows();
     expect(rows).toHaveLength(10);
-    expect(rows[0]).toEqual(['No stock yet', 'Annex', '']);
-    // Secondary facts sit on a muted second line: the batch, the barangay, what is held.
-    expect(rows.find((r) => r[0]!.startsWith('Rice'))).toEqual([
-      'Rice FFP-a',
+    // The two Rice batches are one row; the move and the correction are named so 240 − 80 comes to 150.
+    expect(rows[0]).toEqual([
+      'Rice Counted in packs',
       'North warehouse Brgy. Tawad',
-      '120 packs',
-      '100 packs 15 held',
+      '240',
+      '80',
+      '150 5 moved out 5 fewer after a count 15 held for hand-out',
       '31 Mar 2027',
       'In stock',
     ]);
+    expect(rows[1]).toEqual(['Tents 0 Counted in packs', 'North warehouse Brgy. Tawad', '120', '0', '120', '31 Mar 2027', 'In stock']);
     expect(x.el.querySelector('app-pager')).not.toBeNull();
-    // No Reserved column, nothing kept back named (Ella, 22 Dec 2026), and no row of Inventory views.
-    expect(x.text()).not.toMatch(/set aside|set-aside|quarantin/i);
-    expect(x.text()).not.toContain('Stock levels');
-    expect(x.el.querySelector('.rparts')).toBeNull();
+    // Only the rows on screen are counted from the stock record.
+    expect(x.stock.ledger).toHaveBeenCalledTimes(10);
+    expect(x.text()).not.toMatch(/FFP-|Free to give|set aside|quarantin/i);
+    expect(x.text()).not.toMatch(/\bHeld\b/);
+    // The last page ends with the empty warehouse's one row.
+    x.page.page.set(1);
+    await x.counted();
+    expect(x.rows().at(-1)).toEqual(['Nothing here yet', 'Annex', '']);
+    expect(x.rows()[1]!.slice(2)).toEqual(['2', '0', '2', '31 Mar 2027', 'Low']);
+    expect(x.stock.ledger).toHaveBeenCalledTimes(12);
   });
 
-  it('opens a batch’s own page from its row and its name, and a No stock yet row opens its warehouse', async () => {
+  it('opens that item in that warehouse from its row and its name, and a Nothing here yet row opens its warehouse', async () => {
     const x = await render(['View']);
-    const rice = [...x.el.querySelectorAll<HTMLAnchorElement>('app-stock-list tbody a')].find((a) => a.textContent!.trim() === 'Rice')!;
-    expect(rice.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory/a');
-    (x.el.querySelector('app-stock-list tbody tr') as HTMLElement).click();
+    const rice = [...x.el.querySelectorAll<HTMLAnchorElement>('app-stock-tally-list tbody a')].find(
+      (a) => a.textContent!.trim() === 'Rice',
+    )!;
+    expect(rice.getAttribute('href')).toBe('/sakuna/relief-and-logistics/items/i-Rice/w1');
+    (x.el.querySelector('app-stock-tally-list tbody tr') as HTMLElement).click();
+    expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics', 'items', 'i-Rice', 'w1']);
+    x.page.setQuery({ warehouse: 'w2' });
+    x.fixture.detectChanges();
+    (x.el.querySelector('app-stock-tally-list tbody tr') as HTMLElement).click();
     expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics', 'warehouses', 'w2']);
   });
 
@@ -147,31 +208,79 @@ describe('Inventory as one master table (Ella, 22 Dec 2026)', () => {
     const x = await render(['View']);
     x.page.page.set(1);
     x.page.setQuery({ q: 'water' });
-    expect(x.rows().map((r) => r[0])).toEqual(['Water FFP-b']);
+    expect(x.rows().map((r) => r[0])).toEqual(['Water Counted in packs']);
     expect(x.page.page()).toBe(0);
-    expect(x.text()).toContain('1 of 12 batches');
+    expect(x.text()).toContain('Showing 1 of 12');
     expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics', 'inventory'], {
       queryParams: { q: 'water' },
       replaceUrl: true,
     });
+    x.page.setQuery({ q: 'north' });
+    expect(x.rows()).toHaveLength(10);
     x.page.setQuery({ q: '', warehouse: 'w2' });
-    expect(x.rows()).toEqual([['No stock yet', 'Annex', '']]);
+    expect(x.rows()).toEqual([['Nothing here yet', 'Annex', '']]);
     x.page.setQuery({ warehouse: '', status: 'low' });
-    expect(x.rows().map((r) => r[0])).toEqual(['Water FFP-b']);
-    // The Status filter has no Set aside choice (Ella, 22 Dec 2026).
+    expect(x.rows().map((r) => r[0])).toEqual(['Water Counted in packs']);
     const status = [...x.el.querySelectorAll<HTMLSelectElement>('.filters select')].at(-1)!;
-    expect([...status.options].map((o) => o.textContent!.trim())).toEqual(['All', 'In stock', 'Low', 'Out', 'Not counted', 'Expired']);
-    x.page.setQuery({ q: 'nothing like it' });
-    expect(x.rows()).toEqual([['No batch matches these filters.']]);
+    expect([...status.options].map((o) => o.textContent!.trim())).toEqual(['All', 'Low', 'Out', 'Expired', 'Not counted']);
+    expect(x.el.querySelector<HTMLInputElement>('.srch input')!.placeholder).toBe('Item or warehouse');
+    x.page.setQuery({ status: 'all', q: 'nothing like it' });
+    expect(x.rows()).toEqual([['Nothing matches these filters.']]);
   });
 
   it('opens with the filters an Overview alert or an older link names (?status=, ?level=, ?warehouse=)', async () => {
     const low = await render(['View'], { level: 'low', warehouse: 'w1' });
     expect(low.page.query()).toEqual({ q: '', warehouse: 'w1', status: 'low' });
-    expect(low.rows().map((r) => r[0])).toEqual(['Water FFP-b']);
+    expect(low.rows().map((r) => r[0])).toEqual(['Water Counted in packs']);
     TestBed.resetTestingModule();
     const old = await render(['View'], { lot: 'a' });
     expect(old.navigate).toHaveBeenCalledWith(['/sakuna/relief-and-logistics', 'inventory', 'a'], { replaceUrl: true });
+  });
+
+  it('says Could not count, never a wrong figure, and counts again on Try again', async () => {
+    const x = await render(['View']);
+    await x.counted();
+    x.page.tally.clear();
+    x.stock.ledger.mockRejectedValueOnce(new Error('offline'));
+    x.page.setQuery({ q: 'rice' });
+    await until(
+      () => x.rows()[0]![2] === 'Could not count Try again',
+      () => x.fixture.detectChanges(),
+    );
+    expect(x.rows()[0]![3]).toBe('150 15 held for hand-out');
+    x.el.querySelector<HTMLButtonElement>('app-stock-tally-list .tlink')!.click();
+    await x.counted();
+    expect(x.rows()[0]!.slice(2, 4)).toEqual(['240', '80']);
+    // A record that does not add up to In stock (stock moved while it was read) reads the stock again.
+    x.page.tally.clear();
+    x.stock.ledger.mockResolvedValue({ items: [], next_cursor: null, server_time: '' });
+    x.page.setQuery({ q: 'tents 1' });
+    await until(
+      () => x.rows()[0]![2] === 'Could not count Try again',
+      () => x.fixture.detectChanges(),
+    );
+    const reads = x.stock.context.mock.calls.length;
+    x.el.querySelector<HTMLButtonElement>('app-stock-tally-list .tlink')!.click();
+    await until(() => x.stock.context.mock.calls.length > reads);
+  });
+
+  it('leaves out Received and Handed out for someone whose access does not include the stock record', async () => {
+    const x = await render(['View'], {}, { view_ledger: false });
+    expect([...x.el.querySelectorAll('app-stock-tally-list thead th')].map((th) => th.textContent!.trim())).toEqual([
+      'Item',
+      'Where',
+      'In stock',
+      'Expires',
+      'Status',
+    ]);
+    expect(x.rows()[0]).toEqual([
+      'Rice Counted in packs',
+      'North warehouse Brgy. Tawad',
+      '150 15 held for hand-out',
+      '31 Mar 2027',
+      'In stock',
+    ]);
+    expect(x.stock.ledger).not.toHaveBeenCalled();
   });
 
   it('keeps Receive stock in the banner and the other stock tasks under More, each only for someone who can do it', async () => {
@@ -194,7 +303,8 @@ describe('Inventory as one master table (Ella, 22 Dec 2026)', () => {
     const plain = await render(['View', 'Receive stock']);
     expect(plain.el.querySelector('app-action-menu')).toBeNull();
     // Receive stock into an empty warehouse needs a first batch, which only the catalogue's managers make.
-    expect(plain.rows()[0]).toEqual(['No stock yet', 'Annex', '']);
+    plain.page.setQuery({ warehouse: 'w2' });
+    expect(plain.rows()[0]).toEqual(['Nothing here yet', 'Annex', '']);
     TestBed.resetTestingModule();
     const manager = await render(['View', 'Receive stock', 'Manage relief catalogue']);
     expect([...manager.el.querySelectorAll('app-action-menu a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
@@ -203,45 +313,57 @@ describe('Inventory as one master table (Ella, 22 Dec 2026)', () => {
       ['New warehouse', '/sakuna/relief-and-logistics/warehouses?new=1'],
       ['New item', '/sakuna/relief-and-logistics/items?new=1'],
     ]);
-    const receive = manager.el.querySelector('app-stock-list tbody tr td[colspan] a')!;
+    manager.page.setQuery({ warehouse: 'w2' });
+    manager.fixture.detectChanges();
+    const receive = manager.el.querySelector('app-stock-tally-list tbody tr td[colspan] a')!;
     expect([receive.textContent!.trim(), receive.getAttribute('href')]).toEqual([
       'Receive stock into it',
       '/sakuna/relief-and-logistics/stock-receive?warehouse=w2',
     ]);
+  });
+
+  it('tells someone with no warehouse assigned to ask for one, not that there are no warehouses (staging, 22 Dec 2026)', async () => {
+    const x = await render(['View', 'Receive stock', 'Manage relief catalogue'], {}, {}, { warehouses: [], unassigned: true, wait: false });
+    expect(x.text()).toContain('You aren’t assigned to a warehouse yet');
+    expect(x.text()).toContain('Ask your office head or the Super Admin.');
+    expect(x.text()).not.toContain('No warehouses yet');
+    expect(x.text()).not.toContain('Add one to start');
+    TestBed.resetTestingModule();
+    const none = await render(['View', 'Manage relief catalogue'], {}, {}, { warehouses: [], wait: false });
+    expect(none.text()).toContain('No warehouses yet');
   });
 });
 
 describe('Inventory after Remove warehouse (Ella, 22 Dec 2026)', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('drops a removed warehouse from the table, its No stock yet row and the Warehouse filter, but never hides stock left in one', async () => {
+  it('drops a removed warehouse from the table, its Nothing here yet row and the Warehouse filter, but never hides stock left in one', async () => {
     const removed = { ...annex, active: false },
       old = { ...wh('w3', 'Old store'), active: false },
-      left = { ...lot('o1', 'Rice', { on_hand: '7', available: '7', reserved: '0', quarantined: '0' }), warehouse: old },
-      emptied = { ...lot('o2', 'Water', { on_hand: '0', available: '0', reserved: '0', quarantined: '0' }), warehouse: old };
+      left = { ...lot('o1', 'Rice', { on_hand: '7', available: '7', reserved: '0' }), warehouse: old },
+      emptied = { ...lot('o2', 'Water', { on_hand: '0', available: '0', reserved: '0' }), warehouse: old };
     const x = await render(
       ['View', 'Manage relief catalogue'],
       {},
       {},
       { warehouses: [north, removed, old], lots: { w3: [left, emptied] } },
     );
-    // The Annex (removed, empty) has no row at all; the Old store (removed) keeps only its batch that still holds stock.
+    // The Annex (removed, empty) has no row at all; the Old store (removed) keeps only the item it still holds.
     expect(
       x.page
         .rows()
-        .map((r) => (r.kind === 'lot' ? r.lot.lot_id : 'empty:' + r.warehouse.id))
-        .filter((k) => !k.startsWith('x')),
-    ).toEqual(['a', 'b', 'o1']);
-    expect(x.text()).toContain('13 batches in 2 warehouses');
-    expect(x.text()).not.toContain('No stock yet');
+        .filter((r) => r.warehouse.id !== 'w1')
+        .map((r) => r.key),
+    ).toEqual(['i-Rice|w3|pack|0']);
+    expect(x.text()).toContain('12 items in 1 warehouse');
+    expect(x.text()).not.toContain('Nothing here yet');
     const options = [...x.el.querySelectorAll<HTMLSelectElement>('.filters select')[0]!.options].map((o) => o.textContent!.trim());
     expect(options).toEqual(['All warehouses', 'North warehouse', 'Old store (removed)']);
     // The full list counts only the warehouses in use.
     expect([...x.el.querySelectorAll('a')].some((a) => a.textContent!.trim() === 'Warehouses (1)')).toBe(true);
     // The stock left in a removed warehouse says so under its name.
     x.page.setQuery({ warehouse: 'w3' });
-    expect(x.rows()).toEqual([
-      [expect.stringContaining('Rice'), 'Old store Removed', '7 packs', '7 packs', expect.any(String), 'In stock'],
-    ]);
+    await x.counted();
+    expect(x.rows()).toEqual([['Rice Counted in packs', 'Old store Removed', '7', '0', '7', '31 Mar 2027', 'In stock']]);
   });
 });

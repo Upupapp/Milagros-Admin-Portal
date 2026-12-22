@@ -500,7 +500,7 @@ describe('normal stock command safety', () => {
 });
 
 describe('AC 1.3 office assignment hint on stock work', () => {
-  async function render(scope: { offices: number | null; extra: number | null }, warehouses = 0) {
+  async function render(scope: { offices: number | null; extra: number | null }, warehouses = 0, unassigned = false) {
     const current = signal(person()),
       signedIn = signal({ id: 'staff-person' }),
       viewingAs = signal<string | null>(null),
@@ -511,6 +511,7 @@ describe('AC 1.3 office assignment hint on stock work', () => {
       dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' },
       warehouses: warehouses ? [lot().warehouse] : [],
       items: [lot().item],
+      ...(unassigned ? { unassigned: true } : {}),
     };
     const api = {
       context: vi.fn().mockResolvedValue(context),
@@ -538,10 +539,10 @@ describe('AC 1.3 office assignment hint on stock work', () => {
       () =>
         api.context.mock.calls.length > 0 &&
         !fixture.componentInstance.busy() &&
-        (text().includes('No warehouses yet') || text().includes('Where the stock goes')),
+        (text().includes('No warehouses yet') || text().includes('Where the stock goes') || text().includes('assigned to a warehouse')),
       () => fixture.detectChanges(),
     );
-    if (!warehouses) await settleHint(fixture, hint.asked);
+    if (!warehouses && !unassigned) await settleHint(fixture, hint.asked);
     else {
       await fixture.whenStable();
       fixture.detectChanges();
@@ -565,6 +566,13 @@ describe('AC 1.3 office assignment hint on stock work', () => {
   it("stays hidden when the person's own scope has a warehouse", async () => {
     const { fixture } = await render({ offices: 1, extra: 1 });
     expect(hintText(fixture)).toBe('');
+  });
+  it('tells someone with no warehouse assigned to ask for one, not that there are no warehouses (staging, 22 Dec 2026)', async () => {
+    const { fixture } = await render({ offices: 0, extra: 0 }, 0, true);
+    const text = (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('You aren’t assigned to a warehouse yet');
+    expect(text).toContain('Ask your office head or the Super Admin.');
+    expect(text).not.toContain('No warehouses yet');
   });
   it('is not shown when warehouses are in scope', async () => {
     const { fixture, hint } = await render({ offices: 0, extra: 0 }, 1);

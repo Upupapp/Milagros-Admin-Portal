@@ -49,6 +49,12 @@
   <h2>Inventory permission required</h2>
   <p>Your current access does not include the stock inventory.</p>
 </section>
+} @else if (!c.warehouses.length && c.unassigned) {
+<!-- Found with an office head on staging (22 Dec 2026): warehouses exist, but none is assigned to this person. -->
+<section class="rcard">
+  <h2>You aren’t assigned to a warehouse yet</h2>
+  <p>Ask your office head or the Super Admin.</p>
+</section>
 } @else if (!c.warehouses.length) {
 <section class="rcard">
   <h2>No warehouses yet</h2>

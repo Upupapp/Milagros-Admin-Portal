@@ -1,17 +1,7 @@
 import { vi } from 'vitest';
 import type { StockLot, WarehouseSummary } from './relief-stock-api';
 import { readAllLots } from './relief-stock-api';
-import {
-  STOCK_FILTERS,
-  StockBook,
-  expiryText,
-  heldNote,
-  matchesStock,
-  stockFilterOf,
-  stockRows,
-  unitText,
-  type StockQuery,
-} from './relief-stock-table';
+import { STOCK_FILTERS, StockBook, expiryText, heldNote, stockFilterOf, stockRows, unitText } from './relief-stock-table';
 
 const wh = (id: string, name: string, barangay = 'b-' + id): WarehouseSummary => ({
   id,
@@ -46,9 +36,8 @@ function lot(
 const north = wh('w1', 'North warehouse'),
   south = wh('w2', 'South warehouse'),
   empty = wh('w3', 'Annex');
-const all: StockQuery = { q: '', warehouse: '', status: 'all' };
 
-describe('Inventory’s master table rows (Ella, 22 Dec 2026)', () => {
+describe('a warehouse’s and an item’s batch rows (Ella, 22 Dec 2026)', () => {
   const lots = [
     lot('a', south, 'Rice'),
     lot('b', north, 'Water', { low_stock: true, available: '2', on_hand: '2' }),
@@ -65,23 +54,13 @@ describe('Inventory’s master table rows (Ella, 22 Dec 2026)', () => {
     ]);
   });
 
-  it('filters by search (item, batch, warehouse or barangay), warehouse and status; a status hides No stock yet', () => {
-    const keep = (f: Partial<StockQuery>, names: (id: string) => string = () => '') =>
-      rows.filter((r) => matchesStock(r, { ...all, ...f }, names)).map((r) => r.key);
-    expect(keep({ q: 'water' })).toEqual(['b']);
-    expect(keep({ q: 'b-c' })).toEqual(['c']);
-    expect(keep({ q: 'north' })).toEqual(['c', 'b']);
-    expect(keep({ q: 'tawad' }, (id) => (id === 'b-w2' ? 'Brgy. Tawad' : ''))).toEqual(['a']);
-    expect(keep({ warehouse: 'w3' })).toEqual(['empty:w3']);
-    expect(keep({ status: 'low' })).toEqual(['b']);
-    expect(keep({ status: 'available' })).toEqual(['c', 'a']);
-  });
-
   it('reads a Status filter from the address, the older level= too, and All for anything else', () => {
     expect(stockFilterOf('uncounted')).toBe('uncounted');
     // Ella, 22 Dec 2026: no Set aside filter; an old ?status=quarantined address shows everything.
     expect(stockFilterOf('quarantined')).toBe('all');
-    expect(STOCK_FILTERS.map((f) => f.label)).toEqual(['All', 'In stock', 'Low', 'Out', 'Not counted', 'Expired']);
+    // Plain tally (Ella, 22 Dec 2026): All / Low / Out / Expired / Not counted; an older ?status=available shows everything.
+    expect(STOCK_FILTERS.map((f) => f.label)).toEqual(['All', 'Low', 'Out', 'Expired', 'Not counted']);
+    expect(stockFilterOf('available')).toBe('all');
     expect(stockFilterOf('nonsense')).toBe('all');
     expect(stockFilterOf(null)).toBe('all');
   });

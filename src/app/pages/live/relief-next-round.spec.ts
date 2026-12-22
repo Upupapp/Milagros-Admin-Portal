@@ -117,6 +117,8 @@ async function setup(
     /** A draft opened with ?draft=<id>. */
     draft?: ReliefCycle;
     free?: string;
+    /** The person's relief program assignments (GET /staff/relief-intake-context); left out, that read fails. */
+    assignments?: unknown[];
   } = {},
 ) {
   const who = opts.who ?? person();
@@ -144,7 +146,10 @@ async function setup(
     })),
   };
   api.officeChoices.mockImplementation(() => ReliefApi.prototype.officeChoices.call(api as never));
-  const intakes = { queue: vi.fn().mockResolvedValue({ items: [], next_cursor: null }) };
+  const intakes = {
+    queue: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    ...(opts.assignments ? { context: vi.fn().mockResolvedValue({ assignments: opts.assignments }) } : {}),
+  };
   const stock = {
     context: vi.fn().mockResolvedValue(stockContext),
     inventory: vi.fn().mockResolvedValue({ items: [sampleLot(opts.free ?? '200')], next_cursor: null }),
@@ -237,6 +242,21 @@ describe('New relief operation with no relief program yet (19 Dec 2026)', () => 
     const { api, render } = await setup({ who: person(['View']) });
     expect(render()).toContain('Starting a relief operation needs Manage relief catalogue');
     expect(api.context).not.toHaveBeenCalled();
+  });
+
+  it('tells someone with no relief program assigned why no program shows (staging, 22 Dec 2026)', async () => {
+    const none = await setup({ assignments: [] });
+    await vi.waitFor(() => expect(none.page.programsHidden()).toBe(true));
+    const text = none.render();
+    expect(text).toContain(
+      'You can’t see the relief programs because you aren’t assigned to one yet. Ask your office head or the Super Admin.',
+    );
+    expect(text).not.toContain('No program gives relief yet');
+    TestBed.resetTestingModule();
+    const some = await setup({ assignments: [{ scope: { kind: 'tulong_overall' } }] });
+    await vi.waitFor(() => expect(some.intakes.context).toHaveBeenCalled());
+    expect(some.page.programsHidden()).toBe(false);
+    expect(some.render()).toContain('No program gives relief yet');
   });
 
   it('does not offer the first operation when the programs could not all be read', async () => {

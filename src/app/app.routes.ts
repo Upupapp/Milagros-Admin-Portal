@@ -429,8 +429,8 @@ export const routes: Routes = [
         title: 'Physical stock correction · Milagros Admin',
         loadComponent: () => import('./pages/live/stock-correction').then((m) => m.StockCorrectionPage),
       },
-      // Inventory as one master table (Ella, 22 Dec 2026): every batch in every warehouse, each row opening the batch's
-      // own page (its history: the old Stock movements). Receive stock stays a page of its own.
+      // Inventory as a plain stock tally (Ella, 22 Dec 2026): one row per item per warehouse; a batch keeps its own page
+      // (its history: the old Stock movements), opened from an item's list of what came in and went out.
       {
         path: 'sakuna/relief-and-logistics/inventory',
         pathMatch: 'full',
@@ -478,6 +478,16 @@ export const routes: Routes = [
           loadComponent: () => import('./pages/live/stock-place').then((m) => m.StockPlacePage),
         },
       ]),
+      // Plain stock tally (Ella, 22 Dec 2026): a row of Inventory opens that item in that warehouse, with what came in
+      // and what went out.
+      {
+        path: 'sakuna/relief-and-logistics/items/:id/:warehouse',
+        canMatch: [apiMode],
+        canActivate: [subGuard],
+        data: { tab: 'sakuna', sub: 'relief-and-logistics' },
+        title: 'Item in a warehouse · Milagros Admin',
+        loadComponent: () => import('./pages/live/stock-tally-page').then((m) => m.StockTallyPage),
+      },
       {
         path: 'sakuna/relief-and-logistics',
         pathMatch: 'full',
