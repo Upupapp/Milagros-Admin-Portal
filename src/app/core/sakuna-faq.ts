@@ -270,85 +270,115 @@ export const SAKUNA_FAQ: FaqGroup[] = [
   {
     id: 'relief',
     title: 'Relief & stock',
+    // Beginner-clear pass (Ella, 22 Dec 2026): the answers match the screens' words; short, one task each.
     items: [
+      {
+        id: 'relief-steps',
+        q: 'What are the steps of relief?',
+        a: [
+          '1 Stock in: Inventory › Receive stock. 2 Open an operation: Operations › New operation. 3 Approve requests: Requests. 4 Hand out: Hand out.',
+          'The Overview shows these four steps, and what needs you now.',
+        ],
+        where: 'Relief & logistics › Overview',
+      },
+      {
+        id: 'relief-words',
+        q: 'What do the relief words mean?',
+        a: [
+          'Operation: one period of giving relief. Program: the kind of relief. Allowance: what each family gets, and how often.',
+          'Batch: goods of one item received together. Held: kept for an approved family. Set aside: kept back, not given. Free to give: on hand, minus held and set aside.',
+          'A request reads To review, Waiting, Approved, Ready to hand out, Handed out or Declined, on every tab.',
+        ],
+        where: 'Every Relief & logistics tab',
+      },
+      {
+        id: 'goods-from',
+        q: 'Where do I set which warehouse the goods come from?',
+        a: [
+          'In New operation, step 2, Where goods come from: for each barangay, pick the warehouse, the item and how many. Free to give now shows what each warehouse has; Use fills a row.',
+          'Without a plan, staff choose the batch on hand-out day. An operation’s page shows where its goods come from.',
+        ],
+        where: 'Operations › New operation, an operation’s page',
+      },
       {
         id: 'allowance',
         q: 'How often can a family get relief?',
         a: [
-          'Each program\'s allowance says it, in the same words the app shows the family, for example "1 family food pack every 7 days". The period counts from the day the family received its last pack. Families in an evacuation centre can have a shorter period.',
-          'The allowance follows the family across relief operations, so starting a new operation does not reset it. Each operation lists what families get in it, under Relief & logistics › Operations; open the operation and choose Change beside a program to set it, or Add a program.',
+          'The program’s allowance says it, in the app’s words, for example "1 family food pack every 7 days". It counts from the family’s last pack; a new operation does not reset it.',
+          'To change it, open the operation in Operations and choose Change beside the program.',
         ],
-        where: 'Relief & logistics › Operations, Requests, a request’s Approve or decline step',
+        where: 'Operations, an operation’s page',
       },
       {
         id: 'eligibility',
         q: 'What makes a family eligible for relief?',
         a: [
-          "The program's published allowance and rules, checked by the system, and then a person's decision. A request, the family's identity, the stock on hand or a saved draft does not make a family eligible.",
-          'A relief QR only finds the request. It does not approve relief or record a hand-out by itself.',
+          'The program’s allowance and rules, checked by the system, then a person’s decision on step 4.',
+          'A relief QR only finds the request. It approves nothing.',
         ],
-        where: 'Requests, Hand out, Relief & logistics › Operations',
+        where: 'Requests, Hand out',
       },
       {
         id: 'waiting',
         q: 'A family asks before its next pack date. Do I decline?',
         a: [
-          'No. Put the request on the waiting list. It comes back to To review by itself on the next pack date, and the family is told that date.',
-          'If the family really cannot wait (a missed hand-out, a lost or damaged pack), choose Make-up pack with a reason. A second person with Approve make-up packs approves it before it is handed out; one make-up pack per period.',
+          'No. Choose Put on the waiting list. It comes back to To review by itself on that date, and the family is told.',
+          'If the family can’t wait (a missed hand-out, a lost pack), choose Make-up pack with a reason. A second person approves it.',
         ],
-        where: 'Requests › Waiting, a request’s Approve or decline step',
+        where: 'Requests › Waiting, a request’s step 4',
       },
       {
         id: 'appeal',
         q: 'A family appealed a decline. What do I do?',
         a: [
-          'The request comes back to To review with an Appeal tag and the family’s reason. Decide it again: Approve on appeal runs the normal checks; Keep the decline needs a reason the family reads. A family can appeal once, within 30 days of the decline.',
+          'It comes back to To review with an Appeal tag and the family’s reason. Approve on appeal, or Keep the decline with a reason the family reads.',
+          'A family can appeal once, within 30 days.',
         ],
-        where: 'Requests › To review, a request’s Approve or decline step',
+        where: 'Requests › To review, a request’s step 4',
       },
       {
         id: 'operations',
         q: 'When do I start or close a relief operation?',
         a: [
-          'Start one after a disaster, or when regular relief ends, in More › Operations › New operation. Close an operation when it ends: the page shows the requests it affects first and asks for a reason.',
-          'Packs approved in a closed operation are still valid: hand them out as usual. Requests still under review need a program in another open operation.',
+          'Start one after a disaster, or when regular relief ends: Operations › New operation. Close it when it ends; the page shows the requests it affects and asks why.',
+          'Packs approved in a closed operation can still be handed out.',
         ],
-        where: 'Operations, New relief operation',
+        where: 'Operations',
       },
       {
         id: 'handover',
-        q: 'Approved, reserved, released: when have the goods reached the family?',
+        q: 'When has a family really got its relief?',
         a: [
-          'Only when the receipt is recorded. Approval, reserving stock, releasing it from the warehouse, delivery and the receipt are separate records. Reserving holds stock apart; it is not a hand-out.',
-          'Releasing from the warehouse does not prove the family received it. A delivery to a centre is not a family’s confirmed hand-out.',
+          'Only when the receipt is recorded, on the request’s step 5, Hand out. Approving, holding the stock and releasing it from the warehouse come before.',
+          'With the family at the counter, Hand out now does all of it at once.',
         ],
-        where: 'A request’s Hand out step, Hand out',
+        where: 'A request’s step 5, Hand out',
       },
       {
         id: 'coverage',
-        q: 'No past relief shows for a family. Have they had no assistance?',
+        q: 'No past relief shows for a family. Have they had none?',
         a: [
-          'Not necessarily. An empty list is not proof that no assistance was given until the full check is done. Check past relief on the request’s step 3, and add relief from a paper list there if the family got some outside the system.',
+          'Not always. Step 3, Past relief, looks in this system and in other lists. If a paper list shows relief that is not there, add it on that step.',
         ],
-        where: 'A request’s Check past relief step',
+        where: 'A request’s step 3, Past relief',
       },
       {
         id: 'stock-levels',
         q: 'How do I read stock balances?',
         a: [
-          'Unknown balances are not zero. Available is what is on hand after reserved and quarantined stock; it does not make anyone eligible for relief.',
-          'Quantities keep their unit, and quantities in different units are never added together. Check each batch’s expiry before handing it out.',
+          'On hand: counted in the warehouse. Free to give: on hand, minus held and set aside.',
+          'A dash means not counted yet, not zero. Check the expiry before handing out.',
         ],
-        where: 'Stock, Command overview',
+        where: 'Inventory',
       },
       {
         id: 'stock-changes',
         q: 'Does a new batch, a stock count or a cancelled release change what is on hand?',
         a: [
-          'A new batch is empty: it records no delivery or count. Receive stock to add to it.',
-          'Correct a count records a physical count, not a delivery or a return. Counting never renews an expiry. A pack that expires after it was released is not a stock return.',
+          'A new batch is empty: add goods to it with Receive stock.',
+          'Correct a count records what is really on the shelf. It is not a delivery, and it never renews an expiry.',
         ],
-        where: 'Stock › Receive stock, Correct a count, New empty batch',
+        where: 'Inventory › Receive stock, Inventory › More › Correct a count',
       },
     ],
   },
