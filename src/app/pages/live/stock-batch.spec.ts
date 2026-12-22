@@ -144,15 +144,11 @@ describe('a batch’s own page (master table, Ella, 22 Dec 2026)', () => {
     expect([...x.el.querySelectorAll('.rkv dt')].map((d) => d.textContent!.trim())).toEqual([
       'On hand',
       'Held for families',
-      'Set aside',
       'Free to give',
     ]);
-    expect([...x.el.querySelectorAll('.rkv dd')].map((d) => d.textContent!.trim())).toEqual([
-      '120 packs',
-      '15 packs',
-      '5 packs',
-      '100 packs',
-    ]);
+    // Free to give is the server's figure: the 5 packs it keeps back are never named (Ella, 22 Dec 2026).
+    expect([...x.el.querySelectorAll('.rkv dd')].map((d) => d.textContent!.trim())).toEqual(['120 packs', '15 packs', '100 packs']);
+    expect(t).not.toMatch(/set aside|set-aside|quarantin/i);
     const facts = [...x.el.querySelectorAll('.rrows > div')].map(
       (d) => d.querySelector('dt')!.textContent!.trim() + ': ' + d.querySelector('dd')!.textContent!.trim(),
     );
@@ -202,13 +198,14 @@ describe('a batch’s own page (master table, Ella, 22 Dec 2026)', () => {
     const all = await render(['View', 'Receive stock', 'Adjust stock'], {
       receive_stock: true,
       adjust_stock: true,
-      quarantine_stock: true,
+      transfer_stock: true,
     });
     expect(acts(all.el).slice(0, 3)).toEqual([
       ['Receive into this batch', '/sakuna/relief-and-logistics/stock-receive?lot=lot-1'],
       ['Correct this count', '/sakuna/relief-and-logistics/stock-adjust?warehouse=w1&lot=lot-1'],
-      ['Move or set aside', '/sakuna/relief-and-logistics/stock-move?warehouse=w1&lot=lot-1'],
+      ['Move stock', '/sakuna/relief-and-logistics/stock-move?warehouse=w1&lot=lot-1'],
     ]);
+    expect(all.text()).not.toMatch(/set aside|set-aside|quarantin/i);
   });
 
   it('says a batch outside the person’s warehouses is not here, and returns to Inventory', async () => {

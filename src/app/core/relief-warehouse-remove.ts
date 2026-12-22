@@ -17,7 +17,7 @@ export function withWarehousesInUse(c: InventoryContext | null): InventoryContex
 }
 
 const more = (d: string | null | undefined) => d !== null && d !== undefined && Number(d) > 0;
-/** True when a batch has goods on hand, held for requests or set aside. A batch never counted has none recorded. */
+/** True when a batch has goods on hand, held for requests or kept back by the server. A batch never counted has none recorded. */
 export const lotHoldsStock = (l: Pick<StockLot, 'balance'>) =>
   more(l.balance.on_hand) || more(l.balance.reserved) || more(l.balance.quarantined);
 

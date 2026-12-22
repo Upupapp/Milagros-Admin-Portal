@@ -186,11 +186,12 @@ describe('Remove warehouse on its own page (Ella, 22 Dec 2026)', () => {
     const full = await render('warehouse', 'w1', manager, { transfer_stock: true }, { warehouses: [north, spare] });
     expect(full.button('Remove warehouse')).toBeUndefined();
     expect(full.el.textContent).toContain('It still holds stock. Move its stock out first, then you can remove it.');
-    expect(full.link('Move or set aside')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-move?warehouse=w1&do=transfer');
+    expect(full.link('Move stock')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-move?warehouse=w1');
+    expect(full.el.textContent).not.toMatch(/set aside|set-aside|quarantin/i);
     TestBed.resetTestingModule();
     const noMove = await render('warehouse', 'w1', manager, {}, { warehouses: [north, spare] });
     expect(noMove.el.textContent).toContain('It still holds stock.');
-    expect(noMove.link('Move or set aside')).toBeUndefined();
+    expect(noMove.link('Move stock')).toBeUndefined();
   });
 
   it('asks first, then sends active: false with every other field unchanged at the version read, and can bring it back', async () => {

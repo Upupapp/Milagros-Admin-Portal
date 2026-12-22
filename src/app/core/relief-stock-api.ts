@@ -20,7 +20,7 @@ export interface InventoryContext {
     view_ledger: boolean;
     recover_own_commands: boolean;
     adjust_stock?: boolean;
-    /** Relief stage B (backend 9c06d2b): set aside / release, and move to another warehouse. Absent on an older server. */
+    /** Relief stage B (backend 9c06d2b): the server's own keep-back command (not on the website, Ella, 22 Dec 2026), and move to another warehouse. Absent on an older server. */
     quarantine_stock?: boolean;
     transfer_stock?: boolean;
   };
@@ -139,7 +139,7 @@ export type LedgerMovementKind =
   | 'stock_unreserve'
   | 'stock_release'
   | 'stock_adjustment'
-  // Relief stage B (backend 9c06d2b, 21 Dec 2026): set aside and moved between warehouses.
+  // Relief stage B (backend 9c06d2b, 21 Dec 2026): kept back by the server, and moved between warehouses.
   | 'stock_quarantine'
   | 'stock_unquarantine'
   | 'stock_transfer_out'
@@ -158,13 +158,14 @@ export function stockLedgerLabel(kind: LedgerMovementKind): string {
       {
         stock_opening: 'Starting count',
         stock_receive: 'Stock received',
-        // Beginner-clear glossary (22 Dec 2026): the same words as the hand-out step, Held and Set aside.
+        // Beginner-clear glossary (22 Dec 2026): the same words as the hand-out step, Held. Stock kept back is not on the
+        // website (Ella, 22 Dec 2026); an older entry of that kind says only what it did to Free to give.
         stock_reserve: 'Held for a family',
         stock_unreserve: 'Hold freed',
         stock_release: 'Released from the warehouse',
         stock_adjustment: 'Physical count correction',
-        stock_quarantine: 'Set aside',
-        stock_unquarantine: 'Back to give',
+        stock_quarantine: 'Taken off Free to give',
+        stock_unquarantine: 'Back on Free to give',
         stock_transfer_out: 'Moved to another warehouse',
         stock_transfer_in: 'Moved in from another warehouse',
       } as Record<string, string>
@@ -193,6 +194,17 @@ export function exactDecimalValid(value: unknown, precision: number, allowZero =
   if (typeof value !== 'string' || value !== value.trim() || !Number.isInteger(precision) || precision < 0 || precision > 6) return false;
   const decimal = precision === 0 ? /^(0|[1-9]\d{0,17})$/ : new RegExp('^(0|[1-9]\\d{0,17})(\\.\\d{1,' + precision + '})?$');
   return decimal.test(value) && (allowZero || /[1-9]/.test(value));
+}
+
+/**
+ * End-to-end run (22 Dec 2026): staging took a delivery of 99,999,999,999,999 packs, a typing slip. One delivery or one
+ * count above this many units is refused on the form; a bigger delivery is recorded in parts.
+ */
+export const STOCK_ENTRY_MAX = 100000;
+/** True for a valid quantity above STOCK_ENTRY_MAX (its whole units). */
+export function aboveStockEntryMax(value: string): boolean {
+  const whole = value.split('.')[0] ?? '';
+  return whole.length > String(STOCK_ENTRY_MAX).length || Number(value) > STOCK_ENTRY_MAX;
 }
 
 /** Compare accepted unit quantities without changing either original command text. */

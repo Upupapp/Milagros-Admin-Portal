@@ -27,7 +27,6 @@ export const STOCK_FILTERS: readonly { key: StockFilter; label: string }[] = [
   { key: 'out', label: 'Out' },
   { key: 'uncounted', label: 'Not counted' },
   { key: 'expired', label: 'Expired' },
-  { key: 'quarantined', label: 'Set aside' },
 ];
 /** A Status filter from an address (`?status=low`, or the older `?level=low`); All for anything else. */
 export function stockFilterOf(value: string | null | undefined): StockFilter {
@@ -84,10 +83,10 @@ export function matchesStock(row: StockRow, f: StockQuery, barangay: (id: string
   return words.some((w) => w.toLowerCase().includes(q));
 }
 
-/** Held for families and set aside together, in the batch's unit ("20 held"); '' when nothing is held. */
+/** Held for families, in the batch's unit ("20 held"); '' when nothing is held. */
 export function heldNote(l: StockLot): string {
   const p = l.unit.precision,
-    held = (toUnits(l.balance.reserved ?? '0', p) ?? 0n) + (toUnits(l.balance.quarantined ?? '0', p) ?? 0n);
+    held = toUnits(l.balance.reserved ?? '0', p) ?? 0n;
   return held > 0n ? plainQty(fromUnits(held, p)) + ' held' : '';
 }
 

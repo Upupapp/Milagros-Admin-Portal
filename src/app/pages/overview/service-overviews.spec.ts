@@ -695,19 +695,20 @@ describe('DB-23 Tulong overview', () => {
     expect(bad.block('Who received assistance')).toContain('Class figures are not available');
   });
 
-  it('shows each programme\'s budget, "Not recorded" for set aside, and "No budget entered" with Enter a budget for managers', async () => {
+  it('shows each programme\'s budget, "Not recorded" for earmarked, and "No budget entered" with Enter a budget for managers', async () => {
     const { block } = await render(TulongOverview, TULONG());
     const b = block('Budget by program');
     // UX-14a: budgeted programs as rows, the rest in one line, one Enter a budget link for managers.
     // GF-08 (T-1), Kim-approved substitute 4: rows with the released bar, no set-aside segment and no year marker.
     expect(b).toContain('Budget period 1 Jan to 31 Dec 2026 · ₱1,000,000.00 entered');
-    expect(b).toContain('Medical AICS ₱1,000,000.00 budget 25% used ₱250,000.00 released Set aside: not recorded');
+    expect(b).toContain('Medical AICS ₱1,000,000.00 budget 25% used ₱250,000.00 released Earmarked: not recorded');
+    expect(b).not.toMatch(/set aside|set-aside/i);
     expect(b).toContain('No budget entered for 1 program: Burial AICS.');
     expect(b).toContain('Enter a budget');
     expect(b).toContain('Budgets entered by program staff · each counts within its own budget period, not the dates above');
     expect(b).not.toMatch(/programme|Q-\d/);
-    // UI review FE-07: the set-aside note is the hint on "Set aside", not a line on the card.
-    expect(b).not.toContain('Set-aside amounts');
+    // UI review FE-07: the earmarked note is the hint on "Earmarked", not a line on the card.
+    expect(b).not.toContain('Earmarked amounts');
     expect(b).not.toMatch(/pace|projection|at risk/i);
   });
 

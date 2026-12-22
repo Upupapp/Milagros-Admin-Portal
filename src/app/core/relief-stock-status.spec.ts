@@ -26,10 +26,10 @@ describe('one word for a batch’s stock (redesign brief, 21 Dec 2026)', () => {
     expect(stockStatus(lot({ on_hand: '0', available: '0.000' }), now)).toBe('out');
   });
 
-  it('says Quarantined when goods are there but all set aside', () => {
-    expect(stockStatus(lot({ on_hand: '6', quarantined: '6', available: '0' }), now)).toBe('quarantined');
-    // Some set aside, some still free: what is free decides.
+  it('never shows stock the server keeps back as a status of its own: what is free decides (Ella, 22 Dec 2026)', () => {
+    expect(stockStatus(lot({ on_hand: '6', quarantined: '6', available: '0' }), now)).toBe('out');
     expect(stockStatus(lot({ on_hand: '6', quarantined: '2', available: '4' }), now)).toBe('available');
+    for (const s of Object.values(STOCK_STATUS)) expect(s.label + ' ' + s.title).not.toMatch(/set aside|set-aside|quarantin/i);
   });
 
   it('never calls a batch nobody counted Out: it is Uncounted', () => {
@@ -45,7 +45,7 @@ describe('one word for a batch’s stock (redesign brief, 21 Dec 2026)', () => {
 
   it('has a label, a tone and a plain sentence for every word', () => {
     for (const s of Object.values(STOCK_STATUS)) {
-      // One or two plain words (Not counted, Set aside: the Status filter's names, 22 Dec 2026).
+      // One or two plain words (Not counted: the Status filter's names, 22 Dec 2026).
       expect(s.label).toMatch(/^[A-Z][a-z]+( [a-z]+)?$/);
       expect(s.tone).toMatch(/^tone-/);
       expect(s.title).toMatch(/\.$/);

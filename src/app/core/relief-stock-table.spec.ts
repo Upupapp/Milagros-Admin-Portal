@@ -1,7 +1,17 @@
 import { vi } from 'vitest';
 import type { StockLot, WarehouseSummary } from './relief-stock-api';
 import { readAllLots } from './relief-stock-api';
-import { StockBook, expiryText, heldNote, matchesStock, stockFilterOf, stockRows, unitText, type StockQuery } from './relief-stock-table';
+import {
+  STOCK_FILTERS,
+  StockBook,
+  expiryText,
+  heldNote,
+  matchesStock,
+  stockFilterOf,
+  stockRows,
+  unitText,
+  type StockQuery,
+} from './relief-stock-table';
 
 const wh = (id: string, name: string, barangay = 'b-' + id): WarehouseSummary => ({
   id,
@@ -69,13 +79,15 @@ describe('Inventory’s master table rows (Ella, 22 Dec 2026)', () => {
 
   it('reads a Status filter from the address, the older level= too, and All for anything else', () => {
     expect(stockFilterOf('uncounted')).toBe('uncounted');
-    expect(stockFilterOf('quarantined')).toBe('quarantined');
+    // Ella, 22 Dec 2026: no Set aside filter; an old ?status=quarantined address shows everything.
+    expect(stockFilterOf('quarantined')).toBe('all');
+    expect(STOCK_FILTERS.map((f) => f.label)).toEqual(['All', 'In stock', 'Low', 'Out', 'Not counted', 'Expired']);
     expect(stockFilterOf('nonsense')).toBe('all');
     expect(stockFilterOf(null)).toBe('all');
   });
 
-  it('notes what is held for families and set aside together, and nothing when none is', () => {
-    expect(heldNote(lot('x', north, 'Rice', { reserved: '3', quarantined: '2' }))).toBe('5 held');
+  it('notes what is held for families, and nothing when none is', () => {
+    expect(heldNote(lot('x', north, 'Rice', { reserved: '3', quarantined: '2' }))).toBe('3 held');
     expect(heldNote(lot('x', north, 'Rice'))).toBe('');
     expect(heldNote(lot('x', north, 'Rice', { reserved: null, quarantined: null }))).toBe('');
   });

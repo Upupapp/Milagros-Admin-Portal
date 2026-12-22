@@ -403,8 +403,7 @@ h2 small {
   background: var(--brand-50);
   border: 1px solid var(--brand-200);
 }
-.lgd .gold,
-.pair i.gold {
+.lgd .gold {
   background: var(--gold);
 }
 .lgd .line {

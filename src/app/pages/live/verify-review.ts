@@ -88,7 +88,7 @@ const RECORD = '/residents/verification/';
             @if (imagesMissing()) { <p class="note warn" role="note">Waiting for the ID photo and selfie. You can ask the resident to upload them, or reject.</p> }
             @if (d.submission.response) { <p class="note" role="note"><b>The resident answered your question</b> on {{ date(d.submission.response.at) }}: {{ d.submission.response.message }}</p> }
             @if (rejecting() || asking()) {
-              <p class="muted">Checks are set aside while you {{ asking() ? 'ask for more information' : 'reject' }}.</p>
+              <p class="muted">No checks are needed to {{ asking() ? 'ask for more information' : 'reject' }}.</p>
             } @else {
               @for (step of steps(); track step) {
                 <fieldset class="stack" style="gap: var(--s-1); border: 0; padding: 0; margin: 0" [disabled]="needsImages(step)" [class.off]="needsImages(step)"><legend style="font-weight: 500">{{ step }}</legend>

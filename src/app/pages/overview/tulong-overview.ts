@@ -61,7 +61,7 @@ function ageShape(d: ServiceAnalytics): Shape {
 /**
  * Tulong overview (DB-23, OVERVIEW-SPEC §7.2) from `service-analytics?kind=tulong`. The queue leads. Only cash payouts
  * carry pesos; goods and services have none. Budgets are an optional staff input (Q-49): without one the programme
- * says "No budget entered for this program", set-aside amounts aren't stored, and there is no pace or projection.
+ * says "No budget entered for this program", earmarked amounts aren't stored, and there is no pace or projection.
  */
 @Component({
   selector: 'app-tulong-overview',
@@ -111,13 +111,13 @@ function ageShape(d: ServiceAnalytics): Shape {
       } @else if (part() === 'money') {
 
       @if (rows().money[0].show) {
-      <!-- GF-08 (T-1), Kim-approved substitute 4: the board's rows and released bars; no set-aside segment, no year marker (Q-49). -->
+      <!-- GF-08 (T-1), Kim-approved substitute 4: the board's rows and released bars; no earmarked segment, no year marker (Q-49). -->
       <app-overview-block heading="Budget by program" [wide]="true" subject="Budget figures" [state]="budgetState()" [source]="budgetsSrc()" [error]="r.error()" (retry)="r.retry()"
         [aside]="budgetAside()" caption="Budgets entered by program staff · each counts within its own budget period, not the dates above" [emptyText]="budgetEmpty()">
         <ul class="brows">@for (b of budgetedRows(); track b.key) {
           <li><span class="bn"><b>{{ b.name }}</b><span class="muted">{{ b.x.amount }} budget</span></span>
             @if (b.x.scoped) { <span class="btr" aria-hidden="true"></span> } @else { <span class="btr" role="img" [attr.aria-label]="b.name + ': ' + b.x.used + ' used, ' + b.x.released + ' released of ' + b.x.amount"><span [style.width.%]="b.x.pct"></span></span> }
-            <span class="bv">@if (b.x.scoped) { <span class="muted">Share used: shown to LGU-wide staff only</span> } @else { <b>{{ b.x.used }} used</b> }<span class="muted">{{ b.x.released }} released</span><span class="muted" title="Set-aside amounts aren't recorded, so &quot;used&quot; counts cash released only.">Set aside: {{ b.x.setAsideWord }}</span></span></li>
+            <span class="bv">@if (b.x.scoped) { <span class="muted">Share used: shown to LGU-wide staff only</span> } @else { <b>{{ b.x.used }} used</b> }<span class="muted">{{ b.x.released }} released</span><span class="muted" title="Earmarked amounts aren't recorded, so &quot;used&quot; counts cash released only.">Earmarked: {{ b.x.setAsideWord }}</span></span></li>
         }</ul>
         @if (unbudgeted().length) { <p class="line">No budget entered for {{ plural(unbudgeted().length, 'program', 'programs') }}: {{ unbudgeted().join(', ') }}.@if (budgetLink(); as l) {&nbsp;<a [routerLink]="l.path">{{ l.label }}</a> }</p> }
         <app-legend [items]="budgetLegend" />

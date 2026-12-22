@@ -437,9 +437,7 @@ describe('ReliefReferencesPanel', () => {
     });
     expect(x.panel.saved()?.record.id).toBe(body.client_uuid);
     expect(x.emitted).toEqual(['warehouse:' + body.client_uuid]);
-    expect(x.panel.notice()).toBe(
-      'Warehouse saved as version 1. Ask a Super Admin to add it to your relief access before you use it for stock.',
-    );
+    expect(x.panel.notice()).toBe('Warehouse saved. Ask a Super Admin to add it to your relief access before you use it for stock.');
     await vi.waitFor(() => expect(x.api.context.mock.calls.length).toBe(reads + 1));
     expect(x.render()).toContain('Warehouse saved');
   });
@@ -601,7 +599,7 @@ describe('ReliefReferencesPanel', () => {
     await x.panel.resend();
     expect(x.api.editItem.mock.calls[1]).toEqual(first);
     expect(x.panel.editing()).toBeNull();
-    expect(x.panel.notice()).toBe('Item saved as version 3.');
+    expect(x.panel.notice()).toBe('Item saved.');
     expect(x.emitted).toEqual(['item:' + itemId]);
   });
 
@@ -738,9 +736,7 @@ describe('Remove warehouse on the Warehouses list (Ella, 22 Dec 2026)', () => {
     expect(buttonIn(north, 'Remove')).toBeUndefined();
     expect(buttonIn(north, 'Edit')).toBeDefined();
     expect(north.textContent).toContain('Holds stock, so it can’t be removed yet');
-    expect(north.querySelector('a.rlink')!.getAttribute('href')).toBe(
-      '/sakuna/relief-and-logistics/stock-move?warehouse=w-north&do=transfer',
-    );
+    expect(north.querySelector('a.rlink')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-move?warehouse=w-north');
     expect(buttonIn(rowOf(x, 'Spare warehouse'), 'Remove')).toBeDefined();
     const chips = [...x.el().querySelectorAll<HTMLButtonElement>('.segbar button')];
     expect(chips.map((b) => b.textContent!.trim())).toEqual(['In use · 2', 'Removed · 1']);

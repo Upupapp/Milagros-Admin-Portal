@@ -42,17 +42,11 @@ const who: Person = {
 describe('what is wrong with a move before it is sent (relief stage B, 21 Dec 2026)', () => {
   const d = (over = {}) => ({ quantity: '20', to: 'wb', reference: '', reason: '', ...over });
   it('moves only what is free, to a chosen warehouse', () => {
-    expect(moveProblem('transfer', lot(), d())).toBe('');
-    expect(moveProblem('transfer', lot(), d({ quantity: '186' }))).toBe('This batch has only 185 packs free.');
-    expect(moveProblem('transfer', lot(), d({ to: '' }))).toBe('Choose the warehouse to move it to.');
-    expect(moveProblem('transfer', lot(), d({ quantity: '1.5' }))).toContain('whole numbers');
-    expect(moveProblem('transfer', null, d())).toBe('Choose the batch.');
-  });
-  it('sets aside only what is free, releases only what is set aside, and asks why', () => {
-    expect(moveProblem('set_aside', lot(), d({ reason: 'Wet packs' }))).toBe('');
-    expect(moveProblem('set_aside', lot(), d())).toBe('Say why.');
-    expect(moveProblem('release', lot(), d({ quantity: '5', reason: 'Checked' }))).toBe('');
-    expect(moveProblem('release', lot(), d({ quantity: '6', reason: 'Checked' }))).toBe('This batch has only 5 packs set aside.');
+    expect(moveProblem(lot(), d())).toBe('');
+    expect(moveProblem(lot(), d({ quantity: '186' }))).toBe('This batch has only 185 packs free.');
+    expect(moveProblem(lot(), d({ to: '' }))).toBe('Choose the warehouse to move it to.');
+    expect(moveProblem(lot(), d({ quantity: '1.5' }))).toContain('whole numbers');
+    expect(moveProblem(null, d())).toBe('Choose the batch.');
   });
 });
 
@@ -68,7 +62,6 @@ async function setup(opts: { caps?: object; transfer?: () => Promise<unknown> } 
   };
   const move = {
     transfer: vi.fn(opts.transfer ?? (() => Promise.resolve({ original: { to: { lot_id: 'lot-2', lot_created: true } }, current: lot() }))),
-    quarantine: vi.fn().mockResolvedValue({ original: {}, current: lot() }),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -95,7 +88,7 @@ async function setup(opts: { caps?: object; transfer?: () => Promise<unknown> } 
   return { fixture, el, page: fixture.componentInstance, move, render };
 }
 
-describe('Move or set aside stock (relief stage B, 21 Dec 2026)', () => {
+describe('Move stock (relief stage B, 21 Dec 2026)', () => {
   it('moves stock to another warehouse of the same office only, and says what happened', async () => {
     const x = await setup();
     expect([...x.el.querySelectorAll('select[name=to] option')].map((o) => o.textContent!.trim())).toEqual([
@@ -140,24 +133,21 @@ describe('Move or set aside stock (relief stage B, 21 Dec 2026)', () => {
     expect(x.render()).toContain('That warehouse is archived. Choose a warehouse in use.');
   });
 
-  it('sets stock aside with a reason', async () => {
+  it('only moves stock: no set-aside or release choice, and no set-aside figure (Ella, 22 Dec 2026)', async () => {
     const x = await setup();
-    x.page.pickAction('set_aside');
-    x.page.set('quantity', '5');
-    x.page.set('reason', 'Packs got wet');
-    await x.page.save();
-    expect(x.move.quarantine).toHaveBeenCalledWith(
-      'lot-1',
-      expect.objectContaining({ direction: 'set_aside', quantity: '5', reason: 'Packs got wet' }),
-    );
-    expect(x.render()).toContain('Set aside 5 packs');
+    const text = x.render();
+    expect(text).toContain('Move stock');
+    expect(text).not.toMatch(/set aside|set-aside|quarantin|Release what/i);
+    expect(x.el.querySelectorAll('[role=radio]').length).toBe(0);
+    expect([...x.el.querySelectorAll('.mfacts dt')].map((d) => d.textContent!.trim())).toEqual([
+      'On hand',
+      'Free to give',
+      'Held for families',
+    ]);
   });
 
-  it('offers only what the server allows this account', async () => {
+  it('says moving is not open when the server does not allow this account to move stock', async () => {
     const x = await setup({ caps: { transfer_stock: false } });
-    expect([...x.el.querySelectorAll('[role=radio]')].map((b) => b.textContent!.trim())).toEqual([
-      'Set aside',
-      'Release what was set aside',
-    ]);
+    expect(x.render()).toContain('Moving stock is not available for your account yet.');
   });
 });

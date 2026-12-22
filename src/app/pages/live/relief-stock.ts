@@ -22,6 +22,8 @@ import {
   DeclareOpening,
   ReceiveStock,
   exactDecimalValid,
+  aboveStockEntryMax,
+  STOCK_ENTRY_MAX,
   exactDecimalEquivalent,
 } from '../../core/relief-stock-api';
 import { OfficeAssignmentHint } from './office-access';
@@ -433,6 +435,10 @@ export class ReliefStockPage {
     if (!exactDecimalValid(d.quantity, lot.unit.precision, opening))
       out.push(
         `${opening ? 'Starting count' : 'Quantity received'} (${lot.unit.unit_code}): enter ${lot.unit.precision ? `a number with up to ${lot.unit.precision} decimal places` : 'a whole number'}${opening ? '; zero is allowed' : ', more than zero'}.`,
+      );
+    else if (aboveStockEntryMax(d.quantity))
+      out.push(
+        `${opening ? 'Starting count' : 'Quantity received'} (${lot.unit.unit_code}): ${d.quantity} is more than ${STOCK_ENTRY_MAX.toLocaleString('en-PH')} at once. Check the number; record a bigger delivery in parts.`,
       );
     if (!d.occurred_at || !Number.isFinite(time)) out.push(`${opening ? 'When it was counted' : 'When it arrived'}: fill this in.`);
     else if (time > Date.now()) out.push(`${opening ? 'When it was counted' : 'When it arrived'}: it cannot be in the future.`);

@@ -267,7 +267,7 @@ describe('residents from the server (API mode, A2)', () => {
     const { settle, text, body, click, harness, buttons } = await open('sa', '/residents/verification/' + RESIDENT20_VER);
     await settle(() => buttons().includes('Reject'));
     click('Reject');
-    // The checks are set aside while rejecting, and the final button is the danger style.
+    // No checks are needed to reject, and the final button is the danger style.
     expect(body.querySelectorAll('label.tick input[type=checkbox]')).toHaveLength(0);
     expect(Array.from(body.querySelectorAll('button')).find((b) => /^Reject and tell/.test(b.textContent!.trim()))!.classList).toContain(
       'danger',
@@ -497,7 +497,7 @@ describe('residents from the server (API mode, A2)', () => {
     await settle(() => text().includes('Ask for more info'));
     click('Ask for more info');
     const group = body.querySelector('[aria-label="Ask the resident for more information"]')!;
-    expect(text()).toContain('Checks are set aside while you ask for more information.');
+    expect(text()).toContain('No checks are needed to ask for more information.');
     const reason = group.querySelector<HTMLInputElement>('input')!;
     reason.value = 'ID photo is blurry';
     reason.dispatchEvent(new Event('input'));

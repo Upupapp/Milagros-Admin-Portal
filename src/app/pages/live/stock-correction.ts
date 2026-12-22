@@ -14,6 +14,8 @@ import {
   StockLot,
   exactDecimalEquivalent,
   exactDecimalValid,
+  aboveStockEntryMax,
+  STOCK_ENTRY_MAX,
 } from '../../core/relief-stock-api';
 import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText, previewCount } from '../../core/stock-correction-api';
 import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
@@ -21,7 +23,7 @@ import { dateTime, fmtDate } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
-import { qtyUnit } from '../../core/relief-qty';
+import { qtyUnit, unitFor } from '../../core/relief-qty';
 import { BackLink } from '../back-link';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { StockHistory } from './stock-history';
@@ -82,6 +84,7 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
     .count{display:flex;flex-direction:column;gap:var(--s-3);flex:1 1 auto}
     .steps .rrows>div{grid-template-columns:10rem minmax(0,1fr)}
     .reasons{margin:0;padding-left:var(--s-5);font-size:var(--fs-sm);color:var(--gold-800)}
+    .rkv.three>div:last-child{grid-column:1/-1}
     .move{padding:var(--s-3) 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:var(--s-1)}.move p{margin:0}`,
   ],
 })
@@ -130,6 +133,9 @@ export class StockCorrectionPage {
       this.context()?.capabilities.adjust_stock === true,
   );
   readonly preview = computed(() => previewCount(this.selected(), this.input().count));
+  /** End-to-end run (22 Dec 2026): a count above 100,000 is a typing slip, refused here (Receive stock does the same). */
+  readonly tooMany = computed(() => !!this.preview() && aboveStockEntryMax(this.input().count.trim()));
+  readonly entryMax = STOCK_ENTRY_MAX.toLocaleString('en-PH');
   /** Board 35 A: the stepper. "Change" or "Back" from the count reopens step 1 without dropping the chosen batch. */
   readonly choosing = signal(false);
   readonly stepNames = ['Choose batch', 'Count', 'Check and save'];
@@ -140,6 +146,7 @@ export class StockCorrectionPage {
     const d = this.input();
     if (!d.count.trim()) return 'Enter what you counted';
     if (!this.preview()) return '';
+    if (this.tooMany()) return 'Check the number';
     if (!d.occurred) return 'Enter when you counted';
     if (!d.source.trim()) return 'Enter who counted';
     if (!d.reason.trim()) return 'Enter why it is different';
@@ -150,6 +157,7 @@ export class StockCorrectionPage {
       p = this.preview();
     return (
       !!p?.protected &&
+      !this.tooMany() &&
       string(d.source, 2000) &&
       string(d.reason, 2000) &&
       !!d.occurred &&
@@ -187,6 +195,10 @@ export class StockCorrectionPage {
   /** An expiry date as the portal writes dates (Manila). */
   expiryDate(v: string | null | undefined) {
     return v ? fmtDate(v + 'T00:00:00+08:00') : 'not known';
+  }
+  /** End-to-end run (22 Dec 2026): the unit beside an amount as people say it, "199 packs", not "199 pack". */
+  unit(v: string | number | null, code: string) {
+    return unitFor(v, code);
   }
   /** An amount with its unit as people say it: "56 packs", "1 pack"; one not counted reads Unknown. */
   amount(v: string | null, unit: string) {

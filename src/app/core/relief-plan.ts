@@ -50,7 +50,7 @@ export function fromUnits(n: bigint, precision: number): string {
 
 /**
  * What a batch can give now, as the server's plan check counts it: counted, in the item's unit, with an expiry that is
- * known and not past (Manila) or not applicable. `available` is already on hand less reserved and set aside.
+ * known and not past (Manila) or not applicable. `available` is already on hand less what is held (and anything the server keeps back).
  */
 export function batchGiveable(l: StockLot, item: Pick<ItemSummary, 'unit_code' | 'precision'> | undefined, now = Date.now()): bigint {
   if (l.opening.state !== 'declared' || l.balance.available === null) return 0n;

@@ -54,9 +54,10 @@ describe('StockHistory', () => {
       'What happened',
       'On hand',
       'Held',
-      'Set aside',
       'Proof',
     ]);
+    // Ella, 22 Dec 2026: stock kept back is not on the website.
+    expect(el.textContent).not.toMatch(/set aside|set-aside|quarantin/i);
     const [first, second] = [...el.querySelectorAll('tbody tr')].map((tr) => tr.textContent!.replace(/\s+/g, ' '));
     expect(first).toContain('Starting count');
     expect(first).not.toContain('Unknown');
@@ -64,7 +65,7 @@ describe('StockHistory', () => {
     const row = el.querySelectorAll('tbody tr')[0]!,
       cells = [...row.querySelectorAll('td')].map((td) => td.textContent!.replace(/\s+/g, ' ').trim());
     expect(row.querySelector('th')!.textContent!.replace(/\s+/g, ' ')).toContain('Before this: not counted yet');
-    expect(cells.slice(1, 4)).toEqual(['5', '0', '0']);
+    expect(cells.slice(1, 3)).toEqual(['5', '0']);
     expect(second).toContain('Held for a family');
     expect(second).toContain('2 kg');
     expect(second).toContain('was 0');

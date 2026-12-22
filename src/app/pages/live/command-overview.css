@@ -380,6 +380,10 @@ summary {
   margin-block: 0;
   gap: var(--s-2) var(--s-3);
 }
+/* Three stock figures in two columns: On hand takes the first row, so no cell is left empty. */
+.metrics.stock3 > div:first-child {
+  grid-column: 1 / -1;
+}
 .src .metrics dt {
   line-height: 1.25;
 }

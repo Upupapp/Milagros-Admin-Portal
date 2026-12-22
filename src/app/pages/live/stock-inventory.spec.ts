@@ -124,12 +124,13 @@ describe('Inventory as one master table (Ella, 22 Dec 2026)', () => {
       'Rice FFP-a',
       'North warehouse Brgy. Tawad',
       '120 packs',
-      '100 packs 20 held',
+      '100 packs 15 held',
       '31 Mar 2027',
       'In stock',
     ]);
     expect(x.el.querySelector('app-pager')).not.toBeNull();
-    // No Reserved or Quarantined columns, and no row of Inventory views.
+    // No Reserved column, nothing kept back named (Ella, 22 Dec 2026), and no row of Inventory views.
+    expect(x.text()).not.toMatch(/set aside|set-aside|quarantin/i);
     expect(x.text()).not.toContain('Stock levels');
     expect(x.el.querySelector('.rparts')).toBeNull();
   });
@@ -157,6 +158,9 @@ describe('Inventory as one master table (Ella, 22 Dec 2026)', () => {
     expect(x.rows()).toEqual([['No stock yet', 'Annex', '']]);
     x.page.setQuery({ warehouse: '', status: 'low' });
     expect(x.rows().map((r) => r[0])).toEqual(['Water FFP-b']);
+    // The Status filter has no Set aside choice (Ella, 22 Dec 2026).
+    const status = [...x.el.querySelectorAll<HTMLSelectElement>('.filters select')].at(-1)!;
+    expect([...status.options].map((o) => o.textContent!.trim())).toEqual(['All', 'In stock', 'Low', 'Out', 'Not counted', 'Expired']);
     x.page.setQuery({ q: 'nothing like it' });
     expect(x.rows()).toEqual([['No batch matches these filters.']]);
   });
@@ -171,16 +175,9 @@ describe('Inventory as one master table (Ella, 22 Dec 2026)', () => {
   });
 
   it('keeps Receive stock in the banner and the other stock tasks under More, each only for someone who can do it', async () => {
-    const all = await render(
-      ['View', 'Receive stock', 'Adjust stock'],
-      {},
-      { adjust_stock: true, transfer_stock: true, quarantine_stock: true },
-    );
+    const all = await render(['View', 'Receive stock', 'Adjust stock'], {}, { adjust_stock: true, transfer_stock: true });
     expect([...all.el.querySelectorAll('app-page-frame a.btn')].map((a) => a.textContent!.trim())).toEqual(['Receive stock']);
-    expect([...all.el.querySelectorAll('app-action-menu a')].map((a) => a.textContent!.trim())).toEqual([
-      'Correct a count',
-      'Move or set aside',
-    ]);
+    expect([...all.el.querySelectorAll('app-action-menu a')].map((a) => a.textContent!.trim())).toEqual(['Correct a count', 'Move stock']);
     all.page.setQuery({ warehouse: 'w1' });
     all.fixture.detectChanges();
     expect(all.el.querySelector('app-page-frame a.btn')!.getAttribute('href')).toBe(

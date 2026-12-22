@@ -40,7 +40,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
               <a [routerLink]="[base, 'stock-adjust']" [queryParams]="whereQuery()">Correct a count</a>
             }
             @if (canMove()) {
-              <a [routerLink]="[base, 'stock-move']" [queryParams]="whereQuery()">Move or set aside</a>
+              <a [routerLink]="[base, 'stock-move']" [queryParams]="whereQuery()">Move stock</a>
             }
             @if (catalogue() && places().length) {
               <a [routerLink]="[base, 'warehouses']">Warehouses ({{ inUse().length }})</a>
@@ -176,11 +176,8 @@ export class ReliefInventoryPage {
   readonly canCorrect = computed(
     () => !!this.ctx()?.capabilities.adjust_stock && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Adjust stock'),
   );
-  /** Move or set aside shows when the server offers either to this account, on their own account. */
-  readonly canMove = computed(() => {
-    const c = this.ctx()?.capabilities;
-    return !this.access.viewingAs() && !!(c?.transfer_stock || c?.quarantine_stock);
-  });
+  /** Move stock shows when the server lets this account move stock, on their own account. */
+  readonly canMove = computed(() => !this.access.viewingAs() && !!this.ctx()?.capabilities.transfer_stock);
   readonly rows = computed(() => stockRows(this.ctx()?.warehouses ?? [], this.book.lots()));
   /** Remove warehouse (22 Dec 2026): the warehouses in use, which the full list's main view counts. */
   readonly inUse = computed(() => (this.ctx()?.warehouses ?? []).filter(warehouseInUse));

@@ -21,7 +21,7 @@ import { STOCK_BASE } from './stock-list';
 
 /**
  * A batch's own page (master table, Ella, 22 Dec 2026), opened from a row of Inventory: what it holds now (on hand, held
- * for families, set aside, free to give), its item and warehouse, its expiry and deliveries, and its whole history ten
+ * for families, free to give), its item and warehouse, its expiry and deliveries, and its whole history ten
  * to a page (what Stock movements showed). Its tasks are buttons here, each shown only to someone who can do it. Back
  * returns to the table as it was left (its filters are in its address).
  */
@@ -74,10 +74,6 @@ import { STOCK_BASE } from './stock-list';
               <dt>Held for families</dt>
               <dd>{{ amount(l.balance.reserved, l) }}</dd>
             </div>
-            <div>
-              <dt>Set aside</dt>
-              <dd>{{ amount(l.balance.quarantined, l) }}</dd>
-            </div>
             <div class="free">
               <dt>Free to give</dt>
               <dd>{{ amount(l.balance.available, l) }}</dd>
@@ -117,7 +113,7 @@ import { STOCK_BASE } from './stock-list';
               }
               @if (canMove()) {
                 <a class="btn" [routerLink]="[base, 'stock-move']" [queryParams]="{ warehouse: l.warehouse.id, lot: l.lot_id }"
-                  ><app-icon name="arrow" [size]="16" />Move or set aside</a
+                  ><app-icon name="arrow" [size]="16" />Move stock</a
                 >
               }
             </div>
@@ -200,7 +196,8 @@ import { STOCK_BASE } from './stock-list';
       /* Two cards side by side on a wide screen, one height, their buttons on the bottom line. */
       .bgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); align-items: stretch; }
       @media (max-width: 900px) { .bgrid { grid-template-columns: minmax(0, 1fr); } }
-      .rkv .free { background: var(--brand-50); }
+      /* Ella (22 Dec 2026): three figures; Free to give takes the full row, so no tile is left empty. */
+      .rkv .free { background: var(--brand-50); grid-column: 1 / -1; }
       .rkv .free dd { color: var(--brand-700); }
       .rrows > div:first-child { border-top: 0; padding-top: 0; }
       .rrows > div { grid-template-columns: 8rem minmax(0, 1fr); }
@@ -259,7 +256,7 @@ export class StockBatchPage {
   });
   readonly canMove = computed(() => {
     const c = this.context()?.capabilities;
-    return !this.access.viewingAs() && !!(c?.transfer_stock || c?.quarantine_stock);
+    return !this.access.viewingAs() && !!c?.transfer_stock;
   });
   readonly ledgerShown = computed(() => !!this.context()?.capabilities.view_ledger);
   /** Deliveries into this batch, newest first, as the history lists them. */

@@ -76,7 +76,7 @@ function outcome(body: CorrectStock): CorrectionOutcome {
     server_time: new Date().toISOString(),
   };
 }
-/** The correction as the stock history returns it: the count went from 10.000 to 8.250, reserved and set aside kept. */
+/** The correction as the stock history returns it: the count went from 10.000 to 8.250, what is held kept. */
 function correctionEntry(): LedgerEntry {
   return {
     command_uuid: 'correction',
@@ -212,15 +212,14 @@ describe('stock correction original/current and command protection', () => {
       'What happened',
       'On hand',
       'Held',
-      'Set aside',
       'Proof',
     ]);
     const row = table.querySelector('tbody tr')!.textContent!;
     expect(row).toContain('Physical count correction');
     expect(row).toContain('was 10');
     expect(row).toContain('Counted after the flood');
-    // Beginner-clear glossary (Ella, 22 Dec 2026): stock that can't be given is Set aside, one word everywhere (never "quarantined").
-    expect(t).not.toMatch(/quarantin/i);
+    // Ella, 22 Dec 2026: stock kept back is not on the website, under any name.
+    expect(t).not.toMatch(/set aside|set-aside|quarantin/i);
     expect(t).not.toMatch(/· held |Held and/);
   });
   it('accepts completed unchanged count with no movement/version change, while current can have advanced', async () => {
@@ -373,7 +372,9 @@ describe('board 35 A: the correction stepper', () => {
     const t = text(s);
     expect(t).toContain('Free to give');
     expect(t).toContain('Synthetic batch');
-    expect(t).toContain('Count everything in the batch, held and set-aside goods included.');
+    expect(t).toContain('Count everything in the batch, held goods included.');
+    expect(t).not.toMatch(/set aside|set-aside|quarantin/i);
+    expect([...el.querySelectorAll('.rkv dt')].map((d) => d.textContent!.trim())).toEqual(['On hand', 'Held', 'Free to give']);
     expect(t).not.toContain('You can read, not record.');
     s.page.choosing.set(true);
     expect(s.page.step()).toBe(1);
@@ -410,5 +411,28 @@ describe('board 35 A: the correction stepper', () => {
     const fieldset = (s.fixture.nativeElement as HTMLElement).querySelector('form.count fieldset') as HTMLFieldSetElement;
     expect(fieldset.disabled).toBe(true);
     expect(s.page.canAdjust()).toBe(false);
+  });
+});
+describe('Correct a count: end-to-end run (22 Dec 2026)', () => {
+  it('refuses a count above 100,000 at once and says the unit as people do', async () => {
+    const s = setup();
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    await s.page.choose('lot');
+    s.page.set('count', '99999999999999');
+    s.fixture.detectChanges();
+    expect(s.page.tooMany()).toBe(true);
+    expect(s.page.valid()).toBe(false);
+    expect((s.fixture.nativeElement as HTMLElement).textContent).toContain('That is more than 100,000 kg. Check the number you typed.');
+    s.page.set('count', '100000');
+    s.fixture.detectChanges();
+    expect(s.page.tooMany()).toBe(false);
+    expect((s.fixture.nativeElement as HTMLElement).textContent).not.toContain('That is more than');
+    expect(s.page.unit('199', 'pack')).toBe('packs');
+    expect(s.page.unit('1', 'pack')).toBe('pack');
+    expect(s.page.unit('8.250', 'kg')).toBe('kg');
   });
 });

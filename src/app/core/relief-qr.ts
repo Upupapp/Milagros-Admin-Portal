@@ -12,7 +12,7 @@ export const reliefReferenceValid = (text: string) =>
 /**
  * A relief QR's code as staff type it (19 Dec 2026). The residents' app writes it under the QR in blocks of four
  * ("MLG-RD1 0A1B 2C3D …"), and the server takes only its whole form ("MLG-RD1.0a1b2c3d-…"), so spaces, dashes, dots
- * and letter case are set aside and the whole form is rebuilt. Anything else comes back only trimmed, so it is still
+ * and letter case are ignored and the whole form is rebuilt. Anything else comes back only trimmed, so it is still
  * refused as not a relief code. A scanned QR already holds the whole form and comes back unchanged.
  */
 export function reliefReferenceFromTyped(text: string): string {

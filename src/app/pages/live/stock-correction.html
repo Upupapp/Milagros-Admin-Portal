@@ -38,7 +38,7 @@
     <section class="rcard">
       <h2>We could not confirm your last count</h2>
       <p>It may have been saved. Check before counting again.</p>
-      <p>Counted total {{ p.body.fields.counted_on_hand }} {{ p.binding.unit }}, reserved and set-aside stock included.</p>
+      <p>Counted total {{ p.body.fields.counted_on_hand }} {{ p.binding.unit }}, held goods included.</p>
       <p>Reason: {{ p.body.fields.reason }} · source: {{ p.body.fields.source }} · counted {{ when(p.body.fields.occurred_at) }}</p>
       <div class="racts">
         <button class="btn primary" [disabled]="busy() || writing() || !canAdjust()" (click)="recover()">Check if it was saved</button>
@@ -58,8 +58,8 @@
     <section class="rcard">
       <h2>The batch now</h2>
       <p>
-        On hand {{ quantity(n.balance.on_hand) }} · held {{ quantity(n.balance.reserved) }} · set aside {{ quantity(n.balance.quarantined) }}
-        {{ n.unit.unit_code }} · checked {{ when(n.server_time) }}
+        On hand {{ amount(n.balance.on_hand, n.unit.unit_code) }} · held {{ amount(n.balance.reserved, n.unit.unit_code) }} · checked
+        {{ when(n.server_time) }}
       </p>
       <div class="racts">
         <button class="btn" [disabled]="!!pending() || busy() || writing()" (click)="adopt()">Use these numbers and count again</button>
@@ -83,22 +83,18 @@
             <span class="rmono">{{ batchName(l.lot_code) }}</span>
             <span class="rhint">{{ l.warehouse.name }}</span>
           </div>
-          <dl class="rkv">
+          <dl class="rkv three">
             <div>
               <dt>On hand</dt>
-              <dd>{{ quantity(l.balance.on_hand) }} <small>{{ l.unit.unit_code }}</small></dd>
+              <dd>{{ quantity(l.balance.on_hand) }} <small>{{ unit(l.balance.on_hand, l.unit.unit_code) }}</small></dd>
             </div>
             <div>
               <dt>Held</dt>
-              <dd>{{ quantity(l.balance.reserved) }} <small>{{ l.unit.unit_code }}</small></dd>
-            </div>
-            <div>
-              <dt>Set aside</dt>
-              <dd>{{ quantity(l.balance.quarantined) }} <small>{{ l.unit.unit_code }}</small></dd>
+              <dd>{{ quantity(l.balance.reserved) }} <small>{{ unit(l.balance.reserved, l.unit.unit_code) }}</small></dd>
             </div>
             <div>
               <dt>Free to give</dt>
-              <dd>{{ quantity(l.balance.available) }} <small>{{ l.unit.unit_code }}</small></dd>
+              <dd>{{ quantity(l.balance.available) }} <small>{{ unit(l.balance.available, l.unit.unit_code) }}</small></dd>
             </div>
           </dl>
           <p class="rhint">
@@ -172,7 +168,7 @@
             @case (2) {
               @if (selected(); as l) {
                 <form class="count" (ngSubmit)="prepareReview()">
-                  <p>Count everything in the batch, held and set-aside goods included.</p>
+                  <p>Count everything in the batch, held goods included.</p>
                   <fieldset [disabled]="locked() || !canAdjust() || !l.adjust?.allowed || storageError()">
                     <div class="rgrid2">
                       <label class="rfield"
@@ -201,7 +197,7 @@
                       /></label>
                     </div>
                     <p id="count-unit-help" class="rhint">
-                      {{ l.unit.precision ? 'Up to ' + l.unit.precision + ' decimal places' : 'A whole number' }}, in {{ l.unit.unit_code }}. Type 0 if the batch is empty.
+                      {{ l.unit.precision ? 'Up to ' + l.unit.precision + ' decimal places' : 'A whole number' }}, in {{ unit(2, l.unit.unit_code) }}. Type 0 if the batch is empty.
                     </p>
                     <label class="rfield"
                       >Who counted, and how<span class="req-mark" aria-hidden="true">*</span><textarea
@@ -225,14 +221,16 @@
                     </label>
                   </fieldset>
                   @if (preview(); as p) {
-                    @if (!p.protected) {
+                    @if (tooMany()) {
+                      <p class="rnote warn" role="status">That is more than {{ entryMax }} {{ unit(2, l.unit.unit_code) }}. Check the number you typed.</p>
+                    } @else if (!p.protected) {
                       <p class="rnote bad" role="alert">
-                        The count is below what is held or set aside ({{ p.floor }} {{ l.unit.unit_code }}). Hand out or free those first, then count again.
+                        The count is below what is held ({{ p.floor }} {{ unit(p.floor, l.unit.unit_code) }}). Hand out or free those first, then count again.
                       </p>
                     }
                   } @else if (input().count) {
                     <p class="rnote warn">
-                      Enter a number in {{ l.unit.unit_code }}{{ l.unit.precision ? ', up to ' + l.unit.precision + ' decimal places' : '' }}.
+                      Enter a number in {{ unit(2, l.unit.unit_code) }}{{ l.unit.precision ? ', up to ' + l.unit.precision + ' decimal places' : '' }}.
                     </p>
                   }
                   <div class="racts rfoot">
@@ -252,19 +250,19 @@
                   <dl class="rrows">
                     <div>
                       <dt>On hand → counted</dt>
-                      <dd>{{ p.before }} → {{ p.counted }} {{ l.unit.unit_code }}</dd>
+                      <dd>{{ p.before }} → {{ p.counted }} {{ unit(p.counted, l.unit.unit_code) }}</dd>
                     </div>
                     <div>
                       <dt>Difference</dt>
-                      <dd>{{ p.delta }} {{ l.unit.unit_code }}</dd>
+                      <dd>{{ p.delta }} {{ unit(p.delta, l.unit.unit_code) }}</dd>
                     </div>
                     <div>
                       <dt>Free to give after</dt>
-                      <dd>{{ p.available }} {{ l.unit.unit_code }}</dd>
+                      <dd>{{ p.available }} {{ unit(p.available, l.unit.unit_code) }}</dd>
                     </div>
                     <div>
-                      <dt>Held and set aside</dt>
-                      <dd>Unchanged · held {{ l.balance.reserved }}, set aside {{ l.balance.quarantined }}</dd>
+                      <dt>Held</dt>
+                      <dd>Unchanged · {{ amount(l.balance.reserved, l.unit.unit_code) }}</dd>
                     </div>
                     <div>
                       <dt>Counted</dt>
@@ -303,9 +301,9 @@
           [title]="o.original.changed ? 'Count corrected: ' + amount(o.original.after.on_hand, o.original.unit.unit_code) + ' on hand' : 'Count saved: no change'"
           [sub]="selected() ? selected()!.item.name + ' · ' + batchName(selected()!.lot_code) + ' · ' + selected()!.warehouse.name : ''"
           [facts]="[
-            { label: 'On hand', value: o.original.before.on_hand + ' → ' + o.original.after.on_hand + ' ' + o.original.unit.unit_code, highlight: o.original.changed },
-            { label: 'Difference', value: o.original.quantity + ' ' + o.original.unit.unit_code },
-            { label: 'Free to give now', value: quantity(o.current.balance.available) + ' ' + o.current.unit.unit_code },
+            { label: 'On hand', value: o.original.before.on_hand + ' → ' + amount(o.original.after.on_hand, o.original.unit.unit_code), highlight: o.original.changed },
+            { label: 'Difference', value: o.original.quantity + ' ' + unit(o.original.quantity, o.original.unit.unit_code) },
+            { label: 'Free to give now', value: amount(o.current.balance.available, o.current.unit.unit_code) },
             { label: 'Counted', value: when(o.original.occurred_at) },
             { label: 'Reason', value: o.original.reason }
           ]"
@@ -326,7 +324,6 @@
       }
       @if (entries().length) {
         <app-stock-history [entries]="entries()" />
-        <p class="rhint">Set aside: damaged or kept back for checking, not given.</p>
       } @else {
         <p>No entries yet. If the count didn’t change, nothing new is recorded.</p>
       }

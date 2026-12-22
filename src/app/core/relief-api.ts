@@ -200,7 +200,7 @@ export interface ReliefContextInventory {
   /** The stock capabilities; `transfer_stock` is there (true or false) only from relief stage B (backend 9c06d2b) on. */
   capabilities?: Partial<Record<string, boolean>>;
 }
-/** True when the server has relief stage B (address, category, receipt reference, set aside, transfer). */
+/** True when the server has relief stage B (address, category, receipt reference, transfer). */
 export function reliefStageB(capabilities: Partial<Record<string, boolean>> | null | undefined): boolean {
   return !!capabilities && typeof capabilities['transfer_stock'] === 'boolean';
 }

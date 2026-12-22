@@ -348,7 +348,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
-        title: 'Move or set aside stock · Milagros Admin',
+        title: 'Move stock · Milagros Admin',
         loadComponent: () => import('./pages/live/stock-move').then((m) => m.StockMovePage),
       },
       // Redesign brief (21 Dec 2026): one relief operation on a page of its own.

@@ -118,8 +118,9 @@ describe('A saved report as cards', () => {
     ];
     const v = reportView(report('evacuation', one));
     expect(v.relief!.items).toHaveLength(1);
-    expect(v.relief!.items[0]).toMatchObject({ name: 'Sample milk', warehouse: '', onHand: '10', unit: 'cans', reserved: '3', held: '2' });
-    expect(v.relief!.items[0].split.map((s) => s.grow)).toEqual([5, 3, 2]);
+    expect(v.relief!.items[0]).toMatchObject({ name: 'Sample milk', warehouse: '', onHand: '10', unit: 'cans', free: '5', reserved: '3' });
+    expect(v.relief!.items[0]).not.toHaveProperty('held');
+    expect(v.relief!.items[0].split.map((s) => s.grow)).toEqual([5, 3]);
     expect(v.relief!.people).toBe('');
     const two = reportView(report('evacuation', [...one, stock('milk', 'South', 'on_hand', '1')]));
     expect(two.relief!.items.map((i) => [i.warehouse, i.unit])).toEqual([

@@ -713,4 +713,13 @@ describe('relief plan (19 Dec 2026): Receive stock names only what the person ca
       'Tick "I counted it and checked the batch, quantity, time and proof".',
     ]);
   });
+  it('refuses a delivery above 100,000 at once, a typing slip (E2E 22 Dec 2026)', async () => {
+    const { page } = await setup();
+    enter(page, '99999999999999');
+    expect(page.problems(page.selected()!, page.input(), false)).toEqual([
+      'Quantity received (kg): 99999999999999 is more than 100,000 at once. Check the number; record a bigger delivery in parts.',
+    ]);
+    enter(page, '100000');
+    expect(page.problems(page.selected()!, page.input(), false)).toEqual([]);
+  });
 });

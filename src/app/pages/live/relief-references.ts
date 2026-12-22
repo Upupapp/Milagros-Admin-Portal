@@ -464,7 +464,7 @@ export class ReliefReferencesPanel {
   readonly holding = signal<ReadonlyMap<string, boolean>>(new Map());
   readonly removing = signal<WarehouseRow | null>(null);
   protected readonly removeText = REMOVE_WAREHOUSE_TEXT;
-  /** Move or set aside, the way to empty a warehouse, for someone who can move stock. */
+  /** Move stock, the way to empty a warehouse, for someone who can move stock. */
   readonly canMoveOut = computed(() => !!this.context()?.inventory?.capabilities?.['transfer_stock'] && !this.access.viewingAs());
   holds(id: string) {
     return this.holding().get(id) === true;
@@ -894,10 +894,11 @@ export class ReliefReferencesPanel {
     this.conflictWith.set(null);
     this.invalid.set([]);
     this.error.set('');
-    this.toasts.success(referenceKindLabel[kind] + ' saved as version ' + record.version + '.');
+    // End-to-end run (22 Dec 2026): staff need no version number, only that it was saved.
+    this.toasts.success(referenceKindLabel[kind] + ' saved.');
     this.notice.set(
       join(
-        referenceKindLabel[kind] + ' saved as version ' + record.version,
+        referenceKindLabel[kind] + ' saved',
         kind === 'warehouse' && p.op === 'create' && this.needsAssignment()
           ? 'Ask a Super Admin to add it to your relief access before you use it for stock'
           : '',

@@ -71,8 +71,9 @@ export interface ItemCard {
   onHand: string;
   unit: string;
   up: string;
+  /** On hand less held, as the server counts it; '–' when on hand is not reported. */
+  free: string;
   reserved: string;
-  held: string;
   split: Segment[];
 }
 export interface ReportView {
@@ -285,7 +286,8 @@ function evacuation(f: Figures): ReportView {
       [name, warehouse = ''] = first.label.split(' — ')[0].split(' / '),
       hand = of('on_hand'),
       reserved = of('reserved'),
-      held = of('quarantined');
+      // Stock the server keeps back still comes off Free to give, but the website never names it (Ella, 22 Dec 2026).
+      free = Math.max(0, Math.round((count(hand) - count(reserved) - count(of('quarantined'))) * 1000) / 1000);
     return {
       key: k,
       name,
@@ -293,12 +295,11 @@ function evacuation(f: Figures): ReportView {
       onHand: shown(hand),
       unit: stockUnit(first.dimensions!.unit_code, valueOf(hand)),
       up: f.up(hand),
+      free: valueOf(hand) === null ? DASH : amount(String(free)),
       reserved: shown(reserved),
-      held: shown(held),
       split: some([
-        { grow: count(hand) - count(reserved) - count(held), tone: '' },
+        { grow: free, tone: '' },
         { grow: count(reserved), tone: 'part' },
-        { grow: count(held), tone: 'gold' },
       ]),
     };
   });

@@ -143,7 +143,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
               <p class="rnote line">
                 {{ holdsText }}
                 @if (canMoveOut()) {
-                  <a class="rlink" [routerLink]="[base, 'stock-move']" [queryParams]="{ warehouse: id, do: 'transfer' }">Move or set aside</a>
+                  <a class="rlink" [routerLink]="[base, 'stock-move']" [queryParams]="{ warehouse: id }">Move stock</a>
                 }
               </p>
             }
@@ -246,7 +246,7 @@ export class StockPlacePage {
   readonly saving = signal(false);
   readonly done = signal('');
   readonly error = signal('');
-  /** A batch of this warehouse with goods on hand, held or set aside: then it is not offered for removal. */
+  /** A batch of this warehouse with goods on hand or held: then it is not offered for removal. */
   readonly holdsStock = computed(() => this.book.lots().some((l) => l.warehouse.id === this.id && lotHoldsStock(l)));
   /** Remove needs the warehouse's own record (its version) and its stock read, so an emptiness never read is not assumed. */
   readonly canRemove = computed(
@@ -259,7 +259,7 @@ export class StockPlacePage {
       !this.holdsStock(),
   );
   readonly canBringBack = computed(() => this.kind === 'warehouse' && this.catalogue() && !!this.warehouse() && !this.active());
-  /** The way to empty it: Move or set aside, for someone who can move stock on their own account. */
+  /** The way to empty it: Move stock, for someone who can move stock on their own account. */
   readonly canMoveOut = computed(() => !!this.book.context()?.capabilities.transfer_stock && !this.access.viewingAs());
   readonly places = computed(() => new Set(this.rows().map((r) => r.warehouse.id)).size);
   readonly barangayOf = (id: string) => this.book.barangay(id);
