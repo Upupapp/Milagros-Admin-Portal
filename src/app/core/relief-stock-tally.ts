@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { fmtDate } from './dates';
+import { fmtDate, manilaDay } from './dates';
 import { fromUnits, toUnits } from './relief-plan';
 import { plainQty } from './relief-qty';
 import type { ItemSummary, LedgerEntry, ReliefStockApi, StockLot, WarehouseSummary } from './relief-stock-api';
@@ -140,23 +140,35 @@ export interface Tally {
   movedOut: bigint;
   /** Count corrections, summed: below zero when counts came out lower. */
   corrected: bigint;
+  /** Deliveries typed wrong and taken back by a count the same day: left out of Received and of the corrections. */
+  undone: number;
 }
 
 /**
  * Sums a row's stock record by what changed on hand. Holds (and the server's keep-back) do not change on hand and are
  * left out; a transfer's empty new batch opens at zero. Null when an entry cannot be read exactly, or is of a kind that
  * changes on hand but is not known here: then nothing is shown rather than a wrong figure.
+ *
+ * A delivery taken back in full by a count correction in the same batch on the same day (a typing mistake, fixed) is
+ * left out of both Received and the corrections, so Received is not a figure that never came in. Both stay in the
+ * item's history.
  */
 export function tallyOf(entries: readonly LedgerEntry[], lots: ReadonlySet<string>, precision: number): Tally | null {
-  const t: Tally = { received: 0n, handedOut: 0n, movedIn: 0n, movedOut: 0n, corrected: 0n };
-  const seen = new Set<string>();
+  const t: Tally = { received: 0n, handedOut: 0n, movedIn: 0n, movedOut: 0n, corrected: 0n, undone: 0 };
+  const seen = new Set<string>(),
+    moves: { e: LedgerEntry; d: bigint }[] = [];
   for (const e of entries) {
     if (!lots.has(e.lot_id) || seen.has(e.movement_id)) continue;
     seen.add(e.movement_id);
     const before = atoms(e.before.on_hand ?? '0', precision),
       after = atoms(e.after.on_hand, precision);
     if (before === null || after === null) return null;
-    const d = after - before;
+    moves.push({ e, d: after - before });
+  }
+  const fixed = typingMistakes(moves);
+  t.undone = fixed.size / 2;
+  for (const { e, d } of moves) {
+    if (fixed.has(e.movement_id)) continue;
     if (e.kind === 'stock_opening' || e.kind === 'stock_receive') t.received += d;
     else if (e.kind === 'stock_release') t.handedOut -= d;
     else if (e.kind === 'stock_transfer_in') t.movedIn += d;
@@ -165,6 +177,27 @@ export function tallyOf(entries: readonly LedgerEntry[], lots: ReadonlySet<strin
     else if (d !== 0n) return null;
   }
   return t;
+}
+
+/** The movement ids of each delivery and the same-day count correction in its batch that takes it back in full. */
+function typingMistakes(moves: readonly { e: LedgerEntry; d: bigint }[]): Set<string> {
+  const out = new Set<string>(),
+    at = (e: LedgerEntry) => Date.parse(e.recorded_at);
+  for (const fix of moves) {
+    if (fix.e.kind !== 'stock_adjustment' || fix.d >= 0n) continue;
+    const day = manilaDay(fix.e.recorded_at);
+    const wrong = moves.find(
+      (m) =>
+        m.e.kind === 'stock_receive' &&
+        m.d === -fix.d &&
+        m.e.lot_id === fix.e.lot_id &&
+        !out.has(m.e.movement_id) &&
+        manilaDay(m.e.recorded_at) === day &&
+        at(m.e) <= at(fix.e),
+    );
+    if (wrong) out.add(wrong.e.movement_id).add(fix.e.movement_id);
+  }
+  return out;
 }
 
 /** Received − Handed out + moved in − moved out ± count corrections = In stock. */
@@ -181,7 +214,8 @@ export function countText(n: bigint, precision: number): string {
 
 /**
  * The small lines under In stock that make the tally add up when Received − Handed out is not In stock: "3 moved out",
- * "2 fewer after a count". Nothing when it already adds up without them.
+ * "2 fewer after a count". Nothing when it already adds up without them, except a note of a delivery typed wrong and
+ * undone the same day ("1 wrong delivery undone"), which Received leaves out.
  */
 export function tallyLines(t: Tally, precision: number): string[] {
   const n = (v: bigint) => countText(v, precision),
@@ -190,6 +224,7 @@ export function tallyLines(t: Tally, precision: number): string[] {
   if (t.movedOut > 0n) out.push(n(t.movedOut) + ' moved out');
   if (t.corrected < 0n) out.push(n(-t.corrected) + ' fewer after a count');
   if (t.corrected > 0n) out.push(n(t.corrected) + ' more after a count');
+  if (t.undone > 0) out.push(t.undone + (t.undone === 1 ? ' wrong delivery undone' : ' wrong deliveries undone'));
   return out;
 }
 

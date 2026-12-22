@@ -187,13 +187,15 @@ describe('Inventory as a plain stock tally: the rows (Ella, 22 Dec 2026)', () =>
 describe('Inventory as a plain stock tally: the maths (Ella, 22 Dec 2026)', () => {
   it('counts deliveries and starting counts as Received and hand-outs as Handed out; moves and corrections make it add up', () => {
     const t = tallyOf(record(), new Set(['a']), 0)!;
-    expect(t).toEqual({ received: 300n, handedOut: 80n, movedIn: 4n, movedOut: 10n, corrected: -2n });
+    expect(t).toEqual({ received: 300n, handedOut: 80n, movedIn: 4n, movedOut: 10n, corrected: -2n, undone: 0 });
     expect(tallyAddsUp(t, 212n)).toBe(true);
     expect(tallyAddsUp(t, 208n)).toBe(false);
     expect(tallyLines(t, 0)).toEqual(['4 moved in', '10 moved out', '2 fewer after a count']);
-    expect(tallyLines({ received: 5n, handedOut: 0n, movedIn: 0n, movedOut: 0n, corrected: 3n }, 0)).toEqual(['3 more after a count']);
+    expect(tallyLines({ received: 5n, handedOut: 0n, movedIn: 0n, movedOut: 0n, corrected: 3n, undone: 0 }, 0)).toEqual([
+      '3 more after a count',
+    ]);
     // With no move and no correction Received − Handed out is In stock already: no line.
-    expect(tallyLines({ received: 5n, handedOut: 2n, movedIn: 0n, movedOut: 0n, corrected: 0n }, 0)).toEqual([]);
+    expect(tallyLines({ received: 5n, handedOut: 2n, movedIn: 0n, movedOut: 0n, corrected: 0n, undone: 0 }, 0)).toEqual([]);
   });
 
   it('counts only the row’s batches, once each, and a moved-in batch that opened empty', () => {
@@ -219,7 +221,31 @@ describe('Inventory as a plain stock tally: the maths (Ella, 22 Dec 2026)', () =
       movedIn: 0n,
       movedOut: 0n,
       corrected: 0n,
+      undone: 0,
     });
+  });
+
+  it('leaves out a delivery typed wrong and taken back by a count the same day, and says so (22 Dec 2026)', () => {
+    const typo = [
+      entry('stock_opening', 'a', null, '100'),
+      entry('stock_receive', 'a', '100', '99999999999999999'),
+      entry('stock_adjustment', 'a', '99999999999999999', '100', { reason: 'Wrong amount typed' }),
+      entry('stock_release', 'a', '100', '92'),
+    ];
+    const t = tallyOf(typo, new Set(['a']), 0)!;
+    expect(t).toEqual({ received: 100n, handedOut: 8n, movedIn: 0n, movedOut: 0n, corrected: 0n, undone: 1 });
+    expect(tallyAddsUp(t, 92n)).toBe(true);
+    expect(tallyLines(t, 0)).toEqual(['1 wrong delivery undone']);
+    // A smaller count is a real correction, not a typing mistake; so is one on another day or in another batch.
+    const partial = [entry('stock_receive', 'a', '0', '50'), entry('stock_adjustment', 'a', '50', '10')];
+    expect(tallyOf(partial, new Set(['a']), 0)).toMatchObject({ received: 50n, corrected: -40n, undone: 0 });
+    const later = [
+      entry('stock_receive', 'a', '0', '50'),
+      entry('stock_adjustment', 'a', '50', '0', { recorded_at: '2026-12-23T03:00:00.000Z' }),
+    ];
+    expect(tallyOf(later, new Set(['a']), 0)).toMatchObject({ received: 50n, corrected: -50n, undone: 0 });
+    const elsewhere = [entry('stock_receive', 'a', '0', '50'), entry('stock_adjustment', 'b', '60', '10')];
+    expect(tallyOf(elsewhere, new Set(['a', 'b']), 0)).toMatchObject({ received: 50n, corrected: -50n, undone: 0 });
   });
 
   it('writes amounts with thousands and exact decimals', () => {
