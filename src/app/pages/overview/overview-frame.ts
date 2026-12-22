@@ -209,6 +209,8 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
 
     <!-- GF-03: "Open a section" as the boards' section cards, each with its figure and mini chart, only for pages the person can open. -->
     @if (sections().length && !sectionsFolded()) { <app-section-cards [cards]="sections()" [look]="sectionLook()" /> }
+    <!-- Sakuna review (23 Dec 2026): an overview may put one line above its blocks (Sakuna: the open disasters). -->
+    <ng-content select="[lead]" />
     <div class="blocks"><ng-content /></div>
     <!-- Sakuna (owner, 1 Dec 2026): the section cards fold into one row under the blocks, so the page stays about one scroll. -->
     @if (sections().length && sectionsFolded()) {

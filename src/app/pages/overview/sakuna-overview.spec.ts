@@ -9,6 +9,7 @@ import { BarangayIds } from '../../core/incident-register-api';
 import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
 import { until } from '../../../testing/until';
 import { SakunaOverview } from './sakuna-overview';
+import { PinnedDisasters } from '../../core/disasters-api';
 
 /**
  * DB-13 (OVERVIEW-SPEC §7.1): the Sakuna overview from stored figures only. Checked-in and hand-reported people are
@@ -931,5 +932,40 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Relief and stock')).toContain('Test stock');
     // GF-06 (S-11): the board's low-stock list: item, on hand, its line.
     expect(block('Relief and stock')).toContain('Sample rice (test only) · Sample warehouse 3.750 on hand · line 4.000 kg');
+  });
+});
+describe('Sakuna review (23 Dec 2026): the open disasters lead the overview', () => {
+  const disaster = (id: string, name: string, state: 'active' | 'monitoring', level: 'none' | 'signal_2', started_on: string) => ({
+    id,
+    version: 1,
+    client_uuid: id,
+    name,
+    started_on,
+    ended_on: null,
+    source: null,
+    hazard: 'typhoon',
+    level,
+    state,
+    created_at: started_on,
+    updated_at: started_on,
+  });
+  it('names each open disaster, active first, linked to its page', async () => {
+    const pinned = {
+      items: signal([]),
+      ordered: signal([
+        disaster('d1', 'Typhoon Ben', 'active', 'signal_2', '2026-12-22'),
+        disaster('d2', 'Typhoon Ada', 'monitoring', 'none', '2026-12-17'),
+      ]),
+      refresh: async () => undefined,
+    };
+    const { el } = await render({}, {}, [{ provide: PinnedDisasters, useValue: pinned }]);
+    const links = Array.from(el.querySelectorAll('.opendis a'));
+    expect(links.map((a) => words(a))).toEqual(['Active Typhoon Ben Signal no. 2', 'Monitoring Typhoon Ada No signal']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/sakuna/disasters/d1', '/sakuna/disasters/d2']);
+  });
+  it('shows no line when no disaster is open', async () => {
+    const pinned = { items: signal([]), ordered: signal([]), refresh: async () => undefined };
+    const { el } = await render({}, {}, [{ provide: PinnedDisasters, useValue: pinned }]);
+    expect(el.querySelector('.opendis')).toBeNull();
   });
 });

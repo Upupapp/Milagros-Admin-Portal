@@ -47,7 +47,7 @@ import { OCCUPANCY_NOTE, occupancyBand } from './bands';
 import { SectionCard } from './section-cards';
 import { ApiError } from '../../core/api-client';
 import { CoordinationApi } from '../../core/coordination-api';
-import { PinnedDisasters } from '../../core/disasters-api';
+import { LEVEL_LABEL, PinnedDisasters } from '../../core/disasters-api';
 import { sakunaEntries } from '../../core/sakuna-groups';
 import { tabByKey } from '../../core/nav';
 import { OverviewBlock } from './overview-block';
@@ -110,6 +110,14 @@ const SECTION_ICON: Record<string, string> = {
   template: `
     <app-overview-frame section="sakuna" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="partKpis()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()" [sections]="sections()"
       [parts]="parts" [part]="part()" (partChange)="setPart($event)" [sectionsFolded]="true">
+      <!-- Sakuna review (23 Dec 2026): the open disasters lead the overview, each one click from its page. -->
+      @if (openDisasters().length) {
+        <nav lead class="opendis" aria-label="Open disasters"><span class="odl">Open disasters</span>
+          @for (d of openDisasters(); track d.id) {
+            <a class="odchip" [routerLink]="['/sakuna/disasters', d.id]"><span [class]="'pill ' + (d.state === 'active' ? 'tone-rose' : 'tone-gold')">{{ d.state === 'active' ? 'Active' : 'Monitoring' }}</span><b>{{ d.name }}</b><span class="muted">{{ levelLabel[d.level] }}</span></a>
+          }
+        </nav>
+      }
 
       @if (part() === 'response') {
       @if (rows()[0].show) {
@@ -288,6 +296,11 @@ const SECTION_ICON: Record<string, string> = {
     </app-overview-frame>
   `,
   styles: `
+    .opendis { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+    .odl { font-size: var(--fs-sm); color: var(--muted); }
+    .odchip { display: inline-flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--ink); text-decoration: none; font-size: var(--fs-sm); }
+    .odchip:hover { border-color: var(--brand); }
+    .odchip b { font-weight: 500; }
     :host { display: block; }
     .line { font-size: var(--fs-sm); color: var(--text); } .line b { font-weight: 500; color: var(--ink); }
     .hx { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
@@ -1240,6 +1253,9 @@ export class SakunaOverview {
   private readonly hotlines = signal<{ live: number; more: boolean } | null>(null);
   private readonly coordination = inject(CoordinationApi);
   private readonly pinnedDisasters = inject(PinnedDisasters);
+  /** The open disasters (active first), as the sidebar pins them, for the line above the blocks. */
+  protected readonly openDisasters = computed(() => this.pinnedDisasters.ordered());
+  protected readonly levelLabel = LEVEL_LABEL;
   protected readonly sections = computed<SectionCard[]>(() => {
     const me = this.access.current(),
       entries = sakunaEntries(me, this.access.mode === 'local' ? 'local' : 'api', tabByKey('sakuna')!.subs);
