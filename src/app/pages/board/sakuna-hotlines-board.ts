@@ -302,7 +302,8 @@ export class SakunaHotlinesBoard {
   protected readonly noScope = computed(() => noDirectoryScope(this.context()));
 
   protected readonly chips = computed(() =>
-    groupChips('hotlines', this.access.current(), { '/sakuna/hotlines': this.publicList().length }),
+    // Sakuna review (23 Dec 2026): the count matches the numbered list, the fixed 911 line included.
+    groupChips('hotlines', this.access.current(), { '/sakuna/hotlines': this.publicList().length + (this.national() ? 1 : 0) }),
   );
   private can(action: string) {
     return this.context()?.actions.includes(action) ?? false;
