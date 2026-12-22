@@ -133,12 +133,15 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
   styles: [
     RELIEF_STYLES,
     `
-      /* The facts take a narrow column beside the stock on a wide screen; both cards share one height. */
-      .pgrid { display: grid; grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr); gap: var(--s-3); align-items: stretch; }
-      @media (max-width: 1000px) { .pgrid { grid-template-columns: minmax(0, 1fr); } }
+      /* Owner, 22 Dec 2026 ("no dead space"): the few facts run across one short strip with Edit at its right, and the
+         stock takes the full width below, so the table stays a table and no card stretches beside a taller one. */
+      .pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
       .tcard { gap: var(--s-2); }
-      .rrows > div:first-child { border-top: 0; padding-top: 0; }
-      .facts .racts .btn { flex: 1 1 auto; justify-content: center; }
+      .facts { flex-direction: row; flex-wrap: wrap; align-items: flex-end; column-gap: var(--s-5); }
+      .facts h2 { flex: 0 0 100%; }
+      .facts .rrows { flex: 1 1 auto; flex-direction: row; flex-wrap: wrap; gap: var(--s-2) var(--s-5); }
+      .facts .rrows > div { display: flex; flex-direction: column; gap: var(--s-0); padding: 0; border-top: 0; }
+      .facts .rfoot { margin: 0 0 0 auto; padding-top: 0; border-top: 0; }
     `,
   ],
 })
