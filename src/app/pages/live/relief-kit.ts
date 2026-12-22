@@ -29,12 +29,13 @@ export function officeShortName(name: string) {
 export type ReliefTabKey = 'overview' | 'requests' | 'handoff' | 'stock' | 'operations';
 /** Older tab names some pages still pass: Inventory and Ledger are both the Stock tab (owner's pick A, 17 Dec 2026). */
 export type ReliefTabInput = ReliefTabKey | 'inventory' | 'ledger';
+/** Each tab's purpose in one plain line (beginner-clear pass, Ella, 22 Dec 2026: at most about 12 words). */
 const DESC: Record<ReliefTabKey, string> = {
-  overview: 'Relief requests, stock and releases.',
-  requests: 'Families’ requests for relief. Open one to review it, step by step.',
-  handoff: 'Scan a family’s relief QR to hand out what was approved.',
-  stock: 'What goods we have, and where they are kept.',
-  operations: 'When relief is given, and what each family gets.',
+  overview: 'What needs you now, and how relief is going.',
+  requests: 'Families asking for relief. Review, approve, then hand out.',
+  handoff: 'Give approved relief to families.',
+  stock: 'All relief goods in your warehouses.',
+  operations: 'Each relief operation: what families get, where from, how many handed out.',
 };
 
 /**
@@ -103,6 +104,8 @@ export class ReliefTabs {
   readonly figures = input<BannerFigure[]>([]);
   /** The page's own line under the banner title; without it, the tab's line. */
   readonly desc = input('');
+  /** False leaves out the "Now giving" line (the Overview names the open operation in its own path). */
+  readonly nowGiving = input(true);
   /** A count beside a tab, such as the requests waiting. */
   readonly counts = input<Partial<Record<ReliefTabKey, string | number | null>>>({});
   protected readonly sakuna = tabByKey('sakuna')!;
@@ -135,7 +138,7 @@ export class ReliefTabs {
    * pages (master table, Ella, 22 Dec 2026, pick 3): stock is not what a family gets.
    */
   protected readonly giving = computed(() => {
-    if (this.tab() === 'stock') return [];
+    if (this.tab() === 'stock' || !this.nowGiving()) return [];
     const summaries = new Map(this.current.summaries().map((p) => [p.key, p.summary]));
     return (this.current.rows() ?? []).map((r) => ({
       key: r.program.key,
@@ -198,7 +201,10 @@ export const RELIEF_STEPS = `
   .rsteps .now { color: var(--ink); font-weight: 500; }
   .rsteps .now .n { background: var(--brand); color: var(--white); }
   .rsteps .done .n { background: var(--brand-50); color: var(--brand-700); }
-  .rsteps button { display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); max-width: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  /* Review at 1017 px (22 Dec 2026): a step's name stays on one line ("Publis h" broke); the joining lines give way first. */
+  .rsteps button { display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); max-width: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+  .rsteps .lab { white-space: nowrap; }
+  .rsteps li:not(:last-child)::after { min-width: var(--s-3); }
   .rsteps button:hover .lab { text-decoration: underline; }
   @media (max-width: 640px) { .rsteps li:not(.now) .lab { display: none; } }
 `;

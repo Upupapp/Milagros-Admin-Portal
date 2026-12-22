@@ -26,10 +26,7 @@ export class ReliefCataloguePage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly kind: 'warehouse' | 'item' = this.route.snapshot.data['kind'] === 'item' ? 'item' : 'warehouse';
-  readonly desc =
-    this.kind === 'warehouse'
-      ? 'Where relief goods are kept. Add a warehouse before stock can go into it.'
-      : 'The kinds of goods you give out. Adding an item adds no stock: record goods with Receive stock.';
+  readonly desc = this.kind === 'warehouse' ? 'Where relief goods are kept.' : 'The kinds of goods you give out.';
   readonly open: ReferenceOpen | null = this.opened();
   private opened(): ReferenceOpen | null {
     const q = this.route.snapshot.queryParamMap,

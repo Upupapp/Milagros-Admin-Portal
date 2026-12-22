@@ -126,27 +126,27 @@ export const distributionSteps: { key: DistributionStep; label: string }[] = [
   { key: 'history', label: 'History' },
 ];
 /**
- * Flow 3 (16 Dec 2026): a request's status as staff read it, close to the resident app's words (Milagros-Mobile
- * `ReliefDistributionStatusCard.stageLabel`). Relief plan 8.3 (18 Dec 2026): staff read Declined (the resident reads Not
- * approved) and Collected once the family has the relief.
+ * A request's status as staff read it. Beginner-clear pass (Ella, 22 Dec 2026): the same few words on every relief tab,
+ * each in one colour (`reliefStageTone`): To review, Waiting, Approved, Ready to hand out, Handed out, Declined. The
+ * resident's own word (Under review, Ready to collect, Collected…) is shown apart, as "The resident sees".
  */
 export function distributionPhaseLabel(phase: DistributionPhase): string {
   return {
     draft: 'Draft',
     submitted: 'Submitted',
-    requested: 'Requested',
-    under_review: 'Under review',
+    requested: 'To review',
+    under_review: 'To review',
     approved: 'Approved',
-    reserved: 'Reserved',
-    released: 'Released',
-    delivery_recorded: 'Delivery update',
+    reserved: 'Ready to hand out',
+    released: 'Ready to hand out',
+    delivery_recorded: 'Ready to hand out',
     declined: 'Declined',
-    in_transit: 'In transit',
-    received: 'Collected',
-    distributed: 'Collected',
+    in_transit: 'Ready to hand out',
+    received: 'Handed out',
+    distributed: 'Handed out',
     // Relief plan 4.5, 4.6, 4.8 (18 Dec 2026).
     waiting: 'Waiting',
-    make_up_pending: 'Make-up pack to approve',
+    make_up_pending: 'Make-up to approve',
     appeal_under_review: 'Appeal',
     cancelled: 'Cancelled',
   }[phase];

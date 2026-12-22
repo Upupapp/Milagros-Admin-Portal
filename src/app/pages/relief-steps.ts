@@ -8,7 +8,7 @@ const STEPS: readonly { key: ReliefStep; label: string; path: string | null }[] 
   { key: 'request', label: 'Request', path: null },
   { key: 'program', label: 'What to give', path: 'assessment' },
   { key: 'coverage', label: 'Past relief', path: 'coverage' },
-  { key: 'decision', label: 'Decision', path: 'decision' },
+  { key: 'decision', label: 'Approve or decline', path: 'decision' },
   { key: 'handout', label: 'Hand out', path: 'physical' },
 ];
 /** Requests that have a saved decision: every step before the hand-out is done. */
@@ -122,21 +122,28 @@ export function reliefGuide(current: ReliefStep, stage: string | null | undefine
     case 'handout':
       if (stage === 'received' || stage === 'distributed')
         return "Done. The family received the relief and the resident's app shows Collected.";
-      return 'On hand-out day: reserve the stock, release it, then record what the family received. The app then shows Collected.';
+      return 'On hand-out day: hold the stock, release it, then record what the family got. The app then shows Collected.';
   }
 }
 
-/** The colour of a request's status pill: waiting gold, in progress blue, done green, stopped rose, not sent grey. */
+/**
+ * The colour of a request's status pill, the same on every relief tab (22 Dec 2026): To review blue, Waiting gold,
+ * Approved pale green, Ready to hand out solid green, Handed out green, Declined and Cancelled rose, not sent grey.
+ */
 export function reliefStageTone(stage: string | null | undefined): string {
   switch (stage) {
-    case 'requested':
-      return 'tone-gold';
     case 'approved':
+      return 'tone-brand-soft';
+    case 'reserved':
+    case 'released':
+    case 'in_transit':
+    case 'delivery_recorded':
+      return 'tone-brand';
     case 'received':
     case 'distributed':
       return 'tone-green';
     case 'waiting':
-      return 'tone-slate';
+      return 'tone-gold';
     case 'declined':
     case 'cancelled':
       return 'tone-rose';

@@ -39,17 +39,15 @@ function render(kind: string, query: Record<string, string> = {}) {
 
 describe('All warehouses and All items pages (Ella’s redesign, 21 Dec 2026; master table, 22 Dec 2026)', () => {
   afterEach(() => vi.restoreAllMocks());
-  it('opens the warehouse list under Inventory, with no row of Inventory views, and says a warehouse comes before stock', () => {
+  it('opens the warehouse list under Inventory, with no row of Inventory views, and one plain purpose line', () => {
     const { el } = render('warehouse');
-    expect(el.querySelector('.tabs-stub')!.textContent).toBe(
-      'stock · Where relief goods are kept. Add a warehouse before stock can go into it.',
-    );
+    expect(el.querySelector('.tabs-stub')!.textContent).toBe('stock · Where relief goods are kept.');
     expect(el.querySelector('.list-stub')!.textContent!.trim()).toBe('warehouse ·');
   });
 
-  it('opens the item list and says an item adds no stock', () => {
+  it('opens the item list with one plain purpose line', () => {
     const { el } = render('item');
-    expect(el.querySelector('.tabs-stub')!.textContent).toContain('Adding an item adds no stock');
+    expect(el.querySelector('.tabs-stub')!.textContent).toBe('stock · The kinds of goods you give out.');
     expect(el.querySelector('.list-stub')!.textContent!.trim()).toBe('item ·');
   });
 

@@ -43,9 +43,13 @@ describe('Flow 3: the relief request stepper', () => {
   });
 
   it('colours a status by where the request stands', () => {
-    expect(reliefStageTone('requested')).toBe('tone-gold');
+    // Beginner-clear pass (22 Dec 2026): one colour per status word on every relief tab.
+    expect(reliefStageTone('requested')).toBe('tone-blue');
     expect(reliefStageTone('under_review')).toBe('tone-blue');
-    expect(reliefStageTone('approved')).toBe('tone-green');
+    expect(reliefStageTone('waiting')).toBe('tone-gold');
+    expect(reliefStageTone('approved')).toBe('tone-brand-soft');
+    expect(reliefStageTone('reserved')).toBe('tone-brand');
+    expect(reliefStageTone('received')).toBe('tone-green');
     expect(reliefStageTone('declined')).toBe('tone-rose');
   });
 });

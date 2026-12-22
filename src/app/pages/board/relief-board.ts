@@ -30,8 +30,8 @@ const ALERTS: { status: StockStatus; one: string; many: string }[] = [
   { status: 'expired', one: 'batch is past its expiry date', many: 'batches are past their expiry date' },
   { status: 'out', one: 'batch has nothing left to give', many: 'batches have nothing left to give' },
   { status: 'uncounted', one: 'batch is not counted yet', many: 'batches are not counted yet' },
-  { status: 'quarantined', one: 'batch is set aside (quarantined)', many: 'batches are set aside (quarantined)' },
-  { status: 'low', one: 'batch is low on stock', many: 'batches are low on stock' },
+  { status: 'quarantined', one: 'batch is set aside', many: 'batches are set aside' },
+  { status: 'low', one: 'batch is low', many: 'batches are low' },
 ];
 const day = (d: Date) => manilaDay(d);
 
@@ -47,12 +47,12 @@ const day = (d: Date) => manilaDay(d);
   template: `
     <!-- Owner's pick A (17 Dec 2026): the same banner and tabs as every relief page; the period sits at the tabs' right.
          Relief plan B13 (18 Dec 2026): the Stock tab follows the same rule here as on every relief page. -->
-    <app-relief-tabs active="overview" [counts]="tabCounts()">
+    <app-relief-tabs active="overview" [counts]="tabCounts()" [nowGiving]="false">
       @if (canView()) { <a inBanner class="btn light" [routerLink]="[base, 'needs']"><app-icon name="mail" [size]="16" />Review requests</a> }
       @if (inv()?.capabilities?.receive_stock) { <a inBanner class="btn ghost" [routerLink]="[base, 'stock-receive']"><app-icon name="download" [size]="16" />Receive stock</a> }
       @if (canView()) {
-        <div reliefAside class="vfields filters" role="group" aria-label="Releases">
-          <label class="vfield"><span>Releases</span><select [value]="period()" (change)="setPeriod($any($event.target).value)">
+        <div reliefAside class="vfields filters" role="group" aria-label="Handed out">
+          <label class="vfield"><span>Handed out</span><select [value]="period()" (change)="setPeriod($any($event.target).value)">
           @for (p of periods; track p.key) { <option [value]="p.key" [selected]="p.key === period()">{{ p.label }}</option> }
           @for (d of disasters(); track d.id) { <option [value]="'event:' + d.id" [selected]="period() === 'event:' + d.id">{{ d.name }}</option> }
         </select></label>
@@ -62,88 +62,111 @@ const day = (d: Date) => manilaDay(d);
     @if (canView()) {
       @if (error()) { <app-list-state [error]="error()" (retry)="load()" /> }
       @if (busy() && !summaryRead()) { <p class="loadline" role="status" aria-live="polite">Loading the relief figures…</p> }
+      <!-- Beginner-clear pass (Ella, 22 Dec 2026): "How relief works" as one line of four steps, each opening its tab
+           with its count, then what needs the person now, each with its button. -->
+      <nav class="bcard path rise d1" aria-labelledby="rp-h">
+        <h2 id="rp-h" class="sr-only">How relief works</h2>
+        <span class="ptitle" aria-hidden="true">How relief works</span>
+        <ol>
+          @for (s of path(); track s.n) {
+            <li><a [routerLink]="s.link"><span class="pn">{{ s.n }}</span><span class="pt"><b>{{ s.label }}</b><small>{{ s.count }}</small></span></a></li>
+          }
+        </ol>
+      </nav>
+      <section class="bcard rise d1" aria-labelledby="ra-h">
+        <div class="bhead"><h2 id="ra-h">Needs you now</h2></div>
+        @if (alerts().length) {
+          <ul class="alerts">@for (a of alerts(); track a.key) {
+            <li><span [class]="'tag ' + a.tone">{{ a.n }}</span><span class="at">{{ a.text }}</span>
+              <a class="btn small" [class.primary]="$first" [routerLink]="a.link" [queryParams]="a.query" [attr.aria-label]="a.go + ': ' + a.text">{{ a.go }}</a></li>
+          }</ul>
+        } @else if (busy() || family() === null) {
+          <p class="loadline" role="status">Checking requests and stock…</p>
+        } @else {
+          <app-list-state empty="Nothing needs you now." icon="tick" />
+        }
+      </section>
       <!-- Relief plan (18 Dec 2026): each figure card has a small breakdown beside it (no empty space), and opens only a
-           page that lists what it counts. Released opens Requests › Collected, the requests whose relief was released
-           or received (19 Dec 2026). -->
+           page that lists what it counts. The figures that need action come first (beginner-clear pass, 22 Dec 2026). -->
       <div class="kpis" [class.five]="showWaiting()">
-        <app-kpi-card class="rise d1" label="To review" icon="mail" tone="tone-blue" [value]="waitingValue()" [note]="waitingNote()"
+        <app-kpi-card class="rise d1" label="Requests to review" icon="mail" tone="tone-blue" [value]="waitingValue()" [note]="waitingNote()"
           [chart]="false" [link]="[base, 'needs']" linkWords="Open To review" [side]="!!waitingMix().length">
           <span kpiSide class="kb">@for (m of waitingMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
-        <!-- 19 Dec 2026: the families on the waiting list (they asked before their next pack date); opens Requests › Waiting.
-             Shown only to someone who can see the requests list (a review assignment), counted as To review is. -->
-        @if (showWaiting()) {
-          <app-kpi-card class="rise d1" label="Waiting" icon="clock" tone="tone-gold" [value]="waitValue()" [note]="waitNote()"
-            [chart]="false" [link]="waitList()?.state === 'counted' ? [base, 'needs'] : null" [query]="{ stage: 'waiting' }" linkWords="See the waiting requests" [side]="!!waitMix().length">
-            <span kpiSide class="kb">@for (m of waitMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
-          </app-kpi-card>
-        }
         <!-- Relief plan 5.2 (18 Dec 2026): the families approved and not yet collected, approved or with stock reserved; opens Requests › Approved. -->
         <app-kpi-card class="rise d1" label="Ready to hand out" icon="tick" tone="tone-brand-soft" [value]="readyValue()" [note]="readyNote()"
           [chart]="false" [link]="ready()?.state === 'counted' ? [base, 'needs'] : null" [query]="{ stage: 'approved' }" linkWords="See the approved requests" [side]="!!readyMix().length">
           <span kpiSide class="kb">@for (m of readyMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
-        <app-kpi-card class="rise d1" [label]="'Released ' + periodWords()" icon="box" tone="tone-green" [value]="releasedValue()"
-          [note]="releasedNote()" [chart]="false" [link]="[base, 'needs']" [query]="{ stage: 'given_out' }" linkWords="See the collected requests" [side]="!!byBrgy()">
-          <span kpiSide class="kb">
-            <span class="kr"><i class="d gr"></i><span class="kl">Families</span><b>{{ familiesReleased() }}</b></span>
-            <span class="kr"><i class="d b"></i><span class="kl">Barangays</span><b>{{ byBrgy()?.length ?? 0 }}</b></span>
-          </span>
-        </app-kpi-card>
-        <app-kpi-card class="rise d1" label="Low stock" icon="alert" [tone]="stock() && stock()!.low_stock_lots ? 'tone-gold' : 'tone-brand-soft'"
+        <app-kpi-card class="rise d1" label="Batches low" icon="alert" [tone]="stock() && stock()!.low_stock_lots ? 'tone-gold' : 'tone-brand-soft'"
           [value]="num(stock()?.low_stock_lots)" [unit]="stock() ? 'of ' + stock()!.lots + (stock()!.lots === 1 ? ' batch' : ' batches') : ''"
           [note]="lowNote()" [chart]="false" [link]="stock() ? [base, 'inventory'] : null" [query]="lowQuery()" linkWords="See the low batches in Inventory"
           [side]="!!stock()">
           <span kpiSide class="kb">@for (m of stockMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
+        </app-kpi-card>
+        <!-- 19 Dec 2026: the families on the waiting list (they asked before their next pack date); opens Requests › Waiting.
+             Shown only to someone who can see the requests list (a review assignment), counted as To review is. -->
+        @if (showWaiting()) {
+          <app-kpi-card class="rise d1" label="Families waiting" icon="clock" tone="tone-gold" [value]="waitValue()" [note]="waitNote()"
+            [chart]="false" [link]="waitList()?.state === 'counted' ? [base, 'needs'] : null" [query]="{ stage: 'waiting' }" linkWords="See the waiting requests" [side]="!!waitMix().length">
+            <span kpiSide class="kb">@for (m of waitMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
+          </app-kpi-card>
+        }
+        <app-kpi-card class="rise d1" [label]="'Handed out ' + periodWords()" icon="box" tone="tone-green" [value]="releasedValue()"
+          [note]="releasedNote()" [chart]="false" [link]="[base, 'needs']" [query]="{ stage: 'given_out' }" linkWords="See the handed-out requests" [side]="!!byBrgy()">
+          <span kpiSide class="kb">
+            <span class="kr"><i class="d gr"></i><span class="kl">Families</span><b>{{ familiesReleased() }}</b></span>
+            <span class="kr"><i class="d b"></i><span class="kl">Barangays</span><b>{{ byBrgy()?.length ?? 0 }}</b></span>
+          </span>
         </app-kpi-card>
       </div>
       <!-- Review at 1017 px (22 Dec 2026): releases by barangay and by item sit side by side down to a narrow window, so
            a card with one row is not a full-width band. -->
       <div class="brow pair">
         <section class="bcard rise d2" aria-labelledby="rb-h" [attr.aria-busy]="pBusy()">
-          <div class="bhead"><h2 id="rb-h">Releases by barangay</h2>@if (byBrgy(); as rows) { <span class="bnote">{{ brgyLine() }}</span> }</div>
+          <div class="bhead"><h2 id="rb-h">Handed out by barangay</h2>@if (byBrgy(); as rows) { <span class="bnote">{{ brgyLine() }}</span> }</div>
           @if (pError()) { <app-list-state [error]="pError()" (retry)="setPeriod(period())" /> }
-          @else if (byBrgySrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <app-list-state empty="Releases by barangay can’t be shown yet." icon="list" /> }
+          @else if (byBrgySrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <app-list-state empty="Hand-outs by barangay can’t be shown yet." icon="list" /> }
           @else if (byBrgy(); as rows) {
             @if (rows.length) {
-              <table class="blist rb"><caption class="sr-only">Releases by barangay, {{ periodWords() }}</caption>
-                <thead><tr><th scope="col">Barangay</th><th scope="col"><span class="sr-only">Share</span></th><th scope="col" class="r">Releases</th><th scope="col" class="r">Families</th></tr></thead>
+              <table class="blist rb"><caption class="sr-only">Handed out by barangay, {{ periodWords() }}</caption>
+                <thead><tr><th scope="col">Barangay</th><th scope="col"><span class="sr-only">Share</span></th><th scope="col" class="r">Hand-outs</th><th scope="col" class="r">Families</th></tr></thead>
                 <tbody>@for (r of rows.slice(0, 5); track r.barangay) {
                   <tr><td>{{ r.barangay }}</td><td class="w"><span class="bar"><span [style.width.%]="r.pct"></span></span></td><td class="r"><b>{{ r.releases }}</b></td><td class="r">{{ r.families }}</td></tr>
                 }</tbody>
               </table>
-              @if (rows.length > 5 || noRelease()) { <p class="bnote">@if (rows.length > 5) { {{ rows.length - 5 }} more barangays with releases. } {{ noRelease() }}</p> }
-            } @else { <app-list-state [empty]="'No relief was released ' + periodWords() + '.'" icon="box" /> }
+              @if (rows.length > 5 || noRelease()) { <p class="bnote">@if (rows.length > 5) { {{ rows.length - 5 }} more barangays with hand-outs. } {{ noRelease() }}</p> }
+            } @else { <app-list-state [empty]="'No relief was handed out ' + periodWords() + '.'" icon="box" /> }
           } @else if (pBusy() || busy()) { <p class="loadline" role="status">Loading…</p> }
           @else { <app-list-state empty="Relief figures are not available to you." icon="lock" /> }
           <!-- Relief plan 4.10 (18 Dec 2026): the releases list is Reports & executive's relief report, filtered by period. -->
-          @if (reportsOpen()) { <a class="bfoot rlink" routerLink="/sakuna/reports-and-executive">See every release in Reports</a> }
-          @else { <p class="bfoot">Every release is listed in Reports &amp; executive.</p> }
+          @if (reportsOpen()) { <a class="bfoot rlink" routerLink="/sakuna/reports-and-executive">See all in Reports</a> }
+          @else { <p class="bfoot">All hand-outs are in Reports &amp; executive.</p> }
         </section>
         <!-- Review run 3 (19 Dec 2026): laid out as the barangay card beside it (a note, a header, a share bar per item), so
              the card fills its height and width instead of leaving a blank band under one row. -->
         <section class="bcard rise d2" aria-labelledby="ri-h">
-          <div class="bhead"><h2 id="ri-h">By item</h2>@if (itemRows().length) { <span class="bnote">{{ itemLine() }}</span> }</div>
-          @if (byItemSrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <app-list-state empty="Releases by item can’t be shown yet." icon="list" /> }
+          <div class="bhead"><h2 id="ri-h">Handed out by item</h2>@if (itemRows().length) { <span class="bnote">{{ itemLine() }}</span> }</div>
+          @if (byItemSrc()?.reasons?.includes('NEEDS_LATEST_SERVER')) { <app-list-state empty="Hand-outs by item can’t be shown yet." icon="list" /> }
           @else if (byItem(); as items) {
             @if (items.length) {
-              <table class="blist ri"><caption class="sr-only">Released by item, {{ periodWords() }}</caption>
-                <thead><tr><th scope="col">Item</th><th scope="col"><span class="sr-only">Share</span></th><th scope="col" class="r">Released</th></tr></thead>
+              <table class="blist ri"><caption class="sr-only">Handed out by item, {{ periodWords() }}</caption>
+                <thead><tr><th scope="col">Item</th><th scope="col"><span class="sr-only">Share</span></th><th scope="col" class="r">Handed out</th></tr></thead>
                 <tbody>@for (i of itemRows().slice(0, 5); track i.item + i.unit) {
                   <tr><td>{{ i.item }}</td><td class="w"><span class="bar"><span [style.width.%]="i.pct"></span></span></td><td class="r"><b>{{ qty(i.quantity) }} <small>{{ unitFor(i.quantity, i.unit) }}</small></b></td></tr>
                 }</tbody>
               </table>
               @if (items.length > 5) { <p class="bnote">{{ items.length - 5 }} more items.</p> }
-            } @else { <app-list-state [empty]="'Nothing was released ' + periodWords() + '.'" icon="box" /> }
+            } @else { <app-list-state [empty]="'Nothing was handed out ' + periodWords() + '.'" icon="box" /> }
           } @else if (pBusy() || busy()) { <p class="loadline" role="status">Loading…</p> }
           @else { <app-list-state empty="Relief figures are not available to you." icon="lock" /> }
           <!-- Relief plan 4.10 (18 Dec 2026): the releases list is Reports & executive's relief report, filtered by period. -->
-          @if (reportsOpen()) { <a class="bfoot rlink" routerLink="/sakuna/reports-and-executive">See every release in Reports</a> }
-          @else { <p class="bfoot">Every release is listed in Reports &amp; executive.</p> }
+          @if (reportsOpen()) { <a class="bfoot rlink" routerLink="/sakuna/reports-and-executive">See all in Reports</a> }
+          @else { <p class="bfoot">All hand-outs are in Reports &amp; executive.</p> }
         </section>
       </div>
-      <!-- Redesign brief (21 Dec 2026): what needs attention sits beside the stock, each line opening where it is fixed. -->
-      <div class="brow">
+      <!-- What needs attention is at the top now (Needs you now, 22 Dec 2026); the stock list spans the width. -->
+      <div class="brow one">
       <section class="bcard rise d3" aria-labelledby="rs-h" [attr.aria-busy]="busy()">
         <div class="bhead"><div class="named"><h2 id="rs-h">Stock on hand</h2></div>@if (lots().length) { <span class="bnote">{{ stockLine() }}</span> }</div>
         @if (lots().length) {
@@ -155,7 +178,7 @@ const day = (d: Date) => manilaDay(d);
                 <span class="bv nc">{{ st.title }}</span>
               } @else {
                 <span class="bar"><span [class.low]="l.balance.low_stock" [style.width.%]="freeShare(l)"></span></span>
-                <span class="bv">{{ q(l.balance.available) }} <small>available of {{ q(l.balance.on_hand) }} {{ unitFor(l.balance.on_hand, l.unit.unit_code) }}</small></span>
+                <span class="bv">{{ q(l.balance.available) }} <small>free of {{ q(l.balance.on_hand) }} {{ unitFor(l.balance.on_hand, l.unit.unit_code) }}</small></span>
               }
               <span [class]="'tag ' + st.tone" [attr.title]="st.title">{{ st.label }}</span></li>
           }</ul>
@@ -163,19 +186,7 @@ const day = (d: Date) => manilaDay(d);
         } @else if (busy()) {
           <p class="loadline" role="status">Loading stock…</p>
         } @else {
-          <app-list-state [empty]="!inv() ? 'Stock recording is not available yet.' : 'No stock batches are recorded yet.'" icon="box" />
-        }
-      </section>
-      <section class="bcard rise d3" aria-labelledby="ra-h">
-        <div class="bhead"><h2 id="ra-h">Needs attention</h2></div>
-        @if (alerts().length) {
-          <ul class="alerts">@for (a of alerts(); track a.key) {
-            <li><a [routerLink]="a.link" [queryParams]="a.query"><span [class]="'tag ' + a.tone">{{ a.n }}</span><span class="at"> {{ a.text }}</span><app-icon name="arrow" [size]="14" /></a></li>
-          }</ul>
-        } @else if (busy()) {
-          <p class="loadline" role="status">Checking stock and operations…</p>
-        } @else {
-          <app-list-state empty="Nothing needs attention now." hint="Low, empty, uncounted or expired stock and operations ending this week show here." icon="tick" />
+          <app-list-state [empty]="!inv() ? 'Stock recording is not available yet.' : 'No stock yet. Receive stock to start.'" icon="box" />
         }
       </section>
       </div>
@@ -200,6 +211,20 @@ const day = (d: Date) => manilaDay(d);
     .brow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); gap: var(--s-4); align-items: stretch; }
     @media (max-width: 1100px) { .brow { grid-template-columns: minmax(0, 1fr); } }
     .brow.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .brow.one { grid-template-columns: minmax(0, 1fr); }
+    /* How relief works: four numbered steps on one line, each a link to its tab with its count under the name. */
+    .path { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding-block: var(--s-3); }
+    .path .ptitle { font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
+    .path ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); flex: 1 1 36rem; min-width: 0; }
+    .path li { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+    .path li:not(:last-child)::after { content: '›'; color: var(--muted); font-size: var(--fs-lg); }
+    .path a { flex: 1 1 auto; display: flex; align-items: center; gap: var(--s-2); min-width: 0; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); color: var(--ink); text-decoration: none; }
+    .path a:hover { background: var(--brand-wash); } .path a:hover b { color: var(--brand-700); text-decoration: underline; }
+    .path .pn { flex: none; width: var(--s-6); height: var(--s-6); border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--white); font-size: var(--fs-xs); font-weight: 500; }
+    .path .pt { display: grid; min-width: 0; line-height: 1.25; }
+    .path b { font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .path small { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    @media (max-width: 700px) { .path ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } .path li:nth-child(2)::after { content: none; } }
     /* Side by side, each card's count line sits under its title, so the two tables start level. */
     .brow.pair .bhead { flex-direction: column; align-items: flex-start; gap: var(--s-0); }
     @media (max-width: 700px) { .brow.pair { grid-template-columns: minmax(0, 1fr); } }
@@ -231,11 +256,10 @@ const day = (d: Date) => manilaDay(d);
     .kr b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
     .alerts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .alerts li + li { border-top: 1px solid var(--line); }
-    .alerts a { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; color: var(--text); font-size: var(--fs-sm); text-decoration: none; }
-    .alerts a:hover .at { color: var(--brand-700); text-decoration: underline; }
+    .alerts li { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) 0; color: var(--text); font-size: var(--fs-sm); }
+    .alerts .btn { flex: none; }
     .alerts .tag { min-width: var(--ctl-sm); justify-content: center; font-variant-numeric: tabular-nums; }
     .alerts .at { flex: 1 1 auto; min-width: 0; }
-    .alerts app-icon { flex: none; color: var(--muted); }
   `,
 })
 export class ReliefBoard {
@@ -298,8 +322,8 @@ export class ReliefBoard {
     const f = this.family();
     return f?.state === 'counted'
       ? [
-          { label: 'New', n: f.fresh, tone: 'p' },
-          { label: 'Under review', n: f.reviewing, tone: 'g' },
+          { label: 'Not started', n: f.fresh, tone: 'p' },
+          { label: 'Started', n: f.reviewing, tone: 'g' },
         ]
       : [];
   });
@@ -311,7 +335,7 @@ export class ReliefBoard {
     if (!s) return [];
     return [
       { label: 'Low', n: s.low_stock_lots, tone: 'g' },
-      { label: 'Level unknown', n: s.unknown_lots, tone: 's' },
+      { label: 'Not counted', n: s.unknown_lots, tone: 's' },
       { label: 'OK', n: Math.max(0, s.lots - s.low_stock_lots - s.unknown_lots), tone: 'gr' },
     ];
   });
@@ -339,7 +363,7 @@ export class ReliefBoard {
     if (f?.state === 'no_assignment')
       return this.canAssign() ? 'Open Requests to start reviewing' : 'Only reviewers see them. Ask the Super Admin.';
     if (f?.state === 'unknown') return 'Not counted';
-    return 'New or under review';
+    return 'Not decided yet';
   }
   /** Releases in the chosen period: the barangay rows' total when they are read, else the summary's count. */
   protected releasedValue() {
@@ -348,15 +372,15 @@ export class ReliefBoard {
   }
   protected readonly reportsOpen = computed(() => canOpenSub(this.access.current(), 'sakuna', 'reports-and-executive'));
   protected releasedNote() {
-    return 'Relief handed out';
+    return 'Times relief was given';
   }
   protected lowNote() {
     const s = this.stock();
     if (!s) return 'Not counted';
     // 19 Dec 2026: with no batch at all, nothing is above its line yet.
-    if (!s.lots) return 'No stock recorded yet';
-    if (!s.low_stock_lots) return 'Every batch is above its low-stock level';
-    return 'Batches below their low-stock level, all warehouses';
+    if (!s.lots) return 'No stock yet';
+    if (!s.low_stock_lots) return 'None below its low-stock level';
+    return 'Below their low-stock level';
   }
   /** Stock on hand, the batches below their low-stock line first. */
   /** The batches most in need first: expired, out, uncounted, quarantined, low, then the rest (21 Dec 2026). */
@@ -371,7 +395,31 @@ export class ReliefBoard {
    * Status filter on, across every warehouse (master table, 22 Dec 2026), then the operations that end within a week.
    */
   protected readonly alerts = computed(() => {
-    const out: { key: string; n: string; text: string; tone: string; link: string[]; query: Record<string, string> | null }[] = [];
+    const out: { key: string; n: string; text: string; tone: string; go: string; link: string[]; query: Record<string, string> | null }[] =
+      [];
+    // Beginner-clear pass (Ella, 22 Dec 2026): what a person acts on first, the requests, then the stock.
+    const f = this.family(),
+      rd = this.ready();
+    if (f?.state === 'counted' && f.count !== '0')
+      out.push({
+        key: 'review',
+        n: f.count,
+        text: f.count === '1' ? 'request to review' : 'requests to review',
+        tone: 'tone-blue',
+        go: 'Review',
+        link: [this.base, 'needs'],
+        query: null,
+      });
+    if (rd?.state === 'counted' && rd.count !== '0')
+      out.push({
+        key: 'ready',
+        n: rd.count,
+        text: rd.count === '1' ? 'family ready to hand out' : 'families ready to hand out',
+        tone: 'tone-green',
+        go: 'Hand out',
+        link: [this.base, 'distribution-lookup'],
+        query: null,
+      });
     for (const k of ALERTS) {
       const hit = this.lots().filter((l) => stockStatus(l) === k.status);
       if (hit.length)
@@ -380,6 +428,7 @@ export class ReliefBoard {
           n: String(hit.length),
           text: hit.length === 1 ? k.one : k.many,
           tone: STOCK_STATUS[k.status].tone,
+          go: 'See them',
           link: [this.base, 'inventory'],
           query: { status: k.status },
         });
@@ -397,11 +446,49 @@ export class ReliefBoard {
         n: dateShort(r.closes_at),
         text: r.label + (days === 0 ? ' ends today' : days === 1 ? ' ends tomorrow' : ' ends in ' + days + ' days'),
         tone: 'tone-sky',
+        go: 'Open',
         link: [this.base, 'operations', r.cycleId],
         query: null,
       });
     }
     return out;
+  });
+  /**
+   * How relief works (Ella, 22 Dec 2026): stock in, an open operation, approving requests, handing out; each step opens
+   * its tab and says its count.
+   */
+  protected readonly path = computed(() => {
+    const s = this.stock(),
+      f = this.family(),
+      r = this.ready(),
+      open = new Set((this.round.rows() ?? []).filter((o) => o.open).map((o) => o.cycleId)).size;
+    const many = (n: number, one: string, more: string) => n + ' ' + (n === 1 ? one : more);
+    return [
+      {
+        n: 1,
+        label: 'Stock in',
+        link: [this.base, 'inventory'],
+        count: !s ? 'Inventory' : s.low_stock_lots ? s.low_stock_lots + ' low' : many(s.lots, 'batch', 'batches'),
+      },
+      {
+        n: 2,
+        label: 'Open an operation',
+        link: [this.base, 'operations'],
+        count: this.round.rows() === null ? 'Operations' : open ? open + ' open' : 'None open',
+      },
+      {
+        n: 3,
+        label: 'Approve requests',
+        link: [this.base, 'needs'],
+        count: f?.state === 'counted' ? f.count + ' to review' : 'Requests',
+      },
+      {
+        n: 4,
+        label: 'Hand out',
+        link: [this.base, 'distribution-lookup'],
+        count: r?.state === 'counted' ? r.count + ' ready' : 'Hand out',
+      },
+    ];
   });
   /** Reads the family-request queue, 20 at a time, up to 100. */
   /** Relief plan 5.2: families approved and not collected yet (Requests › Approved): approved, or stock reserved. */
@@ -416,8 +503,8 @@ export class ReliefBoard {
     const r = this.ready();
     return r?.state === 'counted'
       ? r.count === '0'
-        ? 'No pack waiting to be handed out'
-        : 'Approved, not collected yet'
+        ? 'None to hand out'
+        : 'Approved, not handed out yet'
       : r
         ? 'Could not be counted'
         : '';
@@ -429,7 +516,7 @@ export class ReliefBoard {
     const n = (label: string) => r.byBarangay.find((b) => b.label === label)?.n ?? 0;
     return [
       { label: 'Approved', n: n('Approved'), tone: 'gr' },
-      { label: 'Stock reserved', n: n('Stock reserved'), tone: 'b' },
+      { label: 'Stock held', n: n('Stock held'), tone: 'b' },
     ];
   });
   /**
@@ -449,7 +536,7 @@ export class ReliefBoard {
     const w = this.waitList();
     return w?.state === 'counted'
       ? w.count === '0'
-        ? 'No family is waiting'
+        ? 'None waiting'
         : 'Asked before their next pack date'
       : w
         ? 'Could not be counted'
@@ -494,7 +581,7 @@ export class ReliefBoard {
         if (epoch !== this.epoch) return;
         count += r.items.length;
         for (const i of r.items) {
-          const b = i.intake?.stage === 'reserved' ? 'Stock reserved' : 'Approved';
+          const b = i.intake?.stage === 'reserved' ? 'Stock held' : 'Approved';
           by.set(b, (by.get(b) ?? 0) + 1);
         }
         cursor = r.next_cursor ?? undefined;
@@ -641,14 +728,14 @@ export class ReliefBoard {
     const rows = this.byBrgy() ?? [];
     const n = rows.reduce((a, r) => a + r.releases, 0),
       f = rows.reduce((a, r) => a + r.families, 0);
-    return n + (n === 1 ? ' release' : ' releases') + ' · ' + f + (f === 1 ? ' family ' : ' families ') + this.periodWords();
+    return n + (n === 1 ? ' hand-out' : ' hand-outs') + ' · ' + f + (f === 1 ? ' family ' : ' families ') + this.periodWords();
   });
   /** The barangays in the person's scope with no release, as one line (never drawn as rows of zeros). */
   protected readonly noRelease = computed(() => {
     const me = this.access.current();
     const all = me.superAdmin || me.scope === 'lgu' ? BARANGAYS.length : me.scope.length;
     const n = Math.max(0, all - (this.byBrgy()?.length ?? 0));
-    return n ? n + (n === 1 ? ' barangay: no releases ' : ' barangays: no releases ') + this.periodWords() : '';
+    return n ? n + (n === 1 ? ' barangay: none handed out ' : ' barangays: none handed out ') + this.periodWords() : '';
   });
   /** An exact decimal from the server ("1200.000") as staff read it ("1,200"), never rounded. */
   protected qty(q: string | number) {

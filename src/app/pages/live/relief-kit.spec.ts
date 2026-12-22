@@ -44,11 +44,11 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     for (const active of ['inventory', 'ledger']) {
       const x = render({ active });
       expect(x.links('.rtabs a[aria-current="page"]').map((a) => a.textContent!.trim())).toEqual(['Inventory']);
-      expect(x.el.textContent).toContain('What goods we have, and where they are kept.');
+      expect(x.el.textContent).toContain('All relief goods in your warehouses.');
       TestBed.resetTestingModule();
     }
     const h = render({ active: 'handoff' });
-    expect(h.el.textContent).toContain('Scan a family’s relief QR to hand out what was approved.');
+    expect(h.el.textContent).toContain('Give approved relief to families.');
   });
 
   it('marks Operations as a tab of its own, and has no Programs tab (owner, 22 Dec 2026)', () => {

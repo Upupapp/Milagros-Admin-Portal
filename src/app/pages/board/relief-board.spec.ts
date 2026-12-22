@@ -96,7 +96,7 @@ async function render(summary: (q: Record<string, string>) => object = () => SUM
 describe('Relief & logistics: releases by barangay and by item (board 5)', () => {
   it('lists the barangays with releases, most first, with families, and counts the rest in one line', async () => {
     const { card, words, el } = await render();
-    expect(card('rb-h').textContent).toContain('4 releases · 7 families this week');
+    expect(card('rb-h').textContent).toContain('4 hand-outs · 7 families this week');
     const rows = Array.from(el.querySelectorAll('table.rb tbody tr')).map((r) =>
       Array.from(r.querySelectorAll('td'))
         .map((d) => d.textContent!.trim())
@@ -104,7 +104,7 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
         .join(' '),
     );
     expect(rows).toEqual(['Tawad 3 5', 'Bacolod 1 2']);
-    expect(card('rb-h').textContent).toContain('25 barangays: no releases this week');
+    expect(card('rb-h').textContent).toContain('25 barangays: none handed out this week');
     // Review run 3 (19 Dec 2026): a count noun in its plural, a measure as it is; a share bar fills each row.
     expect(words(card('ri-h')).filter(Boolean)).toEqual(['Sample food pack', '1,200 packs', 'Sample drinking water', '480.5 litre']);
     expect(card('ri-h').textContent).toContain('2 items this week');
@@ -128,7 +128,7 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     period.value = 'today';
     period.dispatchEvent(new Event('change'));
     await until(
-      () => el.querySelector('#rb-h')!.closest('.bcard')!.textContent!.includes('1 release · 1 family today'),
+      () => el.querySelector('#rb-h')!.closest('.bcard')!.textContent!.includes('1 hand-out · 1 family today'),
       () => f.detectChanges(),
     );
     const q = api.summary.mock.calls[1][0];
@@ -136,7 +136,7 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     period.value = 'week';
     period.dispatchEvent(new Event('change'));
     f.detectChanges();
-    expect(el.querySelector('#rb-h')!.closest('.bcard')!.textContent).toContain('4 releases · 7 families this week');
+    expect(el.querySelector('#rb-h')!.closest('.bcard')!.textContent).toContain('4 hand-outs · 7 families this week');
     expect(api.summary).toHaveBeenCalledTimes(2);
   });
 
@@ -162,17 +162,17 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     period.value = 'event:d1';
     period.dispatchEvent(new Event('change'));
     await until(
-      () => el.querySelector('#rb-h')!.closest('.bcard')!.textContent!.includes('2 releases · 2 families in Sample Typhoon'),
+      () => el.querySelector('#rb-h')!.closest('.bcard')!.textContent!.includes('2 hand-outs · 2 families in Sample Typhoon'),
       () => f.detectChanges(),
     );
     expect(api.summary.mock.calls[1][0]).toEqual(expect.objectContaining({ event_id: 'd1', from: '2026-11-26' }));
     // Owner's pick A (17 Dec 2026): the number cards; requests waiting are not counted by disaster.
-    expect(el.textContent).toContain('To review3');
+    expect(el.textContent).toContain('Requests to review3');
     // Relief plan B4 (18 Dec 2026): the old staff-draft queue is not counted or tagged; beside the figure, new and under review.
     expect(el.textContent).not.toContain('Staff drafts');
-    expect(el.textContent).toContain('New2');
-    expect(el.textContent).toContain('Under review1');
-    expect(el.textContent).toContain('Released in Sample Typhoon2');
+    expect(el.textContent).toContain('Not started2');
+    expect(el.textContent).toContain('Started1');
+    expect(el.textContent).toContain('Handed out in Sample Typhoon2');
     expect(el.textContent).not.toContain('Open the requests');
     expect(el.textContent).not.toContain('test data');
   });
@@ -180,7 +180,7 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
   it('New-user walk (16 Dec 2026): counts the family requests the Requests tab opens, or says a review assignment is needed', async () => {
     const counted = await render();
     await until(
-      () => counted.el.textContent!.includes('To review3'),
+      () => counted.el.textContent!.includes('Requests to review3'),
       () => counted.f.detectChanges(),
     );
     expect(counted.el.querySelector('.bfigs, [aria-label="Key figures"]')?.textContent ?? counted.el.textContent).toContain('5');
@@ -230,7 +230,7 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
       () => !!waiting(),
       () => f.detectChanges(),
     );
-    expect(waiting()!.textContent).toContain('Waiting3');
+    expect(waiting()!.textContent).toContain('Families waiting3');
     expect(waiting()!.textContent).toContain('Within 7 days1');
     expect(waiting()!.textContent).toContain('Later2');
     expect(waiting()!.querySelector('a')?.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs?stage=waiting');
@@ -251,12 +251,12 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     const { f, el } = await render();
     const card = (note: string) => [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes(note));
     await until(
-      () => !!card('No family is waiting') && !!card('No pack waiting to be handed out'),
+      () => !!card('None waiting') && !!card('None to hand out'),
       () => f.detectChanges(),
     );
     const side = (note: string) => card(note)!.querySelector('.kside')?.textContent!.replace(/\s+/g, '');
-    expect(side('No family is waiting')).toBe('Within7days0Later0');
-    expect(side('No pack waiting to be handed out')).toBe('Approved0Stockreserved0');
+    expect(side('None waiting')).toBe('Within7days0Later0');
+    expect(side('None to hand out')).toBe('Approved0Stockheld0');
     intake = {
       context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
       queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),
@@ -265,22 +265,22 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
   it('an older server without these fields says so; the rest of the page keeps its figures', async () => {
     const { relief_by_barangay: _b, relief_by_item: _i, ...older } = SUMMARY.relief.data;
     const { card, el } = await render(() => ({ ...SUMMARY, relief: ok(older) }));
-    expect(card('rb-h').textContent).toContain('Releases by barangay can’t be shown yet.');
-    expect(card('ri-h').textContent).toContain('Releases by item can’t be shown yet.');
-    expect(el.textContent).toContain('Released this week4');
+    expect(card('rb-h').textContent).toContain('Hand-outs by barangay can’t be shown yet.');
+    expect(card('ri-h').textContent).toContain('Hand-outs by item can’t be shown yet.');
+    expect(el.textContent).toContain('Handed out this week4');
     // 19 Dec 2026: the Released card opens Requests › Collected, the requests whose relief was released or received.
-    const released = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('Released this week'))!;
+    const released = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('Handed out this week'))!;
     expect(released.querySelector('a')?.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs?stage=given_out');
   });
   it('the Low stock card says no stock is recorded yet when there is no batch at all (19 Dec 2026)', async () => {
     const empty = { ...SUMMARY, stock: ok({ authority: 'test_only', lots: 0, low_stock_lots: 0, unknown_lots: 0, items_low: [] }) };
     const { el } = await render(() => empty);
-    const low = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('No stock recorded yet'));
+    const low = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('No stock yet'));
     expect(low).toBeTruthy();
-    expect(el.textContent).not.toContain('Every batch is above its low-stock level');
+    expect(el.textContent).not.toContain('None below its low-stock level');
   });
 
-  it('Needs attention lists the stock problems by kind, each opening Inventory on that status (redesign brief, 21 Dec 2026)', async () => {
+  it('Needs you now lists the stock problems by kind, each with a button to Inventory on that status (redesign brief, 21 Dec 2026)', async () => {
     const lot = (id: string, balance: object, over: object = {}) => ({
       lot_id: id,
       lot_code: 'SAMPLE-' + id,
@@ -301,18 +301,23 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
       lot('e', { available: '1', on_hand: '1', low_stock: true }),
     ];
     const { el, f } = await render(undefined, [], lots);
+    const stockLines = () =>
+      [...el.querySelectorAll('.alerts li')].filter((li) => li.querySelector('a')?.getAttribute('href')?.includes('/inventory'));
     await until(
-      () => el.querySelectorAll('.alerts li').length === 4,
+      () => stockLines().length === 4,
       () => f.detectChanges(),
     );
-    const lines = [...el.querySelectorAll('.alerts a')].map((a) => a.textContent!.replace(/\s+/g, ' ').trim());
+    const lines = stockLines().map(
+      (li) => li.querySelector('.tag')!.textContent!.trim() + ' ' + li.querySelector('.at')!.textContent!.trim(),
+    );
     expect(lines).toEqual([
       '1 batch is past its expiry date',
       '1 batch has nothing left to give',
       '1 batch is not counted yet',
-      '1 batch is low on stock',
+      '1 batch is low',
     ]);
-    expect(el.querySelector('.alerts a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory?status=expired');
+    expect(stockLines()[0]!.querySelector('a')!.textContent!.trim()).toBe('See them');
+    expect(stockLines()[0]!.querySelector('a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory?status=expired');
     // Stock on hand: the same words as Inventory, most urgent first.
     const tags = [...el.querySelectorAll('[aria-labelledby="rs-h"] .bars .tag')].map((t) => t.textContent!.trim());
     expect(tags).toEqual(['Expired', 'Out', 'Not counted', 'Low', 'Available']);
