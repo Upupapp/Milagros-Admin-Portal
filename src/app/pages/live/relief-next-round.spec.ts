@@ -607,3 +607,23 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
     expect(page.done()).toMatchObject({ draft: false });
   });
 });
+
+describe('Leaving New operation mid-step (end-to-end run, 22 Dec 2026)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('asks before a reload once a kind or plan is in, and not after the operation is made', async () => {
+    const { page } = await setup({ stageC: true });
+    await vi.waitFor(() => expect(page.office()).toBe(office));
+    const asks = () => {
+      const e = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(asks()).toBe(false);
+    page.choose('regular');
+    expect(page.name()).not.toBe('');
+    expect(asks()).toBe(true);
+    page.done.set({ id: 'op-1', name: page.name(), kind: 'regular', opens: '', closes: '', programs: '', draft: false, plan: '' });
+    expect(asks()).toBe(false);
+  });
+});

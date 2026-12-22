@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -426,6 +426,14 @@ export class ReliefNextRoundPage {
   readonly plan = new PlanStock(inject(ReliefStockApi), inject(ReliefApi));
   /** A draft opened to finish (Operations › Finish and start: `?draft=<id>`); null for a new operation. */
   readonly draftOf = signal<ReliefCycle | null>(null);
+  /**
+   * End-to-end run (22 Dec 2026): a reload mid-step lost the name and plan with no word. Once a kind, name or plan row is
+   * in, a reload or closing the tab asks first (as Add resident does); after the operation is made nothing is lost.
+   */
+  readonly unsaved = computed(() => !this.done() && (!!this.name().trim() || this.rows().length > 0));
+  @HostListener('window:beforeunload', ['$event']) protected unload(e: BeforeUnloadEvent) {
+    if (this.unsaved()) e.preventDefault();
+  }
   /** With no relief program yet, the first operation's office is chosen here (null while the offices are read). */
   readonly offices = signal<ReliefOfficeOption[] | null>(null);
   readonly officesError = signal('');

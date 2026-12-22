@@ -47,7 +47,9 @@ import { Icon } from '../core/ui';
     .ttl { display: flex; align-items: center; gap: var(--s-2); color: var(--brand-700); }
     h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
     p { margin: 0; overflow-wrap: anywhere; }
-    .vf { position: relative; min-height: 12rem; border-radius: var(--r-lg); background: var(--brand-wash); border: 1px dashed var(--brand-200);
+    /* End-to-end run (22 Dec 2026): beside a taller Look up card the camera box takes the extra height, so no empty band
+       sits under the image note. */
+    .vf { position: relative; flex: 1 0 auto; min-height: 12rem; border-radius: var(--r-lg); background: var(--brand-wash); border: 1px dashed var(--brand-200);
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); padding: var(--s-4); text-align: center;
       color: var(--muted); font-size: var(--fs-sm); overflow: hidden; }
     .vf.live { padding: 0; background: var(--ink); border-style: solid; border-color: var(--brand); }

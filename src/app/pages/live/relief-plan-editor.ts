@@ -84,13 +84,13 @@ import { RELIEF_STYLES } from './relief-kit';
                     <option [value]="b.id">{{ b.name }}</option>
                   }
                 </select>
-                <select [attr.name]="'plan-w-' + i" [attr.aria-label]="'Warehouse, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.warehouse_id" (ngModelChange)="set(i, 'warehouse_id', $event)">
+                <select [attr.name]="'plan-w-' + i" [attr.aria-label]="'Warehouse, row ' + (i + 1)" [attr.title]="nameOf(stock().warehouses(), r.warehouse_id)" [disabled]="disabled()" [ngModel]="r.warehouse_id" (ngModelChange)="set(i, 'warehouse_id', $event)">
                   <option value="">Choose</option>
                   @for (w of stock().warehouses(); track w.id) {
                     <option [value]="w.id">{{ w.name }}</option>
                   }
                 </select>
-                <select [attr.name]="'plan-i-' + i" [attr.aria-label]="'Item, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.item_id" (ngModelChange)="set(i, 'item_id', $event)">
+                <select [attr.name]="'plan-i-' + i" [attr.aria-label]="'Item, row ' + (i + 1)" [attr.title]="nameOf(stock().items(), r.item_id)" [disabled]="disabled()" [ngModel]="r.item_id" (ngModelChange)="set(i, 'item_id', $event)">
                   <option value="">Choose</option>
                   @for (it of stock().items(); track it.id) {
                     <option [value]="it.id">{{ it.name }}</option>
@@ -128,7 +128,9 @@ import { RELIEF_STYLES } from './relief-kit';
     `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}
     /* Each barangay row on two lines (Ella, 22 Dec 2026): five columns, then the dates and Remove; one column on a phone. */
     .prows{container-type:inline-size;display:flex;flex-direction:column;font-size:var(--fs-sm);min-width:0}
-    .phead,.prow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.3fr) 5.5rem 5.5rem;gap:var(--s-1) var(--s-2);align-items:center}
+    /* End-to-end run (22 Dec 2026): at a 1017 px window the longest barangay, warehouse and item names show whole; the
+       two number columns give up the room they did not use. */
+    .phead,.prow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1.3fr) 5rem 4.5rem;gap:var(--s-1) var(--s-2);align-items:center}
     .phead{padding:0 0 var(--s-1);border-bottom:1px solid var(--line);font-size:var(--fs-xs);font-weight:500;color:var(--muted)}
     .phead span{white-space:nowrap}
     .prow{padding:var(--s-2) 0;border-bottom:1px solid var(--line)}
@@ -238,6 +240,10 @@ export class ReliefPlanEditor {
         to: last?.to ?? '',
       },
     ]);
+  }
+  /** The chosen warehouse's or item's whole name, shown on hover when a narrow window cuts it in its box. */
+  nameOf(list: readonly { id: string; name: string }[], id: string): string | null {
+    return list.find((x) => x.id === id)?.name ?? null;
   }
   free(r: PlanRow) {
     const s = this.stock(),

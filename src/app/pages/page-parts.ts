@@ -75,7 +75,8 @@ function ownText(head: Element): string {
     .pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); justify-content: space-between; }
     .where { font-size: var(--fs-xs); color: var(--muted); }
     .full { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-    .full a { min-height: var(--ctl-lg); padding: 0 var(--s-3); border-color: transparent; border-radius: var(--r-md); background: var(--slate-50); color: var(--slate); font-size: var(--fs-md); font-weight: 500; }
+    /* End-to-end run (22 Dec 2026): each step sits in the middle of its equal tile, so short and long names read evenly. */
+    .full a { justify-content: center; text-align: center; min-height: var(--ctl-lg); padding: 0 var(--s-3); border-color: transparent; border-radius: var(--r-md); background: var(--slate-50); color: var(--slate); font-size: var(--fs-md); font-weight: 500; }
     .full .n { flex: none; background: var(--white); color: var(--slate); }
     .full .done { background: var(--brand-50); color: var(--brand-700); } .full .done .n { background: var(--brand); color: var(--white); }
     .full .on { background: var(--brand); color: var(--white); } .full .on .n { background: var(--white); color: var(--brand-700); }
