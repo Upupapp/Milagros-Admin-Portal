@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ReliefTabs } from './relief-kit';
+import { CurrentRound } from '../../core/relief-current-round';
 
 function render(inputs: Record<string, unknown>) {
   TestBed.configureTestingModule({ imports: [ReliefTabs], providers: [provideRouter([])] });
@@ -89,5 +90,25 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     expect(x.el.querySelector('.rparts')).toBeNull();
     expect(x.links('a').some((a) => /Stock levels|Stock movements/.test(a.textContent!))).toBe(false);
     expect(x.el.querySelector('.roundstrip')).toBeNull();
+  });
+  it('End-to-end run (22 Dec 2026): names only operations still open under Now giving', () => {
+    const x = render({ active: 'requests' });
+    const row = (label: string, open: boolean) => ({
+      program: { key: label, label: 'Sample program ' + label },
+      cycleId: 'cycle-' + label,
+      label: 'Sample operation ' + label,
+      opens_at: '2026-12-01T00:00:00Z',
+      closes_at: '2027-12-01T00:00:00Z',
+      office_id: 'office',
+      open,
+      canMove: false,
+    });
+    TestBed.inject(CurrentRound).rows.set([row('A', true), row('B', false)]);
+    x.fixture.detectChanges();
+    expect(x.el.textContent).toContain('Now giving: Sample operation A');
+    expect(x.el.textContent).not.toContain('Sample operation B');
+    TestBed.inject(CurrentRound).rows.set([row('B', false)]);
+    x.fixture.detectChanges();
+    expect(x.el.textContent).not.toContain('Now giving');
   });
 });

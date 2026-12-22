@@ -110,6 +110,11 @@ export class StockCorrectionPage {
   readonly pending = signal<Pending | null>(null);
   readonly outcome = signal<CorrectionOutcome | null>(null);
   readonly entries = signal<LedgerEntry[]>([]);
+  /** End-to-end run (22 Dec 2026): after a save only the newest entries show, so the page stays about one screen. */
+  readonly historyShown = 5;
+  readonly lastEntries = computed(() => this.entries().slice(-this.historyShown));
+  /** The history has more pages than were read (the batch's own page has them all). */
+  readonly historyMore = signal(false);
   readonly busy = signal(false);
   readonly writing = signal(false);
   readonly conflict = signal(false);
@@ -652,10 +657,17 @@ export class StockCorrectionPage {
     if (!l) return;
     const epoch = this.epoch;
     try {
-      const r = await this.stock.ledger(l.item.id, l.warehouse.id, l.lot_id, undefined, this.controller?.signal);
+      // The server lists a batch's history oldest first: read up to five pages so the newest entries are the last.
+      let r = await this.stock.ledger(l.item.id, l.warehouse.id, l.lot_id, undefined, this.controller?.signal),
+        items = r.items;
+      for (let page = 1; r.next_cursor && page < 5 && epoch === this.epoch; page++) {
+        r = await this.stock.ledger(l.item.id, l.warehouse.id, l.lot_id, r.next_cursor, this.controller?.signal);
+        items = items.concat(r.items);
+      }
       if (epoch === this.epoch) {
-        this.entries.set(r.items);
-        this.ledgerError.set(r.next_cursor ? 'Showing the latest entries; the batch’s own page in Inventory has them all.' : '');
+        this.entries.set(items);
+        this.historyMore.set(!!r.next_cursor);
+        this.ledgerError.set('');
       }
     } catch (e) {
       if (epoch === this.epoch) {

@@ -409,7 +409,9 @@ export class ReliefOperationsPage {
   }
   async close() {
     const c = this.closing();
-    if (!c || !this.reason().trim()) return;
+    // End-to-end run (22 Dec 2026): a double click sent the close twice (the second got "Someone else changed this
+    // record"); a close already on its way is not sent again.
+    if (!c || this.busy() || !this.reason().trim()) return;
     this.busy.set(true);
     this.error.set('');
     try {

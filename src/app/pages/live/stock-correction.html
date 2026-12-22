@@ -183,7 +183,7 @@
                             [placeholder]="l.unit.precision ? 'Up to ' + l.unit.precision + ' decimal places · 0 if empty' : 'Whole number · 0 if empty'"
                             [ngModel]="input().count"
                             (ngModelChange)="set('count', $event)"
-                            aria-describedby="count-unit-help" /><span class="u">{{ l.unit.unit_code }}</span></span
+                            aria-describedby="count-unit-help" /><span class="u">{{ unit(input().count.trim() || 2, l.unit.unit_code) }}</span></span
                         ></label
                       >
                       <label class="rfield"
@@ -323,7 +323,15 @@
         <p role="status">{{ ledgerError() }}</p>
       }
       @if (entries().length) {
-        <app-stock-history [entries]="entries()" />
+        <app-stock-history [entries]="lastEntries()" />
+        @if (entries().length > historyShown || historyMore()) {
+          <p class="rhint">
+            The last {{ historyShown }} of {{ entries().length }}{{ historyMore() ? ' or more' : '' }} entries.
+            @if (selected(); as l) {
+              <a [routerLink]="['/sakuna/relief-and-logistics/inventory', l.lot_id]">See the batch’s whole history</a>
+            }
+          </p>
+        }
       } @else {
         <p>No entries yet. If the count didn’t change, nothing new is recorded.</p>
       }

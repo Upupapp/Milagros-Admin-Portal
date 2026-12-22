@@ -178,6 +178,18 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     expect(x.button('Bring back')).toBeTruthy();
   });
 
+  it('End-to-end run (22 Dec 2026): a double click on Close operation sends the close once', async () => {
+    const x = await setup([op(1, { archived_at: null, status: 'open' })]);
+    const api = x.api as typeof x.api & { closeCycle: ReturnType<typeof vi.fn> };
+    api.closeCycle = vi.fn(async () => ({ ...op(1), ...closed, version: 2 }));
+    x.page.closing.set(op(1));
+    x.page.reason.set('The hand-out is done.');
+    const first = x.page.close();
+    const second = x.page.close();
+    await Promise.all([first, second]);
+    expect(api.closeCycle).toHaveBeenCalledTimes(1);
+  });
+
   it('shows no Archived list or Archive button on an older server', async () => {
     const x = await setup([op(1), op(2, { ...closed })]);
     const text = x.render();

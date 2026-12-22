@@ -140,12 +140,16 @@ export class ReliefTabs {
   protected readonly giving = computed(() => {
     if (this.tab() === 'stock' || !this.nowGiving()) return [];
     const summaries = new Map(this.current.summaries().map((p) => [p.key, p.summary]));
-    return (this.current.rows() ?? []).map((r) => ({
-      key: r.program.key,
-      program: r.program.label,
-      operation: r.label,
-      summary: summaries.get(r.program.key) || 'its allowance is on the operation’s page',
-    }));
+    // End-to-end run (22 Dec 2026): a program whose operation was closed (or archived) gives nothing now, so it is not
+    // named here; the Overview already said "None giving now".
+    return (this.current.rows() ?? [])
+      .filter((r) => r.open)
+      .map((r) => ({
+        key: r.program.key,
+        program: r.program.label,
+        operation: r.label,
+        summary: summaries.get(r.program.key) || 'its allowance is on the operation’s page',
+      }));
   });
 }
 

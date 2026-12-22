@@ -122,7 +122,7 @@ function setup(withLedger = false) {
     context: vi.fn(async () => context),
     inventory: vi.fn(async () => ({ items: [l], next_cursor: null, server_time: l.server_time })),
     balance: vi.fn(async () => structuredClone(l)),
-    ledger: vi.fn(async () => ({ items: withLedger ? [correctionEntry()] : [], next_cursor: null })),
+    ledger: vi.fn(async () => ({ items: withLedger ? [correctionEntry()] : [], next_cursor: null as string | null })),
   };
   const api = {
     correct: vi.fn(async (_id: string, body: CorrectStock) => outcome(body)),
@@ -434,5 +434,29 @@ describe('Correct a count: end-to-end run (22 Dec 2026)', () => {
     expect(s.page.unit('199', 'pack')).toBe('packs');
     expect(s.page.unit('1', 'pack')).toBe('pack');
     expect(s.page.unit('8.250', 'kg')).toBe('kg');
+  });
+});
+describe('Correct a count after saving: end-to-end run (22 Dec 2026)', () => {
+  it('shows only the last five history entries, oldest pages read first, and links to the whole history', async () => {
+    const s = setup(true);
+    const entry = (i: number): LedgerEntry => ({ ...correctionEntry(), movement_id: 'movement-' + i, reason: 'Sample entry ' + i });
+    s.stock.ledger
+      .mockResolvedValueOnce({ items: [0, 1, 2, 3, 4].map(entry), next_cursor: 'next' })
+      .mockResolvedValueOnce({ items: [5, 6, 7].map(entry), next_cursor: null });
+    await ready(s);
+    await s.page.submit();
+    await until(
+      () => s.page.entries().length === 8,
+      () => s.fixture.detectChanges(),
+    );
+    s.fixture.detectChanges();
+    const el = s.fixture.nativeElement as HTMLElement;
+    const rows = [...el.querySelectorAll('app-stock-history tbody tr')].map((r) => r.textContent!);
+    expect(rows.length).toBe(5);
+    expect(rows.some((r) => r.includes('Sample entry 7'))).toBe(true);
+    expect(rows.some((r) => r.includes('Sample entry 2'))).toBe(false);
+    expect(el.textContent).toContain('The last 5 of 8 entries.');
+    const whole = [...el.querySelectorAll('a')].find((a) => a.textContent?.includes('See the batch’s whole history'));
+    expect(whole?.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory/lot');
   });
 });
