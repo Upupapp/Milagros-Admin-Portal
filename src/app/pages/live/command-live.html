@@ -60,7 +60,7 @@
 @if(view==='resources'){<div class="bsplit">
   <section class="bcard" aria-labelledby="rs-h" [attr.aria-busy]="busy()">
     <div class="bhead"><h2 id="rs-h">Your offices' resources and their readiness</h2>
-      <div class="toolbar frow"><label class="fp"><span class="pl">Barangay</span><select aria-label="Barangay the teams serve" [disabled]="busy()||writing()" [ngModel]="barangayId()" (ngModelChange)="changeResourceBarangay($event)">@for(b of ctx.barangays;track b.id){<option [value]="b.id">{{b.name}}</option>}</select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span></label></div></div>
+      <div class="toolbar frow"><label class="fp"><span class="pl">Barangay served</span><select aria-label="Barangay the teams serve" [disabled]="busy()||writing()" [ngModel]="barangayId()" (ngModelChange)="changeResourceBarangay($event)">@for(b of ctx.barangays;track b.id){<option [value]="b.id">{{b.name}}</option>}</select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span></label></div></div>
     @if(resources().length){<div class="scroll-x"><table class="blist"><caption class="sr-only">Your offices' resources and their readiness</caption>
       <thead><tr><th>Resource</th><th>Readiness</th><th class="r">Available</th></tr></thead>
       <tbody>@for(r of resources();track r.resource.id){

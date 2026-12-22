@@ -1786,7 +1786,12 @@ export class LiveCommandPage {
         : this.view === 'command'
           ? // UI review FE-06 (3 Dec 2026): the Command overview says what it holds.
             'Incidents, teams, centers, stock and advisories.'
-          : 'One record per incident, with its original evidence.';
+          : this.view === 'intake'
+            ? // Sakuna review (23 Dec 2026): the form says what it is for, not the list's line.
+              'Record a call, a radio message or a walk-in as an incident report.'
+            : this.view === 'queue'
+              ? 'Every incident report, from the first call to the closing approval.'
+              : 'One record per incident, with its original evidence.';
   /**
    * QA (1 Dec 2026): the step each screen opens on, by the start of its heading: the screen's own task, never the first
    * part drawn (the incident screen opened on the folded staff assessment). A resource with no current readiness check

@@ -324,7 +324,8 @@ export class ReportsBoard {
         share: c.present && c.capacity ? Math.min(1, c.present / c.capacity) : 0,
       }));
     const none = !(m || roster) ? 'Not shown' : centres.length ? 'No other center' : 'No center yet';
-    while (centres.length < 3) centres.push({ name: none, value: DASH, share: 0 });
+    // Sakuna review (23 Dec 2026): one line says there is no other center, not the same words twice.
+    if (centres.length < 3) centres.push({ name: none, value: DASH, share: 0 });
     return {
       present: show(present),
       of: places === null ? 'people' : 'of ' + num(places),
@@ -367,18 +368,23 @@ export class ReportsBoard {
 
   protected readonly stock = computed(() => usable(this.sum()?.stock));
   /** The lowest three, the emptiest first. The line for "low" stands at four fifths of the bar. */
-  protected readonly low = computed(() =>
-    (this.stock()?.items_low ?? [])
+  protected readonly low = computed(() => {
+    const items = this.stock()?.items_low ?? [];
+    // Sakuna review (23 Dec 2026): two batches of one item read "Family food pack" twice; each then names its place
+    // (and its batch, when both are in one place) so the two can be told apart.
+    const twice = (x: (typeof items)[number]) => items.filter((y) => y.item === x.item).length > 1;
+    const sameShelf = (x: (typeof items)[number]) => items.filter((y) => y.item === x.item && y.warehouse === x.warehouse).length > 1;
+    return items
       .map((x) => ({
         key: x.lot_id,
-        name: x.item,
+        name: !twice(x) ? x.item : x.item + ' · ' + (sameShelf(x) ? x.lot_code : x.warehouse),
         left: x.available === null ? 'Not counted' : stockAmount(x.available) + ' ' + stockUnit(x.unit_code, x.available) + ' left',
         line: stockAmount(x.line),
         share: Number(x.line) > 0 ? Math.min(1, (Number(x.available ?? 0) / Number(x.line)) * 0.8) : 0,
       }))
       .sort((a, b) => a.share - b.share)
-      .slice(0, 3),
-  );
+      .slice(0, 3);
+  });
 
   protected readonly totals = computed(() => {
     const t = this.relief()?.totals;

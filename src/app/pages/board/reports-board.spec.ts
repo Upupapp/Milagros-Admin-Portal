@@ -138,6 +138,45 @@ describe('Reports & executive: Overview (API mode)', () => {
     expect(Array.from(relief.querySelectorAll('app-action-menu .list button')).map(words)).toEqual(['Print', 'Excel', 'PDF']);
   });
 
+  it('Sakuna review (23 Dec 2026): two low batches of one item are told apart by their place', async () => {
+    const lot = (id: string, warehouse: string) => ({
+      lot_id: id,
+      lot_code: 'B-' + id,
+      item_id: 'i1',
+      item: 'Family food pack',
+      warehouse_id: 'w-' + warehouse,
+      warehouse,
+      available: '0',
+      line: '10',
+      unit_code: 'pack',
+    });
+    api.on((c) =>
+      c.path === '/staff/sakuna-analytics/summary'
+        ? {
+            status: 200,
+            body: {
+              stock: {
+                status: 'available',
+                reasons: [],
+                complete: true,
+                checked_at: new Date().toISOString(),
+                data: {
+                  authority: 'test_only',
+                  lots: 9,
+                  low_stock_lots: 2,
+                  unknown_lots: 0,
+                  items_low: [lot('a', 'MSWDO'), lot('b', 'Tawad')],
+                },
+              },
+            },
+          }
+        : undefined,
+    );
+    const t = await open();
+    await t.settle(() => words(t.main()).includes('Family food pack · MSWDO'));
+    expect(words(t.main())).toContain('Family food pack · Tawad');
+  });
+
   it('choosing a barangay asks for that barangay only', async () => {
     const t = await open();
     const pick = () => t.main().querySelector('select[aria-label="Barangay"]') as HTMLSelectElement;
