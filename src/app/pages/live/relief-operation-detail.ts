@@ -226,7 +226,7 @@ import { qtyUnit } from '../../core/relief-qty';
          get, beside it, has no empty band above its button. */
       .opgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--s-3); align-items: stretch; }
       .fams { container-type: inline-size; }
-      @container (min-width: 24rem) { .fams .figs { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+      @container (min-width: 22rem) { .fams .figs { grid-template-columns: repeat(4, minmax(0, 1fr)); } .fams .figs > div { padding: var(--s-2); } }
       .about { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-5); }
       .about h3 { flex: 0 0 100%; }
       /* The facts spread evenly across the strip, so it never ends part-way with an empty right end. */
