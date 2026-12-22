@@ -578,7 +578,11 @@ describe('Final run (11 Dec 2026): the steps and the reload say what is true', (
     h.detectChanges();
     const el = h.routeNativeElement as HTMLElement;
     // 0 of 5 checks complete and not published: steps 2 and 3 keep their numbers though they were passed.
-    expect(stepMarks(el)).toEqual(['✓✓', '2', '3', '4']);
+    // Sakuna review (23 Dec 2026): so does Evidence while nothing is recorded (it read "✓" at "0 of 13 recorded").
+    expect(stepMarks(el)).toEqual(['1', '2', '3', '4']);
+    page.bundle.set(recorded('x'));
+    h.detectChanges();
+    expect(stepMarks(el)[0]).toBe('✓✓');
     const done = bundle();
     done.assessment.actions = done.assessment.actions.map((a) => ({ ...a, status: 'complete' as const }));
     page.bundle.set(done);

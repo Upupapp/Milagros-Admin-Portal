@@ -26,7 +26,7 @@ export interface FaqGroup {
   items: FaqItem[];
 }
 
-export const SAKUNA_FAQ: FaqGroup[] = [
+const FAQ_GROUPS: FaqGroup[] = [
   {
     id: 'figures',
     title: 'Reading figures',
@@ -603,6 +603,24 @@ export const SAKUNA_FAQ: FaqGroup[] = [
     ],
   },
 ];
+
+/**
+ * Sakuna review (23 Dec 2026): the groups follow a storm from start to finish, so a new staff member starts with what to do
+ * before a storm; how to read odd figures comes last. The content is unchanged.
+ */
+const FAQ_ORDER = [
+  'Before a storm',
+  'Incidents & response',
+  'Evacuation centers & evacuees',
+  'Relief & stock',
+  'Damage & needs',
+  'Advisories',
+  'Hotlines & directory',
+  'Preparedness & household support',
+  'Reports',
+  'Reading figures',
+];
+export const SAKUNA_FAQ: FaqGroup[] = [...FAQ_GROUPS].sort((a, b) => FAQ_ORDER.indexOf(a.title) - FAQ_ORDER.indexOf(b.title));
 
 /** Every answer, with its group, in page order. */
 export const FAQ_ITEMS = SAKUNA_FAQ.flatMap((g) => g.items.map((item) => ({ group: g, item })));

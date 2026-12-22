@@ -10,17 +10,18 @@ import { until } from '../../testing/until';
 /** FE-17: the staff Sakuna FAQ holds the reading notes that used to sit on the Sakuna screens. */
 describe('Sakuna FAQ content', () => {
   it('has the agreed groups, each with questions and plain answers, and unique anchors', () => {
+    // Sakuna review (23 Dec 2026): in the order of a storm, "Before a storm" first and "Reading figures" last.
     expect(SAKUNA_FAQ.map((g) => g.title)).toEqual([
-      'Reading figures',
+      'Before a storm',
       'Incidents & response',
       'Evacuation centers & evacuees',
       'Relief & stock',
       'Damage & needs',
-      'Preparedness & household support',
       'Advisories',
       'Hotlines & directory',
+      'Preparedness & household support',
       'Reports',
-      'Before a storm',
+      'Reading figures',
     ]);
     const ids = [...SAKUNA_FAQ.map((g) => g.id), ...FAQ_ITEMS.map(({ item }) => item.id)];
     expect(new Set(ids).size).toBe(ids.length);
@@ -109,7 +110,7 @@ describe('the Sakuna FAQ page', () => {
     expect(body.querySelector('main h1')?.textContent?.trim()).toBe('Sakuna staff guide');
     expect(sideLinks(body).at(-1)).toEqual(['Staff guide', '/sakuna/faq']);
     expect(body.querySelector('nav.side ul a.active')?.textContent?.trim()).toBe('Staff guide');
-    expect(openGroups(body)).toEqual(['faq-figures']);
+    expect(openGroups(body)).toEqual(['faq-storm']); // Sakuna review (23 Dec 2026): the guide starts before a storm.
     expect(body.querySelectorAll('main details.group').length).toBe(SAKUNA_FAQ.length);
     // Not the residents' Help & FAQ, and not passed off as data.
     expect(body.querySelector('main .banner')?.textContent).toContain('Staff only');

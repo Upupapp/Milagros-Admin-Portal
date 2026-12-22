@@ -299,6 +299,9 @@ export class LivePreparednessPage {
    */
   stepDone(i: number) {
     const a = this.bundle()?.assessment;
+    // Sakuna review (23 Dec 2026): Evidence was ticked as soon as it was passed, even at "0 of 13 recorded". It is done
+    // once the evidence a validation needs is all recorded, like Planning checks once every check is complete.
+    if (i === 0) return !!a && validationGaps(a, manilaDay()).length === 0;
     if (i === 1) return !!a && a.actions.length > 0 && this.checksDone() === a.actions.length;
     if (i === 2) return !!a?.publication;
     return i < this.step();
