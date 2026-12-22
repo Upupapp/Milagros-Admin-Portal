@@ -143,13 +143,17 @@ import { RELIEF_STYLES } from './relief-kit';
     .ptable th{text-align:left;font-weight:500;color:var(--muted);padding:var(--s-1) var(--s-2);border-bottom:1px solid var(--line);white-space:nowrap}
     .ptable td{padding:var(--s-1) var(--s-2);border-bottom:1px solid var(--line);vertical-align:middle}
     .ptable select,.ptable input{height:var(--ctl-sm);min-width:0;width:100%}
+    /* At the laptop's width the selects kept too little room to show what is chosen (a Use button fills them). */
+    .ptable select{min-width:8rem}
+    /* The "Remove" header's screen-reader text stays inside the scrolling box, so the page never scrolls sideways. */
+    .scroll-x{position:relative}
     .ptable .qty{width:6rem}.ptable .num{white-space:nowrap}
     .free{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--paper);min-width:0;overflow-x:auto}
     .free h3{margin:0;font-size:var(--fs-sm);font-weight:600;color:var(--ink)}
     .ftable{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
     .ftable thead th{text-align:left;font-weight:500;font-size:var(--fs-xs);color:var(--muted);padding:0 var(--s-2) var(--s-1);white-space:nowrap}
     .ftable td,.ftable th.wh{padding:var(--s-1) var(--s-2);border-top:1px solid var(--line);vertical-align:middle;text-align:left}
-    .ftable th.wh{font-weight:500;color:var(--ink);vertical-align:top;padding-top:var(--s-2)}
+    .ftable th.wh{font-weight:500;color:var(--ink)}
     .ftable .num{white-space:nowrap}
     .ftable .act{width:1%}
     .ftable td.none{color:var(--muted)}
