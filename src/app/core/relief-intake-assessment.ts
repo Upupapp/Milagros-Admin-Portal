@@ -107,6 +107,8 @@ export class ReliefIntakeAssessmentModel {
   readonly comparison = signal<T.StaffDetail | null>(null);
   readonly original = signal<T.AssessmentOriginal | null>(null);
   readonly pending = signal<AssessmentPending | null>(null);
+  /** True only while Start the review is on its way to the server: its note is kept, but it isn't unconfirmed yet (walkthrough, 23 Dec 2026). */
+  readonly sending = signal(false);
   readonly filter = signal<AssessmentFilter>(emptyFilter());
   /** True once the server refused the Approved, Given out, Closed or All filter: it doesn't list past requests yet. */
   readonly historyUnavailable = signal(false);
@@ -499,6 +501,7 @@ export class ReliefIntakeAssessmentModel {
       let outcome: T.AssessmentOutcome;
       try {
         dispatched = true;
+        this.sending.set(true);
         outcome = await this.api.start(pending.intake_id, body);
       } catch (error) {
         if (epoch !== this.epoch) return;
@@ -517,6 +520,7 @@ export class ReliefIntakeAssessmentModel {
         this.fail(error);
       }
     } finally {
+      this.sending.set(false);
       if (epoch === this.epoch) this.busy.set(false);
     }
   }

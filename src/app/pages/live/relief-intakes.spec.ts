@@ -114,6 +114,16 @@ describe('ReliefIntakesPage', () => {
     expect(x.page.list.filter().query).toBe('Sample');
   });
 
+  it('Walkthrough (23 Dec 2026): We could not confirm your last action shows only once Start the review is no longer on its way', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3' });
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    x.page.model.pending.set({ intake_id: 'intake-3', kind: 'start_assessment' } as never);
+    x.page.model.sending.set(true);
+    expect(x.render()).not.toContain('We could not confirm your last action');
+    x.page.model.sending.set(false);
+    expect(x.render()).toContain('We could not confirm your last action');
+  });
+
   it('Refresh the list reads it again from its first page, keeping the filter (walkthrough, 23 Dec 2026)', async () => {
     const x = await setup();
     const load = vi.spyOn(x.page.list, 'loadQueue').mockResolvedValue(undefined as never);
