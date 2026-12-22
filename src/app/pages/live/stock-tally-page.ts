@@ -101,17 +101,16 @@ import { STOCK_BASE } from './stock-list';
           <div class="now">
             <dt>In stock</dt>
             <dd>{{ r.inStock === null ? 'Not counted' : n(r.inStock) + ' ' + units() }}</dd>
-            @for (line of lines(); track line) {
-              <dd class="sub">{{ line }}</dd>
-            }
-            @if (held(); as h) {
-              <dd class="sub">{{ h }}</dd>
+            @if (notes(); as t) {
+              <dd class="sub">{{ t }}</dd>
             }
           </div>
           <div>
             <dt>Expires</dt>
             <dd>{{ r.expires }}</dd>
-            <dd class="sub">{{ batchCount() }}</dd>
+            @if (batchCount(); as b) {
+              <dd class="sub">{{ b }}</dd>
+            }
           </div>
         </dl>
         @if (countFailed()) {
@@ -182,9 +181,10 @@ import { STOCK_BASE } from './stock-list';
     RELIEF_STYLES,
     `
       .rhead .pill { flex: none; }
-      /* Four figures in one row (three without the stock record), one height, the buttons on the card's bottom line. */
-      .tally { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); margin: 0; }
-      .tally.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      /* Four figures in one row (two without the stock record), one height, the buttons on the card's bottom line. In stock
+         is twice as wide, so its notes stay on one line and no tile is left with an empty band. */
+      .tally { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); gap: var(--s-2); margin: 0; }
+      .tally.three { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
       @media (max-width: 760px) { .tally { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       .tally > div { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
       .tally .now { background: var(--brand-50); }
@@ -200,8 +200,8 @@ import { STOCK_BASE } from './stock-list';
       .hist thead th { border-top: 0; padding-top: 0; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); white-space: nowrap; }
       .hist tbody th { font-weight: 500; color: var(--ink); }
       .hist small { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
-      /* One line of proof a row, the rest on hover (and in full on the batch's page), so ten rows stay within one scroll. */
-      .hist small.clip { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+      /* Two lines of proof a row at most, the rest on hover (and in full on the batch's page), so ten rows stay within two scrolls. */
+      .hist small.clip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
       .hist .fit { width: 1%; white-space: nowrap; }
       .hist .num { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
       .hist .num.out { color: var(--text); }
@@ -272,9 +272,12 @@ export class StockTallyPage {
   readonly lines = computed(() => (this.counted() ? tallyLines(this.counted()!, this.row()!.precision) : []));
   readonly held = computed(() => (this.row() ? heldLine(this.row()!) : ''));
   readonly units = computed(() => (this.row() ? unitFor(this.row()!.inStock === 1n ? 1 : 2, this.row()!.unit) : ''));
+  /** The lines under In stock on one row ("3 moved in · 3 moved out · 20 held for hand-out"), so the tiles stay short. */
+  readonly notes = computed(() => [...this.lines(), this.held()].filter(Boolean).join(' · '));
+  /** How many batches hold what is in stock ('' when none does). */
   readonly batchCount = computed(() => {
-    const n = this.row()?.lots.length ?? 0;
-    return n === 1 ? 'In 1 batch' : 'In ' + n + ' batches';
+    const n = (this.row()?.lots ?? []).filter((l) => Number(l.balance.on_hand ?? 0) > 0).length;
+    return !n ? '' : n === 1 ? 'In 1 batch' : 'In ' + n + ' batches';
   });
   readonly events = computed(() => {
     const r = this.row();

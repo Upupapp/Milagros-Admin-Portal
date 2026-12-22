@@ -31,7 +31,8 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
   template: `
     @if (canView()) {
       <app-relief-tabs active="stock">
-        @if (ctx()?.capabilities?.receive_stock) {
+        <!-- With no warehouse to receive into (none assigned, or none yet), Receive stock would lead nowhere. -->
+        @if (ctx()?.capabilities?.receive_stock && places().length) {
           <a inBanner class="btn light" [routerLink]="[base, 'stock-receive']" [queryParams]="whereQuery()"
             ><app-icon name="download" [size]="16" />Receive stock</a
           >

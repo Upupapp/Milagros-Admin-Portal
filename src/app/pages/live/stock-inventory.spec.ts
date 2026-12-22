@@ -328,6 +328,8 @@ describe('Inventory as a plain stock tally (Ella, 22 Dec 2026)', () => {
     expect(x.text()).toContain('Ask your office head or the Super Admin.');
     expect(x.text()).not.toContain('No warehouses yet');
     expect(x.text()).not.toContain('Add one to start');
+    // Receive stock would lead only to the same message, so the banner leaves it out.
+    expect(x.el.querySelector('app-page-frame a.btn')).toBeNull();
     TestBed.resetTestingModule();
     const none = await render(['View', 'Manage relief catalogue'], {}, {}, { warehouses: [], wait: false });
     expect(none.text()).toContain('No warehouses yet');

@@ -30,6 +30,8 @@ const LIST_PAGES = 5;
     @if (!allowed() || !enabled) {
       <p class="rnote" role="status">Sign in with your own relief staff account to look up relief QRs.</p>
     } @else {
+      <!-- Someone with no relief program assigned sees only that message (in the list below), not a scan form they can't use. -->
+      @if (waiting() !== 'unassigned') {
       <div class="qrgrid">
         <app-relief-qr-capture [disabled]="model.busy() || noPrograms()" [ready]="model.programSet()" (decoded)="setReference($event)" />
         <form #lookupCard class="rcard" (ngSubmit)="lookup()" aria-labelledby="qr-check-title">
@@ -117,6 +119,7 @@ const LIST_PAGES = 5;
           </div>
         </form>
       </div>
+      }
       <!-- Redesign brief (21 Dec 2026): who is approved and still waiting, each opening its hand-out step. It steps aside
            while a family is being looked up or handed out. -->
       @if (!model.result() && !model.busy()) {

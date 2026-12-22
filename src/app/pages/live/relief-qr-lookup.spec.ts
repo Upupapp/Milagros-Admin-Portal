@@ -239,6 +239,9 @@ describe('ReliefQrLookupPage', () => {
     expect(text).not.toContain('No program is giving relief now');
     expect(text).not.toContain('Choose a program you are assigned to');
     expect(x.el().querySelector('app-relief-handout-waiting button.btn.small')).toBeNull();
+    // The scan form steps aside: nothing on the page can be used until a program is assigned.
+    expect(x.el().querySelector('.qrgrid')).toBeNull();
+    expect(text).not.toContain('Look up a relief QR');
   });
 
   it('offers only programs with a published relief rule (owner, 17 Dec 2026)', async () => {

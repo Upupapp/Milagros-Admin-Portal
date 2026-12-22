@@ -137,7 +137,7 @@ describe('One item in one warehouse (plain stock tally, Ella, 22 Dec 2026)', () 
     expect(tiles).toEqual([
       'Received 300 Deliveries and starting counts',
       'Handed out 80 To families',
-      'In stock 212 packs 4 moved in 10 moved out 2 fewer after a count 20 held for hand-out',
+      'In stock 212 packs 4 moved in · 10 moved out · 2 fewer after a count · 20 held for hand-out',
       'Expires 30 Jun 2027 In 2 batches',
     ]);
     expect(x.el.querySelector('.rhead .pill')!.textContent!.trim()).toBe('In stock');
