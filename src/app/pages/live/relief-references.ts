@@ -7,13 +7,23 @@ import { AccessService, can, canOpenSub, visibleBarangays } from '../../core/acc
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
-import { exactDecimalValid } from '../../core/relief-stock-api';
+import { ReliefStockApi, exactDecimalValid, readAllLots } from '../../core/relief-stock-api';
+import {
+  HOLDS_STOCK_TEXT,
+  REMOVE_WAREHOUSE_TEXT,
+  lotHoldsStock,
+  warehouseActiveEdit,
+  warehouseActiveError,
+  warehouseHoldsStock,
+  warehouseInUse,
+} from '../../core/relief-warehouse-remove';
 import { RELIEF_ITEM_CATEGORIES, type ReliefItemCategory, ReliefApi, reliefOfficeChoices, reliefStageB } from '../../core/relief-api';
 import type {
   ReliefBarangayOption,
   ReliefContext,
   ReliefCycle,
   ReliefCycleData,
+  ReliefContextInventory,
   ReliefItem,
   ReliefItemData,
   ReliefOfficeOption,
@@ -24,6 +34,7 @@ import type {
 import { Toasts } from '../../core/toast';
 import { dateTime } from '../../core/dates';
 import { Icon } from '../../core/ui';
+import { ConfirmDialog } from './live-bits';
 import { RELIEF_STYLES, officeShortName } from './relief-kit';
 
 /** Everything the three forms can hold. Each kind sends only its own fields. */
@@ -59,6 +70,8 @@ export type ReferenceRecord = ReliefWarehouse | ReliefItem | ReliefCycle;
 export type ReferencePending =
   | { kind: ReliefReferenceKind; op: 'create'; id: string; body: { client_uuid: string; data: ReferenceData } }
   | { kind: ReliefReferenceKind; op: 'edit'; id: string; body: { client_uuid: string; expected_version: number; data: ReferenceData } };
+/** A warehouse as the relief context lists it. */
+type WarehouseRow = ReliefContextInventory['warehouses'][number];
 /** Fields the server keeps fixed while other records use this one. */
 export interface ReferenceLock {
   fields: DraftField[];
@@ -325,7 +338,7 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
 
 @Component({
   selector: 'app-relief-references',
-  imports: [DidNote, FormsModule, NgTemplateOutlet, Icon, RouterLink],
+  imports: [DidNote, FormsModule, NgTemplateOutlet, Icon, RouterLink, ConfirmDialog],
   templateUrl: './relief-references.html',
   styles: [
     RELIEF_STYLES,
@@ -337,7 +350,7 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
     ul.records li{display:flex;gap:var(--s-2);justify-content:space-between;align-items:center;padding:var(--s-2) 0;border-bottom:1px solid var(--line)}
     ul.records li>span{display:flex;flex-direction:column;min-width:0}ul.records b{font-size:var(--fs-sm);font-weight:500;color:var(--ink)}ul.records small{font-size:var(--fs-xs);color:var(--muted)}
     ul.records .recname{color:inherit;text-decoration:none}ul.records .recname:hover{color:var(--brand-700);text-decoration:underline}
-    ul.records .btn{display:inline-flex;align-items:center;gap:var(--s-1);flex:none}
+    ul.records .btn{display:inline-flex;align-items:center;gap:var(--s-1);flex:none}ul.records li>.racts{flex:none;flex-wrap:nowrap}
     .sub{display:flex;flex-direction:column;gap:var(--s-3);padding:var(--s-3);border-radius:var(--r-md);background:var(--paper);border:1px solid var(--line);container-type:inline-size}
     /* 19 Dec 2026: beside the stock list the form is narrow, so each field takes the whole width there: the Office names and
        the date-and-time fields ("am" included) are no longer cut or wrapped. A wide form keeps two fields a row. */
@@ -352,6 +365,7 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
 })
 export class ReliefReferencesPanel {
   readonly api = inject(ReliefApi);
+  private readonly stock = inject(ReliefStockApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
@@ -406,8 +420,9 @@ export class ReliefReferencesPanel {
   readonly listLabel: Record<ReliefReferenceKind, string> = { warehouse: 'Warehouses', item: 'Items', cycle: 'Operations' };
   /** On a list's own page the tray above names it, so the heading counts instead of repeating the name (STYLE.md, Name once). */
   countLine(kind: 'warehouse' | 'item') {
-    const n = kind === 'warehouse' ? this.warehouses().length : this.items().length;
-    return n + ' ' + (kind === 'warehouse' ? (n === 1 ? 'warehouse' : 'warehouses') : n === 1 ? 'item' : 'items');
+    const n = kind === 'warehouse' ? this.shownWarehouses().length : this.items().length,
+      removed = kind === 'warehouse' && this.warehouseView() === 'removed' ? 'removed ' : '';
+    return n + ' ' + removed + (kind === 'warehouse' ? (n === 1 ? 'warehouse' : 'warehouses') : n === 1 ? 'item' : 'items');
   }
   readonly lookupKind = signal<'warehouse' | 'item'>('warehouse');
   readonly lookupId = signal('');
@@ -435,6 +450,28 @@ export class ReliefReferencesPanel {
   });
   readonly warehouses = computed(() => this.context()?.inventory?.warehouses ?? []);
   readonly items = computed(() => this.context()?.inventory?.items ?? []);
+  /**
+   * Remove warehouse (Ella, 22 Dec 2026): the list shows the warehouses in use; a removed (archived) one is under
+   * "Removed", shown only while there is one, where it can be brought back. Only an empty warehouse is offered for removal.
+   */
+  readonly inUseWarehouses = computed(() => this.warehouses().filter(warehouseInUse));
+  readonly removedWarehouses = computed(() => this.warehouses().filter((w) => !warehouseInUse(w)));
+  readonly view = signal<'in-use' | 'removed'>('in-use');
+  /** The view on show: back to the warehouses in use once nothing is removed any more. */
+  readonly warehouseView = computed(() => (this.removedWarehouses().length ? this.view() : 'in-use'));
+  readonly shownWarehouses = computed(() => (this.warehouseView() === 'removed' ? this.removedWarehouses() : this.inUseWarehouses()));
+  /** Whether each warehouse in use still holds stock, once read; one not read yet is not offered for removal. */
+  readonly holding = signal<ReadonlyMap<string, boolean>>(new Map());
+  readonly removing = signal<WarehouseRow | null>(null);
+  protected readonly removeText = REMOVE_WAREHOUSE_TEXT;
+  /** Move or set aside, the way to empty a warehouse, for someone who can move stock. */
+  readonly canMoveOut = computed(() => !!this.context()?.inventory?.capabilities?.['transfer_stock'] && !this.access.viewingAs());
+  holds(id: string) {
+    return this.holding().get(id) === true;
+  }
+  removable(id: string) {
+    return this.holding().get(id) === false;
+  }
   /** Staff with an explicit warehouse list cannot use a new warehouse until it is added to their relief access. */
   readonly needsAssignment = computed(() => this.context()?.warehouse_ids !== null);
   readonly formLocked = computed(() => this.writing() || !!this.pending());
@@ -448,7 +485,7 @@ export class ReliefReferencesPanel {
       JSON.stringify(this.draft()) !== JSON.stringify(blankReferenceDraft()),
   );
   count(kind: ReliefReferenceKind) {
-    return String(kind === 'warehouse' ? this.warehouses().length : this.items().length);
+    return String(kind === 'warehouse' ? this.inUseWarehouses().length : this.items().length);
   }
   /** New for the list on show. */
   startNew() {
@@ -522,6 +559,9 @@ export class ReliefReferencesPanel {
     this.found.set(null);
     this.lookupId.set('');
     this.list.set(this.only() ?? 'warehouse');
+    this.view.set('in-use');
+    this.holding.set(new Map());
+    this.removing.set(null);
     this.formOpen.set(false);
     this.lookupOpen.set(false);
     this.busy.set(false);
@@ -541,6 +581,7 @@ export class ReliefReferencesPanel {
       this.context.set(context);
       this.barangayList.set(barangays);
       this.error.set('');
+      void this.readHolding();
       // Older servers send no office names: fall back to the canonical office list, and to IDs if that is refused.
       if (!context.offices) {
         try {
@@ -570,6 +611,59 @@ export class ReliefReferencesPanel {
     } catch {
       /* The lists stay as they were; Refresh lists reads again. */
     }
+    await this.readHolding();
+  }
+  /** Which warehouses in use still hold stock (not on the Items page). Unread or unreadable: none is offered for removal. */
+  private async readHolding() {
+    const epoch = this.epoch,
+      inv = this.context()?.inventory;
+    if (this.only() === 'item' || !inv?.capabilities?.['view_inventory']) return this.holding.set(new Map());
+    try {
+      const ids = inv.warehouses.filter(warehouseInUse).map((w) => w.id),
+        lots = await Promise.all(ids.map((id) => readAllLots(this.stock, id, undefined, this.controller?.signal)));
+      if (epoch === this.epoch) this.holding.set(new Map(ids.map((id, i) => [id, lots[i]!.some(lotHoldsStock)])));
+    } catch {
+      // Not known: no Remove is offered until Refresh lists reads it.
+      if (epoch === this.epoch) this.holding.set(new Map());
+    }
+  }
+  /**
+   * Removes a warehouse (archives it) or brings it back: reads its record for the current version and, to remove, its stock
+   * again, then sends every other field as it is. Any refusal reads the lists again, so they show what is saved now.
+   */
+  async setActive(w: WarehouseRow, active: boolean) {
+    if (this.sample || !this.canManage() || this.busy() || this.formLocked()) return;
+    const epoch = this.epoch,
+      signal = this.controller?.signal;
+    this.writing.set(true);
+    this.error.set('');
+    this.notice.set('');
+    this.saved.set(null);
+    try {
+      const record = await this.api.warehouse(w.id, signal);
+      if (epoch !== this.epoch) return;
+      if (!active && (await warehouseHoldsStock(this.stock, w.id, signal))) {
+        if (epoch !== this.epoch) return;
+        this.removing.set(null);
+        this.fail(HOLDS_STOCK_TEXT);
+      } else {
+        await this.api.editWarehouse(w.id, warehouseActiveEdit(record, active));
+        if (epoch !== this.epoch) return;
+        this.removing.set(null);
+        this.notice.set(
+          active
+            ? 'Brought back ' + record.name + '. It shows in Inventory and the pick-lists again.'
+            : 'Removed ' + record.name + '. It no longer shows in Inventory or the pick-lists. You can bring it back under Removed.',
+        );
+      }
+    } catch (e) {
+      if (epoch !== this.epoch) return;
+      this.removing.set(null);
+      this.fail(warehouseActiveError(e));
+    } finally {
+      if (epoch === this.epoch) this.writing.set(false);
+    }
+    if (epoch === this.epoch) await this.guarded(() => this.readContext());
   }
   async refreshLists() {
     if (this.busy() || this.writing()) return;

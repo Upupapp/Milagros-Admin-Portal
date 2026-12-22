@@ -38,7 +38,12 @@ function lot(id: string, item: string, balance: Partial<StockLot['balance']> = {
   };
 }
 
-async function render(actions: string[], query: Record<string, string> = {}, caps: Partial<InventoryContext['capabilities']> = {}) {
+async function render(
+  actions: string[],
+  query: Record<string, string> = {},
+  caps: Partial<InventoryContext['capabilities']> = {},
+  more: { warehouses?: WarehouseSummary[]; lots?: Record<string, StockLot[]> } = {},
+) {
   const current = signal(person(actions)),
     signedIn = signal({ id: 'staff-person' }),
     viewingAs = signal<string | null>(null);
@@ -53,7 +58,7 @@ async function render(actions: string[], query: Record<string, string> = {}, cap
       ...caps,
     },
     dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' },
-    warehouses: [north, annex],
+    warehouses: more.warehouses ?? [north, annex],
     items: [lot('1', 'Rice').item],
   };
   // Twelve batches in the North warehouse: two pages of ten.
@@ -61,7 +66,7 @@ async function render(actions: string[], query: Record<string, string> = {}, cap
   for (let i = 0; i < 10; i++) lots.push(lot('x' + i, 'Tents', { reserved: '0', quarantined: '0' }));
   const stock = {
     context: vi.fn().mockResolvedValue(context),
-    inventory: vi.fn(async (w: string) => ({ items: w === 'w1' ? lots : [], next_cursor: null, server_time: '' })),
+    inventory: vi.fn(async (w: string) => ({ items: w === 'w1' ? lots : (more.lots?.[w] ?? []), next_cursor: null, server_time: '' })),
   };
   TestBed.configureTestingModule({
     imports: [ReliefInventoryPage],
@@ -204,6 +209,41 @@ describe('Inventory as one master table (Ella, 22 Dec 2026)', () => {
     expect([receive.textContent!.trim(), receive.getAttribute('href')]).toEqual([
       'Receive stock into it',
       '/sakuna/relief-and-logistics/stock-receive?warehouse=w2',
+    ]);
+  });
+});
+
+describe('Inventory after Remove warehouse (Ella, 22 Dec 2026)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('drops a removed warehouse from the table, its No stock yet row and the Warehouse filter, but never hides stock left in one', async () => {
+    const removed = { ...annex, active: false },
+      old = { ...wh('w3', 'Old store'), active: false },
+      left = { ...lot('o1', 'Rice', { on_hand: '7', available: '7', reserved: '0', quarantined: '0' }), warehouse: old },
+      emptied = { ...lot('o2', 'Water', { on_hand: '0', available: '0', reserved: '0', quarantined: '0' }), warehouse: old };
+    const x = await render(
+      ['View', 'Manage relief catalogue'],
+      {},
+      {},
+      { warehouses: [north, removed, old], lots: { w3: [left, emptied] } },
+    );
+    // The Annex (removed, empty) has no row at all; the Old store (removed) keeps only its batch that still holds stock.
+    expect(
+      x.page
+        .rows()
+        .map((r) => (r.kind === 'lot' ? r.lot.lot_id : 'empty:' + r.warehouse.id))
+        .filter((k) => !k.startsWith('x')),
+    ).toEqual(['a', 'b', 'o1']);
+    expect(x.text()).toContain('13 batches in 2 warehouses');
+    expect(x.text()).not.toContain('No stock yet');
+    const options = [...x.el.querySelectorAll<HTMLSelectElement>('.filters select')[0]!.options].map((o) => o.textContent!.trim());
+    expect(options).toEqual(['All warehouses', 'North warehouse', 'Old store (removed)']);
+    // The full list counts only the warehouses in use.
+    expect([...x.el.querySelectorAll('a')].some((a) => a.textContent!.trim() === 'All warehouses (1)')).toBe(true);
+    // The stock left in a removed warehouse says so under its name.
+    x.page.setQuery({ warehouse: 'w3' });
+    expect(x.rows()).toEqual([
+      [expect.stringContaining('Rice'), 'Old store Removed', '7 packs', '7 packs', expect.any(String), 'Available'],
     ]);
   });
 });

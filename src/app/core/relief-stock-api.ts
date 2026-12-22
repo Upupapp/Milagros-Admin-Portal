@@ -8,7 +8,8 @@ export type Page<T> = { items: T[]; next_cursor: string | null };
 export type Unit = { unit_code: string; precision: number; item_version: number };
 export type StockReason =
   'OPENING_UNKNOWN' | 'ACTION_REQUIRED' | 'REFERENCE_INACTIVE' | 'UNIT_CHANGED' | 'EXPIRY_UNKNOWN' | 'EXPIRED' | 'RECORDING_UNAVAILABLE';
-export type WarehouseSummary = { id: ID; version: number; office_id: ID; name: string; barangay_id: ID };
+/** `active` is false once the warehouse is removed (archived); the stock context sends it, a batch's own copy does not. */
+export type WarehouseSummary = { id: ID; version: number; office_id: ID; name: string; barangay_id: ID; active?: boolean };
 export type ItemSummary = { id: ID; version: number; office_id: ID; name: string; unit_code: string; precision: number; active: boolean };
 export interface InventoryContext {
   contract: 'S07-STOCK-1';

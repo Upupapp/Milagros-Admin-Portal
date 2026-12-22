@@ -5,6 +5,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { ReliefStockApi, InventoryContext, StockLot } from '../../core/relief-stock-api';
+import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { ReliefIntakeApi, ASSESSMENT_CONTRACT } from '../../core/relief-intake-api';
 import { plainQty, unitFor } from '../../core/relief-qty';
 import { ReliefByBarangay, ReliefByItem, SakunaOverviewApi, SakunaSummary, newField, usable } from '../../core/sakuna-analytics-api';
@@ -581,7 +582,8 @@ export class ReliefBoard {
   }
 
   private async loadStock(epoch: number) {
-    const c = await this.stockApi.context();
+    // Remove warehouse (22 Dec 2026): the board counts and reads only the warehouses in use, as Inventory's list does.
+    const c = withWarehousesInUse(await this.stockApi.context());
     if (epoch !== this.epoch) return;
     this.inv.set(c);
     if (!c?.capabilities.view_inventory) return;

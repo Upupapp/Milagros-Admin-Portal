@@ -10,6 +10,7 @@ import { qtyUnit } from '../../core/relief-qty';
 import { ReliefStockApi, type InventoryContext, type LedgerEntry, type StockLot } from '../../core/relief-stock-api';
 import { STOCK_STATUS, stockStatus } from '../../core/relief-stock-status';
 import { categoryText, expiryText, unitText } from '../../core/relief-stock-table';
+import { warehouseInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
@@ -244,10 +245,18 @@ export class StockBatchPage {
   readonly barangayLong = computed(() => (this.barangayRaw() ? barangayName(this.barangayRaw()) : ''));
   readonly category = computed(() => categoryText(this.item()?.category));
   /** Receive needs the Receive stock capability; Correct, Adjust stock on this warehouse; Move, either stage B task. */
-  readonly canReceive = computed(() => !!this.context()?.capabilities.receive_stock);
+  readonly canReceive = computed(() => !!this.context()?.capabilities.receive_stock && this.inUse());
   readonly canCorrect = computed(
-    () => !!this.context()?.capabilities.adjust_stock && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Adjust stock'),
+    () =>
+      !!this.context()?.capabilities.adjust_stock &&
+      can(this.access.current(), 'sakuna', 'Relief & logistics', 'Adjust stock') &&
+      this.inUse(),
   );
+  /** Remove warehouse (22 Dec 2026): a removed warehouse takes no stock and its counts stay; its stock can still move out. */
+  readonly inUse = computed(() => {
+    const id = this.lot()?.warehouse.id;
+    return warehouseInUse(this.context()?.warehouses.find((w) => w.id === id) ?? {});
+  });
   readonly canMove = computed(() => {
     const c = this.context()?.capabilities;
     return !this.access.viewingAs() && !!(c?.transfer_stock || c?.quarantine_stock);

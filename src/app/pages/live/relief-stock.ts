@@ -29,6 +29,7 @@ import { revealAlert } from '../reveal-alert';
 import { plainKey } from '../../core/plain-words';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { BackLink } from '../back-link';
@@ -298,7 +299,8 @@ export class ReliefStockPage {
     const epoch = this.epoch;
     this.busy.set(true);
     try {
-      const c = await this.api.context(this.controller?.signal);
+      // Remove warehouse (22 Dec 2026): a removed warehouse takes no stock, so it is not offered.
+      const c = withWarehousesInUse(await this.api.context(this.controller?.signal));
       if (epoch !== this.epoch) return;
       this.context.set(c);
       if (!c) {

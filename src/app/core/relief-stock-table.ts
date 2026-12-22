@@ -8,6 +8,7 @@ import { fromUnits, toUnits } from './relief-plan';
 import { plainQty } from './relief-qty';
 import { readAllLots, type InventoryContext, type ReliefStockApi, type StockLot, type WarehouseSummary } from './relief-stock-api';
 import { stockStatus, type StockStatus } from './relief-stock-status';
+import { lotHoldsStock, warehouseInUse } from './relief-warehouse-remove';
 
 /**
  * Inventory as one master table (Ella, 22 Dec 2026): every batch in every warehouse the person works with, one row each,
@@ -35,8 +36,13 @@ export function stockFilterOf(value: string | null | undefined): StockFilter {
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
 
-/** Rows by warehouse, then item, then batch; a warehouse with no batch keeps its place as one "No stock yet" row. */
+/**
+ * Rows by warehouse, then item, then batch; a warehouse with no batch keeps its place as one "No stock yet" row. A removed
+ * warehouse (Remove warehouse, 22 Dec 2026) has no row, except its batches that still hold stock: stock is never hidden.
+ */
 export function stockRows(warehouses: readonly WarehouseSummary[], lots: readonly StockLot[], now = Date.now()): StockRow[] {
+  const removed = new Set(warehouses.filter((w) => !warehouseInUse(w)).map((w) => w.id));
+  lots = lots.filter((l) => !removed.has(l.warehouse.id) || lotHoldsStock(l));
   const rows: StockRow[] = lots.map((lot) => ({
     kind: 'lot',
     key: lot.lot_id,
@@ -45,7 +51,7 @@ export function stockRows(warehouses: readonly WarehouseSummary[], lots: readonl
     status: stockStatus(lot, now),
   }));
   for (const w of warehouses)
-    if (!lots.some((l) => l.warehouse.id === w.id)) rows.push({ kind: 'empty', key: 'empty:' + w.id, warehouse: w });
+    if (!removed.has(w.id) && !lots.some((l) => l.warehouse.id === w.id)) rows.push({ kind: 'empty', key: 'empty:' + w.id, warehouse: w });
   return rows.sort(
     (a, b) =>
       byName(a.warehouse.name, b.warehouse.name) ||

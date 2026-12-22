@@ -13,6 +13,7 @@ import { InventoryContext, ReliefStockApi, StockLot } from '../../core/relief-st
 import { CreateBatch, StockBatchApi } from '../../core/stock-batch-api';
 import { Toasts } from '../../core/toast';
 import { BackLink } from '../back-link';
+import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 
@@ -244,7 +245,8 @@ export class StockBatchCreatePage {
     const epoch = this.epoch;
     this.busy.set(true);
     try {
-      const c = await this.stock.context(this.controller?.signal);
+      // Remove warehouse (22 Dec 2026): no batch is made in a removed warehouse, so it is not offered.
+      const c = withWarehousesInUse(await this.stock.context(this.controller?.signal));
       if (epoch === this.epoch) this.context.set(c);
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);

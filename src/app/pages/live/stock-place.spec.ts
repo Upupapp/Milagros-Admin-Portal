@@ -4,6 +4,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { ApiError } from '../../core/api-client';
 import { ReliefApi } from '../../core/relief-api';
 import { CurrentRound } from '../../core/relief-current-round';
 import { InventoryContext, ReliefStockApi, StockLot } from '../../core/relief-stock-api';
@@ -39,7 +40,13 @@ const lot = (id: string, warehouse: typeof north, item: typeof rice, code: strin
   }) as unknown as StockLot;
 const lots = [lot('l1', north, rice, 'R-1'), lot('l2', north, water, 'W-1'), lot('l3', annex, rice, 'R-2')];
 
-async function render(kind: 'warehouse' | 'item', id: string, actions: string[], caps: Partial<InventoryContext['capabilities']> = {}) {
+async function render(
+  kind: 'warehouse' | 'item',
+  id: string,
+  actions: string[],
+  caps: Partial<InventoryContext['capabilities']> = {},
+  more: { warehouses?: InventoryContext['warehouses']; record?: object; edit?: ReturnType<typeof vi.fn> } = {},
+) {
   const context = {
     contract: 'S07-STOCK-1',
     capabilities: {
@@ -51,7 +58,7 @@ async function render(kind: 'warehouse' | 'item', id: string, actions: string[],
       ...caps,
     },
     dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' },
-    warehouses: [north, annex],
+    warehouses: more.warehouses ?? [north, annex],
     items: [rice, water],
   } as InventoryContext;
   const stock = {
@@ -63,7 +70,10 @@ async function render(kind: 'warehouse' | 'item', id: string, actions: string[],
     })),
   };
   const relief = {
-    warehouse: vi.fn().mockResolvedValue({ id: 'w1', address: 'Purok 2, beside the barangay hall', description: '', active: true }),
+    warehouse: vi
+      .fn()
+      .mockResolvedValue(more.record ?? { id: 'w1', address: 'Purok 2, beside the barangay hall', description: '', active: true }),
+    editWarehouse: more.edit ?? vi.fn(),
     item: vi.fn().mockResolvedValue({ id: 'i1', category: 'food', low_buffer: '50' }),
     barangays: vi.fn().mockResolvedValue([
       { id: 'b1', name: 'Tawad' },
@@ -105,7 +115,8 @@ async function render(kind: 'warehouse' | 'item', id: string, actions: string[],
   const firstCells = () =>
     [...el.querySelectorAll('app-stock-list tbody tr')].map((tr) => tr.querySelector('td')!.textContent!.replace(/\s+/g, ' ').trim());
   const link = (label: string) => [...el.querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.textContent!.trim() === label);
-  return { fixture, page, el, facts, heads, firstCells, link, stock };
+  const button = (label: string) => [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.trim() === label);
+  return { fixture, page, el, facts, heads, firstCells, link, button, stock, relief };
 }
 
 describe('a warehouse’s and an item’s own page (master table, Ella, 22 Dec 2026)', () => {
@@ -145,5 +156,121 @@ describe('a warehouse’s and an item’s own page (master table, Ella, 22 Dec 2
     const x = await render('warehouse', 'w9', ['View']);
     expect(x.el.querySelector('app-not-here')).not.toBeNull();
     expect(x.el.querySelector('app-stock-list')).toBeNull();
+  });
+});
+
+describe('Remove warehouse on its own page (Ella, 22 Dec 2026)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const manager = ['View', 'Manage relief catalogue'];
+  // An empty warehouse, with every field the edit sends back.
+  const spare = { id: 'w3', version: 3, office_id: 'o', name: 'Spare warehouse', barangay_id: 'b1', active: true };
+  const record = (over: object = {}) => ({
+    ...spare,
+    provenance: { source: 'Sample setup (synthetic)', checked_at: '2026-12-01T00:00:00Z', expires_at: '2027-12-01T00:00:00Z' },
+    address: 'Purok 1',
+    description: null,
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+    ...over,
+  });
+
+  it('offers Remove warehouse only to someone who can manage the relief catalogue, and only for an empty warehouse', async () => {
+    const viewer = await render('warehouse', 'w3', ['View'], {}, { warehouses: [north, spare], record: record() });
+    expect(viewer.button('Remove warehouse')).toBeUndefined();
+    TestBed.resetTestingModule();
+    const empty = await render('warehouse', 'w3', manager, {}, { warehouses: [north, spare], record: record() });
+    expect(empty.button('Remove warehouse')).toBeDefined();
+    expect(empty.el.textContent).not.toContain('still holds stock');
+    TestBed.resetTestingModule();
+    // North holds 10 kg of rice: no Remove; the line says why, with the way to empty it for someone who can move stock.
+    const full = await render('warehouse', 'w1', manager, { transfer_stock: true }, { warehouses: [north, spare] });
+    expect(full.button('Remove warehouse')).toBeUndefined();
+    expect(full.el.textContent).toContain('It still holds stock. Move its stock out first, then you can remove it.');
+    expect(full.link('Move or set aside')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/stock-move?warehouse=w1&do=transfer');
+    TestBed.resetTestingModule();
+    const noMove = await render('warehouse', 'w1', manager, {}, { warehouses: [north, spare] });
+    expect(noMove.el.textContent).toContain('It still holds stock.');
+    expect(noMove.link('Move or set aside')).toBeUndefined();
+  });
+
+  it('asks first, then sends active: false with every other field unchanged at the version read, and can bring it back', async () => {
+    const edit = vi.fn(async (_id: string, body: { data: object; expected_version: number }) => record({ ...body.data, version: 4 }));
+    const x = await render('warehouse', 'w3', manager, {}, { warehouses: [north, spare], record: record(), edit });
+    x.button('Remove warehouse')!.click();
+    x.fixture.detectChanges();
+    const dialog = x.el.querySelector('[role=alertdialog]')!;
+    expect(dialog.querySelector('h2')!.textContent!.trim()).toBe('Remove Spare warehouse?');
+    expect(dialog.textContent).toContain(
+      'It stops showing in Inventory and in the lists you pick from. Its past records stay, and you can bring it back later.',
+    );
+    // Cancel sends nothing.
+    [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.trim() === 'Cancel')!.click();
+    x.fixture.detectChanges();
+    expect(x.el.querySelector('[role=alertdialog]')).toBeNull();
+    expect(edit).not.toHaveBeenCalled();
+    x.button('Remove warehouse')!.click();
+    x.fixture.detectChanges();
+    x.el.querySelector<HTMLButtonElement>('[role=alertdialog] .btn.danger')!.click();
+    await until(
+      () => edit.mock.calls.length === 1 && !x.page.saving(),
+      () => x.fixture.detectChanges(),
+    );
+    x.fixture.detectChanges();
+    const [id, body] = edit.mock.calls[0]! as unknown as [string, { client_uuid: string; expected_version: number; data: object }];
+    expect(id).toBe('w3');
+    expect(body.expected_version).toBe(3);
+    expect(body.client_uuid).toMatch(/^[0-9a-f-]{36}$/);
+    expect(body.data).toEqual({
+      office_id: 'o',
+      barangay_id: 'b1',
+      name: 'Spare warehouse',
+      active: false,
+      provenance: { source: 'Sample setup (synthetic)', checked_at: '2026-12-01T00:00:00Z', expires_at: '2027-12-01T00:00:00Z' },
+      address: 'Purok 1',
+    });
+    // Its stock was read again before removing.
+    expect(x.stock.inventory.mock.calls.filter((c) => c[0] === 'w3').length).toBe(2);
+    expect(x.el.querySelector('[role=alertdialog]')).toBeNull();
+    expect(x.el.querySelector('.did-note')!.textContent).toContain('Removed. It no longer shows in Inventory or the pick-lists.');
+    expect(x.el.querySelector('.rhead .pill')!.textContent!.trim()).toBe('Removed');
+    expect(x.button('Remove warehouse')).toBeUndefined();
+    x.button('Bring back')!.click();
+    await until(
+      () => edit.mock.calls.length === 2 && !x.page.saving(),
+      () => x.fixture.detectChanges(),
+    );
+    x.fixture.detectChanges();
+    const back = edit.mock.calls[1]![1] as unknown as { expected_version: number; data: { active: boolean } };
+    expect(back.expected_version).toBe(4);
+    expect(back.data.active).toBe(true);
+    expect(x.el.querySelector('.did-note')!.textContent).toContain('Brought back.');
+    expect(x.button('Remove warehouse')).toBeDefined();
+  });
+
+  it('on a removed warehouse says so in one line and offers Bring back instead of Remove', async () => {
+    const gone = { ...spare, active: false };
+    const viewer = await render('warehouse', 'w3', ['View'], {}, { warehouses: [north, gone], record: record({ active: false }) });
+    expect(viewer.el.textContent).toContain('Removed. It no longer shows in Inventory or the pick-lists.');
+    expect(viewer.button('Bring back')).toBeUndefined();
+    TestBed.resetTestingModule();
+    const x = await render('warehouse', 'w3', manager, {}, { warehouses: [north, gone], record: record({ active: false }) });
+    expect(x.button('Bring back')).toBeDefined();
+    expect(x.button('Remove warehouse')).toBeUndefined();
+  });
+
+  it('after a version conflict says it changed and reads the warehouse again', async () => {
+    const edit = vi.fn().mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'stale'));
+    const x = await render('warehouse', 'w3', manager, {}, { warehouses: [north, spare], record: record(), edit });
+    const reads = x.relief.warehouse.mock.calls.length;
+    x.button('Remove warehouse')!.click();
+    x.fixture.detectChanges();
+    x.el.querySelector<HTMLButtonElement>('[role=alertdialog] .btn.danger')!.click();
+    await until(
+      () => !!x.page.error() && x.relief.warehouse.mock.calls.length > reads,
+      () => x.fixture.detectChanges(),
+    );
+    x.fixture.detectChanges();
+    expect(x.el.querySelector('[role=alert]')!.textContent).toContain('Someone changed this warehouse just now, so nothing was saved.');
+    expect(x.el.querySelector('[role=alertdialog]')).toBeNull();
   });
 });

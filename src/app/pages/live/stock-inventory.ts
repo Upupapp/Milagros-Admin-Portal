@@ -6,6 +6,7 @@ import { ReliefApi } from '../../core/relief-api';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import { STOCK_FILTERS, StockBook, matchesStock, stockFilterOf, stockRows, type StockQuery } from '../../core/relief-stock-table';
+import { warehouseInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
 import { OfficeAssignmentHint } from './office-access';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
@@ -66,7 +67,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
         <h2>Inventory permission required</h2>
         <p>Your current access does not include the stock inventory.</p>
       </section>
-    } @else if (!ctx()!.warehouses.length) {
+    } @else if (!places().length) {
       <section class="rcard">
         <h2>No warehouses yet</h2>
         <p>Stock is kept per warehouse.@if (catalogue()) { Add your first warehouse, then the items you give out.}</p>
@@ -82,7 +83,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
           @if (catalogue()) {
             <!-- Review at 1017 px (22 Dec 2026): the links and buttons stay together on one line, never one left alone. -->
             <span class="tacts">
-              <a class="rlink" [routerLink]="[base, 'warehouses']">All warehouses ({{ ctx()!.warehouses.length }})</a>
+              <a class="rlink" [routerLink]="[base, 'warehouses']">All warehouses ({{ inUse().length }})</a>
               <a class="rlink" [routerLink]="[base, 'items']">All items ({{ ctx()!.items.length }})</a>
               <a class="btn small" [routerLink]="[base, 'warehouses']" [queryParams]="{ new: 1 }"><app-icon name="plus" [size]="14" />New warehouse</a>
               <a class="btn small" [routerLink]="[base, 'items']" [queryParams]="{ new: 1 }"><app-icon name="plus" [size]="14" />New item</a>
@@ -104,8 +105,8 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
             >Warehouse
             <select [value]="query().warehouse" (change)="setQuery({ warehouse: $any($event.target).value })">
               <option value="">All warehouses</option>
-              @for (w of ctx()!.warehouses; track w.id) {
-                <option [value]="w.id" [selected]="w.id === query().warehouse">{{ w.name }}</option>
+              @for (w of places(); track w.id) {
+                <option [value]="w.id" [selected]="w.id === query().warehouse">{{ w.name }}{{ w.active === false ? ' (removed)' : '' }}</option>
               }
             </select></label
           >
@@ -182,6 +183,13 @@ export class ReliefInventoryPage {
     return !this.access.viewingAs() && !!(c?.transfer_stock || c?.quarantine_stock);
   });
   readonly rows = computed(() => stockRows(this.ctx()?.warehouses ?? [], this.book.lots()));
+  /** Remove warehouse (22 Dec 2026): the warehouses in use, which the full list's main view counts. */
+  readonly inUse = computed(() => (this.ctx()?.warehouses ?? []).filter(warehouseInUse));
+  /** The table's warehouses: those in use, and a removed one only while a batch of it still holds stock. */
+  readonly places = computed(() => {
+    const shown = new Set(this.rows().map((r) => r.warehouse.id));
+    return (this.ctx()?.warehouses ?? []).filter((w) => warehouseInUse(w) || shown.has(w.id));
+  });
   readonly barangayOf = (id: string) => this.book.barangay(id);
   readonly shown = computed(() => {
     const q = this.query();
@@ -198,7 +206,7 @@ export class ReliefInventoryPage {
     const lots = this.rows().filter((r) => r.kind === 'lot').length,
       shown = this.shown().filter((r) => r.kind === 'lot').length;
     if (this.filtered()) return shown + ' of ' + plural(lots, 'batch', 'batches');
-    return plural(lots, 'batch', 'batches') + ' in ' + plural(this.ctx()?.warehouses.length ?? 0, 'warehouse', 'warehouses');
+    return plural(lots, 'batch', 'batches') + ' in ' + plural(this.places().length, 'warehouse', 'warehouses');
   });
   /** The banner's tasks open on the warehouse the table is filtered to. */
   readonly whereQuery = computed(() => (this.query().warehouse ? { warehouse: this.query().warehouse } : {}));
@@ -235,7 +243,7 @@ export class ReliefInventoryPage {
     await this.book.load({}, this.controller.signal);
     // A warehouse the person no longer has is not kept as a filter.
     const w = this.query().warehouse;
-    if (w && this.ctx() && !this.ctx()!.warehouses.some((x) => x.id === w)) this.setQuery({ warehouse: '' });
+    if (w && this.ctx() && !this.places().some((x) => x.id === w)) this.setQuery({ warehouse: '' });
   }
   /** Changes the filters, starts at the first page and keeps them in the address (Back from a batch returns to them). */
   setQuery(change: Partial<StockQuery>) {

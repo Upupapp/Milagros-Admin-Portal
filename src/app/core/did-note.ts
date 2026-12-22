@@ -15,7 +15,7 @@ const DONE = new RegExp(
       'Published|Withdrawn|Replaced by|Shared with residents|Public sharing withdrawn',
       '(?:Review|Outreach|Administrative review|Task completion|Actual receiving acknowledgment) recorded|Follow-up created',
       'Sending was requested|Older-app incident adopted|The batch was created|The account was created without',
-      'Removed|Added|Moved|Exported|Downloaded',
+      'Removed|Added|Moved|Exported|Downloaded|Brought back',
     ].join('|') +
     ')|” again\\.$',
 );

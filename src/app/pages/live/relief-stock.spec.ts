@@ -623,7 +623,7 @@ describe('relief plan (19 Dec 2026): Receive stock names only what the person ca
     sessionStorage.clear();
     vi.restoreAllMocks();
   });
-  async function receive(actions: string[]) {
+  async function receive(actions: string[], more: InventoryContext['warehouses'] = []) {
     const current = signal(person(actions)),
       signedIn = signal({ id: 'staff-person' }),
       viewingAs = signal<string | null>(null);
@@ -631,7 +631,7 @@ describe('relief plan (19 Dec 2026): Receive stock names only what the person ca
       contract: 'S07-STOCK-1',
       capabilities: { view_inventory: true, receive_stock: true, declare_opening: true, view_ledger: true, recover_own_commands: true },
       dependencies: { stock_recording: 'available', entitlement: 'unavailable', distribution: 'unavailable' },
-      warehouses: [lot().warehouse],
+      warehouses: [lot().warehouse, ...more],
       items: [lot().item],
     };
     const api = {
@@ -675,6 +675,15 @@ describe('relief plan (19 Dec 2026): Receive stock names only what the person ca
     TestBed.resetTestingModule();
     const { el: catalogue } = await receive(['View', 'Receive stock', 'Manage relief catalogue']);
     expect(options(catalogue).at(-1)).toBe('A new batch');
+  });
+
+  it('does not offer a removed warehouse (Remove warehouse, Ella, 22 Dec 2026)', async () => {
+    const gone = { id: 'gone', version: 2, office_id: 'office', name: 'Old store', barangay_id: 'barangay', active: false };
+    const { el } = await receive(['View', 'Receive stock'], [{ ...lot().warehouse, id: 'second', name: 'Annex', active: true }, gone]);
+    expect([...el.querySelectorAll<HTMLOptionElement>('select[name="warehouse"] option')].map((o) => o.textContent!.trim())).toEqual([
+      'Warehouse',
+      'Annex',
+    ]);
   });
 
   it('sends A new batch to New empty batch with the warehouse and item chosen', async () => {

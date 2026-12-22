@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
 import { manilaDay } from './dates';
+import { warehouseInUse } from './relief-warehouse-remove';
 import type { ReliefApi, ReliefBarangayOption, ReliefSite } from './relief-api';
 import {
   exactDecimalValid,
@@ -74,7 +75,9 @@ export function planProblem(rows: readonly PlanRow[], giveable: ReadonlyMap<stri
   for (const [i, r] of rows.entries()) {
     if (!r.barangay_id) return `Row ${i + 1}: choose the barangay.`;
     const b = named(look.barangays, r.barangay_id, 'A barangay');
-    if (!r.warehouse_id) return `${b}: choose the warehouse the goods come from.`;
+    // Remove warehouse (22 Dec 2026): a row still naming a removed warehouse (one the list no longer has) is chosen again.
+    if (!r.warehouse_id || (look.warehouses.length && !look.warehouses.some((w) => w.id === r.warehouse_id)))
+      return `${b}: choose the warehouse the goods come from.`;
     const item = look.items.find((x) => x.id === r.item_id);
     if (!item) return `${b}: choose what is handed out.`;
     const q = r.planned_quantity.trim();
@@ -137,7 +140,7 @@ export function planError(e: unknown, look: PlanLook): string | null {
     }
     case 'RELIEF_SITE_WAREHOUSE':
       return d['reason'] === 'INACTIVE'
-        ? 'A warehouse in the plan is archived. Choose a warehouse in use.'
+        ? 'A warehouse in the plan was removed. Choose another warehouse.'
         : d['reason'] === 'OTHER_OFFICE'
           ? 'A warehouse in the plan belongs to another office. Choose one of this operation’s office.'
           : 'A warehouse in the plan could not be found. Choose another one.';
@@ -192,7 +195,8 @@ export class PlanStock {
       ]);
       if (office !== this.office) return;
       if (!ctx) throw new ApiError(503, 'RELIEF_EXECUTION_NOT_AVAILABLE', 'Stock recording is not available yet.');
-      const warehouses = ctx.warehouses.filter((w) => w.office_id === office),
+      // Remove warehouse (22 Dec 2026): a plan takes nothing from a removed warehouse, so it is not offered.
+      const warehouses = ctx.warehouses.filter((w) => w.office_id === office && warehouseInUse(w)),
         items = ctx.items.filter((i) => i.office_id === office && i.active);
       this.barangays.set([...barangays].sort((a, b) => a.name.localeCompare(b.name)));
       this.warehouses.set(warehouses);

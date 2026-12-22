@@ -194,7 +194,8 @@ export interface ReliefHistory extends ReliefRow {
 }
 /** Warehouse and item summaries the stock context lists (the caller's assigned warehouses and their offices' items). */
 export interface ReliefContextInventory {
-  warehouses: { id: string; version: number; office_id: string; name: string; barangay_id: string }[];
+  /** `active` false: removed (archived); see core/relief-warehouse-remove.ts. */
+  warehouses: { id: string; version: number; office_id: string; name: string; barangay_id: string; active?: boolean }[];
   items: { id: string; version: number; office_id: string; name: string; unit_code: string; precision: number; active: boolean }[];
   /** The stock capabilities; `transfer_stock` is there (true or false) only from relief stage B (backend 9c06d2b) on. */
   capabilities?: Partial<Record<string, boolean>>;

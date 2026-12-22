@@ -87,6 +87,10 @@ describe('relief plan (stage C, 21 Dec 2026)', () => {
     const free = new Map([[planKey(W_A, ITEM), 200n]]);
     expect(planProblem([row({ barangay_id: '' })], free, look)).toBe('Row 1: choose the barangay.');
     expect(planProblem([row({ warehouse_id: '' })], free, look)).toBe('Tawad: choose the warehouse the goods come from.');
+    // Remove warehouse (22 Dec 2026): a row still naming a removed warehouse (not in the list any more) is chosen again.
+    expect(planProblem([row({ warehouse_id: '00000000-0000-4000-8000-0000000000f9' })], free, look)).toBe(
+      'Tawad: choose the warehouse the goods come from.',
+    );
     expect(planProblem([row({ item_id: '' })], free, look)).toBe('Tawad: choose what is handed out.');
     expect(planProblem([row({ planned_quantity: '0' })], free, look)).toBe(
       'Tawad: enter how many pack to hand out, more than zero, a whole number.',
@@ -134,7 +138,7 @@ describe('relief plan (stage C, 21 Dec 2026)', () => {
       'Sample warehouse B has only 50 pack of Family food pack free to give, and the plan asks for 60. Lower the quantities or choose another warehouse.',
     );
     expect(planError(new ApiError(422, 'RELIEF_SITE_WAREHOUSE', 'x', { reason: 'INACTIVE' }), look)).toBe(
-      'A warehouse in the plan is archived. Choose a warehouse in use.',
+      'A warehouse in the plan was removed. Choose another warehouse.',
     );
     expect(planError(new ApiError(409, 'RELIEF_OPERATION_NOT_DRAFT', 'x'), look)).toContain('already started');
     expect(planError(new ApiError(409, 'VERSION_CONFLICT', 'x'), look)).toBeNull();

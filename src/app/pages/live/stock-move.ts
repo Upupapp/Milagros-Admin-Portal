@@ -9,6 +9,7 @@ import { qtyUnit } from '../../core/relief-qty';
 import { ReliefStockApi, exactDecimalValid, type InventoryContext, type StockLot } from '../../core/relief-stock-api';
 import { countAtoms } from '../../core/stock-correction-api';
 import { MOVE_ERRORS, MOVE_LABELS, StockMoveApi, type StockMoveOutcome } from '../../core/stock-move-api';
+import { warehouseInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
@@ -94,7 +95,7 @@ export function moveProblem(action: MoveAction, lot: StockLot | null, d: Draft):
           <label class="rfield"
             >Warehouse<select name="warehouse" [ngModel]="warehouse()" (ngModelChange)="pickWarehouse($event)" [disabled]="sending()">
               @for (w of ctx()!.warehouses; track w.id) {
-                <option [value]="w.id">{{ w.name }}</option>
+                <option [value]="w.id">{{ w.name }}{{ w.active === false ? ' (removed)' : '' }}</option>
               }
             </select></label
           >
@@ -224,7 +225,7 @@ export class StockMovePage {
   readonly targets = computed(() => {
     const ws = this.ctx()?.warehouses ?? [],
       from = ws.find((w) => w.id === this.warehouse());
-    return from ? ws.filter((w) => w.id !== from.id && w.office_id === from.office_id) : [];
+    return from ? ws.filter((w) => w.id !== from.id && w.office_id === from.office_id && warehouseInUse(w)) : [];
   });
   readonly problem = computed(() => moveProblem(this.action(), this.lot(), this.draft()));
   /** One request ID per exact request: an unclear answer is retried with the same ID, a changed request gets a new one. */
@@ -245,11 +246,14 @@ export class StockMovePage {
   async load() {
     this.loadError.set('');
     try {
-      const c = await this.stock.context();
-      if (!c) throw new ApiError(503, 'RELIEF_EXECUTION_NOT_AVAILABLE', 'Stock recording is not available yet.');
+      const read = await this.stock.context();
+      if (!read) throw new ApiError(503, 'RELIEF_EXECUTION_NOT_AVAILABLE', 'Stock recording is not available yet.');
+      // Remove warehouse (22 Dec 2026): a removed warehouse is offered only when the address names it (a Move link from
+      // its batch), so stock left in it can still move out; it is never a place to move to.
+      const want = this.query.get('warehouse'),
+        c = { ...read, warehouses: read.warehouses.filter((w) => warehouseInUse(w) || w.id === want) };
       this.ctx.set(c);
       if (this.actions().length && !this.actions().some((a) => a.key === this.action())) this.action.set(this.actions()[0]!.key);
-      const want = this.query.get('warehouse');
       await this.pickWarehouse(c.warehouses.some((w) => w.id === want) ? want! : (c.warehouses[0]?.id ?? ''), this.query.get('lot') ?? '');
     } catch (e) {
       this.loadError.set(describeError(e));

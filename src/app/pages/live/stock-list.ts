@@ -59,7 +59,8 @@ export const STOCK_BASE = '/sakuna/relief-and-logistics';
                   <td data-label="Warehouse">
                     <span class="two"
                       >{{ r.warehouse.name }}
-                      @if (barangay()(r.warehouse.barangay_id); as b) {
+                      <!-- Remove warehouse (22 Dec 2026): a removed warehouse's stock still shows, marked, until it is moved out. -->
+                      @if (placeLine(r.warehouse); as b) {
                         <small>{{ b }}</small>
                       }
                     </span>
@@ -173,6 +174,10 @@ export class StockList {
   }
   protected qty(value: string, unit: string) {
     return qtyUnit(value, unit);
+  }
+  /** The warehouse cell's second line: its barangay, and "Removed" for a removed warehouse whose stock still shows. */
+  protected placeLine(w: StockRow['warehouse']) {
+    return [this.barangay()(w.barangay_id), w.active === false ? 'Removed' : ''].filter(Boolean).join(' · ');
   }
   /** The row's own page: the batch's, or for "No stock yet" the warehouse's. */
   protected open(r: StockRow) {

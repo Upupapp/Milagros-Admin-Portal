@@ -8,9 +8,21 @@ import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { qtyUnit } from '../../core/relief-qty';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import { StockBook, categoryText, stockRows, unitText } from '../../core/relief-stock-table';
+import {
+  BROUGHT_BACK_TEXT,
+  HOLDS_STOCK_TEXT,
+  REMOVED_TEXT,
+  REMOVE_WAREHOUSE_TEXT,
+  lotHoldsStock,
+  warehouseActiveEdit,
+  warehouseActiveError,
+  warehouseHoldsStock,
+} from '../../core/relief-warehouse-remove';
+import { DidNote } from '../../core/did-note';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
+import { ConfirmDialog } from './live-bits';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { STOCK_BASE, StockList } from './stock-list';
 
@@ -19,11 +31,12 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
 /**
  * A warehouse's or an item's own page (master table, Ella, 22 Dec 2026), opened from a batch's page or a "No stock yet"
  * row: its facts beside its stock. A warehouse's page lists the batches it keeps, with Receive stock into it; an item's
- * page lists where it is kept. Edit opens the list page's form for someone who can manage the relief catalogue.
+ * page lists where it is kept. Edit opens the list page's form for someone who can manage the relief catalogue, and an
+ * empty warehouse can be removed (archived) here and brought back (Remove warehouse, Ella, 22 Dec 2026).
  */
 @Component({
   selector: 'app-stock-place',
-  imports: [RouterLink, Icon, BackLink, NotHere, ReliefTabs, StockList],
+  imports: [RouterLink, Icon, BackLink, NotHere, ReliefTabs, StockList, ConfirmDialog, DidNote],
   template: `
     @if (canView()) {
       <app-relief-tabs active="stock" />
@@ -32,7 +45,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
       <a class="rlink" [appBackLink]="[base, 'inventory']" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>
       <h2>{{ name() || (kind === 'warehouse' ? 'Warehouse' : 'Item') }}</h2>
       @if (summary() && !active()) {
-        <span class="pill plain tone-slate">Not in use</span>
+        <span class="pill plain tone-slate">{{ kind === 'warehouse' ? 'Removed' : 'Not in use' }}</span>
       }
     </header>
     @if (!canView()) {
@@ -51,6 +64,12 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
       <app-not-here [what]="kind" [to]="[base, 'inventory']" label="Back to Inventory" />
     } @else {
       <div class="pgrid">
+        @if (done()) {
+          <p [appDidNote]="done()" role="status">{{ done() }}</p>
+        }
+        @if (error()) {
+          <p class="rnote bad" role="alert">{{ error() }}</p>
+        }
         <section class="rcard facts" aria-labelledby="facts-h">
           <h2 id="facts-h">Details</h2>
           <dl class="rrows">
@@ -105,7 +124,29 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
               <a class="btn" [routerLink]="[base, kind === 'warehouse' ? 'warehouses' : 'items']" [queryParams]="{ edit: id }"
                 ><app-icon name="edit" [size]="16" />Edit</a
               >
+              <!-- Remove warehouse (Ella, 22 Dec 2026): an empty warehouse is removed (archived) after a confirm, and brought back. -->
+              @if (canRemove()) {
+                <button type="button" class="btn" [disabled]="saving()" (click)="confirming.set(true)">
+                  <app-icon name="trash" [size]="16" />Remove warehouse
+                </button>
+              } @else if (canBringBack()) {
+                <button type="button" class="btn" [disabled]="saving()" (click)="setActive(true)">{{ saving() ? 'Saving…' : 'Bring back' }}</button>
+              }
             </div>
+          }
+          @if (kind === 'warehouse' && summary()) {
+            @if (!active()) {
+              @if (!done()) {
+                <p class="rnote line" role="note">{{ removedText }}</p>
+              }
+            } @else if (catalogue() && holdsStock()) {
+              <p class="rnote line">
+                {{ holdsText }}
+                @if (canMoveOut()) {
+                  <a class="rlink" [routerLink]="[base, 'stock-move']" [queryParams]="{ warehouse: id, do: 'transfer' }">Move or set aside</a>
+                }
+              </p>
+            }
           }
         </section>
         <section class="rcard tcard" aria-labelledby="stock-h">
@@ -129,6 +170,18 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
         </section>
       </div>
     }
+    @if (confirming() && warehouse(); as w) {
+      <app-confirm-dialog
+        [title]="'Remove ' + w.name + '?'"
+        confirmLabel="Remove"
+        [danger]="true"
+        [busy]="saving()"
+        (confirm)="setActive(false)"
+        (cancel)="confirming.set(false)"
+      >
+        <p>{{ removeText }}</p>
+      </app-confirm-dialog>
+    }
   `,
   styles: [
     RELIEF_STYLES,
@@ -142,6 +195,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
       .facts .rrows { flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--s-2) var(--s-5); }
       .facts .rrows > div { display: flex; flex-direction: column; gap: var(--s-0); padding: 0; border-top: 0; }
       .facts .rfoot { margin: 0 0 0 auto; padding-top: 0; border-top: 0; }
+      .facts .line { flex: 0 0 100%; }
     `,
   ],
 })
@@ -150,7 +204,8 @@ export class StockPlacePage {
   private readonly config = inject(API_CONFIG);
   private readonly relief = inject(ReliefApi);
   private readonly route = inject(ActivatedRoute);
-  readonly book = new StockBook(inject(ReliefStockApi), this.relief);
+  private readonly stockApi = inject(ReliefStockApi);
+  readonly book = new StockBook(this.stockApi, this.relief);
   protected readonly base = STOCK_BASE;
   protected readonly plural = plural;
   readonly kind: 'warehouse' | 'item' = this.route.snapshot.data?.['kind'] === 'item' ? 'item' : 'warehouse';
@@ -183,6 +238,29 @@ export class StockPlacePage {
     ),
   );
   readonly lotCount = computed(() => this.rows().length);
+  protected readonly removeText = REMOVE_WAREHOUSE_TEXT;
+  protected readonly holdsText = HOLDS_STOCK_TEXT;
+  protected readonly removedText = REMOVED_TEXT;
+  /** Remove warehouse: the confirm is open, the change is being sent, and what it did or why it failed. */
+  readonly confirming = signal(false);
+  readonly saving = signal(false);
+  readonly done = signal('');
+  readonly error = signal('');
+  /** A batch of this warehouse with goods on hand, held or set aside: then it is not offered for removal. */
+  readonly holdsStock = computed(() => this.book.lots().some((l) => l.warehouse.id === this.id && lotHoldsStock(l)));
+  /** Remove needs the warehouse's own record (its version) and its stock read, so an emptiness never read is not assumed. */
+  readonly canRemove = computed(
+    () =>
+      this.kind === 'warehouse' &&
+      this.catalogue() &&
+      !!this.warehouse() &&
+      this.active() &&
+      !!this.book.context()?.capabilities.view_inventory &&
+      !this.holdsStock(),
+  );
+  readonly canBringBack = computed(() => this.kind === 'warehouse' && this.catalogue() && !!this.warehouse() && !this.active());
+  /** The way to empty it: Move or set aside, for someone who can move stock on their own account. */
+  readonly canMoveOut = computed(() => !!this.book.context()?.capabilities.transfer_stock && !this.access.viewingAs());
   readonly places = computed(() => new Set(this.rows().map((r) => r.warehouse.id)).size);
   readonly barangayOf = (id: string) => this.book.barangay(id);
   readonly barangayLong = computed(() => {
@@ -215,6 +293,10 @@ export class StockPlacePage {
     this.book.clear();
     this.warehouse.set(null);
     this.item.set(null);
+    this.confirming.set(false);
+    this.saving.set(false);
+    this.done.set('');
+    this.error.set('');
   }
   qty(v: string) {
     const s = this.summary();
@@ -234,5 +316,46 @@ export class StockPlacePage {
       this.book.load(this.kind === 'warehouse' ? { warehouse: this.id } : { item: this.id }, signal),
       facts.catch(() => undefined),
     ]);
+  }
+  /**
+   * Removes the warehouse (archives it, `active: false`) or brings it back, at the version read, every other field as it
+   * is. Removing first reads its stock again: a warehouse that took in stock since the page was read is not removed. Any
+   * refusal reads the page again, so it shows what is saved now.
+   */
+  async setActive(active: boolean) {
+    const w = this.warehouse();
+    if (!w || this.saving() || !this.catalogue()) return;
+    const epoch = this.epoch;
+    this.saving.set(true);
+    this.error.set('');
+    this.done.set('');
+    try {
+      if (!active && (await warehouseHoldsStock(this.stockApi, w.id))) {
+        if (epoch !== this.epoch) return;
+        this.confirming.set(false);
+        this.error.set(HOLDS_STOCK_TEXT);
+        void this.load();
+        return;
+      }
+      const saved = await this.relief.editWarehouse(w.id, warehouseActiveEdit(w, active));
+      if (epoch !== this.epoch) return;
+      this.warehouse.set(saved);
+      this.book.context.update(
+        (c) =>
+          c && {
+            ...c,
+            warehouses: c.warehouses.map((x) => (x.id === saved.id ? { ...x, version: saved.version, active: saved.active } : x)),
+          },
+      );
+      this.confirming.set(false);
+      this.done.set(active ? BROUGHT_BACK_TEXT : REMOVED_TEXT + ' You can bring it back here.');
+    } catch (e) {
+      if (epoch !== this.epoch) return;
+      this.confirming.set(false);
+      this.error.set(warehouseActiveError(e));
+      void this.load();
+    } finally {
+      if (epoch === this.epoch) this.saving.set(false);
+    }
   }
 }
