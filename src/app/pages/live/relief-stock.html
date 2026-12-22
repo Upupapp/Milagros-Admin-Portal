@@ -241,7 +241,7 @@
   [sub]="l.item.name + ' · ' + batchName(l.lot_code) + ' · ' + l.warehouse.name"
   [facts]="[
     { label: 'On hand', value: was(o.original.before.on_hand) + ' → ' + quantity(o.original.after.on_hand) + ' ' + unitFor(o.original.after.on_hand, o.original.unit.unit_code), highlight: true },
-    { label: 'Available now', value: quantity(o.current.balance.available) + ' ' + unitFor(o.current.balance.available, o.current.unit.unit_code) },
+    { label: 'Free to give now', value: quantity(o.current.balance.available) + ' ' + unitFor(o.current.balance.available, o.current.unit.unit_code) },
     { label: o.original.kind === 'stock_opening' ? 'Counted' : 'Arrived', value: when(o.original.occurred_at) },
     { label: 'Saved', value: when(o.original.recorded_at) }
   ]"

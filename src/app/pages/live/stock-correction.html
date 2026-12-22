@@ -97,7 +97,7 @@
               <dd>{{ quantity(l.balance.quarantined) }} <small>{{ l.unit.unit_code }}</small></dd>
             </div>
             <div>
-              <dt>Available (not on hold)</dt>
+              <dt>Free to give</dt>
               <dd>{{ quantity(l.balance.available) }} <small>{{ l.unit.unit_code }}</small></dd>
             </div>
           </dl>
@@ -259,7 +259,7 @@
                       <dd>{{ p.delta }} {{ l.unit.unit_code }}</dd>
                     </div>
                     <div>
-                      <dt>Available after</dt>
+                      <dt>Free to give after</dt>
                       <dd>{{ p.available }} {{ l.unit.unit_code }}</dd>
                     </div>
                     <div>
@@ -305,7 +305,7 @@
           [facts]="[
             { label: 'On hand', value: o.original.before.on_hand + ' → ' + o.original.after.on_hand + ' ' + o.original.unit.unit_code, highlight: o.original.changed },
             { label: 'Difference', value: o.original.quantity + ' ' + o.original.unit.unit_code },
-            { label: 'Available now', value: quantity(o.current.balance.available) + ' ' + o.current.unit.unit_code },
+            { label: 'Free to give now', value: quantity(o.current.balance.available) + ' ' + o.current.unit.unit_code },
             { label: 'Counted', value: when(o.original.occurred_at) },
             { label: 'Reason', value: o.original.reason }
           ]"

@@ -11,7 +11,7 @@ const lot = (balance: Partial<Record<'on_hand' | 'reserved' | 'quarantined' | 'a
 });
 
 describe('one word for a batch’s stock (redesign brief, 21 Dec 2026)', () => {
-  it('reads Available, Low and Out from what is left to give', () => {
+  it('reads In stock (available), Low and Out from what is left to give', () => {
     expect(stockStatus(lot({}), now)).toBe('available');
     expect(
       stockStatus(

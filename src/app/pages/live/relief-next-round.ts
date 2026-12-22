@@ -9,6 +9,7 @@ import { allDamageEvents, DamageApi, type DamageEvent } from '../../core/damage-
 import { fmtDate, manilaDay } from '../../core/dates';
 import { ReliefApi, reliefStageC, type ReliefCycle, type ReliefCycleData, type ReliefOfficeOption } from '../../core/relief-api';
 import { PlanStock, fromSites, fromUnits, planError, planProblem, toSites, toUnits, type PlanRow } from '../../core/relief-plan';
+import { unitFor } from '../../core/relief-qty';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import { CurrentRound, canStartRound } from '../../core/relief-current-round';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
@@ -471,7 +472,7 @@ export class ReliefNextRoundPage {
               ? ', ' + this.day(r.from || r.to)
               : '';
       return (
-        `${look.barangays.find((b) => b.id === r.barangay_id)?.name ?? 'A barangay'}: ${q !== null && item ? fromUnits(q, item.precision) : r.planned_quantity || '?'} ${item?.unit_code ?? ''} of ${item?.name ?? 'an item'} ` +
+        `${look.barangays.find((b) => b.id === r.barangay_id)?.name ?? 'A barangay'}: ${q !== null && item ? fromUnits(q, item.precision) : r.planned_quantity || '?'} ${unitFor(q !== null && item ? fromUnits(q, item.precision) : r.planned_quantity, item?.unit_code)} of ${item?.name ?? 'an item'} ` +
         `from ${look.warehouses.find((w) => w.id === r.warehouse_id)?.name ?? 'a warehouse'}${days}`
       ).replace(/\s+/g, ' ');
     });

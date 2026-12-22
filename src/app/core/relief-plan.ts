@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
 import { manilaDay } from './dates';
+import { unitFor } from './relief-qty';
 import { warehouseInUse } from './relief-warehouse-remove';
 import type { ReliefApi, ReliefBarangayOption, ReliefSite } from './relief-api';
 import {
@@ -96,7 +97,7 @@ export function planProblem(rows: readonly PlanRow[], giveable: ReadonlyMap<stri
       item = look.items.find((x) => x.id === i)!,
       free = giveable.get(k) ?? 0n;
     if (total > free)
-      return `${named(look.warehouses, w, 'The warehouse')} has ${fromUnits(free, item.precision)} ${item.unit_code} of ${item.name} free to give, and the plan asks for ${fromUnits(total, item.precision)}. Lower the quantities or choose another warehouse.`;
+      return `${named(look.warehouses, w, 'The warehouse')} has ${fromUnits(free, item.precision)} ${unitFor(fromUnits(free, item.precision), item.unit_code)} of ${item.name} free to give, and the plan asks for ${fromUnits(total, item.precision)}. Lower the quantities or choose another warehouse.`;
   }
   return '';
 }
@@ -133,7 +134,7 @@ export function planError(e: unknown, look: PlanLook): string | null {
   switch (e.code) {
     case 'RELIEF_SITE_SHORT': {
       const item = look.items.find((x) => x.id === d['item_id']);
-      return `${named(look.warehouses, d['warehouse_id'], 'A warehouse')} has only ${String(d['giveable'] ?? 'less')} ${item?.unit_code ?? ''} of ${item?.name ?? 'that item'} free to give, and the plan asks for ${String(d['planned'] ?? 'more')}. Lower the quantities or choose another warehouse.`.replace(
+      return `${named(look.warehouses, d['warehouse_id'], 'A warehouse')} has only ${String(d['giveable'] ?? 'less')} ${unitFor(d['giveable'] as string | number | undefined, item?.unit_code)} of ${item?.name ?? 'that item'} free to give, and the plan asks for ${String(d['planned'] ?? 'more')}. Lower the quantities or choose another warehouse.`.replace(
         /\s+/g,
         ' ',
       );

@@ -11,7 +11,6 @@ import { plainQty, unitFor } from '../../core/relief-qty';
 import { ReliefByBarangay, ReliefByItem, SakunaOverviewApi, SakunaSummary, newField, usable } from '../../core/sakuna-analytics-api';
 import { BARANGAYS } from '../../core/barangays';
 import { PinnedDisasters } from '../../core/disasters-api';
-import { Icon } from '../../core/ui';
 import { BOARD_STYLES } from './board-kit';
 import { KpiCard } from '../kpi-card';
 import { ReliefTabs } from '../live/relief-kit';
@@ -43,13 +42,13 @@ const day = (d: Date) => manilaDay(d);
  */
 @Component({
   selector: 'app-relief-board',
-  imports: [ReliefTabs, RouterLink, Icon, KpiCard, ListState],
+  imports: [ReliefTabs, RouterLink, KpiCard, ListState],
   template: `
     <!-- Owner's pick A (17 Dec 2026): the same banner and tabs as every relief page; the period sits at the tabs' right.
          Relief plan B13 (18 Dec 2026): the Stock tab follows the same rule here as on every relief page. -->
     <app-relief-tabs active="overview" [counts]="tabCounts()" [nowGiving]="false">
-      @if (canView()) { <a inBanner class="btn light" [routerLink]="[base, 'needs']"><app-icon name="mail" [size]="16" />Review requests</a> }
-      @if (inv()?.capabilities?.receive_stock) { <a inBanner class="btn ghost" [routerLink]="[base, 'stock-receive']"><app-icon name="download" [size]="16" />Receive stock</a> }
+      <!-- Beginner-clear pass (22 Dec 2026): no banner buttons here; How relief works and Needs you now lead to each
+           tab, so the page's one main button is the first thing that needs the person. -->
       @if (canView()) {
         <div reliefAside class="vfields filters" role="group" aria-label="Handed out">
           <label class="vfield"><span>Handed out</span><select [value]="period()" (change)="setPeriod($any($event.target).value)">
@@ -213,16 +212,16 @@ const day = (d: Date) => manilaDay(d);
     .brow.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .brow.one { grid-template-columns: minmax(0, 1fr); }
     /* How relief works: four numbered steps on one line, each a link to its tab with its count under the name. */
-    .path { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding-block: var(--s-3); }
+    .path { flex-direction: column; align-items: stretch; gap: var(--s-2); padding-block: var(--s-3); }
     .path .ptitle { font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
-    .path ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); flex: 1 1 36rem; min-width: 0; }
+    .path ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); min-width: 0; }
     .path li { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
     .path li:not(:last-child)::after { content: '›'; color: var(--muted); font-size: var(--fs-lg); }
     .path a { flex: 1 1 auto; display: flex; align-items: center; gap: var(--s-2); min-width: 0; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); color: var(--ink); text-decoration: none; }
     .path a:hover { background: var(--brand-wash); } .path a:hover b { color: var(--brand-700); text-decoration: underline; }
     .path .pn { flex: none; width: var(--s-6); height: var(--s-6); border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--white); font-size: var(--fs-xs); font-weight: 500; }
     .path .pt { display: grid; min-width: 0; line-height: 1.25; }
-    .path b { font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .path b { font-size: var(--fs-sm); font-weight: 500; }
     .path small { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     @media (max-width: 700px) { .path ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } .path li:nth-child(2)::after { content: none; } }
     /* Side by side, each card's count line sits under its title, so the two tables start level. */
@@ -336,7 +335,7 @@ export class ReliefBoard {
     return [
       { label: 'Low', n: s.low_stock_lots, tone: 'g' },
       { label: 'Not counted', n: s.unknown_lots, tone: 's' },
-      { label: 'OK', n: Math.max(0, s.lots - s.low_stock_lots - s.unknown_lots), tone: 'gr' },
+      { label: 'In stock', n: Math.max(0, s.lots - s.low_stock_lots - s.unknown_lots), tone: 'gr' },
     ];
   });
   /** Plan B5: Low stock opens Inventory's table with its Low filter on, across every warehouse (master table, 22 Dec 2026). */

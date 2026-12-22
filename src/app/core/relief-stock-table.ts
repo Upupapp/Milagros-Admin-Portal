@@ -22,7 +22,7 @@ export type StockRow =
 export type StockFilter = 'all' | StockStatus;
 export const STOCK_FILTERS: readonly { key: StockFilter; label: string }[] = [
   { key: 'all', label: 'All' },
-  { key: 'available', label: 'Available' },
+  { key: 'available', label: 'In stock' },
   { key: 'low', label: 'Low' },
   { key: 'out', label: 'Out' },
   { key: 'uncounted', label: 'Not counted' },

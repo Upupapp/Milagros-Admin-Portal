@@ -112,7 +112,7 @@ describe('relief plan (stage C, 21 Dec 2026)', () => {
       planProblem([row({ planned_quantity: '150' }), row({ barangay_id: BARA, warehouse_id: W_B, planned_quantity: '50' })], free, look),
     ).toBe('');
     expect(planProblem([row({ planned_quantity: '150' }), row({ barangay_id: BARA, planned_quantity: '60' })], free, look)).toBe(
-      'Sample warehouse A has 200 pack of Family food pack free to give, and the plan asks for 210. Lower the quantities or choose another warehouse.',
+      'Sample warehouse A has 200 packs of Family food pack free to give, and the plan asks for 210. Lower the quantities or choose another warehouse.',
     );
     expect(planProblem([row({ barangay_id: BARA, warehouse_id: W_B, planned_quantity: '51' })], free, look)).toContain(
       'Sample warehouse B has 50 pack',
@@ -135,7 +135,7 @@ describe('relief plan (stage C, 21 Dec 2026)', () => {
       site_ids: [],
     });
     expect(planError(short, look)).toBe(
-      'Sample warehouse B has only 50 pack of Family food pack free to give, and the plan asks for 60. Lower the quantities or choose another warehouse.',
+      'Sample warehouse B has only 50 packs of Family food pack free to give, and the plan asks for 60. Lower the quantities or choose another warehouse.',
     );
     expect(planError(new ApiError(422, 'RELIEF_SITE_WAREHOUSE', 'x', { reason: 'INACTIVE' }), look)).toBe(
       'A warehouse in the plan was removed. Choose another warehouse.',

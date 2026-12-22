@@ -811,6 +811,8 @@ form > .btn {
   padding: var(--s-3);
   vertical-align: middle;
   white-space: nowrap;
+  /* Review at 1017 px (22 Dec 2026): words break between words, never mid-word ("Dece/mber"). */
+  overflow-wrap: break-word;
 }
 .reqtable tbody tr {
   cursor: default;

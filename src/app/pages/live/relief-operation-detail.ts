@@ -21,6 +21,7 @@ import { BackLink } from '../back-link';
 import { RELIEF_STYLES, ReliefRulePending, ReliefTabs } from './relief-kit';
 import { archiveError, countHandedOut, handedOutText, operationDates, operationStatus, type HandedOut } from './relief-operations';
 import { barangaysText } from '../../core/barangays';
+import { qtyUnit } from '../../core/relief-qty';
 
 /**
  * One relief operation on a page of its own (redesign brief, 21 Dec 2026), from today's data: what it is, what families
@@ -155,7 +156,7 @@ import { barangaysText } from '../../core/barangays';
               </div>
             }
           </section>
-          <section class="rcard" aria-labelledby="op-requests">
+          <section class="rcard fams" aria-labelledby="op-requests">
             <h3 id="op-requests">Families</h3>
             @if (impact(); as n) {
               <dl class="figs">
@@ -221,7 +222,11 @@ import { barangaysText } from '../../core/barangays';
   styles: [
     RELIEF_STYLES,
     `
-      .opgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); align-items: stretch; }
+      /* Review at 1017 px (22 Dec 2026): Families is the wider card, so its four figures sit on one line and What families
+         get, beside it, has no empty band above its button. */
+      .opgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--s-3); align-items: stretch; }
+      .fams { container-type: inline-size; }
+      @container (min-width: 24rem) { .fams .figs { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
       .about { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-5); }
       .about h3 { flex: 0 0 100%; }
       /* The facts spread evenly across the strip, so it never ends part-way with an empty right end. */
@@ -246,7 +251,7 @@ import { barangaysText } from '../../core/barangays';
       .addp .mk { padding-top: var(--s-2); border-top: 1px solid var(--line); font-size: var(--fs-sm); }
       .addp .menu > .mk:first-child { padding-top: 0; border-top: 0; }
       .figs dd.wait { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
-      /* Two by two, so the requests card is no taller than What families get beside it. */
+      /* Two by two where the card is narrow; on one line where it is wide enough (above). */
       .figs { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
       .ptable { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
       .ptable th { text-align: left; font-weight: 500; color: var(--muted); padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -307,12 +312,17 @@ export class ReliefOperationDetailPage {
         warehouse: inv?.warehouses.find((w) => w.id === s.warehouse_id)?.name ?? 'A warehouse',
         warehouseId: s.warehouse_id,
         item: inv?.items.find((i) => i.id === s.item_id)?.name ?? 'An item',
-        planned: s.planned_quantity + ' ' + s.unit_code,
-        free: s.giveable_now + ' ' + s.unit_code,
+        // Beginner-clear pass (22 Dec 2026): "100 packs", and each figure says what it counts (families, packs).
+        planned: qtyUnit(s.planned_quantity, s.unit_code),
+        free: qtyUnit(s.giveable_now, s.unit_code),
         short: (planned.get(k) ?? 0n) > free,
-        total: fromUnits(planned.get(k) ?? 0n, prec(s.item_id)) + ' ' + s.unit_code,
-        waiting: s.approved_waiting,
-        handed: s.handed_out_quantity ? `${s.handed_out} (${s.handed_out_quantity} ${s.unit_code})` : String(s.handed_out),
+        total: qtyUnit(fromUnits(planned.get(k) ?? 0n, prec(s.item_id)), s.unit_code),
+        waiting: s.approved_waiting === 1 ? '1 family' : `${s.approved_waiting} families`,
+        handed: s.handed_out_quantity
+          ? qtyUnit(s.handed_out_quantity, s.unit_code)
+          : s.handed_out === 1
+            ? '1 family'
+            : `${s.handed_out} families`,
       };
     });
   });

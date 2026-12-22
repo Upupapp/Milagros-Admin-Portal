@@ -106,8 +106,8 @@ describe('Free to give now, at the top of the distribution plan (Ella, 22 Dec 20
     const { el, box, stockApi } = await setup();
     expect(el.querySelector('.free h3')?.textContent).toBe('Free to give now');
     expect(box()).toEqual([
-      ['Sample warehouse A', 'Family food pack', '200 pack', '0 pack', 'Use'],
-      ['Hygiene kit', '30 kit', '0 kit', 'Use'],
+      ['Sample warehouse A', 'Family food pack', '200 packs', '0 packs', 'Use'],
+      ['Hygiene kit', '30 kits', '0 kits', 'Use'],
       ['Sample warehouse B', 'Nothing free to give now'],
     ]);
     const text = el.textContent ?? '';
@@ -119,17 +119,17 @@ describe('Free to give now, at the top of the distribution plan (Ella, 22 Dec 20
 
   it('shows how much the plan already takes from each, following the rows as they change', async () => {
     const { editor, box } = await setup([row({ planned_quantity: '150' })]);
-    expect(box()[0]).toEqual(['Sample warehouse A', 'Family food pack', '200 pack', '150 pack', 'Use']);
+    expect(box()[0]).toEqual(['Sample warehouse A', 'Family food pack', '200 packs', '150 packs', 'Use']);
     editor.rows.update((list) => [...list, row({ planned_quantity: '40' })]);
-    expect(box()[0]).toEqual(['Sample warehouse A', 'Family food pack', '200 pack', '190 pack', 'Use']);
+    expect(box()[0]).toEqual(['Sample warehouse A', 'Family food pack', '200 packs', '190 packs', 'Use']);
     editor.set(0, 'planned_quantity', '200');
-    expect(box()[0]).toEqual(['Sample warehouse A', 'Family food pack', '200 pack', '240 pack', 'Use']);
+    expect(box()[0]).toEqual(['Sample warehouse A', 'Family food pack', '200 packs', '240 packs', 'Use']);
     expect(editor.freeNow()[0]!.lines[0]!.over).toBe(true);
     // A row taking from the empty warehouse shows there, over what it can give.
     editor.set(1, 'warehouse_id', W_B);
     const lines = box();
-    expect(lines[0]).toEqual(['Sample warehouse A', 'Family food pack', '200 pack', '200 pack', 'Use']);
-    expect(lines.at(-1)).toEqual(['Sample warehouse B', 'Family food pack', '0 pack', '40 pack', 'Use']);
+    expect(lines[0]).toEqual(['Sample warehouse A', 'Family food pack', '200 packs', '200 packs', 'Use']);
+    expect(lines.at(-1)).toEqual(['Sample warehouse B', 'Family food pack', '0 packs', '40 packs', 'Use']);
   });
 
   it('Use fills the first row without a warehouse, or adds a row, and does nothing while the editor is disabled', async () => {

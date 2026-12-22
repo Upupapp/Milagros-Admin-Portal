@@ -204,7 +204,7 @@ export const RELIEF_STEPS = `
   /* Review at 1017 px (22 Dec 2026): a step's name stays on one line ("Publis h" broke); the joining lines give way first. */
   .rsteps button { display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--ctl-sm); max-width: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
   .rsteps .lab { white-space: nowrap; }
-  .rsteps li:not(:last-child)::after { min-width: var(--s-3); }
+  .rsteps li:not(:last-child)::after { width: auto; flex: 1 1 4rem; min-width: var(--s-3); }
   .rsteps button:hover .lab { text-decoration: underline; }
   @media (max-width: 640px) { .rsteps li:not(.now) .lab { display: none; } }
 `;

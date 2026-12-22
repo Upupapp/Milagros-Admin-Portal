@@ -511,7 +511,7 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
     // Every page of the warehouse's batches is read (readAllLots: warehouse, item, cursor, signal).
     expect(stock.inventory).toHaveBeenCalledWith(W_A, undefined, undefined, undefined);
     expect(page.planProblem()).toBe('');
-    expect(page.planLines()).toEqual(['Tawad: 150 pack of Family food pack from Sample warehouse A, 22 Dec 2026']);
+    expect(page.planLines()).toEqual(['Tawad: 150 packs of Family food pack from Sample warehouse A, 22 Dec 2026']);
   });
 
   it('holds a plan that asks for more than the warehouse can give, and says how much is free', async () => {
@@ -522,7 +522,7 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
     await vi.waitFor(() => expect(page.plan.giveable()).not.toBeNull());
     planned(page, '60');
     expect(page.planProblem()).toBe(
-      'Sample warehouse A has 50 pack of Family food pack free to give, and the plan asks for 60. Lower the quantities or choose another warehouse.',
+      'Sample warehouse A has 50 packs of Family food pack free to give, and the plan asks for 60. Lower the quantities or choose another warehouse.',
     );
     expect(await page.leave(true, 'Where goods come from')).toBe(false);
     expect(await page.leave(false, 'Where goods come from')).toBe(true);
@@ -559,7 +559,7 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
     );
     await again.page.start();
     expect(again.page.error()).toBe(
-      'Sample warehouse A has only 120 pack of Family food pack free to give, and the plan asks for 150. Lower the quantities or choose another warehouse.',
+      'Sample warehouse A has only 120 packs of Family food pack free to give, and the plan asks for 150. Lower the quantities or choose another warehouse.',
     );
   });
 

@@ -126,7 +126,7 @@ describe('Inventory as one master table (Ella, 22 Dec 2026)', () => {
       '120 packs',
       '100 packs 20 held',
       '31 Mar 2027',
-      'Available',
+      'In stock',
     ]);
     expect(x.el.querySelector('app-pager')).not.toBeNull();
     // No Reserved or Quarantined columns, and no row of Inventory views.
@@ -244,7 +244,7 @@ describe('Inventory after Remove warehouse (Ella, 22 Dec 2026)', () => {
     // The stock left in a removed warehouse says so under its name.
     x.page.setQuery({ warehouse: 'w3' });
     expect(x.rows()).toEqual([
-      [expect.stringContaining('Rice'), 'Old store Removed', '7 packs', '7 packs', expect.any(String), 'Available'],
+      [expect.stringContaining('Rice'), 'Old store Removed', '7 packs', '7 packs', expect.any(String), 'In stock'],
     ]);
   });
 });

@@ -371,7 +371,7 @@ describe('board 35 A: the correction stepper', () => {
     await s.page.pickBatch('lot');
     expect(s.page.step()).toBe(2);
     const t = text(s);
-    expect(t).toContain('Available (not on hold)');
+    expect(t).toContain('Free to give');
     expect(t).toContain('Synthetic batch');
     expect(t).toContain('Count everything in the batch, held and set-aside goods included.');
     expect(t).not.toContain('You can read, not record.');

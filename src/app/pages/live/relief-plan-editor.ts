@@ -1,6 +1,7 @@
 import { Component, computed, input, model } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { PLAN_MAX_ROWS, PlanStock, fromUnits, planKey, toUnits, type PlanRow } from '../../core/relief-plan';
+import { qtyUnit } from '../../core/relief-qty';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES } from './relief-kit';
 
@@ -51,8 +52,8 @@ import { RELIEF_STYLES } from './relief-kit';
                         <th scope="row" class="wh" [attr.rowspan]="w.lines.length">{{ w.name }}</th>
                       }
                       <td>{{ l.item }}</td>
-                      <td class="num">{{ l.free }} {{ l.unit }}</td>
-                      <td class="num">{{ l.planned }} {{ l.unit }}</td>
+                      <td class="num">{{ q(l.free, l.unit) }}</td>
+                      <td class="num">{{ q(l.planned, l.unit) }}</td>
                       <td class="act">
                         <button class="btn small" type="button" [attr.aria-label]="'Use ' + w.name + ', ' + l.item + ' in a row'" [disabled]="disabled() || !canUse()" (click)="use(w.id, l.itemId)">Use</button>
                       </td>
@@ -113,7 +114,12 @@ import { RELIEF_STYLES } from './relief-kit';
           <button class="btn small" type="button" [disabled]="disabled() || rows().length >= max || !stock().warehouses().length || !stock().items().length" (click)="add()">
             <app-icon name="plus" [size]="14" />Add a barangay
           </button>
-          <span class="rhint">{{ rows().length }} {{ rows().length === 1 ? 'row' : 'rows' }}, up to {{ max }}</span>
+          <!-- Beginner-clear pass (22 Dec 2026): the count in plain words; the limit only once it is reached. -->
+          @if (rows().length >= max) {
+            <span class="rhint">The plan is full: {{ max }} rows.</span>
+          } @else if (rows().length) {
+            <span class="rhint">{{ rows().length }} {{ rows().length === 1 ? 'row' : 'rows' }} in the plan</span>
+          }
         </div>
       }
   `,
@@ -153,6 +159,8 @@ export class ReliefPlanEditor {
   readonly rows = model<PlanRow[]>([]);
   readonly disabled = input(false);
   protected readonly max = PLAN_MAX_ROWS;
+  /** "200 packs", "1 pack": an amount and its unit as people read it. */
+  protected readonly q = qtyUnit;
   /** What the rows plan so far, per warehouse and item (planKey). */
   private readonly planned = computed(() => {
     const items = this.stock().items(),
@@ -236,7 +244,7 @@ export class ReliefPlanEditor {
       item = s.items().find((i) => i.id === r.item_id),
       free = s.giveable();
     if (!r.warehouse_id || !item || !free) return '–';
-    return fromUnits(free.get(planKey(r.warehouse_id, r.item_id)) ?? 0n, item.precision) + ' ' + item.unit_code;
+    return qtyUnit(fromUnits(free.get(planKey(r.warehouse_id, r.item_id)) ?? 0n, item.precision), item.unit_code);
   }
   set(i: number, key: keyof PlanRow, value: string) {
     this.rows.update((list) => list.map((r, j) => (j === i ? { ...r, [key]: value ?? '' } : r)));

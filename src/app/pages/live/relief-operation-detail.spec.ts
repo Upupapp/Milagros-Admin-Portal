@@ -310,7 +310,7 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
       () => x.render(),
     );
     const rows = [...x.el.querySelectorAll('.ptable tbody tr')].map((r) => [...r.querySelectorAll('td')].map((d) => d.textContent!.trim()));
-    expect(rows[0]).toEqual(['Tawad', 'Sample warehouse A', 'Family food pack', '150 pack', '200 pack', '4', '2 (2 pack)']);
+    expect(rows[0]).toEqual(['Tawad', 'Sample warehouse A', 'Family food pack', '150 packs', '200 packs', '4 families', '2 packs']);
     expect(rows[1]![0]).toBe('Bara');
     expect(x.render()).not.toContain('the plan needs');
   });
@@ -322,7 +322,7 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
       () => x.render(),
     );
     expect(x.render()).toContain(
-      'Sample warehouse A has 120 pack of Family food pack free, and the plan needs 200 pack. Receive or move stock there before hand-out day.',
+      'Sample warehouse A has 120 packs of Family food pack free, and the plan needs 200 packs. Receive or move stock there before hand-out day.',
     );
     expect(x.el.querySelectorAll('td.short').length).toBe(2);
   });

@@ -2,7 +2,8 @@ import { manilaDay } from './dates';
 import type { StockLot } from './relief-stock-api';
 
 /**
- * One status for a batch's stock, as the redesign brief lists them (Ella, 21 Dec 2026): Available, Low, Out, Not counted,
+ * One status for a batch's stock, as the redesign brief lists them (Ella, 21 Dec 2026): Available (read "In stock" since
+ * 22 Dec, so it is not mistaken for the Free to give figure), Low, Out, Not counted,
  * Set aside, Expired; the last two read as Inventory's Status filter names them (master table, 22 Dec 2026). Available =
  * On hand − Reserved − Set aside, as the server counts it.
  *
@@ -12,7 +13,7 @@ import type { StockLot } from './relief-stock-api';
 export type StockStatus = 'available' | 'low' | 'out' | 'uncounted' | 'quarantined' | 'expired';
 
 export const STOCK_STATUS: Record<StockStatus, { label: string; tone: string; title: string }> = {
-  available: { label: 'Available', tone: 'tone-green', title: 'Goods are ready to give, above the low-stock level.' },
+  available: { label: 'In stock', tone: 'tone-green', title: 'Goods are ready to give, above the low-stock level.' },
   low: { label: 'Low', tone: 'tone-gold', title: 'At or below the low-stock level. Receive more soon.' },
   out: { label: 'Out', tone: 'tone-rose', title: 'Nothing left to give from this batch.' },
   uncounted: { label: 'Not counted', tone: 'tone-slate', title: 'Not counted yet. Count it before giving from it.' },

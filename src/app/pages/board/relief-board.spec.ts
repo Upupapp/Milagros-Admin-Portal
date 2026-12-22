@@ -320,7 +320,7 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     expect(stockLines()[0]!.querySelector('a')!.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory?status=expired');
     // Stock on hand: the same words as Inventory, most urgent first.
     const tags = [...el.querySelectorAll('[aria-labelledby="rs-h"] .bars .tag')].map((t) => t.textContent!.trim());
-    expect(tags).toEqual(['Expired', 'Out', 'Not counted', 'Low', 'Available']);
+    expect(tags).toEqual(['Expired', 'Out', 'Not counted', 'Low', 'In stock']);
     // Review at 1017 px (22 Dec 2026): the batch not counted yet says so plainly, with no empty bar and no "Not recorded".
     const rows = [...el.querySelectorAll('[aria-labelledby="rs-h"] .bars li')];
     const uncounted = rows.find((li) => li.querySelector('.tag')!.textContent!.trim() === 'Not counted')!;
