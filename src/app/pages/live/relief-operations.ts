@@ -197,8 +197,15 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
           <h2 id="close-h">Close {{ c.name }}</h2>
           @if (impact(); as n) {
             <ul class="facts">
-              <li><b>{{ n.approved }}</b> approved, not collected yet: their packs stay valid until they are handed out.</li>
-              @if (carriesOn(n); as there) {
+              <!-- Walkthrough (23 Dec 2026): when nobody is affected, say so instead of "0 approved, … their packs stay valid". -->
+              @if (n.approved) {
+                <li><b>{{ n.approved }}</b> approved, not collected yet: their packs stay valid until they are handed out.</li>
+              } @else {
+                <li>No approved family is still waiting to collect.</li>
+              }
+              @if (!n.under_review && !n.waiting) {
+                <li>No request is under review or waiting.</li>
+              } @else if (carriesOn(n); as there) {
                 <li><b>{{ n.under_review }}</b> under review and <b>{{ n.waiting }}</b> waiting: they carry on in <b>{{ there }}</b>, where their programs give relief now.</li>
               } @else {
                 <li><b>{{ n.under_review }}</b> under review and <b>{{ n.waiting }}</b> waiting: they need a program in another open operation.</li>

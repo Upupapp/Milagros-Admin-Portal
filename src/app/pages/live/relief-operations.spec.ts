@@ -190,6 +190,22 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     expect(api.closeCycle).toHaveBeenCalledTimes(1);
   });
 
+  it('Walkthrough (23 Dec 2026): the close panel says plainly when nobody is waiting, and counts them when some are', async () => {
+    const x = await setup([op(1, { archived_at: null, status: 'open' })]);
+    const impact = { cycle_id: op(1).id, open: true, programs: [], server_time: '2026-12-23T00:00:00Z' };
+    x.page.closing.set(op(1));
+    x.page.impact.set({ ...impact, approved: 0, under_review: 0, waiting: 0 });
+    let text = x.render();
+    expect(text).toContain('No approved family is still waiting to collect.');
+    expect(text).toContain('No request is under review or waiting.');
+    expect(text).not.toContain('0 approved');
+    x.page.impact.set({ ...impact, approved: 2, under_review: 1, waiting: 0 });
+    text = x.render();
+    expect(text).toContain('2 approved, not collected yet');
+    expect(text).toContain('1 under review and 0 waiting');
+    expect(text).not.toContain('No request is under review or waiting.');
+  });
+
   it('shows no Archived list or Archive button on an older server', async () => {
     const x = await setup([op(1), op(2, { ...closed })]);
     const text = x.render();
