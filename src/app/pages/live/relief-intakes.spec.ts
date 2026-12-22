@@ -60,7 +60,7 @@ describe('ReliefIntakesPage', () => {
     expect(queue.init).toHaveBeenCalledTimes(1);
     queue.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
     expect(queue.render()).toContain('Relief requests');
-    expect(queue.render()).toContain('Scan a QR code');
+    expect(queue.render()).toContain('Hand out');
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     const one = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3/coverage' });

@@ -45,12 +45,13 @@ export const STEP_PATHS: Record<RequestStep, string> = {
 };
 const STEP_BY_PATH = Object.fromEntries(Object.entries(STEP_PATHS).map(([k, v]) => [v, k])) as Record<string, RequestStep>;
 const ORDER: RequestStep[] = ['request', 'program', 'coverage', 'decision', 'handout'];
+/** Short step names, the same as the step bar's (beginner-clear pass, 22 Dec 2026). */
 const TITLES: Record<RequestStep, string> = {
-  request: 'Start the review',
-  program: 'Choose what to give',
-  coverage: 'Check past relief',
+  request: 'Request',
+  program: 'What to give',
+  coverage: 'Past relief',
   decision: 'Approve or decline',
-  handout: 'Hand out the relief',
+  handout: 'Hand out',
 };
 const HANDING_OUT = ['approved', 'reserved', 'released', 'in_transit', 'delivery_recorded'];
 export interface StepView {
@@ -94,7 +95,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     program: mapping
       ? `${mapping.program.label} · ${mapping.line.item.label}: ${qtyUnit(mapping.line.quantity, mapping.line.item.unit.unit_code)}`
       : 'Program chosen',
-    coverage: stage === 'under_review' ? 'Checked. No family gets more than its share.' : 'Checked before the decision.',
+    coverage: 'Checked.',
     decision:
       stage === 'declined' || made?.kind === 'decline'
         ? 'Declined' + (made?.citizen_reason ? ': ' + made.citizen_reason : '')
@@ -105,22 +106,22 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
   };
   const todo: Record<RequestStep, string> = {
     request: 'Read what the family asked for, then start the review.',
-    program: 'Read what the family wrote, then choose the item and how much to give.',
+    program: 'Choose the item and how much to give.',
     coverage: 'Did this family already get relief in this operation?',
     decision:
       stage === 'waiting'
         ? `On the waiting list until ${detail.intake.eligible_from ? fmtDate(detail.intake.eligible_from + 'T00:00:00+08:00') : 'its next pack date'}. It comes back to To review by itself.`
         : decision?.evaluation?.status === 'ineligible'
-          ? 'Not eligible under this relief operation. Decline it, or choose another open operation in step 2.'
+          ? 'Not eligible in this operation. Decline it, or choose another operation in step 2.'
           : 'Everything is checked. Approve or decline the request.',
     handout:
       stage === 'reserved'
-        ? 'The stock is reserved. Next: release it from the warehouse.'
+        ? 'Stock is held. Next: release it from the warehouse.'
         : stage === 'released' || stage === 'in_transit'
           ? 'Released. Next: record what the family received.'
           : stage === 'delivery_recorded'
             ? 'Delivered. Next: record what the family received.'
-            : 'On hand-out day: set the stock aside, release it, and record what the family received.',
+            : 'On hand-out day: hold the stock, release it, and record what the family got.',
   };
   const wait: Record<RequestStep, string> = {
     request: '',
@@ -405,7 +406,7 @@ export class ReliefIntakesPage {
     // Relief plan 5.3 (D1): requests from families who can't get their next pack yet.
     { key: 'waiting', label: 'Waiting' },
     { key: 'approved', label: 'Approved' },
-    { key: 'given_out', label: 'Collected' },
+    { key: 'given_out', label: 'Handed out' },
     { key: 'closed', label: 'Declined' },
     { key: 'all', label: 'All' },
   ];
@@ -486,10 +487,10 @@ export class ReliefIntakesPage {
     const sent = intake.history.find((e) => e.kind === 'requested');
     return sent ? dateTime(sent.recorded_at) : 'Not recorded';
   }
-  /** A list row's short status: New for a request nobody has opened yet. */
+  /** A list row's short status, in the words every relief tab uses (22 Dec 2026). */
   rowStatus(stage: string, eligibleFrom?: string | null) {
     if (stage === 'waiting' && eligibleFrom) return 'Waiting · from ' + fmtDate(eligibleFrom + 'T00:00:00+08:00');
-    return stage === 'requested' ? 'New' : this.stageLabel(stage as never);
+    return this.stageLabel(stage as never);
   }
   historyLabel(kind: string) {
     return (

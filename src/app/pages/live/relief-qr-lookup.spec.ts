@@ -211,7 +211,7 @@ describe('ReliefQrLookupPage', () => {
   it('says so when no program can be handed out, and keeps the camera off', async () => {
     const x = await setup({ page: { ...programPage, items: [] } });
     await listed(x);
-    expect(x.render()).toContain('No relief program is giving relief now.');
+    expect(x.render()).toContain('No program is giving relief now.');
     expect(x.page.noPrograms()).toBe(true);
     const start = [...x.el().querySelectorAll('button')].find((b) => b.textContent?.includes('Start camera')) as HTMLButtonElement;
     expect(start.disabled).toBe(true);
@@ -317,7 +317,7 @@ describe('ReliefQrLookupPage', () => {
     );
     expect(x.queue).toHaveBeenCalledWith(expect.objectContaining({ stage: 'approved', limit: 10 }), expect.anything());
     const text = x.render();
-    expect(text).toContain('Waiting to be handed out');
+    expect(text).toContain('Ready to hand out');
     expect(text).toContain('Sample family (synthetic)');
     expect(text).toContain('Sample relief program');
     const go = x.el().querySelector<HTMLAnchorElement>('app-relief-handout-waiting a.btn')!;
@@ -376,7 +376,7 @@ describe('ReliefQrLookupPage', () => {
   it('says plainly when no approved family is waiting', async () => {
     const x = await setup();
     await until(
-      () => x.render().includes('No approved family is waiting.'),
+      () => x.render().includes('No family is ready yet.'),
       () => x.render(),
     );
   });

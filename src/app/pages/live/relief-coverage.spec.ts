@@ -65,7 +65,7 @@ describe('ReliefCoveragePage', () => {
     // Step 2's read is made only once this step's lists are there.
     expect(x.operations.operation).not.toHaveBeenCalled();
     // Flow 3 (14 Dec 2026): the stepper names every step of the request.
-    expect(x.render()).toContain('Decision');
+    expect(x.render()).toContain('Approve or decline');
   });
 
   it('reads nothing without relief View, while viewing as someone else, or without an API connection', async () => {

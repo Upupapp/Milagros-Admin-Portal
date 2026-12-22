@@ -22,7 +22,7 @@ const PAGE = 10;
     <section class="rcard" aria-labelledby="waiting-title">
       <div class="rtitle">
         <app-icon name="users" [size]="18" class="ttl" />
-        <h2 id="waiting-title">Waiting to be handed out</h2>
+        <h2 id="waiting-title">Ready to hand out</h2>
         <span class="sp"></span>
         <button type="button" class="ibtn" aria-label="Refresh the list" title="Refresh the list" [disabled]="busy()" (click)="load()">
           <app-icon name="rotate" [size]="16" />
@@ -36,11 +36,14 @@ const PAGE = 10;
       } @else if (rows() === null) {
         <p class="rhint" role="status">Reading the approved requests…</p>
       } @else if (!rows()!.length) {
-        <p class="empty"><app-icon name="info" [size]="16" />No approved family is waiting. An approved request shows here until its relief is handed out.</p>
+        <div class="empty racts">
+          <app-icon name="info" [size]="16" /><span>No family is ready yet. Approve a request first.</span><span class="sp"></span>
+          <a class="btn small" routerLink="/sakuna/relief-and-logistics/needs">Requests</a>
+        </div>
       } @else {
         <div class="table-wrap">
           <table>
-            <caption class="sr-only">Approved requests waiting to be handed out</caption>
+            <caption class="sr-only">Approved requests ready to hand out</caption>
             <thead>
               <tr>
                 <th scope="col">Family</th>
@@ -92,6 +95,8 @@ const PAGE = 10;
       td.prog { font-size: var(--fs-sm); }
       td.when { color: var(--muted); }
       td.act { width: 1%; text-align: right; white-space: nowrap; }
+      .empty { font-size: var(--fs-sm); color: var(--text); }
+      .empty app-icon { flex: none; color: var(--muted); }
     `,
   ],
 })

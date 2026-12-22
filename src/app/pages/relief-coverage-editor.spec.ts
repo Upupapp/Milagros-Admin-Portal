@@ -127,7 +127,7 @@ describe('Flow 3 (14 Dec 2026): past relief reads as three steps', () => {
     const el = fixture.nativeElement as HTMLElement;
     const text = el.textContent!;
     expect(text.indexOf('Check saved')).toBeGreaterThan(-1);
-    expect(text.indexOf('Check saved')).toBeLessThan(text.indexOf('Other relief lists checked'));
+    expect(text.indexOf('Check saved')).toBeLessThan(text.indexOf('Lists we checked'));
     expect(text).toContain('Go to the decision');
     expect(text).not.toContain('Confirm and continue');
     const button = Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.includes('Save a new check'))!;
@@ -272,10 +272,8 @@ describe('Past relief through this system, beside the other lists (Ella, 22 Dec 
 
   it('names the lists table and its purpose, with status words that say who checks each list', async () => {
     const { el, text } = await setup({ state: 'unknown' }, [source(), { ...source(), source_id: id(31), status: 'available' }]);
-    expect(el.querySelector('details.checked summary')?.textContent).toBe('Other relief lists checked');
-    expect(text()).toContain(
-      'Before relief is approved, these lists are checked for relief this family got outside this system, in the dates shown.',
-    );
+    expect(el.querySelector('details.checked summary')?.textContent).toBe('Lists we checked');
+    expect(text()).toContain('Other lists that may show relief this family already got.');
     const pills = [...el.querySelectorAll('.rows tbody .pill')].map((p) => [p.textContent, p.className]);
     expect(pills).toEqual([
       ['Paper list: check it by hand', 'pill tone-gold'],

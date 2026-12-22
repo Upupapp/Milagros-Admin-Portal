@@ -61,7 +61,10 @@ const LIST_PAGES = 5;
                 <span class="hname">{{ programLabel() }}</span>
               </div>
             } @else {
-              <p class="rnote warn" role="status">No relief program is giving relief now. A program shows here once its allowance is published.</p>
+              <div class="rnote warn racts" role="status">
+                <span>No program is giving relief now. Open an operation first.</span><span class="sp"></span>
+                <a class="btn small" routerLink="/sakuna/relief-and-logistics/operations">Operations</a>
+              </div>
             }
           } @else if (listsRead()) {
             <div class="rnote warn" role="status">
@@ -90,9 +93,10 @@ const LIST_PAGES = 5;
               required
               aria-describedby="reference-help"
           /></label>
-          <p id="reference-help" class="rhint">Use the family’s relief QR, not their Resident ID. Type the code under it with or without spaces.</p>
+          <p id="reference-help" class="rhint">Use the relief QR, not the Resident ID.</p>
           <div class="racts">
-            <button class="btn primary" type="submit" [disabled]="model.busy() || !!model.result()">Look up</button>
+            <!-- One main button (22 Dec 2026): Start camera, until a code is typed or scanned. -->
+            <button class="btn" [class.primary]="!!model.reference()" type="submit" [disabled]="model.busy() || !!model.result()">Look up</button>
             @if (!model.physicalOpen()) {
               <button class="btn" type="button" (click)="next()">{{ model.result() || model.error() ? 'Next family' : 'Clear' }}</button>
             }
@@ -107,7 +111,7 @@ const LIST_PAGES = 5;
             @if (model.result(); as result) {
               <app-relief-qr-result [result]="result" [family]="handout()?.family ?? ''" [give]="handout()?.give ?? ''" [handedStage]="handout()?.handed ?? ''" />
             } @else if (!model.busy() && !model.error()) {
-              <p class="empty"><app-icon name="info" [size]="16" />The family, what to hand over and whether it can be handed over show here after a lookup.</p>
+              <p class="empty"><app-icon name="info" [size]="16" />Scan or type a code to see the family.</p>
             }
           </div>
         </form>

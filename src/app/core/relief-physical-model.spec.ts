@@ -597,7 +597,7 @@ describe('Improvements (14 Dec 2026): Hand over now at the counter', () => {
     expect(handOverBlockers(delivery)).toEqual(['This program needs a separate delivery record.']);
     const closed = counter();
     closed.capabilities.reserve.allowed = false;
-    expect(handOverBlockers(closed)).toEqual(['Reserving stock is not open to you for this request.']);
+    expect(handOverBlockers(closed)).toEqual(['Holding stock is not open to you for this request.']);
   });
 
   it('saves reserve, release and the full receipt in order, each from the record the step before it saved', async () => {
@@ -663,7 +663,7 @@ describe('Improvements (14 Dec 2026): Hand over now at the counter', () => {
     expect(result).toEqual({ saved: ['reserve'], stopped: 'release' });
     expect(kinds).toEqual(['reserve', 'release']);
     expect(m.error()).toBe(
-      'Hand over stopped. Saved: stock reserved. Not saved: released from the warehouse. The program may need a different staff member to release it. Carry on with the steps below; what is saved stays saved.',
+      'Hand over stopped. Saved: stock held. Not saved: released from the warehouse. The program may need a different staff member to release it. Carry on with the steps below; what is saved stays saved.',
     );
     expect(m.handingOver()).toBe(false);
   });

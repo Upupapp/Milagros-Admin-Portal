@@ -30,16 +30,16 @@ export type PhysicalEditorIntent =
 type FormKind = Exclude<T.B2Kind, 'reserve'>;
 const physicalActionLabels: Record<FormKind, string> = {
   cancel: 'Cancel approved relief',
-  expire: 'Return stock from an expired reservation',
+  expire: 'Free stock from an ended hold',
   release: 'Record release from the warehouse',
   deliver: 'Record delivery',
   receive: 'Record receipt by the family',
   resolve_variance: 'Resolve damaged or missing items',
 };
 export const physicalRecordLabels: Record<T.B2Kind, string> = {
-  reserve: 'Stock reserved',
+  reserve: 'Stock held',
   cancel: 'Approved relief cancelled',
-  expire: 'Stock returned from an expired reservation',
+  expire: 'Stock freed from an ended hold',
   release: 'Released from the warehouse',
   deliver: 'Delivered',
   receive: 'Received by the family',
@@ -108,10 +108,10 @@ export class ReliefPhysicalEditor {
     return this.changed() && before ? physicalBasisChanges(before, this.context()) : [];
   });
   readonly stageLabel = distributionPhaseLabel;
-  readonly reservationLabels = { active: 'Reserved', cancelled: 'Cancelled', expired: 'Reservation ended', released: 'Released' };
+  readonly reservationLabels = { active: 'Held', cancelled: 'Cancelled', expired: 'Hold ended', released: 'Released' };
   readonly closureLabels = {
     cancel: 'Relief cancelled',
-    expire: 'Stock returned from an expired reservation',
+    expire: 'Stock freed from an ended hold',
     release: 'Released from the warehouse',
   };
   readonly sourceLabels = { current: 'Unchanged', changed: 'Changed', unavailable: 'Cannot be read' };

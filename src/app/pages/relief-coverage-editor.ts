@@ -246,8 +246,7 @@ export class ReliefCoverageEditor {
     const c = this.context();
     if (this.locked() || !c.capabilities.review.allowed) return '';
     if (c.gaps_complete !== true) return 'Some checks could not be read. Press Reload lists.';
-    if (!this.sourcePagesComplete() || !this.entryPagesComplete())
-      return 'Open “Other relief lists checked” and show all lists and records first.';
+    if (!this.sourcePagesComplete() || !this.entryPagesComplete()) return 'Open “Lists we checked” and show all lists and records first.';
     const down = this.sources().filter((x) => x.status === 'unavailable');
     if (down.length) return 'A list can’t be read right now. Try again later or press Reload lists.';
     const open = c.gaps.find((x) => x.resolution !== 'review_source');

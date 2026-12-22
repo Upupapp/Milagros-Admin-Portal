@@ -66,7 +66,7 @@ const STOCK_PAGES = 10;
 export function handOverBlockers(c: T.B2Context): string[] {
   const out: string[] = [];
   if (c.reservation || c.release || c.delivery || c.receipt || c.cancellation) out.push('A hand-out step is already saved.');
-  if (!c.capabilities.reserve.allowed) out.push('Reserving stock is not open to you for this request.');
+  if (!c.capabilities.reserve.allowed) out.push('Holding stock is not open to you for this request.');
   if (c.approved.policy.delivery.distinct_record_required) out.push('This program needs a separate delivery record.');
   if (c.approved.policy.actors.separate_issuer_receiver) out.push('This program needs a different staff member to record the receipt.');
   if (!c.recipients.length) out.push('No verified family member is listed to receive it.');
@@ -93,7 +93,7 @@ const expectedOf = (c: T.B2Context) => ({
   expected_binding: c.binding,
 });
 const handOverWords: Record<'reserve' | 'release' | 'receive', string> = {
-  reserve: 'stock reserved',
+  reserve: 'stock held',
   release: 'released from the warehouse',
   receive: 'received by the family',
 };

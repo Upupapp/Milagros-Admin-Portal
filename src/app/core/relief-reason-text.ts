@@ -147,11 +147,11 @@ const TEXT: Record<string, string> = {
   // Stock and hand-out
   APPROVED_SOURCE_CHANGED:
     "The program's allowance was stopped, or its item or the family changed, after approval. The approval must be checked again.",
-  PHYSICAL_RESERVE_UNAVAILABLE: 'Reserve stock only for a current approval, from a batch you choose.',
+  PHYSICAL_RESERVE_UNAVAILABLE: 'Hold stock only for a current approval, from a batch you choose.',
   PHYSICAL_CANCEL_UNAVAILABLE: 'Relief can be cancelled only before it is released.',
-  PHYSICAL_EXPIRE_UNAVAILABLE: 'Only a reservation that has passed its end time can be returned to stock.',
+  PHYSICAL_EXPIRE_UNAVAILABLE: 'Only a hold that has passed its end time can be freed.',
   PHYSICAL_RELEASE_UNAVAILABLE:
-    'Release needs reserved stock that has not expired. The program may need a different staff member to release it.',
+    'Release needs held stock whose hold has not ended. The program may need a different staff member to release it.',
   PHYSICAL_DELIVER_UNAVAILABLE: 'Record the delivery after the release, for the full quantity.',
   PHYSICAL_RECEIVE_UNAVAILABLE:
     'Receipt needs a verified family member and, if the program asks, a recorded delivery and a different staff member.',

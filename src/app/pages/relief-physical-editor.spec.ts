@@ -57,7 +57,7 @@ describe('normal physical action presentation boundaries', () => {
       expect(child.reviewed()).toBe(true);
       expect(child.reference()).toBe('SYNTHETIC reviewed stock source');
       const button = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find(
-        (x) => x.textContent?.trim() === 'Reserve the approved quantity',
+        (x) => x.textContent?.trim() === 'Hold the approved amount',
       )!;
       const emit = vi.spyOn(page.action, 'emit'),
         now = vi.spyOn(Date, 'now').mockReturnValue(until + 180000);
@@ -315,7 +315,7 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
     const p = physicalStockFixture(c);
     const { fixture, page } = await setup(c);
     const card = () => fixture.nativeElement.querySelector('section.handover') as HTMLElement | null;
-    expect(card()?.querySelector('h2')?.textContent).toBe('Family at the counter? Do all three steps at once');
+    expect(card()?.querySelector('h2')?.textContent).toBe('Family here? Hand out now');
     fixture.componentRef.setInput('options', p);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -448,7 +448,7 @@ describe('Flow 3 (14 Dec 2026): the hand-out page reads as steps', () => {
     const el = fixture.nativeElement as HTMLElement,
       c = physicalFixture('released');
     expect(el.querySelector('article.entry h3')?.textContent).toBe('Batch from ' + c.reservation!.lot.warehouse.label);
-    expect(el.textContent).toContain('Proof of the reservation');
+    expect(el.textContent).toContain('Proof of the hold');
     expect(Array.from(el.querySelectorAll('h2')).map((h) => h.textContent)).not.toContain('Approval');
     expect(el.querySelectorAll('ol.checklist li.ok').length).toBe(2);
   });
@@ -458,12 +458,12 @@ describe('Owner (14–15 Dec 2026): under the stepper the hand-out shows its tit
   it('shows the title without its buttons under the stepper, and with them inside the QR lookup', async () => {
     const { fixture } = await setup();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('header h1')?.textContent).toBe('Reserve stock and hand out relief');
+    expect(el.querySelector('header h1')?.textContent).toBe('Hand out relief');
     fixture.componentRef.setInput('headless', true);
     fixture.detectChanges();
     expect(el.querySelector('header')).toBeNull();
     const h1 = el.querySelector('h1');
-    expect(h1?.textContent).toBe('Reserve stock and hand out relief');
+    expect(h1?.textContent).toBe('Hand out relief');
     expect(h1?.classList.contains('sr-only')).toBe(false);
     expect(el.querySelector('h1 + p')).toBeNull();
   });
