@@ -52,7 +52,12 @@ let intake = {
 function queueRows() {
   return [{ intake: { stage: 'requested' } }, { intake: { stage: 'requested' } }, { intake: { stage: 'under_review' } }];
 }
-async function render(summary: (q: Record<string, string>) => object = () => SUMMARY, open: Disaster[] = [], lots: object[] = []) {
+async function render(
+  summary: (q: Record<string, string>) => object = () => SUMMARY,
+  open: Disaster[] = [],
+  lots: object[] = [],
+  warehouses?: { id: string; name: string }[],
+) {
   const api = { summary: vi.fn((q: Record<string, string>) => Promise.resolve(summary(q))) };
   TestBed.configureTestingModule({
     providers: [
@@ -66,10 +71,15 @@ async function render(summary: (q: Record<string, string>) => object = () => SUM
           ? {
               context: vi.fn().mockResolvedValue({
                 capabilities: { view_inventory: true },
-                warehouses: [{ id: 'w1', name: 'Sample warehouse' }],
+                warehouses: warehouses ?? [{ id: 'w1', name: 'Sample warehouse' }],
                 items: [],
               }),
-              inventory: vi.fn().mockResolvedValue({ items: lots, next_cursor: null }),
+              inventory: vi.fn((w: string) =>
+                Promise.resolve({
+                  items: warehouses ? lots.filter((l) => (l as { warehouse: { id: string } }).warehouse.id === w) : lots,
+                  next_cursor: null,
+                }),
+              ),
             }
           : { context: vi.fn().mockResolvedValue(null), inventory: vi.fn() },
       },
@@ -328,5 +338,30 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     expect(uncounted.textContent).toContain('Not counted yet.');
     expect(el.querySelector('[aria-labelledby="rs-h"]')!.textContent).not.toContain('Not recorded');
     expect(rows.filter((li) => li.querySelector('.bar')).length).toBe(4);
+  });
+  it("End-to-end run (22 Dec 2026): reads every warehouse, so a fourth warehouse's low batch is listed and named", async () => {
+    const lot = (id: string, w: string, balance: object = {}) => ({
+      lot_id: id,
+      lot_code: 'SAMPLE-' + id,
+      warehouse: { id: w, name: 'Sample warehouse ' + w },
+      item: { id: 'i1', name: 'Sample food pack' },
+      unit: { unit_code: 'pack', precision: 0 },
+      expiry_kind: 'not_applicable',
+      expires_on: null,
+      opening: { state: 'declared' },
+      balance: { on_hand: '10', reserved: '0', quarantined: '0', available: '10', low_stock: false, ...balance },
+    });
+    const warehouses = ['w1', 'w2', 'w3', 'w4', 'w5'].map((id) => ({ id, name: 'Sample warehouse ' + id }));
+    const lots = [lot('a', 'w1'), lot('b', 'w2'), lot('c', 'w3'), lot('d', 'w4', { available: '1', on_hand: '1', low_stock: true })];
+    const { el, f } = await render(undefined, [], lots, warehouses);
+    const block = () => el.querySelector('[aria-labelledby="rs-h"]')!;
+    await until(
+      () => block().querySelectorAll('.bars li').length === 4,
+      () => f.detectChanges(),
+    );
+    expect(block().textContent).toContain('4 of 4 batches in 4 warehouses, most urgent first');
+    expect(block().textContent).not.toContain('the first');
+    expect(block().querySelector('.bars li .tag')!.textContent!.trim()).toBe('Low');
+    expect(block().querySelector('.bars li')!.textContent).toContain('Sample warehouse w4');
   });
 });

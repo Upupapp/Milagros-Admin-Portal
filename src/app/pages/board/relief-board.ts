@@ -20,16 +20,13 @@ import { STOCK_STATUS, StockStatus, stockStatus } from '../../core/relief-stock-
 import { CurrentRound } from '../../core/relief-current-round';
 
 const BASE = '/sakuna/relief-and-logistics';
-/** Warehouses read for the stock block (each is one inventory read). */
-const MAX_WAREHOUSES = 3;
 /** Stock on hand lists the batches most in need first (21 Dec 2026). */
-const URGENCY: StockStatus[] = ['expired', 'out', 'uncounted', 'quarantined', 'low', 'available'];
+const URGENCY: StockStatus[] = ['expired', 'out', 'uncounted', 'low', 'available'];
 /** Needs attention: one line per kind of stock problem, in this order. */
 const ALERTS: { status: StockStatus; one: string; many: string }[] = [
   { status: 'expired', one: 'batch is past its expiry date', many: 'batches are past their expiry date' },
   { status: 'out', one: 'batch has nothing left to give', many: 'batches have nothing left to give' },
   { status: 'uncounted', one: 'batch is not counted yet', many: 'batches are not counted yet' },
-  { status: 'quarantined', one: 'batch is set aside', many: 'batches are set aside' },
   { status: 'low', one: 'batch is low', many: 'batches are low' },
 ];
 const day = (d: Date) => manilaDay(d);
@@ -248,6 +245,9 @@ const day = (d: Date) => manilaDay(d);
     .bfoot { margin: auto 0 0; padding-top: var(--s-2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); }
     a.bfoot { color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; } a.bfoot:hover { text-decoration: underline; }
     .kb { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
+    /* End-to-end run (22 Dec 2026): a card too narrow for its breakdown beside the figure puts it under the figure; a short
+       breakdown then spreads over the room a longer one in the same row takes, so no card keeps a band of empty space. */
+    @container kpi (max-width: 16rem) { .kb { flex: 1 1 auto; justify-content: space-evenly; } }
     .kr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-1); }
     .kl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .kr i.d { width: 6px; height: 6px; border-radius: 50%; }
@@ -286,7 +286,6 @@ export class ReliefBoard {
   private readonly stockApi = inject(ReliefStockApi);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
-  protected readonly maxWarehouses = MAX_WAREHOUSES;
   protected readonly canView = computed(
     () =>
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') &&
@@ -340,12 +339,14 @@ export class ReliefBoard {
   });
   /** Plan B5: Low stock opens Inventory's table with its Low filter on, across every warehouse (master table, 22 Dec 2026). */
   protected readonly lowQuery = computed(() => (this.stock()?.low_stock_lots ? { status: 'low' } : null));
-  /** What the stock list covers: "5 of 12 batches in 3 warehouses, low first". */
+  /**
+   * What the stock list covers: "5 of 12 batches in 3 warehouses, most urgent first". End-to-end run (22 Dec 2026): every
+   * warehouse in use is read, not the first three, so a fourth warehouse's low or expired batch is never missed.
+   */
   protected readonly stockLine = computed(() => {
     const n = this.lots().length,
-      w = Math.min(MAX_WAREHOUSES, this.inv()?.warehouses.length ?? 0),
-      all = this.inv()?.warehouses.length ?? 0;
-    const where = all > w ? `the first ${w} of ${all} warehouses` : w === 1 ? '1 warehouse' : w + ' warehouses';
+      w = new Set(this.lots().map((l) => l.warehouse.id)).size;
+    const where = w === 1 ? '1 warehouse' : w + ' warehouses';
     return `${Math.min(5, n)} of ${n} ${n === 1 ? 'batch' : 'batches'} in ${where}, most urgent first`;
   });
   /** A count for a card, or a dash when it is not known. */
@@ -382,7 +383,7 @@ export class ReliefBoard {
     return 'Below their low-stock level';
   }
   /** Stock on hand, the batches below their low-stock line first. */
-  /** The batches most in need first: expired, out, uncounted, quarantined, low, then the rest (21 Dec 2026). */
+  /** The batches most in need first: expired, out, uncounted, low, then the rest (21 Dec 2026). */
   protected readonly lowFirst = computed(() =>
     [...this.lots()].sort((a, b) => URGENCY.indexOf(stockStatus(a)) - URGENCY.indexOf(stockStatus(b))),
   );
@@ -473,7 +474,8 @@ export class ReliefBoard {
         n: 2,
         label: 'Open an operation',
         link: [this.base, 'operations'],
-        count: this.round.rows() === null ? 'Operations' : open ? open + ' open' : 'None open',
+        // End-to-end run (22 Dec 2026): it counts the operations giving relief now, so it says so (Operations lists every open one).
+        count: this.round.rows() === null ? 'Operations' : open ? open + ' giving now' : 'None giving now',
       },
       {
         n: 3,
@@ -673,7 +675,7 @@ export class ReliefBoard {
     if (epoch !== this.epoch) return;
     this.inv.set(c);
     if (!c?.capabilities.view_inventory) return;
-    const pages = await Promise.all(c.warehouses.slice(0, MAX_WAREHOUSES).map((w) => this.stockApi.inventory(w.id)));
+    const pages = await Promise.all(c.warehouses.map((w) => this.stockApi.inventory(w.id)));
     if (epoch === this.epoch) this.lots.set(pages.flatMap((p) => p.items));
   }
 
