@@ -178,6 +178,38 @@ describe('empty batch creation and current identity safety', () => {
     await s.page.submit();
     expect(s.api.create).toHaveBeenCalledTimes(1);
   });
+  it('Walkthrough (23 Dec 2026): a normal save never shows We could not confirm; a save that ends unconfirmed does', async () => {
+    const s = setup();
+    await ready(s);
+    const text = () => {
+      s.fixture.detectChanges();
+      return (s.fixture.nativeElement as HTMLElement).textContent!;
+    };
+    const create = s.api.create.getMockImplementation()!;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    s.api.create.mockImplementationOnce(async (b) => {
+      await gate;
+      return create(b);
+    });
+    const saving = s.page.submit();
+    expect(s.page.writing()).toBe(true);
+    expect(text()).not.toContain('We could not confirm the new batch');
+    release();
+    await saving;
+    expect(s.page.current()).not.toBeNull();
+    expect(text()).not.toContain('We could not confirm the new batch');
+    TestBed.resetTestingModule();
+    sessionStorage.clear();
+    const t = setup();
+    await ready(t);
+    t.api.current.mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'Read failed'));
+    await t.page.submit();
+    t.fixture.detectChanges();
+    const shown = (t.fixture.nativeElement as HTMLElement).textContent!;
+    expect(shown).toContain('We could not confirm the new batch');
+    expect(shown).toContain('couldn’t be read back');
+  });
   it('retains a known creation after readback failure without another POST', async () => {
     const s = setup();
     await ready(s);

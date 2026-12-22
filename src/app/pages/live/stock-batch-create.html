@@ -98,7 +98,10 @@
       </form>
       }
       }
+      <!-- Walkthrough (23 Dec 2026): not while the batch is being saved and read back, nor once it is read back; only
+           when the save ended without that, so a normal save never flashes "We could not confirm". -->
       @if (pending(); as p) {
+        @if (!writing() && !current()) {
         <section class="rcard" aria-labelledby="batch-pending">
           <h2 id="batch-pending">We could not confirm the new batch</h2>
           <dl class="rrows">
@@ -120,6 +123,7 @@
             <span class="sp"></span><button class="btn" [disabled]="busy() || writing()" (click)="readCurrent()">Check if it was created</button>
           </div>
         </section>
+        }
       }
       @if (current(); as cur) {
         @if (!pending() && !unitDrift() && balance(); as b) {
