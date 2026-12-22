@@ -61,12 +61,12 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
   imports: [FormsModule, RouterLink, NgTemplateOutlet, Icon, SavedCard, ReliefTabs, BackLink, PageParts, ReliefPlanEditor],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="operations" sub="operations" desc="Start a new relief operation, after a disaster or when regular relief ends." />
+      <app-relief-tabs active="operations" sub="operations" desc="Start a relief operation in three steps." />
     }
     <header class="rhead">
       <a class="rlink" appBackLink="/sakuna/relief-and-logistics/operations" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Operations') }}</a>
       <h2>New relief operation</h2>
-      <span class="lead">New requests go into it. Families keep their allowance: their next pack date does not change.</span>
+      <span class="lead">New requests go into it. Families keep their next pack date.</span>
     </header>
     @if (!allowed()) {
       <p class="rnote" role="status">Sign in with your own staff account to start a relief operation.</p>
@@ -84,7 +84,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
           sub="It takes no requests until it is started. Start it from Operations when you are ready."
           [facts]="[
             { label: 'Opens', value: day(d.opens) },
-            { label: 'Plan', value: d.plan || 'None yet', highlight: true },
+            { label: 'Goods from', value: d.plan || 'Chosen on hand-out day', highlight: true },
           ]"
         >
           <a class="btn primary" routerLink="/sakuna/relief-and-logistics/operations">Go to Operations</a>
@@ -121,7 +121,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         <p class="rhint" role="status">Reading the current relief operation…</p>
       } @else {
         <!-- Relief stage C (21 Dec 2026): with the server's distribution plan, New operation is three steps: Details,
-             Distribution plan, Review (save as a draft, or start). Without it the Details card starts the operation. -->
+             Where goods come from, Review (save as a draft, or start). Without it the Details card starts the operation. -->
         <app-page-parts label="New operation steps" [wide]="true" [leave]="leave">
         <section class="rcard nr">
           <h2>Details</h2>
@@ -132,7 +132,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
           } @else {
             <!-- 19 Dec 2026: no relief program yet (a new system). The first operation is made here, then a program gets its
                  allowance on the operation's own page (Add a program). -->
-            <p class="now">No relief program gives relief yet. Start the first operation here; then give a program its allowance.</p>
+            <p class="now">No program gives relief yet. Start an operation, then set what families get.</p>
             @if (offices(); as list) {
               <label class="rfield"
                 >Office<span class="req-mark" aria-hidden="true">*</span><select name="round-office" aria-required="true" [ngModel]="office()" (ngModelChange)="office.set($event)" [disabled]="busy()">
@@ -156,11 +156,11 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
             <div class="picks">
               <label class="pick" [class.on]="kind() === 'regular'">
                 <input type="radio" name="round-kind" value="regular" [checked]="kind() === 'regular'" (change)="choose('regular')" />
-                <b>Regular relief</b><span>For families who ask on normal days. Lasts 3 months, or stays open until you close it.</span>
+                <b>Regular relief</b><span>For normal days. Lasts 3 months, or until you close it.</span>
               </label>
               <label class="pick" [class.on]="kind() === 'disaster'">
                 <input type="radio" name="round-kind" value="disaster" [checked]="kind() === 'disaster'" (change)="choose('disaster')" />
-                <b>Typhoon or other disaster</b><span>Relief after a disaster. Stays open until you close it.</span>
+                <b>Typhoon or other disaster</b><span>After a disaster. Open until you close it.</span>
               </label>
             </div>
           </div>
@@ -262,7 +262,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                     </label>
                   }
                 </div>
-                <p class="rhint">New requests in a ticked program go into the new operation. An unticked program stays where it is.</p>
+                <p class="rhint">Ticked programs take new requests in the new operation.</p>
               </div>
             }
             @if (moving().length) {
@@ -297,7 +297,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         </section>
         @if (stageC() && kind()) {
           <section class="rcard nr">
-            <h2>Distribution plan</h2>
+            <h2>Where goods come from</h2>
             <app-relief-plan-editor [stock]="plan" [office]="officeId()" [(rows)]="rows" [disabled]="busy()" />
             @if (rows().length && planProblem()) {
               <p class="rnote warn" role="status">{{ planProblem() }}</p>
@@ -310,7 +310,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
               <dt>Kind</dt><dd>{{ kind() === 'disaster' ? 'Typhoon or other disaster' + (disasterName() ? ': ' + disasterName() : '') : 'Regular relief' }}</dd>
               <dt>Dates</dt><dd>{{ day(opens()) }} {{ untilClosed() ? 'until it is closed' : 'to ' + day(closes()) }}</dd>
               <dt>Programs</dt><dd>{{ programNames() || (programs().length ? 'None ticked: each program stays in its operation' : 'None yet: give a program its allowance after it starts') }}</dd>
-              <dt>Plan</dt>
+              <dt>Goods from</dt>
               <dd>
                 @if (planLines().length) {
                   <ul class="plines">
@@ -323,7 +323,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                 }
               </dd>
             </dl>
-            <p class="rhint">A draft takes no requests and moves no program. Start it later from Operations. Starting moves {{ programNames() || 'no program' }} to it{{ moving().length ? ', so new requests go into it' : '' }}.</p>
+            <p class="rhint">A draft takes no requests until you start it.</p>
             @if (problem() || planProblem()) {
               <p class="rnote warn" role="status">{{ problem() || planProblem() }}</p>
             }
@@ -478,7 +478,7 @@ export class ReliefNextRoundPage {
   });
   /** Next is held on a step with something missing; its message is already on the step. Back is never held. */
   readonly leave = async (forward: boolean, from: string) =>
-    !forward || !((from.startsWith('Details') && this.problem()) || (from.startsWith('Distribution') && this.planProblem()));
+    !forward || !((from.startsWith('Details') && this.problem()) || (from.startsWith('Where goods') && this.planProblem()));
   readonly programNames = computed(() =>
     this.moving()
       .map((p) => p.program.label)

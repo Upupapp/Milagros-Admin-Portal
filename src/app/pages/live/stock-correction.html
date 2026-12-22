@@ -1,5 +1,5 @@
 @if (canView()) {
-  <app-relief-tabs active="inventory" sub="correction" desc="Record a count of what is really on the shelf when it differs from the stock shown here." />
+  <app-relief-tabs active="inventory" sub="correction" desc="Fix a count when the shelf differs from the screen." />
 }
 <header class="rhead">
   <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>
@@ -58,7 +58,7 @@
     <section class="rcard">
       <h2>The batch now</h2>
       <p>
-        On hand {{ quantity(n.balance.on_hand) }} · reserved {{ quantity(n.balance.reserved) }} · quarantined {{ quantity(n.balance.quarantined) }}
+        On hand {{ quantity(n.balance.on_hand) }} · held {{ quantity(n.balance.reserved) }} · set aside {{ quantity(n.balance.quarantined) }}
         {{ n.unit.unit_code }} · checked {{ when(n.server_time) }}
       </p>
       <div class="racts">
@@ -89,11 +89,11 @@
               <dd>{{ quantity(l.balance.on_hand) }} <small>{{ l.unit.unit_code }}</small></dd>
             </div>
             <div>
-              <dt>Reserved</dt>
+              <dt>Held</dt>
               <dd>{{ quantity(l.balance.reserved) }} <small>{{ l.unit.unit_code }}</small></dd>
             </div>
             <div>
-              <dt>Quarantined</dt>
+              <dt>Set aside</dt>
               <dd>{{ quantity(l.balance.quarantined) }} <small>{{ l.unit.unit_code }}</small></dd>
             </div>
             <div>
@@ -172,7 +172,7 @@
             @case (2) {
               @if (selected(); as l) {
                 <form class="count" (ngSubmit)="prepareReview()">
-                  <p>Count everything in the batch, reserved and quarantined stock included.</p>
+                  <p>Count everything in the batch, held and set-aside goods included.</p>
                   <fieldset [disabled]="locked() || !canAdjust() || !l.adjust?.allowed || storageError()">
                     <div class="rgrid2">
                       <label class="rfield"
@@ -227,7 +227,7 @@
                   @if (preview(); as p) {
                     @if (!p.protected) {
                       <p class="rnote bad" role="alert">
-                        The count is below what is reserved or quarantined ({{ p.floor }} {{ l.unit.unit_code }}). Cancel or hand out those first, then count again.
+                        The count is below what is held or set aside ({{ p.floor }} {{ l.unit.unit_code }}). Hand out or free those first, then count again.
                       </p>
                     }
                   } @else if (input().count) {
@@ -263,8 +263,8 @@
                       <dd>{{ p.available }} {{ l.unit.unit_code }}</dd>
                     </div>
                     <div>
-                      <dt>Reserved and quarantined</dt>
-                      <dd>Unchanged · reserved {{ l.balance.reserved }}, quarantined {{ l.balance.quarantined }}</dd>
+                      <dt>Held and set aside</dt>
+                      <dd>Unchanged · held {{ l.balance.reserved }}, set aside {{ l.balance.quarantined }}</dd>
                     </div>
                     <div>
                       <dt>Counted</dt>
@@ -326,7 +326,7 @@
       }
       @if (entries().length) {
         <app-stock-history [entries]="entries()" />
-        <p class="rhint">Quarantined: damaged or held back for checking, not usable.</p>
+        <p class="rhint">Set aside: damaged or kept back for checking, not given.</p>
       } @else {
         <p>No entries yet. If the count didn’t change, nothing new is recorded.</p>
       }

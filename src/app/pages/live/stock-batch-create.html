@@ -4,7 +4,7 @@
 <header class="rhead">
   <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>
   <h2>New empty batch</h2>
-  <span class="lead">Make a batch first when a new item or delivery arrives, then add its stock with Receive stock.</span>
+  <span class="lead">An empty batch. Add goods to it with Receive stock.</span>
 </header>
 @if (error()) {
   <p class="rnote bad" role="alert">{{ error() }}</p>
@@ -174,11 +174,11 @@
                 <dd>{{ b.balance.on_hand === null ? 'Unknown' : b.balance.on_hand }} <small>{{ b.unit.unit_code }}</small></dd>
               </div>
               <div>
-                <dt>Reserved</dt>
+                <dt>Held</dt>
                 <dd>{{ b.balance.reserved === null ? 'Unknown' : b.balance.reserved }} <small>{{ b.unit.unit_code }}</small></dd>
               </div>
               <div>
-                <dt>Quarantined</dt>
+                <dt>Set aside</dt>
                 <dd>{{ b.balance.quarantined === null ? 'Unknown' : b.balance.quarantined }} <small>{{ b.unit.unit_code }}</small></dd>
               </div>
               <div>

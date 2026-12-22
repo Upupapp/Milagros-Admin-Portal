@@ -9,6 +9,7 @@ import { STOCK_FILTERS, StockBook, matchesStock, stockFilterOf, stockRows, type 
 import { warehouseInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
 import { OfficeAssignmentHint } from './office-access';
+import { ActionMenu } from './report-kit';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { STOCK_BASE, StockList } from './stock-list';
 
@@ -23,7 +24,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
  */
 @Component({
   selector: 'app-relief-inventory',
-  imports: [RouterLink, Icon, ReliefTabs, StockList, OfficeAssignmentHint],
+  imports: [RouterLink, Icon, ReliefTabs, StockList, OfficeAssignmentHint, ActionMenu],
   template: `
     @if (canView()) {
       <app-relief-tabs active="stock">
@@ -32,15 +33,22 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
             ><app-icon name="download" [size]="16" />Receive stock</a
           >
         }
-        @if (canCorrect()) {
-          <a inBanner class="btn ghost" [routerLink]="[base, 'stock-adjust']" [queryParams]="whereQuery()"
-            ><app-icon name="edit" [size]="16" />Correct a count</a
-          >
-        }
-        @if (canMove()) {
-          <a inBanner class="btn ghost" [routerLink]="[base, 'stock-move']" [queryParams]="whereQuery()"
-            ><app-icon name="arrow" [size]="16" />Move or set aside</a
-          >
+        <!-- Beginner-clear pass (Ella, 22 Dec 2026): one main button, Receive stock; the rest sit under More. -->
+        @if (canCorrect() || canMove() || (catalogue() && places().length)) {
+          <app-action-menu reliefAside class="end" label="More" icon="list">
+            @if (canCorrect()) {
+              <a [routerLink]="[base, 'stock-adjust']" [queryParams]="whereQuery()">Correct a count</a>
+            }
+            @if (canMove()) {
+              <a [routerLink]="[base, 'stock-move']" [queryParams]="whereQuery()">Move or set aside</a>
+            }
+            @if (catalogue() && places().length) {
+              <a [routerLink]="[base, 'warehouses']">Warehouses ({{ inUse().length }})</a>
+              <a [routerLink]="[base, 'items']">Items ({{ ctx()!.items.length }})</a>
+              <a [routerLink]="[base, 'warehouses']" [queryParams]="{ new: 1 }">New warehouse</a>
+              <a [routerLink]="[base, 'items']" [queryParams]="{ new: 1 }">New item</a>
+            }
+          </app-action-menu>
         }
       </app-relief-tabs>
     }
@@ -70,7 +78,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
     } @else if (!places().length) {
       <section class="rcard">
         <h2>No warehouses yet</h2>
-        <p>Stock is kept per warehouse.@if (catalogue()) { Add your first warehouse, then the items you give out.}</p>
+        <p>@if (catalogue()) {Add one to start.} @else {Ask the Super Admin to add one.}</p>
         @if (catalogue()) {
           <div class="racts"><a class="btn primary" [routerLink]="[base, 'warehouses']" [queryParams]="{ new: 1 }">New warehouse</a></div>
         }
@@ -80,15 +88,6 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
       <section class="rcard tcard" aria-labelledby="stock-h">
         <div class="thead">
           <h2 id="stock-h">{{ countLine() }}</h2>
-          @if (catalogue()) {
-            <!-- Review at 1017 px (22 Dec 2026): the links and buttons stay together on one line, never one left alone. -->
-            <span class="tacts">
-              <a class="rlink" [routerLink]="[base, 'warehouses']">All warehouses ({{ inUse().length }})</a>
-              <a class="rlink" [routerLink]="[base, 'items']">All items ({{ ctx()!.items.length }})</a>
-              <a class="btn small" [routerLink]="[base, 'warehouses']" [queryParams]="{ new: 1 }"><app-icon name="plus" [size]="14" />New warehouse</a>
-              <a class="btn small" [routerLink]="[base, 'items']" [queryParams]="{ new: 1 }"><app-icon name="plus" [size]="14" />New item</a>
-            </span>
-          }
         </div>
         <div class="filters">
           <label class="srch"

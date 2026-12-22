@@ -33,7 +33,7 @@ import { barangaysText } from '../../core/barangays';
   selector: 'app-relief-operation-detail',
   imports: [RouterLink, ReliefTabs, ReliefRulePending, Icon, BackLink, Pager],
   template: `
-    <app-relief-tabs active="operations" desc="Relief operations: when relief is given, and what each family gets." />
+    <app-relief-tabs active="operations" />
     @if (!allowed()) {
       <p class="rnote" role="status">Sign in with your own staff account to see relief operations.</p>
     } @else {
@@ -84,13 +84,17 @@ import { barangaysText } from '../../core/barangays';
         <!-- Owner, 22 Dec 2026 ("no dead space"): the few facts about it run across one short strip, so the two cards
              below share the width instead of three narrow cards with an empty one. -->
         <section class="rcard about" aria-labelledby="op-about">
-          <h3 id="op-about">About it</h3>
+          <h3 id="op-about">Details</h3>
           <dl class="rrows">
             <div><dt>Kind</dt><dd>{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }}</dd></div>
             <div><dt>Dates</dt><dd>{{ dates(c) }}</dd></div>
             <div><dt>Code</dt><dd class="rmono">{{ c.code }}</dd></div>
             @if (served(c); as where) {
               <div><dt>Serves</dt><dd>{{ where }}</dd></div>
+            }
+            @if (!c.sites?.length) {
+              <!-- Ella (22 Dec 2026), "where do the goods come from": without a plan, staff choose on hand-out day. -->
+              <div><dt>Goods from</dt><dd>Chosen on hand-out day</dd></div>
             }
             @if (!open() && c.close_reason) {
               <div><dt>Why it closed</dt><dd>{{ c.close_reason }}</dd></div>
@@ -131,7 +135,7 @@ import { barangaysText } from '../../core/barangays';
                   <summary class="btn small"><app-icon name="plus" [size]="14" />Add a program</summary>
                   <div class="menu">
                     @if (others().length) {
-                      <p class="rhint">In its allowance, choose {{ c.name }} as the relief operation.</p>
+                      <p class="rhint">Then choose {{ c.name }} as its operation.</p>
                       <ul>
                         @for (p of others(); track p.key) {
                           <li>
@@ -152,11 +156,11 @@ import { barangaysText } from '../../core/barangays';
             }
           </section>
           <section class="rcard" aria-labelledby="op-requests">
-            <h3 id="op-requests">Its requests</h3>
+            <h3 id="op-requests">Families</h3>
             @if (impact(); as n) {
               <dl class="figs">
-                <div><dt>Approved, not handed out yet</dt><dd>{{ n.approved }}</dd></div>
-                <div><dt>Under review</dt><dd>{{ n.under_review }}</dd></div>
+                <div><dt>Approved</dt><dd>{{ n.approved }}</dd></div>
+                <div><dt>To review</dt><dd>{{ n.under_review }}</dd></div>
                 <div><dt>Waiting</dt><dd>{{ n.waiting }}</dd></div>
                 @if (handed(); as h) {
                   <!-- Owner, 22 Dec 2026: the families handed out to, as on Operations. -->
@@ -169,23 +173,23 @@ import { barangaysText } from '../../core/barangays';
               <p class="rhint" role="status">Counting its requests…</p>
             }
             <div class="racts rfoot">
-              <a class="btn small" routerLink="/sakuna/relief-and-logistics/needs">Open Requests</a>
-              <a class="btn small" routerLink="/sakuna/relief-and-logistics/distribution-lookup">Go to Hand out</a>
+              <a class="btn small" routerLink="/sakuna/relief-and-logistics/needs">Requests</a>
+              <a class="btn small" routerLink="/sakuna/relief-and-logistics/distribution-lookup">Hand out</a>
             </div>
           </section>
         </div>
         @if (c.sites?.length) {
           <section class="rcard" aria-labelledby="op-plan">
-            <div class="rtitle"><h2 id="op-plan">Distribution plan</h2><span class="sp"></span><span class="rhint">{{ c.sites!.length }} {{ c.sites!.length === 1 ? 'barangay row' : 'barangay rows' }}</span></div>
+            <div class="rtitle"><h2 id="op-plan">Where goods come from</h2><span class="sp"></span><span class="rhint">{{ c.sites!.length }} {{ c.sites!.length === 1 ? 'barangay row' : 'barangay rows' }}</span></div>
             @if (planRows(); as list) {
               <div class="scroll-x">
                 <table class="ptable">
-                  <caption class="sr-only">Distribution plan against stock and requests now</caption>
+                  <caption class="sr-only">Where goods come from, against stock and requests now</caption>
                   <thead>
                     <tr>
                       <th scope="col">Barangay</th><th scope="col">From warehouse</th><th scope="col">Item</th>
-                      <th scope="col" class="num">Planned</th><th scope="col" class="num">Free now</th>
-                      <th scope="col" class="num">Approved, waiting</th><th scope="col" class="num">Handed out</th>
+                      <th scope="col" class="num">To give</th><th scope="col" class="num">Free to give</th>
+                      <th scope="col" class="num">Approved</th><th scope="col" class="num">Handed out</th>
                     </tr>
                   </thead>
                   <tbody>

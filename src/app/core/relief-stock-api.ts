@@ -158,13 +158,13 @@ export function stockLedgerLabel(kind: LedgerMovementKind): string {
       {
         stock_opening: 'Starting count',
         stock_receive: 'Stock received',
-        // Flow 3 (14 Dec 2026): the same words as the hand-out page, not "held" and "issued".
-        stock_reserve: 'Reserved for a request',
-        stock_unreserve: 'Reservation freed',
+        // Beginner-clear glossary (22 Dec 2026): the same words as the hand-out step, Held and Set aside.
+        stock_reserve: 'Held for a family',
+        stock_unreserve: 'Hold freed',
         stock_release: 'Released from the warehouse',
         stock_adjustment: 'Physical count correction',
-        stock_quarantine: 'Set aside (quarantined)',
-        stock_unquarantine: 'Released from quarantine',
+        stock_quarantine: 'Set aside',
+        stock_unquarantine: 'Back to give',
         stock_transfer_out: 'Moved to another warehouse',
         stock_transfer_in: 'Moved in from another warehouse',
       } as Record<string, string>

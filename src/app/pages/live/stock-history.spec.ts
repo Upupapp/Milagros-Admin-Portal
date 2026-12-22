@@ -53,8 +53,8 @@ describe('StockHistory', () => {
       'When it happened',
       'What happened',
       'On hand',
-      'Reserved',
-      'Quarantined',
+      'Held',
+      'Set aside',
       'Proof',
     ]);
     const [first, second] = [...el.querySelectorAll('tbody tr')].map((tr) => tr.textContent!.replace(/\s+/g, ' '));
@@ -65,7 +65,7 @@ describe('StockHistory', () => {
       cells = [...row.querySelectorAll('td')].map((td) => td.textContent!.replace(/\s+/g, ' ').trim());
     expect(row.querySelector('th')!.textContent!.replace(/\s+/g, ' ')).toContain('Before this: not counted yet');
     expect(cells.slice(1, 4)).toEqual(['5', '0', '0']);
-    expect(second).toContain('Reserved for a request');
+    expect(second).toContain('Held for a family');
     expect(second).toContain('2 kg');
     expect(second).toContain('was 0');
     expect(second).toContain('From MSWDO');

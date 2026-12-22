@@ -94,7 +94,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
   selector: 'app-relief-operations',
   imports: [FormsModule, RouterLink, ReliefTabs, ReliefRulePending, Pager, Icon],
   template: `
-    <app-relief-tabs active="operations" sub="operations" desc="Relief operations: when relief is given, and what each family gets.">
+    <app-relief-tabs active="operations" sub="operations">
       @if (mayStart()) {
         <a inBanner class="btn light" routerLink="/sakuna/relief-and-logistics/next-round"><app-icon name="plus" [size]="16" />New operation</a>
       }
@@ -115,7 +115,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
               <button type="button" class="filter" [class.on]="view() === 'archived'" [attr.aria-pressed]="view() === 'archived'" (click)="view.set('archived'); page.set(0)">Archived · {{ counts().archived }}</button>
             </div>
           } @else {
-            <span class="rhint">{{ rows() === null ? 'Reading…' : rows()!.length + (more() ? '+' : '') + (rows()!.length === 1 && !more() ? ' operation' : ' operations') + ' in your relief offices' }}</span>
+            <span class="rhint">{{ rows() === null ? 'Reading…' : rows()!.length + (more() ? '+' : '') + (rows()!.length === 1 && !more() ? ' operation' : ' operations') }}</span>
           }
         </div>
         @if (done()) {
@@ -180,9 +180,15 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
             </div>
             <app-pager [total]="listed().length" [(page)]="page" />
           } @else if (archiveOn() && view() === 'archived') {
-            <p class="rhint">No archived operation. Archive a closed operation to keep it here, out of the current list.</p>
+            <p class="rhint">No archived operations.</p>
           } @else if (!error()) {
-            <p class="rhint">No relief operation yet. {{ mayStart() ? 'Start one with New operation.' : 'Ask the Super Admin to start one.' }}</p>
+            <!-- Beginner-clear pass (22 Dec 2026): the empty list says the one next thing, with its button. -->
+            <div class="racts">
+              <p class="rhint">No operation is open. {{ mayStart() ? 'Start one to accept requests.' : 'Ask the Super Admin to start one.' }}</p>
+              @if (mayStart()) {
+                <a class="btn small primary" routerLink="/sakuna/relief-and-logistics/next-round"><app-icon name="plus" [size]="14" />New operation</a>
+              }
+            </div>
           }
         }
       </section>

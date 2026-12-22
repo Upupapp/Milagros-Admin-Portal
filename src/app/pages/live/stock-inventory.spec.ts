@@ -170,14 +170,14 @@ describe('Inventory as one master table (Ella, 22 Dec 2026)', () => {
     expect(old.navigate).toHaveBeenCalledWith(['/sakuna/relief-and-logistics', 'inventory', 'a'], { replaceUrl: true });
   });
 
-  it('keeps the stock tasks in the banner, each only for someone who can do it', async () => {
+  it('keeps Receive stock in the banner and the other stock tasks under More, each only for someone who can do it', async () => {
     const all = await render(
       ['View', 'Receive stock', 'Adjust stock'],
       {},
       { adjust_stock: true, transfer_stock: true, quarantine_stock: true },
     );
-    expect([...all.el.querySelectorAll('app-page-frame a.btn')].map((a) => a.textContent!.trim())).toEqual([
-      'Receive stock',
+    expect([...all.el.querySelectorAll('app-page-frame a.btn')].map((a) => a.textContent!.trim())).toEqual(['Receive stock']);
+    expect([...all.el.querySelectorAll('app-action-menu a')].map((a) => a.textContent!.trim())).toEqual([
       'Correct a count',
       'Move or set aside',
     ]);
@@ -189,19 +189,20 @@ describe('Inventory as one master table (Ella, 22 Dec 2026)', () => {
     TestBed.resetTestingModule();
     const view = await render(['View'], {}, { receive_stock: false });
     expect([...view.el.querySelectorAll('app-page-frame a.btn')]).toEqual([]);
+    expect(view.el.querySelector('app-action-menu')).toBeNull();
     expect(view.text()).not.toContain('Now giving');
   });
 
   it('shows New warehouse, New item and the full lists only to someone who can manage the relief catalogue', async () => {
     const plain = await render(['View', 'Receive stock']);
-    expect(plain.el.querySelector('.thead a')).toBeNull();
+    expect(plain.el.querySelector('app-action-menu')).toBeNull();
     // Receive stock into an empty warehouse needs a first batch, which only the catalogue's managers make.
     expect(plain.rows()[0]).toEqual(['No stock yet', 'Annex', '']);
     TestBed.resetTestingModule();
     const manager = await render(['View', 'Receive stock', 'Manage relief catalogue']);
-    expect([...manager.el.querySelectorAll('.thead a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
-      ['All warehouses (2)', '/sakuna/relief-and-logistics/warehouses'],
-      ['All items (1)', '/sakuna/relief-and-logistics/items'],
+    expect([...manager.el.querySelectorAll('app-action-menu a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
+      ['Warehouses (2)', '/sakuna/relief-and-logistics/warehouses'],
+      ['Items (1)', '/sakuna/relief-and-logistics/items'],
       ['New warehouse', '/sakuna/relief-and-logistics/warehouses?new=1'],
       ['New item', '/sakuna/relief-and-logistics/items?new=1'],
     ]);
@@ -239,7 +240,7 @@ describe('Inventory after Remove warehouse (Ella, 22 Dec 2026)', () => {
     const options = [...x.el.querySelectorAll<HTMLSelectElement>('.filters select')[0]!.options].map((o) => o.textContent!.trim());
     expect(options).toEqual(['All warehouses', 'North warehouse', 'Old store (removed)']);
     // The full list counts only the warehouses in use.
-    expect([...x.el.querySelectorAll('a')].some((a) => a.textContent!.trim() === 'All warehouses (1)')).toBe(true);
+    expect([...x.el.querySelectorAll('a')].some((a) => a.textContent!.trim() === 'Warehouses (1)')).toBe(true);
     // The stock left in a removed warehouse says so under its name.
     x.page.setQuery({ warehouse: 'w3' });
     expect(x.rows()).toEqual([

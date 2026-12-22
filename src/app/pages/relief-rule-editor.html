@@ -12,7 +12,7 @@
   <span class="lbl">What families get now</span>
   @if(c.record?.active;as active){
    <p class="big">{{qtyUnit(active.quantity, active.unit_code)}} of {{active.item_label??'the item'}}<span class="muted"> · {{active.quantity_kind==='exact'?'a fixed amount':'up to this amount'}}</span></p>
-   <p class="muted">Published {{active.published_at|manila}}. Changes below apply only after you publish them.</p>
+   <p class="muted">Published {{active.published_at|manila}}.</p>
    @if(active.cycle_open===false){<p class="notice warning">Its relief operation{{active.cycle_label?', '+active.cycle_label+',':''}} has ended, so new requests can't be given this program. Choose the operation now running below and publish.</p>}
   }@else{
    <p class="big">No allowance published yet</p>
@@ -55,8 +55,8 @@
    @if(draft().citizenSelectable==='yes'&&draft().citizenQuantityMode==='explicit_choices'){<label class="field">Amounts residents can choose<span class="req-mark" aria-hidden="true">*</span><textarea aria-required="true" rows="3" [ngModel]="draft().citizenQuantities" (ngModelChange)="update('citizenQuantities',$event)" maxlength="2000"></textarea></label><p class="muted">Separate them with a comma or a new line, for example 1, 2, 3.</p>}
   </div>
   <div class="stack" [hidden]="part()!=='handout'">
-   <label class="field">How long stock stays reserved for a family<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [ngModel]="draft().lifetime" (ngModelChange)="update('lifetime',$event)"><option value="">Choose one</option><option value="no_auto_expiry">Until it is handed out or cancelled</option><option value="duration">For a set time</option></select></label>
-   @if(draft().lifetime==='duration'){<label class="field">Hours to keep it reserved<span class="req-mark" aria-hidden="true">*</span><input aria-required="true" type="text" inputmode="numeric" maxlength="6" [ngModel]="hours()" (ngModelChange)="setHours($event)"></label><p class="muted">For example 72 for three days.</p>}
+   <label class="field">How long stock is held for a family<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [ngModel]="draft().lifetime" (ngModelChange)="update('lifetime',$event)"><option value="">Choose one</option><option value="no_auto_expiry">Until it is handed out or cancelled</option><option value="duration">For a set time</option></select></label>
+   @if(draft().lifetime==='duration'){<label class="field">Hours to hold it<span class="req-mark" aria-hidden="true">*</span><input aria-required="true" type="text" inputmode="numeric" maxlength="6" [ngModel]="hours()" (ngModelChange)="setHours($event)"></label><p class="muted">For example 72 for three days.</p>}
    <p class="field">Batches that can be used: <b>batches with a known, current expiry, or no expiry</b>.</p>
    <label class="field">Must the approver and the person handing out be different?<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [ngModel]="draft().separateApproverIssuer" (ngModelChange)="update('separateApproverIssuer',$event)"><option value="">Choose one</option><option value="yes">Yes, two different people</option><option value="no">No</option></select></label>
    <label class="field">Must the person handing out and the person recording receipt be different?<span class="req-mark" aria-hidden="true">*</span><select aria-required="true" [ngModel]="draft().separateIssuerReceiver" (ngModelChange)="update('separateIssuerReceiver',$event)"><option value="">Choose one</option><option value="yes">Yes, two different people</option><option value="no">No</option></select></label>

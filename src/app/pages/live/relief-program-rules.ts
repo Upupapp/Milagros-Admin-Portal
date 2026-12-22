@@ -25,7 +25,7 @@ import { BackLink } from '../back-link';
   imports: [BackLink, ManilaPipe, RouterLink, ReliefRuleEditor, Icon, ReliefTabs, SavedCard],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="operations" desc="How much each family gets from a program, and how often." />
+      <app-relief-tabs active="operations" desc="What each family gets from a program, and how often." />
     }
     <header class="rhead">
       <a class="rlink" appBackLink="/sakuna/relief-and-logistics/operations" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Operations') }}</a>

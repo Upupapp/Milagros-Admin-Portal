@@ -53,7 +53,7 @@ export function moveProblem(action: MoveAction, lot: StockLot | null, d: Draft):
   selector: 'app-stock-move',
   imports: [FormsModule, RouterLink, ReliefTabs, Icon, BackLink],
   template: `
-    <app-relief-tabs active="inventory" desc="Move stock to another warehouse, or set it aside so it is not given out." />
+    <app-relief-tabs active="inventory" desc="Move stock to another warehouse, or set it aside." />
     <header class="rhead">
       <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"
         ><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a
@@ -307,7 +307,7 @@ export class StockMovePage {
   }
   actionHint() {
     return this.action() === 'transfer'
-      ? 'The goods leave this warehouse and arrive in the other one, under one record. Only stock free to give can move.'
+      ? 'The goods go to the other warehouse. Only stock free to give can move.'
       : this.action() === 'set_aside'
         ? 'Set-aside goods stay on the shelf but are not given out, for example while they are checked.'
         : 'Released goods can be given out again.';

@@ -1,7 +1,7 @@
 @if (canView()) {
 <!-- Owner's pick A (17 Dec 2026): under the shared relief banner. Master table (Ella, 22 Dec 2026): Receive stock is a page
      of its own with its boxes in order, Warehouse › Item › Batch, then what arrived. -->
-<app-relief-tabs active="stock" desc="Record goods that arrived: where they go, then how many." />
+<app-relief-tabs active="stock" desc="Record goods that arrived in a warehouse." />
 }
 <header class="rhead">
   <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>

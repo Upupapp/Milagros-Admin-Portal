@@ -16,7 +16,7 @@ import { RELIEF_STYLES } from './relief-kit';
   // The page draws the card and its heading (a step of app-page-parts is named by its own h2).
   imports: [FormsModule, Icon],
   template: `
-      <p class="rhint">For each barangay: the warehouse the goods come from, how many, and the hand-out days. Nothing is held now: stock comes off when a family collects.</p>
+      <p class="rhint">For each barangay: the warehouse, the item, how many, and the hand-out dates.</p>
       @if (stock().error()) {
         <div class="rnote bad" role="alert">
           <p>{{ stock().error() }}</p>
@@ -26,7 +26,7 @@ import { RELIEF_STYLES } from './relief-kit';
         <p class="rhint" role="status">Reading the warehouses and the stock free to give…</p>
       } @else {
         @if (!stock().warehouses().length || !stock().items().length) {
-          <p class="rnote warn" role="status">This office has no warehouse or item in use yet, so no plan can be made. Add them in Inventory › Warehouses and Items, or start without a plan.</p>
+          <p class="rnote warn" role="status">No warehouse or item yet. Add them in Inventory, or start without a plan.</p>
         } @else {
           <!-- Ella (22 Dec 2026), "how can I know where the stock for an operation will come from": each warehouse in use
                with what it can give now, and how much of it this plan already uses. -->
@@ -69,64 +69,45 @@ import { RELIEF_STYLES } from './relief-kit';
           </div>
         }
         @if (rows().length) {
-          <div class="scroll-x">
-            <table class="ptable">
-              <caption class="sr-only">Distribution plan</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Barangay</th>
-                  <th scope="col">From warehouse</th>
-                  <th scope="col">Item</th>
-                  <th scope="col" class="num">Free now</th>
-                  <th scope="col">Quantity</th>
-                  <th scope="col">Hand out from</th>
-                  <th scope="col">To</th>
-                  <th scope="col"><span class="sr-only">Remove</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of rows(); track r.id; let i = $index) {
-                  <tr>
-                    <td>
-                      <select [attr.name]="'plan-b-' + i" [attr.aria-label]="'Barangay, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.barangay_id" (ngModelChange)="set(i, 'barangay_id', $event)">
-                        <option value="">Choose</option>
-                        @for (b of stock().barangays(); track b.id) {
-                          <option [value]="b.id">{{ b.name }}</option>
-                        }
-                      </select>
-                    </td>
-                    <td>
-                      <select [attr.name]="'plan-w-' + i" [attr.aria-label]="'Warehouse, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.warehouse_id" (ngModelChange)="set(i, 'warehouse_id', $event)">
-                        <option value="">Choose</option>
-                        @for (w of stock().warehouses(); track w.id) {
-                          <option [value]="w.id">{{ w.name }}</option>
-                        }
-                      </select>
-                    </td>
-                    <td>
-                      <select [attr.name]="'plan-i-' + i" [attr.aria-label]="'Item, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.item_id" (ngModelChange)="set(i, 'item_id', $event)">
-                        <option value="">Choose</option>
-                        @for (it of stock().items(); track it.id) {
-                          <option [value]="it.id">{{ it.name }}</option>
-                        }
-                      </select>
-                    </td>
-                    <td class="num">{{ free(r) }}</td>
-                    <td>
-                      <input class="qty" [attr.name]="'plan-q-' + i" inputmode="decimal" maxlength="25" [attr.aria-label]="'Quantity, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.planned_quantity" (ngModelChange)="set(i, 'planned_quantity', $event)" />
-                    </td>
-                    <td><input [attr.name]="'plan-f-' + i" type="date" [attr.aria-label]="'Hand out from, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.from" (ngModelChange)="set(i, 'from', $event)" /></td>
-                    <td><input [attr.name]="'plan-t-' + i" type="date" [attr.aria-label]="'Hand out to, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.to" (ngModelChange)="set(i, 'to', $event)" /></td>
-                    <td>
-                      <button type="button" class="ibtn" [attr.aria-label]="'Remove row ' + (i + 1)" [disabled]="disabled()" (click)="remove(i)"><app-icon name="x" [size]="14" /></button>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+          <!-- Review at 1017 px (Ella, 22 Dec 2026): each barangay row is two lines, so the rows fit the card with no
+               sideways scroll: barangay, warehouse, item, free now and quantity; then the hand-out dates and Remove. -->
+          <div class="prows" role="list" aria-label="Where the goods come from, by barangay">
+            <div class="phead" aria-hidden="true">
+              <span>Barangay</span><span>From warehouse</span><span>Item</span><span>Free now</span><span>Quantity</span>
+            </div>
+            @for (r of rows(); track r.id; let i = $index) {
+              <div class="prow" role="listitem">
+                <select [attr.name]="'plan-b-' + i" [attr.aria-label]="'Barangay, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.barangay_id" (ngModelChange)="set(i, 'barangay_id', $event)">
+                  <option value="">Choose</option>
+                  @for (b of stock().barangays(); track b.id) {
+                    <option [value]="b.id">{{ b.name }}</option>
+                  }
+                </select>
+                <select [attr.name]="'plan-w-' + i" [attr.aria-label]="'Warehouse, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.warehouse_id" (ngModelChange)="set(i, 'warehouse_id', $event)">
+                  <option value="">Choose</option>
+                  @for (w of stock().warehouses(); track w.id) {
+                    <option [value]="w.id">{{ w.name }}</option>
+                  }
+                </select>
+                <select [attr.name]="'plan-i-' + i" [attr.aria-label]="'Item, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.item_id" (ngModelChange)="set(i, 'item_id', $event)">
+                  <option value="">Choose</option>
+                  @for (it of stock().items(); track it.id) {
+                    <option [value]="it.id">{{ it.name }}</option>
+                  }
+                </select>
+                <span class="num" [attr.aria-label]="'Free now, row ' + (i + 1) + ': ' + free(r)">{{ free(r) }}</span>
+                <input class="qty" [attr.name]="'plan-q-' + i" inputmode="decimal" maxlength="25" [attr.aria-label]="'Quantity, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.planned_quantity" (ngModelChange)="set(i, 'planned_quantity', $event)" />
+                <div class="pdates">
+                  <label>Hand out from <input [attr.name]="'plan-f-' + i" type="date" [attr.aria-label]="'Hand out from, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.from" (ngModelChange)="set(i, 'from', $event)" /></label>
+                  <label>to <input [attr.name]="'plan-t-' + i" type="date" [attr.aria-label]="'Hand out to, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.to" (ngModelChange)="set(i, 'to', $event)" /></label>
+                  <span class="sp"></span>
+                  <button type="button" class="btn small" [attr.aria-label]="'Remove row ' + (i + 1)" [disabled]="disabled()" (click)="remove(i)"><app-icon name="x" [size]="14" />Remove</button>
+                </div>
+              </div>
+            }
           </div>
         } @else {
-          <p class="rhint">No barangay in the plan yet. A plan is optional: without one, staff choose the warehouse on hand-out day.</p>
+          <p class="rhint">No barangay yet. Optional: without one, staff choose the warehouse on hand-out day.</p>
         }
         <div class="racts">
           <button class="btn small" type="button" [disabled]="disabled() || rows().length >= max || !stock().warehouses().length || !stock().items().length" (click)="add()">
@@ -139,15 +120,21 @@ import { RELIEF_STYLES } from './relief-kit';
   styles: [
     RELIEF_STYLES,
     `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}
-    .ptable{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
-    .ptable th{text-align:left;font-weight:500;color:var(--muted);padding:var(--s-1) var(--s-2);border-bottom:1px solid var(--line);white-space:nowrap}
-    .ptable td{padding:var(--s-1) var(--s-2);border-bottom:1px solid var(--line);vertical-align:middle}
-    .ptable select,.ptable input{height:var(--ctl-sm);min-width:0;width:100%}
-    /* At the laptop's width the selects kept too little room to show what is chosen (a Use button fills them). */
-    .ptable select{min-width:8rem;white-space:nowrap}
-    /* The "Remove" header's screen-reader text stays inside the scrolling box, so the page never scrolls sideways. */
-    .scroll-x{position:relative}
-    .ptable .qty{width:6rem}.ptable .num{white-space:nowrap}
+    /* Each barangay row on two lines (Ella, 22 Dec 2026): five columns, then the dates and Remove; one column on a phone. */
+    .prows{container-type:inline-size;display:flex;flex-direction:column;font-size:var(--fs-sm);min-width:0}
+    .phead,.prow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.3fr) 5.5rem 5.5rem;gap:var(--s-1) var(--s-2);align-items:center}
+    .phead{padding:0 0 var(--s-1);border-bottom:1px solid var(--line);font-size:var(--fs-xs);font-weight:500;color:var(--muted)}
+    .phead span{white-space:nowrap}
+    .prow{padding:var(--s-2) 0;border-bottom:1px solid var(--line)}
+    .prow select,.prow input{height:var(--ctl-sm);min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+    /* A chosen warehouse or item stays on one line; a long name ends in "…" inside its select. */
+    .prow select{white-space:nowrap;text-overflow:ellipsis}
+    .prow .num{white-space:nowrap;color:var(--ink)}
+    .pdates{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-1) var(--s-3);color:var(--muted);font-size:var(--fs-xs)}
+    .pdates label{display:inline-flex;align-items:center;gap:var(--s-2);white-space:nowrap}
+    .pdates input{width:auto}
+    .pdates .sp{flex:1 1 auto}
+    @container (max-width: 30rem){.phead{display:none}.prow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
     .free{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--paper);min-width:0;overflow-x:auto}
     .free h3{margin:0;font-size:var(--fs-sm);font-weight:600;color:var(--ink)}
     .ftable{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}

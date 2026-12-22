@@ -211,16 +211,16 @@ describe('stock correction original/current and command protection', () => {
       'When it happened',
       'What happened',
       'On hand',
-      'Reserved',
-      'Quarantined',
+      'Held',
+      'Set aside',
       'Proof',
     ]);
     const row = table.querySelector('tbody tr')!.textContent!;
     expect(row).toContain('Physical count correction');
     expect(row).toContain('was 10');
     expect(row).toContain('Counted after the flood');
-    // Relief plan glossary (18 Dec 2026): stock that can't be used is Quarantined, one word everywhere (never "set aside").
-    expect(t).not.toMatch(/set aside/i);
+    // Beginner-clear glossary (Ella, 22 Dec 2026): stock that can't be given is Set aside, one word everywhere (never "quarantined").
+    expect(t).not.toMatch(/quarantin/i);
     expect(t).not.toMatch(/· held |Held and/);
   });
   it('accepts completed unchanged count with no movement/version change, while current can have advanced', async () => {
@@ -373,7 +373,7 @@ describe('board 35 A: the correction stepper', () => {
     const t = text(s);
     expect(t).toContain('Available (not on hold)');
     expect(t).toContain('Synthetic batch');
-    expect(t).toContain('Count everything in the batch, reserved and quarantined stock included.');
+    expect(t).toContain('Count everything in the batch, held and set-aside goods included.');
     expect(t).not.toContain('You can read, not record.');
     s.page.choosing.set(true);
     expect(s.page.step()).toBe(1);

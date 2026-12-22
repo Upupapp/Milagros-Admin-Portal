@@ -21,8 +21,8 @@ import { plainQty, qtyUnit } from '../../core/relief-qty';
             <th scope="col">When it happened</th>
             <th scope="col">What happened</th>
             <th scope="col">On hand</th>
-            <th scope="col">Reserved</th>
-            <th scope="col">Quarantined</th>
+            <th scope="col">Held</th>
+            <th scope="col">Set aside</th>
             <th scope="col">Proof</th>
           </tr>
         </thead>

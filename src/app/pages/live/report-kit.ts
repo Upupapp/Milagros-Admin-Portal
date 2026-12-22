@@ -109,6 +109,9 @@ export class Steps {
     .list ::ng-deep button { display: flex; align-items: center; width: 100%; min-height: var(--ctl); padding: 0 var(--s-3); border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; white-space: nowrap; cursor: pointer; }
     .list ::ng-deep button:hover:not(:disabled) { background: var(--brand-50); } .list ::ng-deep button:disabled { opacity: .55; cursor: default; }
     .list ::ng-deep button:focus-visible { outline: 2px solid var(--brand); }
+    /* A menu of links (Relief › Inventory's More, 22 Dec 2026) reads as the menu of buttons. */
+    .list ::ng-deep a { display: flex; align-items: center; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-sm); color: var(--ink); font-size: var(--fs-sm); text-decoration: none; white-space: nowrap; }
+    .list ::ng-deep a:hover { background: var(--brand-50); }
     @media (max-width: 700px) { .list { right: auto; left: 0; } :host(.end) .list { left: auto; right: 0; } }
   `,
 })

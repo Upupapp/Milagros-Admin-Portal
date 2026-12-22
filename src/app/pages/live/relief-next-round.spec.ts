@@ -256,7 +256,7 @@ describe('A regular operation that stays open until it is closed (owner, 22 Dec 
     await vi.waitFor(() => expect(page.office()).toBe(office));
     page.choose('regular');
     let text = render();
-    expect(text).toContain('Lasts 3 months, or stays open until you close it.');
+    expect(text).toContain('Lasts 3 months, or until you close it.');
     const radios = () => [...el.querySelectorAll<HTMLInputElement>('input[name="round-ends"]')];
     expect(radios().map((r) => [r.parentElement!.textContent!.trim(), r.checked])).toEqual([
       ['On a date', true],
@@ -444,7 +444,7 @@ describe('Choosing the programs that move (Ella, 22 Dec 2026)', () => {
     expect(intakes.queue.mock.calls.every(([q]) => q.program_key === 'tulong_food')).toBe(true);
     expect(page.programNames()).toBe('Food / Relief Assistance');
     text = render();
-    expect(text).toContain('An unticked program stays where it is.');
+    expect(text).toContain('Ticked programs take new requests in the new operation.');
 
     const init = vi.spyOn(ReliefRuleModel.prototype, 'initialize').mockRejectedValue(new Error('stop here'));
     await page.start();
@@ -485,14 +485,14 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
     page.choose('regular');
     const text = render();
     expect(page.stageC()).toBe(false);
-    expect(text).not.toContain('Distribution plan');
+    expect(text).not.toContain('Where goods come from');
     expect(text).toContain('Start the operation');
     await page.start();
     expect(api.createCycle.mock.calls[0]![0].data).not.toHaveProperty('draft');
     expect(api.createCycle.mock.calls[0]![0].data).not.toHaveProperty('sites');
   });
 
-  it('shows Details, Distribution plan and Review, with the stock free to give in each warehouse', async () => {
+  it('shows Details, Where goods come from and Review, with the stock free to give in each warehouse', async () => {
     const { page, render, stock, el } = await setup({ stageC: true });
     await vi.waitFor(() => expect(page.stageC()).toBe(true));
     await vi.waitFor(() => expect(page.office()).toBe(office));
@@ -501,7 +501,7 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
     await vi.waitFor(() => expect(page.plan.giveable()?.size).toBe(1));
     planned(page, '150');
     const text = render();
-    expect(text).toContain('Distribution plan');
+    expect(text).toContain('Where goods come from');
     expect(text).toContain('Review');
     expect(text).not.toContain('Save as a draft');
     const review = [...el.querySelectorAll<HTMLAnchorElement>('app-page-parts .steps a')].find((a) => a.textContent?.includes('Review'));
@@ -524,8 +524,8 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
     expect(page.planProblem()).toBe(
       'Sample warehouse A has 50 pack of Family food pack free to give, and the plan asks for 60. Lower the quantities or choose another warehouse.',
     );
-    expect(await page.leave(true, 'Distribution plan')).toBe(false);
-    expect(await page.leave(false, 'Distribution plan')).toBe(true);
+    expect(await page.leave(true, 'Where goods come from')).toBe(false);
+    expect(await page.leave(false, 'Where goods come from')).toBe(true);
     await page.start(true);
     expect(api.createCycle).not.toHaveBeenCalled();
   });
