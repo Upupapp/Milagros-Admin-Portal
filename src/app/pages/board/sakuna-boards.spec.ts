@@ -135,6 +135,11 @@ describe('FE-01 Sakuna boards (API mode)', () => {
       'Warning0',
       'Information0',
     ]);
+    // Sakuna review (23 Dec 2026): the blue "Information" tile drew as a squashed round button, because its tone
+    // class was "info", the page frame's info-button class. Tones are now fig-*.
+    const info = Array.from(t.body.querySelectorAll('.bfigs .bfig')).find((x) => x.textContent!.includes('Information'))!;
+    expect(info.classList.contains('fig-info')).toBe(true);
+    expect(info.classList.contains('info')).toBe(false);
     Array.from(t.body.querySelectorAll<HTMLButtonElement>('app-board-tabs button'))
       .find((b) => b.textContent!.includes('Approvals'))!
       .click();

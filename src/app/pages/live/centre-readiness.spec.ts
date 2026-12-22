@@ -709,6 +709,8 @@ describe('center readiness list and guide', () => {
     const { el } = await render([], true);
     expect(txt(el.querySelector('.rempty'))).toContain('No centers are assigned to you yet');
     expect(txt(el.querySelector('.rempty'))).toContain('Readiness is declared for centers you manage or approve for MDRRMO.');
+    // Sakuna review (23 Dec 2026): not a dead end; someone who can open the directory gets it as the next step.
+    expect(el.querySelector('.rempty a[href="/sakuna/centre-profiles"]')?.textContent).toContain('Open center directory');
     expect(txt(el.querySelector('.rguide h2'))).toBe('Choose a center to declare its readiness');
     expect([...el.querySelectorAll('.rsteps b')].map(txt)).toEqual([
       'Readiness & source',

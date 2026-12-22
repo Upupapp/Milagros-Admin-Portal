@@ -1882,7 +1882,8 @@ app-overview-block .blk > p.say[role='status'] {
 
 /* QA (10 Dec 2026): a card that is a fieldset shows its legend inside the card as its heading, like every other card's
    title, instead of cut through by the card's top edge ("Check the resource"). */
-fieldset.card > legend {
+/* Sakuna review (23 Dec 2026): a screen-reader-only legend keeps .sr-only; full width pushed the page sideways. */
+fieldset.card > legend:not(.sr-only) {
   float: left;
   width: 100%;
   margin: 0;
@@ -1892,18 +1893,18 @@ fieldset.card > legend {
   font-weight: 600;
   line-height: 1.3;
 }
-fieldset.card > legend + * {
+fieldset.card > legend:not(.sr-only) + * {
   clear: both;
 }
 /* The same for a bordered group box inside a card ("Service barangays"): its title sits inside the box. */
-fieldset.member > legend {
+fieldset.member > legend:not(.sr-only) {
   float: left;
   width: 100%;
   margin: 0;
   padding: 0;
   grid-column: 1 / -1;
 }
-fieldset.member > legend + * {
+fieldset.member > legend:not(.sr-only) + * {
   clear: both;
 }
 

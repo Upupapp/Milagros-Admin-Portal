@@ -541,6 +541,26 @@ export class LiveCommandPage {
   /** FE-06 board: the Sakuna tab, the group's chips (the shell hides its own row on a board) and the chip this view is under. */
   readonly tab = tabByKey('sakuna')!;
   readonly caseView = CASE_VIEWS.includes(this.view);
+  /**
+   * Sakuna review (23 Dec 2026): a step the incident has passed shows what was done, read only, not a blank form.
+   * Validate is done once the report left Received; Dispatch and Response once the incident is in closure or closed.
+   */
+  readonly stepDone = computed<'validate' | 'dispatch' | 'response' | null>(() => {
+    const b = this.bundle();
+    if (!b) return null;
+    const p = b.incident.phase,
+      ending = p === 'closure_review' || p === 'closed' || p === 'legacy_closed';
+    if (this.view === 'validate' && p !== 'received') return 'validate';
+    if (this.view === 'dispatch' && ending) return 'dispatch';
+    if (this.view === 'response' && ending) return 'response';
+    return null;
+  });
+  readonly decisionWords: Record<string, string> = {
+    validate: 'Real request: validated',
+    needs_information: 'Needs more information',
+    duplicate: 'Duplicate of another report',
+    not_actionable: 'Not something to act on',
+  };
   readonly chips = computed(() => groupChips('incident-reports', this.access.current()));
   readonly chipPath = this.caseView
     ? '/sakuna/incident-reports'

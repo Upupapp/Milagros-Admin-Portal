@@ -789,3 +789,19 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     expect(page.requiresReload()).toBe(false);
   });
 });
+describe('Sakuna review (23 Dec 2026): the Barangay box', () => {
+  it('lists the barangays A to Z, whatever order the server sends', () => {
+    const { page } = setup(async () => bundle());
+    page.context.set({
+      person_id: person.id,
+      office_ids: ['office-id'],
+      offices: [{ id: 'office-id', name: 'Synthetic office' }],
+      barangays: [
+        { id: 'c', name: 'Calasuche' },
+        { id: 'b', name: 'Bonbon' },
+        { id: 'a', name: 'Bacolod' },
+      ],
+    } as never);
+    expect(page.barangayOptions().map((b) => b.name)).toEqual(['Bacolod', 'Bonbon', 'Calasuche']);
+  });
+});

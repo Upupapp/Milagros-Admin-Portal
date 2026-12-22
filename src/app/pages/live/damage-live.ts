@@ -113,6 +113,8 @@ export class LiveDamagePage {
   readonly view = this.route.snapshot.data['view'] as string;
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
   readonly context = signal<DamageContext | null>(null);
+  /** Sakuna review (23 Dec 2026): the Barangay box lists the barangays A to Z, not in the server's order. */
+  readonly barangayOptions = computed(() => [...(this.context()?.barangays ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'en')));
   /** The Office box is only for someone assigned to other offices and not to the MDRRMO. */
   readonly pickOffice = computed(() => {
     const offices = this.context()?.offices;

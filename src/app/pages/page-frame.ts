@@ -50,7 +50,7 @@ export interface BannerFigure {
       </div>
       @if (figures().length) {
         <dl class="bfigs" aria-label="Key figures">
-          @for (f of figures(); track f.label) { <div class="bfig" [class]="'bfig ' + (f.tone || '')"><dt>{{ f.label }}</dt><dd [class.nc]="f.missing">{{ f.value }}</dd></div> }
+          @for (f of figures(); track f.label) { <div class="bfig" [class]="'bfig' + (f.tone ? ' fig-' + f.tone : '')"><dt>{{ f.label }}</dt><dd [class.nc]="f.missing">{{ f.value }}</dd></div> }
         </dl>
       }
       <ng-content select="[bannerAside]" />
@@ -140,9 +140,10 @@ export interface BannerFigure {
     .bfig dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.4px; font-variant-numeric: tabular-nums; }
     .bfig dt { font-size: var(--fs-xs); color: var(--muted); }
     .bfig dd.nc { font-size: var(--fs-sm); font-weight: 400; letter-spacing: 0; color: var(--muted); }
-    .bfig.danger { background: var(--rose-50); } .bfig.danger dd, .bfig.danger dt { color: var(--rose); }
-    .bfig.warning { background: var(--gold-50); } .bfig.warning dd, .bfig.warning dt { color: var(--gold-800); }
-    .bfig.info { background: var(--processing-50); } .bfig.info dd, .bfig.info dt { color: var(--processing-700); }
+    /* Walkthrough (23 Dec 2026): the tones are fig-*, so "info" no longer picks up the round info button's style. */
+    .bfig.fig-danger { background: var(--rose-50); } .bfig.fig-danger dd, .bfig.fig-danger dt { color: var(--rose); }
+    .bfig.fig-warning { background: var(--gold-50); } .bfig.fig-warning dd, .bfig.fig-warning dt { color: var(--gold-800); }
+    .bfig.fig-info { background: var(--processing-50); } .bfig.fig-info dd, .bfig.fig-info dt { color: var(--processing-700); }
     @media (max-width: 480px) { .bfigs { width: 100%; } .bfig { flex: 1 1 40%; min-width: 0; } }
     @media (max-width: 480px) { :host(.ov) .banner > .wrap { flex: 1 1 100%; } :host(.ov) .banner .btn.gold { flex: 1 1 100%; justify-content: center; } }
     /* UI review FE-12 (3 Dec 2026): on a phone the banner keeps its title and buttons; the description goes, and the

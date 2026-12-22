@@ -154,7 +154,9 @@ const DAY_MS = 86_400_000;
     .cards { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-4); }
     .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); align-items: start; }
     .span2 { grid-column: auto; }
-    @media (max-width: 1100px) { .rgrid { grid-template-columns: minmax(0, 1fr); } .span2 { grid-column: auto; } }
+    /* Sakuna review (23 Dec 2026): on a laptop (1366) the table needs the full width, or its last columns are cut;
+       the chart goes under it. */
+    @media (max-width: 1500px) { .rgrid { grid-template-columns: minmax(0, 1fr); } .span2 { grid-column: auto; } }
     .num { font-weight: 500; color: var(--ink); }
     .cards { --kpi-h: 124px; }
     .kb { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-2xs); color: var(--muted); }

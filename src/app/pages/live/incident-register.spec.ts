@@ -662,6 +662,8 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       ]);
       // The figures do not use the disaster filter, and say so.
       expect(t.text()).toContain('The status, disaster and search filters narrow the list below, not the figures.');
+      // Sakuna review (23 Dec 2026): the unlinked list says how to link a report to a disaster.
+      expect(t.body.querySelector('.link-how')?.textContent).toContain('choose the disaster in its Disaster box');
       select.value = NEW;
       select.dispatchEvent(new Event('change'));
       await t.settle(() => t.calls('/staff/incident-register').some((c) => new URLSearchParams(c.search).get('event_id') === NEW));

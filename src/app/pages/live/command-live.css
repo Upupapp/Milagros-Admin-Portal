@@ -2207,3 +2207,27 @@ textarea.note {
   flex: 0 1 16rem;
   min-width: 9rem;
 }
+/* Sakuna review (23 Dec 2026): a step the incident already passed reads as done, with what was recorded. */
+.stepdone h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.stepdone .facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--s-3);
+  margin: 0;
+}
+.stepdone .facts dt {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.stepdone .facts dd {
+  margin: 0;
+}
+.stepdone .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}

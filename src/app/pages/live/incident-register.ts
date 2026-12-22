@@ -126,6 +126,10 @@ export interface DisasterName {
         <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" />
       </div>
       @if (rangeText()) { <p class="muted" role="status">{{ rangeText() }}</p> }
+      <!-- Sakuna review (23 Dec 2026): "Link an incident" on a disaster opens this list; say how a report is linked. -->
+      @if (filters().event_id === 'none') {
+        <p class="note link-how" role="note">These reports are not linked to a disaster. To link one, open it, choose the disaster in its Disaster box, then press Save.</p>
+      }
       @if (denied()) {
         <p class="note warn" role="status">{{ denied() }}</p>
       } @else {
@@ -156,7 +160,7 @@ export interface DisasterName {
     LIST_STYLES +
     `.pick { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
     .pick select, .pick input { min-height: var(--ctl-sm); padding: 0 var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
-    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--gold-50); color: var(--gold-800); }
+    .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); line-height: 1.5; } .note.warn { background: var(--gold-50); color: var(--gold-800); } .note.link-how { background: var(--processing-50); color: var(--processing-700); }
     .title { display: block; color: var(--ink); } td .muted { display: block; }
     .nowrap { white-space: nowrap; }
     .appword { display: block; margin-top: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }

@@ -27,6 +27,7 @@ import {
   AlertChecks,
   AlertCommunity,
   AlertContent,
+  AlertContext,
   AlertDelivery,
   AlertHistory,
   AlertKey,
@@ -783,6 +784,7 @@ export class LiveAlertsPage {
         // QA (10 Dec 2026): a new advisory starts now and runs 24 hours, so it can be reviewed and approved at once
         // (the server reviews only between the issue and expiry times). Both stay editable.
         if (!this.id() && !kept) {
+          this.prefillFromBarangay(ctx);
           const start = Math.floor(this.now() / 60_000) * 60_000;
           this.draft.update((d) => ({
             ...d,
@@ -797,6 +799,27 @@ export class LiveAlertsPage {
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /**
+   * Sakuna review (23 Dec 2026): "Draft advisory" on a barangay's preparedness page opens Compose with
+   * ?barangay=&hazard=. The title names the hazard and barangay, and that barangay's active audiences are ticked.
+   * Everything stays editable; nothing is saved until the person saves the draft.
+   */
+  prefillFromBarangay(ctx: AlertContext) {
+    const q = this.route.snapshot.queryParamMap;
+    const barangay = q?.get('barangay');
+    if (!barangay) return;
+    const name = ctx.barangays.find((b) => b.id === barangay)?.name;
+    const hazard = (q?.get('hazard') ?? '').trim();
+    const ids = this.communities()
+      .filter((c) => c.barangay_id === barangay && c.active)
+      .map((c) => c.id);
+    this.draft.update((d) => ({
+      ...d,
+      title: d.title || `${hazard || 'Preparedness'} advisory for ${name ? 'Barangay ' + name : 'the barangay'}`,
+      audience: ids.length ? 'communities' : d.audience,
+      community_ids: d.community_ids.length ? d.community_ids : ids,
+    }));
   }
   async loadCommunities(more = false) {
     const epoch = this.epoch;

@@ -150,6 +150,7 @@ const TYPE_ICON: Record<string, string> = {
           <section class="bcard" aria-labelledby="ir-h2" [attr.aria-busy]="loading()">
             <div class="bhead"><h2 id="ir-h2">Reports @if (!paged()) { <span class="bnote">{{ countText() }}</span> }</h2><ng-container [ngTemplateOutlet]="views" /><app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" /></div>
             @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
+            @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. To link one, open it, choose the disaster in its Disaster box, then press Save.</p> }
             @if (denied()) {
               <p class="notice warn" role="status">{{ denied() }}</p>
             } @else {
@@ -177,6 +178,7 @@ const TYPE_ICON: Record<string, string> = {
         <section class="bcard" aria-labelledby="ir-h" [attr.aria-busy]="loading()">
           <div class="bhead"><h2 id="ir-h">Reports @if (!paged()) { <span class="bnote">{{ countText() }}</span> }</h2><ng-container [ngTemplateOutlet]="views" /><app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" /></div>
           @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
+          @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. To link one, open it, choose the disaster in its Disaster box, then press Save.</p> }
           @if (denied()) {
             <p class="notice warn" role="status">{{ denied() }}</p>
           } @else {
@@ -223,6 +225,7 @@ const TYPE_ICON: Record<string, string> = {
     SAKUNA_BOARD_STYLES +
     `
     .dates { display: flex; flex-direction: column; gap: var(--s-2); }
+    .notice.link-how { background: var(--processing-50); color: var(--processing-700); }
     .layout { margin-left: auto; }
     /* The list card's top row: the heading, then the List | Summary switch and the pager at the right end. */
     .bhead h2 { flex: 1 1 auto; }

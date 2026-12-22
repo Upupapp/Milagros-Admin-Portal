@@ -33,7 +33,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
       @if (row(); as r) {
         <span class="acts">
           <a class="btn small" [routerLink]="[base, 'profile', r.barangay_id]"><app-icon name="doc" [size]="16" />Open assessment</a>
-          @if (canAdvise()) { <a class="btn small" routerLink="/sakuna/advisories-and-alerts/compose"><app-icon name="bell" [size]="16" />Draft advisory</a> }
+          <!-- Sakuna review (23 Dec 2026): the advisory starts with this barangay's audience and hazard filled in. -->
+          @if (canAdvise()) { <a class="btn small" routerLink="/sakuna/advisories-and-alerts/compose" [queryParams]="{ barangay: r.barangay_id, hazard: hazards()[0] || null }"><app-icon name="bell" [size]="16" />Draft advisory</a> }
           <button type="button" class="btn small" (click)="print()">Export PDF</button>
         </span>
       }

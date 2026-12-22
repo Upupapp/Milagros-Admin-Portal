@@ -2888,3 +2888,32 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     expect(page.exceptionNeed()).toBe('There are no photos or files from the response or for this closure, so say why there is no proof.');
   });
 });
+describe('Sakuna review (23 Dec 2026): a step the incident passed reads as done', () => {
+  it('Validate, Dispatch and Response say what was done instead of a blank form', () => {
+    for (const view of ['validate', 'dispatch', 'response'] as const) {
+      const { page } = setup(view);
+      page.bundle.set({ incident: { id: 'case', version: 2, phase: 'received', triage: null } } as unknown as CommandBundle);
+      expect(page.stepDone()).toBeNull();
+      page.bundle.set({
+        incident: {
+          id: 'case',
+          version: 9,
+          phase: 'closed',
+          triage: { decision: 'validate', severity: 'high', notes: '', recorded_at: '2026-12-17T01:53:00Z' },
+          last_response: null,
+        },
+      } as unknown as CommandBundle);
+      expect(page.stepDone()).toBe(view);
+      TestBed.resetTestingModule();
+    }
+  });
+  it('Validate is done once the report left Received; Dispatch stays open while the team responds', () => {
+    const v = setup('validate');
+    v.page.bundle.set({ incident: { id: 'case', version: 3, phase: 'responding', triage: null } } as unknown as CommandBundle);
+    expect(v.page.stepDone()).toBe('validate');
+    TestBed.resetTestingModule();
+    const d = setup('dispatch');
+    d.page.bundle.set({ incident: { id: 'case', version: 3, phase: 'responding', triage: null } } as unknown as CommandBundle);
+    expect(d.page.stepDone()).toBeNull();
+  });
+});

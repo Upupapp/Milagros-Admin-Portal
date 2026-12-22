@@ -1402,3 +1402,53 @@ describe('section 4 (Kim, 19 Dec 2026): the advisory page phone follows what the
     expect(p.phoneOf(ended('Published')).noLockNotice).toBe(false);
   });
 });
+describe('Sakuna review (23 Dec 2026): Draft advisory from a barangay', () => {
+  it('opens Compose with the hazard and barangay in the title and that barangay’s audience ticked', async () => {
+    const current = signal(actor(['View', 'Edit advisory']));
+    const api = {
+      context: vi.fn().mockResolvedValue({
+        offices: [{ id: 'o1', name: 'MDRRMO' }],
+        barangays: [
+          { id: 'b1', name: 'Bacolod' },
+          { id: 'b2', name: 'Tawad' },
+        ],
+        provider: 'unavailable',
+        server_time: new Date().toISOString(),
+        notice: '',
+      }),
+      communities: vi.fn().mockResolvedValue({
+        items: [
+          { id: 'c1', version: 1, office_id: 'o1', barangay_id: 'b1', name: 'Bacolod residents', active: true },
+          { id: 'c2', version: 1, office_id: 'o1', barangay_id: 'b2', name: 'Tawad residents', active: true },
+          { id: 'c3', version: 1, office_id: 'o1', barangay_id: 'b1', name: 'Old list', active: false },
+        ],
+        next_cursor: null,
+      }),
+      members: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveAlertsPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+        { provide: AlertsApi, useValue: api },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { data: { view: 'compose' }, queryParamMap: convertToParamMap({ barangay: 'b1', hazard: 'Flooding' }) },
+            paramMap: of(convertToParamMap({})),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveAlertsPage);
+    const page = fixture.componentInstance;
+    await until(
+      () => api.communities.mock.calls.length > 0 && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    expect(page.draft().title).toBe('Flooding advisory for Barangay Bacolod');
+    expect(page.draft().audience).toBe('communities');
+    expect(page.draft().community_ids).toEqual(['c1']);
+  });
+});
