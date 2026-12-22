@@ -24,18 +24,21 @@ export const STOCK_BASE = '/sakuna/relief-and-logistics';
         <caption class="sr-only">
           {{ caption() }}
         </caption>
-        <thead>
-          <tr>
-            <th scope="col">{{ hide() === 'item' ? 'Batch' : 'Item · batch' }}</th>
-            @if (hide() !== 'warehouse') {
-              <th scope="col">Warehouse</th>
-            }
-            <th scope="col" class="fit">On hand</th>
-            <th scope="col" class="fit">Free to give</th>
-            <th scope="col" class="fit">Expires</th>
-            <th scope="col" class="fit">Status</th>
-          </tr>
-        </thead>
+        <!-- No column headings over an empty table: only its "No stock yet" line. -->
+        @if (rows().length) {
+          <thead>
+            <tr>
+              <th scope="col">{{ hide() === 'item' ? 'Batch' : 'Item · batch' }}</th>
+              @if (hide() !== 'warehouse') {
+                <th scope="col">Warehouse</th>
+              }
+              <th scope="col" class="fit">On hand</th>
+              <th scope="col" class="fit">Free to give</th>
+              <th scope="col" class="fit">Expires</th>
+              <th scope="col" class="fit">Status</th>
+            </tr>
+          </thead>
+        }
         <tbody>
           @for (r of shown(); track r.key) {
             @if (r.kind === 'lot') {

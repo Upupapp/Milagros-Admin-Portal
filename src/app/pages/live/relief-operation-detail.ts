@@ -219,7 +219,9 @@ import { barangaysText } from '../../core/barangays';
     `
       .opgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); align-items: stretch; }
       .about { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-5); }
-      .about .rrows { flex-direction: row; flex-wrap: wrap; gap: var(--s-2) var(--s-5); }
+      .about h3 { flex: 0 0 100%; }
+      /* The facts spread evenly across the strip, so it never ends part-way with an empty right end. */
+      .about .rrows { flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--s-2) var(--s-5); }
       .about .rrows > div { display: flex; flex-direction: column; gap: var(--s-0); padding: 0; border-top: 0; }
       @media (max-width: 1000px) { .opgrid { grid-template-columns: minmax(0, 1fr); } }
       .gets { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-2); }
@@ -240,12 +242,13 @@ import { barangaysText } from '../../core/barangays';
       .addp .mk { padding-top: var(--s-2); border-top: 1px solid var(--line); font-size: var(--fs-sm); }
       .addp .menu > .mk:first-child { padding-top: 0; border-top: 0; }
       .figs dd.wait { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
-      .figs { margin: 0; display: grid; gap: var(--s-2); }
+      /* Two by two, so the requests card is no taller than What families get beside it. */
+      .figs { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
       .ptable { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
       .ptable th { text-align: left; font-weight: 500; color: var(--muted); padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
       .ptable td { padding: var(--s-2); border-bottom: 1px solid var(--line); color: var(--ink); }
       .ptable .num { white-space: nowrap; } .ptable td.short { color: var(--rose); font-weight: 500; }
-      .figs > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
+      .figs > div { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
       .figs dt { font-size: var(--fs-sm); color: var(--text); }
       .figs dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
     `,

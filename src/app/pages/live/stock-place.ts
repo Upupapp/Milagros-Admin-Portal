@@ -139,7 +139,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
       .tcard { gap: var(--s-2); }
       .facts { flex-direction: row; flex-wrap: wrap; align-items: flex-end; column-gap: var(--s-5); }
       .facts h2 { flex: 0 0 100%; }
-      .facts .rrows { flex: 1 1 auto; flex-direction: row; flex-wrap: wrap; gap: var(--s-2) var(--s-5); }
+      .facts .rrows { flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--s-2) var(--s-5); }
       .facts .rrows > div { display: flex; flex-direction: column; gap: var(--s-0); padding: 0; border-top: 0; }
       .facts .rfoot { margin: 0 0 0 auto; padding-top: 0; border-top: 0; }
     `,
