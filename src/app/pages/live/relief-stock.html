@@ -253,7 +253,9 @@
   ]"
   note="A saved entry can’t be edited. If something is wrong, use Correct a count."
 >
-  <button class="btn primary" [disabled]="busy() || writing() || !!pending()" (click)="choose(l.lot_id)">Receive more</button>
+  <button class="btn primary" [disabled]="busy() || writing() || !!pending()" (click)="choose(l.lot_id)">
+    {{ nextLabel(o) }}
+  </button>
   <a class="btn" [routerLink]="['/sakuna/relief-and-logistics/inventory', l.lot_id]">Open the batch</a>
   <a class="btn" [routerLink]="link('inventory')">Back to Inventory</a>
 </app-saved-card>

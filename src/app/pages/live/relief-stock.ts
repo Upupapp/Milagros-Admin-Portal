@@ -199,6 +199,10 @@ export class ReliefStockPage {
       this.controller?.abort();
     });
   }
+  /** The saved card's main button: after a new batch's starting count the next thing is the delivery itself (walkthrough, 22 Dec 2026). */
+  nextLabel(o: StockOutcome) {
+    return o.original.kind === 'stock_opening' ? 'Add the delivery' : 'Receive more';
+  }
   link(view: string) {
     return ['/sakuna/relief-and-logistics', view];
   }

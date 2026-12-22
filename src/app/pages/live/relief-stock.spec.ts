@@ -272,6 +272,9 @@ describe('normal stock command safety', () => {
       expect.objectContaining({ expected_version: 2, expected_item_version: 7, fields: expect.objectContaining({ quantity: '0' }) }),
       expect.any(Function),
     );
+    // Walkthrough (22 Dec 2026): after a starting count the main button leads to the delivery.
+    expect(page.nextLabel(page.outcome()!)).toBe('Add the delivery');
+    expect(page.nextLabel(outcome('r'))).toBe('Receive more');
   });
 
   it('retains stale-version input and requires explicit comparison/adoption and reconfirmation', async () => {
