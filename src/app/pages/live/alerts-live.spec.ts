@@ -1403,7 +1403,7 @@ describe('section 4 (Kim, 19 Dec 2026): the advisory page phone follows what the
   });
 });
 describe('Sakuna review (23 Dec 2026): Draft advisory from a barangay', () => {
-  it('opens Compose with the hazard and barangay in the title and that barangay’s audience ticked', async () => {
+  async function compose(params: Record<string, string>) {
     const current = signal(actor(['View', 'Edit advisory']));
     const api = {
       context: vi.fn().mockResolvedValue({
@@ -1435,7 +1435,7 @@ describe('Sakuna review (23 Dec 2026): Draft advisory from a barangay', () => {
         {
           provide: ActivatedRoute,
           useValue: {
-            snapshot: { data: { view: 'compose' }, queryParamMap: convertToParamMap({ barangay: 'b1', hazard: 'Flooding' }) },
+            snapshot: { data: { view: 'compose' }, queryParamMap: convertToParamMap(params) },
             paramMap: of(convertToParamMap({})),
           },
         },
@@ -1447,8 +1447,16 @@ describe('Sakuna review (23 Dec 2026): Draft advisory from a barangay', () => {
       () => api.communities.mock.calls.length > 0 && !page.busy(),
       () => fixture.detectChanges(),
     );
+    return page;
+  }
+  it('opens Compose with the hazard and barangay in the title and that barangay’s audience ticked', async () => {
+    const page = await compose({ barangay: 'b1', hazard: 'Flooding' });
     expect(page.draft().title).toBe('Flooding advisory for Barangay Bacolod');
     expect(page.draft().audience).toBe('communities');
     expect(page.draft().community_ids).toEqual(['c1']);
+  });
+  it("Connected modules (23 Dec 2026): Publish an advisory on a disaster's page names the disaster in the title", async () => {
+    const page = await compose({ disaster: 'Typhoon Ben' });
+    expect(page.draft().title).toBe('Typhoon Ben advisory');
   });
 });

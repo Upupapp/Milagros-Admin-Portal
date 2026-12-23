@@ -807,6 +807,9 @@ export class LiveAlertsPage {
    */
   prefillFromBarangay(ctx: AlertContext) {
     const q = this.route.snapshot.queryParamMap;
+    // Connected modules (23 Dec 2026): "Publish an advisory" on a disaster's page names the disaster in the title.
+    const disaster = (q?.get('disaster') ?? '').trim().slice(0, 80);
+    if (disaster) this.draft.update((d) => ({ ...d, title: d.title || `${disaster} advisory` }));
     const barangay = q?.get('barangay');
     if (!barangay) return;
     const name = ctx.barangays.find((b) => b.id === barangay)?.name;

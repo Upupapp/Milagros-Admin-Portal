@@ -145,7 +145,15 @@ const ADVISORIES = {
 };
 
 async function setup(
-  opts: { who?: Person; url?: string; list?: DisasterItem[]; one?: DisasterItem; linked?: RegisterItem[]; advisories?: object } = {},
+  opts: {
+    who?: Person;
+    url?: string;
+    list?: DisasterItem[];
+    one?: DisasterItem;
+    linked?: RegisterItem[];
+    advisories?: object;
+    centres?: object;
+  } = {},
 ) {
   const who = opts.who ?? person({ 'Reports & executive': ['View', 'Manage disasters'] });
   const api = {
@@ -175,7 +183,12 @@ async function setup(
   const register = {
     list: vi.fn().mockResolvedValue({ items: opts.linked ?? LINKED, next_cursor: null, sources: {} }),
   };
-  const analytics = { advisories: vi.fn().mockResolvedValue(opts.advisories ?? ADVISORIES) };
+  const analytics = {
+    advisories: vi.fn().mockResolvedValue(opts.advisories ?? ADVISORIES),
+    centres: vi
+      .fn()
+      .mockResolvedValue(opts.centres ?? { managed: { status: 'denied', reasons: [], complete: false, checked_at: '', data: null } }),
+  };
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
@@ -351,6 +364,48 @@ describe('Sakuna step 2: Disasters', () => {
       link: '/sakuna/disasters/d1/evacuee-lists',
       value: 'evacuee-lists',
     });
+  });
+
+  it("Connected modules (23 Dec 2026): the Evacuation tab shows today's center figures, fullest first", async () => {
+    const managed = {
+      status: 'available',
+      reasons: [],
+      complete: true,
+      checked_at: '',
+      data: {
+        assigned_centres: 2,
+        evaluated_centres: 2,
+        reported_open_centres: 2,
+        current_approved_centres: 2,
+        unknown_centres: 0,
+        present_people: 30,
+        present_families: 8,
+        reserved_people: 0,
+        approved_capacity_people: 80,
+        capacity_residual_people: 50,
+        by_centre: [
+          { centre_id: 'a', name: 'Sample Center A', present: 5, reserved: 0, capacity: 40, residual: 35 },
+          { centre_id: 'b', name: 'Sample Center B', present: 25, reserved: 0, capacity: 40, residual: 15 },
+        ],
+        excluded: [],
+      },
+    };
+    const s = await setup({ url: '/sakuna/disasters/d1?tab=evacuation', centres: { managed } });
+    await vi.waitFor(() => expect(s.text()).toContain('People inside'));
+    expect(
+      Array.from(s.el().querySelectorAll('.evnums div')).map(
+        (d) => d.querySelector('dt')!.textContent + ' ' + d.querySelector('dd')!.textContent!.trim(),
+      ),
+    ).toEqual(['People inside 30', 'Families 8', 'Open centers 2', 'Places left 50']);
+    expect(
+      Array.from(s.el().querySelectorAll('[aria-label="Fullest centers"] li')).map(
+        (l) => l.querySelector('.bn')!.textContent + '|' + l.querySelector('.bv')!.textContent!.replace(/\s+/g, ' ').trim(),
+      ),
+    ).toEqual(['Sample Center B|25 of 40', 'Sample Center A|5 of 40']);
+    TestBed.resetTestingModule();
+    // Without access to the counts, it says so in words, never 0.
+    const none = await setup({ url: '/sakuna/disasters/d1?tab=evacuation' });
+    await vi.waitFor(() => expect(none.text()).toContain('Today’s counts aren’t in your access.'));
   });
 
   it('shows the evacuees on record from imported lists on the Overview, linked to the lists, only when there are some', async () => {
@@ -565,7 +620,7 @@ describe('Sakuna step 2: Disasters', () => {
     const link = (t: string) => Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent!.trim().startsWith(t));
     expect(link('Link an incident')!.getAttribute('href')).toBe('/sakuna/incident-reports?event=none');
     expect(link('See all 3 in Incident reports')!.getAttribute('href')).toBe('/sakuna/incident-reports?event=d1');
-    expect(link('Publish an advisory')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose');
+    expect(link('Publish an advisory')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose?disaster=Sample%20typhoon');
   });
 
   it('board 6: once advisories carry their disaster, only this disaster’s are counted and listed', async () => {

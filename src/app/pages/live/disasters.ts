@@ -3,7 +3,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { describeError } from '../../core/api-client';
+import { ApiError, describeError } from '../../core/api-client';
 import {
   Disaster,
   DisasterItem,
@@ -38,7 +38,15 @@ import { ListState } from './live-bits';
 import { dayTime, manilaDay, fmtDate } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { IncidentRegisterApi, RegisterItem, recordRoute, typeLabel } from '../../core/incident-register-api';
-import { AdvisoryInEffect, SakunaAnalyticsApi, last90, needsLatest, newField } from '../../core/sakuna-analytics-api';
+import {
+  AdvisoryInEffect,
+  CentreAnalytics,
+  SakunaAnalyticsApi,
+  last90,
+  needsLatest,
+  newField,
+  usable,
+} from '../../core/sakuna-analytics-api';
 import { KpiCard } from '../kpi-card';
 import { waited } from '../board/board-kit';
 import { IncidentMap, MapPin, isClosed } from './incident-map';
@@ -284,7 +292,7 @@ const manilaToday = () => manilaDay(Date.now());
                     <li><a [routerLink]="['/sakuna/advisories-and-alerts/review', a.id]"><span class="t">{{ a.title }}</span><span class="s"><span [class]="'tag ' + a.tone">{{ a.level }}</span> Published {{ short(a.published_at) }}</span></a></li>
                   }</ul>
                 } @else if (advState() === 'ok') { <p class="bempty">{{ advLinked() ? 'No advisory linked to this disaster is in effect.' : 'No advisories are in effect now.' }}</p> }
-                @if (canPublish()) { <a class="btn small" routerLink="/sakuna/advisories-and-alerts/compose">Publish an advisory</a> }
+                @if (canPublish()) { <a class="btn small" routerLink="/sakuna/advisories-and-alerts/compose" [queryParams]="{ disaster: it.disaster.name }">Publish an advisory</a> }
               </section>
             </div>
               <section class="bcard state rise d3" aria-labelledby="dz-state-h">
@@ -328,6 +336,20 @@ const manilaToday = () => manilaDay(Date.now());
             <section class="bcard rise d1" aria-labelledby="dz-ev-h">
               <h2 id="dz-ev-h">People in evacuation centers</h2>
               <p class="bnote">People in centers are counted for the whole municipality, not per disaster.</p>
+              <!-- Connected modules (23 Dec 2026): today's figures here, not only links away. -->
+              @if (evac(); as m) {
+                <dl class="evnums">
+                  <div><dt>People inside</dt><dd>{{ m.present_people ?? 'Not counted' }}</dd></div>
+                  <div><dt>Families</dt><dd>{{ m.present_families ?? 'Not counted' }}</dd></div>
+                  <div><dt>Open centers</dt><dd>{{ m.reported_open_centres }}</dd></div>
+                  <div><dt>Places left</dt><dd>{{ m.capacity_residual_people ?? 'Not counted' }}</dd></div>
+                </dl>
+                @if (evacTop().length) {
+                  <ul class="rows" aria-label="Fullest centers">@for (c of evacTop(); track c.centre_id) {
+                    <li><span class="bn">{{ c.name }}</span><span class="bv">{{ c.present ?? '–' }}@if (c.capacity !== null) { of {{ c.capacity }} }</span></li>
+                  }</ul>
+                }
+              } @else if (evacSay()) { <p class="bempty" role="status">{{ evacSay() }}</p> }
               @if (opens('centre-profiles') || opens('evacuation-centres')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centers</a> }
               @if (opens('evacuee-monitoring')) { <a routerLink="/sakuna/evacuee-monitoring">Open Evacuee monitoring</a> }
               @if (it.figures.evacuees_recorded; as ev) { @if (ev.families > 0 || ev.people > 0) {
@@ -396,6 +418,10 @@ const manilaToday = () => manilaDay(Date.now());
     .advs li { padding: var(--s-2) 0; border-top: 1px solid var(--line); } .advs li:first-child { border-top: 0; }
     .advs a { display: flex; flex-direction: column; gap: var(--s-0); color: inherit; text-decoration: none; } .advs a:hover .t { text-decoration: underline; }
     .advs .t { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); } .advs .s { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
+    .evnums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); margin: var(--s-3) 0; }
+    .evnums div { display: flex; flex-direction: column; gap: var(--s-1); } .evnums dt { color: var(--slate); font-size: var(--fs-xs); }
+    .evnums dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+    @media (max-width: 700px) { .evnums { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .recorded { margin: 0; font-size: var(--fs-sm); } .recorded a { font-weight: 600; font-variant-numeric: tabular-nums; }
     td.num, th.num { font-variant-numeric: tabular-nums; }
     .due { margin: 0; font-size: var(--fs-xs); color: var(--gold-800); background: var(--gold-50); border-radius: var(--r-md); padding: var(--s-1) var(--s-2); }
@@ -861,6 +887,28 @@ export class Disasters {
       }
     }
   }
+  /** Today's center figures for the Evacuation tab (whole municipality; the server does not split them by disaster). */
+  protected readonly evac = signal<NonNullable<CentreAnalytics['managed']['data']> | null>(null);
+  protected readonly evacSay = signal('');
+  protected readonly evacTop = computed(() =>
+    [...(this.evac()?.by_centre ?? [])].sort((a, b) => (b.present ?? 0) - (a.present ?? 0) || a.name.localeCompare(b.name)).slice(0, 5),
+  );
+  private evacEpoch = 0;
+  async loadEvacuation() {
+    const epoch = ++this.evacEpoch;
+    this.evac.set(null);
+    this.evacSay.set('Reading today’s counts…');
+    try {
+      const r = await this.analyticsApi.centres(last90());
+      if (epoch !== this.evacEpoch) return;
+      const m = usable(r.managed);
+      this.evac.set(m);
+      this.evacSay.set(m ? '' : 'Today’s counts aren’t in your access.');
+    } catch (e) {
+      if (epoch === this.evacEpoch)
+        this.evacSay.set(e instanceof ApiError && e.status === 403 ? 'Today’s counts aren’t in your access.' : describeError(e));
+    }
+  }
   async loadAdvisories() {
     const id = this.id(),
       epoch = ++this.advEpoch;
@@ -894,6 +942,9 @@ export class Disasters {
         void this.loadIncidents();
         void this.loadAdvisories();
       });
+    });
+    effect(() => {
+      if (this.part() === 'evacuation' && shownId()) untracked(() => void this.loadEvacuation());
     });
     // The Overview's old "Affected families" tab (`?tab=affected`) is the disaster's Affected people page now.
     route.queryParamMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((q) => {
