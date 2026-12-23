@@ -26,6 +26,7 @@ import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 import { DamageSummary } from './damage-summary';
 import { dateTime, timeOfDay } from '../../core/dates';
 import { DAMAGE_STATUS } from '../../core/status';
+import { canManageDisasters } from '../../core/disasters-api';
 
 const BASE = '/sakuna/damage-and-needs';
 /** How many rows of the list show before "Show all". */
@@ -55,6 +56,7 @@ interface Tile {
     <app-page-frame [tab]="tab" active="damage-and-needs" title="Damage & needs" [board]="true" [live]="true" icon="home" [figures]="figures()" [desc]="desc">
       <div bannerAside class="add">
         @if (canCapture() && events().length) { <a class="btn light" [routerLink]="[base, 'capture']"><app-icon name="plus" [size]="16" />Assessment</a> }
+        @else if (canStartDisaster() && events().length) { <a class="btn light" routerLink="/sakuna/disasters" [queryParams]="{ start: 1, then: 'damage' }"><app-icon name="plus" [size]="16" />New disaster</a> }
         @else if (canAddEvent() && events().length) { <button type="button" class="btn light" [attr.aria-expanded]="adding()" (click)="adding.set(!adding())"><app-icon name="plus" [size]="16" />New event</button> }
       </div>
     </app-page-frame>
@@ -79,7 +81,10 @@ interface Tile {
         <span class="ic"><app-icon name="home" [size]="22" /></span>
         <h2>No disaster event yet</h2>
         <p class="bnote">Damage assessments are filed under a disaster event.{{ canAddEvent() ? '' : ' Municipal staff add it.' }}</p>
-        @if (canAddEvent()) { <button type="button" class="btn primary" (click)="adding.set(true)">Add a disaster event</button> }
+        <!-- Connected modules (23 Dec 2026): someone who can start a disaster record does it on Disasters (with its kind
+             and signal level) and comes back here with it chosen; the short form stays for the others. -->
+        @if (canStartDisaster()) { <a class="btn primary" routerLink="/sakuna/disasters" [queryParams]="{ start: 1, then: 'damage' }">Start a disaster record</a> }
+        @else if (canAddEvent()) { <button type="button" class="btn primary" (click)="adding.set(true)">Add a disaster event</button> }
       </section>
       }
     } @else if (canView() && view() === 'summary') {
@@ -249,6 +254,7 @@ export class DamageBoard {
   protected readonly canReview = computed(() => this.municipal() && this.permission('Validate assessment'));
   protected readonly canSummary = computed(() => this.municipal() && this.permission('Consolidate assessments'));
   protected readonly canAddEvent = this.canSummary;
+  protected readonly canStartDisaster = computed(() => canManageDisasters(this.access.current()));
 
   private readonly asked = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((q) => q.get('view'))));
   /** Sakuna review (23 Dec 2026): a disaster page's Damage & needs tab opens on that disaster (`?event=`). */

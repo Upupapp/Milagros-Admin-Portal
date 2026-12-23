@@ -497,7 +497,7 @@ describe('Sakuna step 2: Disasters', () => {
     expect(links[0]!.getAttribute('href')).toBe('/sakuna/disasters/d1/sitreps/r2');
     expect(links[1]!.getAttribute('href')).toBe('/sakuna/reports-and-executive/library?snapshot=r1');
     const builder = Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent?.trim() === 'build a situation report')!;
-    expect(builder.getAttribute('href')).toBe('/sakuna/reports-and-executive/situation?event=d1&from=2026-09-24T03:00:00Z');
+    expect(builder.getAttribute('href')).toBe('/sakuna/reports-and-executive/library?make=situation&event=d1&from=2026-09-24T03:00:00Z');
     const router = TestBed.inject(Router);
     const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     Array.from(s.el().querySelectorAll('button'))
@@ -697,5 +697,19 @@ describe('Sakuna step 2: Disasters', () => {
     // Someone who cannot start one gets the list without the form.
     const reader = await setup({ url: '/sakuna/disasters?start=1', who: person({ 'Reports & executive': ['View'] }) });
     expect(reader.el().querySelector('#dz-form')).toBeNull();
+  });
+
+  it('Connected modules (23 Dec 2026): started from Damage & needs, it goes back there with the new disaster chosen', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters?start=1&then=damage',
+      who: person({ 'Damage & needs': ['View', 'Consolidate assessments'] }),
+    });
+    expect(s.el().querySelector('#dz-form')).not.toBeNull();
+    const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const i = s.el().querySelector<HTMLInputElement>('#dz-name')!;
+    i.value = 'Bagyong Sample';
+    i.dispatchEvent(new Event('input'));
+    s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
+    await vi.waitFor(() => expect(go).toHaveBeenCalledWith(['/sakuna/damage-and-needs'], { queryParams: { event: 'new-one' } }));
   });
 });

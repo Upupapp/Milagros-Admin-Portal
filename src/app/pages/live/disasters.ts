@@ -326,7 +326,7 @@ const manilaToday = () => manilaDay(Date.now());
                       }</ol>
                     } @else { <p class="bempty">No SitRep is filed for this disaster yet.</p> }
                     @if (sitrepError()) { <p class="note bad" role="alert">{{ sitrepError() }}</p> }
-                    @if (canGenerate() && it.disaster.state !== 'completed') { <p class="bnote">A SitRep saves this disaster’s own figures now. For a fuller report, <a routerLink="/sakuna/reports-and-executive/situation" [queryParams]="{ event: it.disaster.id, from: sr.last_at ?? it.disaster.created_at }">build a situation report</a>.</p> }
+                    @if (canGenerate() && it.disaster.state !== 'completed') { <p class="bnote">A SitRep saves this disaster’s own figures now. For a fuller report, <a routerLink="/sakuna/reports-and-executive/library" [queryParams]="{ make: 'situation', event: it.disaster.id, from: sr.last_at ?? it.disaster.created_at }">build a situation report</a>.</p> }
                   </section>
                 } @else { <p class="bempty">SitReps need Reports &amp; executive access.</p> }
               </div>
@@ -1022,6 +1022,9 @@ export class Disasters {
       // Started from the evacuee list import ("Start a disaster record" there): back to that import, with this disaster chosen.
       if (this.then === 'evacuees' && this.canImport())
         await this.router.navigate(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees', event: saved.id } });
+      // Started from Damage & needs ("Start a disaster record" there): back to it, with this disaster chosen.
+      else if (this.then === 'damage' && this.opens('damage-and-needs'))
+        await this.router.navigate(['/sakuna/damage-and-needs'], { queryParams: { event: saved.id } });
       else await this.router.navigate([BASE, saved.id]);
     } catch (e) {
       this.formError.set(describeError(e, FORM_LABELS));

@@ -151,7 +151,11 @@ describe('FE-01 Damage & needs board', () => {
       () => f.detectChanges(),
     );
     expect(el.querySelectorAll('.bcard')).toHaveLength(1);
-    expect(Array.from(el.querySelectorAll('.noevent button')).map((a) => a.textContent!.trim())).toEqual(['Add a disaster event']);
+    // Connected modules (23 Dec 2026): the disaster is started on Disasters (with its kind and signal level), then back here.
+    expect(Array.from(el.querySelectorAll('.noevent a, .noevent button')).map((a) => a.textContent!.trim())).toEqual([
+      'Start a disaster record',
+    ]);
+    expect(el.querySelector('.noevent a')!.getAttribute('href')).toBe('/sakuna/disasters?start=1&then=damage');
     expect(el.textContent).not.toContain('–');
   });
 
