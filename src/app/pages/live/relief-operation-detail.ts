@@ -187,7 +187,8 @@ import { qtyUnit } from '../../core/relief-qty';
             <div class="rtitle"><h2 id="op-plan">Where goods come from</h2><span class="sp"></span><span class="rhint">{{ c.sites!.length }} {{ c.sites!.length === 1 ? 'barangay row' : 'barangay rows' }}</span></div>
             @if (planRows(); as list) {
               <div class="scroll-x">
-                <table class="ptable">
+                <!-- FI-57 (24 Dec 2026): below 60rem each row is a short card (styles.css, table.as-cards.wide). -->
+                <table class="ptable as-cards wide">
                   <caption class="sr-only">Where goods come from, against stock and requests now</caption>
                   <thead>
                     <tr>
@@ -199,10 +200,10 @@ import { qtyUnit } from '../../core/relief-qty';
                   <tbody>
                     @for (r of shownPlan(); track r.id) {
                       <tr>
-                        <td>{{ r.barangay }}</td><td>{{ r.warehouse }}</td><td>{{ r.item }}</td>
-                        <td class="num">{{ r.planned }}</td>
-                        <td class="num" [class.short]="r.short">{{ r.free }}@if (r.short) { <span class="sr-only"> (less than planned)</span> }</td>
-                        <td class="num">{{ r.waiting }}</td><td class="num">{{ r.handed }}</td>
+                        <td>{{ r.barangay }}</td><td data-label="From warehouse">{{ r.warehouse }}</td><td data-label="Item">{{ r.item }}</td>
+                        <td class="num" data-label="To give">{{ r.planned }}</td>
+                        <td class="num" data-label="Free to give" [class.short]="r.short">{{ r.free }}@if (r.short) { <span class="sr-only"> (less than planned)</span> }</td>
+                        <td class="num" data-label="Approved">{{ r.waiting }}</td><td class="num" data-label="Handed out">{{ r.handed }}</td>
                       </tr>
                     }
                   </tbody>

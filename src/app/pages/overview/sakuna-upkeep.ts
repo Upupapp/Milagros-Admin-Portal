@@ -491,17 +491,22 @@ export class UpkeepReader {
     return { rows, note: note ? 'Stock expiring: ' + note + '.' : '' };
   }
 
-  /** Open follow-ups on published advisories that are overdue or due within 7 days. */
+  /**
+   * Open follow-ups that are overdue or due within 7 days. Test matrix F1.3 (24 Dec 2026): on every advisory, not only
+   * published ones: a withdrawn or replaced advisory's open follow-ups can still be completed, and an approved draft's
+   * are made before it is published. The 30 most recently changed advisories are read.
+   */
   private async readFollowups(s: AbortSignal, today: string, limit: string) {
     const published: CanonicalAlert[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < 4; page++) {
-      const p = await this.alerts.list({ state: 'Published', cursor }, s);
+      const p = await this.alerts.list({ cursor }, s);
       published.push(...p.items);
       if (!p.next_cursor) break;
       cursor = p.next_cursor;
     }
-    const want = [...published].sort((a, b) => (b.published_at ?? '').localeCompare(a.published_at ?? '')).slice(0, 30);
+    const changed = (a: CanonicalAlert) => a.updated_at ?? a.published_at ?? '';
+    const want = [...published].sort((a, b) => changed(b).localeCompare(changed(a))).slice(0, 30);
     let unread = 0;
     const tasks = await inBatches(want, 6, (a) =>
       this.alerts.tasks(a.id, undefined, s).then(
@@ -529,7 +534,7 @@ export class UpkeepReader {
     const over = published.length - want.length;
     const note = [
       unread ? plural(unread, 'advisory', 'advisories') + ' could not be read' : '',
-      over > 0 ? 'only the 30 newest published advisories were read' : '',
+      over > 0 ? 'only the 30 most recently changed advisories were read' : '',
     ]
       .filter(Boolean)
       .join('; ');

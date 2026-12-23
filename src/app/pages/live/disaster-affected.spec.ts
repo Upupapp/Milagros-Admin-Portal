@@ -175,6 +175,20 @@ describe('Sakuna step 5b: affected people and the disaster SitRep', () => {
     ).toEqual(['Families 40', 'People 1,520']);
   });
 
+  it('Test matrix F5.9 (24 Dec 2026): with no family named yet, the sectors read "None named yet", not 0', async () => {
+    const s = await open('/sakuna/disasters/d1/sitreps/s1', DisasterSitrepPage, {
+      sitrep: { ...sitrep, content: { ...sitrep.content, affected: { families: 0, people: 0, sectors: { seniors: 0, pwd: 0 } } } },
+    });
+    const card = Array.from(s.el().querySelectorAll('section.bcard')).find(
+      (c) => c.querySelector('h2')?.textContent === 'Affected people, by sector',
+    )!;
+    expect(
+      Array.from(card.querySelectorAll('.figs > div')).map(
+        (d) => d.querySelector('dt')!.textContent + ' ' + d.querySelector('dd')!.textContent,
+      ),
+    ).toEqual(['Families named 0', 'People 0', 'By sector None named yet']);
+  });
+
   it('downloads a SitRep as PDF, Excel or CSV and names the file it saved', async () => {
     const s = await open('/sakuna/disasters/d1/sitreps/s1', DisasterSitrepPage, {});
     const saved: string[] = [];

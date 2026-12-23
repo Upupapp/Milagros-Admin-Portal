@@ -229,12 +229,12 @@ const manilaToday = () => manilaDay(Date.now());
           <form class="sched" (submit)="$event.preventDefault(); saveSchedule()">
             @for (t of tiers; track t) {
               <label class="field">{{ tierLabel[t] }}@if (canSetSchedule()) {<span class="req-mark" aria-hidden="true">*</span>}
-                <span class="hrs"><input [id]="'dz-h-' + t" type="number" min="1" max="48" step="1" [disabled]="!canSetSchedule()" [attr.aria-required]="canSetSchedule()" [attr.aria-invalid]="!okHours(hoursDraft()[t]) || null" [value]="hoursDraft()[t]" (input)="setHours(t, $any($event.target).value)" /><span>{{ hoursDraft()[t] === 1 ? 'hour' : 'hours' }}</span></span>
+                <span class="hrs"><input [id]="'dz-h-' + t" type="number" min="1" max="48" step="1" [disabled]="!canSetSchedule()" [attr.aria-required]="canSetSchedule()" [attr.aria-invalid]="!okHours(hoursDraft()[t]) || null" [attr.aria-describedby]="canSetSchedule() && !okHours(hoursDraft()[t]) ? 'dz-h-err-' + t : null" [value]="hoursDraft()[t]" (input)="setHours(t, $any($event.target).value)" /><span>{{ hoursDraft()[t] === 1 ? 'hour' : 'hours' }}</span></span>
+                @if (canSetSchedule() && !okHours(hoursDraft()[t])) { <span class="ferr" [id]="'dz-h-err-' + t" role="status">A whole number of hours, from 1 to 48.</span> }
               </label>
             }
             @if (canSetSchedule()) { <button type="submit" class="btn primary" [disabled]="saving() || !scheduleChanged() || !scheduleValid()">Save schedule</button> }
           </form>
-          @if (canSetSchedule() && !scheduleValid()) { <p class="ferr" role="status">Each one must be a whole number of hours, from 1 to 48.</p> }
           @if (scheduleError()) { <p class="note bad" role="alert">{{ scheduleError() }}</p> }
           @if (!canSetSchedule()) { <p class="bnote">The MDRRMO head and the Super Admin set these.</p> }
         </section>
@@ -279,7 +279,7 @@ const manilaToday = () => manilaDay(Date.now());
             <div class="rgrid">
               <section class="bcard rise d2" aria-labelledby="dz-inc-h">
                 <div class="bhead"><div><h2 id="dz-inc-h">Incidents linked to this disaster</h2><p class="bnote">Newest first</p></div>
-                  @if (canLink()) { <a class="btn small" routerLink="/sakuna/incident-reports" [queryParams]="{ event: 'none' }">Link an incident</a> }</div>
+                  @if (canLink()) { <a class="btn small" routerLink="/sakuna/incident-reports" [queryParams]="{ event: 'none', link_to: it.disaster.id }">Link an incident</a> }</div>
                 @if (it.figures.incidents; as inc) {
                   @if (linked().length) {
                     <div class="scroll-x"><table class="blist q"><caption class="sr-only">Incidents linked to this disaster</caption>
@@ -312,7 +312,7 @@ const manilaToday = () => manilaDay(Date.now());
                     <li><a [routerLink]="['/sakuna/advisories-and-alerts/review', a.id]"><span class="t">{{ a.title }}</span><span class="s"><span [class]="'tag ' + a.tone">{{ a.level }}</span> Published {{ short(a.published_at) }}</span></a></li>
                   }</ul>
                 } @else if (advState() === 'ok') { <p class="bempty">{{ advLinked() ? 'No advisory linked to this disaster is in effect.' : 'No advisories are in effect now.' }}</p> }
-                @if (canPublish()) { <a class="btn small" routerLink="/sakuna/advisories-and-alerts/compose" [queryParams]="{ disaster: it.disaster.name }">Publish an advisory</a> }
+                @if (canPublish()) { <a class="btn small" routerLink="/sakuna/advisories-and-alerts/compose" [queryParams]="{ disaster: it.disaster.name, event: it.disaster.id }">Publish an advisory</a> }
               </section>
             </div>
               <section class="bcard state rise d3" aria-labelledby="dz-state-h">
@@ -473,7 +473,7 @@ const manilaToday = () => manilaDay(Date.now());
     .timeline li { display: flex; flex-direction: column; gap: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-2) var(--s-3); font-size: var(--fs-xs); color: var(--muted); }
     .timeline a { font-weight: 600; color: var(--ink); }
     .sched { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3); }
-    .sched .field { flex: 1 1 12rem; }
+    .sched .field { flex: 1 1 12rem; align-self: flex-start; }
     .hrs { display: flex; align-items: center; gap: var(--s-2); } .hrs input { max-width: 6rem; } .hrs span { font-weight: 400; color: var(--muted); }
     @media (max-width: 480px) { .mini { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   `,

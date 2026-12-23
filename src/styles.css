@@ -1635,6 +1635,53 @@ svg.icon {
   }
 }
 
+/* FI-57 (24 Dec 2026): a wide list (.as-cards.wide, six or more columns) turns into the same cards below 60rem of window,
+   in place of a table that scrolls sideways at 800 px with the sidebar. Only tables that opt in change. */
+@media (max-width: 960px) {
+  table.as-cards.wide {
+    min-width: 0 !important;
+  }
+  table.as-cards.wide thead {
+    display: none;
+  }
+  table.as-cards.wide tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+    padding: var(--s-2) 0;
+  }
+  table.as-cards.wide td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--s-2);
+    padding: 0 var(--s-1);
+    border: 0;
+    white-space: normal;
+  }
+  table.as-cards.wide td::before {
+    content: attr(data-label);
+    margin-right: auto;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+  table.as-cards.wide td:first-child {
+    font-weight: 500;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  table.as-cards.wide td:first-child::before,
+  table.as-cards.wide td:not([data-label])::before {
+    content: none;
+  }
+  table.as-cards.wide td:not([data-label]) {
+    justify-content: flex-end;
+  }
+  table.as-cards.wide tbody tr + tr {
+    border-top: 1px solid var(--line);
+  }
+}
+
 /* Kim's boards (fidelity pass): the tinted icon tile of a key figure, in the board's tone map. The tile is decorative
    (aria-hidden); the figure's label always says what it is. */
 .kpi-ico {

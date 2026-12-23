@@ -23,6 +23,7 @@ import { leaveConfiguration } from './core/configuration-guard';
 import { leaveBalitaCompose } from './pages/live/balita-leave';
 import { leaveAddResident } from './pages/live/add-resident-leave';
 import { leaveCentreTeams } from './pages/live/centre-teams-leave';
+import { leaveImport } from './pages/live/import-leave';
 import { leaveContactEdit } from './pages/live/coordination-leave';
 import { leaveCommandResource } from './pages/live/command-leave';
 import { IMPORT_AREAS, importGuard } from './pages/live/import-kinds';
@@ -913,6 +914,7 @@ export const routes: Routes = [
           canMatch: [apiMode],
           canActivate: [importGuard],
           data: { tab: area, sub: IMPORT_AREAS[area].sub, area, view },
+          ...(view === 'new' ? { canDeactivate: [leaveImport] } : {}),
           title: IMPORT_AREAS[area].title + ' · Milagros Admin',
           loadComponent: () => import('./pages/live/imports-page').then((m) => m.ImportsPage),
         })),

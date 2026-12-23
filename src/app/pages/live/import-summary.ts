@@ -2,28 +2,33 @@ import { Component, computed, effect, inject, input, output, signal, untracked }
 import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { dateTime, manilaDay } from '../../core/dates';
+import { dateTime } from '../../core/dates';
 import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
 import { Import, ImportKind, ImportsApi, RowOutcome, StoredRow } from '../../core/imports-api';
 import { RemoteList } from '../../core/remote-list';
 import { fileNameOf, saveBlob } from './export-buttons';
-import { IMPORT_KINDS, ROW_ORDER } from './import-kinds';
+import { IMPORT_KINDS, ROW_ORDER, importedIncidentRange } from './import-kinds';
 import { ConfirmDialog, CursorPager, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { num } from '../../core/money';
 import { toneOf, IMPORT_ROW } from '../../core/status';
 import { exportFileName } from '../../core/file-names';
 
-/** The register and the Sakuna figures take ranges of up to 3660 days: the incident link covers the last 10 years. */
-const IMPORTED_SPAN_DAYS = 3660;
-/** The incident register's dates for imported reports: the 3660 days ending today (the default 90 days hide them). */
-function importedIncidentRange(now = new Date()): { from: string; to: string } {
-  return { from: manilaDay(now.getTime() - (IMPORTED_SPAN_DAYS - 1) * 86400_000), to: manilaDay(now) };
-}
 /** Who opens a disaster's Evacuee lists tab and reads the lists there (municipal staff; the server's canReadEvacueeRecords). */
 const opensEvacueeLists = (p: ReturnType<AccessService['current']>) =>
   p.superAdmin ||
   (p.scope === 'lgu' && ['evacuee-monitoring', 'damage-and-needs', 'reports-and-executive'].some((s) => canOpenSub(p, 'sakuna', s)));
+
+/**
+ * A row's Record cell. Test matrix F6.10 (24 Dec 2026): an added evacuee row has no record number of its own (it is a
+ * line on the disaster's list), and "Not recorded" beside "Added" read as if it had failed. "Not recorded" stays for rows
+ * that were not saved.
+ */
+export function importRecordWord(r: Pick<StoredRow, 'record_ref' | 'outcome'>, kind: string): string {
+  if (r.record_ref) return r.record_ref;
+  if (r.outcome !== 'created' && r.outcome !== 'linked') return 'Not recorded';
+  return kind === 'evacuees' ? 'On the evacuee list' : 'Saved, no number';
+}
 
 /** An import's state in a sentence (import states are not status labels). */
 export function importState(i: Import): string {
@@ -132,7 +137,7 @@ export function countsText(i: Import): string {
                 <tr>
                   <td>{{ r.row_no }}</td>
                   <td><span [class]="'pill tone-' + outcomes[r.outcome].tone">{{ outcomes[r.outcome].label }}</span>@if (r.undone) { <span class="muted"> · removed by undo</span> }</td>
-                  <td>{{ r.record_ref || 'Not recorded' }}</td>
+                  <td>{{ recordWord(r, i.kind) }}</td>
                   <td>{{ r.message }}</td>
                 </tr>
               }
@@ -176,6 +181,7 @@ export class ImportSummary {
 
   protected readonly order = ROW_ORDER;
   protected readonly outcomes = IMPORT_ROW;
+  protected readonly recordWord = importRecordWord;
   protected readonly imp = signal<Import | null>(null);
   protected readonly error = signal('');
   protected readonly problem = signal('');

@@ -238,6 +238,18 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(source.selectedOptions[0]?.textContent?.trim()).toBe('Imported');
   });
 
+  it('Test matrix F6.9 (24 Dec 2026): choosing Imported with no dates looks back 10 years, so past imported reports show', async () => {
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0001'));
+    const source = t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!;
+    source.value = 'imported';
+    source.dispatchEvent(new Event('change'));
+    await t.settle(() => t.calls('/staff/incident-register').some((c) => c.search.includes('source=imported')));
+    const call = new URLSearchParams(t.calls('/staff/incident-register').find((c) => c.search.includes('source=imported'))!.search);
+    expect(call.get('from')).toMatch(/^\d{4}-\d\d-\d\d$/);
+    expect(Date.parse(call.get('to')!) - Date.parse(call.get('from')!)).toBe(3659 * 86400000);
+  });
+
   it('board 3: "Map and list" pins the reports on the page; a pin selects its row and shows a card that opens it; the choice is remembered', async () => {
     const at = (lat: number, lng: number) => ({ description: 'Sample place (test only)', lat, lng, mode: 'manual' });
     register = () => ({
@@ -756,6 +768,29 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       const select = disasterSelect(t.body);
       expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['All reports', 'Not linked to a disaster']);
       expect(select.value).toBe('none');
+    });
+
+    it('FI-39 (24 Dec 2026): from a disaster, ticked app reports are linked to it at once', async () => {
+      const linked: string[] = [];
+      api.on((c) => {
+        if (c.method === 'POST' && c.path === '/staff/command-incidents/' + STAFF.id + '/disaster') {
+          linked.push((c.body as { event_id: string }).event_id);
+          return { status: 200, body: {} };
+        }
+        return undefined;
+      }, true);
+      const t = await open('sa', '/sakuna/incident-reports?event=none&link_to=' + NEW);
+      const label = 'Link the ticked reports to Sample typhoon (test)';
+      await t.settle(() => !!t.button(label));
+      expect(t.button(label)!.disabled).toBe(true);
+      // Older-app reports have no tick box: they are linked on their own pages.
+      const boxes = Array.from(t.body.querySelectorAll<HTMLInputElement>('td.tk input[type=checkbox]'));
+      expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual(['Tick IR-2026-0003']);
+      boxes[0].click();
+      await t.settle(() => !t.button(label)!.disabled);
+      t.button(label)!.click();
+      await t.settle(() => t.text().includes('1 report linked to Sample typhoon (test).'));
+      expect(linked).toEqual([NEW]);
     });
   });
 

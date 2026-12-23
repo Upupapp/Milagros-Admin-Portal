@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
@@ -79,6 +79,11 @@ export class ImportsPage {
   protected readonly view = signal<'list' | 'new' | 'summary'>(this.route.snapshot.data['view'] ?? 'list');
   private readonly params = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
   private readonly query = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+  private readonly wizard = viewChild(ImportWizard);
+  /** Test matrix F6.13 (24 Dec 2026): the route guard asks the wizard before the page is left mid-import. */
+  leave(): boolean {
+    return this.wizard()?.leave() ?? true;
+  }
   protected readonly id = computed(() => this.params().get('id') ?? '');
   protected readonly kindParam = computed(() => this.query().get('kind'));
   /** `?event=`: the disaster an evacuee list is for (after Start a disaster record on the Disasters page). */

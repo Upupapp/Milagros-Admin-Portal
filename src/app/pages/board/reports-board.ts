@@ -437,7 +437,10 @@ export class ReportsBoard {
       .map((x) => ({
         key: x.lot_id,
         name: !twice(x) ? x.item : x.item + ' · ' + (sameShelf(x) ? x.lot_code : x.warehouse),
-        left: x.available === null ? 'Not counted' : stockAmount(x.available) + ' ' + stockUnit(x.unit_code, x.available) + ' left',
+        // Test matrix F4.5 (24 Dec 2026): "0 packs left" read as if the whole warehouse were out; it is this batch.
+        left:
+          (x.lot_code ? 'Batch ' + x.lot_code + ': ' : 'This batch: ') +
+          (x.available === null ? 'not counted' : stockAmount(x.available) + ' ' + stockUnit(x.unit_code, x.available) + ' left'),
         line: stockAmount(x.line),
         share: Number(x.line) > 0 ? Math.min(1, (Number(x.available ?? 0) / Number(x.line)) * 0.8) : 0,
       }))

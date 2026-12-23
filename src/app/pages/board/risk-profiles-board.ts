@@ -93,15 +93,16 @@ const DAY_MS = 86_400_000;
           </div>
           <app-list-state [loading]="busy()" [error]="error()" [count]="shown().length" what="barangays" [empty]="rows().length ? 'No barangays match these filters.' : 'No barangays in your access.'" (retry)="load()" />
           @if (shown().length) {
-            <div class="scroll-x"><table class="blist tlist" style="min-width: 760px"><caption class="sr-only">Barangays</caption>
+            <!-- FI-57 (24 Dec 2026): below 60rem each barangay is a short card, not a 760 px table to scroll sideways. -->
+            <div class="scroll-x"><table class="blist tlist minw as-cards wide"><caption class="sr-only">Barangays</caption>
               <thead><tr><th>Barangay</th><th>Recorded risk</th><th>Assessment</th><th>Planning checks</th><th>Exposed households</th><th>Seniors · PWD</th><th>Incidents (12 mo)</th><th class="tgo"><span class="sr-only">Open</span></th></tr></thead>
               <tbody>@for (r of pageRows(); track r.barangay_id) {
                 <tr class="go" (click)="open(r)">
                   <td><a class="rowpick tname" [routerLink]="[base, 'risk', r.barangay_id]" (click)="$event.stopPropagation()"><span class="tav" aria-hidden="true">{{ r.barangay.charAt(0) }}</span>
                     <span><span class="t">{{ r.barangay }}</span><span class="s">{{ r.hazard || 'Hazard not recorded' }}</span></span></a></td>
-                  <td><span [class]="'tdot ' + r.risk">{{ r.risk === 'unassessed' ? 'Not assessed' : w(r.risk) }}</span></td>
-                  <td class="nowrap"><span [class]="'tag dot ' + groupTone[r.group]">{{ groupWords[r.group] }}</span></td>
-                  <td class="nowrap">
+                  <td data-label="Recorded risk"><span [class]="'tdot ' + r.risk">{{ r.risk === 'unassessed' ? 'Not assessed' : w(r.risk) }}</span></td>
+                  <td data-label="Assessment" class="nowrap"><span [class]="'tag dot ' + groupTone[r.group]">{{ groupWords[r.group] }}</span></td>
+                  <td data-label="Planning checks" class="nowrap">
                     @if (r.group === 'unassessed') { <span class="bnote">No assessment</span> }
                     @else {
                       <span class="tpips" [class.faded]="!r.readiness.counted" [attr.aria-label]="squaresLabel(r)" role="img">@for (c of ordered(r); track c.domain) { <i [class]="c.status"></i> }</span>
@@ -109,9 +110,9 @@ const DAY_MS = 86_400_000;
                       @else { <span class="bnote">{{ r.group === 'stale' ? 'Not counted' : 'Not official' }}</span> }
                     }
                   </td>
-                  <td>@if (r.exposed_households !== null) { <b class="num">{{ r.exposed_households.toLocaleString('en-PH') }}</b> } @else { <span class="bnote">Not recorded</span> }</td>
-                  <td class="nowrap">@if (r.people; as p) { {{ few(p.seniors) }} · {{ few(p.pwd) }} } @else { <span class="bnote">Not in your access</span> }</td>
-                  <td>@if (r.incidents_12mo !== null) { {{ r.incidents_12mo }} } @else { <span class="bnote">Not in your access</span> }</td>
+                  <td data-label="Exposed households">@if (r.exposed_households !== null) { <b class="num">{{ r.exposed_households.toLocaleString('en-PH') }}</b> } @else { <span class="bnote">Not recorded</span> }</td>
+                  <td data-label="Seniors · PWD" class="nowrap">@if (r.people; as p) { {{ few(p.seniors) }} · {{ few(p.pwd) }} } @else { <span class="bnote">Not in your access</span> }</td>
+                  <td data-label="Incidents (12 mo)">@if (r.incidents_12mo !== null) { {{ r.incidents_12mo }} } @else { <span class="bnote">Not in your access</span> }</td>
                   <td class="tgo"><span aria-hidden="true"><app-icon name="chevron" [size]="14" /></span></td>
                 </tr>
               }</tbody>
@@ -157,6 +158,9 @@ const DAY_MS = 86_400_000;
     .slegend a { color: inherit; text-decoration: underline; text-underline-offset: var(--s-0); }
     .cards { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-4); }
     .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); align-items: start; }
+    /* Test matrix F7.1 (24 Dec 2026): at 800 px the page was 902 px wide; a grid item's content may not widen its column. */
+    .rgrid > *, .cards > * { min-width: 0; }
+    .tlist.minw { min-width: 760px; }
     .span2 { grid-column: auto; }
     /* Sakuna review (23 Dec 2026): on a laptop (1366) the table needs the full width, or its last columns are cut;
        the chart goes under it. */

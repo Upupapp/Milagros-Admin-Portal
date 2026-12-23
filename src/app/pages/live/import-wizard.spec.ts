@@ -7,6 +7,7 @@ import { AccessService, Person } from '../../core/access';
 import { DisastersApi } from '../../core/disasters-api';
 import { Import, ImportsApi, ParsedFile, RowIn } from '../../core/imports-api';
 import { ImportWizard, batchesOf } from './import-wizard';
+import { importRecordWord } from './import-summary';
 import { Toasts } from '../../core/toast';
 import { fileDate } from '../../core/dates';
 
@@ -493,6 +494,43 @@ describe('Import wizard (historical imports)', () => {
     );
     expect(Array.from(other.el.querySelectorAll('a')).some((a) => a.textContent!.includes('Start a disaster record'))).toBe(false);
     expect(button(other.el, 'Import past disasters')).toBeTruthy();
+  });
+
+  it('Test matrix F6.1 and F6.13 (24 Dec 2026): says why Read the file is greyed, and asks before a read file is left', async () => {
+    const api = mockApi();
+    api.parse.mockResolvedValue({
+      ...parsed,
+      suggested_mapping: { fields: { name: 0, barangay: 1, service: 2, date: 3, remarks: 4 }, values: {} },
+    });
+    const { f, el } = await setup(['disasters', 'incidents', 'evacuees'], api);
+    el.querySelectorAll<HTMLInputElement>('input[name="iw-kind"]')[2].dispatchEvent(new Event('change'));
+    await until(
+      () => !!el.querySelector('#iw-disaster option[value="d-1"]'),
+      () => f.detectChanges(),
+    );
+    expect(el.querySelector('#iw-why')?.textContent).toBe('Choose the disaster and the file first.');
+    await pickFile(f, el);
+    expect(el.querySelector('#iw-why')?.textContent).toBe('Choose the disaster first.');
+    expect(button(el, 'Read the file')!.getAttribute('aria-describedby')).toBe('iw-why');
+    choose(el.querySelector<HTMLSelectElement>('#iw-disaster')!, 'd-1');
+    f.detectChanges();
+    expect(el.querySelector('#iw-why')).toBeNull();
+    // Step 1 leaves at once; once the file is read, it asks.
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(f.componentInstance.leave()).toBe(true);
+    button(el, 'Read the file')!.click();
+    await until(
+      () => !!el.querySelector('#iw-f-barangay'),
+      () => f.detectChanges(),
+    );
+    expect(f.componentInstance.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining('Nothing was imported yet.'));
+  });
+
+  it('Test matrix F6.10 (24 Dec 2026): an added evacuee row reads "On the evacuee list", not "Not recorded"', () => {
+    expect(importRecordWord({ record_ref: null, outcome: 'created' }, 'evacuees')).toBe('On the evacuee list');
+    expect(importRecordWord({ record_ref: 'IR-2016-0001', outcome: 'created' }, 'incidents')).toBe('IR-2016-0001');
+    expect(importRecordWord({ record_ref: null, outcome: 'failed' }, 'evacuees')).toBe('Not recorded');
   });
 
   it('chooses the disaster given by the address (back from starting one)', async () => {

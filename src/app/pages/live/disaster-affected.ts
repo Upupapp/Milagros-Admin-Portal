@@ -39,11 +39,12 @@ const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === 
       <section class="bcard rise d1" aria-labelledby="af-h">
         <div class="bhead"><div><h2 id="af-h">By barangay</h2><p class="bnote">Sectors from the resident registry</p></div></div>
         @if (a.by_barangay.length) {
-          <div class="scroll-x" tabindex="0" aria-label="Affected people by barangay and sector; scroll sideways if needed"><table><caption class="sr-only">By barangay</caption>
+          <!-- FI-57 (24 Dec 2026): below 60rem each barangay is a short card (styles.css, table.as-cards.wide). -->
+          <div class="scroll-x" tabindex="0" aria-label="Affected people by barangay and sector"><table class="as-cards wide"><caption class="sr-only">By barangay</caption>
             <thead><tr><th scope="col">Barangay</th><th scope="col" class="num">Families</th><th scope="col" class="num">People</th>@for (s of sectors; track s) { <th scope="col" class="num">{{ label[s] }}</th> }</tr></thead>
             <tbody>
-              @for (r of a.by_barangay; track r.barangay) { <tr><td>@if (canDamage()) {<a routerLink="/sakuna/damage-and-needs" [queryParams]="{ event: id(), barangay: r.barangay }">{{ r.barangay }}</a>} @else {<ng-container>{{ r.barangay }}</ng-container>}</td><td class="num">{{ fmt(r.families) }}</td><td class="num">{{ fmt(r.people) }}</td>@for (s of sectors; track s) { <td class="num">{{ fmt(r[s]) }}</td> }</tr> }
-              <tr class="tot"><td>All barangays</td><td class="num">{{ fmt(a.totals.families) }}</td><td class="num">{{ fmt(a.totals.people) }}</td>@for (s of sectors; track s) { <td class="num">{{ fmt(a.totals[s]) }}</td> }</tr>
+              @for (r of a.by_barangay; track r.barangay) { <tr><td>@if (canDamage()) {<a routerLink="/sakuna/damage-and-needs" [queryParams]="{ event: id(), barangay: r.barangay }">{{ r.barangay }}</a>} @else {<ng-container>{{ r.barangay }}</ng-container>}</td><td class="num" data-label="Families">{{ fmt(r.families) }}</td><td class="num" data-label="People">{{ fmt(r.people) }}</td>@for (s of sectors; track s) { <td class="num" [attr.data-label]="label[s]">{{ fmt(r[s]) }}</td> }</tr> }
+              <tr class="tot"><td>All barangays</td><td class="num" data-label="Families">{{ fmt(a.totals.families) }}</td><td class="num" data-label="People">{{ fmt(a.totals.people) }}</td>@for (s of sectors; track s) { <td class="num" [attr.data-label]="label[s]">{{ fmt(a.totals[s]) }}</td> }</tr>
             </tbody>
           </table></div>
         } @else { <p class="bempty">No family is named in a validated damage assessment for this disaster yet.</p> }

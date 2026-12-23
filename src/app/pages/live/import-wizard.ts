@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { describeError } from '../../core/api-client';
@@ -116,7 +116,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
             }
           }
           @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
-          <div class="foot"><button type="button" class="btn primary" [disabled]="busy() || !file() || !cfg() || (cfg()!.needsDisaster && !disaster())" (click)="read()">{{ busy() ? 'Reading the file…' : 'Read the file' }}</button></div>
+          <div class="foot">@if (readWhy()) { <span class="muted" id="iw-why">{{ readWhy() }}</span> }<button type="button" class="btn primary" [disabled]="busy() || !file() || !cfg() || (cfg()!.needsDisaster && !disaster())" [attr.aria-describedby]="readWhy() ? 'iw-why' : null" (click)="read()">{{ busy() ? 'Reading the file…' : 'Read the file' }}</button></div>
         </section>
       }
       @case (2) {
@@ -294,6 +294,30 @@ export class ImportWizard {
   );
   protected readonly date = fmtDate;
   protected readonly step = signal(1);
+  /** Test matrix F6.1 (24 Dec 2026): why Read the file is greyed, said beside it. */
+  protected readonly readWhy = computed(() => {
+    const c = this.cfg();
+    if (this.busy()) return '';
+    if (!c) return 'Choose what you are importing first.';
+    const noDisaster = c.needsDisaster && !this.disaster();
+    if (!this.file()) return noDisaster ? 'Choose the disaster and the file first.' : 'Choose the file first.';
+    return noDisaster ? 'Choose the disaster first.' : '';
+  });
+  /**
+   * Test matrix F6.13 (24 Dec 2026): once the file is read (steps 2 and 3) leaving asks first, since the file and the
+   * matched columns would be lost; nothing is imported before step 4. The page's route guard and the browser ask this.
+   */
+  leave(): boolean {
+    const s = this.step();
+    return (
+      (s !== 2 && s !== 3) ||
+      confirm('Leave this import? The file you read and the columns you matched will be lost. Nothing was imported yet.')
+    );
+  }
+  @HostListener('window:beforeunload', ['$event'])
+  protected unload(e: BeforeUnloadEvent) {
+    if (this.step() === 2 || this.step() === 3) e.preventDefault();
+  }
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   private readonly picked = signal<ImportKind | null>(null);

@@ -504,6 +504,18 @@ describe('Sakuna step 2: Disasters', () => {
     expect(reader.text()).not.toContain('Save schedule');
   });
 
+  it('Test matrix F5.6 (24 Dec 2026): a wrong number of hours is explained beside its own box', async () => {
+    const s = await setup({ list: [item(disaster())] });
+    const hours = s.el().querySelector<HTMLInputElement>('#dz-h-highest')!;
+    hours.value = '0';
+    hours.dispatchEvent(new Event('input'));
+    const box = s.el().querySelector('#dz-h-highest')!;
+    const why = box.closest('label')!.querySelector('.ferr');
+    expect(why?.textContent).toBe('A whole number of hours, from 1 to 48.');
+    expect(box.getAttribute('aria-describedby')).toBe('dz-h-err-highest');
+    expect(s.el().querySelector('#dz-h-middle')!.closest('label')!.querySelector('.ferr')).toBeNull();
+  });
+
   it('shows the SitReps on a disaster, generates one in a click, and still links the full situation report', async () => {
     const s = await setup({
       url: '/sakuna/disasters/d1?tab=sitreps',
@@ -638,9 +650,12 @@ describe('Sakuna step 2: Disasters', () => {
       )[1],
     ).toContain('IR-2026-0434 Flooding Bangad Responding');
     const link = (t: string) => Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent!.trim().startsWith(t));
-    expect(link('Link an incident')!.getAttribute('href')).toBe('/sakuna/incident-reports?event=none');
+    // FI-39 (24 Dec 2026): it carries the disaster, so the list can link ticked reports to it.
+    expect(link('Link an incident')!.getAttribute('href')).toBe('/sakuna/incident-reports?event=none&link_to=d1');
     expect(link('See all 3 in Incident reports')!.getAttribute('href')).toBe('/sakuna/incident-reports?event=d1');
-    expect(link('Publish an advisory')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose?disaster=Sample%20typhoon');
+    expect(link('Publish an advisory')!.getAttribute('href')).toBe(
+      '/sakuna/advisories-and-alerts/compose?disaster=Sample%20typhoon&event=d1',
+    );
   });
 
   it('board 6: once advisories carry their disaster, only this disaster’s are counted and listed', async () => {

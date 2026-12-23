@@ -13,7 +13,8 @@ import {
   ExecutiveParams,
   ExecutiveReport,
 } from '../../core/executive-api';
-import { LiveExecutivePage } from './executive-live';
+import { LiveExecutivePage, reportFileName } from './executive-live';
+import { DisastersApi } from '../../core/disasters-api';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 const person: Person = {
   id: 'synthetic',
@@ -172,7 +173,8 @@ describe('S09 protected actor boundary', () => {
       () => fixture.detectChanges(),
     );
     const saved = page.report()!;
-    page.useSavedParams();
+    // The saved report's own settings (Make it again moves the period to now, F4.12).
+    page.params.set(structuredClone(saved.manifest.params));
     let guard!: () => boolean;
     (page.api as unknown as { generate: unknown }).generate = vi.fn(async (_p: ExecutiveParams, _key: string, g: () => boolean) => {
       guard = g;
@@ -212,7 +214,11 @@ describe('S09 protected actor boundary', () => {
     page.setParam('kind', 'damage');
     expect(page.params().source_basis).toBeUndefined();
     page.useSavedParams();
-    expect(page.params()).toEqual(saved!.manifest.params);
+    // F4.12 (24 Dec 2026): the same settings, with the period (just as long) ending now.
+    const again = page.params();
+    expect({ ...again, from: saved!.manifest.params.from, through: saved!.manifest.params.through }).toEqual(saved!.manifest.params);
+    expect(Date.now() - Date.parse(again.through)).toBeLessThan(5000);
+    expect(Date.parse(again.through) - Date.parse(again.from)).toBe(3600000);
     expect(page.currentScoped()).toBe(false);
   });
   it('rejects an explicit historical cutoff in current scoped mode before any generation request', async () => {
@@ -657,7 +663,13 @@ describe('Reports: six cards, one place to make a report', () => {
     press(el, 'Improvement');
     fixture.detectChanges();
     await page.savePlan();
-    expect(page.error()).toBe('Fill in everything with a red star.');
+    // F4.13 (24 Dec 2026): the empty boxes are named and turn red.
+    expect(page.error()).toBe(
+      'Fill in the boxes in red: What needs to improve, Barangay, In charge, Due, How we know, How we will know it is fixed. Nothing was saved.',
+    );
+    fixture.detectChanges();
+    expect(el.querySelector('textarea[name="finding"]')?.getAttribute('aria-invalid')).toBe('true');
+    expect(el.querySelector('select[name="plan-barangay"]')?.getAttribute('aria-invalid')).toBe('true');
     expect(api.create).not.toHaveBeenCalled();
     // The role in charge says which office it belongs to.
     page.setOwner('role');
@@ -685,6 +697,145 @@ describe('Reports: six cards, one place to make a report', () => {
     fixture.detectChanges();
     expect(page.conflict()).toBe(true);
     expect(page.plan().finding).toBe('My wording');
-    expect(words(el.querySelector('app-report-pop'))).toContain('Someone saved a newer version. Your changes are kept here.');
+    expect(words(el.querySelector('app-report-pop'))).toContain(
+      'Someone saved a newer version while you were working. Your changes are kept here',
+    );
+  });
+  it('Test matrix F4.17 (24 Dec 2026): a newer version is said once; Show both uses the form words, and Keep mine saves yours over it', async () => {
+    const { page, el, api, fixture } = await library([saved('r', 'afteraction', 1)], { snapshot: 'r' }, [plan('p', 'open', '2026-12-01')]);
+    const save = vi.fn().mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'Changed'));
+    (api as unknown as { save: unknown }).save = save;
+    await page.openPlan('p');
+    page.setPlan('finding', 'My wording');
+    await page.savePlan();
+    // No second line telling them to reload: the box above the form says it once.
+    expect(page.error()).toBe('');
+    expect(page.conflict()).toBe(true);
+    const newer = { ...plan('p', 'in_progress', '2026-12-15'), version: 2 } as ExecutiveImprovement;
+    api.improvement.mockResolvedValueOnce(newer);
+    await page.comparePlan();
+    fixture.detectChanges();
+    const rows = Array.from(el.querySelectorAll('table.clash tbody tr')).map((tr) => Array.from(tr.children).map(words));
+    expect(rows[0]).toEqual(['What needs to improve', 'Sample finding p', 'My wording']);
+    expect(rows).toContainEqual(['Status', 'Open', 'Open']);
+    expect(Array.from(el.querySelectorAll('table.clash tr.differs th')).map(words)).toEqual(['What needs to improve', 'Due']);
+    press(el, 'Keep mine');
+    expect(page.conflict()).toBe(false);
+    expect(page.plan().finding).toBe('My wording');
+    expect(page.notice()).toBe('Your changes are kept on the newer version. Press Save to save them.');
+    save.mockResolvedValueOnce({ ...newer, version: 3, plan: { ...newer.plan, finding: 'My wording', due: '2026-12-01' } });
+    await page.savePlan();
+    expect(save).toHaveBeenLastCalledWith(
+      'p',
+      expect.objectContaining({ expected_version: 2, plan: expect.objectContaining({ finding: 'My wording', due: '2026-12-01' }) }),
+    );
+  });
+  it('Test matrix F4.19 (24 Dec 2026): typing the proof after the tick keeps the tick', async () => {
+    const { page, api } = await library([saved('r', 'afteraction', 1)], { snapshot: 'r' }, [plan('p', 'open', '2026-12-01')]);
+    await page.openPlan('p', 'close');
+    page.attest(true);
+    page.setCompletion('Checked at the drill');
+    expect(page.completionAttested()).toBe(true);
+    api.close.mockResolvedValue(plan('p', 'completed', '2026-12-01'));
+    await page.closePlan();
+    expect(api.close).toHaveBeenCalledWith('p', expect.objectContaining({ evidence: 'Checked at the drill', attested: true }));
+  });
+  it('Test matrix F4.20 (24 Dec 2026): the history says Added, Changed and Marked done, who did it and which boxes changed', async () => {
+    const { page, el, api, fixture } = await library([saved('r', 'afteraction', 1)], { snapshot: 'r' }, [plan('p', 'open', '2026-12-01')]);
+    const step = (id: string, version: number, action: string, due: string, by: string) => ({
+      id,
+      action,
+      recorded_at: '2026-10-1' + version + 'T00:00:00Z',
+      acting_person_id: by,
+      snapshot: { ...plan('p', 'open', due), version },
+    });
+    const steps = [
+      step('h3', 3, 'close', '2026-12-15', 'someone'),
+      step('h2', 2, 'save', '2026-12-15', 'synthetic'),
+      step('h1', 1, 'create', '2026-12-01', 'synthetic'),
+    ];
+    api.history.mockImplementation(async () => ({ items: steps as never[], next_cursor: null }));
+    await page.openPlan('p');
+    fixture.detectChanges();
+    expect(Array.from(el.querySelectorAll('details.member > summary')).map(words)).toEqual([
+      expect.stringMatching(/^Marked done by another staff member · /),
+      expect.stringMatching(/^Changed by you · .+ · changed Due$/),
+      expect.stringMatching(/^Added by you · /),
+    ]);
+  });
+  it('Test matrix F4.14 (24 Dec 2026): the improvement form lists its barangays A to Z', async () => {
+    const r = saved('r', 'afteraction', 1);
+    r.manifest.params.barangay_ids = ['z', 'm', 'a'];
+    const { page } = await library([r], { snapshot: 'r' });
+    page.context.update((c) => ({
+      ...c!,
+      barangays: [
+        { id: 'z', name: 'Tawad' },
+        { id: 'a', name: 'Bacolod' },
+        { id: 'm', name: 'Jamorawon' },
+      ],
+    }));
+    expect(page.planBarangays().map((id) => page.barangayName(id))).toEqual(['Bacolod', 'Jamorawon', 'Tawad']);
+  });
+});
+
+// Test matrix F4.8 (24 Dec 2026): five kinds downloaded under one name; each now says its kind and disaster.
+describe('Report downloads are named by kind and disaster', () => {
+  it('names the kind and the disaster', () => {
+    expect(reportFileName('Damage & needs', 'Typhoon Ben', 'xlsx')).toMatch(
+      /^milagros-damage-needs-report-typhoon-ben-\d{4}-\d\d-\d\d\.xlsx$/,
+    );
+    expect(reportFileName('After-action', 'Typhoon Ben', 'json')).toMatch(
+      /^milagros-after-action-report-typhoon-ben-\d{4}-\d\d-\d\d\.json$/,
+    );
+    expect(reportFileName('Executive', null, 'xlsx')).toMatch(/^milagros-executive-report-\d{4}-\d\d-\d\d\.xlsx$/);
+  });
+});
+
+// Test matrix F4.1 and F5.8 (24 Dec 2026): the library opened on a completed disaster while a typhoon was on, and a
+// disaster's SitRep did not show in Reports.
+describe('The library opens on the newest disaster and shows its SitRep', () => {
+  it('picks the newest disaster and puts its latest SitRep on the Situation card', async () => {
+    const actor = signal(structuredClone(person));
+    const ctx: ExecutiveContext = {
+      ...context,
+      events: [
+        { id: 'old', name: 'Sample shear line', started_on: '2026-11-02' },
+        { id: 'new', name: 'Sample typhoon', started_on: '2026-12-23' },
+      ],
+    };
+    const get = vi.fn(async () => ({
+      sitrep: {
+        reports: [
+          { id: 's1', number: 1, created_at: '2026-12-23T01:00:00Z', kind: 'sitrep' },
+          { id: 's2', number: 2, created_at: '2026-12-23T07:00:00Z', kind: 'sitrep' },
+          { id: 'b', number: 3, created_at: '2026-12-23T09:00:00Z', kind: 'report' },
+        ],
+      },
+    }));
+    TestBed.configureTestingModule({
+      imports: [LiveExecutivePage],
+      providers: [
+        provideRouter([{ path: '**', children: [] }]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: new BehaviorSubject(convertToParamMap({})) } },
+        { provide: AccessService, useValue: { current: actor, signedIn: actor, viewingAs: () => false } },
+        { provide: ExecutiveApi, useValue: { context: async () => ctx, list: async () => ({ items: [], next_cursor: null }) } },
+        { provide: DisastersApi, useValue: { get } },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveExecutivePage),
+      page = fixture.componentInstance,
+      el = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await until(
+      () => !page.busy() && !!page.sitrep(),
+      () => fixture.detectChanges(),
+    );
+    expect(page.scope()?.event_id).toBe('new');
+    expect(get).toHaveBeenCalledWith('new', expect.anything());
+    fixture.detectChanges();
+    const card = el.querySelector('section[aria-label="Situation"]');
+    expect((card?.textContent ?? '').replace(/\s+/g, ' ')).toContain('SitRep 2');
+    expect(card?.querySelector('a')?.getAttribute('href')).toBe('/sakuna/disasters/new/sitreps/s2');
   });
 });

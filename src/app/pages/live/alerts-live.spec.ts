@@ -101,17 +101,18 @@ describe('S04 connected authority', () => {
       expect(calls).toBe(0);
     },
   );
-  it('owner, 14 Dec 2026: once published, the page goes to Advisories & alerts; other saved actions stay', async () => {
+  it('FI-35 (24 Dec 2026): once published, the page stays on the advisory with its next steps', async () => {
     const { page, current } = setup();
     const nav = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    vi.spyOn(page, 'reload').mockResolvedValue();
+    vi.spyOn(page, 'reload').mockResolvedValue(true);
     current.set(actor(['View', 'Publish', 'Review advisory']));
     page.bundle.set(bundle());
     await page.run('review', 'Review advisory', {}, async () => bundle());
     expect(nav).not.toHaveBeenCalled();
-    page.requiresReload.set(false);
+    expect(page.requiresReload()).toBe(false);
     await page.run('publish', 'Publish', {}, async () => bundle());
-    expect(nav).toHaveBeenCalledWith('/sakuna/advisories-and-alerts');
+    expect(nav).not.toHaveBeenCalled();
+    expect(page.justPublished()).toBe(true);
   });
   it('suppresses approval when the valid-until boundary is reached while open', () => {
     const { page } = setup();
@@ -1550,5 +1551,234 @@ describe('Edge matrix N17-N18 (24 Dec 2026): an advisory link that does not open
     expect(page.missing()).toBe(describeError(new ApiError(403, 'OUT_OF_SCOPE', 'Out of scope')));
     expect(el.querySelector('app-not-here')!.textContent).toContain(page.missing());
     expect(el.querySelector('[role=alert]')).toBeNull();
+  });
+});
+
+describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
+  const HOUR = 3_600_000;
+  function live(state: string, extra: Record<string, unknown> = {}): AlertBundle {
+    const b = bundle();
+    return {
+      ...b,
+      advisory: {
+        ...b.advisory,
+        id: 'a',
+        state,
+        office_id: 'o1',
+        content_revision: 1,
+        published_at: state === 'Published' ? new Date().toISOString() : null,
+        content: {
+          ...b.advisory.content,
+          title: 'Sample creek warning',
+          audience: 'communities',
+          community_ids: ['c1'],
+          issued_at: new Date(Date.now() - HOUR).toISOString(),
+          expires_at: new Date(Date.now() + HOUR).toISOString(),
+        },
+      },
+      approval_current: state === 'Approved' || state === 'Published',
+      audience: { ...b.audience, fingerprint: 'f', communities: [], known_registered_eligible: 1, unresolved_registered: 0 },
+      provider: { state: 'unavailable', delivery_proven: false },
+      outreach: [],
+      ...extra,
+    } as AlertBundle;
+  }
+  async function open(
+    view: string,
+    first: AlertBundle,
+    actions = ['View', 'Edit advisory', 'Review advisory', 'Approve advisory', 'Publish', 'Record outreach', 'Manage advisory followup'],
+    query: Record<string, string> = {},
+  ) {
+    const current = signal(actor(actions));
+    const task = {
+      id: 't1',
+      version: 1,
+      community_id: 'c1',
+      content_revision: 1,
+      state: 'open',
+      due_on: '2999-01-01',
+      finding: 'Sample finding',
+      action: 'Sample action',
+    } as AlertTask;
+    const api = {
+      context: vi.fn().mockResolvedValue({
+        offices: [{ id: 'o1', name: 'Sample office' }],
+        barangays: [{ id: 'b1', name: 'Tawad' }],
+        provider: 'unavailable',
+        server_time: new Date().toISOString(),
+        notice: '',
+      }),
+      communities: vi
+        .fn()
+        .mockResolvedValue({ items: [{ id: 'c1', name: 'Sample creekside', barangay_id: 'b1', active: true }], next_cursor: null }),
+      get: vi.fn().mockResolvedValue(first),
+      history: vi.fn().mockResolvedValue({ items: [], next_cursor: null, withheld_scopes: false }),
+      tasks: vi.fn().mockResolvedValue({ items: [task], next_cursor: null }),
+      deliveries: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      list: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      owners: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      members: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      complete: vi.fn(),
+      outreach: vi.fn(),
+      review: vi.fn(),
+      approve: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveAlertsPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+        { provide: AlertsApi, useValue: api },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { data: { view }, queryParamMap: convertToParamMap(query) },
+            paramMap: of(convertToParamMap(view === 'compose' && !query['id'] ? {} : { id: 'a' })),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveAlertsPage);
+    const page = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    await until(
+      () => !page.busy() && (view === 'compose' ? api.context.mock.calls.length > 0 : page.tasks().length > 0),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    return { page, api, el, fixture, task };
+  }
+  const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  it('F1.4-F1.8: Complete with no evidence names the box and sends nothing; a good one clears the old error, says it in plain words and reads the list again', async () => {
+    const { page, api, el, fixture, task } = await open('coverage', live('Withdrawn'));
+    await page.complete(task);
+    fixture.detectChanges();
+    expect(api.complete).not.toHaveBeenCalled();
+    expect(page.error()).toBe('Fill in the boxes in red: Completion evidence. Nothing was saved.');
+    expect(el.querySelector('textarea[name="completion-evidence"]')!.getAttribute('aria-invalid')).toBe('true');
+    let release!: () => void;
+    api.complete.mockReturnValue(new Promise<void>((r) => (release = r)));
+    api.tasks.mockResolvedValue({ items: [{ ...task, state: 'completed', completion_source: 'Sample evidence' }], next_cursor: null });
+    page.completionSource.set('Sample evidence');
+    const first = page.complete(task);
+    // F1.8: a second press while the first is on its way is ignored, never a clash.
+    await page.complete(task);
+    expect(page.error()).toBe('');
+    release();
+    await first;
+    await until(() => page.tasks()[0]?.state === 'completed' && !page.writing());
+    fixture.detectChanges();
+    expect(api.complete).toHaveBeenCalledTimes(1);
+    expect(page.error()).toBe('');
+    expect(page.notice()).toBe('Follow-up marked done: Sample finding');
+    expect(page.notice()).not.toMatch(/Reload|provider outcome|advisory\/tasks/);
+    expect(page.requiresReload()).toBe(false);
+    expect(text(el)).not.toContain('Reload it to continue');
+    expect(el.querySelector('textarea[name="completion-evidence"]')!.getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('F2.14: Record focal confirmation with empty boxes turns them red and names them as the form does', async () => {
+    const { page, api, el, fixture } = await open('coverage', live('Published'));
+    page.outreach();
+    fixture.detectChanges();
+    expect(api.outreach).not.toHaveBeenCalled();
+    expect(page.error()).toBe(
+      'Fill in the boxes in red: Target community, Actual confirmation time, Confirmation source. Nothing was saved.',
+    );
+    expect(page.error()).not.toMatch(/id|UTC/);
+    for (const n of ['outreach-community', 'outreach-time', 'outreach-source'])
+      expect(el.querySelector(`[name="${n}"]`)!.getAttribute('aria-invalid')).toBe('true');
+    page.setOutreach('community_id', 'c1');
+    page.setOutreach('source', 'Sample radio check');
+    page.setOutreach('occurred_at', new Date(Date.now() + 3 * HOUR).toISOString());
+    page.outreach();
+    fixture.detectChanges();
+    expect(api.outreach).not.toHaveBeenCalled();
+    expect(page.error()).toBe('Actual confirmation time: it can’t be later than now. Nothing was saved.');
+    expect(el.querySelector('[name="outreach-community"]')!.getAttribute('aria-invalid')).toBeNull();
+    expect(el.querySelector('[name="outreach-time"]')!.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('F2.11: the Owner list says to choose the community first', async () => {
+    const { el } = await open('coverage', live('Approved'));
+    expect(text(el.querySelector('select[name="followup-owner"] option'))).toBe('Choose the community first');
+  });
+
+  it('F2.5: the words after Approve follow the state the advisory is really in, read again', async () => {
+    const { page, api, fixture } = await open('review', live('Draft'));
+    // The server answered the review with In review, but reading it again shows it was approved.
+    api.review.mockResolvedValue(live('In_review'));
+    api.get.mockResolvedValue(live('Approved'));
+    page.confirm(true);
+    fixture.detectChanges();
+    await page.signOff();
+    expect(page.bundle()!.advisory.state).toBe('Approved');
+    expect(page.notice()).toBe('Approved. You can publish it now.');
+    expect(page.notice()).not.toContain('In review');
+    expect(api.approve).not.toHaveBeenCalled();
+  });
+
+  it('F2.9: with a follow-up missing, Publish is greyed and says why, and never opens the confirmation', async () => {
+    const reach = {
+      community_id: 'c1',
+      current: true,
+      known_registered_eligible: 1,
+      unresolved_registered: 0,
+      missing_phone: 2,
+      missing_device: 0,
+    };
+    const b = live('Approved');
+    b.audience = { ...b.audience, communities: [reach as never] };
+    const { page, el, api, fixture } = await open('review', b);
+    api.tasks.mockResolvedValue({ items: [], next_cursor: null });
+    page.tasks.set([]);
+    fixture.detectChanges();
+    const publish = el.querySelector<HTMLButtonElement>('.rvside .rvbtn')!;
+    expect(text(publish)).toBe('Publish');
+    expect(publish.disabled).toBe(true);
+    expect(text(el.querySelector('#publish-reason'))).toBe('Add the follow-up above first; then you can publish.');
+    page.askDecision('publish');
+    expect(page.ask()).toBeNull();
+    expect(page.error()).toContain('Before publishing, add a follow-up');
+  });
+
+  it('F2.19: a published advisory offers Withdraw or replace beside it, opening the section at its reason', async () => {
+    const { page, el, fixture } = await open('review', live('Published'));
+    const btn = Array.from(el.querySelectorAll<HTMLButtonElement>('.rvside button')).find((b) => text(b) === 'Withdraw or replace')!;
+    expect(btn).toBeTruthy();
+    btn.click();
+    fixture.detectChanges();
+    expect(page.more()).toBe(true);
+    expect(el.querySelector<HTMLDetailsElement>('#rv-more')!.open).toBe(true);
+  });
+
+  it('F2.2 and FI-35: Compose from a disaster goes back to it, and Review keeps it for "Back to …" after publishing', async () => {
+    const { page, el } = await open('compose', live('Draft'), undefined, { disaster: 'Sample typhoon', event: 'd1' });
+    expect(page.fromDisaster).toEqual({ id: 'd1', name: 'Sample typhoon', link: ['/sakuna/disasters', 'd1'] });
+    const back = el.querySelector('header.chead nav a')!;
+    expect(back.getAttribute('href')).toBe('/sakuna/disasters/d1');
+    expect(text(back)).toBe('‹ Sample typhoon');
+    expect(page.disasterQuery()).toEqual({ event: 'd1', disaster: 'Sample typhoon' });
+    TestBed.resetTestingModule();
+    const review = await open('review', live('Published'), undefined, { disaster: 'Sample typhoon', event: 'd1' });
+    const to = Array.from(review.el.querySelectorAll('.rvside a')).find((a) => text(a) === 'Back to Sample typhoon')!;
+    expect(to.getAttribute('href')).toBe('/sakuna/disasters/d1');
+  });
+
+  it('FI-35: open centers in the audience’s barangays add "Go to …" to What to do, once', async () => {
+    const { page } = await open('compose', live('Draft'));
+    page.draft.update((d) => ({ ...d, audience: 'communities', community_ids: ['c1'] }));
+    page.centres.set([
+      { id: 'e1', name: 'Sample covered court', barangay: 'Tawad', status: 'Open', left: 40 },
+      { id: 'e2', name: 'Sample school', barangay: 'Tawad', status: 'Standby', left: 80 },
+      { id: 'e3', name: 'Sample full hall', barangay: 'Tawad', status: 'Open', left: 0 },
+      { id: 'e4', name: 'Sample closed hall', barangay: 'Tawad', status: 'Closed', left: 50 },
+      { id: 'e5', name: 'Sample far hall', barangay: 'Bacolod', status: 'Open', left: 50 },
+    ]);
+    expect(page.openCentres().map((c) => c.id)).toEqual(['e1', 'e2']);
+    page.addCentre(page.openCentres()[0]);
+    page.addCentre(page.openCentres()[0]);
+    expect(page.draft().protective_action).toBe('Go to Sample covered court, Tawad.');
   });
 });

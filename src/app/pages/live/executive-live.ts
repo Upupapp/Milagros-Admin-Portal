@@ -2,11 +2,12 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked, vie
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule, NgModel } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiClient, ApiError, describeError } from '../../core/api-client';
+import { ApiClient, ApiError, FieldLabels, describeError } from '../../core/api-client';
 import { ManilaPipe, dateTime, fmtDate, manilaDay } from '../../core/dates';
 import { DidNote } from '../../core/did-note';
+import { DisastersApi } from '../../core/disasters-api';
 import {
   ExecutiveApi,
   ExecutiveComparison,
@@ -60,6 +61,47 @@ const initialParams = (): ExecutiveParams => {
 };
 
 /**
+ * F4.13 (24 Dec 2026): the improvement form's boxes by the words on screen, so Save with empty ones names them, and a
+ * VALIDATION_FAILED from the server names the box too.
+ */
+const PLAN_BOXES: Readonly<Record<string, string>> = {
+  finding: 'What needs to improve',
+  barangay: 'Barangay',
+  role: 'In charge',
+  due: 'Due',
+  evidence: 'How we know',
+  measure: 'How we will know it is fixed',
+  observed: 'When it was seen',
+};
+const PLAN_LABELS: FieldLabels = {
+  '/plan/finding': PLAN_BOXES['finding'],
+  '/barangay_id': PLAN_BOXES['barangay'],
+  '/office_id': PLAN_BOXES['role'],
+  '/plan/owner_role_id': PLAN_BOXES['role'],
+  '/plan/due': PLAN_BOXES['due'],
+  '/plan/evidence': PLAN_BOXES['evidence'],
+  '/plan/success_measure': PLAN_BOXES['measure'],
+  '/plan/observed_at': PLAN_BOXES['observed'],
+  '/evidence': 'What shows it is done',
+};
+/** The plan's boxes in the order of the form, for Show both and the history's "what changed". */
+const PLAN_KEYS: [keyof ExecutivePlan, string][] = [
+  ['finding', PLAN_BOXES['finding']],
+  ['owner_role_id', PLAN_BOXES['role']],
+  ['due', PLAN_BOXES['due']],
+  ['evidence', PLAN_BOXES['evidence']],
+  ['success_measure', PLAN_BOXES['measure']],
+  ['observed_at', PLAN_BOXES['observed']],
+];
+/** F4.20 (24 Dec 2026): the history says what the buttons say. */
+const PLAN_ACTIONS: Readonly<Record<string, string>> = { create: 'Added', save: 'Changed', close: 'Marked done' };
+const stageWord = (stage: string | undefined) => (stage === 'completed' ? 'Done' : stage ? 'Open' : '');
+/** F4.8 (24 Dec 2026): each kind downloads under its own name, with the disaster in it. */
+export function reportFileName(kindLabel: string, disaster: string | null | undefined, ext: string) {
+  return exportFileName([kindLabel.replace(/\s+report$/i, ''), 'report', disaster ?? ''].filter(Boolean).join(' '), ext);
+}
+
+/**
  * Sakuna › Reports & executive › Reports (API builds). Six cards, one per kind of report, each with the main figure of
  * its latest saved report (owner, 18 Dec 2026). A card opens the report as charts; + Report makes a new one in a pop-up,
  * and the after-action report carries its improvements. One address: `?snapshot=<id>` is an open report and
@@ -81,6 +123,7 @@ const initialParams = (): ExecutiveParams => {
     ManilaPipe,
     FormsModule,
     OfficeAssignmentHint,
+    RouterLink,
   ],
   templateUrl: './executive-live.html',
   styleUrls: ['./reports.css', './report-forms.css'],
@@ -92,6 +135,17 @@ export class LiveExecutivePage {
   readonly api = inject(ExecutiveApi);
   private readonly toasts = inject(Toasts);
   readonly client = inject(ApiClient);
+  private readonly disasters = inject(DisastersApi);
+  /**
+   * F5.8 (24 Dec 2026): the disaster's own SitReps, newest first, so the Situation card shows the latest one even when
+   * no situation report was built in Reports.
+   */
+  readonly sitreps = signal<{ id: string; number: number; created_at: string }[]>([]);
+  readonly sitrep = computed(() => {
+    const s = this.sitreps()[0],
+      event = this.scope()?.event_id;
+    return s && event ? { ...s, link: ['/sakuna/disasters', event, 'sitreps', s.id] } : null;
+  });
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -131,6 +185,60 @@ export class LiveExecutivePage {
   readonly historyCursor = signal<string | null>(null);
   readonly completionEvidence = signal('');
   readonly completionAttested = signal(false);
+  /** F4.13 (24 Dec 2026): Save was pressed with empty boxes; they turn red and are named. */
+  readonly planTried = signal(false);
+  readonly planMissing = computed(() => {
+    const p = this.plan(),
+      out: string[] = [];
+    if (!p.finding.trim()) out.push('finding');
+    if (!this.planBarangay()) out.push('barangay');
+    if (!p.owner_role_id || !this.planOffice()) out.push('role');
+    if (!p.due.trim()) out.push('due');
+    if (!p.evidence.trim()) out.push('evidence');
+    if (!p.success_measure.trim()) out.push('measure');
+    if (!p.observed_at.trim()) out.push('observed');
+    return out;
+  });
+  planBad(box: string) {
+    return this.planTried() && this.planMissing().includes(box);
+  }
+  /** F4.14 (24 Dec 2026): the form's barangays A to Z. */
+  readonly planBarangays = computed(() =>
+    [...(this.report()?.manifest.params.barangay_ids ?? [])].sort((a, b) => this.barangayName(a).localeCompare(this.barangayName(b))),
+  );
+  private roleTitle(id: string) {
+    return this.context()?.roles.find((r) => r.id === id)?.title ?? '';
+  }
+  /** F4.17 (24 Dec 2026): Show both, under the form's own words; the rows that differ are marked. */
+  readonly clashRows = computed(() => {
+    const saved = this.latest();
+    if (!saved) return [];
+    const mine = this.plan(),
+      show = (k: keyof ExecutivePlan, v: string) =>
+        k === 'owner_role_id' ? this.roleTitle(v) : k === 'due' ? fmtDate(v) : k === 'observed_at' ? dateTime(v) : v;
+    const rows: [string, string, string][] = PLAN_KEYS.map(([k, label]) => [label, show(k, saved.plan[k]), show(k, mine[k])]);
+    rows.push(['Status', stageWord(saved.stage), stageWord(this.selectedPlan()?.stage)]);
+    if (this.pop() === 'close') rows.push(['What shows it is done', saved.completion, this.completionEvidence()]);
+    return rows.map(([label, now, yours]) => ({ label, now: now || '—', yours: yours || '—', differs: (now || '') !== (yours || '') }));
+  });
+  /** F4.20 (24 Dec 2026): each change in the form's words, who made it, and which boxes changed. */
+  readonly historyRows = computed(() => {
+    const items = this.history(),
+      me = this.access.current().id;
+    return items.map((h) => {
+      const before = items
+        .filter((o) => o.snapshot.version < h.snapshot.version)
+        .sort((a, b) => b.snapshot.version - a.snapshot.version)[0]?.snapshot;
+      const changed =
+        before && h.action !== 'close' ? PLAN_KEYS.filter(([k]) => before.plan[k] !== h.snapshot.plan[k]).map(([, box]) => box) : [];
+      return {
+        h,
+        what: PLAN_ACTIONS[h.action] ?? plainKey(h.action),
+        who: h.acting_person_id && h.acting_person_id === me ? 'you' : 'another staff member',
+        changed: changed.length ? 'changed ' + changed.join(', ') : '',
+      };
+    });
+  });
   readonly conflict = signal(false);
   readonly requiresReload = signal(false);
   readonly busy = signal(true);
@@ -338,6 +446,7 @@ export class LiveExecutivePage {
     this.planCursor.set(null);
     this.selectedPlan.set(null);
     this.plan.set(emptyExecutivePlan());
+    this.planTried.set(false);
     this.planOffice.set('');
     this.planBarangay.set('');
     this.latest.set(null);
@@ -354,14 +463,14 @@ export class LiveExecutivePage {
     this.generateKey = crypto.randomUUID();
     this.planKey = crypto.randomUUID();
   }
-  private handle(error: unknown) {
+  private handle(error: unknown, labels?: FieldLabels) {
     if (error instanceof ApiError && [401, 403].includes(error.status)) {
       this.clear();
       this.busy.set(false);
       this.error.set(describeError(error));
       return;
     }
-    this.error.set(describeError(error));
+    this.error.set(describeError(error, labels));
   }
   async load() {
     const epoch = this.epoch;
@@ -369,10 +478,12 @@ export class LiveExecutivePage {
     try {
       const context = await this.api.context(this.controller?.signal);
       if (epoch !== this.epoch) return;
-      this.context.set({ ...context, barangays: [...context.barangays].sort((a, b) => a.name.localeCompare(b.name)) });
+      // F4.1 (24 Dec 2026): the newest disaster first, and the library opens on it unless the address names one.
+      const events = [...context.events].sort((a, b) => (b.started_on ?? '').localeCompare(a.started_on ?? ''));
+      this.context.set({ ...context, events, barangays: [...context.barangays].sort((a, b) => a.name.localeCompare(b.name)) });
       const asked = this.query().get('event');
       this.scope.set({
-        event_id: context.events.find((e) => e.id === asked)?.id ?? context.events[0]?.id ?? '',
+        event_id: events.find((e) => e.id === asked)?.id ?? events[0]?.id ?? '',
         office_ids: context.offices.map((o) => o.id),
         barangay_ids: context.barangays.map((b) => b.id),
       });
@@ -466,12 +577,19 @@ export class LiveExecutivePage {
     else if (value) this.setParam('barangay_ids', [value]);
     else this.chooseAll('barangay_ids', true);
   }
-  /** Makes the same report again with today's data: the pop-up opens with the saved report's settings. */
+  /**
+   * Makes the same report again with today's data: the pop-up opens with the saved report's settings, and its period,
+   * just as long, now ends at this moment (F4.12, 24 Dec 2026), so the new one can be set beside the saved one.
+   */
   useSavedParams() {
     const r = this.report();
     if (!r || this.busy() || this.writing()) return;
-    this.params.set(structuredClone(r.manifest.params));
-    this.knowledgeMode.set(r.manifest.cutoff_mode === 'historical_known_at' ? 'historical' : 'current');
+    const saved = structuredClone(r.manifest.params),
+      now = initialParams(),
+      span = Date.parse(saved.through) - Date.parse(saved.from);
+    const from = Number.isFinite(span) && span > 0 ? new Date(Date.parse(now.through) - span).toISOString() : now.from;
+    this.params.set({ ...saved, from, through: now.through, cutoff: null });
+    this.knowledgeMode.set('current');
     this.several.set(this.areaOf(r.manifest.params.barangay_ids) === 'some');
     this.generateKey = crypto.randomUUID();
     this.pop.set('make');
@@ -512,6 +630,17 @@ export class LiveExecutivePage {
     this.scope.set({ event_id, office_ids, barangay_ids });
     await this.loadLibrary(true);
   }
+  /** F5.8: the disaster's SitReps; a failure only leaves them out (the disaster's own page lists them too). */
+  private async loadSitreps(event: string, live: () => boolean) {
+    try {
+      const it = await this.disasters.get(event, this.controller?.signal);
+      if (!live()) return;
+      const all = (it.sitrep?.reports ?? []).filter((r) => r.kind === 'sitrep');
+      this.sitreps.set([...all].sort((a, b) => b.number - a.number));
+    } catch {
+      // Left out; nothing else on the page depends on it.
+    }
+  }
   async loadLibrary(keepError = false) {
     const s = this.scope(),
       sequence = ++this.listSequence,
@@ -519,10 +648,12 @@ export class LiveExecutivePage {
       live = () => epoch === this.epoch && sequence === this.listSequence;
     this.moreReports.set(false);
     this.counts.set(null);
+    this.sitreps.set([]);
     if (!s?.event_id || !s.office_ids.length || !s.barangay_ids.length) {
       this.reports.set([]);
       return;
     }
+    void this.loadSitreps(s.event_id, live);
     this.busy.set(true);
     try {
       const all: ExecutiveReport[] = [];
@@ -632,6 +763,7 @@ export class LiveExecutivePage {
     this.planCursor.set(null);
     this.selectedPlan.set(null);
     this.plan.set(emptyExecutivePlan());
+    this.planTried.set(false);
     this.latest.set(null);
     this.history.set([]);
     this.historyCursor.set(null);
@@ -722,7 +854,7 @@ export class LiveExecutivePage {
           throw new Error('The export differs from the loaded saved report. Reload and review before downloading.');
       }
       if (epoch !== this.epoch) return;
-      const name = exportFileName('disaster-report', format);
+      const name = reportFileName(this.kindLabel(r.manifest.params.kind), r.manifest.event_name, format);
       const url = URL.createObjectURL(blob);
       try {
         const a = document.createElement('a');
@@ -813,6 +945,8 @@ export class LiveExecutivePage {
   }
   /** A blank plan, seen now unless the person changes it. */
   newPlan() {
+    this.planTried.set(false);
+    this.notice.set('');
     this.selectedPlan.set(null);
     this.plan.set({ ...emptyExecutivePlan(), observed_at: initialParams().through });
     this.planBarangay.set('');
@@ -829,6 +963,7 @@ export class LiveExecutivePage {
     this.planKey = crypto.randomUUID();
   }
   private applyPlan(p: ExecutiveImprovement) {
+    this.planTried.set(false);
     this.selectedPlan.set(p);
     this.plan.set(structuredClone(p.plan));
     this.planOffice.set(p.office_id);
@@ -869,8 +1004,11 @@ export class LiveExecutivePage {
     const epoch = this.epoch,
       p = this.selectedPlan(),
       plan = structuredClone(this.plan());
-    if (Object.values(plan).some((v) => !v.trim()) || !this.planBarangay() || !this.planOffice()) {
-      this.error.set('Fill in everything with a red star.');
+    const missing = this.planMissing();
+    if (missing.length) {
+      this.planTried.set(true);
+      if (missing.includes('observed')) this.seenOpen.set(true);
+      this.error.set('Fill in the boxes in red: ' + missing.map((k) => PLAN_BOXES[k]).join(', ') + '. Nothing was saved.');
       return;
     }
     this.writing.set(true);
@@ -893,17 +1031,15 @@ export class LiveExecutivePage {
       // It closes once the page shows what was saved; when that failed, it stays open with the Reload button.
       if (epoch === this.epoch && !this.requiresReload()) this.pop.set('');
     } catch (e) {
-      if (epoch === this.epoch) {
-        this.handle(e);
-        if (e instanceof ApiError && e.status === 409) this.conflict.set(true);
-      }
+      if (epoch === this.epoch) this.failedPlan(e);
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
     }
   }
+  /** F4.19 (24 Dec 2026): typing the proof keeps the tick; Mark done sends the words in the box at that moment. */
   setCompletion(value: string) {
     this.completionEvidence.set(value);
-    this.clearAttestation();
+    this.closeKey = crypto.randomUUID();
   }
   attest(value: boolean) {
     this.completionAttested.set(value);
@@ -934,13 +1070,40 @@ export class LiveExecutivePage {
       // It closes once the page shows what was saved; when that failed, it stays open with the Reload button.
       if (epoch === this.epoch && !this.requiresReload()) this.pop.set('');
     } catch (e) {
-      if (epoch === this.epoch) {
-        this.handle(e);
-        if (e instanceof ApiError && e.status === 409) this.conflict.set(true);
-      }
+      if (epoch === this.epoch) this.failedPlan(e);
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
     }
+  }
+  /**
+   * F4.17 (24 Dec 2026): a newer version saved by someone else is said once, in the box above the form, with Show both;
+   * the general "reload it" line would contradict it.
+   */
+  private failedPlan(e: unknown) {
+    if (e instanceof ApiError && e.status === 409) {
+      this.error.set('');
+      this.conflict.set(true);
+      return;
+    }
+    this.handle(e, PLAN_LABELS);
+  }
+  /** F4.17: keeps what this person typed on top of the newer saved version; Save (or Mark done) then sends it. */
+  keepMine() {
+    const p = this.latest();
+    if (!p) return;
+    const mine = this.plan(),
+      proof = this.completionEvidence(),
+      closing = this.pop() === 'close';
+    this.applyPlan(p);
+    if (!closing) this.plan.set(mine);
+    this.completionEvidence.set(proof);
+    this.error.set('');
+    this.notice.set(
+      closing
+        ? 'Your words are kept on the newer version. Tick the box and press Mark done again.'
+        : 'Your changes are kept on the newer version. Press Save to save them.',
+    );
+    void this.loadHistory();
   }
   /** Reads the saved plan and the list again after a save. When that fails, the Reload button stays. */
   private async refreshPlan(id: string, epoch: number) {

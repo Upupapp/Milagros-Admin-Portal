@@ -81,7 +81,11 @@ export interface ReportView {
   waiting: string;
   damage: DamageCards | null;
   steps: Step[] | null;
-  relief: { items: ItemCard[]; people: string; places: string; left: string; share: number | null } | null;
+  /**
+   * `centres`: test matrix F4.4 (24 Dec 2026), which centers the places count when the report leaves some out (test centers,
+   * centers whose readiness is not approved), so its figure reads beside the Evacuation centers page's; '' when none is left out.
+   */
+  relief: { items: ItemCard[]; people: string; places: string; left: string; share: number | null; centres: string } | null;
   ready: { cells: Cell[]; old: number } | null;
   /** The main figures of this kind of report were not there when it was made. */
   empty: boolean;
@@ -315,6 +319,10 @@ function evacuation(f: Figures): ReportView {
       places: shown(capacity),
       left: shown(f.find('evacuation', 'capacity_residual_people')),
       share: present !== null && count(capacity) > 0 ? Math.min(1, count(people) / count(capacity)) : null,
+      centres: centresWords(
+        valueOf(f.find('evacuation', 'comparable_current_approved_centres')),
+        valueOf(f.find('evacuation', 'evaluated_centres')),
+      ),
     },
     numbers: [
       { icon: 'box', value: String(items.length), label: items.length === 1 ? 'relief item' : 'relief items', up: '' },
@@ -326,6 +334,17 @@ function evacuation(f: Figures): ReportView {
       bar: items.map((_, i) => ({ grow: 1, tone: i % 2 ? 'part' : '' })),
     },
   };
+}
+
+/**
+ * F4.4: "From 2 of 3 centers: …" when the places leave centers out, so a smaller figure than on Evacuation centers is
+ * explained where it is read; '' when every center counted or the report has no such figures.
+ */
+export function centresWords(counted: string | null, checked: string | null): string {
+  const c = Number(counted),
+    all = Number(checked);
+  if (counted === null || checked === null || !Number.isFinite(c) || !Number.isFinite(all) || c >= all) return '';
+  return `From ${c} of ${all} centers. Test centers and centers whose readiness is not approved are left out, so this can be lower than on Evacuation centers.`;
 }
 
 /** Damage & needs, Executive and After-action: validated reports count, the rest are said apart. */

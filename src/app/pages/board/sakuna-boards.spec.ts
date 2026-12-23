@@ -400,6 +400,92 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.body.querySelector('.quiet')).toBeNull();
   });
 
+  it('FI-37 and test matrix F1.3 (24 Dec 2026): the view is in the address, Approvals splits by next step, and open follow-ups are counted with a link', async () => {
+    const now = Date.now();
+    const content = (title: string) => ({
+      office_id: 'o1',
+      title,
+      authority: 'MDRRMO',
+      authority_source: 'x',
+      level: 'warning',
+      audience: 'communities',
+      community_ids: ['c1'],
+      body: 'Synthetic.',
+      protective_action: null,
+      assistance: null,
+      assistance_source: 'x',
+      source_url: null,
+      issued_at: iso(now - HOUR),
+      expires_at: iso(now + 5 * HOUR),
+      push_text: 'Synthetic push',
+      sms_text: 'unused',
+    });
+    const row = (id: string, state: string, title: string) => ({
+      id,
+      version: 2,
+      created_at: iso(now - 3 * HOUR),
+      updated_at: iso(now - HOUR),
+      advisory_id: id,
+      office_id: 'o1',
+      content: content(title),
+      content_revision: 1,
+      state,
+      review: null,
+      approval: null,
+      published_at: null,
+      published_by_user_id: null,
+      withdrawal_reason: state === 'Withdrawn' ? 'Sample reason' : null,
+      superseded_by: null,
+      legacy_origin: null,
+    });
+    const rows = [
+      row('d1', 'Draft', 'TEST synthetic draft to review'),
+      row('r1', 'In_review', 'TEST synthetic reviewed one'),
+      row('p1', 'Approved', 'TEST synthetic approved one'),
+      row('w1', 'Withdrawn', 'TEST synthetic withdrawn with a follow-up'),
+    ];
+    const t = await open('/sakuna/advisories-and-alerts?view=approvals&step=approve', (c) => {
+      if (c.path === '/staff/alert-advisories') return { status: 200, body: { items: rows, next_cursor: null } };
+      if (c.path === '/staff/alert-advisories/w1/tasks')
+        return {
+          status: 200,
+          body: {
+            items: [
+              { id: 't1', community_id: 'c1', state: 'open', due_on: '2020-01-01', finding: 'x', action: 'x' },
+              { id: 't2', community_id: 'c1', state: 'open', due_on: '2999-01-01', finding: 'x', action: 'x' },
+              { id: 't3', community_id: 'c1', state: 'completed', due_on: '2020-01-01', finding: 'x', action: 'x' },
+            ],
+            next_cursor: null,
+          },
+        };
+      if (/^\/staff\/alert-advisories\/\w+\/tasks$/.test(c.path)) return { status: 200, body: { items: [], next_cursor: null } };
+      return undefined;
+    });
+    await t.settle(() => t.text().includes('TEST synthetic reviewed one') && t.text().includes('Open follow-ups'));
+    // The address chose Approvals and its To approve step: only the reviewed one shows.
+    expect(t.text()).not.toContain('TEST synthetic draft to review');
+    expect(t.text()).not.toContain('TEST synthetic approved one');
+    const chips = Array.from(t.body.querySelectorAll<HTMLButtonElement>('.steps .stepchip')).map((b) =>
+      b.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    expect(chips).toEqual(['All 3', 'To review 1', 'To approve 1', 'To publish 1']);
+    t.body.querySelectorAll<HTMLButtonElement>('.steps .stepchip')[3].click();
+    await t.settle(() => t.text().includes('TEST synthetic approved one'));
+    expect(TestBed.inject(Router).url).toContain('step=publish');
+    expect(t.text()).not.toContain('TEST synthetic reviewed one');
+    // The withdrawn advisory's two open follow-ups (one overdue) are counted in the banner, which opens their list.
+    const fig = Array.from(t.body.querySelectorAll('.bfigs .bfig')).find((x) => x.textContent!.includes('Open follow-ups'))!;
+    expect(fig.textContent!.replace(/\s+/g, ' ').trim()).toBe('Open follow-ups, 1 overdue2');
+    expect(fig.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts?view=followups');
+    Array.from(t.body.querySelectorAll<HTMLButtonElement>('app-board-tabs button'))
+      .find((b) => b.textContent!.includes('Follow-ups'))!
+      .click();
+    await t.settle(() => t.text().includes('TEST synthetic withdrawn with a follow-up'));
+    expect(TestBed.inject(Router).url).toContain('view=followups');
+    expect(t.text()).toContain('2 open · 1 overdue');
+    expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/coverage/w1?step=Follow-up');
+  });
+
   it('QA-04 L7: the advisory composer opens only with Edit advisory, even by typed address', async () => {
     const t = await open('/sakuna/advisories-and-alerts/compose', () => undefined, 'viewer');
     expect(TestBed.inject(Router).url).toBe('/no-access');

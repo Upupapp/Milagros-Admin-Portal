@@ -2882,6 +2882,8 @@ export class LiveCommandPage {
         const mdrrmo = context.offices.find((o) => /disaster risk reduction/i.test(o.name));
         this.officeId.set(context.offices.length === 1 ? context.offices[0].id : (mdrrmo?.id ?? ''));
         this.barangayId.set(this.context()!.barangays.length === 1 ? this.context()!.barangays[0].id : '');
+        // FI-39 (24 Dec 2026): from a disaster (`?event=<id>`) a new report starts linked to it.
+        this.eventFromAddress();
       }
       if (this.id()) {
         if (this.view === 'resource-edit') {
@@ -2910,6 +2912,8 @@ export class LiveCommandPage {
         const asked = this.route.snapshot.queryParamMap?.get('phase') ?? '';
         if (['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed'].includes(asked))
           this.phase.set(asked as CommandPhase);
+        // FI-39 (24 Dec 2026): `?event=<id>` opens the queue on one disaster's reports.
+        this.eventFromAddress();
         void this.phaseTotals();
         await this.loadCases();
       } else if (this.view === 'resources') await this.openOnResources(epoch);
@@ -3467,6 +3471,11 @@ export class LiveCommandPage {
     void this.executeCase('edit', 'Edit', payload, (key) => this.api.edit(b.incident.id, { ...key, ...payload }));
   }
   /** Sakuna step 6: link the report to the chosen disaster, or unlink it, at any phase (closed too). Its phase and the resident's updates stay as they are. */
+  /** FI-39: the disaster named by `?event=`, when it is one of the disasters read. */
+  private eventFromAddress() {
+    const asked = this.route.snapshot.queryParamMap?.get('event') ?? '';
+    if (asked && this.events().some((e) => e.id === asked)) this.eventId.set(asked);
+  }
   async saveDisaster() {
     const b = this.bundle();
     if (!b) return;

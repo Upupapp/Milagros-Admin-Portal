@@ -52,6 +52,28 @@ const GROUP_COPY: Record<string, { label: string; hint: string; dot: string }> =
 };
 const RISK_TONE: Record<string, string> = { high: 'rose', moderate: 'gold', low: 'green', unassessed: 'slate' };
 
+/**
+ * Test matrix F3.8 (24 Dec 2026): what an evidence change undid, in a sentence: the validation it cleared and the
+ * planning checks it reopened, by their area ("Communication, Relief"); '' when it undid nothing.
+ */
+export function reopenedWords(before: LiveAssessment, after: LiveAssessment): string {
+  const cleared = before.validation.state === 'validated' && after.validation.state !== 'validated',
+    wasDone = new Set(before.actions.filter((a) => a.status === 'complete').map((a) => a.id)),
+    reopened = after.actions.filter((a) => wasDone.has(a.id) && a.status !== 'complete').map((a) => plainKey(a.domain));
+  const parts = [
+    cleared ? 'The validation was cleared, so someone else validates it again' : '',
+    reopened.length
+      ? (reopened.length === 1 ? 'the ' + reopened[0] + ' check is' : 'these checks are') +
+        ' open again' +
+        (reopened.length === 1 ? '' : ': ' + reopened.join(', ')) +
+        '; their owners and evidence are kept, so each needs Complete once more'
+      : '',
+  ].filter(Boolean);
+  if (!parts.length) return '';
+  const text = parts.join('; ');
+  return 'Your change to the evidence undid earlier work. ' + text.charAt(0).toUpperCase() + text.slice(1) + '.';
+}
+
 @Component({
   selector: 'app-live-preparedness',
   imports: [DidNote, BackLink, FormsModule, RouterLink, Icon, Pager, ConfirmDialog],
@@ -707,10 +729,15 @@ export class LivePreparednessPage {
       this.apply(r);
       // The saved validation stays visible after saving (Validate and publish A).
       this.source = r.assessment.validation.source;
-      this.notice.set('Saved. The current version is shown.');
+      // Test matrix F3.3 (24 Dec 2026): one "saved" line (the toast), not a second notice saying the same, and no
+      // "Working…" left above it while the history reads again.
       this.toasts.success('Preparedness record saved.');
+      // F3.8: an evidence change that cleared the validation or reopened checks says so, by name, beside the step.
+      const reopened = kind === 'evidence' ? reopenedWords(b.assessment, r.assessment) : '';
       const gaps = kind === 'evidence' ? validationGaps(r.assessment, manilaDay()) : [];
-      if (gaps.length) this.stepNote.set({ kind, text: `Before it can be validated, also record: ${gaps.join(', ')}.`, bad: false });
+      const after = [reopened, gaps.length ? `Before it can be validated, also record: ${gaps.join(', ')}.` : ''].filter(Boolean).join(' ');
+      if (after) this.stepNote.set({ kind, text: after, bad: false });
+      this.busy.set(false);
       await this.loadHistory(epoch);
       if (kind === 'publish' || (kind === 'validation' && r.assessment.validation.state === 'validated')) await this.findNext(epoch);
     } catch (e) {

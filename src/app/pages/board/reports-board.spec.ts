@@ -177,6 +177,8 @@ describe('Reports & executive: Overview (API mode)', () => {
     const t = await open();
     await t.settle(() => words(t.main()).includes('Family food pack · MSWDO'));
     expect(words(t.main())).toContain('Family food pack · Tawad');
+    // Test matrix F4.5 (24 Dec 2026): what is left is the batch's, not the warehouse's.
+    expect(words(t.main())).toContain('Batch B-a: 0 packs left');
   });
 
   it("Connected modules (23 Dec 2026): from a disaster's Reports tab, the figures are that disaster's", async () => {

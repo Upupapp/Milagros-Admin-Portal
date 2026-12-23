@@ -61,7 +61,9 @@ const fmt = (v: number | string | null | undefined) =>
         <section class="bcard" aria-labelledby="sr-a"><h2 id="sr-a">Affected people, by sector</h2>
           @if (r.content.affected; as a) {
             <dl class="figs"><div><dt>Families named</dt><dd>{{ fmt(a.families) }}</dd></div><div><dt>People</dt><dd>{{ fmt(a.people) }}</dd></div>
-              @for (k of sectors; track k) { <div><dt>{{ sectorLabel[k] }}</dt><dd>{{ fmt(a.sectors[k]) }}</dd></div> }</dl>
+              @if (a.families) { @for (k of sectors; track k) { <div><dt>{{ sectorLabel[k] }}</dt><dd>{{ fmt(a.sectors[k]) }}</dd></div> } }
+              @else { <div><dt>By sector</dt><dd>None named yet</dd></div> }</dl>
+            @if (!a.families) { <p class="bnote">Sectors are counted once families are named on the affected list.</p> }
           } @else { <p class="bnote">Not available: the person who generated it does not open Damage &amp; needs.</p> }
         </section>
         <section class="bcard" aria-labelledby="sr-t"><h2 id="sr-t">Center teams</h2><dl class="figs">

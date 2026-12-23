@@ -321,3 +321,14 @@ describe('FI-54 (24 Dec 2026): the banner counts open their group, and the filte
     expect(router.url).toContain('group=stale');
   });
 });
+
+describe('Test matrix F3.5 (24 Dec 2026): the planning checks in a sentence', () => {
+  it('says all checks are done instead of "0 checks are still open and 0 not reviewed yet", and leaves out a zero part', () => {
+    const words = (x: { complete: number; open: number; unknown: number }) =>
+      (RiskProfilePage.prototype as unknown as { checksWords(x: unknown): string }).checksWords(x);
+    expect(words({ complete: 5, open: 0, unknown: 0 })).toBe('All five checks are done.');
+    expect(words({ complete: 3, open: 2, unknown: 0 })).toBe('2 checks are still open.');
+    expect(words({ complete: 3, open: 1, unknown: 1 })).toBe('1 check is still open and 1 not reviewed yet.');
+    expect(words({ complete: 4, open: 0, unknown: 1 })).toBe('1 not reviewed yet.');
+  });
+});

@@ -17,7 +17,7 @@ import {
 } from '../../core/preparedness-api';
 import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
-import { LivePreparednessPage } from './preparedness-live';
+import { LivePreparednessPage, reopenedWords } from './preparedness-live';
 const actor: Person = {
   id: 'synthetic-staff',
   name: 'Synthetic staff',
@@ -786,5 +786,30 @@ describe('FI-54 (24 Dec 2026): preparedness reviews flow from one barangay to th
     );
     h.detectChanges();
     expect(h.routeNativeElement!.textContent).toContain('No other barangay is waiting for your validation.');
+  });
+});
+
+describe('Test matrix F3.8 (24 Dec 2026): an evidence fix says what it undid', () => {
+  const check = (id: string, domain: string, status: string) => ({
+    id,
+    domain,
+    owner: 'Sample owner',
+    evidence: 'Sample',
+    status,
+    confirmed: null,
+  });
+  const assessment = (state: string, statuses: string[]) =>
+    ({
+      validation: { state, source: '', actor_user_id: null, at: null },
+      actions: ['communication', 'relief', 'centres'].map((d, i) => check('k' + i, d, statuses[i])),
+    }) as never;
+  it('names the cleared validation and each reopened check by its area', () => {
+    const text = reopenedWords(assessment('validated', ['complete', 'complete', 'open']), assessment('pending', ['open', 'open', 'open']));
+    expect(text).toBe(
+      'Your change to the evidence undid earlier work. The validation was cleared, so someone else validates it again; these checks are open again: Communication, Relief; their owners and evidence are kept, so each needs Complete once more.',
+    );
+  });
+  it('says nothing when the change undid nothing', () => {
+    expect(reopenedWords(assessment('pending', ['open', 'open', 'open']), assessment('pending', ['open', 'open', 'open']))).toBe('');
   });
 });

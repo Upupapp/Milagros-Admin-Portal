@@ -89,7 +89,7 @@ const TYPE_ICON: Record<string, string> = {
           </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
         </label>
         <label class="fp"><span class="pl">Source</span>
-          <select aria-label="Filter by source" (change)="set({ source: $any($event.target).value })">
+          <select aria-label="Filter by source" (change)="pickSource($any($event.target).value)">
             @for (s of sources; track s[0]) { <option [value]="s[0]" [selected]="(filters().source ?? '') === s[0]">{{ s[1] }}</option> }
           </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
         </label>
@@ -151,7 +151,8 @@ const TYPE_ICON: Record<string, string> = {
           <section class="bcard" aria-labelledby="ir-h2" [attr.aria-busy]="loading()">
             <div class="bhead"><h2 id="ir-h2">Reports @if (!paged()) { <span class="bnote">{{ countText() }}</span> }</h2><ng-container [ngTemplateOutlet]="views" /><app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" /></div>
             @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
-            @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. To link one, open it, choose the disaster in its Disaster box, then press Save.</p> }
+            @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. @if (canBulkLink()) { Tick the ones that belong to {{ linkName() }}, then link them all at once; older-app reports are linked on their own pages. } @else { To link one, open it, choose the disaster in its Disaster box, then press Save. }</p> }
+            <ng-container [ngTemplateOutlet]="linkbar" />
             @if (chosenDisaster(); as dn) { <p class="bnote dfor" role="status">Reports linked to {{ dn }}. <button type="button" class="btn small" (click)="setDisaster('')">Show all reports</button></p> }
             @if (chosenStatus(); as st) { <p class="bnote dfor" role="status">{{ st }} <button type="button" class="btn small" (click)="clearStatus()">Show all reports</button></p> }
             @if (denied()) {
@@ -163,9 +164,10 @@ const TYPE_ICON: Record<string, string> = {
               <!-- UI review FE-12: a wide table scrolls inside its card, so the page never scrolls sideways on a phone.
                    Test matrix E5.4: the disaster each report is linked to shows here too, not only in "List only". -->
               <div class="table-wrap"><table class="blist compact"><caption class="sr-only">Reports</caption>
-                <thead><tr><th>Reference</th><th>Type · barangay</th><th>Disaster</th><th>Step</th><th class="r">Updated</th></tr></thead>
+                <thead><tr>@if (canBulkLink()) { <th><span class="sr-only">Tick</span></th> }<th>Reference</th><th>Type · barangay</th><th>Disaster</th><th>Step</th><th class="r">Updated</th></tr></thead>
                 <tbody>@for (x of rows(); track x.kind + x.id) {
                   <tr [class.on]="isPicked(x)" (click)="pick(x)" [appRowOpen]="route(x)">
+                    @if (canBulkLink()) { <td class="tk"><ng-container [ngTemplateOutlet]="tickbox" [ngTemplateOutletContext]="{ $implicit: x }" /></td> }
                     <td><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.ref }}</span></button></td>
                     <td><span class="t2">{{ typeLabel(x.type) }}</span><span class="s">{{ x.barangay ? 'Brgy. ' + x.barangay : 'Barangay not recorded' }}@if (!hasPlace(x)) { · no location }</span></td>
                     <td class="disaster">{{ disasterLabel(x) }}</td>
@@ -182,7 +184,8 @@ const TYPE_ICON: Record<string, string> = {
         <section class="bcard" aria-labelledby="ir-h" [attr.aria-busy]="loading()">
           <div class="bhead"><h2 id="ir-h">Reports @if (!paged()) { <span class="bnote">{{ countText() }}</span> }</h2><ng-container [ngTemplateOutlet]="views" /><app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" /></div>
           @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
-          @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. To link one, open it, choose the disaster in its Disaster box, then press Save.</p> }
+          @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. @if (canBulkLink()) { Tick the ones that belong to {{ linkName() }}, then link them all at once; older-app reports are linked on their own pages. } @else { To link one, open it, choose the disaster in its Disaster box, then press Save. }</p> }
+            <ng-container [ngTemplateOutlet]="linkbar" />
           @if (chosenDisaster(); as dn) { <p class="bnote dfor" role="status">Reports linked to {{ dn }}. <button type="button" class="btn small" (click)="setDisaster('')">Show all reports</button></p> }
           @if (chosenStatus(); as st) { <p class="bnote dfor" role="status">{{ st }} <button type="button" class="btn small" (click)="clearStatus()">Show all reports</button></p> }
           @if (denied()) {
@@ -192,9 +195,10 @@ const TYPE_ICON: Record<string, string> = {
           }
           @if (rows().length) {
             <div class="scroll-x"><table class="blist" style="min-width: 600px"><caption class="sr-only">Reports</caption>
-              <thead><tr><th><span class="sr-only">Type</span></th><th>Report</th><th>Disaster</th><th>Step</th><th class="r">Waiting</th></tr></thead>
+              <thead><tr>@if (canBulkLink()) { <th><span class="sr-only">Tick</span></th> }<th><span class="sr-only">Type</span></th><th>Report</th><th>Disaster</th><th>Step</th><th class="r">Waiting</th></tr></thead>
               <tbody>@for (x of rows(); track x.kind + x.id) {
                 <tr [class.on]="isPicked(x)" (click)="pick(x)" [appRowOpen]="route(x)">
+                  @if (canBulkLink()) { <td class="tk"><ng-container [ngTemplateOutlet]="tickbox" [ngTemplateOutletContext]="{ $implicit: x }" /></td> }
                   <td class="ic"><span [class]="'ico tone-' + sevTone(x)" aria-hidden="true"><app-icon [name]="icon(x)" [size]="16" /></span></td>
                   <td><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.title || 'Untitled' }}</span></button>
                     <span class="s"><a class="ref" [routerLink]="route(x)" (click)="$event.stopPropagation()">{{ x.ref }}</a> · {{ x.barangay || 'Barangay not recorded' }} · {{ typeLabel(x.type) }} · {{ sourceLabel(x) }}</span></td>
@@ -224,12 +228,24 @@ const TYPE_ICON: Record<string, string> = {
         <button type="button" role="tab" [attr.aria-selected]="view() === 'summary'" [class.on]="view() === 'summary'" (click)="view.set('summary')">Summary</button>
       </div>
     </ng-template>
+    <!-- FI-39 (24 Dec 2026): from a disaster's "Link an incident", tick reports and link them all to it at once. -->
+    <ng-template #linkbar>
+      @if (canBulkLink()) {
+        <div class="linkbar"><span class="bnote">{{ tickedRows().length }} ticked</span><button type="button" class="btn primary small" [disabled]="!tickedRows().length || linking()" (click)="linkTicked()">{{ linking() ? 'Linking…' : 'Link the ticked reports to ' + linkName() }}</button></div>
+      }
+      @if (linkNote()) { <p class="bnote" role="status">{{ linkNote() }}</p> }
+    </ng-template>
+    <ng-template #tickbox let-x>
+      @if (x.kind === 'command' && !x.event_id) { <input type="checkbox" [attr.aria-label]="'Tick ' + x.ref" [checked]="ticked().has(x.id)" [disabled]="linking()" (click)="$event.stopPropagation()" (change)="tick(x, $any($event.target).checked)" /> }
+    </ng-template>
   `,
   styles:
     BOARD_STYLES +
     SAKUNA_BOARD_STYLES +
     `
     .dates { display: flex; flex-direction: column; gap: var(--s-2); }
+    .linkbar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; }
+    td.tk { width: var(--ctl-sm); }
     .notice.link-how { background: var(--processing-50); color: var(--processing-700); }
     .dfor { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; }
     .layout { margin-left: auto; }

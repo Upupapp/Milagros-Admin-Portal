@@ -1,10 +1,10 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { AlertsApi, CanonicalAlert } from '../../core/alerts-api';
+import { AlertsApi, AlertTask, CanonicalAlert } from '../../core/alerts-api';
 import { tabByKey } from '../../core/nav';
-import { dateTime } from '../../core/dates';
+import { dateTime, manilaDay } from '../../core/dates';
 import { printSheet } from '../../core/print';
 import { Icon } from '../../core/ui';
 import { ListState } from '../live/live-bits';
@@ -17,6 +17,10 @@ import { num } from '../../core/money';
 const LEVEL: Record<string, string> = { danger: 'Danger', warning: 'Warning', info: 'Information' };
 const LEVEL_TONE: Record<string, string> = { danger: 'rose', warning: 'gold', info: 'blue' };
 const BASE = '/sakuna/advisories-and-alerts';
+type Step = 'review' | 'approve' | 'publish';
+const VIEWS = ['live', 'approvals', 'history', 'followups'];
+const viewOf = (v: string | null | undefined) => (v && VIEWS.includes(v) ? v : 'live');
+const stepOf = (v: string | null | undefined): Step | '' => (v === 'review' || v === 'approve' || v === 'publish' ? v : '');
 
 /**
  * FE-01 Sakuna › Advisories & alerts board (API builds). The advisories are the canonical ones the advisory page
@@ -35,6 +39,15 @@ const BASE = '/sakuna/advisories-and-alerts';
       @if (canView() && !loading() && !error() && !noOffice() && lists().live.length) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print live advisories</button> }
     </app-page-frame>
     <app-board-tabs label="Advisories views" [tabs]="chips()" [(selected)]="view" />
+    @if (view() === 'approvals' && canView() && !loading() && lists().approvals.length) {
+      <!-- FI-37 (24 Dec 2026): Approvals by the step each advisory waits for, so the person finds their own work. -->
+      <nav class="steps" aria-label="Approvals by next step">
+        @for (s of stepChips(); track s.value) {
+          <button type="button" class="stepchip" [class.on]="step() === s.value" [attr.aria-pressed]="step() === s.value" (click)="pickStep(s.value)">{{ s.label }} <b>{{ s.count }}</b></button>
+        }
+      </nav>
+      @if (step() === 'approve' && mineLeftOut()) { <p class="bnote">{{ mineLeftOut() }} you reviewed {{ mineLeftOut() === 1 ? 'is' : 'are' }} left out: someone else approves {{ mineLeftOut() === 1 ? 'it' : 'them' }}.</p> }
+    }
     @if (!canView()) {
       <p class="bempty" role="status">Your access does not include advisories.</p>
     } @else {
@@ -67,19 +80,20 @@ const BASE = '/sakuna/advisories-and-alerts';
       @if (list().length) {
         <section class="bcard alist" aria-label="Advisories">
           <div class="tscroll">
-            <table>
-              <thead><tr><th scope="col">Advisory</th><th scope="col">Level</th><th scope="col">Status</th><th scope="col">Area</th><th scope="col">{{ whenHead() }}</th><th scope="col">Did it get through?</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
+            <!-- FI-57 (24 Dec 2026): below 60rem each row is a short card (styles.css, table.as-cards.wide). -->
+            <table class="as-cards wide">
+              <thead><tr><th scope="col">Advisory</th><th scope="col">Level</th><th scope="col">Status</th><th scope="col">Area</th><th scope="col">{{ whenHead() }}</th><th scope="col">{{ view() === 'followups' ? 'Follow-ups' : 'Did it get through?' }}</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
               <tbody>
                 @for (a of list(); track a.id) {
                   <tr (click)="open(a)">
                     <td><b class="at">{{ a.content.title }}</b>@if (a.content.authority) { <small>from {{ a.content.authority }}</small> }</td>
                     <!-- E2E (11 Dec 2026): a withdrawn or replaced advisory shows no level, as the app shows none for it. -->
-                    <td>@if (!ended(a)) { <span [class]="'tag tone-' + tone(a)">{{ level(a) }}</span> } @else { <span class="none">–</span> }</td>
-                    <td><span [class]="'tag ' + stateTone(a)">{{ stateWord(a) }}</span></td>
-                    <td class="muted">{{ area(a) }}</td>
-                    <td class="muted">{{ whenWord(a) }}</td>
-                    <td class="muted">{{ reachWord(a) }}</td>
-                    <td class="go"><a class="btn small" [routerLink]="[base, 'review', a.id]" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + a.content.title">Open</a></td>
+                    <td data-label="Level">@if (!ended(a)) { <span [class]="'tag tone-' + tone(a)">{{ level(a) }}</span> } @else { <span class="none">–</span> }</td>
+                    <td data-label="Status"><span [class]="'tag ' + stateTone(a)">{{ stateWord(a) }}</span></td>
+                    <td data-label="Area" class="muted">{{ area(a) }}</td>
+                    <td [attr.data-label]="whenHead()" class="muted">{{ whenWord(a) }}</td>
+                    <td [attr.data-label]="view() === 'followups' ? 'Follow-ups' : 'Did it get through?'" class="muted">@if (view() === 'followups') { <span [class.due]="(followups().get(a.id)?.overdue ?? 0) > 0">{{ followupWord(a) }}</span> } @else { {{ reachWord(a) }} }</td>
+                    <td class="go">@if (view() === 'followups') { <a class="btn small" [routerLink]="[base, 'coverage', a.id]" [queryParams]="{ step: 'Follow-up' }" (click)="$event.stopPropagation()" [attr.aria-label]="'Follow-ups of ' + a.content.title">Follow-ups</a> } @else { <a class="btn small" [routerLink]="[base, 'review', a.id]" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + a.content.title">Open</a> }</td>
                   </tr>
                 }
               </tbody>
@@ -123,6 +137,12 @@ const BASE = '/sakuna/advisories-and-alerts';
     td.muted { color: var(--text); }
     .none { color: var(--muted); }
     td.go { text-align: right; white-space: nowrap; }
+    .due { color: var(--rose); font-weight: 500; }
+    .steps { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    .stepchip { min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+    .stepchip.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
+    .stepchip b { font-weight: 500; margin-left: var(--s-1); }
+    .bnote { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
   `,
 })
 export class SakunaAdvisoriesBoard {
@@ -141,8 +161,18 @@ export class SakunaAdvisoriesBoard {
   protected readonly noOffice = computed(() => this.offices() === 0);
   protected readonly loading = signal(false);
   protected readonly error = signal('');
-  protected readonly view = signal('live');
+  private readonly route = inject(ActivatedRoute);
+  /** FI-37 (24 Dec 2026): the chosen view is in the address (`?view=`), so Back and a shared link return to it. */
+  protected readonly view = signal(viewOf(this.route.snapshot.queryParamMap?.get('view')));
+  /** FI-37: Approvals by the step each advisory waits for (`?step=review|approve|publish`), or all of them. */
+  protected readonly step = signal(stepOf(this.route.snapshot.queryParamMap?.get('step')));
   private readonly router = inject(Router);
+  /**
+   * Test matrix F1.3 (24 Dec 2026): each advisory's open follow-ups and how many are overdue, read from its follow-up
+   * list (one read each, the 30 most recently changed advisories). Withdrawn and replaced ones count: their open
+   * follow-ups can still be completed. Missing: not read.
+   */
+  protected readonly followups = signal(new Map<string, { open: number; overdue: number }>());
   private readonly names = signal(new Map<string, string>());
   protected readonly now = signal(Date.now());
   /**
@@ -181,23 +211,71 @@ export class SakunaAdvisoriesBoard {
     return a.state === 'Withdrawn' || a.state === 'Superseded';
   }
   protected readonly lists = computed(() => {
-    const all = this.rows();
+    const all = this.rows(),
+      f = this.followups();
     return {
       live: all.filter((a) => this.live(a)),
       approvals: all.filter((a) => a.state === 'In_review' || a.state === 'Approved' || a.state === 'Draft'),
       history: all.filter((a) => this.ended(a) || (a.state === 'Published' && !this.live(a))),
+      followups: all.filter((a) => (f.get(a.id)?.open ?? 0) > 0),
     };
   });
+  /** FI-37: who acts next on an advisory waiting for approval: review a draft, approve a reviewed one, publish an approved one. */
+  private stepFor(a: CanonicalAlert): Step {
+    return a.state === 'Draft' ? 'review' : a.state === 'In_review' ? 'approve' : 'publish';
+  }
+  /** A reviewed advisory waits for a second person to approve it: the one who reviewed it is not asked. */
+  private mine(a: CanonicalAlert) {
+    const me = this.access.signedIn()?.id;
+    return !!me && a.state === 'In_review' && a.review?.acting_person_id === me;
+  }
+  protected readonly mineLeftOut = computed(() => this.lists().approvals.filter((a) => this.mine(a)).length);
+  protected readonly stepChips = computed(() => {
+    const rows = this.lists().approvals,
+      n = (s: Step) => rows.filter((a) => this.stepFor(a) === s && !this.mine(a)).length;
+    return [
+      { value: '' as const, label: 'All', count: rows.length },
+      { value: 'review' as const, label: 'To review', count: n('review') },
+      { value: 'approve' as const, label: 'To approve', count: n('approve') },
+      { value: 'publish' as const, label: 'To publish', count: n('publish') },
+    ];
+  });
+  protected pickStep(s: Step | '') {
+    this.step.set(s);
+  }
   protected readonly list = computed(() => {
     const l = this.lists(),
-      v = this.view();
-    const rows = v === 'approvals' ? l.approvals : v === 'history' ? l.history : l.live;
+      v = this.view(),
+      s = this.step(),
+      f = this.followups();
+    if (v === 'followups')
+      return [...l.followups].sort(
+        (a, b) => (f.get(b.id)?.overdue ?? 0) - (f.get(a.id)?.overdue ?? 0) || (f.get(b.id)?.open ?? 0) - (f.get(a.id)?.open ?? 0),
+      );
+    const rows =
+      v === 'approvals' ? l.approvals.filter((a) => !s || (this.stepFor(a) === s && !this.mine(a))) : v === 'history' ? l.history : l.live;
     const rank: Record<string, number> = { danger: 0, warning: 1, info: 2 };
     return [...rows].sort(
       (a, b) =>
         (rank[a.content.level] ?? 3) - (rank[b.content.level] ?? 3) || Date.parse(a.content.expires_at) - Date.parse(b.content.expires_at),
     );
   });
+  /** F1.3: open follow-ups across the advisories read, and how many are overdue. */
+  protected readonly followupTotals = computed(() => {
+    let open = 0,
+      overdue = 0;
+    for (const v of this.followups().values()) {
+      open += v.open;
+      overdue += v.overdue;
+    }
+    return { open, overdue };
+  });
+  /** "2 open · 1 overdue". */
+  protected followupWord(a: CanonicalAlert) {
+    const f = this.followups().get(a.id);
+    if (!f) return 'Not read';
+    return f.open + ' open' + (f.overdue ? ' · ' + f.overdue + ' overdue' : '');
+  }
 
   protected readonly chips = computed<BoardTab[]>(() => {
     const l = this.lists(),
@@ -208,16 +286,31 @@ export class SakunaAdvisoriesBoard {
       ...(this.canAudiences() ? [{ label: 'Audiences', link: BASE + '/audiences' }] : []),
       { label: 'Approvals', value: 'approvals', count: this.noOffice() ? null : n(l.approvals) },
       { label: 'History', value: 'history', count: this.noOffice() ? null : n(l.history) },
+      // F1.3: open follow-ups have their own view while any are open.
+      ...(l.followups.length || this.view() === 'followups' ? [{ label: 'Follow-ups', value: 'followups', count: n(l.followups) }] : []),
     ];
   });
   protected readonly figures = computed<BannerFigure[]>(() => {
     if (this.loading() || this.error() || !this.canView() || this.noOffice()) return [];
     const l = this.lists().live,
       c = (lv: string) => String(l.filter((a) => a.content.level === lv).length);
+    const f = this.followupTotals();
     return [
       { value: c('danger'), label: 'Danger', tone: 'danger' },
       { value: c('warning'), label: 'Warning', tone: 'warning' },
       { value: c('info'), label: 'Information', tone: 'info' },
+      // F1.3: the open follow-ups, overdue ones named, opening their list; only once some are open.
+      ...(f.open
+        ? [
+            {
+              value: String(f.open),
+              label: f.overdue ? `Open follow-ups, ${f.overdue} overdue` : 'Open follow-ups',
+              ...(f.overdue ? { tone: 'danger' as const } : {}),
+              link: BASE,
+              query: { view: 'followups' },
+            },
+          ]
+        : []),
     ];
   });
   protected readonly desc = 'Advisories and alerts that reach residents.';
@@ -228,7 +321,9 @@ export class SakunaAdvisoriesBoard {
         ? 'Nothing is waiting for review or approval.'
         : this.view() === 'history'
           ? 'No advisory has ended, been withdrawn or been replaced yet.'
-          : 'No advisory is in effect.',
+          : this.view() === 'followups'
+            ? 'No follow-up is open.'
+            : 'No advisory is in effect.',
   );
 
   /** Live now with nothing in effect, read without error, for someone with an advisory office: the quiet board. */
@@ -243,6 +338,25 @@ export class SakunaAdvisoriesBoard {
       this.access.viewingAs();
       untracked(() => void this.load());
     });
+    // FI-37: the view and step follow the address (a figure's link, Back), and the address follows them.
+    const sub = this.route.queryParamMap?.subscribe((q) => {
+      this.view.set(viewOf(q.get('view')));
+      this.step.set(stepOf(q.get('step')));
+    });
+    effect(() => {
+      const view = this.view(),
+        step = this.view() === 'approvals' ? this.step() : '';
+      untracked(() => {
+        const q = this.route.snapshot.queryParamMap;
+        if ((q?.get('view') ?? 'live') === view && (q?.get('step') ?? '') === step) return;
+        void this.router.navigate([], {
+          relativeTo: this.route,
+          queryParams: { view: view === 'live' ? null : view, step: step || null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+      });
+    });
     // History: when each withdrawn or replaced advisory ended, for its row, in the order the rows show.
     effect(() => {
       const ended = this.view() === 'history' ? this.list().filter((a) => this.ended(a)) : [];
@@ -251,6 +365,7 @@ export class SakunaAdvisoriesBoard {
     const tick = setInterval(() => this.now.set(Date.now()), 30_000);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(tick);
+      sub?.unsubscribe();
       this.epoch++;
       this.abort?.abort();
     });
@@ -265,6 +380,7 @@ export class SakunaAdvisoriesBoard {
     this.offices.set(null);
     this.endedAt.set(new Map());
     this.endedAsked.clear();
+    this.followups.set(new Map());
     if (!this.canView()) {
       this.loading.set(false);
       return;
@@ -293,6 +409,7 @@ export class SakunaAdvisoriesBoard {
       this.rows.set(out);
       this.now.set(Date.now());
       if (out.some((a) => a.content.audience === 'communities')) void this.loadNames(epoch, abort.signal);
+      void this.loadFollowups(out, epoch, abort.signal);
     } catch (e) {
       if (epoch !== this.epoch || abort.signal.aborted) return;
       this.error.set(e instanceof ApiError && e.status === 403 ? 'Your access does not include advisories.' : describeError(e));
@@ -315,6 +432,31 @@ export class SakunaAdvisoriesBoard {
     } catch {
       /* names stay unknown; the advisory's page lists them */
     }
+  }
+
+  /** F1.3: the open follow-ups of the 30 most recently changed advisories, six reads at a time; one that fails is left out. */
+  private async loadFollowups(rows: CanonicalAlert[], epoch: number, signal: AbortSignal) {
+    const changed = (a: CanonicalAlert) => a.updated_at ?? '';
+    const want = [...rows].sort((a, b) => changed(b).localeCompare(changed(a))).slice(0, 30),
+      today = manilaDay(Date.now()),
+      found = new Map<string, { open: number; overdue: number }>();
+    for (let i = 0; i < want.length; i += 6) {
+      await Promise.all(
+        want.slice(i, i + 6).map((a) =>
+          this.api.tasks(a.id, undefined, signal).then(
+            (r) => {
+              const open = (r?.items ?? []).filter((t: AlertTask) => t.state === 'open');
+              if (open.length) found.set(a.id, { open: open.length, overdue: open.filter((t) => !!t.due_on && t.due_on < today).length });
+            },
+            () => {
+              /* not read: the advisory's own page lists its follow-ups */
+            },
+          ),
+        ),
+      );
+      if (epoch !== this.epoch) return;
+    }
+    this.followups.set(found);
   }
 
   /** The withdrawal or replacement entry of each advisory not read yet, one after another; one that fails stays without a time. */
@@ -401,9 +543,10 @@ export class SakunaAdvisoriesBoard {
       h = Math.floor(m / 60);
     return 'ends in ' + (h ? h + ' h ' + (m % 60) + ' m' : m + ' m');
   }
-  /** Owner (14 Dec 2026): a row opens the advisory's own page. */
+  /** Owner (14 Dec 2026): a row opens the advisory's own page; in Follow-ups, its follow-up step. */
   protected open(a: CanonicalAlert) {
-    void this.router.navigate([BASE, 'review', a.id]);
+    if (this.view() === 'followups') void this.router.navigate([BASE, 'coverage', a.id], { queryParams: { step: 'Follow-up' } });
+    else void this.router.navigate([BASE, 'review', a.id]);
   }
   protected area(a: CanonicalAlert) {
     if (a.content.audience === 'municipality_public') return 'Whole municipality';

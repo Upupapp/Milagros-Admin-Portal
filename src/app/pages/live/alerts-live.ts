@@ -56,6 +56,7 @@ import { num } from '../../core/money';
 import { BackLink } from '../back-link';
 import { AdvisoryPhone, AdvisoryPhoneView } from './advisory-phone';
 import { NotHere } from '../not-here';
+import { ContentApi } from '../../core/content-api';
 
 /** "1 resident", "1,204 residents". */
 const people = (k: number) => num(k) + (k === 1 ? ' resident' : ' residents');
@@ -80,6 +81,16 @@ const FOLLOWUP_LABELS: FieldLabels = {
   '/action': 'Action',
   '/due_on': 'Due date',
 };
+
+/** Test matrix F2.14 (24 Dec 2026): the outreach form's labels, so a refusal names "Target community", never "Community id". */
+const OUTREACH_LABELS: FieldLabels = {
+  '/community_id': 'Target community',
+  '/occurred_at': 'Actual confirmation time',
+  '/source': 'Confirmation source',
+};
+
+/** Test matrix F1.4: completing a follow-up sends its evidence as `source`; the box is called Completion evidence. */
+const COMPLETE_LABELS: FieldLabels = { '/source': 'Completion evidence' };
 
 /**
  * Owner (13 Dec 2026): the push and SMS text a draft starts with. The push carries the title on its own line, so its
@@ -130,6 +141,7 @@ export class LiveAlertsPage {
   }
   /** The server's scope note in staff words (QA9-02); the server keeps its own wording for other clients. */
   readonly api = inject(AlertsApi);
+  private readonly content = inject(ContentApi);
   private readonly toasts = inject(Toasts);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -632,6 +644,8 @@ export class LiveAlertsPage {
       return `The review is ${this.reviewWords()}. Tick the three checks and press Record review again, then approve.`;
     if (kind === 'publish' && !this.approvedNow())
       return 'Publishing needs a current approval of this content, a current audience and an advisory that is within its issue and expiry times.';
+    // Test matrix F2.9 (24 Dec 2026): Publish waits, greyed, while a follow-up is missing; the line above it says where.
+    if (kind === 'publish' && this.followupNeeds().length) return 'Add the follow-up above first; then you can publish.';
     return '';
   }
   /** Why the external push and SMS form is locked, or '' when it is open (Final-QA L-6). */
@@ -696,6 +710,11 @@ export class LiveAlertsPage {
     this.replacementCursor.set(null);
     this.replacementError.set('');
     this.completionSource.set('');
+    this.completeTried.set(false);
+    this.outreachTried.set(false);
+    this.justPublished.set(false);
+    this.madeFollowup.set(false);
+    this.centres.set([]);
     this.error.set('');
     this.missing.set('');
     this.notice.set('');
@@ -737,6 +756,9 @@ export class LiveAlertsPage {
     return uuid;
   }
   private allowed(action: string) {
+    // Test matrix F1.8 (24 Dec 2026): a second press while the first is still on its way is ignored. It was reported as
+    // "Someone saved a newer version", and a duty officer took it for someone else's change.
+    if (this.busy() || this.writing()) return false;
     if (
       !this.access.signedIn() ||
       this.access.signedIn()?.id !== this.access.current().id ||
@@ -808,12 +830,77 @@ export class LiveAlertsPage {
           }));
         }
         for (const id of this.draft().community_ids) void this.loadStale(id);
+        void this.loadCentres();
       }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /**
+   * FI-35 (24 Dec 2026): the evacuation centers residents can go to, from the list the app shows them
+   * (`GET /staff/evacuation-centres`): name, barangay, status and places left. Read on Compose for people who can view
+   * Evacuation centres; anyone else simply sees no picker.
+   */
+  readonly centres = signal<{ id: string; name: string; barangay: string; status: string; left: number | null }[]>([]);
+  private async loadCentres() {
+    const me = this.access.current();
+    if (!canOpenSub(me, 'sakuna', 'evacuation-centres') || !can(me, 'sakuna', 'Evacuation centres', 'View')) return;
+    const epoch = this.epoch;
+    try {
+      const r = await this.content.list('/staff/evacuation-centres');
+      if (epoch !== this.epoch) return;
+      const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+      this.centres.set(
+        r.items.map((x) => {
+          const cap = n(x['total_capacity']),
+            inside = n(x['current_occupancy']) ?? 0;
+          return {
+            id: x.id,
+            name: String(x['name'] ?? ''),
+            barangay: String(x['barangay'] ?? ''),
+            status: String(x['status'] ?? ''),
+            left: cap === null ? null : Math.max(0, cap - inside),
+          };
+        }),
+      );
+    } catch {
+      // No picker: What to do is still typed by hand.
+    }
+  }
+  /**
+   * FI-35: the open or standby centers with places left in the audience's barangays (every barangay for the whole
+   * municipality), open ones and the roomiest first, for the "Go to" picker under What to do.
+   */
+  readonly openCentres = computed(() => {
+    const d = this.draft(),
+      key = (s: string) =>
+        s
+          .toLowerCase()
+          .replace(/^barangay\s+/, '')
+          .trim();
+    const names =
+      d.audience === 'municipality_public'
+        ? null
+        : new Set(
+            d.community_ids
+              .map((id) => this.communities().find((c) => c.id === id)?.barangay_id)
+              .map((b) => (this.context()?.barangays ?? []).find((x) => x.id === b)?.name ?? '')
+              .filter(Boolean)
+              .map(key),
+          );
+    return this.centres()
+      .filter((c) => (c.status === 'Open' || c.status === 'Standby') && c.left !== 0 && (!names || names.has(key(c.barangay))))
+      .sort((a, b) => (a.status === 'Open' ? 0 : 1) - (b.status === 'Open' ? 0 : 1) || (b.left ?? 0) - (a.left ?? 0))
+      .slice(0, 6);
+  });
+  /** FI-35: a picked center adds "Go to <center>, <barangay>." to What to do, once. */
+  addCentre(c: { name: string; barangay: string }) {
+    const line = `Go to ${c.name}${c.barangay ? ', ' + c.barangay : ''}.`,
+      now = (this.draft().protective_action ?? '').trim();
+    if (now.includes(line)) return;
+    this.setField('protective_action', ((now ? now + '\n' : '') + line).slice(0, 2000));
   }
   /**
    * Sakuna review (23 Dec 2026): "Draft advisory" on a barangay's preparedness page opens Compose with
@@ -1223,6 +1310,8 @@ export class LiveAlertsPage {
     task: (key: AlertKey, guard: () => boolean) => Promise<AlertBundle>,
     creating = false,
     labels?: FieldLabels,
+    /** No toast: the review that an approval follows at once (one toast for both, from the state it ends in). */
+    quiet = false,
   ) {
     if (!this.allowed(action)) return;
     const b = this.bundle();
@@ -1267,23 +1356,15 @@ export class LiveAlertsPage {
         ]);
     this.writing.set(true);
     this.error.set('');
-    let saved = false;
+    let saved: AlertBundle | null = null;
     try {
       const r = await task(key, guard);
       if (epoch !== this.epoch || actor !== this.actor()) return;
-      const title = r.advisory.content.title || 'Advisory';
-      this.toasts.success(
-        !b
-          ? title + ' saved as a draft.'
-          : b.advisory.state !== r.advisory.state
-            ? title + ' moved to ' + this.stageLabel(r.advisory.state) + '.'
-            : title + ' saved.',
-      );
       this.apply(r);
-      this.requiresReload.set(true);
       this.notice.set(this.nextStep(kind, r));
       if (kind === 'save' && this.view === 'compose') this.savedDraft.set(r.advisory.id);
-      saved = true;
+      if (kind === 'followup') this.madeFollowup.set(true);
+      saved = r;
     } catch (e) {
       if (epoch === this.epoch) {
         this.handle(e, labels);
@@ -1294,23 +1375,107 @@ export class LiveAlertsPage {
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
     }
-    // Owner (14 Dec 2026): once published, back to Advisories & alerts, where it now shows as live; the toast says so.
-    if (saved && kind === 'publish' && epoch === this.epoch) {
-      void this.router.navigateByUrl(this.board);
-      return;
-    }
+    if (!saved || epoch !== this.epoch) return;
     // QA (1 Dec 2026): read the advisory again on its own after a saved action, so the next step is ready without a
-    // manual reload. The saved copy stays on screen if that read fails, with the Reload button.
-    if (saved && epoch === this.epoch) await this.reload();
+    // manual reload. Test matrix F2.4 (24 Dec 2026): quietly, with no "Loading…" and no "Saved. Reload the advisory"
+    // beside the next step; that line and its Reload button show only when this read fails.
+    const fresh = await this.reload(false, true);
+    if (epoch !== this.epoch) return;
+    if (!fresh) this.requiresReload.set(true);
+    // Test matrix F2.5 (24 Dec 2026): the toast and the next step follow the state the advisory is in now, as read
+    // again, never the button that was pressed ("moved to In review" while it was really Approved).
+    const now = this.bundle() ?? saved;
+    if (fresh) this.notice.set(this.nextStep(kind, now));
+    if (!quiet) {
+      const title = now.advisory.content.title || 'Advisory';
+      this.toasts.success(
+        !b
+          ? title + ' saved as a draft.'
+          : b.advisory.state !== now.advisory.state
+            ? title + ' moved to ' + this.stageLabel(now.advisory.state) + '.'
+            : title + ' saved.',
+      );
+    }
+    // FI-35 (24 Dec 2026): once published, the page stays on the advisory with its next steps (send push and SMS now,
+    // back to the disaster it was written for), in place of going back to Advisories & alerts.
+    if (kind === 'publish') this.justPublished.set(true);
   }
-  /** What a saved action means and what comes next; Approve and Publish say when the next step can't happen yet (flow 04). */
+  /**
+   * What a saved action means and what comes next; Approve and Publish say when the next step can't happen yet (flow 04).
+   * Test matrix F2.5: a review the server answered with an approval (the reviewer may approve) says Approved.
+   */
   nextStep(kind: string, r: AlertBundle) {
-    const missing = this.followupMissing();
-    if (kind === 'approve' && missing.length)
+    const missing = this.followupMissing(),
+      open = !r.advisory.published_at && !this.isEnded(r.advisory.state),
+      approved = open && (r.advisory.state === 'Approved' || (kind === 'approve' && r.approval_current));
+    if ((kind === 'approve' || kind === 'review') && approved && missing.length)
       return `Approved. Before publishing, add a follow-up for residents it can't reach in ${missing.join(', ')} (Coverage & outreach › Follow-up).`;
+    if (kind === 'review' && approved) return NEXT_STEP['approve'];
+    if (kind === 'approve' && open && !approved)
+      return 'Review recorded, but it is not approved yet. ' + (this.actionReason('approve') || 'Approve it again.');
     if (kind === 'publish' && (r.advisory.publication?.recipient_count ?? r.audience.known_registered_eligible) === 0)
       return 'Published. No residents in this audience can receive it yet. See Coverage & outreach.';
+    // FI-37: the follow-up that was the last one needed says publishing is next.
+    if (kind === 'followup' && !r.advisory.published_at && !this.isEnded(r.advisory.state) && !missing.length)
+      return 'Follow-up created. No other follow-up is needed before publishing.';
     return NEXT_STEP[kind] ?? 'Saved.';
+  }
+  /** FI-35: the advisory was published on this page just now, so its next steps show beside it. */
+  readonly justPublished = signal(false);
+  /** FI-37: a follow-up was made on this page, so Coverage offers the way back to publishing once none is still needed. */
+  readonly madeFollowup = signal(false);
+  /** FI-37: Coverage's "Back to publish": a follow-up was made or completed here, the advisory is not published, none is still needed. */
+  backToPublish() {
+    const a = this.bundle()?.advisory;
+    return !!a && this.madeFollowup() && !a.published_at && !this.isEnded(a.state) && !this.followupNeeds().length;
+  }
+  /**
+   * F2.2 and FI-35 (24 Dec 2026): the disaster an advisory was written from (`?event=<id>&disaster=<name>` from the
+   * disaster's page). Compose's back link and the advisory's "Back to <disaster>" open that disaster.
+   */
+  readonly fromDisaster = (() => {
+    const q = this.route.snapshot.queryParamMap,
+      id = (q?.get('event') ?? '').trim(),
+      name = (q?.get('disaster') ?? '').trim().slice(0, 80);
+    return id ? { id, name: name || 'the disaster', link: ['/sakuna/disasters', id] } : null;
+  })();
+  /** The query that carries the disaster along from Compose to the advisory's page. */
+  disasterQuery() {
+    const d = this.fromDisaster;
+    return d ? { event: d.id, disaster: d.name } : null;
+  }
+  /** FI-35: "Send push and SMS now" after publishing: only when a channel can carry it and the person may send. */
+  canSendNow() {
+    const b = this.bundle();
+    return !!b && b.advisory.state === 'Published' && !this.sendLock() && this.sendChannels(b).length > 0;
+  }
+  /**
+   * The channels a send can use once a provider is connected: text messages, and push unless the provider is text-only.
+   * With none connected there is nothing to send now (push already went out at publication when advisory push is on).
+   */
+  private sendChannels(b: AlertBundle): ('push' | 'sms')[] {
+    const p = b.provider.state;
+    if (p === 'unavailable') return [];
+    return [...(isSmsProvider(p) ? [] : ['push' as const]), 'sms' as const];
+  }
+  /** Test matrix F2.19 (24 Dec 2026): Withdraw or replace opens its section and takes the reader to the reason box. */
+  openWithdraw() {
+    this.more.set(true);
+    afterNextRender(
+      () => {
+        const fold = this.host.nativeElement.querySelector<HTMLDetailsElement>('#rv-more');
+        fold?.scrollIntoView({ block: 'nearest' });
+        fold?.querySelector<HTMLElement>('textarea')?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+  /** FI-35: one press sends on every channel that can carry it. */
+  sendNow() {
+    const b = this.bundle();
+    if (!b) return;
+    this.channels.set(this.sendChannels(b));
+    void this.send();
   }
   /**
    * QA (10 Dec 2026): review and approval only work between the issue and expiry times; say so before anyone tries.
@@ -1370,8 +1535,16 @@ export class LiveAlertsPage {
   async signOff() {
     if (!this.confirmed() || this.signOffReason()) return;
     if (!this.reviewed()) {
-      await this.review();
+      // Test matrix F2.5 (24 Dec 2026): when Approve follows, the review step makes no toast of its own ("moved to In
+      // review"); the approval's toast and next step say the state the advisory ends in.
+      await this.review(false, this.canApprove());
       if (!this.reviewed() || !this.canApprove()) return;
+      // The server may have approved it with the review: then it is done, and nothing more is sent.
+      const now = this.bundle();
+      if (now && (now.approval_current || now.advisory.state === 'Approved')) {
+        this.toasts.success((now.advisory.content.title || 'Advisory') + ' moved to Approved.');
+        return;
+      }
       this.confirm(true);
     }
     await this.review(true);
@@ -1386,7 +1559,7 @@ export class LiveAlertsPage {
     const a = this.bundle()?.advisory;
     return !!a && !!(a.review || a.approval);
   }
-  review(approve = false) {
+  review(approve = false, quiet = false) {
     const b = this.bundle();
     if (!b) return;
     if (this.endedReason()) {
@@ -1399,10 +1572,17 @@ export class LiveAlertsPage {
     }
     const source = this.reviewSource().trim(),
       payload = { checks: structuredClone(this.checks()) as AlertChecks, ...(source ? { source } : {}) };
-    return this.run(approve ? 'approve' : 'review', approve ? 'Approve advisory' : 'Review advisory', payload, (key, guard) =>
-      approve
-        ? this.api.approve(b.advisory.id, { ...key, ...payload }, guard)
-        : this.api.review(b.advisory.id, { ...key, ...payload }, guard),
+    return this.run(
+      approve ? 'approve' : 'review',
+      approve ? 'Approve advisory' : 'Review advisory',
+      payload,
+      (key, guard) =>
+        approve
+          ? this.api.approve(b.advisory.id, { ...key, ...payload }, guard)
+          : this.api.review(b.advisory.id, { ...key, ...payload }, guard),
+      false,
+      undefined,
+      quiet,
     );
   }
   /**
@@ -1420,7 +1600,10 @@ export class LiveAlertsPage {
           ? 'Choose the advisory that replaces this one first.'
           : kind === 'publish' && !this.approvedNow()
             ? 'Publishing needs a current approval of this content, a current audience and an advisory that is within its issue and expiry times.'
-            : '';
+            : // Test matrix F2.9 (24 Dec 2026): the missing follow-up is said before the confirmation, not after it.
+              kind === 'publish' && this.followupNeedWords()
+              ? this.followupNeedWords()
+              : '';
     if (missing) {
       this.error.set(missing);
       revealAlert(this.host, this.injector);
@@ -1483,14 +1666,61 @@ export class LiveAlertsPage {
       if (epoch === this.epoch) this.replacementError.set(describeError(e));
     }
   }
+  /**
+   * Test matrix F2.14 (24 Dec 2026): Record focal confirmation with boxes empty, or a time that can't be right, turns
+   * those boxes red and names them as the form does ("Target community", never "Community id … valid ID" or "UTC
+   * offset"); nothing is sent. The server's own rules still apply after (the time must be after the advisory was issued).
+   */
+  readonly outreachTried = signal(false);
+  readonly outreachMissing = computed(() => {
+    const d = this.outreachDraft(),
+      at = Date.parse(d.occurred_at || '');
+    const all: [string, string, boolean][] = [
+      ['community', 'Target community', !d.community_id],
+      ['time', 'Actual confirmation time', !d.occurred_at || Number.isNaN(at)],
+      ['source', 'Confirmation source', !d.source.trim()],
+    ];
+    return all.filter((m) => m[2]);
+  });
+  readonly outreachBad = computed<ReadonlySet<string>>(() => {
+    if (!this.outreachTried()) return new Set();
+    const bad = new Set(this.outreachMissing().map((m) => m[0]));
+    if (this.outreachFuture()) bad.add('time');
+    return bad;
+  });
+  /** A confirmation time later than now (the server refuses it: INVALID_OUTREACH_TIME). */
+  private outreachFuture() {
+    const at = Date.parse(this.outreachDraft().occurred_at || '');
+    return !Number.isNaN(at) && at > this.now() + 60_000;
+  }
+  /** Sets one box of the outreach form (the draft is a signal, so the red boxes follow what is typed). */
+  setOutreach(key: 'community_id' | 'source' | 'occurred_at', value: string) {
+    this.outreachDraft.update((d) => ({ ...d, [key]: value }));
+  }
   outreach() {
     const b = this.bundle();
-    if (b) {
-      const payload = structuredClone(this.outreachDraft());
-      void this.run('outreach', 'Record outreach', payload, (key, guard) =>
-        this.api.outreach(b.advisory.id, { ...key, ...payload }, guard),
+    if (!b) return;
+    const miss = this.outreachMissing();
+    if (miss.length || this.outreachFuture()) {
+      this.outreachTried.set(true);
+      this.error.set(
+        miss.length
+          ? 'Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.'
+          : 'Actual confirmation time: it can’t be later than now. Nothing was saved.',
       );
+      revealAlert(this.host, this.injector);
+      return;
     }
+    this.outreachTried.set(false);
+    const payload = structuredClone(this.outreachDraft());
+    void this.run(
+      'outreach',
+      'Record outreach',
+      payload,
+      (key, guard) => this.api.outreach(b.advisory.id, { ...key, ...payload }, guard),
+      false,
+      OUTREACH_LABELS,
+    );
   }
   /**
    * Final run (11 Dec 2026): what the follow-up form still needs, named by its visible labels, as the server's own rules
@@ -1596,23 +1826,47 @@ export class LiveAlertsPage {
       return "No staff member can own a follow-up here yet. An owner needs View on Advisories & alerts, this advisory's office assigned to them, and this barangay in their access.";
     return '';
   }
+  /** Test matrix F1.4 (24 Dec 2026): Complete pressed with no evidence: the box turns red and is named; nothing is sent. */
+  readonly completeTried = signal(false);
+  readonly completeBad = computed(() => this.completeTried() && !this.completionSource().trim());
+  /**
+   * Test matrix F1.5, F1.6 and F1.8 (24 Dec 2026): a completed follow-up clears the earlier error, says so in plain words,
+   * and the list reads it again on its own, so the task shows Completed without pressing Reload. A second press while
+   * the first is on its way is ignored.
+   */
   async complete(t: AlertTask) {
     const b = this.bundle();
-    if (!b || !this.allowed('Manage advisory followup')) return;
+    if (!b || this.busy() || this.writing()) return;
+    if (!this.completionSource().trim()) {
+      this.completeTried.set(true);
+      this.error.set('Fill in the boxes in red: Completion evidence. Nothing was saved.');
+      revealAlert(this.host, this.injector);
+      return;
+    }
+    if (!this.allowed('Manage advisory followup')) return;
+    this.completeTried.set(false);
     const epoch = this.epoch,
       payload = { expected_version: t.version, advisory_expected_version: b.advisory.version, source: this.completionSource() };
     this.writing.set(true);
+    this.error.set('');
+    let done = false;
     try {
       await this.api.complete(t.id, { ...payload, client_uuid: this.uuid('complete:' + t.id, payload) });
       if (epoch !== this.epoch) return;
-      this.requiresReload.set(true);
-      this.notice.set('Task completion recorded. Reload current advisory/tasks; provider outcome is unchanged.');
-      this.toasts.success('Task marked complete.');
+      done = true;
+      this.completionSource.set('');
+      this.notice.set('Follow-up marked done: ' + t.finding);
+      this.toasts.success('Follow-up marked done.');
     } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
+      if (epoch === this.epoch) {
+        this.handle(e, COMPLETE_LABELS);
+        revealAlert(this.host, this.injector);
+      }
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
     }
+    if (!done || epoch !== this.epoch) return;
+    if (!(await this.reload(false, true)) && epoch === this.epoch) this.requiresReload.set(true);
   }
   async send(retry = false) {
     const b = this.bundle();
@@ -1628,13 +1882,15 @@ export class LiveAlertsPage {
       },
       epoch = this.epoch;
     this.writing.set(true);
+    let sent = false;
     try {
       const r = await this.api.send(b.advisory.id, { ...payload, client_uuid: this.uuid(retry ? 'retry' : 'send', payload) }, retry);
       if (epoch !== this.epoch) return;
-      this.requiresReload.set(true);
+      sent = true;
+      this.justPublished.set(false);
       this.toasts.success('Sending requested for ' + r.deliveries.length + (r.deliveries.length === 1 ? ' delivery.' : ' deliveries.'));
       this.notice.set(
-        ['Sending was requested for ' + r.deliveries.length + '.', skippedNote(r.skipped), 'Reload to see each attempt.']
+        ['Sending was requested for ' + r.deliveries.length + '.', skippedNote(r.skipped), 'Each attempt is in the Delivery log.']
           .filter(Boolean)
           .join(' '),
       );
@@ -1643,15 +1899,22 @@ export class LiveAlertsPage {
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
     }
+    // F2.4: the delivery log reads the attempts again on its own.
+    if (sent && epoch === this.epoch && !(await this.reload(false, true)) && epoch === this.epoch) this.requiresReload.set(true);
   }
-  async reload(compare = false) {
+  /**
+   * Reads the advisory again. `quiet` (after a saved action, test matrix F2.4): the controls wait as while saving, with
+   * no "Loading…" line, and a failed read leaves the saved copy with the Reload line instead of an error. True when read.
+   */
+  async reload(compare = false, quiet = false): Promise<boolean> {
     const id = this.currentId() || this.bundle()?.advisory.id || this.id(),
-      epoch = this.epoch;
-    if (!id || this.busy() || this.writing()) return;
-    this.busy.set(true);
+      epoch = this.epoch,
+      wait = quiet ? this.writing : this.busy;
+    if (!id || this.busy() || this.writing()) return false;
+    wait.set(true);
     try {
       const b = await this.api.get(id, this.controller?.signal);
-      if (epoch !== this.epoch) return;
+      if (epoch !== this.epoch) return false;
       if (compare) this.latest.set(b);
       else {
         this.apply(b);
@@ -1660,10 +1923,12 @@ export class LiveAlertsPage {
         this.error.set('');
         await this.supporting();
       }
+      return true;
     } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
+      if (epoch === this.epoch && (!quiet || (e instanceof ApiError && [401, 403, 404].includes(e.status)))) this.handle(e);
+      return false;
     } finally {
-      if (epoch === this.epoch) this.busy.set(false);
+      if (epoch === this.epoch) wait.set(false);
     }
   }
   async refreshAuthority() {

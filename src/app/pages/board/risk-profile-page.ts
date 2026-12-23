@@ -83,7 +83,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
               <div class="rtext">
                 @if (r.readiness.counted) {
                   <h3>{{ word(r) }}</h3>
-                  <p>{{ r.readiness.open }} check{{ r.readiness.open === 1 ? ' is' : 's are' }} still open and {{ r.readiness.unknown }} not reviewed yet.</p>
+                  <!-- Test matrix F3.5 (24 Dec 2026): every check done reads so, never "0 checks are still open and 0 not reviewed yet". -->
+                  <p>{{ checksWords(r.readiness) }}</p>
                 } @else {
                   <h3 class="muted">{{ r.group === 'stale' ? 'Review expired' : 'Not official yet' }}</h3>
                   <p>{{ r.group === 'stale' ? 'The review ended ' + (r.expires_on ? day(r.expires_on) : '') + '. Renew it to count readiness again.' : 'Readiness is counted once the assessment is validated.' }}</p>
@@ -502,6 +503,13 @@ export class RiskProfilePage {
   }
   protected word(r: RiskRow) {
     return readinessWord(r.readiness.complete);
+  }
+  /** F3.5: the planning checks in a sentence: all done, or what is still open and not reviewed (a zero part is left out). */
+  protected checksWords(x: { complete: number; open: number; unknown: number }) {
+    if (!x.open && !x.unknown) return x.complete === 5 ? 'All five checks are done.' : 'All checks are done.';
+    const open = x.open ? x.open + (x.open === 1 ? ' check is still open' : ' checks are still open') : '',
+      unknown = x.unknown ? x.unknown + ' not reviewed yet' : '';
+    return [open, unknown].filter(Boolean).join(' and ') + '.';
   }
   protected wordTone(r: RiskRow) {
     const w = this.word(r);

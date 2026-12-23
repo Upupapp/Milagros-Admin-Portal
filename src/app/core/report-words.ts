@@ -66,6 +66,41 @@ const amount = (m: ExecutiveMetric): string => {
     ? '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     : n.toLocaleString('en-PH', { maximumFractionDigits: 6 });
 };
+/**
+ * Test matrix F4.10 (24 Dec 2026): "All figures" named in staff words, by the server's figure key ("approved_capacity_people"
+ * read "Approved capacity people"). A key not listed here reads as its words with the portal's spelling, and the unit it
+ * ends in set apart ("Evaluated centres" → "Evaluated (centers)").
+ */
+const FIGURE_LABELS: Record<string, string> = {
+  approved_capacity_people: 'Places in approved centers',
+  capacity_residual_people: 'Places left in approved centers',
+  comparable_current_approved_centres: 'Approved centers counted',
+  evaluated_centres: 'Centers looked at',
+  recorded_present_people: 'People checked in at centers',
+  recorded_reserved_people: 'Places held for people on their way',
+  assisted_none_families: 'Families not helped yet',
+  assisted_required_families: 'Families that need help',
+  assisted_unknown_families: 'Families whose help is not recorded',
+  current_location_checked_families: 'Families whose location was checked',
+  current_pickup_checked_families: 'Families whose pick-up point was checked',
+};
+const keyOf = (v: string) =>
+  v
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+export function figureLabel(m: { metric: string; label: string }): string {
+  const known = FIGURE_LABELS[keyOf(m.metric)] ?? FIGURE_LABELS[keyOf(m.label)];
+  if (known) return known;
+  const words = sentence(m.label || m.metric)
+    .replace(/\bcentres\b/gi, (w) => (w[0] === 'C' ? 'Centers' : 'centers'))
+    .replace(/\bcentre\b/gi, (w) => (w[0] === 'C' ? 'Center' : 'center'));
+  // Only a label still in key form ("Assisted none families") has its unit set apart; a written label stays as it is.
+  if (m.label && m.label !== sentence(m.metric) && m.label.includes(' ')) return words;
+  const unit = /^(.+?) (people|families|centers|records|barangays|households)$/.exec(words);
+  return unit ? unit[1] + ' (' + unit[2] + ')' : words;
+}
+
 /** One row per figure: what is validated, what is not yet, and how many gave no figure. */
 export function reportFigures(metrics: ExecutiveMetric[]): ReportFigure[] {
   const rows = new Map<string, ExecutiveMetric[]>();
@@ -81,7 +116,7 @@ export function reportFigures(metrics: ExecutiveMetric[]): ReportFigure[] {
       noun = group[0].domain === 'damage' ? ['barangay', 'barangays'] : ['record', 'records'];
     return {
       key,
-      label: sentence(group[0].label),
+      label: figureLabel(group[0]),
       validated: shown(of('Validated')),
       preliminary: shown(of('Preliminary')),
       missing: unknown ? unknown + ' ' + noun[unknown === 1 ? 0 : 1] : '–',

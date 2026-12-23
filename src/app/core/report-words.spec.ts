@@ -57,3 +57,34 @@ describe('a saved report in plain words (owner, 16 Dec 2026)', () => {
     expect(reportNote('evidence_unavailable')).toBe('Evidence unavailable');
   });
 });
+
+describe('Test matrix F4.10 (24 Dec 2026): All figures in staff words', () => {
+  it('names the evacuation and vulnerability figures plainly, and gives an unknown key a readable name', () => {
+    const rows = reportFigures([
+      metric({ domain: 'evacuation', metric: 'approved_capacity_people', label: 'Approved capacity people', unit: 'people' }),
+      metric({ domain: 'evacuation', metric: 'capacity_residual_people', label: 'capacity_residual_people', unit: 'people' }),
+      metric({
+        domain: 'evacuation',
+        metric: 'comparable_current_approved_centres',
+        label: 'Comparable current approved centres',
+        unit: 'centres',
+      }),
+      metric({ domain: 'vulnerability', metric: 'assisted_none_families', label: 'Assisted none families', unit: 'families' }),
+      metric({
+        domain: 'vulnerability',
+        metric: 'current_pickup_checked_families',
+        label: 'Current pickup checked families',
+        unit: 'families',
+      }),
+      metric({ domain: 'evacuation', metric: 'standby_centres', label: 'Standby centres', unit: 'centres' }),
+    ]);
+    expect(rows.map((r) => r.label)).toEqual([
+      'Places in approved centers',
+      'Places left in approved centers',
+      'Approved centers counted',
+      'Families not helped yet',
+      'Families whose pick-up point was checked',
+      'Standby (centers)',
+    ]);
+  });
+});

@@ -32,6 +32,7 @@ import { IncidentSummary } from './incident-summary';
 import { ExportButtons } from './export-buttons';
 import { readOverviewQuery } from '../../core/list-filters';
 import { fmtDate } from '../../core/dates';
+import { importedIncidentRange } from './import-kinds';
 import { LEGACY_STATUSES, PHASE_LABELS } from '../../core/status';
 
 /** Rows a page (docs/STYLE.md: tables show 10 rows a page). */
@@ -65,7 +66,7 @@ export interface DisasterName {
     <div class="toolbar rise" role="group" aria-label="Filter reports">
       <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by source">
         @for (s of sources; track s[0]) {
-          <button type="button" class="filter" [class.on]="filters().source === s[0]" [attr.aria-pressed]="filters().source === s[0]" (click)="set({ source: s[0] })">{{ s[1] }}</button>
+          <button type="button" class="filter" [class.on]="filters().source === s[0]" [attr.aria-pressed]="filters().source === s[0]" (click)="pickSource(s[0])">{{ s[1] }}</button>
         }
       </div>
       <label class="pick"><span class="sr-only">Status</span>
@@ -273,6 +274,7 @@ export class LiveIncidentRegister {
   private readonly phaseParam = inject(ActivatedRoute).snapshot?.queryParamMap?.get('phase') ?? '';
   readonly filters = signal<RegisterFilters>({
     source: ['resident', 'staff', 'legacy', 'imported'].includes(this.sourceParam) ? this.sourceParam : '',
+    ...(this.sourceParam === 'imported' ? importedIncidentRange() : {}),
     ...(this.phaseParam in PHASE_LABELS && this.phaseParam !== 'legacy_closed' ? { phase: this.phaseParam } : {}),
     // Test matrix C3.4: `?status=open` (the overview's Active incidents) lists the reports not closed yet.
     ...(!this.phaseParam && inject(ActivatedRoute).snapshot?.queryParamMap?.get('status') === 'open' ? { open_only: 'true' as const } : {}),
@@ -348,6 +350,58 @@ export class LiveIncidentRegister {
     const e = this.filters().event_id;
     return e && e !== 'none' ? (this.disasterNames().get(e) ?? 'the chosen disaster') : '';
   });
+  /**
+   * FI-39 (24 Dec 2026): a disaster's "Link an incident" opens the not-linked list with `?link_to=<id>`; staff who may
+   * edit Command & response then tick reports and link them all to it at once, the same link each report's Disaster box
+   * saves. Older-app reports are linked on their own pages.
+   */
+  readonly linkTarget = (() => {
+    const v = inject(ActivatedRoute).snapshot?.queryParamMap?.get('link_to') ?? '';
+    return /^[A-Za-z0-9-]{1,64}$/.test(v) ? v : '';
+  })();
+  readonly linkName = computed(() => (this.linkTarget ? (this.disasterNames().get(this.linkTarget) ?? '') : ''));
+  readonly canBulkLink = computed(
+    () =>
+      this.filters().event_id === 'none' &&
+      !!this.linkName() &&
+      canOpenSub(this.access.current(), 'sakuna', 'command-and-response') &&
+      can(this.access.current(), 'sakuna', 'Command & response', 'Edit'),
+  );
+  readonly ticked = signal<ReadonlySet<string>>(new Set());
+  readonly tickedRows = computed(() => this.rows().filter((x) => x.kind === 'command' && !x.event_id && this.ticked().has(x.id)));
+  readonly linking = signal(false);
+  readonly linkNote = signal('');
+  tick(x: RegisterItem, on: boolean) {
+    const next = new Set(this.ticked());
+    if (on) next.add(x.id);
+    else next.delete(x.id);
+    this.ticked.set(next);
+  }
+  async linkTicked() {
+    const target = this.linkTarget,
+      name = this.linkName(),
+      rows = this.tickedRows();
+    if (!this.canBulkLink() || !rows.length || this.linking()) return;
+    this.linking.set(true);
+    this.linkNote.set('');
+    const failed: string[] = [];
+    let done = 0;
+    for (const x of rows) {
+      try {
+        await this.commandApi.linkDisaster(x.id, { client_uuid: crypto.randomUUID(), expected_version: x.version, event_id: target });
+        done++;
+      } catch (e) {
+        failed.push(x.ref + ': ' + describeError(e));
+      }
+    }
+    this.linking.set(false);
+    this.ticked.set(new Set());
+    this.linkNote.set(
+      (done ? done + (done === 1 ? ' report linked to ' : ' reports linked to ') + name + '. ' : '') +
+        (failed.length ? 'Not linked: ' + failed.join('; ') : ''),
+    );
+    await this.load();
+  }
   private dEpoch = 0;
   async loadDisasters() {
     const epoch = ++this.dEpoch;
@@ -492,6 +546,14 @@ export class LiveIncidentRegister {
   }
   set(patch: Partial<RegisterFilters>) {
     this.filters.update((f) => ({ ...f, ...patch }));
+  }
+  /**
+   * Test matrix F6.9 (24 Dec 2026): imported reports are past ones, so Imported with no dates chosen looks back 10 years
+   * (the default 90 days showed none); the dates are shown and can be changed.
+   */
+  pickSource(source: RegisterFilters['source']) {
+    const f = this.filters();
+    this.set(source === 'imported' && !f.from && !f.to ? { source, ...importedIncidentRange() } : { source });
   }
   setStatus(v: string) {
     const [kind, value] = v.split(':');
