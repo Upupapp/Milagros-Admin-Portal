@@ -387,12 +387,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     await t.settle(() => t.text().includes('All quiet · 0 advisories live'));
     expect(t.text()).toContain('No advisory is in effect');
     const acts = Array.from(t.body.querySelectorAll<HTMLElement>('.qacts .qact'));
-    expect(acts.map((a) => a.querySelector('b')!.textContent)).toEqual([
-      'Write an advisory',
-      'Approvals',
-      'History',
-      'Audiences',
-    ]);
+    expect(acts.map((a) => a.querySelector('b')!.textContent)).toEqual(['Write an advisory', 'Approvals', 'History', 'Audiences']);
     expect(acts[0].getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose');
     // Connected modules (23 Dec 2026): Audiences in place of an empty Print; with nothing live there is no Print at all.
     expect(acts[3].getAttribute('href')).toBe('/sakuna/advisories-and-alerts/audiences');
