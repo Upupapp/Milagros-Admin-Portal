@@ -275,6 +275,8 @@ export class LiveIncidentRegister {
   readonly filters = signal<RegisterFilters>({
     source: ['resident', 'staff', 'legacy', 'imported'].includes(this.sourceParam) ? this.sourceParam : '',
     ...(this.phaseParam in PHASE_LABELS && this.phaseParam !== 'legacy_closed' ? { phase: this.phaseParam } : {}),
+    // Test matrix C3.4: `?status=open` (the overview's Active incidents) lists the reports not closed yet.
+    ...(!this.phaseParam && inject(ActivatedRoute).snapshot?.queryParamMap?.get('status') === 'open' ? { open_only: 'true' as const } : {}),
     ...(this.fromOverview.from && this.fromOverview.to && this.fromOverview.from <= this.fromOverview.to
       ? { from: this.fromOverview.from, to: this.fromOverview.to }
       : {}),

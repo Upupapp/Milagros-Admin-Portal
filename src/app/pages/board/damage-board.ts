@@ -56,7 +56,7 @@ interface Tile {
     <app-page-frame [tab]="tab" active="damage-and-needs" title="Damage & needs" [board]="true" [live]="true" icon="home" [figures]="figures()" [desc]="desc">
       <div bannerAside class="add">
         <!-- Test matrix A (23 Dec 2026): who may do both gets both, so a new disaster is never hidden behind Assessment. -->
-        @if (canCapture() && events().length) { <a class="btn light" [routerLink]="[base, 'capture']"><app-icon name="plus" [size]="16" />Assessment</a> }
+        @if (canCapture() && events().length) { <a class="btn light" [routerLink]="[base, 'capture']" [queryParams]="eventId() ? { event: eventId() } : {}"><app-icon name="plus" [size]="16" />Assessment</a> }
         @if (canStartDisaster() && events().length) { <a class="btn light" routerLink="/sakuna/disasters" [queryParams]="{ start: 1, then: 'damage' }"><app-icon name="plus" [size]="16" />New disaster</a> }
         @else if (!canCapture() && canAddEvent() && events().length) { <button type="button" class="btn light" [attr.aria-expanded]="adding()" (click)="adding.set(!adding())"><app-icon name="plus" [size]="16" />New event</button> }
       </div>
@@ -148,7 +148,7 @@ interface Tile {
             } @else {
               <h2>{{ t.name }}</h2>
               <p class="bempty">No report yet. Check that the barangay is safe and not just out of signal.</p>
-              @if (canCapture()) { <div class="bfoot"><a class="btn primary" [routerLink]="[base, 'capture']" [queryParams]="{ barangay: t.id }"><app-icon name="plus" [size]="16" />Assessment<span class="sr-only"> for {{ t.name }}</span></a></div> }
+              @if (canCapture()) { <div class="bfoot"><a class="btn primary" [routerLink]="[base, 'capture']" [queryParams]="eventId() ? { barangay: t.id, event: eventId() } : { barangay: t.id }"><app-icon name="plus" [size]="16" />Assessment<span class="sr-only"> for {{ t.name }}</span></a></div> }
             }
           } @else {
             <p class="bempty">Select a barangay to see its report.</p>

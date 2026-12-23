@@ -695,6 +695,9 @@ export class LiveCentreConfiguration {
       if (!inv.rooms.some((r) => !r.archived)) out.push('a room in use');
       if (inv.rooms.some((r) => blank(r.name))) out.push('each room’s name');
       if (inv.rooms.some((r) => !r.zone_id)) out.push('each room’s zone');
+      // Test matrix B2.6: a limit below 0 was refused by the server as "Rooms people"; the page says it first.
+      if (inv.rooms.some((r) => r.people !== null && (!Number.isInteger(r.people) || r.people < 0)))
+        out.push('each room’s limit as a whole number, 0 or more');
       return out;
     }
     if (kind === 'policy') {

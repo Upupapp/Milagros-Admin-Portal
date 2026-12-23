@@ -805,3 +805,57 @@ describe('Sakuna review (23 Dec 2026): the Barangay box', () => {
     expect(page.barangayOptions().map((b) => b.name)).toEqual(['Bacolod', 'Bonbon', 'Calasuche']);
   });
 });
+describe('Test matrix C1.2 (23 Dec 2026): + Assessment starts on the disaster chosen on Damage & needs', () => {
+  it('takes ?event when it is one of the disasters, else the first', async () => {
+    const open = async (event: string) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [LiveDamagePage],
+        providers: [
+          provideRouter([]),
+          {
+            provide: ActivatedRoute,
+            useValue: {
+              snapshot: { data: { view: 'capture' }, queryParamMap: convertToParamMap({ event, barangay: 'barangay-id' }) },
+              paramMap: new BehaviorSubject(convertToParamMap({})),
+            },
+          },
+          {
+            provide: AccessService,
+            useValue: { current: signal(structuredClone(person)), signedIn: () => person, viewingAs: () => false },
+          },
+          {
+            provide: DamageApi,
+            useValue: {
+              context: async () => ({
+                person_id: person.id,
+                office_ids: ['office-id'],
+                offices: [{ id: 'office-id', name: 'Synthetic office' }],
+                barangays: [{ id: 'barangay-id', name: 'Bacolod' }],
+              }),
+              events: async () => ({
+                items: [
+                  { id: 'ada', name: 'Synthetic Ada', started_on: '2026-12-21' },
+                  { id: 'carina', name: 'Synthetic Carina', started_on: '2026-12-23' },
+                ],
+                next_cursor: null,
+              }),
+              families: async () => ({ items: [], next_cursor: null }),
+              history: async () => ({ items: [], next_cursor: null }),
+            },
+          },
+        ],
+      });
+      const fixture = TestBed.createComponent(LiveDamagePage);
+      await until(
+        () => !!fixture.componentInstance.eventId(),
+        () => fixture.detectChanges(),
+      );
+      return fixture.componentInstance;
+    };
+    const chosen = await open('carina');
+    expect(chosen.eventId()).toBe('carina');
+    expect(chosen.barangayId()).toBe('barangay-id');
+    expect((await open('gone')).eventId()).toBe('ada');
+  });
+});

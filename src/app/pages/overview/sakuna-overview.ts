@@ -497,6 +497,14 @@ export class SakunaOverview {
     const open = (sub: string) => canOpenSub(me, 'sakuna', sub);
     return {
       incidents: open('incident-reports') || open('command-and-response') ? { path: '/sakuna/incident-reports', query: q } : null,
+      // Test matrix C3.4: Active incidents counts the reports open now, whatever their day, so it opens the open ones.
+      active:
+        open('incident-reports') || open('command-and-response')
+          ? {
+              path: '/sakuna/incident-reports',
+              query: { status: 'open', ...(f.barangay ? { barangay: f.barangay } : {}), ...(f.section ? { type: f.section } : {}) },
+            }
+          : null,
       sos:
         open('incident-reports') || open('command-and-response')
           ? { path: '/sakuna/incident-reports', query: { ...q, type: 'sos' } }
@@ -738,7 +746,7 @@ export class SakunaOverview {
               label: 'Active incidents',
               state: 'unavailable',
               sub: tooMany + ' now; ' + formatCount(lNow ?? 0) + ' older-app ' + (lNow === 1 ? 'report is' : 'reports are') + ' open now',
-              link: this.links().incidents,
+              link: this.links().active,
             }
           : {
               key: 'active',
@@ -749,20 +757,20 @@ export class SakunaOverview {
                 ? 'At least ' + formatCount(n) + ' now; some records could not be read'
                 : // UI review FE-07 (3 Dec 2026): "2 open now"; the older app is named only when it has open reports.
                   formatCount(n) + ' open now' + (lNow ? ' · ' + formatCount(lNow) + ' from the older app' : ''),
-              link: this.links().incidents,
+              link: this.links().active,
             };
     } else if (cs === 'ok' || cs === 'partial') {
       active = kpi('active', 'Active incidents', this.cmd(), {
         value: (d) => d.active_now,
         sub: () => 'Now · command only; older-app reports are not in your access',
         nullAs: { state: 'unavailable', sub: tooMany },
-        link: this.links().incidents,
+        link: this.links().active,
       });
     } else if (ls === 'ok' || ls === 'partial') {
       active = kpi('active', 'Active incidents', this.leg(), {
         value: (d) => d.open_now ?? null,
         sub: () => 'Now · older app only; command reports are not in your access',
-        link: this.links().incidents,
+        link: this.links().active,
       });
     } else
       active = {

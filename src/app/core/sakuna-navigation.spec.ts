@@ -123,8 +123,11 @@ describe('Sakuna v2 §1: the grouped Sakuna sidebar', () => {
       'Incident queue',
       'Command overview',
       'Teams & assets',
-      'Add a report',
     ]);
+    // Test matrix C5.2: "Add a report" opens the intake, which needs Edit on Command & response; without it the tab is hidden.
+    const head = ROLES['head'];
+    const writer = { ...head, tabs: { sakuna: { ...head.tabs['sakuna'], items: { 'Command & response': ['View', 'Edit'] } } } };
+    expect(visibleTabs(ir, writer, 'api').map((t) => t.label)).toContain('Add a report');
   });
 
   it('keeps every sub somewhere: a sub no group knows gets its own entry', () => {

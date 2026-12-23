@@ -193,6 +193,22 @@ describe('who is inside a center', () => {
     TestBed.resetTestingModule();
     expect(list(0).el.textContent).toContain('No one is inside.');
   });
+  it('test matrix B2.17: with no list, says whether the center is not set up yet or the access is missing', () => {
+    const empty = (view: unknown) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ imports: [CentreInside], providers: [provideRouter([])] });
+      const f = TestBed.createComponent(CentreInside);
+      f.componentRef.setInput('view', view as never);
+      f.detectChanges();
+      return (f.nativeElement as HTMLElement).querySelector('.empty')!.textContent;
+    };
+    expect(
+      empty({ basis: null, families_inside: [], applicability: { available: false, reasons: ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'] } }),
+    ).toBe('No one is inside. Families can be checked in once its rooms are set up and its readiness is approved.');
+    expect(empty({ basis: null, families_inside: [], applicability: { available: false, reasons: ['READINESS_PRIVATE_REQUIRED'] } })).toBe(
+      'The list of people inside needs center readiness access with private details.',
+    );
+  });
   it('words names', () => {
     expect(givenName('Juan Sample', 'Sample family')).toBe('Juan');
     expect(givenName('Juan Other', 'Sample')).toBe('Juan Other');

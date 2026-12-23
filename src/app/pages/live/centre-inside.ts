@@ -65,7 +65,8 @@ export function familiesInside(v: RView | null) {
       </ul>
       @if (families().length > limit && !all()) { <button type="button" class="more" (click)="all.set(true)">Show all {{ families().length }} families</button> }
     } @else {
-      <p class="empty">{{ view()?.basis ? 'No one is inside. Families show here once they are checked in.' : 'The list of people inside needs center readiness access with private details.' }}</p>
+      <!-- Test matrix B2.17: a center not set up or approved yet has no list for anyone; only a missing read is about access. -->
+      <p class="empty">{{ emptyText() }}</p>
     }
   `,
   styles: `
@@ -90,6 +91,14 @@ export class CentreInside {
   protected readonly limit = SHOWN;
   protected readonly all = signal(false);
   readonly people = computed(() => this.view()?.basis?.present.length ?? 0);
+  /** Why the list is empty: no one inside, a center not set up yet, or no access to the private list. */
+  readonly emptyText = computed(() => {
+    const v = this.view();
+    if (v?.basis) return 'No one is inside. Families show here once they are checked in.';
+    if (!v || v.applicability.reasons.includes('READINESS_PRIVATE_REQUIRED'))
+      return 'The list of people inside needs center readiness access with private details.';
+    return 'No one is inside. Families can be checked in once its rooms are set up and its readiness is approved.';
+  });
   readonly families = computed(() => familiesInside(this.view()));
   protected readonly shown = computed(() => (this.all() ? this.families() : this.families().slice(0, SHOWN)));
 }

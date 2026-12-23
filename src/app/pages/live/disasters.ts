@@ -135,7 +135,8 @@ const manilaToday = () => manilaDay(Date.now());
         @if (canImport()) { <a inBanner class="btn light" routerLink="/sakuna/imports">Import past records</a> }
       </app-page-frame>
       @if (formOpen()) {
-        <form id="dz-form" class="bcard form rise" (submit)="$event.preventDefault(); create()" aria-labelledby="dz-form-h">
+        <!-- Test matrix C7.2: novalidate, so an empty Name gets the page's red line, not the browser's pop-up. -->
+        <form id="dz-form" class="bcard form rise" novalidate (submit)="$event.preventDefault(); create()" aria-labelledby="dz-form-h">
           <div class="bhead"><h2 id="dz-form-h">Start a disaster record</h2></div>
           <div class="fgrid">
             <label class="field wide">Name<span class="req-mark" aria-hidden="true">*</span><input id="dz-name" type="text" maxlength="200" required aria-required="true" [attr.aria-invalid]="!!startErr().name || null" [attr.aria-describedby]="startErr().name ? 'dz-name-e' : null" [value]="draft().name" (input)="set('name', $any($event.target).value)" placeholder="For example, Bagyong Opong" />@if (startErr().name) { <span id="dz-name-e" class="ferr">{{ startErr().name }}</span> }</label>
@@ -319,7 +320,7 @@ const manilaToday = () => manilaDay(Date.now());
                   </div>
                   @if (askDone() && it.disaster.state !== 'completed') {
                     <div class="note warn confirm" role="group" aria-labelledby="dz-done-q">
-                      <p id="dz-done-q">Mark {{ it.disaster.name }} as completed? It leaves the open disasters and the sidebar, and no more SitReps fall due for it.</p>
+                      <p id="dz-done-q">Mark {{ it.disaster.name }} as completed? It leaves the open disasters and the sidebar, and no more SitReps fall due for it.@if (it.figures.incidents?.open) { {{ it.figures.incidents?.open === 1 ? '1 incident report linked to it is' : it.figures.incidents?.open + ' incident reports linked to it are' }} still open: they stay open until closed in Incident reports. }</p>
                       <div class="acts"><button type="button" class="btn" [disabled]="saving()" (click)="askDone.set(false)">Keep it open</button><button type="button" class="btn primary" [disabled]="saving()" (click)="askDone.set(false); change({ state: 'completed' })">Yes, mark as completed</button></div>
                     </div>
                   }

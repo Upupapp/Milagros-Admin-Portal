@@ -545,7 +545,9 @@ export class LiveDamagePage {
         this.apply(b);
         await Promise.all([this.loadReferences(), this.loadHistory()]);
       } else {
-        this.eventId.set(this.eventId() || events[0]?.id || '');
+        // Test matrix C1.2: + Assessment on Damage & needs passes the disaster chosen there.
+        const askedEvent = events.find((e) => e.id === this.route.snapshot.queryParamMap?.get('event'))?.id;
+        this.eventId.set(this.eventId() || askedEvent || events[0]?.id || '');
         // Moving on saves a draft for this barangay, so it is picked by the person unless there is only one.
         const only = (list: { id: string }[]) => (list.length === 1 ? list[0].id : '');
         this.officeId.set(drrmOffice(context.offices)?.id ?? only(context.offices));

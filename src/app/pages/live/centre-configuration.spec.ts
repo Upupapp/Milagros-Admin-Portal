@@ -661,6 +661,12 @@ describe('Setup pop-up: a part saves only once its required fields are filled (o
       rooms: [{ id: 'r', zone_id: 'z', name: '', people: 10, accessible: 'Yes', restrictions: '', archived: false }],
     } as any;
     expect(c.need('inventory')).toEqual(['each room’s name']);
+    // Test matrix B2.6: a limit below 0 is named on the page, not refused by the server as "Rooms people".
+    c.inventory = {
+      zones: [{ id: 'z', name: 'Main', archived: false }],
+      rooms: [{ id: 'r', zone_id: 'z', name: 'Hall', people: -3, accessible: 'Yes', restrictions: '', archived: false }],
+    } as any;
+    expect(c.need('inventory')).toEqual(['each room’s limit as a whole number, 0 or more']);
     c.fields = { ...c.fields, kind: 'capacity', subject: '', effective: null, source: '', withdrawn: false };
     expect(c.need('evidence')).toEqual(['What this covers', 'Takes effect', 'a file, or where the evidence is']);
     // A chosen file stands in for where the evidence is.

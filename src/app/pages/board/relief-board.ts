@@ -69,7 +69,8 @@ const day = (d: Date) => manilaDay(d);
         <span class="ptitle" aria-hidden="true">How relief works</span>
         <ol>
           @for (s of path(); track s.n) {
-            <li><a [routerLink]="s.link"><span class="pn">{{ s.n }}</span><span class="pt"><b>{{ s.label }}</b><small>{{ s.count }}</small></span></a></li>
+            <!-- Test matrix C5.3: a step the person can't open is shown, not linked. -->
+            <li>@if (s.link) { <a [routerLink]="s.link"><span class="pn">{{ s.n }}</span><span class="pt"><b>{{ s.label }}</b><small>{{ s.count }}</small></span></a> } @else { <span class="nolink"><span class="pn">{{ s.n }}</span><span class="pt"><b>{{ s.label }}</b><small>{{ s.count }}</small></span></span> }</li>
           }
         </ol>
       </nav>
@@ -90,12 +91,12 @@ const day = (d: Date) => manilaDay(d);
            page that lists what it counts. The figures that need action come first (beginner-clear pass, 22 Dec 2026). -->
       <div class="kpis" [class.five]="showWaiting()">
         <app-kpi-card class="rise d1" label="Requests to review" icon="mail" tone="tone-blue" [value]="waitingValue()" [note]="waitingNote()"
-          [chart]="false" [link]="[base, 'needs']" linkWords="Open To review" [side]="!!waitingMix().length">
+          [chart]="false" [link]="needsOpen() ? [base, 'needs'] : null" linkWords="Open To review" [side]="!!waitingMix().length">
           <span kpiSide class="kb">@for (m of waitingMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
         <!-- Relief plan 5.2 (18 Dec 2026): the families approved and not yet collected, approved or with stock reserved; opens Requests › Approved. -->
         <app-kpi-card class="rise d1" label="Ready to hand out" icon="tick" tone="tone-brand-soft" [value]="readyValue()" [note]="readyNote()"
-          [chart]="false" [link]="ready()?.state === 'counted' ? [base, 'needs'] : null" [query]="{ stage: 'approved' }" linkWords="See the approved requests" [side]="!!readyMix().length">
+          [chart]="false" [link]="ready()?.state === 'counted' && needsOpen() ? [base, 'needs'] : null" [query]="{ stage: 'approved' }" linkWords="See the approved requests" [side]="!!readyMix().length">
           <span kpiSide class="kb">@for (m of readyMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
         <app-kpi-card class="rise d1" label="Batches low" icon="alert" [tone]="stock() && stock()!.low_stock_lots ? 'tone-gold' : 'tone-brand-soft'"
@@ -108,12 +109,12 @@ const day = (d: Date) => manilaDay(d);
              Shown only to someone who can see the requests list (a review assignment), counted as To review is. -->
         @if (showWaiting()) {
           <app-kpi-card class="rise d1" label="Families waiting" icon="clock" tone="tone-gold" [value]="waitValue()" [note]="waitNote()"
-            [chart]="false" [link]="waitList()?.state === 'counted' ? [base, 'needs'] : null" [query]="{ stage: 'waiting' }" linkWords="See the waiting requests" [side]="!!waitMix().length">
+            [chart]="false" [link]="waitList()?.state === 'counted' && needsOpen() ? [base, 'needs'] : null" [query]="{ stage: 'waiting' }" linkWords="See the waiting requests" [side]="!!waitMix().length">
             <span kpiSide class="kb">@for (m of waitMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
           </app-kpi-card>
         }
         <app-kpi-card class="rise d1" [label]="'Handed out ' + periodWords()" icon="box" tone="tone-green" [value]="releasedValue()"
-          [note]="releasedNote()" [chart]="false" [link]="[base, 'needs']" [query]="{ stage: 'given_out' }" linkWords="See the handed-out requests" [side]="!!byBrgy()">
+          [note]="releasedNote()" [chart]="false" [link]="needsOpen() ? [base, 'needs'] : null" [query]="{ stage: 'given_out' }" linkWords="See the handed-out requests" [side]="!!byBrgy()">
           <span kpiSide class="kb">
             <span class="kr"><i class="d gr"></i><span class="kl">Families</span><b>{{ familiesReleased() }}</b></span>
             <span class="kr"><i class="d b"></i><span class="kl">Barangays</span><b>{{ byBrgy()?.length ?? 0 }}</b></span>
@@ -218,7 +219,7 @@ const day = (d: Date) => manilaDay(d);
     .path ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); min-width: 0; }
     .path li { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
     .path li:not(:last-child)::after { content: '›'; color: var(--muted); font-size: var(--fs-lg); }
-    .path a { flex: 1 1 auto; display: flex; align-items: center; gap: var(--s-2); min-width: 0; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); color: var(--ink); text-decoration: none; }
+    .path a, .path .nolink { flex: 1 1 auto; display: flex; align-items: center; gap: var(--s-2); min-width: 0; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); color: var(--ink); text-decoration: none; }
     .path a:hover { background: var(--brand-wash); } .path a:hover b { color: var(--brand-700); text-decoration: underline; }
     .path .pn { flex: none; width: var(--s-6); height: var(--s-6); border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--white); font-size: var(--fs-xs); font-weight: 500; }
     .path .pt { display: grid; min-width: 0; line-height: 1.25; }
@@ -362,6 +363,11 @@ export class ReliefBoard {
   protected num(v: number | null | undefined) {
     return typeof v === 'number' ? String(v) : '–';
   }
+  /**
+   * Test matrix C5.3: Requests opens only for a reviewer of the program, or someone who can make one (the Super Admin);
+   * for anyone else its links would end on "You need … a review assignment", so they are not links.
+   */
+  protected readonly needsOpen = computed(() => this.family()?.state !== 'no_assignment' || this.canAssign());
   /** The family requests in the first card. */
   protected waitingValue() {
     const f = this.family();
@@ -490,8 +496,8 @@ export class ReliefBoard {
       {
         n: 3,
         label: 'Approve requests',
-        link: [this.base, 'needs'],
-        count: f?.state === 'counted' ? f.count + ' to review' : 'Requests',
+        link: this.needsOpen() ? [this.base, 'needs'] : null,
+        count: f?.state === 'counted' ? f.count + ' to review' : this.needsOpen() ? 'Requests' : 'Reviewers only',
       },
       {
         n: 4,
