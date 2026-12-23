@@ -1,5 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { AccessService, can } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
+import { RouterLink } from '@angular/router';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { EvacBundle, EvacuationApi } from '../../core/evacuation-api';
@@ -34,11 +35,12 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
  */
 @Component({
   selector: 'app-family-profiling',
-  imports: [PageFrame, Icon, AgeCards],
+  imports: [PageFrame, Icon, AgeCards, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="evacuee-monitoring" title="Evacuee family profiling" [live]="true"
       desc="The LGU's family profiling form, filled from a center's records.">
-      @if (canExport() && (!summary() || canTake())) {
+      <!-- Connected modules (23 Dec 2026): Print and Download show once a center is chosen, not greyed out before. -->
+      @if (canExport() && centreId() && (!summary() || canTake())) {
         <div inBanner class="wrap" style="gap: var(--s-2)">
           <button type="button" class="btn ghost" [disabled]="!canTake() || printing()" (click)="printRoster()"><app-icon name="print" [size]="16" />{{ printing() ? 'Preparing the roster…' : 'Print roster' }}</button>
           <button type="button" class="btn light" [disabled]="!canTake() || busy() || (needsPartial() && !partialOk())" (click)="download()"><app-icon name="download" [size]="16" />{{ busy() ? 'Preparing the file…' : 'Download Excel' }}</button>
@@ -55,7 +57,8 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
         } @else if (loadingCentres() && !centres().length) {
           <p class="muted" role="status">Loading centers…</p>
         } @else if (!centres().length) {
-          <p class="muted" role="status">No center in your scope has people recorded present.</p>
+          <p class="muted" role="status">No one is checked in at a center in your scope yet. Families show here once they are checked in.</p>
+          @if (canCheckIn()) { <a class="btn small" style="align-self: flex-start" routerLink="/sakuna/evacuee-monitoring/checkin">Check in a family</a> }
         } @else {
           <div class="clist" role="radiogroup" aria-labelledby="fp-c">
             @for (c of centres(); track c.centre_id) {
@@ -100,7 +103,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
           }
         </div>
         @if (!centreId()) {
-          <div class="empty"><span class="ring"><app-icon name="building" [size]="40" /></span><h3>Choose a center</h3><p>The people in its file will show here.</p></div>
+          <div class="empty"><span class="ring"><app-icon name="building" [size]="40" /></span>@if (!loadingCentres() && !centresError() && !centres().length) { <h3>Nothing to fill in yet</h3><p>The form fills from the families checked in at a center.</p> } @else { <h3>Choose a center</h3><p>The people in its file will show here.</p> }</div>
         } @else if (summaryError()) {
           <p class="note bad" role="alert">{{ summaryError() }}</p>
         } @else if (loadingSummary() && !summary()) {
@@ -209,6 +212,11 @@ export class FamilyProfiling {
   readonly withheld = signal({ families: 0, people: 0 });
   readonly printing = signal(false);
   readonly printError = signal('');
+  readonly canCheckIn = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring') &&
+      can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Check in'),
+  );
   readonly canExport = computed(() => can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Export reports'));
   /** No one in the person's scope is present (the server says PROFILING_EMPTY, or the file would hold no one). */
   readonly nothingInScope = computed(() => {

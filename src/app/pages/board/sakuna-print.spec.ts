@@ -425,19 +425,21 @@ describe("FE-27 printing a centre's evacuee roster", () => {
       [['m5', 'present', 'c9']],
     ),
   ];
-  function setup(actions: string[]) {
+  function setup(actions: string[], empty = false) {
     const centres = vi.fn().mockResolvedValue({
-      items: [
-        {
-          centre_id: 'c1',
-          name: 'Sample center A (test only)',
-          barangay: 'Tawad',
-          present_people: 3,
-          present_families: 2,
-          can_export: actions.includes('Export reports'),
-          reasons: [],
-        },
-      ],
+      items: empty
+        ? []
+        : [
+            {
+              centre_id: 'c1',
+              name: 'Sample center A (test only)',
+              barangay: 'Tawad',
+              present_people: 3,
+              present_families: 2,
+              can_export: actions.includes('Export reports'),
+              reasons: [],
+            },
+          ],
     });
     const list = vi
       .fn()
@@ -498,6 +500,18 @@ describe("FE-27 printing a centre's evacuee roster", () => {
       ['Sample family Dos', 'Sample head Dos (head)', '1', 'Bacolod', 'Room 2', 'MLG-EVAC-FAMILY1:' + F2],
     ]);
     expect(sheet()!.querySelector('tfoot td')!.textContent).toMatch(/^Printed .+ by MSWDO staff — confidential$/);
+  });
+
+  it('Connected modules (23 Dec 2026): with no one checked in, no greyed buttons, and the next step is Check in a family', async () => {
+    const { f } = setup(['View', 'View evacuee needs', 'Export reports', 'Check in'], true);
+    await until(
+      () => (f.nativeElement.textContent ?? '').includes('No one is checked in'),
+      () => f.detectChanges(),
+    );
+    expect(button(f.nativeElement, 'Print roster')).toBeUndefined();
+    expect(button(f.nativeElement, 'Download Excel')).toBeUndefined();
+    expect(f.nativeElement.textContent).toContain('Nothing to fill in yet');
+    expect(f.nativeElement.querySelector('a[href="/sakuna/evacuee-monitoring/checkin"]')!.textContent.trim()).toBe('Check in a family');
   });
 
   it('is not offered to someone who may not take the roster out (no Export reports)', async () => {
