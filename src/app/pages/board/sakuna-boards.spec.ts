@@ -391,9 +391,12 @@ describe('FE-01 Sakuna boards (API mode)', () => {
       'Write an advisory',
       'Approvals',
       'History',
-      'Print live advisories',
+      'Audiences',
     ]);
     expect(acts[0].getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose');
+    // Connected modules (23 Dec 2026): Audiences in place of an empty Print; with nothing live there is no Print at all.
+    expect(acts[3].getAttribute('href')).toBe('/sakuna/advisories-and-alerts/audiences');
+    expect(t.text()).not.toContain('Print live advisories');
     expect(acts[1].textContent).toContain('1 waiting');
     expect(acts[2].textContent).toContain('0 past advisories');
     expect(t.body.querySelector('.qhero app-icon')).not.toBeNull();

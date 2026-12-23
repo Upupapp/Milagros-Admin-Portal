@@ -30,7 +30,8 @@ const BASE = '/sakuna/advisories-and-alerts';
   template: `
     <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisories & alerts" [board]="true" [live]="true" icon="megaphone" [figures]="figures()" [desc]="desc">
       @if (canCompose()) { <a inBanner class="btn light" [routerLink]="base + '/compose'"><app-icon name="plus" [size]="16" />New advisory</a> }
-      @if (canView() && !loading() && !error() && !noOffice()) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print live advisories</button> }
+      <!-- Connected modules (23 Dec 2026): Print only when something is live; with nothing live it printed an empty sheet. -->
+      @if (canView() && !loading() && !error() && !noOffice() && !quiet()) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print live advisories</button> }
     </app-page-frame>
     <app-board-tabs label="Advisories views" [tabs]="chips()" [(selected)]="view" />
     @if (!canView()) {
@@ -50,7 +51,10 @@ const BASE = '/sakuna/advisories-and-alerts';
             }
             <button type="button" class="qact" (click)="view.set('approvals')"><span class="qi" aria-hidden="true"><app-icon name="check" [size]="16" /></span><b>Approvals</b><small>{{ lists().approvals.length }} waiting</small></button>
             <button type="button" class="qact" (click)="view.set('history')"><span class="qi" aria-hidden="true"><app-icon name="clock" [size]="16" /></span><b>History</b><small>{{ lists().history.length }} past {{ lists().history.length === 1 ? 'advisory' : 'advisories' }}</small></button>
-            <button type="button" class="qact" (click)="print()"><span class="qi" aria-hidden="true"><app-icon name="print" [size]="16" /></span><b>Print live advisories</b><small>Nothing to print now</small></button>
+            @if (canTarget()) {
+              <!-- In place of "Print live advisories · Nothing to print now": who advisories go to, which a first advisory needs. -->
+              <a class="qact" [routerLink]="base + '/audiences'"><span class="qi" aria-hidden="true"><app-icon name="users" [size]="16" /></span><b>Audiences</b><small>Who receives advisories</small></a>
+            }
           </nav>
         </div>
       } @else {
@@ -156,6 +160,7 @@ export class SakunaAdvisoriesBoard {
   protected readonly canView = computed(() => this.may('View'));
   /** The composer saves with Edit advisory; publishing and withdrawing need Publish (as on the advisory's page). */
   protected readonly canCompose = computed(() => this.may('Edit advisory'));
+  protected readonly canTarget = computed(() => this.may('Manage advisory targeting'));
   protected readonly canPublish = computed(() => this.may('Publish'));
   protected readonly canCoverage = computed(() => this.may('View'));
   /** Final run (11 Dec 2026): Follow-up opens Coverage & outreach at its Follow-up step, for people who manage follow-ups. */
