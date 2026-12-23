@@ -421,6 +421,8 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
     "This can't be done this way. Sign in as yourself, not as the Super Admin or while viewing as someone else, and choose only this family's current members and records.",
   PLANNING_SOURCE_CHANGED: "The evacuation centre's setup changed. Reload the centre and check it again.",
   POLICY_PENDING: "The reporter's contact details stay hidden until the LGU decides its data privacy rules for them.",
+  // Live test D5.6 (24 Dec 2026): transfers said "Canonical placement index needs reconciliation".
+  POPULATION_RECONCILIATION_REQUIRED: "The family's placement records don't match yet. Ask an administrator to check them, then try again.",
   PRIVATE_RESPONSE_EVIDENCE: "This photo or file is private to the person who sent it, so it can't be opened or attached here.",
   PROFILING_EMPTY: 'No one in your barangays is recorded as present at this evacuation centre, so there is nothing to export.',
   PROFILING_SCOPE_INCOMPLETE: {
@@ -453,6 +455,9 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   READINESS_MEMBER_SCOPE: "This family belongs to an office outside your access, so its members can't be shown.",
   READINESS_NOT_APPLICABLE:
     "Readiness can't be worked out for this evacuation centre yet: some of its details are missing or don't agree. Complete its profile and try again.",
+  // Live test D3.0 (24 Dec 2026): "reconcile a new generation" was office wording.
+  READINESS_OPENING_EXISTS:
+    "An opening count is already on record, so the first one can't be set again. In the center's readiness, choose another opening plan, then save and send it again.",
   READINESS_ROOM_UNAVAILABLE:
     "The centre's current opening uses a room that was removed or is no longer in use. Check the opening's rooms, then try again.",
   READINESS_SELF_ASSIGNMENT: "You can't choose yourself. Ask another administrator to do it.",
@@ -461,6 +466,9 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   RECEIVER_OUT_OF_SCOPE: "Choose a receiver who is assigned to the receiving office and to the incident's barangay.",
   RECEIVING_ACKNOWLEDGEMENT_REQUIRED:
     'The receiving office has not acknowledged this handoff yet. A destination that was only typed in or proposed does not count. Wait for their acknowledgement, then try again.',
+  // Live test D5.6 (24 Dec 2026): "Current explicit receiving-center assignment required".
+  RECEIVING_ASSIGNMENT_REQUIRED:
+    'Only staff who have this center among their receiving centers can record arrivals there. The Super Admin gives receiving centers in Access control › Office assignments (Sakuna section Evacuees, Receiving centers).',
   RECEIVING_HANDOFF_APPLICABLE:
     "Receiving coordination was asked for on this incident, so it can't be skipped. Keep the handoff and wait until it is acknowledged before you propose closure.",
   REGISTRATION_CONFLICT: 'An earlier registration with different details is not finished yet. Try again with the same details as before.',

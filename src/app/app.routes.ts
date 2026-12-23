@@ -22,6 +22,7 @@ import {
 import { leaveConfiguration } from './core/configuration-guard';
 import { leaveBalitaCompose } from './pages/live/balita-leave';
 import { leaveAddResident } from './pages/live/add-resident-leave';
+import { leaveCentreTeams } from './pages/live/centre-teams-leave';
 import { IMPORT_AREAS, importGuard } from './pages/live/import-kinds';
 import { Shell } from './layout/shell';
 import { reliefNeedsMatcher } from './core/relief-needs-route';
@@ -1247,6 +1248,7 @@ export const routes: Routes = [
           board: true,
         },
         title: 'Center teams · Milagros Admin',
+        canDeactivate: [leaveCentreTeams],
         loadComponent: () => import('./pages/live/centre-teams').then((m) => m.CentreTeamsPage),
       },
       {

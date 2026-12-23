@@ -95,7 +95,7 @@ describe('S05-A1 connected center screens', () => {
       expect(calls).toBe(0);
     },
   );
-  it('shares with date-time pickers: checked defaults to now, and Manila picks are sent as ISO instants', async () => {
+  it("shares with date-time pickers: checked defaults to now, and Manila picks are sent with Manila's offset (D2.5)", async () => {
     const { page, fixture, api } = await setup();
     // Sharing is a switch on the summary (owner, 15 Dec 2026); turning it on opens the sharing dialog.
     page.dialog.set('share');
@@ -127,9 +127,48 @@ describe('S05-A1 connected center screens', () => {
     expect(api.share.mock.calls[0][2]).toEqual({
       attested: true,
       evidence: 'Synthetic evidence',
-      checked_at: '2026-12-10T07:31:00.000Z',
-      expires_at: '2026-12-17T07:31:00.000Z',
+      checked_at: '2026-12-10T15:31:00+08:00',
+      expires_at: '2026-12-17T15:31:00+08:00',
     });
+  });
+  it('names the empty boxes of Share with residents by their labels and sends nothing (test matrix D2.5, D2.6)', async () => {
+    const { page, fixture, api } = await setup();
+    page.dialog.set('share');
+    page.checked.set('');
+    page.attested.set(true);
+    page.share();
+    fixture.detectChanges();
+    expect(api.share).not.toHaveBeenCalled();
+    expect(page.error()).toBe('Fill in the boxes in red: Details checked on, Share until, How you checked. Nothing was saved.');
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('[aria-invalid="true"]').length).toBe(3);
+    // A refusal from the server names the fields as the dialog labels them, never "Evidence" or "Invalid ISO datetime".
+    api.share.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [
+        { path: '/expires_at', message: 'Invalid ISO datetime' },
+        { path: '/evidence', message: 'Required' },
+      ]),
+    );
+    page.checked.set('2026-12-10T07:31:00.000Z');
+    page.expires.set('2026-12-17T07:31:00.000Z');
+    page.shareEvidence.set('Called the barangay captain');
+    page.attested.set(true);
+    page.share();
+    await until(() => !page.busy() && api.share.mock.calls.length === 1);
+    expect(page.error()).toBe('Some details need fixing. Share until: choose a date and time. How you checked: fill this in.');
+  });
+  it('offers what was typed in Share with residents again in the same visit; only the tick is asked again (D2.9)', async () => {
+    const { page, api } = await setup();
+    page.shareEvidence.set('Called the barangay captain');
+    page.expires.set('2026-12-17T07:31:00.000Z');
+    page.attested.set(true);
+    api.share.mockResolvedValue({ entity_id: 'centre', version: 2 });
+    api.get.mockResolvedValue(centre(2));
+    page.share();
+    await until(() => !page.busy() && page.record()?.version === 2);
+    expect(page.shareEvidence()).toBe('Called the barangay captain');
+    expect(page.expires()).toBe('2026-12-17T07:31:00.000Z');
+    expect(page.attested()).toBe(false);
   });
   // E2E 10 Dec 2026: saving as MDRRMO Staff ended sharing silently, nothing said who shares again, and sharing read "saved".
   const sharedCentre = (version = 1) => ({
@@ -166,6 +205,21 @@ describe('S05-A1 connected center screens', () => {
     await vi.waitFor(() => expect(page.notice()).toContain('Saving ended public sharing'));
     expect(page.notice()).toContain('can share it again');
     expect(page.notice()).not.toContain('Share it again below');
+  });
+  it('says before a profile save that it ends the readiness approval, with the people inside (test matrix D2.11)', async () => {
+    const { page } = await setup();
+    expect(page.saveEndsNote()).toBe('');
+    page.readiness.set({
+      declaration: { state: 'approved', decision: { kind: 'approved' } },
+      applicability: { available: true, reasons: [] },
+      basis: null,
+      counter: { counts: { present: 3, present_families: 1, reserved: 0, reserved_families: 0, rooms: [] } },
+    } as any);
+    expect(page.saveEndsNote()).toBe(
+      'Saving this change ends its readiness approval: check-in stops until it is approved again. 3 people are inside now.',
+    );
+    page.record.set(sharedCentre() as any);
+    expect(page.saveEndsNote()).toContain('inside now. This center is shared with residents now. Saving any change ends sharing.');
   });
   it('after sharing, says it is shared and until when, not "saved"', async () => {
     const { page, api } = await setup();
@@ -281,7 +335,8 @@ describe('S05-A1 connected center screens', () => {
     await vi.waitFor(() => expect(page.busy()).toBe(false));
     expect(api.edit.mock.calls[0][2].client_uuid).toBe(api.edit.mock.calls[1][2].client_uuid);
     expect(api.get).toHaveBeenCalledTimes(2);
-    expect(page.shareEvidence()).toBe('');
+    // Test matrix D2.9: the sharing details typed in this visit stay for the next Share.
+    expect(page.shareEvidence()).toBe('Retained private evidence');
   });
   it('holds a409 draft and sharing inputs through compare until explicit discard/adopt', async () => {
     const { page, api } = await setup();
@@ -384,6 +439,20 @@ describe('center status in one click (Kim, 16 Dec 2026)', () => {
     toasts.list()[0].action!.run();
     await until(() => !p.busy() && setStatus.mock.calls.length === 2 && p.record()!.version === 3);
     expect(setStatus.mock.calls[1][1]).toBe('Open');
+  });
+  it('a newer status takes the older toast and its Undo away (test matrix D2.4)', async () => {
+    const { page: p, api, setStatus, toasts } = await page();
+    api.get.mockResolvedValue(marked('Full', 2));
+    p.pickStatus('Full');
+    await until(() => !p.busy() && toasts.list().length > 0);
+    const older = toasts.list()[0].action!;
+    api.get.mockResolvedValue(marked('Standby', 3));
+    p.pickStatus('Standby');
+    await until(() => !p.busy() && toasts.list().some((t) => t.text.startsWith('Marked Standby')));
+    expect(toasts.list().map((t) => t.text)).toEqual(['Marked Standby. Still shared with residents.']);
+    older.run();
+    expect(setStatus).toHaveBeenCalledTimes(2);
+    expect(p.busy()).toBe(false);
   });
   it('asks before Closed while people are inside, and does nothing for the status it already has', async () => {
     const { page: p, setStatus } = await page();

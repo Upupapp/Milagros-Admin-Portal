@@ -8,7 +8,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { describeError } from '../../core/api-client';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NormalTransferModel } from '../../core/normal-transfer-model';
-import { counterText, physicalStageText, transferStateText } from '../../core/normal-transfer-presentation';
+import { counterText, physicalStageText, transferReasonText, transferStateText } from '../../core/normal-transfer-presentation';
 import type { Phase, Kind, TransferState } from '../../core/normal-transfer-types';
 import { plainKey } from '../../core/plain-words';
 import { plural } from '../../core/overview';
@@ -205,7 +205,29 @@ export class NormalTransferPage {
     return this.model.current()?.display.members.find((member) => member.member_id === id)?.name ?? 'Recorded member label unavailable';
   }
   stateText = transferStateText;
+  reasonText = transferReasonText;
   count = counterText;
+  /**
+   * Why Manual observation source, the in-person tick and Record the in-person check are greyed, or '' (live test D5.11,
+   * 24 Dec 2026: they were greyed with no reason until Save this draft was pressed).
+   */
+  attestWhy(): string {
+    if (!this.physicalPhase() || this.model.confirmation()) return '';
+    const action = this.model.phase() === 'receive' ? 'Receive evacuation' : 'Manage evacuation';
+    if (!this.localAction()) return 'Your access doesn’t include “' + action + '”, so you can’t record this check.';
+    // Checking, an earlier save waiting, a refused step: the page already says so above.
+    if (this.model.locked()) return '';
+    if (!this.model.allowed()) return 'You can’t record this step here: the reason is under Recorded transfers above.';
+    if (!this.model.canSave()) return '';
+    if (!this.model.draft()) return 'Press Save this draft first. The in-person check opens once the draft is saved.';
+    // The note above already asks to save the reviewed selection again.
+    if (!this.model.canAttest()) return '';
+    if (!this.manualSource().trim() && !this.physical())
+      return 'Write how you checked in Manual observation source and tick the in-person check, then record it.';
+    if (!this.manualSource().trim()) return 'Write how you checked in Manual observation source, then record it.';
+    if (!this.physical()) return 'Tick the in-person check, then record it.';
+    return '';
+  }
   /** "1 family", "3 families", "Unknown families" (E2E 11 Dec 2026: "1 families"), as Record departures and arrivals say. */
   counted(n: number | null | undefined, one: string, many: string) {
     return n === null || n === undefined ? 'Unknown ' + many : plural(n, one, many);

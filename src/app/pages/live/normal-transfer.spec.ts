@@ -2,11 +2,13 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
+import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NormalTransferPage } from './normal-transfer';
 import type { Context } from '../../core/normal-transfer-types';
+import { transferReasonText } from '../../core/normal-transfer-presentation';
 const actor = { user_id: '00000000-0000-4000-8000-000000000080', person_id: 'generated-staff' };
 const person = (actions: string[]): Person => ({
   id: actor.person_id,
@@ -99,6 +101,27 @@ describe('normal transfer actual staff and attestation controls', () => {
     expect(page.physical()).toBe(false);
     expect(page.finalReviewed()).toBe(false);
   });
+  // Live test D5.11 (24 Dec 2026): the observation box, the tick and the button were greyed with no reason.
+  it('says why the in-person check is greyed, step by step', async () => {
+    const { page } = await setup(['View', 'Receive evacuation']);
+    page.model.phase.set('receive');
+    vi.spyOn(page.model, 'locked').mockReturnValue(false);
+    vi.spyOn(page.model, 'allowed').mockReturnValue(true);
+    vi.spyOn(page.model, 'canSave').mockReturnValue(true);
+    expect(page.attestWhy()).toBe('Press Save this draft first. The in-person check opens once the draft is saved.');
+    page.model.draft.set({} as never);
+    vi.spyOn(page.model, 'canAttest').mockReturnValue(true);
+    expect(page.attestWhy()).toBe('Write how you checked in Manual observation source and tick the in-person check, then record it.');
+    page.manualSource.set('Seen at the gate');
+    expect(page.attestWhy()).toBe('Tick the in-person check, then record it.');
+    page.physical.set(true);
+    expect(page.attestWhy()).toBe('');
+  });
+  it('says when the person’s access is what greys the in-person check', async () => {
+    const { page } = await setup(['View', 'Manage evacuation']);
+    page.model.phase.set('receive');
+    expect(page.attestWhy()).toBe('Your access doesn’t include “Receive evacuation”, so you can’t record this check.');
+  });
   it('binds the model to the server actual user rather than treating the person ID as a user ID', async () => {
     const { page, fixture, api } = await setup();
     const context = { actor } as Context;
@@ -188,6 +211,100 @@ describe('Final-QA L-7: transfer page landmarks and destination names', () => {
       'Sample room 1, Sample center B (test only)',
       'Sample room 1, Sample center C (test only)',
     ]);
+  });
+});
+
+// Live test D5.4 and D5.6 (24 Dec 2026): the compare card was always on the page, and a receipt hint read "Current
+// explicit receiving-center assignment required".
+describe('normal transfer conflict card and reasons', () => {
+  async function render() {
+    const p = person(['View', 'Manage evacuation', 'Receive evacuation']);
+    TestBed.configureTestingModule({
+      imports: [NormalTransferPage],
+      providers: [
+        {
+          provide: AccessService,
+          useValue: {
+            current: signal(p),
+            signedIn: signal<Person | null>(p),
+            scopeFilter: signal('ALL'),
+            viewingAs: signal<string | null>(null),
+          },
+        },
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: '/api/v1' } },
+        { provide: NormalTransferApi, useValue: { context: vi.fn().mockRejectedValue(Error('Unavailable')) } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: new BehaviorSubject(convertToParamMap({ id: '00000000-0000-4000-8000-000000000090' })),
+            queryParamMap: new BehaviorSubject(convertToParamMap({})),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(NormalTransferPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const page = fixture.componentInstance,
+      cap = { allowed: true, reasons: [] };
+    page.model.current.set({
+      display: { family_name: 'Sample family', members: [] },
+      aggregate: { version: 1, state: { stays: [], transfers: [] } },
+      server_time: '2026-11-09T00:00:00Z',
+      transfers: [
+        {
+          id: 'transfer-1',
+          state: 'in_transit',
+          member_ids: [],
+          source: { centre_id: 'centre-A', room_id: 'room-A', centre_label: 'Sample center A (test only)', room_label: 'Room A' },
+          destination: { centre_id: 'centre-B', room_id: 'room-B', centre_label: 'Sample center B (test only)', room_label: 'Room B' },
+          capabilities: {
+            depart: cap,
+            cancel: cap,
+            receive: {
+              allowed: false,
+              reasons: [
+                { code: 'RECEIVING_ASSIGNMENT_REQUIRED', source: 'scope', detail: 'Current explicit receiving-center assignment required' },
+              ],
+            },
+          },
+        },
+      ],
+      drafts: [],
+      counters: [],
+      counter_reads: [],
+      capabilities: { reserve: cap },
+    } as never);
+    await until(
+      () => !page.starting(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    return { fixture, page, el: fixture.nativeElement as HTMLElement };
+  }
+  it('shows the compare card only once a step was refused, and words the receiving hint plainly', async () => {
+    const { fixture, page, el } = await render();
+    expect(el.textContent).not.toContain('Compare current records');
+    expect(el.textContent).not.toContain('Someone changed this family');
+    const hint = el.querySelector('.transfer-record .hint')!.textContent!;
+    expect(hint).toContain('Only staff who have this center among their receiving centers can record arrivals here.');
+    expect(hint).toContain('Access control › Office assignments');
+    expect(hint).not.toContain('explicit');
+    page.model.conflict.set(true);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Compare with the latest records');
+    expect(el.textContent).toContain('Compare current records');
+  });
+  it('keeps plain server wording and replaces office wording', () => {
+    expect(transferReasonText({ code: 'ONE_SOURCE_ROOM_REQUIRED', detail: 'Choose one recorded source room' })).toBe(
+      'Choose one recorded source room',
+    );
+    expect(
+      transferReasonText({ code: 'PERMISSION_REQUIRED', detail: 'Receive evacuation and an explicit receiving assignment required' }),
+    ).toContain('“Receive evacuation”');
+    expect(
+      transferReasonText({ code: 'POPULATION_RECONCILIATION_REQUIRED', detail: 'Canonical placement index needs reconciliation' }),
+    ).not.toMatch(/canonical|reconcil/i);
   });
 });
 

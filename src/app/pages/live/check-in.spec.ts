@@ -595,6 +595,33 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(api.arrivals.draft).not.toHaveBeenCalled();
   });
 
+  it('test matrix D3.8: a need taken back in the dialog is saved at once, and the rooms follow it', async () => {
+    api.s.needs.set('juan', { medical: { status: 'required', help: 'Daily medicine' }, mobility: none, assisted: none });
+    // The room can't give medical help: the server reads the needs on record.
+    const real = api.arrivals.options.getMockImplementation()!;
+    api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
+      api.s.roomReasons = ids.some((i) => api.s.needs.get(i)!['medical'].status === 'required') ? ['ARRIVAL_SUPPORT'] : [];
+      return real(id, ids);
+    });
+    await openFamily();
+    page.tick('juan', true);
+    await shows('It can’t give the help these people need.');
+    expect(text()).toContain('No room can take them');
+    page.openNeeds('juan');
+    page.setNeed('medical', { status: 'none' });
+    page.saveNeeds();
+    await ready();
+    expect(api.needs.save.mock.calls[0][1].members).toEqual([{ individual_id: 'juan', medical: none, mobility: none, assisted: none }]);
+    expect(text()).not.toContain('It can’t give the help these people need.');
+    expect(text()).not.toContain('No room can take them');
+    page.chooseCheck('Barangay ID shown');
+    page.inPerson.set(true);
+    await page.record();
+    await shows('Sample checked in');
+    // Nothing more to write at Record arrival: the need was saved from the dialog.
+    expect(api.needs.save).toHaveBeenCalledTimes(1);
+  });
+
   it('needs nobody here may record stop the arrival, with who can do it', async () => {
     current.set(person(EVAC, false));
     signedIn.set(current());

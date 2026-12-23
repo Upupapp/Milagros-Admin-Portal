@@ -15,7 +15,7 @@ import {
   ImportDecision,
   BatchItem,
 } from '../../core/centre-imports-api';
-import { parseCentreCsv, IntakeFields, centreTemplateCsv } from '../../core/centre-intake';
+import { parseCentreCsv, IntakeFields, centreTemplateCsv, columnList } from '../../core/centre-intake';
 import { download } from '../../core/csv';
 import { dateTime } from '../../core/dates';
 import { Pager } from '../pager';
@@ -63,6 +63,22 @@ const REFUSED_WORDS: Record<string, string> = {
   IDEMPOTENCY_CONFLICT: 'Not sent: this row was already used for another choice. Preview the file again.',
 };
 export const outcomeWords = (r: ImportResult) => (r.error_code ? (OUTCOME_WORDS[r.error_code] ?? 'Not saved.') : '');
+/** The template's columns a row can't leave blank (the template's own note says so). */
+const REQUIRED_COLUMNS = ['name', 'barangay', 'address', 'manager'] as const;
+/**
+ * Live test D9.3 (24 Dec 2026): what to fix in a row, said in the row itself and by the template's column names: the
+ * required columns left blank, then the server's reasons. The server's "Check these columns in this row: address." is
+ * left out when it only repeats the blank columns.
+ */
+export function fixWords(fields: IntakeFields, errors: readonly string[]): string {
+  const blank: string[] = REQUIRED_COLUMNS.filter((k) => !fields[k].trim());
+  const server = errors.filter((e) => {
+    const m = /^Check these columns in this row: (.+?)\.?$/.exec(e.trim());
+    return !m || m[1].split(';').some((c) => !blank.includes(c.trim().split(' ')[0]));
+  });
+  const said = blank.length ? ['Fill in the ' + columnList(blank) + (blank.length === 1 ? ' column.' : ' columns.')] : [];
+  return [...said, ...server].join(' ');
+}
 const refusedWords = (e: NonNullable<BatchItem['error']>) => REFUSED_WORDS[e.code] ?? describeError(new ApiError(409, e.code, e.message));
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 @Component({
@@ -102,6 +118,7 @@ export class LiveCentreImports {
   readonly page = signal(0);
   readonly perPage = ROWS_PER_PAGE;
   readonly outcome = outcomeWords;
+  readonly fix = fixWords;
   /** The three steps (owner's pick A, 8 Dec 2026). Step 2 opens once the file is checked; Saved results always opens. */
   readonly steps = ['Choose the file', 'Choose the centers to save', 'Saved results'];
   readonly step = signal<1 | 2 | 3>(1);

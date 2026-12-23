@@ -28,4 +28,22 @@ describe('staff readiness guidance', () => {
     expect(unknown).toContain('could not be confirmed');
     expect(unknown).not.toContain('FUTURE_NOT_READY');
   });
+  // Live test D1.19/D1.21/D3.0 (24 Dec 2026): "opening reconciliation", "source bindings", "reconcile a new generation".
+  it('words the reasons a person reads without office terms, naming the page’s own choices', () => {
+    for (const code of [
+      'READINESS_NOT_APPLICABLE',
+      'READINESS_OPENING_EXISTS',
+      'READINESS_OPENING_UNKNOWN',
+      'READINESS_RECONCILIATION_REQUIRED',
+      'EVIDENCE_NOT_CURRENT',
+      'EVIDENCE_BINDING_CHANGED',
+      'OPENING_NOT_FULLY_RECONCILED',
+      'OPENING_GENERATION_CHANGED',
+      'EXPLICIT_MDRRMO_APPROVAL_REQUIRED',
+      'ROOM_SUPPORT_REVIEW_REQUIRED',
+    ])
+      expect(readinessReasonLabel(code)).not.toMatch(/reconcil|generation|binding|explicit|designated|could not be confirmed/i);
+    expect(readinessReasonLabel('READINESS_OPENING_EXISTS')).toContain('“Keep the opening count on record”');
+    expect(readinessReasonLabel('SOURCE_NOT_EFFECTIVE')).toContain('Applicable from');
+  });
 });

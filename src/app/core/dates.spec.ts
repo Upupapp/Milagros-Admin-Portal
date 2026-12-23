@@ -15,6 +15,7 @@ import {
   manilaDay,
   manilaInput,
   manilaMidnight,
+  manilaOffset,
   monthIn,
   monthYear,
   timeLeft,
@@ -119,6 +120,10 @@ describe('dates: the one date helper', () => {
       expect(fromManilaInput('2026-03-08T02:30')).toBe('2026-03-07T18:30:00.000Z');
       for (const bad of ['', '2026-02-30T12:00', '2026-10-17T25:00', '2026-10-17 12:00', 'not a date'])
         expect(fromManilaInput(bad)).toBeNull();
+      // Test matrix D2.5, D7.2: what is typed goes to the API with Manila's offset, whatever the browser's zone.
+      expect(manilaOffset('2026-12-24T03:15')).toBe('2026-12-24T03:15:00+08:00');
+      expect(manilaOffset('2026-12-24T03:15:30')).toBe('2026-12-24T03:15:30+08:00');
+      for (const bad of ['', '2026-02-30T12:00', '24 Dec 2026 3:15 AM']) expect(manilaOffset(bad)).toBeNull();
       expect(manilaInput('2026-10-17T04:00:00.000Z')).toBe('2026-10-17T12:00');
       expect(manilaInput('2026-10-16T16:00:05.250Z')).toBe('2026-10-17T00:00:05.250');
       expect(manilaInput(null)).toBe('');

@@ -19,6 +19,8 @@ import {
   RReceipt,
   ROutcome,
   RDeclaration,
+  RBasis,
+  RCounter,
 } from '../../core/centre-readiness-api';
 import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
 import { plural } from '../../core/overview';
@@ -117,6 +119,84 @@ export function readinessDoneCopy(kind: RReceipt['kind'], state: RDeclaration['s
   if (kind === 'decision') return state === 'approved' ? 'Readiness approved.' : 'Changes requested.';
   return 'Recorded.';
 }
+/** The opening plans as the page names them (live test D3.0, 24 Dec 2026: "Preserve … matching counters" was office wording). */
+export const OPENING_PLANS: Record<Draft['intent'], string> = {
+  establish: 'Set the first opening count',
+  preserve: 'Keep the opening count on record',
+  reconcile: 'Approve a new, checked opening count',
+};
+const same = (a: unknown, b: unknown): boolean =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    typeof a === 'object' &&
+    typeof b === 'object' &&
+    Object.keys({ ...a, ...b }).every((k) => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])));
+/** Whether an opening count is on record for the center (the server keeps one per center once it is first approved). */
+export function hasOpening(d: Pick<RView, 'counter' | 'basis'>): boolean {
+  return !!d.counter || (d.basis?.opening_generation ?? 0) > 0;
+}
+/** Whether the opening count on record still matches who is placed where now (the server's own check, counterMatches). */
+export function openingCountMatches(counter: RCounter, basis: RBasis): boolean {
+  if (!same(counter.counts, basis.counts)) return false;
+  return counter.placement_hash ? counter.placement_hash === basis.placement_hash : counter.population_hash === basis.population_hash;
+}
+/** The opening plan the MDRRMO can approve for the center as it is now. */
+export function openingPlanFor(d: Pick<RView, 'counter' | 'basis'>): Draft['intent'] {
+  if (!hasOpening(d)) return 'establish';
+  return d.counter && d.basis && openingCountMatches(d.counter, d.basis) ? 'preserve' : 'reconcile';
+}
+/**
+ * Why a plan can't be approved, or '' (live test D3.0, 24 Dec 2026: "Set the first opening count" was copied from the
+ * first approval, went through Save and Submit, and only the MDRRMO's Approve was refused).
+ */
+export function openingPlanProblem(intent: Draft['intent'] | undefined, d: Pick<RView, 'counter' | 'basis'>): string {
+  if (!intent) return '';
+  if (intent === 'establish' && hasOpening(d)) {
+    const plan = openingPlanFor(d);
+    return (
+      'An opening count is already on record, so “Set the first opening count” can’t be used again. In Opening plan, choose “' +
+      OPENING_PLANS[plan] +
+      (plan === 'reconcile' ? '”: the people on record no longer match it.' : '”.')
+    );
+  }
+  if (intent !== 'establish' && !hasOpening(d))
+    return 'No opening count is on record yet. In Opening plan, choose “Set the first opening count”.';
+  return '';
+}
+/** The line under Opening plan: what is on record, and which plan fits it. */
+export function openingPlanNote(d: Pick<RView, 'counter' | 'basis'>): string {
+  if (!hasOpening(d)) return 'No opening count is on record yet, so this sets the first one.';
+  const on = d.counter ? ' (' + plural(d.counter.counts.present, 'person', 'people') + ' present)' : '';
+  const fit =
+    openingPlanFor(d) === 'preserve'
+      ? ' The people on record match it, so you can keep it.'
+      : ' The people on record no longer match it, so approve a new, checked count.';
+  return 'An opening count is already on record' + on + ', so the first one can’t be set again.' + fit;
+}
+/**
+ * What the server refuses a submission for (its `blockers`). The approval reasons also listed under Why (not approved
+ * yet, an earlier approval cancelled) don't stop a submission.
+ */
+const SUBMIT_BLOCKERS = new Set([
+  'ACTIVE_ROOM_REQUIRED',
+  'CENTRE_FACTS_UNKNOWN_OR_NOT_READY',
+  'CENTRE_OVER_CAPACITY',
+  'DUPLICATE_EVIDENCE',
+  'EVIDENCE_NOT_CURRENT',
+  'OPENING_NOT_FULLY_RECONCILED',
+  'PERSON_NEEDS_UNKNOWN',
+  'PERSON_SUPPORT_UNAVAILABLE',
+  'ROOM_FACTS_UNKNOWN_OR_NOT_READY',
+  'ROOM_OVER_CAPACITY',
+  'ROOM_SET_CHANGED',
+  'ROOM_SUPPORT_REVIEW_REQUIRED',
+  'SOURCE_ENDED',
+  'SOURCE_NOT_EFFECTIVE',
+]);
+export function readinessSubmitBlockers(reasons: readonly string[]): string[] {
+  return reasons.filter((r) => SUBMIT_BLOCKERS.has(r));
+}
 const localDate = (s: string | null) => (s ? manilaInput(s) : '');
 @Component({
   selector: 'app-live-centre-readiness',
@@ -178,6 +258,9 @@ export class LiveCentreReadiness {
   readonly stateLabel = readinessStateLabel;
   readonly actionLabel = readinessActionLabel;
   readonly reasonLabel = readinessReasonLabel;
+  readonly plans = OPENING_PLANS;
+  readonly planNote = openingPlanNote;
+  readonly hasOpening = hasOpening;
   readonly facts: Fact[] = ['unknown', 'yes', 'no'];
   readonly steps: Step[] = ['declaration', 'opening', 'review', 'decision', 'history'];
   readonly locked = computed(
@@ -219,6 +302,33 @@ export class LiveCentreReadiness {
       !!d.declaration.submission &&
       d.declaration.submission.basis_hash === d.basis.basis_hash
     );
+  });
+  /**
+   * Review pressed with boxes empty: they turn red and one line names each by its label (live test D1.16, 24 Dec 2026:
+   * "Enter a source, source revision and opening source…" never said which one was missing).
+   */
+  readonly reviewTried = signal(false);
+  private readonly reviewMissing = computed(() => {
+    const f = this.draft();
+    const all: [string, string, boolean][] = [
+      ['source', 'Declaration source', !f.source.trim()],
+      ['source_revision', 'Source version', !f.source_revision.trim()],
+      ['effective', 'Applicable from', !f.effective],
+      ['evidence', 'Evidence', !f.evidence.length],
+      ['opening_source', 'Source of the opening counts', !f.opening_source.trim()],
+    ];
+    return all.filter((m) => m[2]);
+  });
+  readonly reviewBad = computed<ReadonlySet<string>>(() => new Set(this.reviewTried() ? this.reviewMissing().map((m) => m[0]) : []));
+  /** The missing-boxes line follows the boxes as they are filled, so it never outlives them on another tab. */
+  readonly reviewLine = computed(() => {
+    const miss = this.reviewTried() ? this.reviewMissing() : [];
+    return miss.length ? 'Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.' : '';
+  });
+  /** The chosen opening plan can't be approved for this center (live test D3.0). */
+  readonly planProblem = computed(() => {
+    const d = this.detail();
+    return d ? openingPlanProblem(this.draft().intent, d) : '';
   });
   private epoch = 0;
   private controller = new AbortController();
@@ -294,6 +404,7 @@ export class LiveCentreReadiness {
     this.decisionReviewed.set(false);
     this.dirty.set(false);
     this.conflict.set(false);
+    this.reviewTried.set(false);
     this.step.set('declaration');
   }
   private errorMessage(e: unknown) {
@@ -384,6 +495,7 @@ export class LiveCentreReadiness {
     this.historyCursor.set(null);
     this.historyError.set('');
     this.receipt.set(null);
+    this.reviewTried.set(false);
     this.fillDraft(d);
     this.step.set(d.declaration?.state === 'submitted' ? 'decision' : 'declaration');
   }
@@ -417,6 +529,8 @@ export class LiveCentreReadiness {
           medical: 'unknown',
           assisted: 'unknown',
         })) ?? [];
+    // Live test D3.0: material copied from the first approval set the first opening count again; open on the plan that fits.
+    if (openingPlanProblem(f.intent, d)) f.intent = openingPlanFor(d);
     this.draft.set(f);
   }
   update<K extends keyof Draft>(key: K, value: Draft[K]) {
@@ -452,10 +566,30 @@ export class LiveCentreReadiness {
   review() {
     const d = this.detail();
     if (this.locked() || !this.canPrepare() || !d?.basis) return;
+    const miss = this.reviewMissing();
+    if (miss.length) {
+      this.reviewTried.set(true);
+      this.error.set('');
+      this.diagnosticCode.set('');
+      // The tab with the first red box opens, so the person sees it.
+      this.step.set(miss.some((m) => m[0] !== 'opening_source') ? 'declaration' : 'opening');
+      return;
+    }
+    this.reviewTried.set(false);
+    // The plan's own line under Opening plan says why (and goes once a fitting plan is chosen).
+    if (this.planProblem()) {
+      this.error.set('');
+      this.step.set('opening');
+      return;
+    }
     try {
       const f = this.draft();
-      for (const s of [f.source, f.source_revision, f.opening_source])
-        if (!s.trim() || s.length > 2000) throw Error('Enter a source, source revision and opening source, each up to 2,000 characters.');
+      for (const [s, label] of [
+        [f.source, 'Declaration source'],
+        [f.source_revision, 'Source version'],
+        [f.opening_source, 'Source of the opening counts'],
+      ])
+        if (s.length > 2000) throw Error(label + ': use 2,000 characters or fewer.');
       const effective = localReadinessDate(f.effective),
         expires = f.expires ? localReadinessDate(f.expires) : null;
       if (expires && Date.parse(expires) <= Date.parse(effective)) throw Error('A sourced end must be after the start.');
@@ -503,6 +637,56 @@ export class LiveCentreReadiness {
       JSON.stringify(this.reviewed()!.material) === JSON.stringify(this.detail()!.declaration!.material)
     );
   }
+  /**
+   * Why Submit to MDRRMO is greyed, or '' when it can be sent. Live test D1.19 (24 Dec 2026): it was offered while Why
+   * listed what the server then refused it for.
+   */
+  submitBlock(d: RView): string {
+    const s = d.declaration?.state;
+    if (!this.canSubmit()) return 'Your access doesn’t include sending readiness to the MDRRMO.';
+    if (!this.savedMatchesReview()) return 'Save, then review the returned draft before submitting.';
+    if (s === 'submitted') return 'This material is already with the MDRRMO.';
+    if (s === 'approved') return 'This material is already approved.';
+    if (s !== 'draft') return 'Change and save the material first: the same material can’t be sent again.';
+    if (!d.basis || d.declaration?.material_basis?.basis_hash !== d.basis.basis_hash)
+      return 'The center’s details changed after this was saved. Save it again, then submit.';
+    const plan = openingPlanProblem(this.reviewed()?.material.opening.intent, d);
+    if (plan) return plan;
+    const blockers = readinessSubmitBlockers(d.applicability.reasons);
+    return blockers.length ? 'Submit opens once these are fixed: ' + blockers.map((r) => readinessReasonLabel(r, s)).join(' ') : '';
+  }
+  /** Why Approve can't be used for what was sent (live test D3.0: the MDRRMO learned it only from a refusal). */
+  approveBlock(d: RView): string {
+    const intent = d.declaration?.material?.opening.intent;
+    if (!openingPlanProblem(intent, d)) return '';
+    return (
+      'This can’t be approved: ' +
+      (intent === 'establish' ? 'it sets the first opening count, but one is already on record.' : 'no opening count is on record yet.') +
+      ' Request changes so the preparer chooses “' +
+      OPENING_PLANS[openingPlanFor(d)] +
+      '” in Opening plan.'
+    );
+  }
+  /** A line under Why. A request for changes carries the MDRRMO's own reason (live test D1.23, 24 Dec 2026). */
+  why(code: string, d: RView): string {
+    const line = readinessReasonLabel(code, d.declaration?.state),
+      x = d.declaration?.decision;
+    return code === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED' &&
+      d.declaration?.state === 'changes_requested' &&
+      x?.kind === 'changes_requested' &&
+      x.reason.trim()
+      ? line + ' The MDRRMO’s reason: “' + x.reason.trim() + '”'
+      : line;
+  }
+  /** The summary's opening count, in place of the server's "opening generation" number (live test D1.21). */
+  openingCount(d: RView): string {
+    if (!d.capabilities.view_private) return 'Withheld';
+    if (d.counter) return plural(d.counter.counts.present, 'person', 'people') + ' on record';
+    return hasOpening(d) ? 'On record' : 'Not set yet';
+  }
+  planLabel(intent: string): string {
+    return OPENING_PLANS[intent as Draft['intent']] ?? this.w(intent);
+  }
   async save() {
     const d = this.detail(),
       r = this.reviewed();
@@ -527,7 +711,8 @@ export class LiveCentreReadiness {
       this.locked() ||
       !this.savedMatchesReview() ||
       d.declaration.state !== 'draft' ||
-      r.basis !== d.declaration.material_basis?.basis_hash
+      r.basis !== d.declaration.material_basis?.basis_hash ||
+      !!this.submitBlock(d)
     )
       return;
     await this.command('submit', (p) =>
@@ -551,7 +736,7 @@ export class LiveCentreReadiness {
       !this.decisionReviewed() ||
       !this.reason().trim() ||
       this.reason().length > 2000 ||
-      (decision === 'approved' && !this.currentSubmission())
+      (decision === 'approved' && (!this.currentSubmission() || !!this.approveBlock(d)))
     )
       return;
     await this.command('decision', (p) =>

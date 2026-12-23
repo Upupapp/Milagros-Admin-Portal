@@ -16,7 +16,7 @@
           @if(restrictedText(page);as restricted){<p class="hint restricted" role="note">{{restricted}}</p>}
           @for(row of page.items;track row.transfer.id){<article class="transfer-record"><h3>{{row.display.family_name}}</h3><p>{{stateText(row.transfer.state)}}</p><p>{{row.transfer.source.centre_label}} / {{row.transfer.source.room_label}} → {{row.transfer.destination.centre_label}} / {{row.transfer.destination.room_label}}</p><p>{{row.transfer.member_ids.length}} selected people: {{memberNames(row)}}</p>
             @if(row.transfer.state==='in_transit'){<a [routerLink]="['/sakuna/evacuee-monitoring/transfer',row.aggregate_id]" [queryParams]="{transfer:row.transfer.id,phase:'receive'}">Review destination receipt</a>}@else{<a [routerLink]="['/sakuna/evacuee-monitoring/transfer',row.aggregate_id]">View reservation details</a>}
-            @for(reason of row.transfer.capabilities.receive.reasons;track $index){<p class="hint">{{reason.detail}}</p>}
+            @for(reason of row.transfer.capabilities.receive.reasons;track $index){<p class="hint">{{reasonText(reason)}}</p>}
           </article>}@empty{@if(page.next_cursor){<p>No matching transfers on this page.</p>}@else{<div class="empty"><span class="ring"><app-icon name="inbox" [size]="40" /></span><h3>{{state()?'No transfers at this stage':'No transfers right now'}}</h3><p>{{state()?'Choose another transfer stage to see the others.':'Families on their way to this center will show here.'}}</p></div>}}
           @if(page.next_cursor){<p class="hint">More matching records are available.</p><button type="button" [disabled]="busy()" (click)="load(true)">Next page</button>}
         </section>}

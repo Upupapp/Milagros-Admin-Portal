@@ -29,7 +29,7 @@ import {
 } from '../../core/centre-profiles-api';
 import { SavedCentreLocationView } from './saved-centre-location';
 
-import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
+import { dateTime, fromManilaInput, manilaInput, manilaOffset } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Pager, pageOf } from '../pager';
 import { toneOf } from '../../core/status';
@@ -39,7 +39,16 @@ import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { NgTemplateOutlet } from '@angular/common';
 import { can, canOpenSub } from '../../core/access';
-import { CentreReadinessApi, RFact, RHistory, RMaterial, ROutcome, RTotals, RView } from '../../core/centre-readiness-api';
+import {
+  CentreReadinessApi,
+  RFact,
+  RHistory,
+  RMaterial,
+  ROutcome,
+  RTotals,
+  RView,
+  approvalEndsNote,
+} from '../../core/centre-readiness-api';
 import { CentreConfigurationApi, OHistory, OView, SETUP_PART_COUNT, resultOf, setupParts } from '../../core/centre-configuration-api';
 import { LiveCentreConfiguration } from './centre-configuration';
 import { CentreInside } from './centre-inside';
@@ -70,6 +79,10 @@ const PROFILE_LABELS: FieldLabels = {
   '/manager': 'Manager',
   '/contact': 'Contact',
   '/source_evidence': 'Source evidence',
+  // Test matrix D2.5, D2.6: the Share with residents dialog, as it labels its fields.
+  '/checked_at': 'Details checked on',
+  '/expires_at': 'Share until',
+  '/evidence': 'How you checked',
 };
 const PROFILE_ACTIONS: Record<string, string> = {
   create: 'Center added',
@@ -607,7 +620,11 @@ export class LiveCentreProfiles {
       return false;
     }
   };
+  /** The center the sharing details were typed for: they stay while the page shows it (test matrix D2.9). */
+  private shareFor = '';
   private clearActions() {
+    this.shareFor = '';
+    this.shareTried.set(false);
     this.shareEvidence.set('');
     // "Source checked at" starts at now, to the minute.
     this.checked.set(this.fromLocal(this.local(new Date().toISOString())));
@@ -758,6 +775,12 @@ export class LiveCentreProfiles {
     const until = c.state.sharing?.expires_at;
     return c.sharing_current ? 'Shared with residents' + (until ? ' until ' + dateTime(until) : '') : 'Not shared with residents';
   }
+  /** Test matrix D2.11, D4.2: a profile or setup change ends an approval in force; said before the save. */
+  readonly approvalEnds = computed(() => approvalEndsNote(this.readiness()));
+  /** What saving the profile ends, said beside Save: the readiness approval, and sharing with residents. */
+  saveEndsNote() {
+    return [this.approvalEnds(), this.record()?.sharing_current ? this.shareEndsNote() : ''].filter(Boolean).join(' ');
+  }
   /** Before saving a shared center: saving ends sharing, and who shares it again. */
   shareEndsNote() {
     return (
@@ -774,7 +797,11 @@ export class LiveCentreProfiles {
     this.history.set([]);
     this.historyNext.set(null);
     this.pending = null;
-    this.clearActions();
+    // Test matrix D2.9: what was typed in Share with residents is offered again in the same visit; only the tick is asked
+    // again. Another center starts afresh.
+    if (c.id !== this.shareFor) this.clearActions();
+    else this.attested.set(false);
+    this.shareFor = c.id;
     this.clearPublic();
   }
   setText(key: 'name' | 'address' | 'manager' | 'contact' | 'location_source' | 'source_evidence' | 'barangay_id', value: string) {
@@ -818,6 +845,8 @@ export class LiveCentreProfiles {
     const key = this.key(action, body),
       actor = this.actorKey(),
       wasShared = !!this.record()?.sharing_current,
+      // The approval this save ends: the Readiness card is read again after it, so it no longer shows as approved.
+      endsApproval = action === 'save' && !!this.approvalEnds(),
       reviewed = JSON.stringify([this.record(), this.draft(), this.shareEvidence(), this.checked(), this.expires(), this.attested()]);
     this.clearPublic();
     void this.run(async (g) => {
@@ -841,6 +870,7 @@ export class LiveCentreProfiles {
         if (g !== this.generation) return;
         this.apply(c);
         this.dialog.set('');
+        if (endsApproval) void this.loadOperations(g, c.id);
         const said = centreCommandCopy(kind, receipt, c, wasShared, this.canShare());
         this.toasts.success(said.toast);
         this.notice.set(said.notice);
@@ -872,6 +902,9 @@ export class LiveCentreProfiles {
   changeStatus(status: CentreProfile['reported_status'], undo = false) {
     const c = this.record();
     if (!c || !this.canEdit() || this.conflict() || this.readRequired()) return;
+    // Test matrix D2.4: a newer status takes the older toast away, so its Undo can't put back a status from before.
+    if (this.statusToast) this.toasts.dismiss(this.statusToast);
+    this.statusToast = 0;
     const before = c.state.profile.reported_status,
       actor = this.actorKey();
     void this.run(async (g) => {
@@ -899,12 +932,17 @@ export class LiveCentreProfiles {
       if (g !== this.generation) return;
       this.apply(fresh);
       this.dialog.set('');
-      this.toasts.success(
+      let mine = 0;
+      mine = this.statusToast = this.toasts.success(
         'Marked ' + status + '. ' + (fresh.sharing_current ? 'Still shared with residents.' : 'Not shared with residents.'),
-        undo ? undefined : { label: 'Undo', run: () => this.record()?.id === c.id && this.changeStatus(before, true) },
+        undo
+          ? undefined
+          : { label: 'Undo', run: () => this.statusToast === mine && this.record()?.id === c.id && this.changeStatus(before, true) },
       );
     });
   }
+  /** The last status toast, the only one whose Undo still applies. */
+  private statusToast = 0;
   /** Check in a family opens for someone who may find a family and record an arrival, from their own account. */
   canCheckIn() {
     const p = this.access.current();
@@ -952,10 +990,34 @@ export class LiveCentreProfiles {
       c ? this.api.edit(c.id, profile, key, guard) : this.api.create(profile, key.client_uuid, guard),
     );
   }
+  /** Share pressed with boxes empty: they turn red and one line names them as the dialog does (test matrix D2.5, D2.6). */
+  readonly shareTried = signal(false);
+  private readonly shareMissing = computed(() => {
+    const all: [string, string, boolean][] = [
+      ['checked', 'Details checked on', !this.checked()],
+      ['expires', 'Share until', !this.expires()],
+      ['evidence', 'How you checked', !this.shareEvidence().trim()],
+    ];
+    return all.filter((m) => m[2]);
+  });
+  readonly shareBad = computed<ReadonlySet<string>>(() => new Set(this.shareTried() ? this.shareMissing().map((m) => m[0]) : []));
   share() {
     const c = this.record();
     if (!c || !this.canShare() || this.dirty() || !this.attested()) return;
-    const a = { attested: true as const, evidence: this.shareEvidence(), checked_at: this.checked(), expires_at: this.expires() };
+    const miss = this.shareMissing();
+    if (miss.length) {
+      this.shareTried.set(true);
+      this.error.set('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.');
+      return;
+    }
+    this.shareTried.set(false);
+    // The API takes each time with its offset: sent as Manila time, as picked (test matrix D2.5).
+    const a = {
+      attested: true as const,
+      evidence: this.shareEvidence(),
+      checked_at: manilaOffset(this.local(this.checked())) ?? this.checked(),
+      expires_at: manilaOffset(this.local(this.expires())) ?? this.expires(),
+    };
     this.write('share', a, (key, guard) => this.api.share(c.id, key, a, guard));
   }
   withdraw() {
@@ -974,6 +1036,8 @@ export class LiveCentreProfiles {
   adoptLatest() {
     const c = this.latest();
     if (c) {
+      // Taking the latest discards what was typed, the sharing details too.
+      this.clearActions();
       this.apply(c);
       this.notice.set('Latest saved profile loaded; your input was discarded and nothing was saved.');
       if (this.id !== c.id) void this.router.navigate(['/sakuna/centre-profiles/profile', c.id], { replaceUrl: true });

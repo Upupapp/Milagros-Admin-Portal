@@ -58,7 +58,9 @@ describe('E2E1-06 the assistance form names the empty field', () => {
     ]);
     const text = describeError(e, EVAC_LABELS);
     expect(text).toContain('Assistance kind: fill this in.');
-    expect(text).toContain('Recorded provider: fill this in.');
+    // Test matrix D7.1 (24 Dec 2026): each field by its label on screen ("Given by"), never the server's name for it.
+    expect(text).toContain('Given by: fill this in.');
+    expect(text).not.toContain('Recorded provider');
     expect(text).not.toContain('Too small');
   });
 });

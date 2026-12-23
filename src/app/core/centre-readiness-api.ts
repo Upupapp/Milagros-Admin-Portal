@@ -95,6 +95,8 @@ export interface RBasis {
   membership_hash: string;
   needs_hash: string;
   population_hash: string;
+  /** Who is in which room; an opening count saved with one is matched on it (server's counterMatches). */
+  placement_hash?: string;
   basis_hash: string;
   counter_version: number;
   opening_generation: number;
@@ -165,6 +167,7 @@ export interface RCounter extends RRow {
   centre_id: string;
   generation: number;
   population_hash: string;
+  placement_hash?: string;
   counts: RCounts;
 }
 export interface RReceipt {
@@ -329,4 +332,20 @@ export class CentreReadinessApi {
   assign(id: string, personId: string, body: RAssign) {
     return this.client.post<ROutcome>(this.centre(id) + '/assignments/' + encodeURIComponent(personId), body, { retryUnauthorized: false });
   }
+}
+
+/**
+ * Test matrix D2.11 and D4.2: the MDRRMO approves a center's profile and setup as they were (the server hashes both into
+ * the approved source), so saving a change to either ends the approval and stops check-in. The line said before such a
+ * save, with how many people are inside; empty when no approval is in force (none yet, or it already lapsed).
+ */
+export function approvalEndsNote(r: RView | null | undefined): string {
+  const d = r?.declaration;
+  if (!r || d?.state !== 'approved' || d.decision?.kind === 'changes_requested') return '';
+  if (r.applicability.reasons.some((x) => x === 'APPROVED_MATERIAL_CHANGED' || x === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED')) return '';
+  const inside = (r.basis?.counts ?? r.counter?.counts)?.present ?? 0;
+  return (
+    'Saving this change ends its readiness approval: check-in stops until it is approved again.' +
+    (inside > 0 ? ' ' + inside + (inside === 1 ? ' person is' : ' people are') + ' inside now.' : '')
+  );
 }

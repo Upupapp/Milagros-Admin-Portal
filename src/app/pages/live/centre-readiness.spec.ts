@@ -7,7 +7,7 @@ import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
-import { CentreReadinessApi, RBasis, RDecision, RMaterial, ROutcome, RView } from '../../core/centre-readiness-api';
+import { CentreReadinessApi, RBasis, RCounter, RDecision, RMaterial, ROutcome, RView } from '../../core/centre-readiness-api';
 import {
   LiveCentreReadiness,
   localReadinessDate,
@@ -16,6 +16,9 @@ import {
   readinessPresent,
   readinessDecisionLine,
   readinessDoneCopy,
+  openingPlanFor,
+  openingPlanProblem,
+  readinessSubmitBlockers,
 } from './centre-readiness';
 
 const id = '11111111-1111-4111-8111-111111111111',
@@ -159,6 +162,24 @@ function outcome(uuid: string, kind: 'material' | 'submit' | 'decision', current
     },
     current,
   };
+}
+/** A view whose center already has an opening count on record, matching the people placed there unless told otherwise. */
+function opened(d: RView, matches = true): RView {
+  const counter: RCounter = {
+    id: 'counter',
+    version: 1,
+    created_at: stamp,
+    updated_at: stamp,
+    centre_id: id,
+    generation: 1,
+    population_hash: matches ? 'population' : 'population-before',
+    counts: structuredClone(d.basis!.counts),
+  };
+  if (!matches) counter.counts.present = 3;
+  d.counter = counter;
+  d.basis!.opening_generation = 1;
+  if (d.declaration?.material_basis) d.declaration.material_basis.opening_generation = 1;
+  return d;
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -492,6 +513,83 @@ describe('normal center readiness boundaries', () => {
       expect(page.draft().expires).toBe('2026-10-18T08:30');
     });
   });
+  // Live test D1.16 (24 Dec 2026): "Enter a source, source revision and opening source…" never named the empty box.
+  it('names each empty box by its label, opens the tab that has one, and the line follows the boxes as they are filled', async () => {
+    await mount();
+    page.step.set('opening');
+    page.review();
+    expect(page.reviewLine()).toBe(
+      'Fill in the boxes in red: Declaration source, Source version, Applicable from, Evidence, Source of the opening counts. Nothing was saved.',
+    );
+    expect([...page.reviewBad()]).toEqual(['source', 'source_revision', 'effective', 'evidence', 'opening_source']);
+    expect(page.step()).toBe('declaration');
+    expect(page.reviewed()).toBeNull();
+    page.update('source', 'Private generated source');
+    page.update('source_revision', 'r1');
+    page.update('evidence', ['evidence-one']);
+    page.update('effective', '2026-10-17T12:00');
+    expect(page.reviewLine()).toBe('Fill in the boxes in red: Source of the opening counts. Nothing was saved.');
+    page.review();
+    expect(page.step()).toBe('opening');
+    expect(page.reviewBad().has('source')).toBe(false);
+    page.update('opening_source', 'Private opening source');
+    expect(page.reviewLine()).toBe('');
+    page.review();
+    expect(page.reviewed()).not.toBeNull();
+    expect(page.error()).toBe('');
+    expect(api.save).not.toHaveBeenCalled();
+  });
+  // Live test D3.0 (24 Dec 2026): the first approval's "Set the first opening count" went through Save and Submit, and
+  // only the MDRRMO's Approve was refused (READINESS_OPENING_EXISTS).
+  it('steers to the opening plan that fits an opening count on record, and never lets the first one through again', async () => {
+    const d = saved();
+    d.declaration!.state = 'changes_requested';
+    api.get.mockResolvedValue(opened(d));
+    await mount();
+    expect(page.draft().intent).toBe('preserve');
+    expect(page.planProblem()).toBe('');
+    page.update('intent', 'establish');
+    expect(page.planProblem()).toContain('already on record');
+    page.review();
+    expect(page.reviewed()).toBeNull();
+    expect(page.step()).toBe('opening');
+    expect(page.planProblem()).toContain('“Keep the opening count on record”');
+    expect(api.save).not.toHaveBeenCalled();
+    // The people placed there no longer match it: a new, checked count.
+    const moved = opened(saved(), false);
+    expect(openingPlanFor(moved)).toBe('reconcile');
+    expect(openingPlanProblem('establish', moved)).toContain('“Approve a new, checked opening count”');
+    expect(openingPlanProblem('preserve', view())).toContain('No opening count is on record yet');
+    expect(openingPlanProblem('establish', view())).toBe('');
+  });
+  it('greys Approve, with the reason, for a submission that sets the first opening count again', async () => {
+    const d = opened(saved());
+    d.declaration!.state = 'submitted';
+    d.declaration!.submission = {
+      id: 'submission',
+      material_version: 1,
+      material_hash: 'material-hash',
+      basis_hash: 'basis-one',
+      preparer_user_id: 'auth-user',
+      preparer_person_id: 'manager-person',
+      assignment_id: 'assignment',
+      assignment_version: 1,
+      recorded_at: stamp,
+    };
+    d.capabilities.approve = true;
+    api.get.mockResolvedValue(d);
+    await mount();
+    expect(page.approveBlock(page.detail()!)).toContain('Request changes so the preparer chooses “Keep the opening count on record”');
+    page.reason.set('Generated approval explanation');
+    page.decisionReviewed.set(true);
+    await page.decide('approved');
+    expect(api.decide).not.toHaveBeenCalled();
+  });
+  it('lists only what stops a submission as its blockers', () => {
+    expect(
+      readinessSubmitBlockers(['EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'APPROVED_MATERIAL_CHANGED', 'ROOM_FACTS_UNKNOWN_OR_NOT_READY']),
+    ).toEqual(['ROOM_FACTS_UNKNOWN_OR_NOT_READY']);
+  });
 });
 
 /** Owner's pick (Readiness B, 8 Dec 2026): the summary card stays on the left whatever tab is open on the right. */
@@ -537,8 +635,11 @@ describe('center readiness summary and tabs', () => {
     expect(Array.from(aside.querySelectorAll('.tiles dt')).map((t) => t.textContent)).toEqual([
       'Declaration state',
       'Who confirmed it',
-      'Opening generation',
+      'Opening count',
     ]);
+    // Live test D1.21 (24 Dec 2026): no developer words on a staff page.
+    for (const word of ['generation', 'Technical diagnostics', 'Lifecycle code', 'Source bindings', 'Proves the original command'])
+      expect(aside.textContent).not.toContain(word);
     expect(aside.querySelector('.warnbox')!.textContent).toBe(readinessExecutionCopy('unavailable', 0));
     expect(aside.textContent).toContain('Why');
     return aside;
@@ -591,6 +692,72 @@ describe('center readiness summary and tabs', () => {
     expect(tab(el, 'Review material').disabled).toBe(false);
     expect(tab(el, 'Review material').getAttribute('aria-selected')).toBe('true');
     summary(el);
+  });
+  it('turns the empty boxes red and names them beside Review sourced material (D1.16)', async () => {
+    const { fixture, el } = await render(view());
+    (Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent === 'Review sourced material') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('input[aria-invalid="true"]').length).toBeGreaterThanOrEqual(4);
+    expect(el.querySelector('.ract .note.bad')!.textContent).toBe(
+      'Fill in the boxes in red: Declaration source, Source version, Applicable from, Evidence, Source of the opening counts. Nothing was saved.',
+    );
+  });
+  // Live test D1.19 (24 Dec 2026): Submit was offered while Why listed what the server then refused it for.
+  it('greys Submit to MDRRMO with the reason while Why lists what stops a submission', async () => {
+    const d = saved();
+    d.applicability.reasons = ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'SOURCE_NOT_EFFECTIVE'];
+    const { fixture, page, el } = await render(d);
+    page.review();
+    fixture.detectChanges();
+    const submit = () =>
+      Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent === 'Submit to MDRRMO') as HTMLButtonElement;
+    expect(submit().disabled).toBe(true);
+    expect(el.querySelector('.rmain')!.textContent).toContain(
+      'Submit opens once these are fixed: The Applicable from date is still ahead. Check it before submitting.',
+    );
+    page.detail.update((v) => ({ ...v!, applicability: { ...v!.applicability, reasons: ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'] } }));
+    fixture.detectChanges();
+    expect(submit().disabled).toBe(false);
+    expect(el.querySelector('.rmain')!.textContent).not.toContain('Submit opens once');
+  });
+  // Live test D1.23 (24 Dec 2026): the reviewer's reason was only under Declaration history.
+  it('shows the MDRRMO reviewer’s reason with the request for changes', async () => {
+    const d = saved();
+    d.declaration!.state = 'changes_requested';
+    d.declaration!.decision = {
+      id: 'decision-one',
+      submission_id: 'submission-one',
+      kind: 'changes_requested',
+      reason: 'Please add the date the inspection sheet was revised',
+      actor_user_id: 'approver-user',
+      acting_person_id: 'approver-person',
+      assignment_id: 'assignment',
+      assignment_version: 1,
+      material_version: 1,
+      source_hash: 'source-hash',
+      opening_generation: 0,
+      counter_version: 0,
+      recorded_at: stamp,
+    };
+    d.applicability.reasons = ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'];
+    const { el } = await render(d);
+    expect(el.querySelector('.whylist')!.textContent).toContain(
+      'MDRRMO requested changes. Edit and save the material, review the returned draft, then resubmit for approval. The MDRRMO’s reason: “Please add the date the inspection sheet was revised”',
+    );
+  });
+  it('offers only the opening plans that fit, and says why (D3.0)', async () => {
+    const { fixture, el } = await render(opened(saved()));
+    tab(el, 'Opening counts').click();
+    fixture.detectChanges();
+    const options = Array.from(el.querySelectorAll('select[aria-label="Opening plan"] option')) as HTMLOptionElement[];
+    expect(options.map((o) => [o.textContent, o.disabled])).toEqual([
+      ['Set the first opening count', true],
+      ['Keep the opening count on record', false],
+      ['Approve a new, checked opening count', false],
+    ]);
+    expect(el.querySelector('.rmain')!.textContent).toContain(
+      'An opening count is already on record (0 people present), so the first one can’t be set again.',
+    );
   });
   it('without a saved declaration the MDRRMO decision tab cannot open', async () => {
     const { el } = await render(view());

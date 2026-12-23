@@ -186,6 +186,9 @@ const PLAIN: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Too big: expected array to have <=(\d+) items?$/i, (m) => `add no more than ${m[1]}`],
   [/^Invalid (?:option|enum value)\b/i, () => 'choose one of the options'],
   [/^Invalid (?:UUID|GUID)\b/i, () => 'enter a valid ID'],
+  // Live (24 Dec 2026, test matrix D2.5): zod's "Invalid ISO datetime" for a date and time left empty or mistyped.
+  [/^Invalid ISO datetime\b/i, () => 'choose a date and time'],
+  [/^Invalid ISO date\b/i, () => 'choose a date'],
   [/^Invalid input: expected \w+, received \w+$/i, () => 'check this value'],
   // Final run (11 Dec 2026): "Give the due date (due_on) as YYYY-MM-DD", for a date field left empty.
   [/^Give the .+ as YYYY-MM-DD$/i, () => 'choose a date'],

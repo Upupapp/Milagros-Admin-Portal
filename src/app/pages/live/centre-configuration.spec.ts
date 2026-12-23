@@ -196,7 +196,8 @@ describe('S05-O frozen API integration safety', () => {
       version: 2,
       kind: 'assessment',
       withdrawn: false,
-      status: 'Not assessed',
+      // Test matrix D1.8: the full page checks the boxes the pop-up does, so this saved assessment has a result and a date.
+      status: 'Ready',
       room_id: null,
       limit: null,
       unit: 'people',
@@ -209,7 +210,7 @@ describe('S05-O frozen API integration safety', () => {
         claimed_assessor: 'Claimed',
         qualification_source: 'Unverified',
         source_revision: 'r1',
-        effective: null,
+        effective: '2026-10-16T00:00:00Z',
         expires: null,
         finding: 'Synthetic',
         action: 'Synthetic',
@@ -349,6 +350,8 @@ describe('S05-O recovery and draft context boundaries', () => {
     const { c, api } = await setup(true, 'assessment');
     c.fields.subject = 'Synthetic proposed assessment';
     c.fields.source = 'PRIVATE UNSAVED BODY';
+    c.fields.claimed_assessor = 'Engineer’s Office Staff 1';
+    c.setResult('Ready');
     c.changed();
     api.evidence.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'ambiguous'));
     await c.write('evidence');
@@ -392,6 +395,9 @@ describe('S05-O recovery and draft context boundaries', () => {
   it('withholds current state if an acknowledged evidence result is missing from current GET', async () => {
     const { c, api } = await setup(true, 'assessment');
     c.fields.subject = 'Synthetic';
+    c.fields.claimed_assessor = 'Engineer’s Office Staff 1';
+    c.fields.source = 'MDRRMO office';
+    c.setResult('Ready');
     await c.write('evidence');
     expect(c.receipt()).toBeNull();
     expect(c.record()).toBeNull();
@@ -689,6 +695,91 @@ describe('Setup pop-up: a part saves only once its required fields are filled (o
     c.fields = { ...c.fields, withdrawn: false };
     await c.write('evidence');
     expect(api.evidence).not.toHaveBeenCalled();
+  });
+});
+
+describe('Full page: Save names the empty boxes by their labels and sends nothing (test matrix D1.2, D1.4, D1.7–D1.9)', () => {
+  const txt = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  it("rooms: the empty boxes turn red, one line names them, and a refusal names the page's columns", async () => {
+    const { f, c, api } = await setup(true, 'rooms');
+    c.inventory = {
+      zones: [{ id: 'z', name: '', archived: false }],
+      rooms: [{ id: 'r', zone_id: '', name: '', people: -1, accessible: 'Unknown', restrictions: '', archived: false }],
+    } as any;
+    c.changed();
+    await c.write('inventory');
+    f.detectChanges();
+    expect(api.change).not.toHaveBeenCalled();
+    const el: HTMLElement = f.nativeElement;
+    expect(txt(el.querySelector('p.note.bad'))).toBe(
+      'Fill in the boxes in red: Zone name, Room name, Zone, Limit (a whole number, 0 or more). Nothing was saved.',
+    );
+    expect(el.querySelectorAll('[aria-invalid="true"]').length).toBe(4);
+    // Filled in and saved again, a refusal from the server reads as the page's columns, never "Rooms people".
+    c.inventory = {
+      zones: [{ id: 'z', name: 'Main', archived: false }],
+      rooms: [{ id: 'r', zone_id: 'z', name: 'Hall', people: 10, accessible: 'Unknown', restrictions: '', archived: false }],
+    } as any;
+    api.change.mockRejectedValueOnce(
+      new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [
+        { path: '/inventory/rooms/0/people', message: 'Too small: expected number to be >=0' },
+        { path: '/inventory/zones/0/name', message: 'Too small: expected string to have >=1 characters' },
+      ]),
+    );
+    await c.write('inventory');
+    expect(c.errors()).toEqual(['Some details need fixing. Limit: enter 0 or more. Zone name: fill this in.']);
+  });
+  it('evidence: each kind names its boxes as the form labels them, and a refusal says "Service", not "Fields subject"', async () => {
+    const { f, c, api } = await setup(true, 'assessment');
+    c.fields = { ...c.fields, subject: '', claimed_assessor: '', status: 'Not assessed', source: '' };
+    await c.write('evidence');
+    f.detectChanges();
+    expect(api.evidence).not.toHaveBeenCalled();
+    const el: HTMLElement = f.nativeElement;
+    expect(txt(el.querySelector('p.note.bad'))).toBe(
+      'Fill in the boxes in red: What this covers, Who assessed it, Result, Where the evidence is (or attach a file). Nothing was saved.',
+    );
+    for (const box of ['input[name="subject"]', 'input[name="claimed"]', '.seg', 'input[name="source"]'])
+      expect(el.querySelector(box)!.getAttribute('aria-invalid')).toBe('true');
+    // Service gaps ask only for the service.
+    c.fields = { ...emptyOE('service'), effective: '2026-10-16T00:00:00Z' };
+    expect(c.missingLine('evidence')).toBe('Fill in the boxes in red: Service. Nothing was saved.');
+    c.fields = { ...c.fields, subject: 'Water supply' };
+    expect(c.missingLine('evidence')).toBe('');
+    api.evidence.mockRejectedValueOnce(
+      new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [{ path: '/fields/subject', message: 'Required' }]),
+    );
+    await c.write('evidence');
+    expect(api.evidence).toHaveBeenCalledTimes(1);
+    expect(c.errors()).toEqual(['Some details need fixing. Service: fill this in.']);
+  });
+  it('says another detail changed when the linked and current name and address are the same (test matrix D3.0)', async () => {
+    const { f, c } = await setup(true, 'rooms');
+    c.record.set({ ...oFixture(), profile_matches: false });
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('another detail changed, such as its facilities or manager');
+  });
+  it('says beside Save that a change ends the readiness approval in force, with the people inside (test matrix D4.2)', async () => {
+    const { f, c } = await setup(true, 'rooms');
+    const approved = (reasons: string[]) =>
+      ({
+        declaration: { state: 'approved', decision: { kind: 'approved' } },
+        applicability: { available: !reasons.length, reasons },
+        basis: null,
+        counter: { counts: { present: 3, present_families: 1, reserved: 0, reserved_families: 0, rooms: [] } },
+      }) as any;
+    c.readiness.set(approved([]));
+    f.detectChanges();
+    const said = 'Saving this change ends its readiness approval: check-in stops until it is approved again. 3 people are inside now.';
+    expect([...f.nativeElement.querySelectorAll('p.note.warn')].map(txt)).toContain(said);
+    // Once it has lapsed there is nothing to end.
+    c.readiness.set(approved(['APPROVED_MATERIAL_CHANGED']));
+    f.detectChanges();
+    expect(f.nativeElement.textContent).not.toContain('ends its readiness approval');
+    // In the center page's Setup pop-up the center page says it.
+    f.componentRef.setInput('centre', centre);
+    f.componentRef.setInput('endsNote', said);
+    expect(c.approvalNote()).toBe(said);
   });
 });
 

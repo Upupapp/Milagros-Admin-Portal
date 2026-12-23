@@ -2,7 +2,9 @@ import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
+import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
+import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { API_CONFIG } from '../../core/api-config';
 import { NormalCheckoutApi, NCContext, NCCurrent, NCOriginal, NCOutcome } from '../../core/normal-checkout-api';
 import { NCPending, checkoutDeparture } from '../../core/normal-checkout-model';
@@ -39,6 +41,8 @@ describe('normal checkout page deliberate staff boundaries', () => {
     page.ways.set(['Others']);
     page.wayText.set(text);
   };
+  /** The center's readiness read, which names every room (test matrix D6.8). */
+  let readiness: { get: ReturnType<typeof vi.fn> };
   let current: ReturnType<typeof signal<Person>>,
     signedIn: ReturnType<typeof signal<Person | null>>,
     viewingAs: ReturnType<typeof signal<string | null>>;
@@ -55,6 +59,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
       checkout: vi.fn(),
       receipt: vi.fn(),
     };
+    readiness = { get: vi.fn().mockRejectedValue(Error('unavailable')) };
     TestBed.configureTestingModule({
       imports: [NormalCheckoutPage],
       providers: [
@@ -62,6 +67,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
         { provide: AccessService, useValue: { current, signedIn, viewingAs, scopeFilter: signal('ALL') } },
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://generated.test/api/v1' } },
         { provide: NormalCheckoutApi, useValue: api },
+        { provide: CentreReadinessApi, useValue: readiness },
         {
           provide: ActivatedRoute,
           useValue: { paramMap: new BehaviorSubject(convertToParamMap({ id: '62000000-0000-4000-8000-000000000010' })) },
@@ -372,10 +378,37 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(page.centreName(place.centre_id)).toBe('Sample center A (test only)');
     expect(page.roomName(place.centre_id, place.room_id, 0)).toBe('Sample room 1');
     expect(page.roomName(place.centre_id, 'other-room', 1)).toBe('Room 2');
+    // Without Center readiness the other rooms keep their place in the list.
+    expect(readiness.get).not.toHaveBeenCalled();
     page.model.current.set(structuredClone(c));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(api.options).toHaveBeenCalledTimes(1);
+  });
+  it('test matrix D6.8: every room in the counts reads by its name, from the center’s readiness', async () => {
+    const api = await setup(true, false, false, ['centre-readiness']);
+    api.options.mockRejectedValue(Error('unavailable'));
+    readiness.get.mockResolvedValue({
+      centre: { id: 'centre', name: 'Sample center A (test only)' },
+      basis: {
+        rooms: [
+          { room_id: 'room', zone_id: 'zone', name: 'Classroom A' },
+          { room_id: 'room-b', zone_id: 'zone', name: 'Classroom B' },
+        ],
+      },
+    });
+    const c = presentCurrent();
+    page.model.current.set(c);
+    fixture.detectChanges();
+    await until(() => page.roomName('centre', 'room-b', 1) === 'Classroom B');
+    expect(readiness.get).toHaveBeenCalledWith('centre');
+    expect(page.roomName('centre', 'room', 0)).toBe('Classroom A');
+    expect(page.centreName('centre')).toBe('Sample center A (test only)');
+    // Read once per center.
+    page.model.current.set(structuredClone(c));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(readiness.get).toHaveBeenCalledTimes(1);
   });
   /** Owner's pick (Record selected departures B, 8 Dec 2026): sections on the left, a fixed checkout summary on the right. */
   function presentCurrent(): NCCurrent {
@@ -596,11 +629,17 @@ describe('normal checkout page deliberate staff boundaries', () => {
     press('Checked their names on the list');
     press('Saw them leave');
     expect(page.manualSource()).toBe('Saw them leave; Checked their names on the list');
-    // An answer changed after the in-person tick clears that tick.
+    // Test matrix D6.5: changing how they checked, or typing under Others, keeps the in-person tick.
     page.physicalDeparture.set(true);
     press('Others');
-    expect(page.physicalDeparture()).toBe(false);
+    expect(page.physicalDeparture()).toBe(true);
     expect(typed()).not.toBeNull();
+    typed()!.value = 'The barangay tanod saw her leave';
+    typed()!.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(page.wayText()).toBe('The barangay tanod saw her leave');
+    expect(page.physicalDeparture()).toBe(true);
+    page.wayText.set('');
     // Its text is required only while it is ticked, and the star says so.
     expect(box('Others').closest('label')!.textContent!.trim()).toBe('Others*');
     expect(page.manualSource()).toBe('');
@@ -633,6 +672,16 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(off()).toEqual(Array(8).fill(false));
     expect(fields()).toEqual(before);
     expect(last()).toContain('I checked in person that Sample head has left.*');
+    // Test matrix D6.4: while Confirm is greyed, the line beside it says what is missing.
+    expect(last()).toContain('Before you confirm: tick how you checked that they left, tick that you checked in person that they left.');
+    expect(recordButton().getAttribute('aria-describedby')).toBe('nc-confirm-why');
+    page.ways.set(['Others']);
+    fixture.detectChanges();
+    expect(last()).toContain('Before you confirm: write how you checked under Others, tick that you checked in person that they left.');
+    page.wayText.set('Saw her leave');
+    page.physicalDeparture.set(true);
+    fixture.detectChanges();
+    expect(recordButton().disabled).toBe(false);
     expect(last()).toContain('Only the selected people leave.');
   });
   describe('one tick and one button (owner, 16 Dec 2026)', () => {
@@ -758,6 +807,60 @@ describe('normal checkout page deliberate staff boundaries', () => {
       expect(said).toHaveBeenCalledExactlyOnceWith(message);
       expect(go).toHaveBeenCalledExactlyOnceWith('/sakuna/centre-profiles/profile/centre', { replaceUrl: true });
     });
+    it('test matrix D6.7: goes back to the center they left, and counts only who is still there', async () => {
+      await ready();
+      current.set(person(true, ['centre-profiles']));
+      signedIn.set(person(true, ['centre-profiles']));
+      await fixture.whenStable();
+      steps();
+      const said = vi.spyOn(TestBed.inject(Toasts), 'success'),
+        go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      /** A cousin of the family is at another center, and comes first in the family's records. */
+      const withCousin = () => {
+        const c = presentCurrent();
+        c.display.members.push({ member_id: 'd', name: 'Sample cousin', is_head: false });
+        c.aggregate.state.stays.unshift({
+          member_id: 'd',
+          family_id: 'family',
+          state: 'present',
+          placement: { centre_id: 'elsewhere', room_id: 'hall' },
+        });
+        return c;
+      };
+      const c = withCousin();
+      page.model.error.set('');
+      page.model.context.set(context);
+      page.model.current.set(c);
+      page.model.selected.set(['a', 'b']);
+      page.model.options.set({
+        aggregate_version: c.aggregate.version,
+        member_ids: ['a', 'b'],
+        source,
+        authority: c.authority,
+        selection,
+        counter_reads: c.counter_reads,
+        counters_complete: true,
+      } as unknown as NCOptions);
+      vi.spyOn(page.model, 'checkout').mockImplementation(async () => {
+        const after = withCousin(),
+          used = { id: 'draft', consumed_at: '2026-12-11T02:15:00.000Z', confirmation: null, selection } as unknown as NCDraft;
+        after.aggregate.state.stays = after.aggregate.state.stays.map((s) =>
+          s.member_id === 'a' || s.member_id === 'b' ? { ...s, state: 'departed' as const, placement: null } : s,
+        );
+        after.drafts = [used];
+        page.model.current.set(after);
+        page.model.draft.set(used);
+        page.model.outcomes.set([
+          { original: { kind: 'checkout', draft_id: 'draft', selection }, current: after },
+        ] as unknown as NCOutcome[]);
+      });
+      wrote('Saw them leave');
+      page.physicalDeparture.set(true);
+      await page.record();
+      // Not "Sample cousin is still here", and not the cousin's center.
+      expect(said).toHaveBeenCalledExactlyOnceWith('2 people from the Generated family checked out.');
+      expect(go).toHaveBeenCalledExactlyOnceWith('/sakuna/centre-profiles/profile/centre', { replaceUrl: true });
+    });
     const note = () => (fixture.nativeElement as HTMLElement).querySelector('#nc-changed');
     /** The server refuses the first step; what is read next is what another staff member left. */
     async function refused(after: (c: NCCurrent) => void, fail = false) {
@@ -847,11 +950,11 @@ describe('normal checkout page deliberate staff boundaries', () => {
         ['Saved drafts', '2 people · not used yetReview draft'],
       ]);
     });
-    it('changing a note clears the tick', async () => {
+    it('changing a note keeps the tick (test matrix D6.5)', async () => {
       await ready();
       page.physicalDeparture.set(true);
       page.noteText('reported_destination', 'Sample relative’s house');
-      expect(page.physicalDeparture()).toBe(false);
+      expect(page.physicalDeparture()).toBe(true);
       expect(page.model.departure().reported_destination).toEqual({ status: 'recorded', detail: 'Sample relative’s house' });
       page.noteText('reported_destination', '  ');
       expect(page.model.departure().reported_destination.status).toBeNull();

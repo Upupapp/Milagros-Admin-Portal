@@ -7,7 +7,7 @@ import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { API_SESSION_KEY } from '../../core/session';
 import { EvacuationApi, EvacBundle, EvacAssistance, EvacPreparation } from '../../core/evacuation-api';
-import { LiveEvacuees, physicalCounts, physicalStateLine } from './evacuees';
+import { LiveEvacuees, aidTime, physicalCounts, physicalStateLine } from './evacuees';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 import { until } from '../../../testing/until';
 const actions = ['View', 'Register evacuees', 'Manage evacuation', 'Record evacuee assistance', 'View evacuee needs'];
@@ -45,7 +45,8 @@ const family = (version = 1): EvacBundle => ({
 const aidFields = {
   kind: 'Administrative support',
   provider: 'Synthetic provider',
-  occurred_at: '2026-10-15T00:00:00Z',
+  // The "When" picker's Manila date and time (test matrix D7.2); it is sent as 2026-10-15T08:00:00+08:00.
+  occurred_at: '2026-10-15T08:00',
   follow_up: 'Synthetic follow-up',
   citizen_summary: 'Safe summary',
   private_note: 'Private retained note',
@@ -406,6 +407,101 @@ describe('S06-I connected staff workflow', () => {
     expect(fixture.nativeElement.textContent).toContain('Arrival, transfer and checkout aren’t done on this page');
     expect(fixture.nativeElement.textContent).not.toContain('Confirm physical arrival');
   });
+  it('test matrix D7.1: Save assistance with boxes empty turns them red, names them as the form does and sends nothing', async () => {
+    const { page, api, fixture } = await setup();
+    await until(
+      () => !page.busy() && !!page.record(),
+      () => fixture.detectChanges(),
+    );
+    page.setAid('kind', 'Food pack');
+    page.saveAssistance();
+    fixture.detectChanges();
+    expect(api.recordAssistance).not.toHaveBeenCalled();
+    expect(page.aidProblem()).toBe('Fill in the boxes in red: Given by, When, Follow-up needed. Nothing was saved.');
+    const el = fixture.nativeElement as HTMLElement,
+      bad = (name: string) => el.querySelector(`form [name="${name}"]`)!.getAttribute('aria-invalid');
+    expect(bad('kind')).toBeNull();
+    expect(bad('provider')).toBe('true');
+    expect(bad('occurred')).toBe('true');
+    expect(bad('follow-up')).toBe('true');
+    expect(el.querySelector('form .note.bad')!.textContent).toContain('Fill in the boxes in red: Given by, When, Follow-up needed.');
+    expect(page.pendingRef()).toBeNull();
+    expect(page.canWrite('Record evacuee assistance')).toBe(true);
+  });
+  it.each([
+    [
+      new ApiError(400, 'VALIDATION_FAILED', 'Invalid', [{ path: '/fields/provider', message: 'Required' }]),
+      'Some details need fixing. Given by: fill this in.',
+    ],
+    [new ApiError(409, 'EVAC_RULE_SAMPLE', 'This family is not at a center.'), 'This family is not at a center.'],
+  ])('test matrix D7.1/D7.2: a refusal (%s) keeps the form open with what was typed, never as an unclear save', async (refusal, said) => {
+    const { page, api, fixture } = await setup();
+    api.recordAssistance.mockRejectedValueOnce(refusal);
+    page.aid.set({ ...aidFields });
+    page.saveAssistance();
+    await waitIdle(page);
+    fixture.detectChanges();
+    expect(page.aidProblem()).toBe(said);
+    expect(page.pendingRef()).toBeNull();
+    expect(page.conflict()).toBe(false);
+    expect(sessionStorage.getItem('milagros-s06-pending:actor:session-a')).toBeNull();
+    expect(page.aid()).toEqual(aidFields);
+    expect(page.canWrite('Record evacuee assistance')).toBe(true);
+    const text = (fixture.nativeElement as HTMLElement).textContent!;
+    expect(text).not.toContain('didn’t finish clearly');
+    expect(text).not.toContain('Check what was saved before saving again');
+    expect((fixture.nativeElement as HTMLElement).querySelector('form fieldset')!.hasAttribute('disabled')).toBe(false);
+    // Fixed and saved again: a new save, not a retry of the refused one.
+    page.saveAssistance();
+    await waitIdle(page);
+    expect(api.recordAssistance).toHaveBeenCalledTimes(2);
+    expect(api.recordAssistance.mock.calls[1][2].client_uuid).not.toBe(api.recordAssistance.mock.calls[0][2].client_uuid);
+    expect(page.aidProblem()).toBe('');
+  });
+  it('test matrix D7.2: When is a date and time picker, sent with Manila’s +08:00 offset', async () => {
+    const { page, api, fixture } = await setup();
+    await until(
+      () => !page.busy() && !!page.record(),
+      () => fixture.detectChanges(),
+    );
+    const input = (fixture.nativeElement as HTMLElement).querySelector('form [name="occurred"]') as HTMLInputElement;
+    expect(input.type).toBe('datetime-local');
+    expect(input.placeholder).toBe('');
+    page.aid.set({ ...aidFields });
+    page.saveAssistance();
+    await waitIdle(page);
+    expect(api.recordAssistance.mock.calls[0][1].occurred_at).toBe('2026-10-15T08:00:00+08:00');
+    expect(aidTime('2026-12-24T03:15')).toBe('2026-12-24T03:15:00+08:00');
+    expect(aidTime('2026-12-24T03:15:30')).toBe('2026-12-24T03:15:30+08:00');
+    expect(aidTime('24 Dec 2026 3:15 AM')).toBeNull();
+    expect(aidTime('2026-02-30T10:00')).toBeNull();
+    expect(aidTime('')).toBeNull();
+  });
+  it('test matrix D7.5: after a good save the family stays in view while it is read again, with no Saved panel', async () => {
+    const { page, api, fixture } = await setup();
+    await until(
+      () => !page.busy() && !!page.record(),
+      () => fixture.detectChanges(),
+    );
+    let release!: (v: EvacBundle) => void;
+    api.get.mockImplementationOnce(() => new Promise<EvacBundle>((r) => (release = r)));
+    page.aid.set({ ...aidFields });
+    page.saveAssistance();
+    await until(() => typeof release === 'function');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(page.record()).not.toBeNull();
+    expect(el.textContent).toContain('Synthetic canonical family');
+    expect(el.textContent).not.toContain('Check what was saved before saving again');
+    release(family(2));
+    await waitIdle(page);
+    fixture.detectChanges();
+    expect(page.record()?.aggregate.version).toBe(2);
+    expect(page.readRequired()).toBe(false);
+    expect(page.notice()).toBe('');
+    expect((el.querySelector('details.fold') as HTMLDetailsElement).open).toBe(false);
+    expect(page.aid().kind).toBe('');
+  });
   it('stops repeated private result pages without appending duplicate records', async () => {
     const { page, api } = await setup();
     page.assistance.set([assistance()]);
@@ -687,5 +783,38 @@ describe('family identity registry: the selected family’s next step', () => {
     // Without Manage evacuation only the family's page is offered.
     current.set(person('actor', ['View']));
     expect(page.nextSteps(four([])).map((s) => s.text)).toEqual(['Open family']);
+  });
+  it('test matrix D10.2: a name search finds families by family or member name among those loaded', async () => {
+    const { page, fixture, api } = await setup('registry');
+    const named = (id: string, family_name: string, members: string[]): EvacBundle => {
+      const f = family();
+      f.aggregate = { ...f.aggregate, id };
+      f.display = { family_name, members: members.map((n, i) => ({ member_id: id + i, name: n, is_head: !i })) };
+      return f;
+    };
+    api.list.mockResolvedValue({
+      items: [named('f1', 'Dumalagan', ['Rogelio Dumalagan', 'Marites Dumalagan']), named('f2', 'Sample', ['Rosa Sample'])],
+      next_cursor: 'page-2',
+    });
+    page.refreshRegistry();
+    const el = fixture.nativeElement as HTMLElement,
+      names = () => Array.from(el.querySelectorAll('.blist tbody .t')).map((t) => t.textContent);
+    await until(
+      () => names().length === 2,
+      () => fixture.detectChanges(),
+    );
+    const box = el.querySelector<HTMLInputElement>('.bhead input[type="search"]')!;
+    box.value = 'marites';
+    box.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(names()).toEqual(['Dumalagan']);
+    expect(el.querySelector('#ev-h .bnote')!.textContent).toBe('1 of 2 shown');
+    expect(el.querySelector('.bpanel h2')!.textContent).toBe('Dumalagan');
+    box.value = 'nobody';
+    box.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(names()).toEqual([]);
+    expect(el.textContent).toContain('No family or member named “nobody” among the 2 loaded. Show more families to look further.');
+    expect(el.textContent).not.toContain('No families registered in your area yet.');
   });
 });

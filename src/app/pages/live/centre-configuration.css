@@ -541,6 +541,10 @@ fieldset {
 .seg > span {
   min-width: 4rem;
 }
+/* Test matrix D1.8: Save pressed with no result picked; the choices take the red border the other boxes get. */
+.seg[aria-invalid='true'] .res {
+  border-color: var(--rose);
+}
 .res {
   min-height: var(--ctl);
   padding: 0 var(--s-4);

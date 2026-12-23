@@ -3,7 +3,9 @@ import { signal } from '@angular/core';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
-import { NormalTransferInbox } from './normal-transfer-inbox';
+import { NormalTransferInbox, RECEIVING_NEEDS } from './normal-transfer-inbox';
+import { ApiError } from '../../core/api-client';
+import { missingAccessText } from '../../core/normal-transfer-presentation';
 import { provideRouter } from '@angular/router';
 import { until } from '../../../testing/until';
 import type { Context, Inbox } from '../../core/normal-transfer-types';
@@ -84,6 +86,27 @@ describe('receiving inbox assignment and completeness', () => {
     await page.load();
     expect(page.page()).toBeNull();
     expect(page.error()).toContain('could not be verified');
+  });
+  // Live test D5.9 (24 Dec 2026): "Your access does not include this action." never said which one was missing.
+  it('names the access a refusal is missing, from the server or from what the page needs', async () => {
+    const { page, api } = await setup();
+    api.inbox.mockRejectedValue(
+      new ApiError(403, 'MISSING_ACTION', 'Needs the View evacuee needs action on Evacuee monitoring', {
+        tab: 'sakuna',
+        item: 'Evacuee monitoring',
+        action: 'View evacuee needs',
+      }),
+    );
+    await page.load();
+    expect(page.error()).toBe(
+      'This needs “View evacuee needs” in your Evacuee monitoring access. Ask the Super Admin to add it to your role.',
+    );
+    const bare = new ApiError(403, 'MISSING_ACTION', 'Denied');
+    expect(missingAccessText(bare, RECEIVING_NEEDS, (a) => a === 'View')).toBe(
+      'This needs “Receive evacuation” and “View evacuee needs” in your Evacuee monitoring access. Ask the Super Admin to add it to your role.',
+    );
+    expect(missingAccessText(bare, RECEIVING_NEEDS, () => true)).toBeNull();
+    expect(missingAccessText(new ApiError(403, 'NO_ACCESS', 'Denied'), RECEIVING_NEEDS, () => false)).toBeNull();
   });
   it('clears previously visible receiving rows on viewed-as identity change', async () => {
     const { page, fixture, viewingAs } = await setup();

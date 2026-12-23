@@ -5,6 +5,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { describeError } from '../../core/api-client';
+import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { NormalCheckoutApi } from '../../core/normal-checkout-api';
 import { NormalCheckoutModel } from '../../core/normal-checkout-model';
 import { plainKey } from '../../core/plain-words';
@@ -194,10 +195,19 @@ export class NormalCheckoutPage {
       return s?.state === 'present' && !!s.placement && !this.lockedMember(m.member_id);
     }),
   );
-  /** The center the family is in, or the last one this person checked them out of; null when it can't be known. */
+  /**
+   * The center the people chosen are in (test matrix D6.7: a family can be at two centers), else the one the family is in,
+   * else the last one this person checked them out of; null when it can't be known.
+   */
   readonly centreId = computed(() => {
-    const c = this.model.current();
+    const c = this.model.current(),
+      chosen = this.model
+        .selected()
+        .map((id) => this.stay(id))
+        .find((s) => s?.state === 'present' && s.placement)?.placement?.centre_id;
     return (
+      this.selectedSource()?.centre_id ??
+      chosen ??
       c?.aggregate.state.stays.find((s) => s.state === 'present' && s.placement)?.placement?.centre_id ??
       this.departures()[0]?.selection.source.centre_id ??
       null
@@ -207,16 +217,16 @@ export class NormalCheckoutPage {
    * Where this page leads back to (Kim, 17 Dec 2026): the family's center, whatever page it was opened from. The list of
    * centers when the center isn't known, and Evacuees for staff who can't open center pages.
    */
-  readonly exit = computed(() => {
+  readonly exit = computed(() => this.exitTo(this.centreId()));
+  private exitTo(id: string | null) {
     if (!canOpenSub(this.access.current(), 'sakuna', 'centre-profiles'))
       return { label: 'Evacuees', button: 'Back to evacuees', url: '/sakuna/evacuee-monitoring' };
-    const id = this.centreId();
     return {
       label: 'Centers',
       button: id ? 'Back to the center' : 'Back to centers',
       url: '/sakuna/centre-profiles' + (id ? '/profile/' + id : ''),
     };
-  });
+  }
   /** This person's recorded departures of the family, newest first. */
   private readonly departures = computed(() =>
     (this.model.current()?.drafts ?? []).filter((d) => !!d.consumed_at).sort((a, b) => b.consumed_at!.localeCompare(a.consumed_at!)),
@@ -350,6 +360,7 @@ export class NormalCheckoutPage {
   private async start(allowed: boolean) {
     const epoch = ++this.epoch;
     this.placeNames.set({});
+    this.roomsRead.clear();
     this.model.destroy();
     this.starting.set(false);
     this.startError.set('');
@@ -392,7 +403,28 @@ export class NormalCheckoutPage {
         /* the fallback text stays */
       }
     }
+    // Test matrix D6.8: the counts list every room of the center, but the checkout read names only the rooms this family
+    // is in ("Room 2: 0 present" was Classroom B). The center's readiness read names every room, for someone who may open it.
+    if (!canOpenSub(this.access.current(), 'sakuna', 'centre-readiness')) return;
+    for (const id of new Set(c.counter_reads.map((r) => r.centre_id))) {
+      if (this.roomsRead.has(id)) continue;
+      this.roomsRead.add(id);
+      try {
+        const v = await this.injector.get(CentreReadinessApi).get(id);
+        if (epoch !== this.epoch) return;
+        const rooms = v.basis?.rooms ?? [];
+        this.placeNames.update((all) => ({
+          ...Object.fromEntries(rooms.map((r) => [this.placeKey({ centre_id: id, room_id: r.room_id }), r.name])),
+          ...all,
+          [id]: all[id] ?? v.centre.name,
+        }));
+      } catch {
+        /* the fallback text stays */
+      }
+    }
   }
+  /** The centers whose room names were read from their readiness, once each. */
+  private readonly roomsRead = new Set<string>();
   private learn(s: { centre_id: string; room_id: string; centre_label: string; room_label: string }) {
     this.placeNames.update((all) => ({ ...all, [this.placeKey(s)]: s.room_label, [s.centre_id]: s.centre_label }));
   }
@@ -499,9 +531,11 @@ export class NormalCheckoutPage {
     this.clearPhysical();
     this.model.setNote(field, status || null, detail);
   }
-  /** A note box: typing records it, clearing it puts it back to not given. */
+  /**
+   * How they checked. Test matrix D6.5: changing it, or typing under Others, keeps the in-person tick: the tick says
+   * they left, not how it was checked. Only a change of who is leaving clears it (chooseMember).
+   */
   chooseWay(way: string, on: boolean) {
-    this.physicalDeparture.set(false);
     this.ways.update((all) => [...all.filter((w) => w !== way), ...(on ? [way] : [])]);
     if (way !== OTHER_WAY) return;
     if (on)
@@ -510,8 +544,8 @@ export class NormalCheckoutPage {
       });
     else this.wayText.set('');
   }
+  /** A note box: typing records it, clearing it puts it back to not given. The in-person tick stays (test matrix D6.5). */
   noteText(field: 'reported_destination' | 'follow_up_note', text: string) {
-    this.physicalDeparture.set(false);
     this.model.setNote(field, text.trim() ? 'recorded' : null, text);
   }
   noteDetail(field: 'reported_destination' | 'follow_up_note', detail: string) {
@@ -576,6 +610,37 @@ export class NormalCheckoutPage {
       !!this.manualSource().trim() &&
       Array.from(this.manualSource()).length <= 2000,
   );
+  /**
+   * Test matrix D6.4: the line beside Confirm says what is still missing while it is greyed, in the order of the form,
+   * instead of "Only the selected people leave." under a button that can't be pressed.
+   */
+  readonly confirmWhy = computed(() => {
+    if (!this.model.selected().length) return 'Choose who is leaving first.';
+    if (this.recording() || this.canRecord()) return 'Only the selected people leave.';
+    if (!this.canManage()) return 'Your access doesn’t include recording departures.';
+    if (this.model.busy()) return 'Wait a moment: the page is still checking with the server.';
+    if (this.model.locked()) return 'See the note above first.';
+    const o = this.model.options();
+    if (this.reading()) return 'Their room is still being read.';
+    if (!o) return 'Their room isn’t read yet: press Check the room again, above.';
+    if (!o.source || o.authority.status !== 'available') {
+      const why = o.authority.reasons
+        .map((r) => r.detail.trim())
+        .filter(Boolean)
+        .map((d) => (/[.!?]$/.test(d) ? d : d + '.'))
+        .join(' ');
+      return 'Their departure can’t be recorded from this room now.' + (why ? ' ' + why : '');
+    }
+    const ways = this.ways(),
+      gaps = [
+        ...(ways.length ? [] : ['tick how you checked that they left']),
+        ...(ways.includes(OTHER_WAY) && !this.wayText().trim() ? ['write how you checked under Others'] : []),
+        ...(Array.from(this.manualSource()).length > 2000 ? ['shorten how you checked to 2,000 characters'] : []),
+        ...(this.notesReady() ? [] : ['finish the note you started, or clear it']),
+        ...(this.physicalDeparture() ? [] : ['tick that you checked in person that they left']),
+      ];
+    return gaps.length ? 'Before you confirm: ' + gaps.join(', ') + '.' : 'Only the selected people leave.';
+  });
   /** A note started must have its text; one left alone is recorded as "Not known or not provided". */
   readonly notesReady = computed(() =>
     Object.values(this.model.departure()).every((n) => n.status !== 'recorded' || !!String(n.detail ?? '').trim()),
@@ -632,9 +697,17 @@ export class NormalCheckoutPage {
     const c = this.model.current(),
       r = this.model.receipt();
     if (!c || !r) return;
-    const family = c.display.family_name.replace(/\s+family$/i, '').trim(),
-      here = c.display.members.filter((m) => this.stay(m.member_id)?.state === 'present').map((m) => givenName(m.name, family)),
-      url = this.exit().url;
+    // Test matrix D6.7: back to the center they left, even when someone of the family is at another center, and "still
+    // here" names only the people still at that center.
+    const from = r.selection.source?.centre_id ?? this.centreId(),
+      family = c.display.family_name.replace(/\s+family$/i, '').trim(),
+      here = c.display.members
+        .filter((m) => {
+          const s = this.stay(m.member_id);
+          return s?.state === 'present' && (!from || s.placement?.centre_id === from);
+        })
+        .map((m) => givenName(m.name, family)),
+      url = this.exitTo(from).url;
     this.clearPhysical();
     this.toasts.success(
       `${plural(r.selection.member_ids.length, 'person', 'people')} from the ${family} family checked out.` +

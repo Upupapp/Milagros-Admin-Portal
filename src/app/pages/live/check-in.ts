@@ -769,12 +769,38 @@ export class CheckInPage {
     if (!f) return;
     const gap = NEED_KINDS.find((k) => f[k].status === 'required' && !f[k].help.trim());
     if (gap) return this.needsProblem.set(NEED_LABELS[gap] + ': say what help is needed.');
-    this.answers.update((a) => ({ ...a, [this.needsFor()]: f }));
+    const id = this.needsFor();
+    this.answers.update((a) => ({ ...a, [id]: f }));
     this.problem.set('');
     this.closeNeeds();
+    // Test matrix D3.8: the server checks the rooms against the needs on record, so a changed need is written at once
+    // and the rooms read again. A need saved by mistake can then be taken back here, and the rooms follow it.
+    if (this.needsRecord()) {
+      const before = this.needsWrite;
+      this.needsWrite = this.writeNow(id, before);
+    }
   }
-  /** Saves what was just said about needs to the family's record: only what changed, for the people ticked. */
-  private async writeNeeds(again = false): Promise<void> {
+  /** One person's needs, as just saved in the dialog, written to the record; then the rooms are read for them again. */
+  private async writeNow(id: string, before: Promise<void>) {
+    const epoch = this.epoch,
+      family = this.aggregateId(),
+      mine = () => epoch === this.epoch && this.aggregateId() === family;
+    clearTimeout(this.readTimer);
+    this.readEpoch++;
+    this.reading.set(true);
+    try {
+      await before;
+      if (mine()) await this.writeNeeds(false, [id]);
+    } catch (e) {
+      if (mine()) this.problem.set(said(e) + ' Their needs weren’t saved yet: open them again beside their name and press Save.');
+    } finally {
+      if (mine() && !this.recording()) this.readRooms(0);
+    }
+  }
+  /** The write of a need changed in the dialog, if one is on its way: Record arrival waits for it. */
+  private needsWrite: Promise<void> = Promise.resolve();
+  /** Saves what was just said about needs to the family's record: only what changed, for the people ticked (or `only`). */
+  private async writeNeeds(again = false, only?: readonly string[]): Promise<void> {
     if (!this.needsRecord() && (this.unknownPeople().length || Object.keys(this.answers()).length)) {
       await this.readNeeds();
       if (!this.needsRecord()) throw Error('Their needs record couldn’t be read. Try again.');
@@ -782,7 +808,7 @@ export class CheckInPage {
     const b = this.needsRecord();
     if (!b) return;
     const members = b.state.members
-      .filter((m) => this.picked().includes(m.individual_id))
+      .filter((m) => (only ?? this.picked()).includes(m.individual_id))
       .map((m) => {
         const next = structuredClone(m),
           typed = this.answers()[m.individual_id];
@@ -801,7 +827,7 @@ export class CheckInPage {
     } catch (e) {
       if (again || !(e instanceof ApiError) || e.code !== 'VERSION_CONFLICT') throw Error(vulnerabilityError(e));
       this.needsRecord.set(await api.family(b.state.family_id));
-      await this.writeNeeds(true);
+      await this.writeNeeds(true, only);
     }
   }
 
@@ -832,6 +858,8 @@ export class CheckInPage {
     this.held.set(this.rooms());
     this.recording.set(true);
     try {
+      await this.needsWrite;
+      if (!mine()) return;
       clearTimeout(this.readTimer);
       this.readEpoch++;
       await this.reader;

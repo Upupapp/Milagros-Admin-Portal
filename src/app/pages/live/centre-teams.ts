@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
@@ -243,7 +243,24 @@ export class CentreTeamsPage {
       this.history.set([]);
     }
   }
+  /** Team choices made here and not saved yet (live test D8.3, D8.10). */
+  readonly dirty = () => !!this.data()?.can_assign && !this.saving() && this.changed();
+  /** What the leave and switch questions say: whose team would be lost. */
+  private unsavedWords() {
+    return 'The team you chose for ' + (this.picked()?.centre.name ?? 'this center') + ' isn’t saved.';
+  }
+  /** Leaving with an unsaved team asks first (the route's canDeactivate, as on Add resident). */
+  leave(): boolean {
+    return !this.dirty() || confirm(this.unsavedWords() + ' Leave this page and discard it?');
+  }
+  @HostListener('window:beforeunload', ['$event'])
+  protected unload(e: BeforeUnloadEvent) {
+    if (this.dirty()) e.preventDefault();
+  }
   protected pick(id: string) {
+    if (id === this.pickedId()) return;
+    // D8.3: opening another center drops the choices on this one, so it asks first.
+    if (this.dirty() && !confirm(this.unsavedWords() + ' Open another center and discard it?')) return;
     this.pickedId.set(id);
     this.saveError.set('');
     this.draft.set(this.current());

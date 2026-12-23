@@ -173,6 +173,15 @@ export function fromManilaInput(s: string): string | null {
     p = parts(t);
   return p.y === y && p.mo === mo - 1 && p.d === d && p.h === h && p.mi === mi && p.s === sec ? new Date(t).toISOString() : null;
 }
+/**
+ * A date and time typed in a field, as the API takes it with Manila's offset: "2026-12-24T03:15" becomes
+ * "2026-12-24T03:15:00+08:00" (test matrix D2.5, D7.2). Null when it is not a real date and time.
+ */
+export function manilaOffset(s: string): string | null {
+  if (!fromManilaInput(s)) return null;
+  const [day, time] = s.split('T');
+  return day + 'T' + (time.length === 5 ? time + ':00' : time.slice(0, 8)) + '+08:00';
+}
 /** An instant as the Manila value of a date-and-time field: "2026-10-17T12:00", with seconds and milliseconds when set. */
 export function manilaInput(v: When): string {
   const t = instant(v);

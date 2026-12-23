@@ -46,20 +46,22 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     expect(page.head().last).toBe('Sample');
     expect(page.barangay()).toBe('Bacolod');
     await page.save();
-    expect(page.problem()).toBe('Family head: fill in First name, Date of birth.');
+    // Test matrix D10.5: sex is asked too, so the person counts in the profiling sheet's age columns.
+    expect(page.problem()).toBe('Family head: fill in First name, Date of birth, Sex.');
     expect(registry.addResident).not.toHaveBeenCalled();
   });
 
   it('goes on from what is saved when one person is refused: nobody is added twice', async () => {
     const { page, registry, residents, done } = open();
-    page.setHead({ first: 'Juan', born: '1950-01-02' });
+    page.setHead({ first: 'Juan', born: '1950-01-02', sex: 'Male' });
     page.addOther();
     page.setOther(0, { first: 'Ana', born: '2000-01-02' });
     await page.save();
-    expect(page.problem()).toBe('Person 2: fill in To the head, or remove them.');
+    expect(page.problem()).toBe('Person 2: fill in Sex, To the head, or remove them.');
+    page.setOther(0, { sex: 'Female' });
     page.setOther(0, { relation: 'Child' });
     page.addOther();
-    page.setOther(1, { first: 'Ben', born: '2010-01-02', relation: 'Child' });
+    page.setOther(1, { first: 'Ben', born: '2010-01-02', sex: 'Male', relation: 'Child' });
     // Ben is saved but the answer is lost: the second try is told so, and goes on.
     residents.addMember
       .mockResolvedValueOnce({})
@@ -70,7 +72,13 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     expect(done).toEqual([]);
     await page.save();
     expect(registry.addResident).toHaveBeenCalledTimes(1);
-    expect(registry.addResident.mock.calls[0][0]).toMatchObject({ firstName: 'Juan', lastName: 'Sample', classes: ['Senior Citizen'] });
+    expect(registry.addResident.mock.calls[0][0]).toMatchObject({
+      firstName: 'Juan',
+      lastName: 'Sample',
+      sex: 'Male',
+      classes: ['Senior Citizen'],
+    });
+    expect(residents.addMember.mock.calls.map((c) => (c[1] as { sex: string }).sex)).toEqual(['Female', 'Male', 'Male']);
     expect(residents.addMember.mock.calls.map((c) => (c[1] as { full_name: string }).full_name)).toEqual([
       'Ana Sample',
       'Ben Sample',
@@ -81,7 +89,7 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
 
   it('when the head’s save gets no answer, says to search before adding again', async () => {
     const { page, registry } = open();
-    page.setHead({ first: 'Juan', born: '1990-01-02' });
+    page.setHead({ first: 'Juan', born: '1990-01-02', sex: 'Male' });
     registry.addResident.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
     await page.save();
     expect(page.problem()).toContain('search for them before adding them again');

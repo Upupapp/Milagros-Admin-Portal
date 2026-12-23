@@ -5,9 +5,9 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
-import { AccessService } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import { loadApiSession } from '../../core/session';
 import {
   CentreConfigurationApi,
@@ -32,12 +32,58 @@ import {
   resultOf,
 } from '../../core/centre-configuration-api';
 import { CentreOriginalsApi, OriginalIntent, ORIGINAL_MAX_BYTES, originalDigest, originalMime } from '../../core/centre-originals-api';
+import { CentreReadinessApi, RView, approvalEndsNote } from '../../core/centre-readiness-api';
 import { LiveConfigurationSummary } from './configuration-summary';
 import { dateTime, fmtDate, fromManilaInput, manilaDay, manilaInput, timeOfDay } from '../../core/dates';
 import { Icon } from '../../core/ui';
 import { InfoTip } from '../info-tip';
 type CommandKind = 'create' | 'inventory' | 'policy' | 'evidence' | 'submit' | 'withdraw' | 'rebind';
 type Pending = { uuid: string; kind: CommandKind | 'lookup'; centre_id: string };
+type FormKind = 'inventory' | 'evidence' | 'policy';
+/** A box a part still needs: its key (for the red box), its label on the page, and how the Setup pop-up says it. */
+type Gap = [key: string, label: string, phrase: string];
+/** Both ways the server may point into the rooms: from the request (`/inventory/rooms/0/name`) or from the inventory. */
+const inventoryLabels = (pairs: [string, string][]): FieldLabels =>
+  Object.fromEntries(pairs.flatMap(([path, label]) => [['/inventory' + path, label] as const, [path, label] as const]));
+/** The rooms form's labels, so a refused save names each box as the page does (test matrix D1.2, D1.4), never "Rooms people". */
+const INVENTORY_LABELS = inventoryLabels([
+  ['/zones/*/name', 'Zone name'],
+  ['/zones/*/archived', 'Zone in use'],
+  ['/rooms/*/name', 'Room name'],
+  ['/rooms/*/zone_id', 'Zone'],
+  ['/rooms/*/people', 'Limit'],
+  ['/rooms/*/accessible', 'Accessible'],
+  ['/rooms/*/restrictions', 'Restrictions'],
+  ['/rooms/*/archived', 'Room in use'],
+]);
+/** The evidence form's labels by kind (test matrix D1.7–D1.9): "What this covers" or "Service", never "Fields subject". */
+function evidenceLabels(kind: OEFields['kind']): FieldLabels {
+  return {
+    '/fields/subject': kind === 'service' ? 'Service' : 'What this covers',
+    '/fields/claimed_assessor': 'Who assessed it',
+    '/fields/qualification_source': 'Where their qualification is recorded',
+    '/fields/status': kind === 'service' ? 'Service status' : 'Result',
+    '/fields/room_id': 'Rooms covered',
+    '/fields/limit': 'Usable limit (people)',
+    '/fields/source': 'Where the evidence is',
+    '/fields/source_revision': 'Version or date of the source',
+    '/fields/effective': 'Takes effect',
+    '/fields/expires': 'Expires',
+    '/fields/finding': kind === 'capacity' ? 'Notes on the limit' : kind === 'service' ? 'What was found, and any limits' : 'Checks',
+    '/fields/action': 'What needs to be done',
+  };
+}
+const POLICY_LABELS: FieldLabels = {
+  '/policy/source': 'Source',
+  '/policy/source_revision': 'Version or date of the source',
+  '/policy/context': 'Notes',
+  '/policy/requirements': 'Draft rules',
+  '/policy/separation': 'Who reviews',
+  '/policy/effective': 'Takes effect',
+  '/policy/expires': 'Expires',
+  '/policy/proposed_roles': 'Roles that may approve',
+  '/policy/proposed_approver_ids': 'People who may approve',
+};
 @Component({
   selector: 'app-live-centre-configuration',
   imports: [DidNote, FormsModule, RouterLink, LiveConfigurationSummary, Icon, InfoTip],
@@ -52,6 +98,10 @@ export class LiveCentreConfiguration {
   /** Date-and-time pickers show and take Manila time; the record keeps the instant (E2E 11 Dec 2026: no typed ISO times). */
   readonly localTime = (v: string | null | undefined) => (v ? manilaInput(v) : '');
   readonly fromLocal = (v: string) => (v ? fromManilaInput(v) : null);
+  /** Test matrix D3.0: a facility tick changes the profile but not its name or address, so "When linked" and "Now" match. */
+  sameSummary(r: OView) {
+    return r.profile_snapshot.name === r.current_profile.name && r.profile_snapshot.address === r.current_profile.address;
+  }
   /** A room's zone by name, from the record already read. */
   zoneName(r: OView, id: string) {
     return r.inventory.zones.find((z) => z.id === id)?.name ?? 'No zone';
@@ -77,6 +127,11 @@ export class LiveCentreConfiguration {
   readonly part = input('rooms');
   /** After each confirmed save, so the center page can read the setup and readiness again. */
   readonly saved = output<void>();
+  /** In the pop-up: what a save ends (the readiness approval), as the center page read it (test matrix D2.11, D4.2). */
+  readonly endsNote = input<string | null>(null);
+  private readonly readinessApi = inject(CentreReadinessApi);
+  /** On the full page, the center's readiness, read for the same note; null when this person can't open readiness. */
+  readonly readiness = signal<RView | null>(null);
   readonly embedded = computed(() => !!this.centre());
   private readonly routeView = toSignal(this.route.paramMap.pipe(map((p) => p.get('view') ?? 'overview')), { initialValue: 'overview' });
   private readonly routeQuery = toSignal(this.route.queryParamMap.pipe(map((p) => p.get('centre') ?? '')), { initialValue: '' });
@@ -224,6 +279,7 @@ export class LiveCentreConfiguration {
   clearProtected() {
     this.clearForms();
     this.record.set(null);
+    this.readiness.set(null);
     this.latest.set(null);
     this.receipt.set(null);
     this.history.set([]);
@@ -242,6 +298,7 @@ export class LiveCentreConfiguration {
     this.context.set(ctx);
   }
   clearForms() {
+    this.tried.set('');
     this.inventory = { zones: [], rooms: [] };
     this.blankEvidence();
     this.policy = emptyOP();
@@ -345,6 +402,7 @@ export class LiveCentreConfiguration {
     this.selected.set('');
     this.notice.set('');
     this.record.set(null);
+    this.readiness.set(null);
     this.latest.set(null);
     this.history.set([]);
     this.receipt.set(null);
@@ -382,6 +440,7 @@ export class LiveCentreConfiguration {
         this.record.set(r);
         this.resetFrom(r);
       } else if (chosen) this.notice.set('This center hasn’t been set up. Opening this page doesn’t start it.');
+      if (chosen) void this.readApproval(n);
       if (this.pending()) this.notice.set('An earlier save didn’t finish clearly. Check what was saved; new saves are blocked until then.');
     } catch (e) {
       if (this.valid(n)) this.fail(e);
@@ -390,6 +449,7 @@ export class LiveCentreConfiguration {
     }
   }
   resetFrom(r: OView) {
+    this.tried.set('');
     this.inventory = structuredClone(r.inventory);
     this.policy = r.policy ? this.policyFields(r.policy) : emptyOP();
     this.roles = this.policy.proposed_roles.join('\n');
@@ -681,49 +741,106 @@ export class LiveCentreConfiguration {
     }
   }
   /**
-   * Owner, 15 Dec 2026: in the Setup pop-up a part saves only once its required fields are filled, and the next part opens
-   * only after it is saved. The fields each part needs; empty when it can be saved. The full page keeps its own rules.
+   * The boxes a part still needs, empty when it can be saved. Owner, 15 Dec 2026: in the Setup pop-up a part saves only once
+   * they are filled, and the next part opens only after it is saved; the pop-up also wants a zone and a room in use. Test
+   * matrix D1.2, D1.7–D1.9 (24 Dec 2026): the full page checks the same boxes before sending, and turns them red.
    */
-  need(kind: 'inventory' | 'evidence' | 'policy'): string[] {
-    if (!this.embedded()) return [];
+  private gaps(kind: FormKind): Gap[] {
     const blank = (s: string | null | undefined) => !s?.trim();
-    const out: string[] = [];
+    const out: Gap[] = [];
     if (kind === 'inventory') {
-      const inv = this.inventory;
-      if (!inv.zones.some((z) => !z.archived)) out.push('a zone in use');
-      if (inv.zones.some((z) => blank(z.name))) out.push('each zone’s name');
-      if (!inv.rooms.some((r) => !r.archived)) out.push('a room in use');
-      if (inv.rooms.some((r) => blank(r.name))) out.push('each room’s name');
-      if (inv.rooms.some((r) => !r.zone_id)) out.push('each room’s zone');
-      // Test matrix B2.6: a limit below 0 was refused by the server as "Rooms people"; the page says it first.
-      if (inv.rooms.some((r) => r.people !== null && (!Number.isInteger(r.people) || r.people < 0)))
-        out.push('each room’s limit as a whole number, 0 or more');
+      const inv = this.inventory,
+        pop = this.embedded();
+      if (pop && !inv.zones.some((z) => !z.archived)) out.push(['zones', 'A zone in use', 'a zone in use']);
+      for (const z of inv.zones) if (blank(z.name)) out.push(['zone:' + z.id, 'Zone name', 'each zone’s name']);
+      if (pop && !inv.rooms.some((r) => !r.archived)) out.push(['rooms', 'A room in use', 'a room in use']);
+      for (const r of inv.rooms) if (blank(r.name)) out.push(['room:' + r.id + ':name', 'Room name', 'each room’s name']);
+      for (const r of inv.rooms) if (!r.zone_id) out.push(['room:' + r.id + ':zone', 'Zone', 'each room’s zone']);
+      // Test matrix B2.6, D1.4: a limit below 0 was refused by the server as "Rooms people"; the page says it first.
+      for (const r of inv.rooms)
+        if (r.people !== null && (!Number.isInteger(r.people) || r.people < 0))
+          out.push(['room:' + r.id + ':limit', 'Limit (a whole number, 0 or more)', 'each room’s limit as a whole number, 0 or more']);
       return out;
     }
     if (kind === 'policy') {
       const p = this.policy;
-      if (blank(p.source)) out.push('Source');
-      if (!p.effective) out.push('Takes effect');
-      if (blank(p.requirements)) out.push('Draft rules');
+      if (blank(p.source)) out.push(['policy-source', 'Source', 'Source']);
+      if (!p.effective) out.push(['policy-effective', 'Takes effect', 'Takes effect']);
+      if (blank(p.requirements)) out.push(['requirements', 'Draft rules', 'Draft rules']);
       return out;
     }
     const f = this.fields;
     if (f.withdrawn) return out;
-    if (blank(f.subject)) out.push(f.kind === 'service' ? 'Service' : 'What this covers');
+    const subject = f.kind === 'service' ? 'Service' : 'What this covers';
+    if (blank(f.subject)) out.push(['subject', subject, subject]);
     if (f.kind === 'service') return out;
-    if (f.kind === 'assessment' && blank(f.claimed_assessor)) out.push('Who assessed it');
-    if (f.kind === 'assessment' && !resultOf(f.status)) out.push('the result');
-    if (f.kind === 'assessment' && this.needsAction() && blank(f.action)) out.push('What needs to be done');
-    if (!f.effective) out.push('Takes effect');
-    if (blank(f.source) && !this.file()) out.push('a file, or where the evidence is');
+    if (f.kind === 'assessment' && blank(f.claimed_assessor)) out.push(['claimed', 'Who assessed it', 'Who assessed it']);
+    if (f.kind === 'assessment' && !resultOf(f.status)) out.push(['result', 'Result', 'the result']);
+    if (f.kind === 'assessment' && this.needsAction() && blank(f.action))
+      out.push(['action', 'What needs to be done', 'What needs to be done']);
+    if (!f.effective) out.push(['effective', 'Takes effect', 'Takes effect']);
+    if (blank(f.source) && !this.file())
+      out.push([
+        'source',
+        this.editing ? 'Where the evidence is' : 'Where the evidence is (or attach a file)',
+        'a file, or where the evidence is',
+      ]);
     return out;
+  }
+  /** What the Setup pop-up still needs, beside its greyed Save. The full page checks when Save is pressed instead. */
+  need(kind: FormKind): string[] {
+    if (!this.embedded()) return [];
+    return [...new Set(this.gaps(kind).map((g) => g[2]))];
+  }
+  /** Save pressed on the full page with boxes empty: which form, so its boxes turn red (test matrix D1.2, D1.7–D1.9). */
+  readonly tried = signal<FormKind | ''>('');
+  /** A box to show red: Save was pressed and it is still empty or wrong. */
+  bad(kind: FormKind, key: string): true | null {
+    return this.tried() === kind && this.gaps(kind).some((g) => g[0] === key) ? true : null;
+  }
+  /** The line under the form naming the red boxes by their labels; it goes once they are filled. */
+  missingLine(kind: FormKind): string {
+    if (this.tried() !== kind) return '';
+    const labels = [...new Set(this.gaps(kind).map((g) => g[1]))];
+    return labels.length ? 'Fill in the boxes in red: ' + labels.join(', ') + '. Nothing was saved.' : '';
+  }
+  /**
+   * Test matrix D2.11, D4.2: the MDRRMO approves the center's setup as it is, so any save here ends an approval in force and
+   * stops check-in. Said beside each Save, with how many people are inside.
+   */
+  approvalNote(): string {
+    return this.embedded() ? (this.endsNote() ?? '') : approvalEndsNote(this.readiness());
+  }
+  /** The full page reads the center's readiness for that note, when this person can open readiness; quietly none if not. */
+  private async readApproval(n: number) {
+    this.readiness.set(null);
+    const c = this.chosen(),
+      p = this.access.current();
+    if (this.embedded() || !c || !canOpenSub(p, 'sakuna', 'centre-readiness') || !can(p, 'sakuna', 'Centre readiness', 'View')) return;
+    try {
+      const r = await this.readinessApi.get(c.id, this.controller.signal);
+      if (this.valid(n) && this.chosen()?.id === c.id) this.readiness.set(r);
+    } catch {
+      // No note without the record: the save itself is unchanged.
+    }
   }
   /** Needs work and Failed say what needs to be done; Passed doesn't. */
   needsAction() {
     return this.fields.status === 'Attention' || this.fields.status === 'Unavailable';
   }
   async write(kind: CommandKind) {
-    if ((kind === 'inventory' || kind === 'evidence' || kind === 'policy') && this.need(kind).length) return;
+    if (kind === 'inventory' || kind === 'evidence' || kind === 'policy') {
+      if (this.need(kind).length) return;
+      // The draft rules keep the server's own rules on the full page; rooms and evidence are checked as in the pop-up.
+      const miss = kind === 'policy' ? [] : this.gaps(kind);
+      if (miss.length) {
+        this.tried.set(kind);
+        // A missing start date shows its picker, so the red box is on screen.
+        if (miss.some((g) => g[0] === 'effective')) this.pickDate = true;
+        return;
+      }
+      this.tried.set('');
+    }
     const action =
       kind === 'evidence'
         ? 'Record configuration evidence'
@@ -816,12 +933,22 @@ export class LiveCentreConfiguration {
             : 'Saved with the file attached. The center still can’t receive evacuees until it is approved.',
         );
       }
+      // The save ended any approval in force, so the note beside Save is read again.
+      void this.readApproval(n);
       this.saved.emit();
     } catch (e) {
       if (!this.valid(n)) return;
       if (e instanceof ApiError && [400, 409, 422].includes(e.status)) {
         this.resolved();
-        this.errors.set([describeError(e)]);
+        const labels =
+          kind === 'inventory'
+            ? INVENTORY_LABELS
+            : kind === 'evidence'
+              ? evidenceLabels(this.fields.kind)
+              : kind === 'policy'
+                ? POLICY_LABELS
+                : undefined;
+        this.errors.set([describeError(e, labels)]);
         if (e.status === 409) {
           this.conflict.set(true);
           try {

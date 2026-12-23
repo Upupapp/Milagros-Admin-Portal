@@ -8,18 +8,30 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiError, FieldLabels, describeError } from '../../core/api-client';
+import { ApiError, FieldLabels, describeError, isStaleWrite } from '../../core/api-client';
 import { plural } from '../../core/overview';
 import { familyNeeds } from '../../core/family-needs';
-/** E2E1-06: a refused form names its fields by their visible labels (the assistance form's fields body). */
+/**
+ * E2E1-06: a refused form names its fields by their visible labels (the assistance form's fields body). Test matrix D7.1
+ * (24 Dec 2026): the labels as the form shows them ("Given by", "When"), not the server's ("Recorded provider").
+ */
 export const EVAC_LABELS: FieldLabels = {
   '/fields/kind': 'Assistance kind',
-  '/fields/provider': 'Recorded provider',
-  '/fields/occurred_at': 'Performed at',
-  '/fields/follow_up': 'Required follow-up',
-  '/fields/citizen_summary': 'Citizen-safe summary',
-  '/fields/private_note': 'Private staff note',
+  '/fields/provider': 'Given by',
+  '/fields/occurred_at': 'When',
+  '/fields/follow_up': 'Follow-up needed',
+  '/fields/citizen_summary': 'Summary the resident sees',
+  '/fields/private_note': 'Staff-only note',
+  '/source': 'How the follow-up was completed',
 };
+/**
+ * The "When" picker's Manila date and time ("2026-12-24T03:15") as the instant the server takes, with Manila's +08:00
+ * offset ("2026-12-24T03:15:00+08:00"); null when it is blank or not a real date and time.
+ */
+export const aidTime = manilaOffset;
+/** A refusal the server answered for certain (a 4xx with its own code): nothing was saved, so the form stays open. */
+const refused = (e: unknown) =>
+  e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && !!e.code && !e.code.startsWith('HTTP_');
 import { loadApiSession } from '../../core/session';
 import {
   EvacuationApi,
@@ -43,9 +55,9 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { OPS_BOARD_STYLES } from '../board/ops-board';
-import { dateTime } from '../../core/dates';
+import { dateTime, manilaOffset } from '../../core/dates';
 import { Toasts } from '../../core/toast';
-import { revealPart } from '../reveal-alert';
+import { revealAlert, revealPart } from '../reveal-alert';
 type Kind = 'assistance' | 'complete' | 'preparation';
 interface PendingRef {
   uuid: string;
@@ -128,6 +140,7 @@ function arrivable(c: EvacBundle) {
     .pin { position: sticky; top: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); }
     .next .btn { flex: 1; justify-content: center; text-align: center; }
     .bhead .btn.small { min-height: var(--ctl); }
+    .bhead .find { flex: 0 1 16rem; } .bhead .find input { min-height: var(--ctl); }
     .bfoot.next .btn.primary { flex: 1 0 100%; min-height: var(--ctl-xl); font-size: var(--fs-lg); font-weight: 600; box-shadow: var(--shadow-brand); }
     .next .soft { border-color: var(--brand-200); background: var(--brand-50); color: var(--brand-700); font-weight: 600; }`,
     // Family registry A (owner, 8 Dec 2026).
@@ -222,9 +235,21 @@ export class LiveEvacuees {
           ? 'Family registry and assistance'
           : 'Arrival, transfer and checkout aren’t available';
   readonly chips = computed(() => groupChips('evacuation-centres', this.access.current()));
-  /** The registry's selected row (the first until one is picked). */
+  /**
+   * Test matrix D10.2 (24 Dec 2026): a name search on the families list. It looks through the families loaded on screen
+   * (family name or any member's name); Show more families loads the next ones.
+   */
+  readonly query = signal('');
+  readonly shownRows = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    if (!q) return this.rows();
+    return this.rows().filter(
+      (c) => c.display.family_name.toLowerCase().includes(q) || c.display.members.some((m) => m.name.toLowerCase().includes(q)),
+    );
+  });
+  /** The registry's selected row (the first shown until one is picked). */
   readonly pickedId = signal('');
-  readonly picked = computed(() => this.rows().find((c) => c.aggregate.id === this.pickedId()) ?? this.rows()[0] ?? null);
+  readonly picked = computed(() => this.shownRows().find((c) => c.aggregate.id === this.pickedId()) ?? this.shownRows()[0] ?? null);
   stateText(c: EvacBundle) {
     return physicalStateLine(c.aggregate.state, c.display.members.length);
   }
@@ -340,6 +365,24 @@ export class LiveEvacuees {
   private knownConflict = false;
   /** The assistance form opens by itself while it holds typed input, so retained input is never hidden. */
   readonly aidStarted = computed(() => Object.values(this.aid()).some((v) => !!String(v ?? '').trim()));
+  /**
+   * Save assistance pressed with boxes empty: they turn red and one line names them as the form labels them, and nothing
+   * is sent (test matrix D7.1, 24 Dec 2026: the form sent blanks and the server named its own fields).
+   */
+  readonly aidTried = signal(false);
+  private readonly aidMissing = computed(() => {
+    const f = this.aid();
+    const all: [string, string, boolean][] = [
+      ['kind', 'Assistance kind', !f.kind.trim()],
+      ['provider', 'Given by', !f.provider.trim()],
+      ['occurred_at', 'When', !aidTime(f.occurred_at)],
+      ['follow_up', 'Follow-up needed', !f.follow_up.trim()],
+    ];
+    return all.filter((m) => m[2]);
+  });
+  readonly aidBad = computed<ReadonlySet<string>>(() => new Set(this.aidTried() ? this.aidMissing().map((m) => m[0]) : []));
+  /** What the assistance form says under its fields: what is missing, or why the server refused it (nothing was saved). */
+  readonly aidProblem = signal('');
   constructor() {
     effect(() => {
       this.access.current();
@@ -412,6 +455,8 @@ export class LiveEvacuees {
   }
   private clearActions() {
     this.aid.set(blankAid());
+    this.aidTried.set(false);
+    this.aidProblem.set('');
     this.completing.set(null);
     this.completionSource.set('');
     this.preparationFields.set(blankPreparation());
@@ -421,6 +466,7 @@ export class LiveEvacuees {
     this.rows.set([]);
     this.next.set(null);
     this.listed.set(false);
+    this.query.set('');
     this.record.set(null);
     this.latest.set(null);
     this.assistance.set([]);
@@ -539,12 +585,19 @@ export class LiveEvacuees {
       follow_up: d.follow_up,
     });
   }
-  private async loadFamily(g: number) {
+  /**
+   * The family, its assistance and its requests from the server. `inPlace` (after a good save) keeps what is on screen
+   * until the new copy arrives, so the family stays in view (test matrix D7.5, 24 Dec 2026: the page went blank under
+   * "Working…" and "Check what was saved" until the next load).
+   */
+  private async loadFamily(g: number, inPlace = false) {
     const id = this.id;
     if (!id) return;
-    this.record.set(null);
-    this.assistance.set([]);
-    this.requests.set([]);
+    if (!inPlace) {
+      this.record.set(null);
+      this.assistance.set([]);
+      this.requests.set([]);
+    }
     const c = await this.api.get(id, this.controller.signal);
     if (g !== this.generation) return;
     const [a, r] = await Promise.all([
@@ -573,9 +626,20 @@ export class LiveEvacuees {
       result = await p.execute();
     } catch (e) {
       if (g === this.generation && e instanceof ApiError) {
-        if (e.status === 409) {
+        // A newer version on the server (VERSION_CONFLICT, EVAC_SOURCE_CHANGED): compare, then keep or discard the input.
+        if (isStaleWrite(e)) {
           this.conflict.set(true);
-          this.knownConflict = ['VERSION_CONFLICT', 'EVAC_SOURCE_CHANGED'].includes(e.code);
+          this.knownConflict = true;
+        } else if (refused(e)) {
+          // Test matrix D7.1/D7.2 (24 Dec 2026): the server said no, so nothing is waiting to be checked. A refusal never
+          // reads as an unclear save and never locks the form: what was typed stays, and the form says what to fix.
+          // Only an unknown outcome (no answer, a time-out, a server failure) keeps the save reference.
+          this.clearPending();
+          if (p.ref.kind === 'assistance' && e.status !== 401 && e.status !== 403) {
+            this.aidProblem.set(describeError(e, EVAC_LABELS));
+            revealAlert(this.host, this.injector);
+            return;
+          }
         }
       }
       throw e;
@@ -597,11 +661,11 @@ export class LiveEvacuees {
       }
       return;
     }
+    // Test matrix D7.5: the toast is the note; the family and its assistance list stay on screen while they are read again.
     const a = result as EvacAssistance;
     this.receipt.set({ uuid: p.ref.uuid, id: a.id, version: a.version, kind });
     this.readRequired.set(true);
-    await this.loadFamily(g);
-    if (g === this.generation) this.notice.set('Saved.');
+    await this.loadFamily(g, true);
   }
   private write(kind: Kind, execute: (key: EvacKey) => Promise<unknown>, expected_version: number) {
     if (this.pendingRef() || this.conflict() || this.readRequired()) return Promise.resolve();
@@ -617,7 +681,17 @@ export class LiveEvacuees {
   saveAssistance() {
     const c = this.record();
     if (!c || !c.identity_current || !this.canWrite('Record evacuee assistance')) return;
-    const f = structuredClone(this.aid());
+    const miss = this.aidMissing();
+    if (miss.length) {
+      this.aidTried.set(true);
+      this.aidProblem.set('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.');
+      revealAlert(this.host, this.injector);
+      return;
+    }
+    this.aidTried.set(false);
+    this.aidProblem.set('');
+    // D7.2: "When" is a Manila date and time from the picker, sent with its +08:00 offset.
+    const f = { ...structuredClone(this.aid()), occurred_at: aidTime(this.aid().occurred_at)! };
     if (f.private_note && !this.can('View evacuee needs')) return;
     this.write('assistance', (k) => this.api.recordAssistance(c.aggregate.id, f, k), c.aggregate.version);
   }

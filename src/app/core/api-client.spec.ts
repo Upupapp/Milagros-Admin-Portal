@@ -259,6 +259,17 @@ describe('the API client', () => {
     expect(describeError(refused, labels)).toContain('Barangays');
   });
 
+  it('says zod\'s "Invalid ISO datetime" as choosing a date and time, under the field\'s label (test matrix D2.5)', () => {
+    const refused = new ApiError(400, 'VALIDATION_FAILED', 'Invalid body', [
+      { path: '/checked_at', message: 'Invalid ISO datetime' },
+      { path: '/evidence', message: 'Required' },
+    ]);
+    expect(describeError(refused, { '/checked_at': 'Details checked on', '/evidence': 'How you checked' })).toBe(
+      'Some details need fixing. Details checked on: choose a date and time. How you checked: fill this in.',
+    );
+    expect(describeError(refused)).toBe('Some details need fixing. Checked at: choose a date and time. Evidence: fill this in.');
+  });
+
   it('names the missing triage items of TRIAGE_EVIDENCE_REQUIRED and DUPLICATE_REVIEW_REQUIRED when labels are given', () => {
     const labels = {
       '/triage/location_reviewed': 'Reviewed location_reviewed',

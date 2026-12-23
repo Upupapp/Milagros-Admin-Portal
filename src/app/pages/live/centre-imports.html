@@ -133,7 +133,24 @@
                     </td>
                     <td>{{ row.preview.line }}</td>
                     <td>
-                      <b>{{ row.fields.name }}</b><small>{{ row.fields.barangay }} · {{ row.fields.address }}</small>
+                      @if (row.fields.name) {
+                        <b>{{ row.fields.name }}</b>
+                      } @else {
+                        <b class="miss">No name</b>
+                      }
+                      <small
+                        >@if (row.fields.barangay) {
+                          {{ row.fields.barangay }}
+                        } @else {
+                          <span class="miss">no barangay</span>
+                        }
+                        ·
+                        @if (row.fields.address) {
+                          {{ row.fields.address }}
+                        } @else {
+                          <span class="miss">no address</span>
+                        }</small
+                      >
                       <details class="disc quiet">
                         <summary><app-icon name="chevron" [size]="12" />Private details</summary>
                         <p>
@@ -172,11 +189,8 @@
                     </td>
                     <td>
                       @if (row.preview.errors.length) {
-                        <span class="row nowrap"
-                          ><span class="pill plain tone-rose">Needs fixing in the file</span
-                          ><app-info about="Needs fixing in the file"><p>Needs fixing in the file: {{ row.preview.errors.join(' ') }}</p></app-info
-                          ></span
-                        >
+                        <span class="pill plain tone-rose">Needs fixing in the file</span>
+                        <span class="why bad">{{ fix(row.fields, row.preview.errors) }}</span>
                       } @else if (row.sending) {
                         <span class="fine">Sending…</span>
                       } @else if (row.unresolved) {

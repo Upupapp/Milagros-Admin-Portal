@@ -8,12 +8,15 @@ import { describeError } from '../../core/api-client';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NORMAL_TRANSFER_CONTRACT as C } from '../../core/normal-transfer-types';
 import type { Context, Inbox } from '../../core/normal-transfer-types';
-import { transferStateText } from '../../core/normal-transfer-presentation';
+import { missingAccessText, transferReasonText, transferStateText } from '../../core/normal-transfer-presentation';
 import { officeAccessGate } from '../../core/office-access-api';
 import { Icon } from '../../core/ui';
 import { OFFICE_ACCESS_PATH } from './office-access';
 import { PageFrame } from '../page-frame';
 import { tabByKey } from '../../core/nav';
+
+/** What the receiving inbox needs in Evacuee monitoring, named when the server refuses without naming one (live test D5.9). */
+export const RECEIVING_NEEDS = ['View', 'Receive evacuation', 'View evacuee needs'] as const;
 
 @Component({
   selector: 'app-normal-transfer-inbox',
@@ -42,6 +45,7 @@ export class NormalTransferInbox {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly stateText = transferStateText;
+  readonly reasonText = transferReasonText;
   /** Office assignments opens only for someone who may give them. */
   readonly mayAssign = computed(() => officeAccessGate(this.access.current()) === 'ok');
   readonly assignPath = OFFICE_ACCESS_PATH;
@@ -166,6 +170,9 @@ export class NormalTransferInbox {
     this.page.set(page);
   }
   private message(error: unknown) {
+    // Live test D5.9 (24 Dec 2026): "Your access does not include this action." never said which one.
+    const missing = missingAccessText(error, RECEIVING_NEEDS, (a) => can(this.access.current(), 'sakuna', 'Evacuee monitoring', a));
+    if (missing) return missing;
     return error instanceof Error && 'status' in error
       ? describeError(error)
       : 'Receiving records could not be verified. Refresh current records before proceeding.';
