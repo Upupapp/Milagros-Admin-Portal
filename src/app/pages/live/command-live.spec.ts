@@ -108,6 +108,7 @@ describe('S03 protected command state', () => {
     const { page } = setup();
     // The response has a photo, so the closure needs no reason for missing proof (E2E 11 Dec 2026).
     page.bundle.set({ incident: { id: 'case', version: 3, response_evidence_ids: ['r1'] } } as unknown as CommandBundle);
+    page.setClosure('summary', 'Sample: family moved to higher ground.');
     const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
     page.proposeClosure();
     expect(execute.mock.calls[0][1]).toBe('Respond');
@@ -129,7 +130,14 @@ describe('S03 protected command state', () => {
       .mockResolvedValue({ incident: { id: 'synthetic-case', version: 1 } });
     Object.assign(api, { create });
     page.reporter.set('PRIVATE REPORTER');
-    page.fields.update((f) => ({ ...f, title: 'PRIVATE ORIGINAL' }));
+    page.officeId.set('office-1');
+    page.barangayId.set('barangay-1');
+    page.fields.update((f) => ({
+      ...f,
+      title: 'PRIVATE ORIGINAL',
+      description: 'Sample: water on the road.',
+      location: { ...f.location, description: 'Sample: Purok 3' },
+    }));
     await page.create();
     const original = structuredClone(create.mock.calls[0][0]);
     expect(page.pending()?.client_uuid).toBe(original.client_uuid);
@@ -282,6 +290,7 @@ describe('S03 protected command state', () => {
     page.bundle.set({
       incident: { id: 'case', version: 6, phase: 'responding', evacuees_transported: true, response_evidence_ids: ['r1'] },
     } as unknown as CommandBundle);
+    page.setClosure('summary', 'Sample: family moved to higher ground.');
     const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
     page.proposeClosure();
     expect(execute).not.toHaveBeenCalled();
@@ -1406,7 +1415,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     // Owner (17 Dec 2026): said once, under its own field; the note above the form does not repeat it.
     expect(el.querySelector('#closure-wait')).toBeNull();
     const send = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Send for approval')!;
-    expect(send.disabled).toBe(true);
+    // Test matrix A6: the button stays pressable; pressed, it names what is missing.
+    expect(send.disabled).toBe(false);
     expect(send.getAttribute('aria-describedby')).toBe('closure-exception-why');
     page.setClosure('exception', 'Synthetic: nothing a response team could act on.');
     fixture.detectChanges();
@@ -2877,8 +2887,9 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     page.proposeClosure();
     expect(execute).not.toHaveBeenCalled();
     expect(page.error()).toBe(
-      'Some details need fixing. Nothing was sent; your entries are kept. Why some proof is missing: No team was sent, so say why there is no proof of a response.',
+      'Some details need fixing. Nothing was sent; your entries are kept. What was done: say what the team did. Why some proof is missing: No team was sent, so say why there is no proof of a response.',
     );
+    page.setClosure('summary', 'Sample: checked; nothing to act on.');
     page.setClosure('exception', 'Synthetic: nothing a response team could act on.');
     expect(page.closureEligible()).toBe(true);
     page.proposeClosure();
@@ -2924,5 +2935,85 @@ describe('Sakuna review (23 Dec 2026): a step the incident passed reads as done'
     expect(d.page.stepDone()).toBe('dispatch');
     d.page.moreTeams.set(true);
     expect(d.page.stepDone()).toBeNull();
+  });
+});
+describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back closure says why', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('Add the report with empty boxes names each one and sends nothing', async () => {
+    const { page, current, api } = setup();
+    current.set(person(['View', 'Edit']));
+    page.busy.set(false);
+    const create = vi.fn();
+    Object.assign(api, { create });
+    await page.create();
+    expect(create).not.toHaveBeenCalled();
+    expect(page.error()).toBe(
+      'Fill in the boxes in red: Office handling it, Barangay, Short title, What they said, Who reported it, Place or landmark.',
+    );
+    expect([...page.intakeBad()]).toEqual(['office', 'barangay', 'title', 'description', 'reporter', 'place']);
+    page.newIntake();
+    expect(page.intakeBad().size).toBe(0);
+  });
+  it('the duplicate box takes the report number and sends that report’s id', async () => {
+    const { page } = setup('validate');
+    page.bundle.set({ incident: { id: 'case-11', version: 2, phase: 'received' } } as unknown as CommandBundle);
+    const list = vi
+      .spyOn(page['registerApi'], 'list')
+      .mockResolvedValue({ items: [{ kind: 'command', id: 'case-10', ref: 'IR-2026-0010' }] } as never);
+    const execute = vi.spyOn(page as unknown as { executeCase: () => Promise<void> }, 'executeCase').mockResolvedValue();
+    page.setTriage('decision', 'duplicate');
+    page.setTriage('source', 'Sample: barangay tanod');
+    page.setTriage('notes', 'Sample: same flood as the earlier report.');
+    page.setTriage('duplicates_checked', true);
+    page.setDupRef('ir-2026-0010');
+    await page.verify();
+    expect(list).toHaveBeenCalledWith({ q: 'ir-2026-0010' }, null, 10);
+    expect((execute.mock.calls[0] as unknown[])[2]).toMatchObject({ triage: { duplicate_of: 'case-10' } });
+    list.mockResolvedValue({ items: [] } as never);
+    page.setDupRef('IR-2026-0999');
+    await page.verify();
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(page.error()).toContain('no report numbered IR-2026-0999 was found');
+  });
+  it('after a send-back the closure step gives the reason and starts from the earlier answers', () => {
+    const { page } = setup('closure');
+    const triage = { decision: 'validate' };
+    page.bundle.set({
+      incident: { id: 'case', version: 7, phase: 'responding', closure: null, triage },
+      evidence: [],
+    } as unknown as CommandBundle);
+    const prev = {
+      outcome: 'resolved',
+      summary: 'Sample: moved the family to the center.',
+      people: 4,
+      evidence_ids: ['gone'],
+      exception: '',
+      handoff_required: false,
+      no_handoff_reason: 'Sample: no other office',
+      followup_owner_person_id: null,
+      followup: '',
+    };
+    page.history.set([
+      {
+        id: 'h1',
+        action: 'closure',
+        source: 'closure',
+        recorded_at: '2026-12-23T01:00:00Z',
+        occurred_at: '2026-12-23T01:00:00Z',
+        snapshot: { phase: 'closure_review', closure: prev, triage },
+      },
+      {
+        id: 'h2',
+        action: 'review',
+        source: 'Sample: add where the family will stay.',
+        recorded_at: '2026-12-23T02:00:00Z',
+        occurred_at: '2026-12-23T02:00:00Z',
+        snapshot: { phase: 'responding', closure: null, triage },
+      },
+    ] as never);
+    expect(page.sentBack()?.reason).toBe('Sample: add where the family will stay.');
+    page['refillReturned']();
+    expect(page.closure().summary).toBe('Sample: moved the family to the center.');
+    expect(page.closure().evidence_ids).toEqual([]);
   });
 });

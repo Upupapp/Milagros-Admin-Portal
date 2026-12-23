@@ -174,7 +174,7 @@ class ChatPhotoView {
               }
             </div>
           }
-          @if (!t.messages.length && !pending().length) { <p class="muted empty">No messages yet. The resident can write to the office from this {{ noun() }} in the app.</p> }
+          @if (!messages().length && !pending().length) { <p class="muted empty">No messages yet. The resident can write to the office from this {{ noun() }} in the app.</p> }
         </div>
 
         @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }

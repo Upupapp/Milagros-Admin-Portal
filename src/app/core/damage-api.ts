@@ -1,3 +1,4 @@
+import type { Hazard, Level } from './disasters-api';
 import { Injectable, inject } from '@angular/core';
 import { ApiClient, ApiError, describeError } from './api-client';
 import { dateTime } from './dates';
@@ -279,7 +280,7 @@ export class DamageApi {
   events(cursor?: string, signal?: AbortSignal) {
     return this.api.get<DamagePage<DamageEvent>>('/staff/damage-events', { query: { limit: 50, cursor }, signal });
   }
-  createEvent(body: { client_uuid: string; name: string; started_on: string; source?: string | null }) {
+  createEvent(body: { client_uuid: string; name: string; started_on: string; source?: string | null; hazard?: Hazard; level?: Level }) {
     return this.api.post<DamageEvent>('/staff/damage-events', body);
   }
   list(event_id: string, cursor?: string, signal?: AbortSignal) {

@@ -10,7 +10,7 @@ import { RemoteList } from '../../core/remote-list';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
 import { BannerFigure, PageFrame } from '../page-frame';
-import { day, disasterViews, shown } from './disasters';
+import { day, disasterViews, wholeMunicipality, shown } from './disasters';
 import { CursorPager, ListState } from './live-bits';
 import { personName } from '../../core/names';
 
@@ -40,7 +40,7 @@ const notesOf = (r: EvacueeRecord) =>
   imports: [PageFrame, BoardTabs, Icon, ListState, CursorPager, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="disasters" title="Evacuee lists" [board]="true" [live]="true" icon="users" [figures]="figures()"
-      desc="Lists from the Pre-Disaster Profile form." />
+      [desc]="name() ? 'Lists from the Pre-Disaster Profile form for ' + name() + '.' : 'Lists from the Pre-Disaster Profile form.'" />
     <app-board-tabs label="Disaster views" [tabs]="views()" selected="evacuee-lists" />
     @if (denied()) {
       <p class="bempty" role="status">Past evacuee lists are shown to municipal staff who open Evacuee monitoring, Damage &amp; needs or Reports &amp; executive.</p>
@@ -88,7 +88,7 @@ const notesOf = (r: EvacueeRecord) =>
         </section>
       } @else {
         <div class="bempty" role="status"><p>No evacuee list has been imported for this disaster yet.</p>
-          @if (canImport()) { <a routerLink="/sakuna/imports/new" [queryParams]="{ kind: 'evacuees' }">Import an evacuee list</a> }</div>
+          @if (canImport()) { <a routerLink="/sakuna/imports/new" [queryParams]="{ kind: 'evacuees', event: id() }">Import an evacuee list</a> }</div>
       }
     } @else {
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="0" what="evacuee lists" empty="" (retry)="list.retry()" />
@@ -122,6 +122,8 @@ export class DisasterEvacueeListsPage {
   /** "Juan P. Dela Cruz Jr." from the parts on the list; the name as imported when it has none. */
   protected readonly nameOf = personName;
   protected readonly id = signal('');
+  /** The disaster's name, so the page says whose lists these are (test matrix A3). */
+  protected readonly name = signal('');
   protected readonly totals = signal<EvacueeTotals | null>(null);
   protected readonly denied = signal(false);
   protected readonly centre = signal<string | null>(null);
@@ -130,7 +132,15 @@ export class DisasterEvacueeListsPage {
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly canImport = computed(() => canImportSakuna(this.access.current()));
-  protected readonly views = computed(() => disasterViews(this.id(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
+  protected readonly views = computed(() =>
+    disasterViews(
+      this.id(),
+      (slug) => canOpenSub(this.access.current(), 'sakuna', slug),
+      null,
+      undefined,
+      wholeMunicipality(this.access.current()),
+    ),
+  );
   protected readonly figures = computed<BannerFigure[]>(() => {
     const t = this.totals();
     if (!t || !t.people) return [];
@@ -167,6 +177,15 @@ export class DisasterEvacueeListsPage {
       .paramMap.pipe(takeUntilDestroyed(destroy))
       .subscribe((p) => {
         this.id.set(p.get('id') ?? '');
+        this.name.set('');
+        const id = this.id();
+        if (id)
+          void Promise.resolve()
+            .then(() => this.api.get(id))
+            .then(
+              (it) => this.id() === id && this.name.set(it.disaster.name),
+              () => {},
+            );
         this.totals.set(null);
         this.denied.set(false);
         this.centre.set(null);

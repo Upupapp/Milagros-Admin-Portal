@@ -8,7 +8,7 @@ import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
 import { BannerFigure, PageFrame } from '../page-frame';
-import { disasterViews } from './disasters';
+import { disasterViews, wholeMunicipality } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
@@ -92,8 +92,20 @@ export class DisasterAffectedPage {
   protected readonly note = signal('');
   private epoch = 0;
 
-  protected readonly views = computed(() => disasterViews(this.id(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
-  protected readonly desc = computed(() => 'People affected, by barangay and sector.');
+  protected readonly views = computed(() =>
+    disasterViews(
+      this.id(),
+      (slug) => canOpenSub(this.access.current(), 'sakuna', slug),
+      null,
+      undefined,
+      wholeMunicipality(this.access.current()),
+    ),
+  );
+  /** The disaster's name, so the page says whose figures these are (test matrix A3). */
+  protected readonly name = signal('');
+  protected readonly desc = computed(() =>
+    this.name() ? `People affected by ${this.name()}, by barangay and sector.` : 'People affected, by barangay and sector.',
+  );
   protected readonly figures = computed<BannerFigure[]>(() => {
     const a = this.data();
     if (!a) return [];
@@ -113,7 +125,16 @@ export class DisasterAffectedPage {
       .paramMap.pipe(takeUntilDestroyed(inject(DestroyRef)))
       .subscribe((p) => {
         this.id.set(p.get('id') ?? '');
+        this.name.set('');
         void this.load();
+        const id = this.id();
+        if (id)
+          void Promise.resolve()
+            .then(() => this.api.get(id))
+            .then(
+              (it) => this.id() === id && this.name.set(it.disaster.name),
+              () => {},
+            );
       });
   }
   async load() {

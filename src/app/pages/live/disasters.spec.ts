@@ -155,7 +155,7 @@ async function setup(
     centres?: object;
   } = {},
 ) {
-  const who = opts.who ?? person({ 'Reports & executive': ['View', 'Manage disasters'] });
+  const who = opts.who ?? person({ 'Reports & executive': ['View', 'Manage disasters'], 'Evacuee monitoring': ['View'] });
   const api = {
     list: vi.fn().mockResolvedValue({ items: opts.list ?? [] }),
     get: vi.fn().mockResolvedValue(opts.one ?? item(disaster())),
@@ -310,6 +310,11 @@ describe('Sakuna step 2: Disasters', () => {
     expect(s.api.update).toHaveBeenCalledWith('d1', { expected_version: 1, level: 'signal_4' });
     const complete = Array.from(s.el().querySelectorAll('button')).find((b) => b.textContent?.includes('Mark as completed'))!;
     complete.click();
+    s.harness.fixture.detectChanges();
+    // Test matrix A: it asks first.
+    Array.from(s.el().querySelectorAll('button'))
+      .find((b) => b.textContent?.includes('Yes, mark as completed'))!
+      .click();
     await new Promise((r) => setTimeout(r));
     expect(s.api.update).toHaveBeenLastCalledWith('d1', { expected_version: 2, state: 'completed' });
     expect(s.text()).toContain('Completed');
@@ -349,8 +354,9 @@ describe('Sakuna step 2: Disasters', () => {
   });
 
   it('shows the Evacuee lists tab after Affected people to those who open Evacuee monitoring, Damage & needs or Reports & executive', () => {
-    const labels = (opens: string[]) => disasterViews('d1', (s) => opens.includes(s)).map((t) => t.label);
-    expect(labels(['damage-and-needs']).slice(0, 5)).toEqual([
+    const labels = (opens: string[], municipal = true) =>
+      disasterViews('d1', (s) => opens.includes(s), null, undefined, municipal).map((t) => t.label);
+    expect(labels(['damage-and-needs', 'evacuee-monitoring']).slice(0, 5)).toEqual([
       'Response',
       'Affected people',
       'Evacuation',
@@ -359,6 +365,11 @@ describe('Sakuna step 2: Disasters', () => {
     ]);
     for (const sub of ['evacuee-monitoring', 'reports-and-executive']) expect(labels([sub])).toContain('Evacuee lists');
     expect(labels(['incident-reports'])).not.toContain('Evacuee lists');
+    // Test matrix A5: past lists are for the whole municipality, and Evacuation only for those who see center figures.
+    expect(labels(['damage-and-needs'], false)).not.toContain('Evacuee lists');
+    expect(labels(['damage-and-needs', 'reports-and-executive'])).not.toContain('Evacuation');
+    for (const sub of ['evacuation-centres', 'centre-profiles', 'centre-readiness', 'evacuee-monitoring'])
+      expect(labels([sub])).toContain('Evacuation');
     expect(disasterViews('d1', () => true).find((t) => t.label === 'Evacuee lists')).toEqual({
       label: 'Evacuee lists',
       link: '/sakuna/disasters/d1/evacuee-lists',
@@ -711,5 +722,73 @@ describe('Sakuna step 2: Disasters', () => {
     i.dispatchEvent(new Event('input'));
     s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
     await vi.waitFor(() => expect(go).toHaveBeenCalledWith(['/sakuna/damage-and-needs'], { queryParams: { event: 'new-one' } }));
+  });
+
+  it('Test matrix A (23 Dec 2026): Start with a blank name or a future day names the field in red; Cancel goes back to Damage & needs', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters?start=1&then=damage',
+      who: person({ 'Damage & needs': ['View', 'Consolidate assessments'] }),
+    });
+    const name = () => s.el().querySelector<HTMLInputElement>('#dz-name')!;
+    const day = () => s.el().querySelector<HTMLInputElement>('#dz-start')!;
+    const submit = s.el().querySelector<HTMLButtonElement>('#dz-form button[type="submit"]')!;
+    expect(submit.disabled).toBe(false);
+    s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
+    await s.harness.fixture.whenStable();
+    s.harness.fixture.detectChanges();
+    expect(s.api.create).not.toHaveBeenCalled();
+    expect(name().getAttribute('aria-invalid')).toBe('true');
+    expect(s.text()).toContain('Enter the disaster’s name.');
+    name().value = 'Bagyong Sample';
+    name().dispatchEvent(new Event('input'));
+    day().value = '2999-01-01';
+    day().dispatchEvent(new Event('input'));
+    s.harness.fixture.detectChanges();
+    expect(name().getAttribute('aria-invalid')).toBeNull();
+    expect(s.text()).toContain('The start day can’t be after today.');
+    const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    Array.from(s.el().querySelectorAll<HTMLButtonElement>('#dz-form button'))
+      .find((b) => b.textContent!.trim() === 'Cancel')!
+      .click();
+    expect(go).toHaveBeenCalledWith(['/sakuna/damage-and-needs']);
+  });
+
+  it('Test matrix A (23 Dec 2026): Mark as completed asks first; the kind can be corrected', async () => {
+    const s = await setup({ url: '/sakuna/disasters/d1' });
+    const button = (t: string) => Array.from(s.el().querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === t);
+    button('Mark as completed')!.click();
+    s.harness.fixture.detectChanges();
+    expect(s.api.update).not.toHaveBeenCalled();
+    expect(s.text()).toContain('as completed? It leaves the open disasters');
+    button('Keep it open')!.click();
+    s.harness.fixture.detectChanges();
+    expect(button('Yes, mark as completed')).toBeUndefined();
+    button('Mark as completed')!.click();
+    s.harness.fixture.detectChanges();
+    button('Yes, mark as completed')!.click();
+    await vi.waitFor(() => expect(s.api.update).toHaveBeenCalledWith('d1', expect.objectContaining({ state: 'completed' })));
+    const kind = s.el().querySelector<HTMLSelectElement>('#dz-hazard-edit')!;
+    await vi.waitFor(() => {
+      s.harness.fixture.detectChanges();
+      expect(kind.disabled).toBe(false);
+    });
+    kind.value = 'flood';
+    kind.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(s.api.update).toHaveBeenCalledWith('d1', expect.objectContaining({ hazard: 'flood' })));
+  });
+
+  it('Test matrix A (23 Dec 2026): a state chip with nothing in it says so, with Show all', async () => {
+    const s = await setup({ list: [item(disaster())] });
+    const chip = Array.from(s.el().querySelectorAll<HTMLButtonElement>('.segbar button')).find((b) =>
+      b.textContent!.includes('Monitoring'),
+    )!;
+    chip.click();
+    s.harness.fixture.detectChanges();
+    expect(s.text()).toContain('No disaster is being monitored now.');
+    Array.from(s.el().querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Show all disasters')!
+      .click();
+    s.harness.fixture.detectChanges();
+    expect(s.text()).not.toContain('No disaster is being monitored now.');
   });
 });

@@ -1608,6 +1608,9 @@ textarea.note {
   background: var(--rose-50);
   color: var(--rose);
 }
+.seg.bad > button {
+  border-color: var(--rose);
+}
 .disp input[aria-invalid='true'],
 .disp select[aria-invalid='true'],
 .disp textarea[aria-invalid='true'] {

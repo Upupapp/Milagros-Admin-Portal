@@ -8,7 +8,7 @@ import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
 import { BannerFigure, PageFrame } from '../page-frame';
-import { disasterViews } from './disasters';
+import { disasterViews, wholeMunicipality } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
 import { dayTime } from '../../core/dates';
@@ -132,7 +132,15 @@ export class CentreTeamsPage {
   protected readonly note = signal('');
   private epoch = 0;
 
-  protected readonly views = computed(() => disasterViews(this.id(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
+  protected readonly views = computed(() =>
+    disasterViews(
+      this.id(),
+      (slug) => canOpenSub(this.access.current(), 'sakuna', slug),
+      null,
+      undefined,
+      wholeMunicipality(this.access.current()),
+    ),
+  );
   protected readonly desc = computed(() => (this.data() ? this.data()!.disaster.name + ' · a team for each evacuation center' : ''));
   protected readonly picked = computed(() => this.data()?.centres.find((c) => c.centre.id === this.pickedId()) ?? null);
   protected readonly withTeam = computed(() => (this.data()?.centres ?? []).filter((c) => c.team?.members.length).length);

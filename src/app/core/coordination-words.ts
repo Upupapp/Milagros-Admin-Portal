@@ -15,7 +15,7 @@ export const CONTACT_LABELS: Record<ContactKey, string> = {
   name: 'Name',
   organization: 'Organization',
   group: 'Service group',
-  office_id: 'Office',
+  office_id: 'Office in charge',
   phone: 'Phone',
   website: 'Website',
   visibility: 'Shown to',

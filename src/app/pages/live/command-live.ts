@@ -48,7 +48,7 @@ import {
   emptyCommandFields,
   emptyCommandTriage,
 } from '../../core/command-api';
-import { typeLabel } from '../../core/incident-register-api';
+import { IncidentRegisterApi, typeLabel } from '../../core/incident-register-api';
 import { canReadDisasters as readsDisasters } from '../../core/disasters-api';
 import { AdminPermissionsApi } from '../../core/admin-permissions-api';
 import { PersonChoice, PersonPick } from '../person-pick';
@@ -127,14 +127,14 @@ export const TRIAGE_CHECKS = [
 ] as const;
 /** Each view's visible form labels by the server's `details[].path`, so a 400 names the field the person sees. */
 const INTAKE_LABELS: FieldLabels = {
-  '/office_id': 'Office',
+  '/office_id': 'Office handling it',
   '/barangay_id': 'Barangay',
-  '/reporter': 'Reporter',
-  '/data/title': 'Title',
-  '/data/description': 'Description',
+  '/reporter': 'Who reported it',
+  '/data/title': 'Short title',
+  '/data/description': 'What did they say?',
   '/data/people': 'People',
   '/data/households': 'Households',
-  '/data/location/description': 'Area or how unsure',
+  '/data/location/description': 'Place or landmark',
   '/data/location/lat': 'Latitude',
   '/data/location/lng': 'Longitude',
   '/data/location/observed_at': 'Seen at',
@@ -142,7 +142,7 @@ const INTAKE_LABELS: FieldLabels = {
 const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
   // QA (10 Dec 2026): staff intake names its fields too, so a refused save says which box to fill.
   intake: INTAKE_LABELS,
-  incident: { ...INTAKE_LABELS, '/data/title': 'Title', '/reason': 'Why it changed' },
+  incident: { ...INTAKE_LABELS, '/reason': 'Why are you correcting it?' },
   validate: {
     '/triage/decision': 'Decision',
     '/triage/severity': 'Severity',
@@ -165,7 +165,7 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
     '/lead_person_id': 'Team lead',
     '/instructions': 'Instructions',
     '/proposed_destination': 'Going to',
-    '/reason': 'Unstarted dispatch cancellation reason',
+    '/reason': 'Reason for cancelling the dispatch',
   },
   response: {
     '/action': 'What’s happening?',
@@ -434,6 +434,7 @@ export class LiveCommandPage {
     return `${a} Office coordination: ${this.w(i.receiving_status)}.`;
   }
   readonly api = inject(CommandApi);
+  private readonly registerApi = inject(IncidentRegisterApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
@@ -588,7 +589,10 @@ export class LiveCommandPage {
     if (this.caseView && b)
       return [
         { label: 'Phase', value: this.stateOf(b.incident).label },
-        { label: 'Resident says', value: urgencyWord(b.incident.intake.reported_urgency) },
+        {
+          label: b.incident.intake_source === 'citizen' ? 'Resident says' : 'Reported as',
+          value: urgencyWord(b.incident.intake.reported_urgency),
+        },
         {
           label: 'Staff rating',
           value: this.w(b.incident.triage?.severity) || 'Not reviewed',
@@ -803,11 +807,13 @@ export class LiveCommandPage {
       case 'closure':
         return done
           ? 'Closure sent for approval.'
-          : ss === 'open'
-            ? 'When the work is done, say how it ended and add proof.'
-            : word
-              ? 'Say why no team was sent, then send it for approval.'
-              : 'Say how it ended and add proof, then send it for approval.';
+          : this.sentBack()
+            ? `Sent back by the reviewer: “${this.sentBack()!.reason}”. Your earlier answers are filled in below; change what was asked, then send it for approval again.`
+            : ss === 'open'
+              ? 'When the work is done, say how it ended and add proof.'
+              : word
+                ? 'Say why no team was sent, then send it for approval.'
+                : 'Say how it ended and add proof, then send it for approval.';
       case 'closure-review':
         return done
           ? 'Closed. The resident’s app shows ' + (this.residentSees(i)?.status ?? 'Completed') + '.'
@@ -1160,7 +1166,9 @@ export class LiveCommandPage {
             ev = take(i?.closure?.evidence_ids);
             break;
           case 'review':
-            title = i?.phase === 'closed' ? 'Closure approved' : i?.phase === 'received' ? 'Reopened' : 'Closure sent back';
+            // A sent-back closure keeps the review; a reopened incident starts over without one.
+            title = i?.phase === 'closed' ? 'Closure approved' : i?.phase === 'received' && !i?.triage ? 'Reopened' : 'Closure sent back';
+            detail = i?.phase === 'closed' ? '' : h.source;
             break;
           case 'disaster':
             title = 'Disaster link changed';
@@ -2501,6 +2509,7 @@ export class LiveCommandPage {
     this.fields.set(emptyCommandFields());
     this.editReason.set('');
     this.triage.set(emptyCommandTriage());
+    this.dupRef.set('');
     this.history.set([]);
     this.historyCursor.set(null);
     this.assignments.set([]);
@@ -2694,6 +2703,7 @@ export class LiveCommandPage {
     if (b.incident.triage?.decision === 'needs_information')
       this.triage.update((t) => ({ ...t, decision: '' as CommandTriage['decision'] }));
     this.verifyTried.set(false);
+    this.dupRef.set(this.triage().duplicate_of ?? '');
     this.response.set(responseDraft());
     // QA (10 Dec 2026): the dispatch's "Going to" starts from where the report says it is; staff can change it.
     if (!this.destination()) this.destination.set(b.incident.assessment.location?.description ?? '');
@@ -2911,6 +2921,36 @@ export class LiveCommandPage {
     this.dispatchLead.set('');
     void this.loadResources();
   }
+  /** The newest closure the reviewer sent back, if it was not proposed again since: its reason and the proposal it
+   * returned, so the closure step says why and starts from the earlier answers (test matrix A6). */
+  readonly sentBack = computed(() => {
+    const b = this.bundle();
+    if (!b || b.incident.closure || !['received', 'responding', 'dispatched'].includes(b.incident.phase)) return null;
+    const h = [...this.history()].sort((x, y) => y.recorded_at.localeCompare(x.recorded_at));
+    const at = h.findIndex((x) => x.action === 'review');
+    if (at < 0 || h.slice(0, at).some((x) => x.action === 'closure')) return null;
+    const r = h[at];
+    if (r.snapshot.phase === 'closed' || (r.snapshot.phase === 'received' && !r.snapshot.triage)) return null;
+    return { reason: r.source, at: r.occurred_at, prev: h.slice(at + 1).find((x) => x.action === 'closure')?.snapshot.closure ?? null };
+  });
+  /** After a send-back, an empty closure form takes the returned proposal's answers. */
+  private refillReturned() {
+    const c = this.sentBack()?.prev,
+      b = this.bundle();
+    if (!c || !b || this.closure().summary.trim()) return;
+    const kept = new Set(b.evidence.map((e) => e.id));
+    this.closure.set({
+      outcome: c.outcome,
+      summary: c.summary,
+      people: c.people,
+      evidence_ids: c.evidence_ids.filter((id) => kept.has(id)),
+      exception: c.exception,
+      handoff_required: c.handoff_required,
+      no_handoff_reason: c.no_handoff_reason,
+      followup_owner_person_id: c.followup_owner_person_id,
+      followup: c.followup,
+    });
+  }
   async loadHistory(more = false) {
     const id = this.bundle()?.incident.id,
       epoch = this.epoch,
@@ -2921,6 +2961,7 @@ export class LiveCommandPage {
       if (epoch === this.epoch && this.bundle()?.incident.version === version) {
         this.history.set(more ? [...this.history(), ...r.items] : r.items);
         if (!more) this.suggestResponse();
+        if (!more) this.refillReturned();
         this.historyCursor.set(r.next_cursor);
       }
     } catch (e) {
@@ -3016,8 +3057,30 @@ export class LiveCommandPage {
       () => this.conflict.set(true),
     );
   }
+  /** Add the report pressed with boxes empty: those boxes turn red and one line names them (test matrix A8). */
+  readonly intakeTried = signal(false);
+  private readonly intakeMissing = computed(() => {
+    const f = this.fields();
+    const all: [string, string, boolean][] = [
+      ['office', 'Office handling it', !this.officeId()],
+      ['barangay', 'Barangay', !this.barangayId()],
+      ['title', 'Short title', !f.title?.trim()],
+      ['description', 'What they said', !f.description?.trim()],
+      ['reporter', 'Who reported it', !this.reporter().trim()],
+      ['place', 'Place or landmark', !f.location?.description?.trim()],
+    ];
+    return all.filter((m) => m[2]);
+  });
+  readonly intakeBad = computed<ReadonlySet<string>>(() => new Set(this.intakeTried() ? this.intakeMissing().map((m) => m[0]) : []));
   async create() {
     if (this.bundle() || !this.canWrite('Edit')) return;
+    const miss = this.intakeMissing();
+    if (miss.length) {
+      this.intakeTried.set(true);
+      this.error.set('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '.');
+      return;
+    }
+    this.intakeTried.set(false);
     const body = {
         office_id: this.officeId(),
         barangay_id: this.barangayId(),
@@ -3050,6 +3113,7 @@ export class LiveCommandPage {
     this.metadataCache.set({});
     this.eventId.set(null);
     this.reporter.set('');
+    this.intakeTried.set(false);
     this.history.set([]);
     this.assignments.set([]);
     this.handoff.set(null);
@@ -3092,6 +3156,7 @@ export class LiveCommandPage {
   // a change to the assessment itself (setFields) still clears them.
   setTriage<K extends keyof CommandTriage>(key: K, value: CommandTriage[K]) {
     this.triage.update((t) => ({ ...t, [key]: value, ...(key === 'decision' && value !== 'duplicate' ? { duplicate_of: null } : {}) }));
+    if (key === 'decision' && value !== 'duplicate') this.dupRef.set('');
     // Owner (16 Dec 2026): Validate needs at least one need; choosing it starts one from the report's type and people,
     // which staff can change, so the step does not stop on an empty list.
     const i = this.bundle()?.incident;
@@ -3158,7 +3223,19 @@ export class LiveCommandPage {
         if (key !== 'duplicates_checked' && !t[key]) out.push('Before saving, I checked · ' + label + ': tick this box.');
     return out;
   }
-  verify() {
+  /** The duplicate box takes the report number staff see (IR-2026-0010), not the record's internal id (test matrix A7). */
+  readonly dupRef = signal('');
+  setDupRef(v: string) {
+    this.dupRef.set(v);
+    this.setTriage('duplicate_of', v.trim() || null);
+  }
+  /** IR-2026-0010 → that report's id, found in the incident register; null when no report has that number. */
+  private async dupId(ref: string): Promise<string | null> {
+    if (!/^ir-\d{4}-\d+$/i.test(ref)) return ref;
+    const page = await this.registerApi.list({ q: ref }, null, 10);
+    return page.items.find((r) => r.kind === 'command' && r.ref.toUpperCase() === ref.toUpperCase())?.id ?? null;
+  }
+  async verify() {
     const b = this.bundle();
     if (!b) return;
     const problems = this.triageProblems();
@@ -3168,6 +3245,26 @@ export class LiveCommandPage {
       return;
     }
     const triage = structuredClone(this.triage());
+    if (triage.decision === 'duplicate' && triage.duplicate_of) {
+      const ref = triage.duplicate_of.trim();
+      let id: string | null;
+      try {
+        id = await this.dupId(ref);
+      } catch (e) {
+        this.error.set(describeError(e));
+        return;
+      }
+      if (!id) {
+        this.verifyTried.set(true);
+        this.error.set(`Duplicate of incident: no report numbered ${ref} was found. Check the number on the report it repeats.`);
+        return;
+      }
+      if (id === b.incident.id) {
+        this.error.set('Duplicate of incident: this is the same report. Give the number of the report it repeats.');
+        return;
+      }
+      triage.duplicate_of = id;
+    }
     void this.executeCase('verify', 'Verify', { triage }, (key) => this.api.verify(b.incident.id, { ...key, triage }));
   }
   selectResource(r: CommandResourceBundle, value: boolean) {
@@ -3521,9 +3618,22 @@ export class LiveCommandPage {
     this.reviewAttested.set(false);
     this.resetChecks('review-');
   }
+  /** Send for approval pressed with boxes empty: they turn red and one line names them (test matrix A6). */
+  readonly closureTried = signal(false);
   proposeClosure() {
     const b = this.bundle();
     if (!b) return;
+    const missing = [
+      ...(!this.closure().summary.trim() ? ['What was done: say what the team did.'] : []),
+      ...(this.exceptionMissing() ? ['Why some proof is missing: ' + this.exceptionNeed()] : []),
+    ];
+    if (missing.length) {
+      this.closureTried.set(true);
+      this.error.set(['Some details need fixing. Nothing was sent; your entries are kept.', ...missing].join(' '));
+      this.reveal();
+      return;
+    }
+    this.closureTried.set(false);
     if (b.incident.evacuees_transported && !this.admissionReview()?.ready) {
       this.error.set('A current complete admission confirmation is required before proposing transported closure.');
       return;
@@ -3710,7 +3820,19 @@ export class LiveCommandPage {
     );
   }
   async chooseFiles(event: Event, stage: UploadJob['stage']) {
-    const files = Array.from((event.target as HTMLInputElement).files ?? []);
+    const input = event.target as HTMLInputElement;
+    let files = Array.from(input.files ?? []);
+    input.value = '';
+    // Test matrix A8: a file of the wrong kind or too big is named at once, not dropped without a word.
+    const policy = this.context()?.media.staff;
+    const bad = policy ? files.filter((f) => !policy.mimes.includes(f.type) || f.size > policy.per_file_bytes) : [];
+    if (policy && bad.length) {
+      this.error.set(
+        `Not added: ${bad.map((f) => f.name).join(', ')}. Proof can be a JPEG, PNG, WebP, MP4 or PDF file of up to ${Math.round(policy.per_file_bytes / 1048576)} MB.`,
+      );
+      files = files.filter((f) => !bad.includes(f));
+    }
+    if (!files.length) return;
     this.uploads.update((rows) => [
       ...rows,
       ...files.map((file) => ({ id: crypto.randomUUID(), file, stage, state: 'pending' as const, message: '' })),

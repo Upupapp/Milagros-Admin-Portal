@@ -10,7 +10,12 @@ import { OfficeAccessApi } from '../../core/office-access-api';
 const contact = (version = 1) => ({
   id: 'contact',
   version,
-  state: { data: emptyCoordinationData(), content_revision: 1, availability: { value: 'unknown' } },
+  // A saved contact has its required boxes filled; Save with any of them empty is refused on the page (test matrix A10).
+  state: {
+    data: { ...emptyCoordinationData(), name: 'Sample hall desk', phone: '09170000000', office_id: 'o1', organization: 'Sample office' },
+    content_revision: 1,
+    availability: { value: 'unknown' },
+  },
   verification_current: false,
   publication_current: false,
 });
@@ -365,5 +370,19 @@ describe('Contact history (Access control › Audit log)', () => {
     expect(audit).not.toHaveBeenCalled();
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('paste the contact');
+  });
+});
+describe('Test matrix A (23 Dec 2026): Save with empty boxes', () => {
+  it('names each empty box, marks it red and saves nothing', async () => {
+    const { page, api } = await setup();
+    page.setField('name', ' ');
+    page.setField('phone', '');
+    page.setField('organization', '');
+    await page.save();
+    expect(api.edit).not.toHaveBeenCalled();
+    expect(page.error()).toBe('Fill in the boxes in red: Name, Phone (or a website), Organization. Nothing was saved.');
+    expect([...page.bad()]).toEqual(['name', 'phone', 'organization']);
+    page.setField('website', 'milagrosmasbate.gov.ph');
+    expect([...page.bad()]).toEqual(['name', 'organization']);
   });
 });

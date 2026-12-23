@@ -280,7 +280,7 @@ export class DisastersApi {
   create(body: NewDisaster) {
     return this.api.post<Disaster>('/staff/disasters', body);
   }
-  update(id: string, body: { expected_version: number; level?: Level; state?: DisasterState; ended_on?: string | null }) {
+  update(id: string, body: { expected_version: number; hazard?: Hazard; level?: Level; state?: DisasterState; ended_on?: string | null }) {
     return this.api.patch<Disaster>('/staff/disasters/' + encodeURIComponent(id), body);
   }
   teams(id: string, signal?: AbortSignal) {

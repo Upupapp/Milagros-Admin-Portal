@@ -37,7 +37,7 @@
   </details>
   <button class="btn" (click)="adoptLatest()">Discard input and use the latest</button>}
 </section>
-} @if(contact()||id==='new'){ @if(!allowed('Edit')){
+} @if(contact()||id==='new'){ @if(context()&&!allowed('Edit')){
 <p class="viewonly">
   <app-icon name="lock" [size]="16" /><span
     ><b>View only.</b>{{' '}}@if(access.viewingAs()){{{access.current().name}}’s role can read this contact, not change it. To let them
@@ -64,20 +64,21 @@
           <div class="g2">
             <label class="field"
               >Name<span class="req-mark" aria-hidden="true">*</span
-              ><input name="name" aria-required="true" [ngModel]="draft().name" (ngModelChange)="setField('name',$event)"
+              ><input name="name" aria-required="true" [attr.aria-invalid]="bad().has('name')||null" [ngModel]="draft().name" (ngModelChange)="setField('name',$event)"
             /></label>
             <label class="field"
               >Phone@if(!draft().website){<span class="req-mark" aria-hidden="true">*</span>}<input
                 name="phone"
                 type="tel"
                 [attr.aria-required]="!draft().website"
+                [attr.aria-invalid]="bad().has('phone')||null"
                 [ngModel]="draft().phone??''"
                 (ngModelChange)="setField('phone',$event)"
               /><span class="phint">Or a website, if there is no phone.</span></label
             >
             @if(officeOptions().length){<label class="field"
               >Office in charge<span class="req-mark" aria-hidden="true">*</span
-              ><select name="office_id" aria-required="true" [ngModel]="draft().office_id" (ngModelChange)="setField('office_id',$event)">
+              ><select name="office_id" aria-required="true" [attr.aria-invalid]="bad().has('office')||null" [ngModel]="draft().office_id" (ngModelChange)="setField('office_id',$event)">
                 <button type="button" class="selbtn" tabindex="-1"><selectedcontent></selectedcontent></button>
                 @if(!draft().office_id){
                 <option value="">Choose an office</option>
@@ -107,6 +108,7 @@
                 name="organization"
                 aria-labelledby="org-l"
                 aria-required="true"
+                [attr.aria-invalid]="bad().has('organization')||null"
                 [ngModel]="draft().organization"
                 (ngModelChange)="setField('organization',$event)"
               />}
@@ -206,8 +208,10 @@
                 >}
               </div>
               <span class="phint">Optional. Tap to add.</span>
-              }@else{
+              }@else if(context()){
               <span class="phint">No disaster events to choose from.</span>
+              }@else{
+              <span class="phint">Loading the disasters…</span>
               }
             </div>
           </div>
@@ -220,7 +224,7 @@
                 [checked]="draft().visibility==='public'"
                 (change)="setChoice('visibility',$any($event.target).checked?'public':'internal')"
               /><span class="track" aria-hidden="true"></span
-              ><span><b>Show to residents in the app</b><small>Only after it is verified. Off: staff only.</small></span></label
+              ><span><b>For residents too</b><small>After you save it: verify it, then press Put in the app. Off: staff only.</small></span></label
             >
             <div class="adds">
               @if(!shows('website')){<button type="button" class="add" (click)="openExtra('website')">

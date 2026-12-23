@@ -88,7 +88,7 @@ const show = (v: number | null | undefined) => (v === null || v === undefined ? 
       <div class="rx" [attr.aria-busy]="busy()">
         <section class="c green strip" aria-labelledby="rb-i">
           <header><h2 id="rb-i">@if (open('incident-reports'); as to) { <a [routerLink]="to">Incidents</a> } @else { Incidents }</h2></header>
-          <p class="big">@if (incidents(); as i) { <b>{{ i.active }}</b> active now } @else { <b class="words">{{ state(inc()?.command) }}</b> }</p>
+          <p class="big">@if (incidents(); as i) { <b>{{ i.active }}</b> active now } @else { <b class="words">{{ state(inc()?.command, 'inc') }}</b> }</p>
           <app-steps class="slim" [steps]="steps()" />
           <div class="facts">
             @if (incidents(); as i) {
@@ -116,7 +116,7 @@ const show = (v: number | null | undefined) => (v === null || v === undefined ? 
 
         <section class="c w6" aria-labelledby="rb-d">
           <header><h2 id="rb-d">@if (open('damage-and-needs'); as to) { <a [routerLink]="to">Damage reports</a> } @else { Damage reports }</h2><span class="ico"><app-icon name="home" [size]="20" /></span></header>
-          <p class="big">@if (damage(); as d) { <b>{{ d.barangays_assessed }}</b> of {{ d.barangays_in_scope }} {{ d.barangays_in_scope === 1 ? 'barangay' : 'barangays' }} } @else { <b class="words">{{ state(sum()?.damage) }}</b> }</p>
+          <p class="big">@if (damage(); as d) { <b>{{ d.barangays_assessed }}</b> of {{ d.barangays_in_scope }} {{ d.barangays_in_scope === 1 ? 'barangay' : 'barangays' }} } @else { <b class="words">{{ state(sum()?.damage, 'sum') }}</b> }</p>
           <app-squares [cells]="damageCells()" />
           <div class="lgd"><span><i></i>Reported</span><span><i class="none"></i>No report</span></div>
         </section>
@@ -130,7 +130,7 @@ const show = (v: number | null | undefined) => (v === null || v === undefined ? 
 
         <section class="c w6" aria-labelledby="rb-s">
           <header><h2 id="rb-s">@if (open('relief-and-logistics'); as to) { <a [routerLink]="to">Low relief stock</a> } @else { Low relief stock }</h2><span class="ico"><app-icon name="layers" [size]="20" /></span></header>
-          <p class="big">@if (stock(); as s) { <b>{{ s.low_stock_lots }}</b> of {{ s.lots }} {{ s.lots === 1 ? 'batch' : 'batches' }} } @else { <b class="words">{{ state(sum()?.stock) }}</b> }</p>
+          <p class="big">@if (stock(); as s) { <b>{{ s.low_stock_lots }}</b> of {{ s.lots }} {{ s.lots === 1 ? 'batch' : 'batches' }} } @else { <b class="words">{{ state(sum()?.stock, 'sum') }}</b> }</p>
           <div class="stock" [class.many]="low().length > 1">
             @for (x of low(); track x.key) {
               <p>{{ x.name }}@if (low().length > 1) { <small>{{ x.left }}</small> }</p>
@@ -293,8 +293,10 @@ export class ReportsBoard {
     return canOpenSub(this.access.current(), 'sakuna', sub) ? '/sakuna/' + sub : null;
   }
   /** What stands where a figure would, when the person or the server can't give one. */
-  protected state(b: RegisterSource<unknown> | null | undefined) {
-    if (!b) return this.busy() ? 'Loading…' : 'Not available now';
+  /** Figure sets the server refused (403): they read "Not in your access", never an error with Try again. */
+  private readonly refused = signal<ReadonlySet<'inc' | 'cen' | 'sum'>>(new Set());
+  protected state(b: RegisterSource<unknown> | null | undefined, part?: 'inc' | 'cen' | 'sum') {
+    if (!b) return this.busy() ? 'Loading…' : part && this.refused().has(part) ? 'Not in your access' : 'Not available now';
     return blockState(b) === 'closed' ? 'Not in your access' : 'Not available now';
   }
 
@@ -354,7 +356,7 @@ export class ReportsBoard {
       left: show(m?.capacity_residual_people),
       families: show(m?.present_families ?? this.cen()?.families_sheltered),
       open: show(m?.reported_open_centres ?? this.cen()?.open_centres),
-      said: m || roster || !this.cen() ? '' : this.state(this.cen()?.managed),
+      said: m || roster ? '' : !this.cen() ? (this.refused().has('cen') ? 'Not in your access' : '') : this.state(this.cen()?.managed),
       centres,
     };
   });
@@ -548,10 +550,12 @@ export class ReportsBoard {
       }
     };
     this.reliefSay.set('');
+    this.refused.set(new Set());
+    const refuse = (part: 'inc' | 'cen' | 'sum') => () => this.refused.update((r) => new Set([...r, part]));
     await Promise.all([
-      take(this.api.incidents(q), (v) => this.inc.set(v)),
-      take(this.api.centres(q), (v) => this.cen.set(v)),
-      take(this.api.summary(q), (v) => this.sum.set(v)),
+      take(this.api.incidents(q), (v) => this.inc.set(v), refuse('inc')),
+      take(this.api.centres(q), (v) => this.cen.set(v), refuse('cen')),
+      take(this.api.summary(q), (v) => this.sum.set(v), refuse('sum')),
       // Refused (no View, no relief office, a barangay outside the person's access): the reason, never 0.
       take(
         this.reliefApi.get(this.reliefQuery()),

@@ -73,6 +73,10 @@ export const BASE = '/sakuna/disasters';
 export const day = (iso: string | null) => fmtDate(iso);
 /** Who sees a disaster's imported evacuee lists (the server also wants View there, for the whole municipality). */
 const EVACUEE_LIST_SUBS = ['evacuee-monitoring', 'damage-and-needs', 'reports-and-executive'];
+/** Who the Evacuation tab has something for: today's center figures and the links to the center pages. */
+const EVACUATION_SUBS = ['evacuation-centres', 'centre-profiles', 'centre-readiness', 'evacuee-monitoring'];
+/** The whole municipality (Super Admin or LGU scope): past evacuee lists are shown only at this scope. */
+export const wholeMunicipality = (p: { superAdmin?: boolean; scope?: unknown }) => !!p.superAdmin || p.scope === 'lgu';
 /**
  * A disaster's one row of tabs (owner, 1 Dec 2026): Response first, then SitReps and Evacuation (the disaster page's own
  * tabs, `?tab=`), its Affected people, Evacuee lists and Centre teams pages, then today's pages the person can open
@@ -83,13 +87,14 @@ export function disasterViews(
   opens: (slug: string) => boolean,
   incidents: number | null = null,
   sitreps = opens('reports-and-executive'),
+  municipal = true,
 ): BoardTab[] {
   const page = BASE + '/' + id;
   const v: BoardTab[] = [{ label: 'Response', link: page, value: 'response' }];
   if (sitreps) v.push({ label: 'SitReps', link: page, query: { tab: 'sitreps' }, value: 'sitreps' });
   if (opens('damage-and-needs')) v.push({ label: 'Affected people', link: page + '/affected', value: 'affected' });
-  v.push({ label: 'Evacuation', link: page, query: { tab: 'evacuation' }, value: 'evacuation' });
-  if (EVACUEE_LIST_SUBS.some(opens)) v.push({ label: 'Evacuee lists', link: page + '/evacuee-lists', value: 'evacuee-lists' });
+  if (EVACUATION_SUBS.some(opens)) v.push({ label: 'Evacuation', link: page, query: { tab: 'evacuation' }, value: 'evacuation' });
+  if (municipal && EVACUEE_LIST_SUBS.some(opens)) v.push({ label: 'Evacuee lists', link: page + '/evacuee-lists', value: 'evacuee-lists' });
   v.push({ label: 'Center teams', link: page + '/teams', value: 'teams' });
   if (opens('relief-and-logistics'))
     v.push({ label: 'Relief', link: '/sakuna/relief-and-logistics/operations', ...(id ? { query: { event: id } } : {}) });
@@ -133,10 +138,10 @@ const manilaToday = () => manilaDay(Date.now());
         <form id="dz-form" class="bcard form rise" (submit)="$event.preventDefault(); create()" aria-labelledby="dz-form-h">
           <div class="bhead"><h2 id="dz-form-h">Start a disaster record</h2></div>
           <div class="fgrid">
-            <label class="field wide">Name<span class="req-mark" aria-hidden="true">*</span><input id="dz-name" type="text" maxlength="200" required aria-required="true" [value]="draft().name" (input)="set('name', $any($event.target).value)" placeholder="For example, Bagyong Opong" /></label>
+            <label class="field wide">Name<span class="req-mark" aria-hidden="true">*</span><input id="dz-name" type="text" maxlength="200" required aria-required="true" [attr.aria-invalid]="!!startErr().name || null" [attr.aria-describedby]="startErr().name ? 'dz-name-e' : null" [value]="draft().name" (input)="set('name', $any($event.target).value)" placeholder="For example, Bagyong Opong" />@if (startErr().name) { <span id="dz-name-e" class="ferr">{{ startErr().name }}</span> }</label>
             <label class="field">Kind<select id="dz-hazard" (change)="set('hazard', $any($event.target).value)">@for (h of hazards; track h) { <option [value]="h" [selected]="h === draft().hazard">{{ hazardLabel[h] }}</option> }</select></label>
             <label class="field">Signal level<select id="dz-level" (change)="set('level', $any($event.target).value)">@for (l of levels; track l) { <option [value]="l" [selected]="l === draft().level">{{ levelLabel[l] }}</option> }</select></label>
-            <label class="field">Started on<span class="req-mark" aria-hidden="true">*</span><input id="dz-start" type="date" required aria-required="true" [max]="today" [value]="draft().started_on" (input)="set('started_on', $any($event.target).value)" /></label>
+            <label class="field">Started on<span class="req-mark" aria-hidden="true">*</span><input id="dz-start" type="date" required aria-required="true" [max]="today" [attr.aria-invalid]="!!startErr().start || null" [attr.aria-describedby]="startErr().start ? 'dz-start-e' : null" [value]="draft().started_on" (input)="set('started_on', $any($event.target).value)" />@if (startErr().start) { <span id="dz-start-e" class="ferr">{{ startErr().start }}</span> }</label>
             <div class="field states" role="radiogroup" aria-labelledby="dz-state-l"><span id="dz-state-l">State</span>
               <span class="opts">
                 <label class="check"><input type="radio" name="dz-state" value="active" [checked]="draft().state === 'active'" (change)="set('state', 'active')" />Active</label>
@@ -145,7 +150,7 @@ const manilaToday = () => manilaDay(Date.now());
             </div>
           </div>
           @if (formError()) { <p class="note bad" role="alert">{{ formError() }}</p> }
-          <div class="bfoot"><button type="button" class="btn" (click)="formOpen.set(false)">Cancel</button><button type="submit" class="btn primary" [disabled]="saving() || !ready()">Start disaster record</button></div>
+          <div class="bfoot"><button type="button" class="btn" (click)="cancelForm()">Cancel</button><button type="submit" class="btn primary" [disabled]="saving()">Start disaster record</button></div>
         </form>
       }
       <app-list-state [loading]="busy()" [error]="error()" [count]="items().length" what="disasters" empty="No disasters are recorded yet." (retry)="load()" />
@@ -161,7 +166,9 @@ const manilaToday = () => manilaDay(Date.now());
             }
           </div>
         </section>
-        @if (q().trim() && !openShown().length && !doneShown().length) { <p class="bnote" role="status">No disaster’s name has “{{ q().trim() }}”.</p> }
+        @if (!openShown().length && !doneShown().length) {
+          <p class="bnote" role="status">{{ noneLine() }}@if (show() !== 'all') { <button type="button" class="btn small" (click)="pick('all')">Show all disasters</button> }</p>
+        }
       }
       @if (openShown().length) {
         <!-- Designer (9 Dec 2026): one row per open disaster, every figure in its own column, so many disasters stay
@@ -213,11 +220,12 @@ const manilaToday = () => manilaDay(Date.now());
           <form class="sched" (submit)="$event.preventDefault(); saveSchedule()">
             @for (t of tiers; track t) {
               <label class="field">{{ tierLabel[t] }}@if (canSetSchedule()) {<span class="req-mark" aria-hidden="true">*</span>}
-                <span class="hrs"><input [id]="'dz-h-' + t" type="number" min="1" max="48" step="1" [disabled]="!canSetSchedule()" [attr.aria-required]="canSetSchedule()" [value]="hoursDraft()[t]" (input)="setHours(t, $any($event.target).value)" /><span>{{ hoursDraft()[t] === 1 ? 'hour' : 'hours' }}</span></span>
+                <span class="hrs"><input [id]="'dz-h-' + t" type="number" min="1" max="48" step="1" [disabled]="!canSetSchedule()" [attr.aria-required]="canSetSchedule()" [attr.aria-invalid]="!okHours(hoursDraft()[t]) || null" [value]="hoursDraft()[t]" (input)="setHours(t, $any($event.target).value)" /><span>{{ hoursDraft()[t] === 1 ? 'hour' : 'hours' }}</span></span>
               </label>
             }
             @if (canSetSchedule()) { <button type="submit" class="btn primary" [disabled]="saving() || !scheduleChanged() || !scheduleValid()">Save schedule</button> }
           </form>
+          @if (canSetSchedule() && !scheduleValid()) { <p class="ferr" role="status">Each one must be a whole number of hours, from 1 to 48.</p> }
           @if (scheduleError()) { <p class="note bad" role="alert">{{ scheduleError() }}</p> }
           @if (!canSetSchedule()) { <p class="bnote">The MDRRMO head and the Super Admin set these.</p> }
         </section>
@@ -300,12 +308,21 @@ const manilaToday = () => manilaDay(Date.now());
                 <p class="tags"><span [class]="'tag ' + levelTone(it.disaster.level)">{{ levelLabel[it.disaster.level] }}</span><span [class]="'tag tone-' + stateTone[it.disaster.state]">{{ stateLabel[it.disaster.state] }}</span></p>
                 <p class="bnote">{{ hazardLabel[it.disaster.hazard] }} · started {{ day(it.disaster.started_on) }}@if (it.disaster.ended_on) { · ended {{ day(it.disaster.ended_on) }}}@if (it.disaster.source) { · source: {{ it.disaster.source }}}</p>
                 @if (canManage()) {
-                  <label class="field">Change signal level<select id="dz-level-edit" [disabled]="saving()" (change)="change({ level: $any($event.target).value })">@for (l of levels; track l) { <option [value]="l" [selected]="l === it.disaster.level">{{ levelLabel[l] }}</option> }</select></label>
+                  <div class="kl">
+                    <label class="field">Kind<select id="dz-hazard-edit" [disabled]="saving()" (change)="change({ hazard: $any($event.target).value })">@for (h of hazards; track h) { <option [value]="h" [selected]="h === it.disaster.hazard">{{ hazardLabel[h] }}</option> }</select></label>
+                    <label class="field">Change signal level<select id="dz-level-edit" [disabled]="saving()" (change)="change({ level: $any($event.target).value })">@for (l of levels; track l) { <option [value]="l" [selected]="l === it.disaster.level">{{ levelLabel[l] }}</option> }</select></label>
+                  </div>
                   <div class="acts">
                     @if (it.disaster.state !== 'active') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'active' })">Mark as active</button> }
                     @if (it.disaster.state !== 'monitoring') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'monitoring' })">Mark as monitoring</button> }
-                    @if (it.disaster.state !== 'completed') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'completed' })">Mark as completed</button> }
+                    @if (it.disaster.state !== 'completed' && !askDone()) { <button type="button" class="btn" [disabled]="saving()" (click)="askDone.set(true)">Mark as completed</button> }
                   </div>
+                  @if (askDone() && it.disaster.state !== 'completed') {
+                    <div class="note warn confirm" role="group" aria-labelledby="dz-done-q">
+                      <p id="dz-done-q">Mark {{ it.disaster.name }} as completed? It leaves the open disasters and the sidebar, and no more SitReps fall due for it.</p>
+                      <div class="acts"><button type="button" class="btn" [disabled]="saving()" (click)="askDone.set(false)">Keep it open</button><button type="button" class="btn primary" [disabled]="saving()" (click)="askDone.set(false); change({ state: 'completed' })">Yes, mark as completed</button></div>
+                    </div>
+                  }
                   @if (formError()) { <p class="note bad" role="alert">{{ formError() }}</p> }
                 }
               </section>
@@ -410,9 +427,10 @@ const manilaToday = () => manilaDay(Date.now());
     @media (max-width: 1000px) { .rgrid { grid-template-columns: minmax(0, 1fr); } }
     .chk { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); font-size: var(--fs-sm); color: var(--text); cursor: pointer; } .chk input { margin: 0; accent-color: var(--brand); }
     .state { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2) var(--s-4); align-items: start; }
-    .state > h2, .state > .tags, .state > .bnote { grid-column: 1; } .state > .field, .state > .acts, .state > .note { grid-column: 2; }
-    .state > .field { grid-row: 1 / 3; align-self: end; } .state > .acts { grid-row: 3; }
+    .state > h2, .state > .tags, .state > .bnote { grid-column: 1; } .state > .kl, .state > .acts, .state > .note { grid-column: 2; }
+    .state > .kl { grid-row: 1 / 3; align-self: end; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); } .state > .acts { grid-row: 3; }
     .bcard > .btn.small { align-self: flex-start; }
+    .confirm { display: flex; flex-direction: column; gap: var(--s-2); } .confirm p { margin: 0; }
     @media (max-width: 800px) { .state { grid-template-columns: minmax(0, 1fr); } .state > * { grid-column: 1 !important; } }
     .q td { white-space: nowrap; } .q a { color: var(--ink); font-weight: 500; }
 
@@ -524,11 +542,12 @@ export class Disasters {
       d = this.hoursDraft();
     return !!s && (s.highest_hours !== d.highest || s.middle_hours !== d.middle || s.monitoring_hours !== d.monitoring);
   });
-  protected readonly scheduleValid = computed(() =>
-    Object.values(this.hoursDraft()).every((h) => Number.isInteger(h) && h >= 1 && h <= 48),
-  );
+  protected okHours(h: number) {
+    return Number.isInteger(h) && h >= 1 && h <= 48;
+  }
+  protected readonly scheduleValid = computed(() => Object.values(this.hoursDraft()).every((h) => this.okHours(h)));
   protected setHours(t: 'highest' | 'middle' | 'monitoring', v: string) {
-    this.hoursDraft.update((d) => ({ ...d, [t]: Number(v) }));
+    this.hoursDraft.update((d) => ({ ...d, [t]: v.trim() === '' ? NaN : Number(v) }));
   }
   private showSchedule(s: SitrepSchedule) {
     this.schedule.set(s);
@@ -557,10 +576,19 @@ export class Disasters {
       this.saving.set(false);
     }
   }
-  protected readonly ready = computed(() => {
+  protected readonly ready = computed(() => !this.errorsOf().name && !this.errorsOf().start);
+  /** Start pressed with something missing: each field says what to fix (red box and a line under it). */
+  protected readonly tried = signal(false);
+  /** "Mark as completed" asks once before it ends the disaster. */
+  protected readonly askDone = signal(false);
+  private readonly errorsOf = computed(() => {
     const d = this.draft();
-    return !!d.name.trim() && !!d.started_on && d.started_on <= this.today;
+    return {
+      name: d.name.trim() ? '' : 'Enter the disaster’s name.',
+      start: !d.started_on ? 'Choose the day it started.' : d.started_on > this.today ? 'The start day can’t be after today.' : '',
+    };
   });
+  protected readonly startErr = computed(() => (this.tried() ? this.errorsOf() : { name: '', start: '' }));
   protected readonly current = computed(() => this.items().filter((i) => i.disaster.state !== 'completed'));
   protected readonly activeCount = computed(() => this.current().filter((i) => i.disaster.state === 'active').length);
   protected readonly done = computed(() =>
@@ -615,6 +643,20 @@ export class Disasters {
     this.show() === 'all' || this.show() === 'completed' ? this.done().filter((i) => this.matches(i)) : [],
   );
   protected readonly donePaged = computed(() => pageOf(this.doneShown(), this.donePage(), 10));
+  /** What the empty list means, naming the search and the state chip that are on. */
+  protected readonly noneLine = computed(() => {
+    const q = this.q().trim(),
+      st = this.show();
+    if (q)
+      return st === 'all' ? `No disaster’s name has “${q}”.` : `No ${DISASTER_STATE_LABEL[st].toLowerCase()} disaster’s name has “${q}”.`;
+    return st === 'active'
+      ? 'No disaster is active now.'
+      : st === 'monitoring'
+        ? 'No disaster is being monitored now.'
+        : st === 'completed'
+          ? 'No disaster has been completed yet.'
+          : '';
+  });
   protected opens(slug: string) {
     return canOpenSub(this.access.current(), 'sakuna', slug);
   }
@@ -688,7 +730,13 @@ export class Disasters {
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
   protected readonly views = computed<BoardTab[]>(() =>
-    disasterViews(this.id() ?? '', (slug) => this.opens(slug), this.item()?.figures.incidents?.total ?? null, !!this.item()?.sitrep),
+    disasterViews(
+      this.id() ?? '',
+      (slug) => this.opens(slug),
+      this.item()?.figures.incidents?.total ?? null,
+      !!this.item()?.sitrep,
+      wholeMunicipality(this.access.current()),
+    ),
   );
 
   // ------------------------------------------------------------ board 6 (owner, 30 Nov 2026): the Overview in tabs
@@ -696,7 +744,9 @@ export class Disasters {
   /** This page's tab: SitReps only for those who see them (the server sends a disaster's SitReps only to them). */
   protected readonly part = computed<Part>(() => {
     const t = this.tabParam();
-    return t === 'evacuation' || (t === 'sitreps' && !!this.item()?.sitrep) ? t : 'response';
+    return (t === 'evacuation' && EVACUATION_SUBS.some((x) => this.opens(x))) || (t === 'sitreps' && !!this.item()?.sitrep)
+      ? t
+      : 'response';
   });
   protected readonly byBarangay = signal(false);
   private readonly registerApi = inject(IncidentRegisterApi);
@@ -1004,8 +1054,21 @@ export class Disasters {
   protected set<K extends 'name' | 'hazard' | 'level' | 'state' | 'started_on'>(k: K, v: string) {
     this.draft.update((d) => ({ ...d, [k]: v }));
   }
+  /** Cancel goes back to the page that asked for a new disaster (Damage & needs, the evacuee list import). */
+  protected cancelForm() {
+    this.formOpen.set(false);
+    this.tried.set(false);
+    if (this.then === 'damage' && this.opens('damage-and-needs')) void this.router.navigate(['/sakuna/damage-and-needs']);
+    else if (this.then === 'evacuees' && this.canImport())
+      void this.router.navigate(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees' } });
+  }
   protected async create() {
-    if (!this.ready() || this.saving()) return;
+    if (this.saving()) return;
+    if (!this.ready()) {
+      this.tried.set(true);
+      document.getElementById(this.errorsOf().name ? 'dz-name' : 'dz-start')?.focus();
+      return;
+    }
     this.saving.set(true);
     this.formError.set('');
     const d = this.draft();
@@ -1019,6 +1082,7 @@ export class Disasters {
         started_on: d.started_on,
       });
       this.formOpen.set(false);
+      this.tried.set(false);
       this.draft.set({ client_uuid: '', name: '', hazard: 'typhoon', level: 'none', state: 'active', started_on: manilaToday() });
       void this.pinned.refresh(true);
       this.toasts.success('Disaster record started: ' + saved.name + '.');
@@ -1035,7 +1099,7 @@ export class Disasters {
       this.saving.set(false);
     }
   }
-  protected async change(body: { level?: Level; state?: DisasterState }) {
+  protected async change(body: { hazard?: Hazard; level?: Level; state?: DisasterState }) {
     const it = this.item();
     if (!it || this.saving()) return;
     this.saving.set(true);

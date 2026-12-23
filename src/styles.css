@@ -367,6 +367,19 @@ th.r,
   color: var(--rose);
   font-weight: 500;
 }
+/* After a form's button is pressed with a field missing or wrong, that field turns red and a line under it says
+   what to fix (owner: name the field; no greyed-out button without words). */
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--rose);
+}
+.ferr {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--rose);
+}
 /* A field label stacks its text over its control, and the mark would take a line of its own. While it has one, the
    label is a two-column grid: the text and the mark share the first row, everything else spans both columns below.
    Pages style .field in their own sheets (flex column, grid), hence !important; row labels (.inline, .check) keep

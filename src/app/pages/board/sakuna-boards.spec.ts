@@ -712,6 +712,11 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(phone).not.toContain('TEST verified desk');
     // Not verified: no switch, a link to verify it on the contact page.
     expect(t.hrefs()).toContain('/sakuna/hotlines/verify/c3');
+    // A short list (test matrix A10): the room beside the phone says how a contact gets into the app, with Add contact.
+    const how = t.body.querySelector('aside.howto')!;
+    expect(how.textContent).toContain('How a contact gets into the app');
+    expect(how.textContent).toContain('Switch on Show in app');
+    expect(how.querySelector('a')!.getAttribute('href')).toContain('new');
     const card = (name: string) => [...t.body.querySelectorAll('.hcard')].find((x) => x.textContent!.includes(name))!;
     expect(card('TEST new desk').querySelector('input[role=switch]')).toBeNull();
     // Verified, not shown: switching on publishes it.

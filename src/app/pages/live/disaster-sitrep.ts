@@ -16,7 +16,7 @@ import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
 import { BannerFigure, PageFrame } from '../page-frame';
-import { BASE, disasterViews } from './disasters';
+import { BASE, disasterViews, wholeMunicipality } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
 import { dayTime } from '../../core/dates';
@@ -105,7 +105,15 @@ export class DisasterSitrepPage {
   protected readonly note = signal('');
   private epoch = 0;
 
-  protected readonly views = computed(() => disasterViews(this.eventId(), (slug) => canOpenSub(this.access.current(), 'sakuna', slug)));
+  protected readonly views = computed(() =>
+    disasterViews(
+      this.eventId(),
+      (slug) => canOpenSub(this.access.current(), 'sakuna', slug),
+      null,
+      undefined,
+      wholeMunicipality(this.access.current()),
+    ),
+  );
   protected readonly desc = computed(() =>
     this.s() ? this.s()!.content.disaster.name + ' · its own figures at ' + dayTime(this.s()!.cutoff_at) : '',
   );

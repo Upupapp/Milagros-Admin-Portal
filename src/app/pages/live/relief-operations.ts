@@ -188,7 +188,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
           } @else if (!error()) {
             <!-- Beginner-clear pass (22 Dec 2026): the empty list says the one next thing, with its button. -->
             <div class="racts">
-              <p class="rhint">{{ eventId() ? 'No relief operation is linked to ' + eventName() + ' yet.' : 'No operation is open.' }} {{ mayStart() ? 'Start one to accept requests.' : 'Ask the Super Admin to start one.' }}</p>
+              <p class="rhint">{{ eventId() ? 'No relief operation is linked to ' + eventName() + ' yet.' : 'No operation is open.' }} {{ mayStart() ? 'Start one to accept requests.' : startKnown() ? 'Ask the Super Admin to start one.' : '' }}</p>
               @if (mayStart()) {
                 <a class="btn small primary" routerLink="/sakuna/relief-and-logistics/next-round"><app-icon name="plus" [size]="14" />New operation</a>
               }
@@ -279,6 +279,8 @@ export class ReliefOperationsPage {
   );
   readonly catalogue = computed(() => reliefCatalogueShown(this.access, this.config));
   readonly mayStart = computed(() => canStartRound(this.catalogue(), this.current.rows(), this.current.complete()));
+  /** Who may start one is known only once the programs are read: until then the empty list doesn't say "ask". */
+  readonly startKnown = computed(() => Array.isArray(this.current.rows()));
   readonly rows = signal<ReliefCycle[] | null>(null);
   readonly more = signal(false);
   readonly page = signal(0);

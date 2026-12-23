@@ -70,6 +70,8 @@ export interface RegisterFilters {
   /** Sakuna step 6: a disaster's id, or `none` for reports not linked to a disaster (older-app reports never are). */
   event_id?: string;
   q?: string;
+  /** Sakuna review (23 Dec 2026): leave out closed reports (the server's `open_only=true`). */
+  open_only?: 'true';
 }
 
 /** A legacy report as `GET /staff/incidents/:idOrRef` returns it (StaffIncident). */

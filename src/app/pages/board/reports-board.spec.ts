@@ -225,6 +225,15 @@ describe('Reports & executive: Overview (API mode)', () => {
     expect(button(relief, 'Print')).toBeUndefined();
   });
 
+  it('Test matrix A5 (23 Dec 2026): figures the server refuses read "Not in your access", with no Try again', async () => {
+    const refused = ['/staff/sakuna-analytics/incidents', '/staff/sakuna-analytics/evacuation-centres', '/staff/sakuna-analytics/summary'];
+    api.on((c) => (refused.includes(c.path) ? envelope(403, 'NO_ACCESS') : undefined), true);
+    const t = await open();
+    await t.settle(() => words(t.main()).includes('Not in your access'));
+    expect(words(t.main())).not.toContain('You do not have access to this');
+    expect(button(t.main(), 'Try again')).toBeUndefined();
+  });
+
   it('leads every older address to its place in the two tabs', async () => {
     const t = await open(undefined, '/sakuna/reports-and-executive/relief');
     const base = '/sakuna/reports-and-executive';

@@ -317,6 +317,11 @@ export class LiveIncidentRegister {
   setDisaster(v: string) {
     this.set({ event_id: v || undefined });
   }
+  /** The disaster the list is filtered to, by name, so the page says so (test matrix A3); '' when none is chosen. */
+  readonly chosenDisaster = computed(() => {
+    const e = this.filters().event_id;
+    return e && e !== 'none' ? (this.disasterNames().get(e) ?? 'the chosen disaster') : '';
+  });
   private dEpoch = 0;
   async loadDisasters() {
     const epoch = ++this.dEpoch;
@@ -340,7 +345,13 @@ export class LiveIncidentRegister {
     this.disasters.set(out.sort((a, b) => b.started_on.localeCompare(a.started_on) || a.name.localeCompare(b.name)));
   }
   readonly statusValue = computed(() =>
-    this.filters().phase ? 'phase:' + this.filters().phase : this.filters().legacy_status ? 'legacy:' + this.filters().legacy_status : '',
+    this.filters().phase
+      ? 'phase:' + this.filters().phase
+      : this.filters().legacy_status
+        ? 'legacy:' + this.filters().legacy_status
+        : this.filters().open_only
+          ? 'open'
+          : '',
   );
   /** Rows matched across the stores that answered completely; null when either store is denied or partial. */
   readonly matched = computed<number | null>(() => {
@@ -458,7 +469,11 @@ export class LiveIncidentRegister {
   }
   setStatus(v: string) {
     const [kind, value] = v.split(':');
-    this.set({ phase: kind === 'phase' ? value : undefined, legacy_status: kind === 'legacy' ? value : undefined });
+    this.set({
+      phase: kind === 'phase' ? value : undefined,
+      legacy_status: kind === 'legacy' ? value : undefined,
+      open_only: kind === 'open' ? 'true' : undefined,
+    });
   }
   clearFilters() {
     this.filters.set({ source: '' });

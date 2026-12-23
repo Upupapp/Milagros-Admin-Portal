@@ -83,6 +83,7 @@ const TYPE_ICON: Record<string, string> = {
         <label class="fp"><span class="pl">Phase</span>
           <select [value]="statusValue()" (change)="setStatus($any($event.target).value)">
             <option value="">Any phase</option>
+            <option value="open" [selected]="statusValue() === 'open'">Open (not closed yet)</option>
             <!-- Owner (16 Dec 2026): the six phases only; Milagros has no older-app reports, so their group is gone. -->
             @for (p of phases; track p[0]) { <option [value]="'phase:' + p[0]" [selected]="statusValue() === 'phase:' + p[0]">{{ p[1] }}</option> }
           </select><span class="chev" aria-hidden="true"><app-icon name="down" [size]="14" /></span>
@@ -151,6 +152,7 @@ const TYPE_ICON: Record<string, string> = {
             <div class="bhead"><h2 id="ir-h2">Reports @if (!paged()) { <span class="bnote">{{ countText() }}</span> }</h2><ng-container [ngTemplateOutlet]="views" /><app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" /></div>
             @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
             @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. To link one, open it, choose the disaster in its Disaster box, then press Save.</p> }
+            @if (chosenDisaster(); as dn) { <p class="bnote dfor" role="status">Reports linked to {{ dn }}. <button type="button" class="btn small" (click)="setDisaster('')">Show all reports</button></p> }
             @if (denied()) {
               <p class="notice warn" role="status">{{ denied() }}</p>
             } @else {
@@ -179,6 +181,7 @@ const TYPE_ICON: Record<string, string> = {
           <div class="bhead"><h2 id="ir-h">Reports @if (!paged()) { <span class="bnote">{{ countText() }}</span> }</h2><ng-container [ngTemplateOutlet]="views" /><app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" /></div>
           @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
           @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. To link one, open it, choose the disaster in its Disaster box, then press Save.</p> }
+          @if (chosenDisaster(); as dn) { <p class="bnote dfor" role="status">Reports linked to {{ dn }}. <button type="button" class="btn small" (click)="setDisaster('')">Show all reports</button></p> }
           @if (denied()) {
             <p class="notice warn" role="status">{{ denied() }}</p>
           } @else {
@@ -226,6 +229,7 @@ const TYPE_ICON: Record<string, string> = {
     `
     .dates { display: flex; flex-direction: column; gap: var(--s-2); }
     .notice.link-how { background: var(--processing-50); color: var(--processing-700); }
+    .dfor { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; }
     .layout { margin-left: auto; }
     /* The list card's top row: the heading, then the List | Summary switch and the pager at the right end. */
     .bhead h2 { flex: 1 1 auto; }

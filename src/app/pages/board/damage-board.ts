@@ -55,9 +55,10 @@ interface Tile {
   template: `
     <app-page-frame [tab]="tab" active="damage-and-needs" title="Damage & needs" [board]="true" [live]="true" icon="home" [figures]="figures()" [desc]="desc">
       <div bannerAside class="add">
+        <!-- Test matrix A (23 Dec 2026): who may do both gets both, so a new disaster is never hidden behind Assessment. -->
         @if (canCapture() && events().length) { <a class="btn light" [routerLink]="[base, 'capture']"><app-icon name="plus" [size]="16" />Assessment</a> }
-        @else if (canStartDisaster() && events().length) { <a class="btn light" routerLink="/sakuna/disasters" [queryParams]="{ start: 1, then: 'damage' }"><app-icon name="plus" [size]="16" />New disaster</a> }
-        @else if (canAddEvent() && events().length) { <button type="button" class="btn light" [attr.aria-expanded]="adding()" (click)="adding.set(!adding())"><app-icon name="plus" [size]="16" />New event</button> }
+        @if (canStartDisaster() && events().length) { <a class="btn light" routerLink="/sakuna/disasters" [queryParams]="{ start: 1, then: 'damage' }"><app-icon name="plus" [size]="16" />New disaster</a> }
+        @else if (!canCapture() && canAddEvent() && events().length) { <button type="button" class="btn light" [attr.aria-expanded]="adding()" (click)="adding.set(!adding())"><app-icon name="plus" [size]="16" />New event</button> }
       </div>
     </app-page-frame>
     <!-- One bar per page (owner, 11 Dec 2026): the two tabs are the bar; the dropdowns sit at the end of its row. -->
@@ -211,7 +212,7 @@ interface Tile {
     .legend span { display: inline-flex; align-items: center; gap: var(--s-1); }
     .legend i { width: 12px; height: 12px; border-radius: var(--r-sm); display: inline-block; }
     .legend .l1 { background: var(--brand-100); } .legend .l2 { background: var(--brand-200); } .legend .l3 { background: var(--brand-300); } .legend .l4 { background: var(--brand); } .legend .l0 { border: 1px dashed var(--muted); }
-    app-page-frame { --btext: 13rem; } .add { margin-left: auto; } .add .btn { font-weight: 600; }
+    app-page-frame { --btext: 13rem; } .add { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--s-2); } .add .btn { font-weight: 600; }
     .asof { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .again { display: inline-grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--brand-700); cursor: pointer; } .again:hover { background: var(--brand-50); } .again:disabled { opacity: .5; cursor: default; }
     /* The map and the barangay's panel end level, so no empty space is left under the shorter one. */

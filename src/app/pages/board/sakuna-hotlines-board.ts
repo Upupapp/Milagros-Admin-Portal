@@ -142,7 +142,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
               @if (canPublish() && (isLive(c) || c.verification_current)) {
                 <label class="toggle">
                   <input type="checkbox" role="switch" [checked]="isLive(c)" [disabled]="busy()" (change)="flip(c, $any($event.target))" />
-                  <span class="track" aria-hidden="true"></span><span>Shown in app</span><ng-container [ngTemplateOutlet]="shownTip" />
+                  <span class="track" aria-hidden="true"></span><span>{{ isLive(c) ? 'Shown in app' : 'Show in app' }}</span><ng-container [ngTemplateOutlet]="shownTip" />
                 </label>
               } @else if (!isLive(c) && !c.verification_current && canOpenContact()) {
                 <a class="btn small" [routerLink]="contactLink(c.id)">Verify to show it</a>
@@ -155,6 +155,18 @@ const CONTACT = '/sakuna/hotlines/verify/';
         }
         }
         @if (more()) { <p class="bnote">More contacts are in the <a routerLink="/sakuna/hotlines/coordination">Coordination directory</a>.</p> }
+        <!-- No dead space (test matrix A10): with a short list, the room beside the phone says how a contact gets into the app. -->
+        @if (!publicOnly() && !loading() && items().length < 5 && (canAdd() || canPublish())) {
+          <aside class="howto" aria-labelledby="hl-how">
+            <h3 id="hl-how">How a contact gets into the app</h3>
+            <ol>
+              <li><b>Add it</b><span>Its name, phone or website, and the office in charge.</span></li>
+              <li><b>Verify it</b><span>Check it against its source, for example the office’s posted number.</span></li>
+              <li><b>Switch on Show in app</b><span>Residents see it in Emergency contacts, as in the phone beside this list.</span></li>
+            </ol>
+            @if (canAdd()) { <a class="btn small" [routerLink]="contactLink('new')"><app-icon name="plus" [size]="14" />Add contact</a> }
+          </aside>
+        }
       </section>
       <aside class="preview" aria-label="Preview in the resident app">
         <p class="bnote">Preview in the resident app</p>
@@ -208,7 +220,13 @@ const CONTACT = '/sakuna/hotlines/verify/';
     BOARD_STYLES +
     SAKUNA_BOARD_STYLES +
     `
-    .hsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: var(--s-4); align-items: start; }
+    .hsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: var(--s-4); align-items: stretch; }
+    .hsplit > .preview { align-self: start; }
+    .howto { flex: 1; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); border: 1px dashed var(--line); background: var(--paper); }
+    .howto h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+    .howto ol { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: var(--s-3); margin: 0; padding-left: var(--s-5); }
+    .howto li span { display: block; font-size: var(--fs-sm); color: var(--muted); }
+    .howto .btn { align-self: flex-start; }
     @media (max-width: 1100px) { .hsplit { grid-template-columns: minmax(0, 1fr); } }
     .list { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .list h2.bnote { font-weight: 400; font-size: var(--fs-sm); }

@@ -1098,7 +1098,7 @@ export class LiveCoordinationPage {
   private readonly doneWords: Record<string, string> = {
     save: 'Contact saved.',
     verify: 'Verified.',
-    publish: 'In the app: residents can see and call it.',
+    publish: 'In the app: residents can see it and call or open it.',
     withdraw: 'Taken out of the app.',
     revoke: 'Verified taken away.',
     availability: 'Line status saved.',
@@ -1131,10 +1131,30 @@ export class LiveCoordinationPage {
       }
     });
   }
+  /** Save pressed with boxes empty: they turn red and one line names them (test matrix A10). */
+  readonly tried = signal(false);
+  private readonly missing = computed(() => {
+    const d = this.draft();
+    const all: [string, string, boolean][] = [
+      ['name', 'Name', !d.name?.trim()],
+      ['phone', 'Phone (or a website)', !d.phone?.trim() && !d.website?.trim()],
+      ['office', 'Office in charge', !d.office_id],
+      ['organization', 'Organization', !d.organization?.trim()],
+    ];
+    return all.filter((m) => m[2]);
+  });
+  readonly bad = computed<ReadonlySet<string>>(() => new Set(this.tried() ? this.missing().map((m) => m[0]) : []));
   save() {
     const data = structuredClone(this.draft()),
       c = this.contact();
     if (!c && this.id !== 'new') return Promise.resolve();
+    const miss = this.missing();
+    if (miss.length) {
+      this.tried.set(true);
+      this.error.set('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.');
+      return Promise.resolve();
+    }
+    this.tried.set(false);
     return this.write('save', data, (key) =>
       c ? this.api.edit(c.id, { ...key, data }) : this.api.create({ client_uuid: key.client_uuid, data }),
     );

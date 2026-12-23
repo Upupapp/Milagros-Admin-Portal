@@ -199,7 +199,8 @@ describe('Sakuna history imports: a disaster’s evacuee lists', () => {
     const link = Array.from(importer.el().querySelectorAll<HTMLAnchorElement>('a')).find((a) =>
       a.textContent?.includes('Import an evacuee list'),
     )!;
-    expect(link.getAttribute('href')).toBe('/sakuna/imports/new?kind=evacuees');
+    // Connected modules: the import starts on this disaster.
+    expect(link.getAttribute('href')).toBe('/sakuna/imports/new?kind=evacuees&event=d1');
     TestBed.resetTestingModule();
     const reader = await open({ reply: async () => empty(), who: person({ 'Reports & executive': ['View'] }) });
     expect(reader.text()).toContain('No evacuee list has been imported for this disaster yet.');
