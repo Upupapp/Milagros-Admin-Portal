@@ -13,7 +13,19 @@ import { until } from '../../../testing/until';
 const centre = (version = 1) => ({
   id: 'centre',
   version,
-  state: { profile: blankCentreProfile(), content_revision: 1, sample_origin: true },
+  // A saved profile has its required boxes filled; Save with any empty is refused on the page (test matrix B2.1).
+  state: {
+    profile: {
+      ...blankCentreProfile(),
+      name: 'Sample center',
+      barangay_id: 'barangay',
+      address: 'Sample address',
+      manager: 'Sample manager',
+      source_evidence: 'Sample source',
+    },
+    content_revision: 1,
+    sample_origin: true,
+  },
   sharing_current: false,
   location_review: 'unconfirmed',
   operational_authority: 'unavailable',
@@ -853,5 +865,18 @@ describe('Public preview is the app’s Center detail (section 3, 19 Dec 2026)',
     expect(el.querySelector('.cd .cdtext')!.textContent).toBe(
       'A current shared profile cannot be shown. This does not mean no evacuation support is available.',
     );
+  });
+});
+describe('Test matrix B (23 Dec 2026): Save with empty boxes', () => {
+  it('names each empty box as the form does, marks it red and saves nothing', async () => {
+    const { page, api } = await setup();
+    page.setText('name', ' ');
+    page.setText('manager', '');
+    page.save();
+    expect(api.edit).not.toHaveBeenCalled();
+    expect(page.error()).toBe('Fill in the boxes in red: Center name, Manager. Nothing was saved.');
+    expect([...page.saveBad()]).toEqual(['name', 'manager']);
+    page.setText('name', 'Sample center');
+    expect([...page.saveBad()]).toEqual(['manager']);
   });
 });

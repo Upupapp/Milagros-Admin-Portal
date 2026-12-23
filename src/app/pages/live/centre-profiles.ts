@@ -10,7 +10,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiError, FieldLabels, describeError } from '../../core/api-client';
 import {
   CentreProfilesApi,
   CentreProfile,
@@ -52,6 +52,25 @@ import { fmtDate } from '../../core/dates';
 import { PhoneFrame } from '../board/phone-frame';
 
 /** What a profile history entry did, in words. */
+/** The profile form's labels, so a refused save names each field as the form does (test matrix B2.1). */
+const PROFILE_LABELS: FieldLabels = {
+  '/profile/name': 'Center name',
+  '/profile/barangay_id': 'Barangay',
+  '/profile/address': 'Address',
+  '/profile/reported_capacity': 'Capacity',
+  '/profile/reported_status': 'Status',
+  '/profile/manager': 'Manager',
+  '/profile/contact': 'Contact',
+  '/profile/source_evidence': 'Source evidence',
+  '/profile/location_source': 'Location source',
+  '/name': 'Center name',
+  '/barangay_id': 'Barangay',
+  '/address': 'Address',
+  '/reported_capacity': 'Capacity',
+  '/manager': 'Manager',
+  '/contact': 'Contact',
+  '/source_evidence': 'Source evidence',
+};
 const PROFILE_ACTIONS: Record<string, string> = {
   create: 'Center added',
   edit: 'Profile updated',
@@ -273,6 +292,7 @@ export function centreCommandCopy(
     .switch:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
     .statusbar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); padding: var(--s-3) var(--s-4); }
     .statusbar .stext b { font-weight: 600; }
+    .statusbar .ciwait { font-size: var(--fs-sm); color: var(--muted); }
     .stext { flex: 1 1 20rem; display: flex; flex-direction: column; gap: var(--s-0); }
     .stext b { font-size: var(--fs-md); font-weight: 500; color: var(--ink); }
     .stext span { font-size: var(--fs-sm); color: var(--muted); }
@@ -635,7 +655,7 @@ export class LiveCentreProfiles {
       await task(g);
     } catch (e) {
       if (g === this.generation) {
-        this.error.set(describeError(e));
+        this.error.set(describeError(e, PROFILE_LABELS));
         if (e instanceof ApiError && e.status === 409) this.conflict.set(true);
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.clearProtected();
       }
@@ -902,11 +922,32 @@ export class LiveCentreProfiles {
       ['View', 'Manage evacuation'].every((a) => can(p, 'sakuna', 'Evacuee monitoring', a))
     );
   }
+  /** Save pressed with boxes empty: they turn red and one line names them as the form does (test matrix B2.1). */
+  readonly saveTried = signal(false);
+  private readonly saveMissing = computed(() => {
+    const d = this.draft();
+    const all: [string, string, boolean][] = [
+      ['name', 'Center name', !d.name.trim()],
+      ['address', 'Address', !d.address.trim()],
+      ['barangay', 'Barangay', !d.barangay_id],
+      ['manager', 'Manager', !d.manager.trim()],
+      ['source', 'Source evidence', !d.source_evidence.trim()],
+    ];
+    return all.filter((m) => m[2]);
+  });
+  readonly saveBad = computed<ReadonlySet<string>>(() => new Set(this.saveTried() ? this.saveMissing().map((m) => m[0]) : []));
   save() {
     if (!this.canEdit()) return;
     const c = this.record(),
       profile = structuredClone(this.draft());
     if (!c && this.id !== 'new') return;
+    const miss = this.saveMissing();
+    if (miss.length) {
+      this.saveTried.set(true);
+      this.error.set('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.');
+      return;
+    }
+    this.saveTried.set(false);
     this.write('save', profile, (key, guard) =>
       c ? this.api.edit(c.id, profile, key, guard) : this.api.create(profile, key.client_uuid, guard),
     );
@@ -1408,19 +1449,20 @@ export class LiveCentreProfiles {
     const s = this.readyState(),
       d = this.readiness()?.declaration,
       fix = this.sendBlockers().length;
-    const who = this.canSend() ? '' : ' Only the center’s assigned manager or the MDRRMO can send it.';
-    if (!this.canSend() && s !== 'approved' && s !== 'submitted')
-      return 'Only the center’s assigned manager or the MDRRMO can send it.' + (fix ? ' Still missing in Setup:' : '');
+    // Test matrix B2.10, B2.12: who may send follows Manager and approver, and the reason for changes shows to everyone.
+    const senders = 'Only the center’s manager or approver can send it (see Manager and approver).',
+      who = this.canSend() ? '' : ' ' + senders,
+      asked = s === 'changes' && d?.decision?.reason ? '“' + d.decision.reason + '” ' : '';
+    if (!this.canSend() && s !== 'approved' && s !== 'submitted') return asked + senders + (fix ? ' Still missing in Setup:' : '');
     if (s === 'approved')
       return d?.material?.expires ? 'Until ' + this.dateOnly(d.material.expires) + ', when its evidence ends' : 'No end date';
     if (s === 'submitted')
-      return this.readiness()?.capabilities.approve ? 'Review it to approve or ask for changes.' : 'Waiting for the MDRRMO to approve it.';
-    if (s === 'changes')
-      return (
-        (d?.decision?.reason ? '“' + d.decision.reason + '” ' : '') +
-        (fix ? 'Fix these, then send again:' : 'Send it again when ready.') +
-        who
-      );
+      return this.readiness()?.capabilities.approve
+        ? 'Review it to approve or ask for changes.'
+        : this.ownSubmission()
+          ? 'Waiting for the center’s approver. If that is you, choose another approver in Manager and approver.'
+          : 'Waiting for the center’s approver (see Manager and approver).';
+    if (s === 'changes') return asked + (fix ? 'Fix these, then send again:' : 'Send it again when ready.') + who;
     if (s === 'changed') return (fix ? 'Send it again once these are fixed:' : 'Send it for approval again.') + who;
     if (s === 'new') return (fix ? 'Fix these in Setup first:' : 'Room limits and what each room can take come from Setup.') + who;
     return '';

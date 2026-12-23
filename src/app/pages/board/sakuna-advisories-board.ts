@@ -31,7 +31,8 @@ const BASE = '/sakuna/advisories-and-alerts';
     <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisories & alerts" [board]="true" [live]="true" icon="megaphone" [figures]="figures()" [desc]="desc">
       @if (canCompose()) { <a inBanner class="btn light" [routerLink]="base + '/compose'"><app-icon name="plus" [size]="16" />New advisory</a> }
       <!-- Connected modules (23 Dec 2026): Print only when something is live; with nothing live it printed an empty sheet. -->
-      @if (canView() && !loading() && !error() && !noOffice() && !quiet()) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print live advisories</button> }
+      <!-- Test matrix B5.7: Print shows on every view only while something is live; it prints the live advisories. -->
+      @if (canView() && !loading() && !error() && !noOffice() && lists().live.length) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print live advisories</button> }
     </app-page-frame>
     <app-board-tabs label="Advisories views" [tabs]="chips()" [(selected)]="view" />
     @if (!canView()) {

@@ -67,6 +67,18 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
               </tbody>
             </table></div>
           }
+          <!-- No dead space (test matrix B6.5): with a short list, the room beside the panel says how an audience is used. -->
+          @if (!loading() && !error() && shown().length < 5) {
+            <aside class="howto" aria-labelledby="aud-how">
+              <h3 id="aud-how">How an audience reaches residents</h3>
+              <ol>
+                <li><b>Make it</b><span>New audience: its name, barangay, what you checked it against and how long it stays valid.</span></li>
+                <li><b>Add residents</b><span>Choose it in this list, then Add a resident for each person in it.</span></li>
+                <li><b>Use it in an advisory</b><span>In the advisory’s Audience, choose Selected communities and tick it.</span></li>
+              </ol>
+              <button type="button" class="btn small" (click)="startNew()"><app-icon name="plus" [size]="14" />New audience</button>
+            </aside>
+          }
         </section>
 
         <aside class="card side stack" aria-labelledby="side-h">
@@ -148,8 +160,11 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
               }
             }
           } @else {
-            <h2 id="side-h">Residents</h2>
-            <p class="muted">Choose an audience to see and change its residents.</p>
+            <div class="pick">
+              <app-icon name="users" [size]="28" />
+              <h2 id="side-h">Residents</h2>
+              <p class="muted">Choose an audience in the list to see and change its residents.</p>
+            </div>
           }
         </aside>
       </div>
@@ -169,11 +184,19 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
     LIST_STYLES +
     FIELD_STYLES +
     `
-    .split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--s-3); align-items: start; } @media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
+    .split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--s-3); align-items: stretch; } @media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
     /* E2E (10 Dec 2026): the page scrolled sideways at 600 px. A one-column grid of "1fr" grows to its widest content (a
        long unbroken audience name or "Checked against" source, the table); each part now keeps to the page's width, long
        words break, and the table scrolls inside its own box if it still can't fit. */
     .split > * { min-width: 0; }
+    .split > section.card { display: flex; flex-direction: column; }
+    .side .pick { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); text-align: center; color: var(--muted); }
+    .side .pick h2 { margin: 0; color: var(--ink); }
+    .howto { flex: 1; display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); border: 1px dashed var(--line); background: var(--paper); }
+    .howto h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+    .howto ol { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: var(--s-3); margin: 0; padding-left: var(--s-5); }
+    .howto li span { display: block; font-size: var(--fs-sm); color: var(--muted); }
+    .howto .btn { align-self: flex-start; }
     .side, td { overflow-wrap: anywhere; }
     .tablewrap { max-width: 100%; overflow-x: auto; }
     .find { flex-wrap: wrap; }

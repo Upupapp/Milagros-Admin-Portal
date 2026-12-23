@@ -84,7 +84,7 @@
     @case ('family') {
       @if (starting()) { <section class="card"><p class="fine" role="status">Opening the family…</p></section> } @else {
         @if (model.storageError()) { <section class="card" role="alert"><h2>This browser can’t keep a save safe</h2><p class="fine">Nothing can be recorded from here. Open the portal in another browser.</p></section> }
-        @if (pending(); as p) {
+        @if (stuck(); as p) {
           <section class="card warn" role="alert"><div class="row">
             <div class="t grow"><b>An earlier check-in didn’t finish clearly</b><span>{{ pendingElsewhere() ? 'It is for another family. Check that one first.' : 'Check what was saved before recording again. Nothing is sent twice.' }}</span></div>
             @if (pendingElsewhere()) { <button type="button" class="btn primary" (click)="openRegistration(p.aggregate_id)">Open that family</button> } @else { <button type="button" class="btn primary" [disabled]="model.busy()" (click)="recover()">Check what was saved</button> }

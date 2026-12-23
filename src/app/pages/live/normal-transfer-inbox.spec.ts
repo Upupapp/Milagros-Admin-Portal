@@ -143,7 +143,7 @@ describe('a receiving inbox with nothing in it (Kim, 16 Dec 2026)', () => {
     const { el } = await render(false);
     expect(el.querySelector('.empty .ring svg')).not.toBeNull();
     expect(el.querySelector('.empty p')!.textContent).toBe(
-      'Family transfers show here once you are assigned to a center. Ask an administrator to assign you.',
+      'Family transfers show here once Office assignments names you for a receiving center; being a center’s manager doesn’t add it. Ask an administrator to assign you.',
     );
     expect(el.querySelector('.empty a')).toBeNull();
   });

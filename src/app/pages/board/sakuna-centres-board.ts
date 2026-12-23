@@ -267,7 +267,7 @@ export class SakunaCentresBoard {
       .filter((b) => scope === 'ALL' || b.name === scope)
       .map((b) => ({ id: b.id, name: b.name, count: this.cards().filter((c) => c.barangayId === b.id).length }));
   });
-  /** The centers in the chosen barangays; Status counts, the list and Print list follow it, the meter does not. */
+  /** The centers in the chosen barangays; Status counts, the list, Print list and the meter follow it (test matrix B1.4). */
   protected readonly inBrgy = computed(() => this.cards().filter((c) => this.brgyState.has(c.barangayId)));
   protected readonly emptyText = computed(() => {
     if (!this.cards().length) return 'No center profiles yet';
@@ -286,9 +286,9 @@ export class SakunaCentresBoard {
         : (a, b) => this.ratio(b) - this.ratio(a) || a.name.localeCompare(b.name),
     );
   });
-  /** The banner meter: only centres with both a capacity and a readiness count are added up. */
+  /** The banner meter: only centres in the chosen barangays with both a capacity and a readiness count are added up. */
   protected readonly totals = computed(() => {
-    const known = this.cards().filter((c) => c.counts && c.capacity);
+    const known = this.inBrgy().filter((c) => c.counts && c.capacity);
     const present = known.reduce((n, c) => n + c.counts!.present, 0),
       reserved = known.reduce((n, c) => n + c.counts!.reserved, 0);
     const families = known.reduce((n, c) => n + c.counts!.present_families, 0),
@@ -297,7 +297,9 @@ export class SakunaCentresBoard {
       ? 'Loading…'
       : !this.canCount()
         ? 'People inside are counted under Center readiness, which your access does not include.'
-        : 'No center has a readiness count yet.';
+        : this.inBrgy().length < this.cards().length
+          ? 'No center in the chosen barangays has a readiness count yet.'
+          : 'No center has a readiness count yet.';
     return {
       known: known.length > 0,
       present,

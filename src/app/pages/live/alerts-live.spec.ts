@@ -579,12 +579,41 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     const editing = await render(undefined, 'a');
     expect(editing.el.querySelector('.cfoot textarea')).toBeNull();
     editing.api.edit.mockResolvedValue(editing.page.bundle());
+    for (const [k, v] of [
+      ['title', 'Sample advisory'],
+      ['office_id', 'o1'],
+      ['body', 'Sample message.'],
+    ] as const)
+      editing.page.setField(k, v);
     editing.page.reason.set('Sample reason');
     await editing.page.save();
     expect(editing.api.edit.mock.calls[0][1]).not.toHaveProperty('reason');
     editing.page.bundle.update((b) => b && { ...b, advisory: { ...b.advisory, review: { source: null } as never } });
     editing.fixture.detectChanges();
     expect(editing.el.querySelector('.cfoot label')!.textContent).toContain('Correction reason');
+  });
+  it('test matrix B5.2: Save draft with empty boxes names them as the form does, turns them red and sends nothing', async () => {
+    const { page, api, fixture, el } = await render();
+    page.setField('office_id', '');
+    page.setField('authority', '');
+    await page.save();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(page.error()).toBe('Fill in the boxes in red: Title, Advisory office, Issued by, Message text. Nothing was saved.');
+    fixture.detectChanges();
+    expect(el.querySelectorAll('[aria-invalid=true]')).toHaveLength(4);
+    page.setField('office_id', 'o1');
+    expect(page.draft().authority).toBe('Sample office');
+    expect([...page.draftBad()]).toEqual(['title', 'body']);
+  });
+  it('test matrix B5.5: a title filled in from a disaster or barangay page also fills the SMS text', async () => {
+    const { page } = await render();
+    page.draft.set(emptyAlertContent());
+    (page['route'].snapshot as { queryParamMap?: unknown }).queryParamMap = convertToParamMap({ disaster: 'Typhoon Carina' });
+    page.prefillFromBarangay(page.context()!);
+    page.setField('body', 'Stay indoors.');
+    expect(page.draft().title).toBe('Typhoon Carina advisory');
+    expect(page.draft().push_text).toBe('Stay indoors.');
+    expect(page.draft().sms_text).toBe('Typhoon Carina advisory: Stay indoors.');
   });
   it('previews the draft from its own values only, as the app lays it out, and calls nothing', async () => {
     const { el, page, fixture, api } = await render();

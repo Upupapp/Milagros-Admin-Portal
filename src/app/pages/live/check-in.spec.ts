@@ -537,6 +537,29 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(api.arrivals.arrive).toHaveBeenCalledTimes(1);
   });
 
+  it('test matrix B3.3: while the arrival is on its way, it reads Recording…, not "didn’t finish clearly"', async () => {
+    await openFamily();
+    page.tick('juan', true);
+    await ready();
+    page.noneNeeds.set(true);
+    page.chooseCheck('Barangay ID shown');
+    page.inPerson.set(true);
+    const real = api.arrivals.arrive.getMockImplementation()!;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    api.arrivals.arrive.mockImplementationOnce(async (id, body) => {
+      await gate;
+      return real(id, body);
+    });
+    const done = page.record();
+    await vi.waitFor(() => expect(api.arrivals.arrive).toHaveBeenCalledTimes(1));
+    expect(page.pending()).not.toBeNull();
+    expect(page.stuck()).toBeNull();
+    release();
+    await done;
+    await shows('Sample checked in');
+    expect(page.stuck()).toBeNull();
+  });
   it('a reply that never came is checked, not sent again', async () => {
     await openFamily();
     page.tick('juan', true);

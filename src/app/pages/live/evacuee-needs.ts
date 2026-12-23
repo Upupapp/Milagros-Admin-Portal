@@ -148,7 +148,7 @@ export class EvacueeNeeds {
         link: null,
       },
       { label: 'People in centers', icon: 'users', tone: 'tone-brand-soft', ...people, note: 'Present now', link: null },
-      { label: 'Capacity left', icon: 'home', tone: 'tone-gold', ...left, note: 'Places across those centers', link: null },
+      { label: 'Capacity left', icon: 'home', tone: 'tone-gold', ...left, note: 'Places left in all approved centers', link: null },
     ];
   });
   protected readonly registry = computed(() =>

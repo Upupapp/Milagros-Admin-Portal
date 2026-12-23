@@ -616,16 +616,31 @@
     </ul>
     @if (canPublish()) {
     <div class="gacts">
-      <button class="btn primary" [disabled]="busy() || conflict() || !!publishBlock()" (click)="save('publish')">
+      <button class="btn primary" [disabled]="busy() || conflict() || !!publishBlock()" (click)="asking.set('publish')">
         Publish current assessment
       </button>
       @if (publishBlock(); as why) {
       <small>{{ why }}</small>
       }
-      <button class="btn small" [disabled]="busy() || conflict() || dirty() || !b.assessment.publication" (click)="save('withdraw')">
+      <button class="btn small" [disabled]="busy() || conflict() || dirty() || !b.assessment.publication" (click)="asking.set('withdraw')">
         {{ b.assessment.publication ? 'Take it off the app' : 'Not on the app' }}
       </button>
     </div>
+    <!-- Test matrix B7.15: publishing and taking it off the app reach residents, so each asks first. -->
+    @if (asking(); as a) {
+    <app-confirm-dialog
+      [title]="a === 'publish' ? 'Publish ' + barangayLabel() + '’s preparedness?' : 'Take ' + barangayLabel() + '’s preparedness off the app?'"
+      [confirmLabel]="a === 'publish' ? 'Yes, publish' : 'Yes, take it off'"
+      cancelLabel="Not now"
+      [danger]="a === 'withdraw'"
+      (confirm)="asking.set(null); save(a)"
+      (cancel)="asking.set(null)"
+    >
+      <p>
+        {{ a === 'publish' ? 'Residents see this validated assessment in the app.' : 'Residents stop seeing it in the app until it is published again.' }}
+      </p>
+    </app-confirm-dialog>
+    }
     @if (noteFor('validate'); as n) { @if (n.kind !== 'validation') {
     <p class="note" [class.bad]="n.bad" [class.warn]="!n.bad" [attr.role]="n.bad ? 'alert' : 'status'" data-reveal tabindex="-1">
       {{ n.text }}

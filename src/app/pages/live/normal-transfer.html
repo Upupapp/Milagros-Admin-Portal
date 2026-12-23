@@ -12,7 +12,7 @@
     @if (model.error()) {<p class="error" role="alert">{{model.error()}}</p>}
     @if (model.storageError()) {<p class="error" role="alert">The note of your last save couldn’t be checked. Keep this page and ask your coordinator before saving anything else.</p>}
     @if (model.pending(); as pending) {
-      <section class="card warning"><h2>Check the saved command outcome</h2><p>The response was not confirmed. Check this original command before trying another action.</p>
+      <section class="card warning"><h2>Check what was saved</h2><p>The last step didn’t finish clearly. Check what was saved before you do anything else.</p>
         @if (pendingElsewhere()) {<a [routerLink]="['/sakuna/evacuee-monitoring/transfer',pending.aggregate_id]">Open the family</a>}
         @else {<button type="button" [disabled]="model.busy()" (click)="model.recover()">Check original result</button>}
       </section>
@@ -49,7 +49,7 @@
       </section>}
 
       @if(model.phase()==='reserve') {
-        <section class="card"><h2>1. Choose people from one recorded room</h2><p>Unselected family members keep their recorded places. Existing active transfer members cannot be selected again.</p>
+        <section class="card"><h2>1. Choose people from one recorded room</h2><p>Those you don’t tick stay where they are. Someone already on a transfer can’t be ticked again.</p>
           <fieldset [disabled]="model.locked()||!current.capabilities.reserve.allowed"><legend>Family members</legend>
             @for(member of model.members();track member.id){<label class="choice"><input type="checkbox" [checked]="member.selected" [disabled]="!member.eligible&&!member.selected" (change)="chooseMember(member.id,checked($event))"/><span><strong>{{member.name}}</strong>@if(member.isHead){<span> · family head</span>}<small>{{member.state==='unrecorded'?'No recorded stay':member.state==='in_transit'?'Recorded in transit':member.state==='departed'?'Recorded departed':'Recorded present'}}</small>@if(member.reason){<small>{{member.reason}}</small>}</span></label>}
           </fieldset>
@@ -102,7 +102,7 @@
         @if(receipt.counter_results.length){<h3>Counts recorded by this original command</h3>@for(counter of receipt.counter_results;track counter.centre_id){<article class="counter"><h4>{{centreName(counter.centre_id)}}</h4><p>Present {{counted(counter.counts.present,'person','people')}} / {{counted(counter.counts.present_families,'family','families')}} · Reserved {{counted(counter.counts.reserved,'person','people')}} / {{counted(counter.counts.reserved_families,'family','families')}}</p></article>}}@else{<p>Drafts and in-person checks don’t change who is checked in or any reservation.</p>}
         </section>}
 
-      <section class="card"><h2>Compare changed records</h2><p>Get current records before preparing another command after a conflict.</p><button type="button" [disabled]="model.busy()||!!model.pending()" (click)="model.compare()">Compare current records</button>
+      <section class="card"><h2>Someone changed this family just now</h2><p>Compare with the latest before you go on.</p><button type="button" [disabled]="model.busy()||!!model.pending()" (click)="model.compare()">Compare current records</button>
         @if(model.comparison();as latest){<p>These records changed after you opened them.</p><button type="button" [disabled]="model.busy()||!!model.pending()" (click)="model.adopt()">Use the current records and review again</button>}
       </section>
     }

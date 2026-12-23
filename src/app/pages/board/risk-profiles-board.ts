@@ -125,7 +125,8 @@ const DAY_MS = 86_400_000;
               <div class="seg" aria-hidden="true"><span class="c" [style.flex-grow]="c.complete"></span><span class="o" [style.flex-grow]="c.open"></span><span class="u" [style.flex-grow]="c.unknown"></span></div></li>
           }</ul>
           <div class="legend"><span><i class="c"></i>Complete</span><span><i class="o"></i>Open</span><span><i class="u"></i>Not reviewed</span></div>
-          <button type="button" class="btn small self" (click)="showOpen()">Show barangays with open checks</button>
+          <!-- Test matrix B7.2: offered only while a check is open; with none, the line says so. -->
+          @if (openChecks()) { <button type="button" class="btn small self" (click)="showOpen()">Show barangays with open checks</button> } @else { <p class="bnote">No planning check is open.</p> }
           <h3 class="bsub">Barangays by readiness</h3>
           <dl class="kvs four">@for (m of words(); track m.label) { <div><dt>{{ m.label }}</dt><dd>{{ m.n }}</dd></div> }</dl>
           <h3 class="bsub">Reviews ending in 30 days</h3>

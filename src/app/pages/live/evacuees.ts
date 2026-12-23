@@ -149,6 +149,10 @@ function arrivable(c: EvacBundle) {
     .lact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
     .lact .check { flex: 1 1 16rem; min-height: 0; }
     .fam { position: sticky; top: var(--s-4); }
+    /* No dead space (test matrix X.1): beside a taller family card, the right column takes its height and the last card fills it. */
+    .fsplit:has(> .fam) { align-items: stretch; }
+    .fsplit > .fam { align-self: start; }
+    .fsplit > .bmain > .bcard:last-of-type { flex: 1; }
     .fstate { margin: 0; padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--slate-50); color: var(--slate); font-size: var(--fs-sm); align-self: flex-start; }
     .sub { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
     .mlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }

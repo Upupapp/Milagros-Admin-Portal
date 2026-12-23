@@ -163,6 +163,8 @@ export class LivePreparednessPage {
   readonly part = signal(0);
   /** Cancel on Record evidence asks before it leaves (owner, 13 Dec 2026). */
   readonly leaving = signal(false);
+  /** Publish or Take it off the app, waiting for the person to confirm (test matrix B7.15). */
+  readonly asking = signal<'publish' | 'withdraw' | null>(null);
   /** The planning area open for editing in Step 2. */
   readonly openCheck = signal<string | null>(null);
   /** The open area's values when Edit was clicked, so Cancel can put them back (owner, 13 Dec 2026). */

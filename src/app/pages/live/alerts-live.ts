@@ -809,7 +809,8 @@ export class LiveAlertsPage {
     const q = this.route.snapshot.queryParamMap;
     // Connected modules (23 Dec 2026): "Publish an advisory" on a disaster's page names the disaster in the title.
     const disaster = (q?.get('disaster') ?? '').trim().slice(0, 80);
-    if (disaster) this.draft.update((d) => ({ ...d, title: d.title || `${disaster} advisory` }));
+    // Test matrix B5.5: through setField, so the push and SMS text take the title as typing it would.
+    if (disaster && !this.draft().title) this.setField('title', `${disaster} advisory`);
     const barangay = q?.get('barangay');
     if (!barangay) return;
     const name = ctx.barangays.find((b) => b.id === barangay)?.name;
@@ -817,9 +818,10 @@ export class LiveAlertsPage {
     const ids = this.communities()
       .filter((c) => c.barangay_id === barangay && c.active)
       .map((c) => c.id);
+    if (!this.draft().title)
+      this.setField('title', `${hazard || 'Preparedness'} advisory for ${name ? 'Barangay ' + name : 'the barangay'}`);
     this.draft.update((d) => ({
       ...d,
-      title: d.title || `${hazard || 'Preparedness'} advisory for ${name ? 'Barangay ' + name : 'the barangay'}`,
       audience: ids.length ? 'communities' : d.audience,
       community_ids: d.community_ids.length ? d.community_ids : ids,
     }));
@@ -1146,8 +1148,32 @@ export class LiveAlertsPage {
   isPreset(d: AlertContent, hours: number) {
     return !!d.issued_at && Date.parse(d.expires_at) - Date.parse(d.issued_at) === hours * 3_600_000;
   }
+  /** Save draft pressed with boxes empty: they turn red and one line names them as the form labels them (test matrix B5.2). */
+  readonly draftTried = signal(false);
+  private readonly draftMissing = computed(() => {
+    const d = this.draft();
+    const all: [string, string, boolean][] = [
+      ['title', 'Title', !d.title.trim()],
+      ['office', 'Advisory office', !d.office_id],
+      ['authority', 'Issued by', !d.authority.trim()],
+      ['body', 'Message text', !d.body.trim()],
+      // The push and SMS text follow the title and message, so they are named only once those are filled.
+      ['push', 'Push text', !d.push_text.trim() && !!d.body.trim()],
+      ['sms', 'SMS text', !d.sms_text.trim() && !!(d.title.trim() || d.body.trim())],
+    ];
+    return all.filter((m) => m[2]);
+  });
+  readonly draftBad = computed<ReadonlySet<string>>(() => new Set(this.draftTried() ? this.draftMissing().map((m) => m[0]) : []));
   async save() {
     if (!this.allowed('Edit advisory')) return;
+    const miss = this.draftMissing();
+    if (miss.length) {
+      this.draftTried.set(true);
+      if (miss.some((m) => m[0] === 'push' || m[0] === 'sms')) this.pushOpen.set(true);
+      this.error.set('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.');
+      return;
+    }
+    this.draftTried.set(false);
     const b = this.bundle(),
       reason = this.reason().trim(),
       payload = {

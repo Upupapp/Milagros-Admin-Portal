@@ -237,6 +237,11 @@ export class CheckInPage {
   readonly problem = signal('');
   readonly done = signal<Done | null>(null);
   readonly pending = computed(() => this.model.pending());
+  /**
+   * Test matrix B3.3: a save is marked before it is sent, so "didn't finish clearly" shows only once nothing is being
+   * sent or read any more; while it is on its way the button says Recording….
+   */
+  readonly stuck = computed(() => (this.recording() || this.model.busy() ? null : this.pending()));
   readonly pendingElsewhere = computed(() => !!this.pending() && this.pending()!.aggregate_id !== this.aggregateId());
   readonly familyName = computed(() => this.model.context()?.family_name ?? '');
   readonly familyTitle = computed(() => (/\bfamily$/i.test(this.familyName()) ? this.familyName() : this.familyName() + ' family'));

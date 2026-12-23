@@ -224,6 +224,15 @@ describe('S02 versioned workflow boundaries', () => {
     expect(page.source).toBe('Synthetic desk check');
     expect(h.routeNativeElement!.textContent).toContain('Saved: Validated');
     expect(h.routeNativeElement!.textContent).toContain('Synthetic desk check');
+    // Test matrix B7.15: Publish asks first; Not now sends nothing.
+    publish().click();
+    h.detectChanges();
+    expect(root.textContent).toContain('Residents see this validated assessment in the app.');
+    expect(api.publish).not.toHaveBeenCalled();
+    [...root.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Not now')!.click();
+    h.detectChanges();
+    expect(page.asking()).toBeNull();
+    expect(api.publish).not.toHaveBeenCalled();
   });
   it('reads the audit history in words, not the server reason', async () => {
     const api = {
