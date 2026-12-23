@@ -1,3 +1,6 @@
+import type { RBasis, RCounter, RView } from './centre-readiness-api';
+import { num } from './money';
+
 /** Staff copy only. Wire values and authority decisions stay unchanged. */
 const states: Record<string, string> = {
   draft: 'Draft',
@@ -96,4 +99,63 @@ export function readinessReasonLabel(code: string, state?: string): string {
   if (code === 'APPROVED_MATERIAL_CHANGED' && (state === 'draft' || state === 'submitted'))
     return 'The earlier approval no longer applies: newer material was saved.';
   return reasons[code] ?? 'Readiness could not be confirmed. Review the source and current center details before you continue.';
+}
+
+/** How a readiness declaration treats the opening count (the server's `opening.intent`). */
+export type OpeningIntent = 'establish' | 'preserve' | 'reconcile';
+/** The opening plans as the page names them (live test D3.0, 24 Dec 2026: "Preserve … matching counters" was office wording). */
+export const OPENING_PLANS: Record<OpeningIntent, string> = {
+  establish: 'Set the first opening count',
+  preserve: 'Keep the opening count on record',
+  reconcile: 'Approve a new, checked opening count',
+};
+const same = (a: unknown, b: unknown): boolean =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    typeof a === 'object' &&
+    typeof b === 'object' &&
+    Object.keys({ ...a, ...b }).every((k) => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])));
+/** Whether an opening count is on record for the center (the server keeps one per center once it is first approved). */
+export function hasOpening(d: Pick<RView, 'counter' | 'basis'>): boolean {
+  return !!d.counter || (d.basis?.opening_generation ?? 0) > 0;
+}
+/** Whether the opening count on record still matches who is placed where now (the server's own check, counterMatches). */
+export function openingCountMatches(counter: RCounter, basis: RBasis): boolean {
+  if (!same(counter.counts, basis.counts)) return false;
+  return counter.placement_hash ? counter.placement_hash === basis.placement_hash : counter.population_hash === basis.population_hash;
+}
+/** The opening plan the MDRRMO can approve for the center as it is now. */
+export function openingPlanFor(d: Pick<RView, 'counter' | 'basis'>): OpeningIntent {
+  if (!hasOpening(d)) return 'establish';
+  return d.counter && d.basis && openingCountMatches(d.counter, d.basis) ? 'preserve' : 'reconcile';
+}
+/**
+ * Why a plan can't be approved, or '' (live test D3.0, 24 Dec 2026: "Set the first opening count" was copied from the
+ * first approval, went through Save and Submit, and only the MDRRMO's Approve was refused).
+ */
+export function openingPlanProblem(intent: OpeningIntent | undefined, d: Pick<RView, 'counter' | 'basis'>): string {
+  if (!intent) return '';
+  if (intent === 'establish' && hasOpening(d)) {
+    const plan = openingPlanFor(d);
+    return (
+      'An opening count is already on record, so “Set the first opening count” can’t be used again. In Opening plan, choose “' +
+      OPENING_PLANS[plan] +
+      (plan === 'reconcile' ? '”: the people on record no longer match it.' : '”.')
+    );
+  }
+  if (intent !== 'establish' && !hasOpening(d))
+    return 'No opening count is on record yet. In Opening plan, choose “Set the first opening count”.';
+  return '';
+}
+/** The line under Opening plan: what is on record, and which plan fits it. */
+export function openingPlanNote(d: Pick<RView, 'counter' | 'basis'>): string {
+  if (!hasOpening(d)) return 'No opening count is on record yet, so this sets the first one.';
+  const n = d.counter?.counts.present ?? 0,
+    on = d.counter ? ' (' + num(n) + (n === 1 ? ' person' : ' people') + ' present)' : '';
+  const fit =
+    openingPlanFor(d) === 'preserve'
+      ? ' The people on record match it, so you can keep it.'
+      : ' The people on record no longer match it, so approve a new, checked count.';
+  return 'An opening count is already on record' + on + ', so the first one can’t be set again.' + fit;
 }

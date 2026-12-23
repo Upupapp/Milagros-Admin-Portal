@@ -461,7 +461,7 @@ describe("FE-27 printing a centre's evacuee roster", () => {
             }),
           },
         },
-        { provide: AccessService, useValue: { current: signal(person(actions)), tabs: signal([]) } },
+        { provide: AccessService, useValue: { current: signal(person(actions)), tabs: signal([]), barangaysFor: () => null } },
       ],
     });
     const f = TestBed.createComponent(FamilyProfiling);

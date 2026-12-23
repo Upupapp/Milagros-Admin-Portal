@@ -227,11 +227,22 @@ export function damageError(error: unknown) {
       OFFICE_OUT_OF_SCOPE: 'You are no longer assigned to this office, so its assessments were closed.',
       SUBMISSION_EVIDENCE_REQUIRED:
         'Fill in the date and time, How checked and Reported by, and attach at least one file before you send it.',
+      // Edge matrix I31 (24 Dec 2026): the refusal and the next step, never the "newer version" panel.
+      EVENT_ENDED:
+        'This disaster has ended, so its damage reports can no longer be added or changed. Choose a disaster that is still going on, or ask the MDRRMO to mark this one active again.',
+      INVALID_TRANSITION: 'This assessment moved to another step while you had it open. Reload the page to see where it stands now.',
     };
-    if (copy[error.code]) return copy[error.code];
+    if (Object.hasOwn(copy, error.code)) return copy[error.code];
   }
   return describeError(error);
 }
+/**
+ * Edge matrix I31 (24 Dec 2026): only a version clash (someone saved this assessment first) opens the "Someone saved a
+ * newer version" panel. Every other refusal (an ended disaster, a locked or already-made assessment, a changed family)
+ * shows its own line and next step.
+ */
+export const damageVersionClash = (error: unknown) =>
+  error instanceof ApiError && error.status === 409 && (error.code === 'VERSION_CONFLICT' || error.code === 'STALE');
 /** Every disaster event (up to 200), so a picker never misses an older one. */
 export async function allDamageEvents(api: Pick<DamageApi, 'events'>, signal?: AbortSignal): Promise<DamageEvent[]> {
   const out: DamageEvent[] = [];

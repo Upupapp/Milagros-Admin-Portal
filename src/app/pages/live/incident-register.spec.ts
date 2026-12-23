@@ -287,9 +287,46 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     });
     const t = await open('sa', '/sakuna/incident-reports?phase=responding');
     if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
-    await t.settle(() => t.text().includes('No reports match these filters, so the map has nothing to show.'));
+    await t.settle(() => t.text().includes('No reports match these filters.'));
     expect(t.body.querySelector('app-incident-map')).toBeNull();
     expect(t.body.querySelector('.mapsplit.solo')).not.toBeNull();
+    // The phase the list is narrowed to is said beside a way back to every report (test matrix E5.3).
+    expect(t.text()).toContain('Only reports in the Responding phase.');
+    expect(t.text()).not.toContain('No incident reports yet');
+  });
+
+  it('test matrix E5.3: with none open, `?status=open` says no report is open (not "none yet") and "Show all reports" brings them back', async () => {
+    register = (c) => {
+      const open = new URLSearchParams(c.search).get('open_only') === 'true';
+      const items = open ? [] : [APP, STAFF, LEGACY];
+      return {
+        status: 200,
+        body: { items, next_cursor: null, sources: { command: ok(open ? 0 : 2), legacy: ok(open ? 0 : 1) } } satisfies RegisterPage,
+      };
+    };
+    const t = await open('sa', '/sakuna/incident-reports?status=open');
+    await t.settle(() => t.text().includes('No open reports right now.'));
+    expect(new URLSearchParams(t.calls('/staff/incident-register')[0].search).get('open_only')).toBe('true');
+    expect(t.text()).not.toContain('No incident reports yet');
+    expect(t.text()).toContain('Only open reports (not closed yet).');
+    expect(t.body.querySelector<HTMLSelectElement>('.toolbar select')!.value).toBe('open');
+    // Open-only is a filter like the others: Clear filters is offered, and the figures say they count every report.
+    expect(t.button('Clear filters')).toBeTruthy();
+    expect(t.text()).toContain('The status, disaster and search filters narrow the list below, not the figures.');
+    // With another filter on as well, the line says none of the open ones match.
+    t.harness.detectChanges();
+    const board = t.harness.fixture.debugElement.query(By.directive(SakunaIncidentsBoard)).componentInstance as SakunaIncidentsBoard;
+    board.set({ type: 'flood' });
+    await t.settle(() => t.text().includes('No open reports match these filters.'));
+    // "Show all reports" drops only the open-only filter: the type stays, and the reports come back.
+    t.button('Show all reports')!.click();
+    await t.settle(() => t.text().includes('IR-2026-0002') && t.text().includes('IR-2026-0001'));
+    const last = new URLSearchParams(t.calls('/staff/incident-register').at(-1)!.search);
+    expect(last.get('open_only')).toBeNull();
+    expect(last.get('type')).toBe('flood');
+    expect(t.body.querySelector<HTMLSelectElement>('.toolbar select')!.value).toBe('');
+    expect(t.text()).not.toContain('Only open reports');
+    expect(t.button('Show all reports')).toBeUndefined();
   });
 
   it('board 3: the Awaiting validation and Responding figures open the list on their phase (`?phase=`)', async () => {
@@ -672,6 +709,30 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       await t.settle(() => t.text().includes('IR-2026-0001'));
       expect(new URLSearchParams(t.calls('/staff/incident-register').at(-1)!.search).get('event_id')).toBeNull();
       expect(disasterSelect(t.body).value).toBe('');
+    });
+
+    it('test matrix E5.4: the "Map and list" table has a Disaster column too, naming each report\'s disaster', async () => {
+      const t = await open('sa', '/sakuna/incident-reports');
+      if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
+      await t.settle(
+        () => t.body.querySelectorAll('.mapsplit tbody td.disaster').length === 3 && t.text().includes('Sample typhoon (test)'),
+      );
+      expect(Array.from(t.body.querySelectorAll('.mapsplit thead th')).map((h) => h.textContent!.trim())).toEqual([
+        'Reference',
+        'Type · barangay',
+        'Disaster',
+        'Step',
+        'Updated',
+      ]);
+      // A known disaster by name, one not among the names read as "Linked" (never its id), an older-app report as "Not linked".
+      expect(Array.from(t.body.querySelectorAll('.mapsplit tbody td.disaster')).map((d) => d.textContent!.trim())).toEqual([
+        'Sample typhoon (test)',
+        'Linked',
+        'Not linked',
+      ]);
+      expect(t.text()).not.toContain(GONE);
+      // The Disaster filter is there in this layout as well (in the Filters panel).
+      expect(Array.from(disasterSelect(t.body).options).map((o) => o.textContent!.trim())).toContain('Sample typhoon (test)');
     });
 
     it('opens on a disaster from a `?event=` link, and its exports carry the same filter', async () => {

@@ -27,6 +27,8 @@ import {
   opensReports,
   untilText,
   lateText,
+  showsLevel,
+  usesSignal,
 } from '../../core/disasters-api';
 import { canImportSakuna } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
@@ -52,6 +54,11 @@ import { waited } from '../board/board-kit';
 import { IncidentMap, MapPin, isClosed } from './incident-map';
 import { num } from '../../core/money';
 import { DISASTER_STATE_LABEL, DISASTER_STATE_TONE, phaseLabel, phaseTone } from '../../core/status';
+import { printSheet } from '../../core/print';
+import { ReliefApi, type ReliefCycle } from '../../core/relief-api';
+import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { countHandedOut } from './relief-operations';
+import { reliefOpen, situationSheet } from './disaster-situation';
 
 /** The disaster page's own tabs (`?tab=`), Response first; the other tabs of the row are pages of their own. */
 type Part = 'response' | 'sitreps' | 'evacuation';
@@ -141,7 +148,8 @@ const manilaToday = () => manilaDay(Date.now());
           <div class="fgrid">
             <label class="field wide">Name<span class="req-mark" aria-hidden="true">*</span><input id="dz-name" type="text" maxlength="200" required aria-required="true" [attr.aria-invalid]="!!startErr().name || null" [attr.aria-describedby]="startErr().name ? 'dz-name-e' : null" [value]="draft().name" (input)="set('name', $any($event.target).value)" placeholder="For example, Bagyong Opong" />@if (startErr().name) { <span id="dz-name-e" class="ferr">{{ startErr().name }}</span> }</label>
             <label class="field">Kind<select id="dz-hazard" (change)="set('hazard', $any($event.target).value)">@for (h of hazards; track h) { <option [value]="h" [selected]="h === draft().hazard">{{ hazardLabel[h] }}</option> }</select></label>
-            <label class="field">Signal level<select id="dz-level" (change)="set('level', $any($event.target).value)">@for (l of levels; track l) { <option [value]="l" [selected]="l === draft().level">{{ levelLabel[l] }}</option> }</select></label>
+            <!-- FI-41: PAGASA signals are for typhoons and their storm surge; other kinds are saved with no signal. -->
+            @if (usesSignal(draft().hazard)) { <label class="field">Signal level<select id="dz-level" (change)="set('level', $any($event.target).value)">@for (l of levels; track l) { <option [value]="l" [selected]="l === draft().level">{{ levelLabel[l] }}</option> }</select></label> }
             <label class="field">Started on<span class="req-mark" aria-hidden="true">*</span><input id="dz-start" type="date" required aria-required="true" [max]="today" [attr.aria-invalid]="!!startErr().start || null" [attr.aria-describedby]="startErr().start ? 'dz-start-e' : null" [value]="draft().started_on" (input)="set('started_on', $any($event.target).value)" />@if (startErr().start) { <span id="dz-start-e" class="ferr">{{ startErr().start }}</span> }</label>
             <div class="field states" role="radiogroup" aria-labelledby="dz-state-l"><span id="dz-state-l">State</span>
               <span class="opts">
@@ -181,7 +189,7 @@ const manilaToday = () => manilaDay(Date.now());
             <tbody>@for (i of openPaged().rows; track i.disaster.id) {
               <tr class="drow">
                 <th scope="row"><a class="dname" [routerLink]="[base, i.disaster.id]">{{ i.disaster.name }}</a><span class="dmeta">{{ hazardLabel[i.disaster.hazard] }} · started {{ day(i.disaster.started_on) }}</span></th>
-                <td data-label="Status"><span class="tags"><span [class]="'tag tone-' + stateTone[i.disaster.state]">{{ stateLabel[i.disaster.state] }}</span><span [class]="'tag ' + levelTone(i.disaster.level)">{{ levelLabel[i.disaster.level] }}</span></span></td>
+                <td data-label="Status"><span class="tags"><span [class]="'tag tone-' + stateTone[i.disaster.state]">{{ stateLabel[i.disaster.state] }}</span>@if (showsLevel(i.disaster)) { <span [class]="'tag ' + levelTone(i.disaster.level)">{{ levelLabel[i.disaster.level] }}</span> }</span></td>
                 <td data-label="Open incidents" class="num"><span [class.nc]="i.figures.incidents?.open == null">{{ counted(i.figures.incidents?.open) }}</span></td>
                 <td data-label="Damage reports">@if (i.figures.damage; as dm) { <b class="fig">{{ dm.validated }} of {{ dm.assessments }}</b><span class="dmeta">validated</span> } @else { <span class="nc">Not counted yet</span> }</td>
                 <td data-label="Affected">
@@ -233,7 +241,10 @@ const manilaToday = () => manilaDay(Date.now());
       }
     } @else {
       @if (item(); as it) {
-        <app-page-frame [tab]="tab" active="disasters" [title]="it.disaster.name" [board]="true" [live]="true" icon="alert" [figures]="figures()" [desc]="desc()" />
+        <app-page-frame [tab]="tab" active="disasters" [title]="it.disaster.name" [board]="true" [live]="true" icon="alert" [figures]="figures()" [desc]="desc()">
+          <!-- FI-18 (24 Dec 2026): the Mayor's one page, from what this page reads. -->
+          <button inBanner type="button" class="btn light" [disabled]="printing()" (click)="printSituation()"><app-icon name="print" [size]="16" />{{ printing() ? 'Preparing the page…' : 'Print situation now' }}</button>
+        </app-page-frame>
         <!-- Board 6 (owner, 30 Nov and 1 Dec 2026): one row of tabs, Response first; ?tab= keeps this page's own tab. -->
         <app-board-tabs label="Disaster views" [tabs]="views()" [selected]="part()" />
         @switch (part()) {
@@ -305,22 +316,30 @@ const manilaToday = () => manilaDay(Date.now());
               </section>
             </div>
               <section class="bcard state rise d3" aria-labelledby="dz-state-h">
-                <h2 id="dz-state-h">Signal level and state</h2>
-                <p class="tags"><span [class]="'tag ' + levelTone(it.disaster.level)">{{ levelLabel[it.disaster.level] }}</span><span [class]="'tag tone-' + stateTone[it.disaster.state]">{{ stateLabel[it.disaster.state] }}</span></p>
+                <h2 id="dz-state-h">{{ showsLevel(it.disaster) ? 'Signal level and state' : 'Kind and state' }}</h2>
+                <p class="tags">@if (showsLevel(it.disaster)) { <span [class]="'tag ' + levelTone(it.disaster.level)">{{ levelLabel[it.disaster.level] }}</span> }<span [class]="'tag tone-' + stateTone[it.disaster.state]">{{ stateLabel[it.disaster.state] }}</span></p>
                 <p class="bnote">{{ hazardLabel[it.disaster.hazard] }} · started {{ day(it.disaster.started_on) }}@if (it.disaster.ended_on) { · ended {{ day(it.disaster.ended_on) }}}@if (it.disaster.source) { · source: {{ it.disaster.source }}}</p>
                 @if (canManage()) {
                   <div class="kl">
                     <label class="field">Kind<select id="dz-hazard-edit" [disabled]="saving()" (change)="change({ hazard: $any($event.target).value })">@for (h of hazards; track h) { <option [value]="h" [selected]="h === it.disaster.hazard">{{ hazardLabel[h] }}</option> }</select></label>
-                    <label class="field">Change signal level<select id="dz-level-edit" [disabled]="saving()" (change)="change({ level: $any($event.target).value })">@for (l of levels; track l) { <option [value]="l" [selected]="l === it.disaster.level">{{ levelLabel[l] }}</option> }</select></label>
+                    @if (showsLevel(it.disaster)) { <label class="field">Change signal level<select id="dz-level-edit" [disabled]="saving()" (change)="change({ level: $any($event.target).value })">@for (l of levels; track l) { <option [value]="l" [selected]="l === it.disaster.level">{{ levelLabel[l] }}</option> }</select></label> }
                   </div>
                   <div class="acts">
                     @if (it.disaster.state !== 'active') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'active' })">Mark as active</button> }
                     @if (it.disaster.state !== 'monitoring') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'monitoring' })">Mark as monitoring</button> }
-                    @if (it.disaster.state !== 'completed' && !askDone()) { <button type="button" class="btn" [disabled]="saving()" (click)="askDone.set(true)">Mark as completed</button> }
+                    @if (it.disaster.state !== 'completed' && !askDone()) { <button type="button" class="btn" [disabled]="saving()" (click)="ask()">Mark as completed</button> }
                   </div>
                   @if (askDone() && it.disaster.state !== 'completed') {
                     <div class="note warn confirm" role="group" aria-labelledby="dz-done-q">
-                      <p id="dz-done-q">Mark {{ it.disaster.name }} as completed? It leaves the open disasters and the sidebar, and no more SitReps fall due for it.@if (it.figures.incidents?.open) { {{ it.figures.incidents?.open === 1 ? '1 incident report linked to it is' : it.figures.incidents?.open + ' incident reports linked to it are' }} still open: they stay open until closed in Incident reports. }</p>
+                      <p id="dz-done-q">Mark {{ it.disaster.name }} as completed? It leaves the open disasters and the sidebar, and no more SitReps fall due for it.</p>
+                      <!-- FI-21 (24 Dec 2026): what is still open, each a link to its list; completing anyway stays possible. -->
+                      @if (checking()) { <p class="bnote" role="status">Checking what is still open…</p> }
+                      @else if (stillOpen().length) {
+                        <ul class="left" aria-label="Still open">@for (o of stillOpen(); track o.key) {
+                          <li>@if (o.link) { <a [routerLink]="o.link" [queryParams]="o.query">{{ o.text }}</a> } @else { {{ o.text }} }</li>
+                        }</ul>
+                        <p class="bnote">They stay open after the disaster is completed: close them on their own pages.</p>
+                      } @else { <p class="bnote">Nothing you can see is still open.</p> }
                       <div class="acts"><button type="button" class="btn" [disabled]="saving()" (click)="askDone.set(false)">Keep it open</button><button type="button" class="btn primary" [disabled]="saving()" (click)="askDone.set(false); change({ state: 'completed' })">Yes, mark as completed</button></div>
                     </div>
                   }
@@ -333,8 +352,8 @@ const manilaToday = () => manilaDay(Date.now());
               <div class="col">
                 @if (it.sitrep; as sr) {
                   <section class="bcard rise d1" aria-labelledby="dz-sr-h">
-                    <div class="bhead"><div><h2 id="dz-sr-h">SitReps</h2><p class="bnote">@if (sr.every_hours) { Due every {{ hours(sr.every_hours) }} · {{ levelLabel[it.disaster.level] }}{{ it.disaster.state === 'monitoring' ? ' (monitoring)' : '' }} } @else { None due: this disaster is completed }</p></div>
-                      @if (canMake()) { <button type="button" class="btn primary" [disabled]="saving()" (click)="makeSitrep()">Generate SitRep</button> }</div>
+                    <div class="bhead"><div><h2 id="dz-sr-h">SitReps</h2><p class="bnote">@if (sr.every_hours) { Due every {{ hours(sr.every_hours) }} · {{ showsLevel(it.disaster) ? levelLabel[it.disaster.level] : hazardLabel[it.disaster.hazard] }}{{ it.disaster.state === 'monitoring' ? ' (monitoring)' : '' }} } @else if (it.disaster.state === 'completed') { None due: this disaster is completed. A final SitRep saves its figures at the close. } @else { None due }</p></div>
+                      @if (canMake()) { <button type="button" class="btn primary" [disabled]="saving()" (click)="makeSitrep()">{{ it.disaster.state === 'completed' ? 'Generate final SitRep' : 'Generate SitRep' }}</button> }</div>
                     @if (sr.next_due_at; as due) {
                       <p [class]="'due big ' + (sr.overdue ? 'late' : '')" role="status">{{ sr.overdue ? 'Overdue: SitRep ' + (sr.count + 1) + ' ' + lateSentence(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>
                     }
@@ -432,6 +451,7 @@ const manilaToday = () => manilaDay(Date.now());
     .state > .kl { grid-row: 1 / 3; align-self: end; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); } .state > .acts { grid-row: 3; }
     .bcard > .btn.small { align-self: flex-start; }
     .confirm { display: flex; flex-direction: column; gap: var(--s-2); } .confirm p { margin: 0; }
+    .confirm .left { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); }
     @media (max-width: 800px) { .state { grid-template-columns: minmax(0, 1fr); } .state > * { grid-column: 1 !important; } }
     .q td { white-space: nowrap; } .q a { color: var(--ink); font-weight: 500; }
 
@@ -476,6 +496,8 @@ export class Disasters {
   protected readonly stateLabel = DISASTER_STATE_LABEL;
   protected readonly stateTone = DISASTER_STATE_TONE;
   protected readonly levelTone = LEVEL_TONE;
+  protected readonly usesSignal = usesSignal;
+  protected readonly showsLevel = showsLevel;
 
   protected readonly id = signal<string | null>(null);
   protected readonly items = signal<DisasterItem[]>([]);
@@ -687,18 +709,39 @@ export class Disasters {
   protected readonly desc = computed(() => {
     const d = this.item()?.disaster;
     if (!d) return '';
-    return `${HAZARD_LABEL[d.hazard]} · ${LEVEL_LABEL[d.level]} · ${DISASTER_STATE_LABEL[d.state]} · started ${day(d.started_on)}${d.ended_on ? ', ended ' + day(d.ended_on) : ''}`;
+    return `${HAZARD_LABEL[d.hazard]} · ${showsLevel(d) ? LEVEL_LABEL[d.level] + ' · ' : ''}${DISASTER_STATE_LABEL[d.state]} · started ${day(d.started_on)}${d.ended_on ? ', ended ' + day(d.ended_on) : ''}`;
   });
   protected readonly figures = computed<BannerFigure[]>(() => {
-    const f = this.item()?.figures;
+    const f = this.item()?.figures,
+      id = this.id() ?? '';
     if (!f) return [];
+    // FI-19 (24 Dec 2026): each figure opens the list it counts, with the filter that made it, for those who can open it.
+    const go = (b: BannerFigure, link: string | string[] | null, query: Record<string, string> | null = null): BannerFigure =>
+      link && !b.missing ? { ...b, link, query } : b;
+    const damage = this.opens('damage-and-needs');
+    const lists = wholeMunicipality(this.access.current()) && EVACUEE_LIST_SUBS.some((x) => this.opens(x));
     return [
-      this.fig(f.damage?.families == null ? null : shown(f.damage.families), 'families affected'),
-      this.fig(f.damage?.people == null ? null : shown(f.damage.people), 'people affected'),
-      this.fig(f.incidents ? `${f.incidents.open}` : null, 'open incidents'),
-      this.fig(f.damage ? `${f.damage.validated} of ${f.damage.assessments}` : null, 'damage reports validated'),
+      go(
+        this.fig(f.damage?.families == null ? null : shown(f.damage.families), 'families affected'),
+        damage ? [BASE, id, 'affected'] : null,
+      ),
+      go(this.fig(f.damage?.people == null ? null : shown(f.damage.people), 'people affected'), damage ? [BASE, id, 'affected'] : null),
+      go(this.fig(f.incidents ? `${f.incidents.open}` : null, 'open incidents'), this.canIncidents() ? '/sakuna/incident-reports' : null, {
+        event: id,
+        status: 'open',
+      }),
+      go(
+        this.fig(f.damage ? `${f.damage.validated} of ${f.damage.assessments}` : null, 'damage reports validated'),
+        damage ? '/sakuna/damage-and-needs' : null,
+        { event: id, status: 'validated' },
+      ),
       ...(f.evacuees_recorded && f.evacuees_recorded.families > 0
-        ? [{ value: shown(f.evacuees_recorded.families), label: 'families on imported evacuee lists' }]
+        ? [
+            go(
+              { value: shown(f.evacuees_recorded.families), label: 'families on imported evacuee lists' },
+              lists ? [BASE, id, 'evacuee-lists'] : null,
+            ),
+          ]
         : []),
     ];
   });
@@ -870,7 +913,7 @@ export class Disasters {
         say: inc ? '' : 'Not in your access',
         note: 'Linked to this disaster, not yet closed',
         link: list,
-        query: q(),
+        query: q({ status: 'open' }),
       },
       {
         label: 'Awaiting validation',
@@ -977,6 +1020,157 @@ export class Disasters {
     }
   }
 
+  // ------------------------------------------------- FI-21 and FI-18 (24 Dec 2026): what is still open, the Mayor's page
+  private readonly reliefApi = inject(ReliefApi);
+  private readonly intakeApi = inject(ReliefIntakeApi);
+  protected readonly canRelief = computed(() => this.opens('relief-and-logistics'));
+  /** Today's center figures are read for those the Evacuation tab is for. */
+  private readonly canCentres = computed(() => EVACUATION_SUBS.some((x) => this.opens(x)));
+  /** This disaster's relief operations (null until read, or when they can't be). */
+  protected readonly reliefOps = signal<ReliefCycle[] | null>(null);
+  protected readonly reliefSay = signal('');
+  private reliefEpoch = 0;
+  async loadRelief(): Promise<ReliefCycle[] | null> {
+    const id = this.id(),
+      epoch = ++this.reliefEpoch;
+    this.reliefSay.set('');
+    if (!id || !this.canRelief()) {
+      this.reliefOps.set(null);
+      return null;
+    }
+    try {
+      const out: ReliefCycle[] = [];
+      let cursor: string | undefined;
+      for (let i = 0; i < 4; i++) {
+        const page = await this.reliefApi.cycles({ cursor, limit: 50 });
+        out.push(...page.items.filter((c) => c.event_id === id));
+        cursor = page.next_cursor ?? undefined;
+        if (!cursor) break;
+      }
+      // Open operations first, then the newest.
+      out.sort((a, b) => Number(reliefOpen(b)) - Number(reliefOpen(a)) || b.opens_at.localeCompare(a.opens_at));
+      if (epoch === this.reliefEpoch) this.reliefOps.set(out);
+      return out;
+    } catch (e) {
+      if (epoch === this.reliefEpoch) {
+        this.reliefOps.set(null);
+        this.reliefSay.set(describeError(e));
+      }
+      return null;
+    }
+  }
+  /** Mark as completed: asks, and reads what is still open while the question shows. */
+  protected readonly checking = signal(false);
+  protected async ask() {
+    this.askDone.set(true);
+    this.checking.set(true);
+    try {
+      await Promise.all([this.loadRelief(), this.canCentres() && !this.evac() ? this.loadEvacuation() : null]);
+    } finally {
+      this.checking.set(false);
+    }
+  }
+  /** FI-21: open incidents, people in centers, open relief operations and advisories in effect, each with its list. */
+  protected readonly stillOpen = computed(() => {
+    const it = this.item();
+    if (!it) return [];
+    const id = it.disaster.id,
+      out: { key: string; text: string; link: string | null; query: Record<string, string> | null }[] = [];
+    const inc = it.figures.incidents?.open ?? 0;
+    if (inc)
+      out.push({
+        key: 'incidents',
+        text: inc === 1 ? '1 incident report linked to it is still open' : num(inc) + ' incident reports linked to it are still open',
+        link: this.canIncidents() ? '/sakuna/incident-reports' : null,
+        query: { event: id, status: 'open' },
+      });
+    const people = this.evac()?.present_people ?? 0;
+    if (people)
+      out.push({
+        key: 'centres',
+        text:
+          num(people) +
+          (people === 1 ? ' person is' : ' people are') +
+          ' still in evacuation centers (all centers, not only for this disaster)',
+        link: this.opens('centre-profiles') || this.opens('evacuation-centres') ? '/sakuna/evacuation-centres' : null,
+        query: { status: 'in-use' },
+      });
+    const ops = (this.reliefOps() ?? []).filter(reliefOpen).length;
+    if (ops)
+      out.push({
+        key: 'relief',
+        text: ops === 1 ? '1 relief operation for it is still open' : ops + ' relief operations for it are still open',
+        link: this.canRelief() ? '/sakuna/relief-and-logistics/operations' : null,
+        query: { event: id },
+      });
+    const adv = this.advState() === 'ok' ? this.advList().length : 0;
+    if (adv)
+      out.push({
+        key: 'advisories',
+        text:
+          (adv === 1 ? '1 advisory is' : adv + ' advisories are') +
+          ' still in effect' +
+          (this.advLinked() ? '' : ' (all advisories, not only for this disaster)'),
+        link: this.canAdvisories() ? '/sakuna/advisories-and-alerts' : null,
+        query: null,
+      });
+    return out;
+  });
+  /** FI-18: "Print situation now" reads what the page has not read yet, then prints one A4 page for the Mayor. */
+  protected readonly printing = signal(false);
+  protected async printSituation() {
+    const it = this.item();
+    if (!it || this.printing()) return;
+    this.printing.set(true);
+    try {
+      const [ops] = await Promise.all([this.loadRelief(), this.canCentres() && !this.evac() ? this.loadEvacuation() : null]);
+      // Families served, for the newest few operations (one count each; open ones first).
+      const relief = ops
+        ? await Promise.all(
+            ops.slice(0, 6).map(async (op) => ({ op, served: await countHandedOut(this.intakeApi, op.id).catch(() => null) })),
+          )
+        : null;
+      const m = this.evac(),
+        cur = this.item() ?? it;
+      printSheet(
+        situationSheet(
+          {
+            item: cur,
+            incidents: this.incRows(),
+            incMore: this.incMore(),
+            centres: m
+              ? {
+                  people: m.present_people,
+                  families: m.present_families ?? null,
+                  open: m.reported_open_centres,
+                  left: m.capacity_residual_people,
+                  fullest: this.evacTop()
+                    .filter((c) => (c.present ?? 0) > 0)
+                    .map((c) => ({ name: c.name, present: c.present, capacity: c.capacity })),
+                }
+              : null,
+            centresSay: this.canCentres() ? this.evacSay() : '',
+            relief,
+            reliefSay: this.reliefSay(),
+            advisories:
+              this.advState() === 'ok'
+                ? this.advList().map((a) => ({ title: a.title, level: a.level, area: a.area_label, published_at: a.published_at }))
+                : null,
+            advSay: !this.canAdvisories()
+              ? ''
+              : this.advState() === 'latest'
+                ? 'Advisories for a disaster need the latest server.'
+                : this.advError() || 'The advisories could not be read.',
+            advLinked: this.advLinked(),
+          },
+          this.access.current().role,
+        ),
+      );
+    } finally {
+      this.printing.set(false);
+    }
+  }
+
   /** `?then=evacuees`: the form was opened from the evacuee list import, which it returns to after the start. */
   private then: string | null = null;
 
@@ -1053,7 +1247,8 @@ export class Disasters {
     this.formOpen.set(!this.formOpen());
   }
   protected set<K extends 'name' | 'hazard' | 'level' | 'state' | 'started_on'>(k: K, v: string) {
-    this.draft.update((d) => ({ ...d, [k]: v }));
+    // FI-41: a kind with no PAGASA signal drops a level picked for a typhoon before it.
+    this.draft.update((d) => ({ ...d, [k]: v, ...(k === 'hazard' && !usesSignal(v as Hazard) ? { level: 'none' as Level } : {}) }));
   }
   /** Cancel goes back to the page that asked for a new disaster (Damage & needs, the evacuee list import). */
   protected cancelForm() {
@@ -1078,7 +1273,7 @@ export class Disasters {
         client_uuid: d.client_uuid,
         name: d.name.trim(),
         hazard: d.hazard,
-        level: d.level,
+        level: usesSignal(d.hazard) ? d.level : 'none',
         state: d.state,
         started_on: d.started_on,
       });

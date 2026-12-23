@@ -31,9 +31,14 @@
         @for(a of c.anchors;track a.history_id){<label class="check"><input type="radio" name="admission-transport-anchor" [checked]="anchorId()===a.history_id" (change)="chooseAnchor(a.history_id)" />{{a.people}} transported people · occurred {{time(a.occurred_at)}} · recorded {{time(a.recorded_at)}}</label>}
         <p>Transport entry event: @if(anchor()?.event;as event){ {{event.label}} }@else{ No associated event recorded }.</p><p>The original transport entry is kept and can't be changed. A later narrative update is separate from this occurrence.</p>
         <h3>2. The admission you recorded</h3>
-        <p>Use the admission reference shown on the arrival or transfer you recorded. Only the person who recorded it can confirm this link.</p>
-        <div class="wrap"><a class="btn" routerLink="/sakuna/evacuee-monitoring">Open evacuation family records</a><a class="btn" routerLink="/sakuna/evacuee-monitoring/receiving">Open receiving workflow</a></div>
-        <label class="field">Completed admission reference<span class="req-mark" aria-hidden="true">*</span><input class="reference" aria-required="true" maxlength="80" autocomplete="off" [ngModel]="reference()" (ngModelChange)="setReference($event)" placeholder="Paste the reference from your completed receipt" /></label>
+        <p>Only the person who checked them in at the center, or recorded their arrival from a transfer, can link it here.</p>
+        <!-- Live test E2.26 (24 Dec 2026): pick from what you recorded instead of copying. The server has no list of a person's own arrivals yet, so this browser keeps the newest few. -->
+        @if(choices().length){<p id="admission-recent-label">Recorded by you on this computer. Choose the one for this trip:</p><div class="stack" role="radiogroup" aria-labelledby="admission-recent-label">
+          @for(r of choices();track r.reference){<label class="check"><input type="radio" name="admission-recent" [checked]="reference().trim()===r.reference" (change)="pick(r.reference)" />{{r.kind==='arrival'?'Check-in':'Arrival from a transfer'}} · {{r.centre_label}} / {{r.room_label}} · {{people(r.people)}} · {{when(r.recorded_at)}}</label>}
+        </div>}
+        <p>The admission reference starts with ARRIVAL: or TRANSFER:. It shows, with a Copy button, on the “checked in” card right after Check-in, and on the family’s Transfer page right after you record their arrival at the destination.</p>
+        @if(canOpenEvacuees()){<div class="wrap"><a class="btn" routerLink="/sakuna/evacuee-monitoring/checkin">Check in a family</a><a class="btn" routerLink="/sakuna/evacuee-monitoring/receiving">Receiving inbox</a></div>}
+        <label class="field">Admission reference<span class="req-mark" aria-hidden="true">*</span><input class="reference" aria-required="true" maxlength="80" autocomplete="off" [ngModel]="reference()" (ngModelChange)="setReference($event)" placeholder="Paste ARRIVAL:… or TRANSFER:…" /></label>
         <button class="btn" type="button" (click)="load(true)">Preview my recorded admission</button>
         @if(preview();as p){
           <article class="member stack"><h3>Verified source preview · not yet linked</h3><p>{{p.family_reference}} · {{p.source.kind==='arrive'?'Physical arrival':'Destination receipt'}} · {{p.source.centre_label}} / {{p.source.room_label}}</p><p>Recorded {{time(p.source.recorded_at)}} by {{p.source.recorder_label}}. This record is kept as it was; the current status is checked separately.</p>

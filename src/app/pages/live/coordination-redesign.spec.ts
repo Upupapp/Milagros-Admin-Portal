@@ -17,6 +17,7 @@ import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { auditActor, auditVerb, contactValue, editChanges } from '../../core/coordination-words';
 import { OfficeAccessApi } from '../../core/office-access-api';
+import { until } from '../../../testing/until';
 
 /**
  * Owner's redesign boards 28–31 A (8 Dec 2026), and section 33 (18 Dec 2026): the directory as tiles and rows, the
@@ -941,5 +942,120 @@ describe("Proposal section 1 (Kim, 19 Dec 2026): the phone is the app's Public c
     expect(words(el)).not.toContain('We can’t be sure');
     expect(phone(el).querySelector('.pnote')).toBeNull();
     expect(words(el)).not.toContain('example.gov.ph');
+  });
+});
+
+describe('Test matrix E6.4 (24 Dec 2026): Line status only for a contact with a phone', () => {
+  const lineRadios = (el: HTMLElement) => el.querySelectorAll('[aria-labelledby="ls-l"] [role=radio]');
+  it('offers no Working or Not working without a phone, says a phone is needed and where to add it, and sends nothing', async () => {
+    const hour = 3_600_000;
+    // A website-only contact that still reads Working from a check made before this fix.
+    const saved = live('contact', { phone: null, website: 'https://milagrosmasbate.gov.ph/' });
+    saved.state.availability = {
+      value: 'reported_available',
+      source_evidence: 'Test call by staff: the line answered.',
+      checked_at: new Date(Date.now() - hour).toISOString(),
+      expires_at: new Date(Date.now() + 48 * hour).toISOString(),
+    };
+    const { page, el, api, text, button, fixture } = await setup('verify', { get: () => Promise.resolve(saved) });
+    await until(
+      () => text().includes('A phone number is needed to test the line.'),
+      () => fixture.detectChanges(),
+    );
+    expect(lineRadios(el).length).toBe(0);
+    expect(text()).toContain('A phone number is needed to test the line. Add one under Phone above, then Save changes.');
+    expect(text()).toContain('It still reads Working from an earlier check.');
+    expect(text()).not.toContain('After a test call.');
+    // The save path refuses it too, not only the page.
+    page.setLine('reported_unavailable');
+    expect(api.availability).not.toHaveBeenCalled();
+    expect(page.error()).toBe('A phone number is needed to test the line. Add one under Phone, then Save changes. Nothing was saved.');
+    // Set to Not checked puts the old Working back.
+    api.availability.mockResolvedValue({ entity_id: 'contact', version: 2, command_uuid: 'r', recorded_at: 'now', content_revision: 1 });
+    (button('Set to Not checked') as HTMLButtonElement).click();
+    await until(() => api.availability.mock.calls.length === 1);
+    expect(api.availability.mock.calls[0][1].availability).toEqual({
+      value: 'unknown',
+      source_evidence: '',
+      checked_at: null,
+      expires_at: null,
+    });
+  });
+
+  it('a contact with a phone keeps the three choices and the test-call line', async () => {
+    const { el, text, fixture } = await setup('verify');
+    await until(
+      () => lineRadios(el).length === 3,
+      () => fixture.detectChanges(),
+    );
+    expect(Array.from(lineRadios(el)).map((b) => b.textContent!.trim())).toEqual(['Not checked', 'Working', 'Not working']);
+    expect(text()).toContain('After a test call. It lasts 3 days.');
+    expect(text()).not.toContain('A phone number is needed');
+  });
+});
+
+describe('Test matrix E6.1 (24 Dec 2026, FI-55): the directory narrowed to a disaster', () => {
+  const events = [
+    { id: 'ev-ben', name: 'Typhoon Ben' },
+    { id: 'ev-ada', name: 'Typhoon Ada' },
+  ];
+  const rows = () =>
+    Promise.resolve({
+      items: [
+        contact('a', { name: 'Sample Rescue Desk', event_ids: ['ev-ben'] }),
+        contact('b', { name: 'Sample Fire Desk', group: 'BFP' }),
+      ],
+      next_cursor: null,
+    });
+  const names = (el: HTMLElement) => Array.from(el.querySelectorAll('tbody .who a')).map((a) => a.textContent!.trim());
+  const pick = (el: HTMLElement, value: string) => {
+    const select = el.querySelector<HTMLSelectElement>('.vfields select[name=disaster]')!;
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+  };
+
+  it('lists the disasters of "Also for a disaster" with how many contacts each has, and narrows the rows to one', async () => {
+    const { el, text, fixture } = await setup('directory', { context: { choices: { offices: [], events } }, list: rows });
+    const tick = () => fixture.detectChanges();
+    const options = () => Array.from(el.querySelector<HTMLSelectElement>('select[name=disaster]')?.options ?? []);
+    await until(() => names(el).length === 2 && options().length === 3, tick);
+    const select = el.querySelector<HTMLSelectElement>('.vfields select[name=disaster]')!;
+    expect(select.closest('label')!.firstElementChild!.textContent).toBe('Disaster');
+    expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual(['All disasters', 'Typhoon Ada (0)', 'Typhoon Ben (1)']);
+    pick(el, 'ev-ben');
+    await until(() => names(el).length === 1, tick);
+    expect(names(el)).toEqual(['Sample Rescue Desk']);
+    // A disaster no contact is marked for says how to mark one.
+    pick(el, 'ev-ada');
+    await until(() => names(el).length === 0, tick);
+    expect(text()).toContain(
+      'No contact here is marked for Typhoon Ada. To mark one, choose All disasters, open the contact and tick Typhoon Ada under “Also for a disaster”.',
+    );
+    pick(el, '');
+    await until(() => names(el).length === 2, tick);
+    // With the service chips, the way back names All disasters too.
+    pick(el, 'ev-ben');
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.svc button'))
+      .find((b) => b.textContent!.trim() === 'BFP')!
+      .click();
+    await until(() => text().includes('Choose All contacts, All services or All disasters to see the others.'), tick);
+  });
+
+  it('opens narrowed to the disaster in the link (?event=)', async () => {
+    const { el, fixture } = await setup('directory', {
+      context: { choices: { offices: [], events } },
+      list: rows,
+      query: { event: 'ev-ben' },
+    });
+    const tick = () => fixture.detectChanges();
+    await until(() => names(el).length === 1, tick);
+    expect(names(el)).toEqual(['Sample Rescue Desk']);
+    await until(() => el.querySelector<HTMLSelectElement>('select[name=disaster]')?.value === 'ev-ben', tick);
+  });
+
+  it('shows no Disaster box when there is no disaster to choose', async () => {
+    const { el, page } = await setup('directory');
+    expect(page.disasterOptions()).toEqual([]);
+    expect(el.querySelector('select[name=disaster]')).toBeNull();
   });
 });

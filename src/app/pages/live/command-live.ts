@@ -2,10 +2,13 @@ import { PlainRecord } from '../plain-record';
 import { DidNote } from '../../core/did-note';
 import { CommandOverviewPanel } from './command-overview';
 import { AUTO_REFRESH, AutoRefresh, LiveUpdates } from './live-refresh';
+import { arrivalSoundOn, countedTitle, playChime, queueOrder, saveArrivalSound } from './arrival-alert';
+import { Title } from '@angular/platform-browser';
 import {
   Component,
   DestroyRef,
   ElementRef,
+  HostListener,
   Injector,
   computed,
   effect,
@@ -51,6 +54,7 @@ import {
 import { IncidentRegisterApi, typeLabel } from '../../core/incident-register-api';
 import { canReadDisasters as readsDisasters } from '../../core/disasters-api';
 import { AdminPermissionsApi } from '../../core/admin-permissions-api';
+import { OfficeAccessApi, domainSpec, readsOfficeLists } from '../../core/office-access-api';
 import { PersonChoice, PersonPick } from '../person-pick';
 import { plainKey } from '../../core/plain-words';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
@@ -73,7 +77,7 @@ import { BackLink } from '../back-link';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
-import { dateTime, dayLabel, dayTime, fmtDate, ManilaPipe } from '../../core/dates';
+import { dateTime, dayLabel, dayTime, fmtDate, ManilaPipe, timeOfDay } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { PHASE_LABELS, RESIDENT_PHASE, incidentState, noTeamOutcome, residentView } from '../../core/status';
 import { InfoTip } from '../info-tip';
@@ -165,7 +169,7 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
     '/lead_person_id': 'Team lead',
     '/instructions': 'Instructions',
     '/proposed_destination': 'Going to',
-    '/reason': 'Reason for cancelling the dispatch',
+    '/reason': 'Why cancel it',
   },
   response: {
     '/action': 'What’s happening?',
@@ -193,6 +197,27 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
     '/decision': 'Decision',
     '/reason': 'Reason',
     '/public_message': 'Message to the resident',
+  },
+  // Test matrix E1.4, E1.9, E1.11 (24 Dec 2026): the team page's boxes by the words on the page, not "Notes" or
+  // "Barangay ids". A new resource is sent flat, a change under data, a check under readiness.
+  'resource-edit': {
+    ...Object.fromEntries(
+      Object.entries({
+        '/name': 'Name',
+        '/office_id': 'Office',
+        '/barangay_ids': 'Barangays it serves',
+        '/lead_person_id': 'Team lead',
+        '/member_person_ids': 'Members',
+        '/quantity': 'How many',
+        '/capabilities': 'What it can do',
+        '/notes': 'About this team',
+      }).flatMap(([path, label]) => [
+        [path, label],
+        ['/data' + path, label],
+      ]),
+    ),
+    '/readiness/source': 'Who confirmed it',
+    '/readiness/state': 'Is it ready?',
   },
 };
 /**
@@ -252,6 +277,9 @@ export function savedText(kind: string, i: Pick<CommandCase, 'ref' | 'phase' | '
       return 'Update for ' + i.ref + ' posted.' + (i.phase === before ? '' : ' It moved to ' + (PHASE_LABELS[i.phase] ?? i.phase) + '.');
     case 'closure':
       return 'Closure of ' + i.ref + ' proposed. It waits for review by someone else who can close incidents.';
+    // Test matrix E2.34 (24 Dec 2026): a handover said only "saved"; it names what happens next.
+    case 'handoff':
+      return 'Handover of ' + i.ref + ' sent. It waits for the receiving person to confirm it in their Receiving inbox.';
     case 'review':
       // E2E round 7 (11 Dec 2026): reopening a closed incident is its own action, named as such.
       if (['closed', 'legacy_closed'].includes(before) && i.phase === 'received')
@@ -307,6 +335,14 @@ const responseDraft = (): ResponseDraft => ({
   public_message: '',
 });
 const NO_HANDOFF_REASON = 'No other office took in people from this incident.';
+/** The team page's line about chosen people the office does not have; changing the office clears it. */
+const PEOPLE_ERROR = 'Some people you chose';
+/** A handover was asked for: only these states say so (a record without a receiving status has none). */
+const handedOver = (i: { receiving_status?: string | null }) =>
+  i.receiving_status === 'pending' || i.receiving_status === 'acknowledged' || i.receiving_status === 'review_needed';
+/** "A", "A and B", "A, B and C". */
+export const listWords = (items: string[]) =>
+  items.length < 2 ? (items[0] ?? '') : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
 const closureDraft = (): ClosureDraft => ({
   outcome: 'resolved',
   summary: '',
@@ -333,6 +369,14 @@ const resourceDraft = (): CommandResourceFields => ({
 });
 /** Rows per queue page (CommandApi.list asks for 25). */
 const QUEUE_PAGE = 25;
+/** FI-17: one team in the shift check: ticked to be checked, and its three ticks. */
+export interface ShiftTick {
+  on: boolean;
+  roster_checked: boolean;
+  equipment_checked: boolean;
+  comms_checked: boolean;
+}
+const SHIFT_TICK: ShiftTick = { on: false, roster_checked: false, equipment_checked: false, comms_checked: false };
 const readinessDraft = (): CommandReadiness => ({
   state: 'unavailable',
   source: '',
@@ -1032,7 +1076,10 @@ export class LiveCommandPage {
   readonly timeline = signal(false);
   readonly correcting = signal(false);
   readonly showReport = signal(false);
-  readonly respTab = signal<'post' | 'handover' | 'inbox'>('post');
+  /** FI-16 (24 Dec 2026): the closure's "Open the handover" lands on the Hand over panel (?panel=handover). */
+  readonly respTab = signal<'post' | 'handover' | 'inbox'>(
+    (['handover', 'inbox'] as const).find((p) => p === this.route.snapshot.queryParamMap?.get('panel')) ?? 'post',
+  );
   readonly respTabs = [
     ['post', 'Post an update', 'rotate'],
     ['handover', 'Hand over', 'send'],
@@ -1669,15 +1716,14 @@ export class LiveCommandPage {
   );
   /**
    * QA (10 Dec 2026): an SOS or a critical incident that still waits for validation or a team comes first, so a new one
-   * is not left at the end of the list; everything else keeps the server's order.
+   * is not left at the end of the list. FI-5 (24 Dec 2026): a caller's "Critical" counts before anyone rates it, and
+   * inside each group the one waiting longest comes first (arrival-alert.ts).
    */
-  readonly filteredCases = computed(() => {
-    const urgent = (c: CommandCase) =>
-      (c.assessment.type === 'sos' || c.triage?.severity === 'critical') && (c.phase === 'received' || c.phase === 'validated');
-    return this.cases()
+  readonly filteredCases = computed(() =>
+    this.cases()
       .filter((c) => `${c.ref} ${c.assessment.title} ${c.barangay}`.toLowerCase().includes(this.search().toLowerCase()))
-      .sort((a, b) => Number(urgent(b)) - Number(urgent(a)));
-  });
+      .sort(queueOrder),
+  );
   /** UI review FE-06: times as the rest of the portal writes them ("3 Dec 2026, 4:15 PM"), without the time zone. */
   readonly time = dateTime;
   /** Sakuna v2 §2: the reported intake as a readable summary; the exact stored intake stays one click away. */
@@ -1902,9 +1948,12 @@ export class LiveCommandPage {
   /** Cases that arrived since the person looked, oldest first. Past the loaded pages they get their own block. */
   readonly arrivals = signal<CommandCase[]>([]);
   readonly arrivalIds = computed(() => new Set(this.arrivals().map((c) => c.id)));
+  /** FI-5: sorted as the queue is, urgent first. */
   readonly arrivalsBeyond = computed(() => {
     const loaded = new Set(this.cases().map((c) => c.id));
-    return this.arrivals().filter((c) => !loaded.has(c.id));
+    return this.arrivals()
+      .filter((c) => !loaded.has(c.id))
+      .sort(queueOrder);
   });
   /** Overview phase counts when the person looked; a rise in their sum is new incidents (cases are never deleted). */
   readonly seenPhases = signal<Record<string, number> | null>(null);
@@ -1915,10 +1964,31 @@ export class LiveCommandPage {
     const sum = (p: Record<string, number>) => Object.values(p).reduce((a, n) => a + (n || 0), 0);
     return Math.max(0, sum(o.phases) - sum(s));
   });
+  readonly freshCount = computed(() =>
+    this.view === 'queue' ? this.arrivals().length : this.view === 'command' ? this.newOnOverview() : 0,
+  );
   readonly freshText = computed(() => {
-    const n = this.view === 'queue' ? this.arrivals().length : this.view === 'command' ? this.newOnOverview() : 0;
+    const n = this.freshCount();
     return n ? (n === 1 ? '1 new incident since you looked' : n + ' new incidents since you looked') : '';
   });
+  /** FI-5: a short sound when a new incident arrives; the switch beside the list turns it off, kept across a reload. */
+  readonly sound = signal(arrivalSoundOn());
+  setSound(on: boolean) {
+    this.sound.set(on);
+    saveArrivalSound(on);
+  }
+  /** The sound itself (replaced in tests). */
+  chime: () => void = playChime;
+  private lastFresh = 0;
+  private readonly tabTitle = inject(Title);
+  /** FI-5: the new count goes in front of the tab title, "(2) …", and a rise plays the sound unless it is off. */
+  private arrivalAlert(n: number) {
+    if (n > this.lastFresh && this.sound()) this.chime();
+    this.lastFresh = n;
+    const now = this.tabTitle.getTitle(),
+      next = countedTitle(now, n);
+    if (next !== now) this.tabTitle.setTitle(next);
+  }
   readonly liveCheckedAt = signal<string | null>(null);
   readonly liveFailing = signal(false);
   /** The cursor that reads the queue's last page (`undefined`: the first page is the last); null while unknown. */
@@ -1945,7 +2015,49 @@ export class LiveCommandPage {
     if (last && Date.now() - Date.parse(last) < AUTO_REFRESH.minGapMs) return true;
     if (this.view === 'command') return this.pollOverview();
     if (this.view === 'queue') return this.pollQueue();
+    if (this.watchesCase) return this.pollCase();
     return true;
+  }
+  /** FI-7 (24 Dec 2026): an incident's pages (not its chat) also re-read themselves, so two desks see the same step. */
+  private get watchesCase() {
+    return this.caseView && this.view !== 'chat';
+  }
+  /** FI-7: what someone else changed while this page had unsaved input; Show the latest loads it. */
+  readonly caseMoved = signal('');
+  /** Something was typed, ticked or chosen on the incident since it was last loaded; a quiet re-read never replaces it. */
+  private formTouched = false;
+  @HostListener('input')
+  @HostListener('change')
+  touchedForm() {
+    if (this.caseView) this.formTouched = true;
+  }
+  /**
+   * FI-7: re-reads the incident. Unchanged: nothing happens. Changed and nothing typed: the page shows it, with a note.
+   * Changed while something is typed: the typing stays, and a note offers the saved incident instead.
+   */
+  private async pollCase() {
+    const b = this.bundle(),
+      id = b?.incident.id;
+    if (!b || !id || this.pendingHere() || this.pendingStorageError() || this.conflict() || this.requiresReload()) return true;
+    const epoch = this.epoch;
+    try {
+      const fresh = await this.api.get(id, this.controller?.signal);
+      if (epoch !== this.epoch || this.bundle() !== b || this.busy() || this.writing() || this.uploading()) return true;
+      if (fresh.incident.version === b.incident.version) return this.liveOk();
+      const when = timeOfDay(fresh.incident.updated_at);
+      if (this.formTouched) {
+        this.caseMoved.set(
+          `Someone changed this incident at ${when}. What you typed is kept here; Show the latest replaces it with the saved incident.`,
+        );
+        return this.liveOk();
+      }
+      this.applyCase(fresh);
+      this.notice.set(`Updated at ${when}: someone changed this incident, and the page now shows it.`);
+      void this.supporting();
+      return this.liveOk();
+    } catch (e) {
+      return this.liveFailed(e, epoch);
+    }
   }
   private liveOk() {
     this.liveFailing.set(false);
@@ -2098,8 +2210,10 @@ export class LiveCommandPage {
         this.clear();
         // E2E (11 Dec 2026): the last action's note stays on the incident's screen the person lands on (Validate opens
         // Dispatch, Dispatch opens Response); another incident, or a screen that is not an incident's, drops it.
-        const note = this.caseView ? this.savedNotes.on(this.actor(), this.id(), this.view) : null;
-        if (!this.caseView) this.savedNotes.clear();
+        // Test matrix E1.10 (24 Dec 2026): a resource just added opens its own page with its "added" note.
+        const noted = this.caseView || (this.view === 'resource-edit' && !!this.id());
+        const note = noted ? this.savedNotes.on(this.actor(), this.id(), this.view) : null;
+        if (!noted) this.savedNotes.clear();
         if (note) this.saved.set({ view: this.view, kind: note.kind, text: note.text });
         if (this.canView()) {
           void this.load();
@@ -2116,7 +2230,7 @@ export class LiveCommandPage {
           this.savedNotes.clear();
         });
     });
-    if (this.view === 'queue' || this.view === 'command') {
+    if (this.view === 'queue' || this.view === 'command' || this.watchesCase) {
       const focus = () => this.refresher.nudge();
       window.addEventListener('focus', focus);
       this.refresher.start();
@@ -2124,6 +2238,13 @@ export class LiveCommandPage {
         this.refresher.stop();
         window.removeEventListener('focus', focus);
       });
+    }
+    if (this.view === 'queue' || this.view === 'command') {
+      effect(() => {
+        const n = this.freshCount();
+        untracked(() => this.arrivalAlert(n));
+      });
+      inject(DestroyRef).onDestroy(() => this.tabTitle.setTitle(countedTitle(this.tabTitle.getTitle(), 0)));
     }
     inject(DestroyRef).onDestroy(() => {
       this.retryTask = null;
@@ -2154,9 +2275,14 @@ export class LiveCommandPage {
     ['approve', 'Approve and close'],
     ['return', 'Send it back'],
   ] as const;
+  /**
+   * The review's send button. Test matrix E2.47 (24 Dec 2026): it said "Approve and close" like the decision chip above
+   * it, two buttons with the same words; it now says what pressing it does. While saving it says so (E2.46).
+   */
   reviewLabel(): string {
+    if (this.writing()) return 'Saving…';
     const d = this.reviewDecision();
-    return d === 'approve' ? 'Approve and close' : d === 'return' ? 'Send it back' : 'Choose a decision first';
+    return d === 'approve' ? 'Close the incident now' : d === 'return' ? 'Send it back now' : 'Choose a decision first';
   }
   /** Flow 2 review (16 Dec 2026): the Validate button names what saving does, for the decision chosen. */
   verifyLabel(): string {
@@ -2232,8 +2358,34 @@ export class LiveCommandPage {
     if (i.evacuees_transported && !this.admissionReview()?.ready)
       return 'Proposing closure for a transport needs a current complete admission confirmation (read it above).';
     if (!this.closureOpen()) return RESPONSE_REQUIRED_TEXT;
+    if (this.handoverBlocks()) return this.handoverLine();
     // E2E (11 Dec 2026): said before the press, so the server's refusal is not the first time staff hear of it.
     return 'Fill in “Why some proof is missing” first. ' + this.exceptionNeed();
+  }
+  /**
+   * FI-16 (24 Dec 2026): the handover's state in words on the closure, so staff know the answer to "Did another office
+   * take in people?" and whether they can propose closure yet. '' when no handover was asked for.
+   */
+  handoverLine(): string {
+    const i = this.bundle()?.incident;
+    if (!i || !handedOver(i)) return '';
+    const h = this.handoff()?.handoff,
+      office = h ? this.receivingOfficeName(h.destination_office_id) : 'the receiving office';
+    if (i.receiving_status === 'acknowledged')
+      return `Handed over to ${office}. They confirmed${h?.acknowledged_at ? ' ' + this.time(h.acknowledged_at) : ''}, so you can propose closure.`;
+    if (i.receiving_status === 'review_needed')
+      return `${office} confirmed an earlier handover, but updates were posted after it. Hand it over again under Response, then wait for them to confirm.`;
+    return `Handed over to ${office}. Closure can be proposed once they confirm it in their Receiving inbox.`;
+  }
+  /** A handover was asked for and is not confirmed for the current response: the server refuses closure until it is. */
+  handoverBlocks() {
+    const i = this.bundle()?.incident;
+    return !!i && handedOver(i) && i.receiving_status !== 'acknowledged';
+  }
+  /** A handover was asked for on this incident (pending, confirmed, or out of date since later updates). */
+  handedOver(): boolean {
+    const i = this.bundle()?.incident;
+    return !!i && handedOver(i);
   }
   /** Owner (17 Dec 2026): when only the proof reason is missing, its own field says so; the note above the form does not repeat it. */
   closureWaitShown(): string {
@@ -2315,7 +2467,13 @@ export class LiveCommandPage {
   }
   closureEligible() {
     const i = this.bundle()?.incident;
-    return !!i && (!i.evacuees_transported || !!this.admissionReview()?.ready) && this.closureOpen() && !this.exceptionMissing();
+    return (
+      !!i &&
+      (!i.evacuees_transported || !!this.admissionReview()?.ready) &&
+      this.closureOpen() &&
+      !this.handoverBlocks() &&
+      !this.exceptionMissing()
+    );
   }
   reviewEligible() {
     if (
@@ -2394,9 +2552,12 @@ export class LiveCommandPage {
    * Reopens a closed incident (the server's review decision "reopen", Close permission, closed incidents only). It goes
    * back to Received: the validation, the response and the closure are cleared and done again.
    */
+  /** Test matrix E3.1 (24 Dec 2026): Reopen was greyed with no words while the reason was blank; a press now names it. */
+  readonly reopenTried = signal(false);
   reopen() {
     const b = this.bundle();
     if (!b || !this.closedCase()) return;
+    this.reopenTried.set(!this.reviewReason().trim());
     if (!this.reviewReason().trim()) {
       this.error.set('Some details need fixing. Nothing was sent; your entries are kept. Why reopen it: fill this in.');
       this.reveal();
@@ -2527,6 +2688,18 @@ export class LiveCommandPage {
     this.handoffDraft.set({ destination_office_id: '', receiver_person_id: '', summary: '', reference: '' });
     this.receiving.set([]);
     this.receivingCursor.set(null);
+    this.receivingLoaded.set(false);
+    this.nextReview.set(null);
+    this.nextReviewChecked.set(false);
+    this.reopenTried.set(false);
+    this.caseMoved.set('');
+    this.formTouched = false;
+    this.eventScope.set(null);
+    this.handoffAgain.set(false);
+    this.handoffTried.set(false);
+    this.receiverChoices.set([]);
+    this.resourceTried.set(false);
+    this.capError.set('');
     this.acknowledgement.set('');
     this.closure.set(closureDraft());
     this.publicMessage.set('');
@@ -2582,6 +2755,63 @@ export class LiveCommandPage {
     }
     const shortfall = e instanceof ApiError && e.code === 'CAPABILITY_SHORTFALL' ? this.shortfallText(e) : null;
     this.error.set(shortfall ?? describeError(e, COMMAND_FIELD_LABELS[this.view]));
+    if (e instanceof ApiError && e.code === 'RESPONDER_EVENT_SCOPE' && this.view === 'dispatch') void this.explainEventScope();
+  }
+  /**
+   * Test matrix E2.6 (24 Dec 2026): "A person you chose isn't assigned to this disaster. Choose another team." named no one,
+   * for the only ready team. The dispatch card now names the disaster and the teams, and, when this person may read the
+   * Office assignments, the people missing it; with what to do: take them off the team, or add the disaster to their access.
+   */
+  readonly eventScope = signal<{ disaster: string; teams: { id: string; name: string }[]; people: string[] } | null>(null);
+  readonly listWords = listWords;
+  teamNames(teams: { name: string }[]) {
+    return teams.map((t) => t.name);
+  }
+  /** Office assignments opens for this person (the link beside the disaster refusal). */
+  canOpenOfficeAccess() {
+    const me = this.access.current();
+    return me.superAdmin || readsOfficeLists(me);
+  }
+  private readonly officeAccess = inject(OfficeAccessApi);
+  async explainEventScope() {
+    const i = this.bundle()?.incident,
+      epoch = this.epoch;
+    if (!i) return;
+    const disaster = this.events().find((e) => e.id === i.event_id)?.name ?? 'this disaster',
+      picked = this.selectedResources()
+        .map((s) => this.resources().find((r) => r.resource.id === s.resource_id))
+        .filter((r): r is CommandResourceBundle => !!r),
+      teams = picked.map((r) => ({ id: r.resource.id, name: r.resource.name }));
+    this.eventScope.set({ disaster, teams, people: [] });
+    this.error.set(
+      'Someone on ' +
+        (listWords(teams.map((t) => t.name)) || 'the teams you chose') +
+        ' isn’t assigned to ' +
+        disaster +
+        ', so nothing was sent. See what to do above Send.',
+    );
+    const me = this.access.current();
+    const domain = domainSpec('command');
+    if (!i.event_id || !domain || !(me.superAdmin || readsOfficeLists(me))) return;
+    try {
+      const { holdings } = await this.officeAccess.holdings(domain, this.controller?.signal);
+      if (epoch !== this.epoch) return;
+      const people: string[] = [];
+      for (const r of picked) {
+        const ids =
+          r.resource.kind === 'team' ? r.resource.member_person_ids : r.resource.kind === 'vehicle' ? [r.resource.lead_person_id] : [];
+        for (const id of ids) {
+          const h = holdings.get(id);
+          if (h?.extra && !h.extra.includes(i.event_id)) {
+            const name = this.people()[r.resource.office_id + '|' + id] || this.knownName(id) || 'A team member';
+            people.push(name + ' (' + r.resource.name + ')');
+          }
+        }
+      }
+      this.eventScope.update((s) => (s ? { ...s, people } : s));
+    } catch {
+      // The names are a help; the line above still says what to do.
+    }
   }
   private uuid(action: string, payload: unknown) {
     const data = JSON.stringify(payload),
@@ -2592,6 +2822,9 @@ export class LiveCommandPage {
     return uuid;
   }
   private canWrite(action: string, resource = false) {
+    // Test matrix E2.46 (24 Dec 2026): a second press while the first is still saving (a double-click on Approve and
+    // close) is ignored; it read as "An earlier command is unresolved" although the first one saved.
+    if (this.writing()) return false;
     this.readPending();
     if (this.pendingHere() || this.pendingStorageError()) {
       this.error.set(
@@ -2616,7 +2849,8 @@ export class LiveCommandPage {
   }
   async load() {
     const epoch = this.epoch;
-    if (this.view === 'command') this.overview.set(null);
+    // FI-7 (24 Dec 2026): the overview keeps its last totals (greyed) while it reloads; a change of person still clears
+    // them, and so does a failed read (owner: old figures must never pass for current ones).
     this.error.set('');
     this.busy.set(true);
     try {
@@ -2633,7 +2867,14 @@ export class LiveCommandPage {
       this.barangayId.set(this.context()!.barangays[0]?.id || '');
       // Owner (17 Dec 2026): a new team starts in the MDRRMO, like a new report, when the person has it.
       const teamOffice = context.offices.find((o) => /disaster risk reduction/i.test(o.name))?.id ?? this.officeId();
-      this.resourceFields.update((r) => ({ ...r, office_id: teamOffice, barangay_ids: this.barangayId() ? [this.barangayId()] : [] }));
+      // Test matrix E1.5 (24 Dec 2026): a new team served Bacolod (the first barangay A to Z) before anyone chose; it now
+      // starts with none chosen, as staff intake does, unless the person covers only one barangay.
+      const only = this.context()!.barangays.length === 1 ? [this.context()!.barangays[0].id] : [];
+      this.resourceFields.update((r) => ({ ...r, office_id: teamOffice, barangay_ids: only }));
+      if (this.view === 'resource-edit' && !this.id()) {
+        this.barangaysOpen.set(!only.length);
+        this.resourceBaseline.set(JSON.stringify(this.resourceFields()));
+      }
       // QA (10 Dec 2026): staff intake starts on "Choose…" for office and barangay, so an SOS is never filed under the
       // first barangay on the list by mistake. A person with only one office or barangay gets it filled in.
       if (this.view === 'intake') {
@@ -2665,22 +2906,33 @@ export class LiveCommandPage {
           this.liveOk();
         }
       } else if (this.view === 'queue') {
+        // FI-16 (24 Dec 2026): a link can open the queue on one phase (?phase=closure_review: "Waiting for approval").
+        const asked = this.route.snapshot.queryParamMap?.get('phase') ?? '';
+        if (['received', 'validated', 'dispatched', 'responding', 'closure_review', 'closed'].includes(asked))
+          this.phase.set(asked as CommandPhase);
         void this.phaseTotals();
         await this.loadCases();
       } else if (this.view === 'resources') await this.openOnResources(epoch);
       if (this.view === 'resource-edit' && epoch === this.epoch) void this.loadStaffChoices(epoch);
     } catch (e) {
-      if (epoch === this.epoch && (e as Error)?.name !== 'AbortError') this.handle(e);
+      if (epoch === this.epoch && (e as Error)?.name !== 'AbortError') {
+        if (this.view === 'command') this.overview.set(null);
+        this.handle(e);
+      }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
   private applyCase(b: CommandBundle) {
+    this.formTouched = false;
+    this.caseMoved.set('');
     this.admissionReview.set(null);
     this.admissionAttested.set(false);
     this.resourceSequence++;
     this.resourcesLoading.set(false);
     this.dispatchTried.set(false);
+    this.eventScope.set(null);
+    this.cancelTried.set(false);
     this.bundle.set(structuredClone(b));
     this.fields.set(structuredClone(b.incident.assessment));
     this.officeId.set(b.incident.office_id);
@@ -2705,6 +2957,7 @@ export class LiveCommandPage {
     this.verifyTried.set(false);
     this.dupRef.set(this.triage().duplicate_of ?? '');
     this.response.set(responseDraft());
+    this.responseTried.set(false);
     // QA (10 Dec 2026): the dispatch's "Going to" starts from where the report says it is; staff can change it.
     if (!this.destination()) this.destination.set(b.incident.assessment.location?.description ?? '');
     const c = b.incident.closure;
@@ -2721,7 +2974,11 @@ export class LiveCommandPage {
             followup_owner_person_id: c.followup_owner_person_id,
             followup: c.followup,
           }
-        : closureDraft(),
+        : // Test matrix E2.40, E2.42 / FI-16 (24 Dec 2026): a report handed over to another office starts on "Yes": the
+          // server refuses "No" once a handover was asked for, and it said to wait although the office had confirmed.
+          handedOver(b.incident)
+          ? { ...closureDraft(), handoff_required: true, no_handoff_reason: '' }
+          : closureDraft(),
     );
     this.metadataCache.update((all) => ({ ...all, ...Object.fromEntries(b.evidence.map((e) => [e.id, e])) }));
     this.inspected.set([]);
@@ -2863,6 +3120,7 @@ export class LiveCommandPage {
   private restoreDispatchDraft(incident: string) {
     const d = this.drafts.take(this.access.current().id, incident);
     if (!d) return;
+    this.formTouched = true;
     this.dispatchInstructions.set(d.instructions);
     this.destination.set(d.destination);
     this.dispatchLead.set(d.lead);
@@ -2996,7 +3254,18 @@ export class LiveCommandPage {
     if (!id) return;
     try {
       const r = await this.api.getHandoff(id, this.controller?.signal);
-      if (epoch === this.epoch && this.bundle()?.incident.version === version) this.handoff.set(r);
+      if (epoch === this.epoch && this.bundle()?.incident.version === version) {
+        this.handoff.set(r);
+        // The sent handover names who receives it (E2.34); their name is looked up once when not already known.
+        const h = r.handoff;
+        // Only in an office this person works with: the server refuses the lookup for any other office.
+        if (
+          h &&
+          !this.receiverName(h.receiver_person_id, h.destination_office_id) &&
+          this.context()?.offices.some((o) => o.id === h.destination_office_id)
+        )
+          void this.resolvePerson(h.receiver_person_id, h.destination_office_id);
+      }
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
@@ -3081,6 +3350,7 @@ export class LiveCommandPage {
       return;
     }
     this.intakeTried.set(false);
+    this.callFollowUp.set(null);
     const body = {
         office_id: this.officeId(),
         barangay_id: this.barangayId(),
@@ -3089,7 +3359,10 @@ export class LiveCommandPage {
         source: this.intakeSource(),
         data: structuredClone(this.fields()),
       },
-      client_uuid = this.uuid('create', body);
+      client_uuid = this.uuid('create', body),
+      // FI-4 (24 Dec 2026): "I confirmed it on the call" validates the report as it is saved, then opens Dispatch.
+      chain = this.callConfirmed() && this.permission('Verify');
+    let made = null as CommandBundle | null;
     await this.command(
       'create',
       null,
@@ -3097,11 +3370,73 @@ export class LiveCommandPage {
       () => this.api.create({ ...body, client_uuid }),
       (r) => {
         this.applyCase(r);
-        this.toasts.success('Incident report ' + r.incident.ref + ' saved. Validate it next; nothing is dispatched yet.');
+        made = r;
+        this.toasts.success(
+          'Incident report ' + r.incident.ref + ' saved.' + (chain ? '' : ' Validate it next; nothing is dispatched yet.'),
+        );
         this.error.set('');
-        // QA (10 Dec 2026): open the new report, so its next step is one click away.
-        void this.router.navigate(this.link('incident', r.incident.id)).catch(() => {});
+        if (chain) return;
+        // QA (10 Dec 2026): open the new report, so its next step is one click away. FI-4: that is Validate for someone
+        // who can validate (the toast said "Validate it next" but the read-only view opened).
+        const next = r.incident.phase === 'received' && this.permission('Verify') ? 'validate' : 'incident';
+        this.savedNotes.keep({
+          person: this.actor(),
+          incident: r.incident.id,
+          kind: 'create',
+          view: next,
+          text: 'Report ' + r.incident.ref + ' saved. Nothing is dispatched yet.',
+        });
+        void this.router.navigate(this.link(next, r.incident.id)).catch(() => {});
       },
+    );
+    if (chain && made) await this.validateFromCall(made);
+  }
+  /** FI-4: the intake's "I confirmed it on the call" tick; only someone who can validate sees it. */
+  readonly callConfirmed = signal(false);
+  /** FI-4: the report was saved but validating it right after did not go through; the page links to Validate. */
+  readonly callFollowUp = signal<{ id: string; ref: string } | null>(null);
+  /** FI-4: one press for a phoned-in SOS: type SOS and urgency Critical. */
+  markSos() {
+    this.setFields({ ...this.fields(), type: 'sos', reported_urgency: 'critical' });
+  }
+  /** What the officer confirmed on the call, as Validate would ask for it: needs from the type, the officer as the source. */
+  callTriage(i: CommandCase): CommandTriage {
+    const a = i.assessment,
+      who = this.access.current().name;
+    return {
+      ...emptyCommandTriage(),
+      decision: 'validate',
+      severity: a.type === 'sos' ? 'critical' : a.reported_urgency,
+      source: 'Hotline call, confirmed by ' + who,
+      notes: 'Confirmed on the call by ' + who + ' while adding the report.',
+      location_reviewed: true,
+      source_checked: true,
+      needs_reviewed: true,
+      duplicates_checked: true,
+      requirements: [{ capability: NEED_FOR_TYPE[a.type] ?? 'general', quantity: Math.max(1, a.people ?? 1), unit: 'persons' }],
+    };
+  }
+  private async validateFromCall(r: CommandBundle) {
+    if (this.bundle()?.incident.id !== r.incident.id) return;
+    this.triage.set(this.callTriage(r.incident));
+    const problems = this.triageProblems();
+    if (!problems.length) {
+      const triage = structuredClone(this.triage());
+      // executeCase opens Dispatch when it is saved (caseNext), with the "validated" note there.
+      await this.executeCase('verify', 'Verify', { triage }, (key) => this.api.verify(r.incident.id, { ...key, triage }));
+    }
+    const now = this.bundle();
+    if (now?.incident.id !== r.incident.id) return;
+    if (now.incident.phase !== 'received') {
+      // Validated, but this person cannot dispatch: the report's own page, not the intake form.
+      if (!this.caseNext(now.incident.phase, now.incident.triage?.decision))
+        void this.router.navigate(this.link('incident', now.incident.id)).catch(() => {});
+      return;
+    }
+    const why = problems.length ? problems.join(' ') : this.error();
+    this.callFollowUp.set({ id: r.incident.id, ref: r.incident.ref });
+    this.error.set(
+      'Report ' + r.incident.ref + ' was saved, but it was not validated' + (why ? ': ' + why : '.') + ' Open Validate to finish it.',
     );
   }
   newIntake() {
@@ -3114,6 +3449,8 @@ export class LiveCommandPage {
     this.eventId.set(null);
     this.reporter.set('');
     this.intakeTried.set(false);
+    this.callConfirmed.set(false);
+    this.callFollowUp.set(null);
     this.history.set([]);
     this.assignments.set([]);
     this.handoff.set(null);
@@ -3276,6 +3613,7 @@ export class LiveCommandPage {
           ]
         : rows.filter((x) => x.resource_id !== r.resource.id),
     );
+    this.eventScope.set(null);
     this.dispatchLead.set('');
     this.defaultLead();
     this.suitability.set(false);
@@ -3400,6 +3738,12 @@ export class LiveCommandPage {
     if (!this.dispatchLead())
       out.push(this.selectedResources().length ? 'Team lead: choose the team lead.' : 'Team lead: choose one from the teams you tick.');
     if (!this.dispatchInstructions().trim()) out.push('Instructions: fill this in.');
+    // Test matrix E2.5 (24 Dec 2026): a team stays ticked when a skill is added to it; until its readiness is checked
+    // again, the list says so instead of the server refusing the send.
+    for (const s of this.selectedResources()) {
+      const r = this.resources().find((x) => x.resource.id === s.resource_id);
+      if (r && !r.readiness_current) out.push(r.resource.name + ': check its readiness first (Check readiness on its card).');
+    }
     const short = this.coverageShortfalls();
     if (this.selectedResources().length && short.length)
       out.push(
@@ -3418,7 +3762,9 @@ export class LiveCommandPage {
    * unit, times how many are sent. Only the needs that fall short.
    */
   coverageShortfalls(): { capability: string; unit: string; needed: number; selected: number }[] {
-    const have = new Map<string, number>();
+    // Test matrix E2.18 (24 Dec 2026): with a team already out, what it covers counts too (Send another team warned of
+    // needs the team out already covered).
+    const have = this.sentCoverage();
     for (const s of this.selectedResources()) {
       const r = this.resources().find((x) => x.resource.id === s.resource_id)?.resource;
       for (const c of r?.capabilities ?? [])
@@ -3430,12 +3776,42 @@ export class LiveCommandPage {
   }
   /** Teams that could go now or after a readiness check (not out on another incident). */
   readonly sendableTeams = computed(() => this.resources().filter((r) => !this.busyElsewhere(r)));
-  /** Needs that none of those teams is set up for: nothing can be sent until one is. */
-  readonly uncoveredNeeds = computed(() =>
-    (this.bundle()?.incident.triage?.requirements ?? []).filter(
-      (n) => !this.sendableTeams().some((r) => r.resource.capabilities.some((c) => c.capability === n.capability && c.unit === n.unit)),
-    ),
-  );
+  /** Needs that none of those teams is set up for, and the team already out doesn't cover: nothing can be sent until one is. */
+  readonly uncoveredNeeds = computed(() => {
+    const sent = this.sentCoverage();
+    return (this.bundle()?.incident.triage?.requirements ?? []).filter(
+      (n) =>
+        (sent.get(n.capability + ':' + n.unit) ?? 0) < n.quantity &&
+        !this.sendableTeams().some((r) => r.resource.capabilities.some((c) => c.capability === n.capability && c.unit === n.unit)),
+    );
+  });
+  /** The incident's dispatch that is out now, if its teams are loaded. */
+  readonly activeAssignment = computed(() => {
+    const id = this.bundle()?.incident.active_assignment_id;
+    return (id && this.assignments().find((a) => a.id === id && a.state === 'active')) || null;
+  });
+  /** What the teams already out cover, by capability and unit, counted as the server counts a dispatch. */
+  sentCoverage(): Map<string, number> {
+    const have = new Map<string, number>();
+    for (const s of this.activeAssignment()?.resources ?? [])
+      for (const c of s.snapshot?.capabilities ?? [])
+        have.set(c.capability + ':' + c.unit, (have.get(c.capability + ':' + c.unit) ?? 0) + c.quantity * s.quantity);
+    return have;
+  }
+  /** The teams out now, by name ("Tawad Water Rescue Team, Rescue Team Alpha"). */
+  sentTeamNames(): string {
+    return listWords((this.activeAssignment()?.resources ?? []).map((s) => s.snapshot?.name).filter((n): n is string => !!n));
+  }
+  /**
+   * Test matrix E2.17 (24 Dec 2026): "Send another team" kept Send greyed with no reason. The server takes one dispatch per
+   * report at a time (it refuses a dispatch once the report reads Dispatched), so the form says so and offers what can be
+   * done: cancel the dispatch that is out while it hasn't started and send all the teams together ('cancel'), or, once it
+   * has started, ask for more help with an Escalate update ('started'). '' when Send works as usual.
+   */
+  secondTeamBlock(): '' | 'cancel' | 'started' {
+    if (!this.moreTeams() || !this.casePhase('dispatched', 'responding')) return '';
+    return this.cancelEligible() ? 'cancel' : 'started';
+  }
   /**
    * Owner (16 Dec 2026): the person who proposed a closure can't approve it (the server's two-person rule), nor can
    * anyone while viewing as someone else, so Approve the closure says it waits for another officer instead of "Your turn".
@@ -3481,13 +3857,20 @@ export class LiveCommandPage {
       () => this.api.editResource(res.id, { client_uuid, ...payload }),
       async (saved) => {
         this.toasts.success(this.w(s.capability) + ' added to ' + saved.name + '. Check its readiness, then send it.');
-        this.selectResource(r, false);
+        // Test matrix E2.5 (24 Dec 2026): the team stays ticked (it was unticked, so the list turned into "Choose teams…");
+        // it keeps its new version, so the send names the team as changed here.
+        this.keepSelectedVersion(saved.id, saved.version);
         this.keys.clear();
         await this.loadResources();
         const now = this.resources().find((x) => x.resource.id === saved.id);
+        if (now) this.keepSelectedVersion(now.resource.id, now.resource.version);
         if (now && !now.readiness_current) this.openCheck(now);
       },
     );
+  }
+  /** A ticked team changed here (a skill added, a check saved): it stays ticked, at its saved version. */
+  private keepSelectedVersion(id: string, version: number) {
+    this.selectedResources.update((rows) => rows.map((x) => (x.resource_id === id ? { ...x, expected_version: version } : x)));
   }
   /** "medical (needs 1 person, chosen 0)": the needs the ticked teams fall short of, in words. */
   coverageWords(): string {
@@ -3524,6 +3907,7 @@ export class LiveCommandPage {
     };
     void this.executeCase('dispatch', 'Dispatch', payload, (key) => this.api.dispatch(b.incident.id, { ...key, ...payload }));
   }
+  readonly cancelTried = signal(false);
   cancel() {
     const b = this.bundle();
     if (!b) return;
@@ -3531,10 +3915,17 @@ export class LiveCommandPage {
       this.error.set("This incident's teams are still loading. Try again in a moment.");
       return;
     }
+    // Test matrix E2.12 (24 Dec 2026): a blank reason is named here, with its box in red; it went to the server.
+    this.cancelTried.set(!this.cancelReason().trim());
+    if (!this.cancelReason().trim()) {
+      this.error.set('Fill in the box in red: Why cancel it. Nothing was sent.');
+      this.reveal();
+      return;
+    }
     const a = this.assignments().find((a) => a.id === b.incident.active_assignment_id),
       versions: Record<string, number> = {};
     if (!a || a.resources.some((r) => !this.resources().some((x) => x.resource.id === r.resource_id))) {
-      this.error.set('Load all assigned resource pages/current versions before cancelling; no partial release is attempted.');
+      this.error.set('The teams that are out are still loading, so nothing was cancelled. Press Reload on the team list, then try again.');
       return;
     }
     for (const r of a.resources) versions[r.resource_id] = this.resources().find((x) => x.resource.id === r.resource_id)!.resource.version;
@@ -3547,22 +3938,159 @@ export class LiveCommandPage {
   setResponseTime(value: string) {
     this.setResponse('occurred_at', reliefTimeFromPHT(value));
   }
+  /** Test matrix E2.20, E2.21, E2.23 (24 Dec 2026): Post update with boxes empty names them and marks them red; nothing is sent. */
+  readonly responseTried = signal(false);
+  responseMissing(): { key: string; label: string }[] {
+    const r = this.response(),
+      people = r.people === null || (r.people as unknown) === '' ? NaN : Number(r.people);
+    return [
+      { key: 'time', label: 'Time it happened', bad: !this.responseNow() && !r.occurred_at },
+      {
+        key: 'people',
+        label: 'Number of people (how many were transported, 1 or more)',
+        bad: r.action === 'evacuees_transported' && !(Number.isInteger(people) && people >= 1),
+      },
+      { key: 'notes', label: 'Note', bad: !r.notes.trim() },
+    ]
+      .filter((m) => m.bad)
+      .map(({ key, label }) => ({ key, label }));
+  }
+  responseBad(key: string) {
+    return this.responseTried() && this.responseMissing().some((m) => m.key === key);
+  }
   recordResponse() {
     const b = this.bundle();
     if (!b) return;
+    const missing = this.responseMissing();
+    this.responseTried.set(missing.length > 0);
+    if (missing.length) {
+      this.error.set('Fill in the boxes in red: ' + missing.map((m) => m.label).join(', ') + '. Nothing was sent.');
+      this.reveal();
+      return;
+    }
     // "Now" stamps the time once, on the first save; a retry then sends the same command.
     if (this.responseNow() && !this.response().occurred_at) this.setResponse('occurred_at', new Date().toISOString());
     const payload = structuredClone(this.response());
     void this.executeCase('response', 'Respond', payload, (key) => this.api.response(b.incident.id, { ...key, ...payload }));
   }
   setHandoff(key: keyof ReturnType<typeof this.handoffDraft>, value: string) {
+    const officeChanged = key === 'destination_office_id' && value !== this.handoffDraft().destination_office_id;
     this.handoffDraft.update((h) => ({ ...h, [key]: value }));
+    // Hand over (24 Dec 2026): the receiver is chosen from the receiving office's staff, so a new office clears them.
+    if (officeChanged) {
+      this.handoffDraft.update((h) => ({ ...h, receiver_person_id: '' }));
+      void this.loadReceivers(value);
+    }
+  }
+  /** Staff of the receiving office who can confirm a handover (the same list as a team's people). */
+  readonly receiverChoices = signal<PersonChoice[]>([]);
+  readonly receiversLoading = signal(false);
+  private receiverSequence = 0;
+  async loadReceivers(office: string) {
+    const sequence = ++this.receiverSequence,
+      epoch = this.epoch;
+    this.receiverChoices.set([]);
+    if (!office) return;
+    this.receiversLoading.set(true);
+    try {
+      const r = await this.api.responders(office, this.controller?.signal);
+      if (epoch !== this.epoch || sequence !== this.receiverSequence) return;
+      const me = this.context()?.person_id;
+      this.receiverChoices.set(
+        r.items.map((p) => ({ id: p.person_id, name: p.name, ...(p.person_id === me ? { note: 'You' } : p.role ? { note: p.role } : {}) })),
+      );
+      this.people.update((all) => ({ ...all, ...Object.fromEntries(r.items.map((p) => [office + '|' + p.person_id, p.name])) }));
+    } catch {
+      // The picker still takes a typed staff ID.
+    } finally {
+      if (epoch === this.epoch && sequence === this.receiverSequence) this.receiversLoading.set(false);
+    }
+  }
+  /** The receiving person's name for the hand-over form and its sent card, or '' when it is not known here. */
+  receiverName(id: string, office = this.handoffDraft().destination_office_id) {
+    return this.people()[office + '|' + id] || this.knownName(id);
+  }
+  /** An office's name, from the offices this person works with, or the office catalogue when known. */
+  receivingOfficeName(id: string) {
+    const name = this.officeName(id);
+    return name && name !== id ? name : 'the receiving office';
+  }
+  /** "Ask them to confirm" was pressed with boxes empty: those boxes turn red until filled. */
+  readonly handoffTried = signal(false);
+  handoffMissing(): { key: string; label: string }[] {
+    const h = this.handoffDraft();
+    return [
+      { key: 'office', label: 'Receiving office', bad: !h.destination_office_id },
+      { key: 'receiver', label: 'Who receives it', bad: !h.receiver_person_id },
+      { key: 'summary', label: 'What they need to know', bad: !h.summary.trim() },
+      { key: 'reference', label: 'Coordination reference', bad: !h.reference.trim() },
+    ]
+      .filter((m) => m.bad)
+      .map(({ key, label }) => ({ key, label }));
+  }
+  handoffBad(key: string) {
+    return this.handoffTried() && this.handoffMissing().some((m) => m.key === key);
+  }
+  /** Test matrix E2.34 (24 Dec 2026): after sending, the handover shows what was sent; "Hand over again" opens a new form. */
+  readonly handoffAgain = signal(false);
+  /** The sent handover's state in words: waiting, confirmed (and when), or out of date since later updates. */
+  handoverStatus(): { word: string; tone: string; text: string } {
+    const h = this.handoff();
+    if (!h?.handoff) return { word: this.supportingLoading() ? 'Loading…' : 'Not requested', tone: 'slate', text: '' };
+    if (!h.current)
+      return {
+        word: 'Needs a new handover',
+        tone: 'gold',
+        text: 'Updates were posted after this handover, so it is for an earlier response. Hand it over again so they confirm the latest.',
+      };
+    if (h.handoff.state === 'acknowledged')
+      return {
+        word: 'Confirmed',
+        tone: 'green',
+        text: 'Confirmed' + (h.handoff.acknowledged_at ? ' ' + this.time(h.handoff.acknowledged_at) : '') + '. You can propose closure.',
+      };
+    return { word: 'Waiting to be confirmed', tone: 'gold', text: 'Waiting for them to confirm it in their Receiving inbox.' };
   }
   requestHandoff() {
     const b = this.bundle();
     if (!b) return;
+    // Test matrix E2.27-E2.31: every empty box is named before anything is sent (it came back as server words, one box
+    // at a time, and "Receiving office: enter a valid ID" for an office not chosen).
+    const missing = this.handoffMissing();
+    this.handoffTried.set(missing.length > 0);
+    if (missing.length) {
+      this.error.set('Fill in the boxes in red: ' + missing.map((m) => m.label).join(', ') + '. Nothing was sent.');
+      this.reveal();
+      return;
+    }
     const payload = structuredClone(this.handoffDraft());
-    void this.executeCase('handoff', 'Respond', payload, (key) => this.api.handoff(b.incident.id, { ...key, ...payload }));
+    void this.executeCase('handoff', 'Respond', payload, (key) => this.api.handoff(b.incident.id, { ...key, ...payload })).then(() => {
+      if (this.bundle()?.incident.current_handoff_id && !this.error()) {
+        this.handoffAgain.set(false);
+        this.handoffTried.set(false);
+        this.handoffDraft.set({ destination_office_id: '', receiver_person_id: '', summary: '', reference: '' });
+      }
+    });
+  }
+  /** The receiving inbox was read at least once, so an empty list means none are waiting. */
+  readonly receivingLoaded = signal(false);
+  /** One handover in the receiving inbox, in words: waiting for you, confirmed (and when), or out of date. */
+  receivingState(r: Receiving): { word: string; tone: string; text: string; canConfirm: boolean } {
+    if (r.state === 'acknowledged')
+      return {
+        word: 'Confirmed',
+        tone: 'green',
+        text: 'You confirmed it' + (r.acknowledged_at ? ' ' + this.time(r.acknowledged_at) : '') + '.',
+        canConfirm: false,
+      };
+    if (!r.current)
+      return {
+        word: 'Out of date',
+        tone: 'slate',
+        text: 'Updates were posted after this was sent, so it can’t be confirmed. The office handling the report hands it over again.',
+        canConfirm: false,
+      };
+    return { word: 'Waiting for you', tone: 'gold', text: '', canConfirm: this.permission('Respond') };
   }
   async loadReceiving(more = false) {
     if (!this.permission('Respond') || this.busy()) return;
@@ -3573,6 +4101,7 @@ export class LiveCommandPage {
       if (epoch === this.epoch) {
         this.receiving.set(more ? [...this.receiving(), ...r.items] : r.items);
         this.receivingCursor.set(r.next_cursor);
+        this.receivingLoaded.set(true);
       }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
@@ -3590,15 +4119,19 @@ export class LiveCommandPage {
       client_uuid,
       () => this.api.acknowledge(r.id, { ...payload, client_uuid }),
       (result) => {
-        this.receiving.set([]);
-        this.receivingCursor.set(null);
-        if (this.bundle()?.incident.id === r.incident_id) this.requiresReload.set(true);
-        this.toasts.success('Receiving acknowledged.');
-        this.notice.set(
-          'Actual receiving acknowledgment recorded at incident v' +
-            result.incident_version +
-            '. Reload inbox/current case; this is office coordination, not center admission.',
+        // Test matrix E2.37 (24 Dec 2026): the row turns to Confirmed where it is, and the line says what happens next in
+        // plain words (it said "recorded at incident v11. Reload inbox/current case").
+        this.receiving.update((rows) =>
+          rows.map((x) => (x.id === r.id ? { ...x, ...result.handoff, incident_version: result.incident_version } : x)),
         );
+        if (this.bundle()?.incident.id === r.incident_id) this.requiresReload.set(true);
+        this.toasts.success('Handover of ' + r.incident_ref + ' confirmed.');
+        this.notice.set(
+          'You confirmed the handover of ' +
+            r.incident_ref +
+            '. The office handling the report can now propose closing it. Checking people in at a center is still done in Evacuee monitoring.',
+        );
+        this.acknowledgement.set('');
         this.error.set('');
       },
     );
@@ -3692,7 +4225,29 @@ export class LiveCommandPage {
         ? { expected_admission_revision: this.admissionReview()!.revision, admission_review_attested: this.admissionAttested() }
         : {}),
     };
-    void this.executeCase('review', 'Close', payload, (key) => this.api.review(b.incident.id, { ...key, ...payload }));
+    void this.executeCase('review', 'Close', payload, (key) => this.api.review(b.incident.id, { ...key, ...payload })).then(() => {
+      if (this.bundle()?.incident.id === b.incident.id && this.bundle()?.incident.phase !== 'closure_review') void this.findNextReview();
+    });
+  }
+  /**
+   * FI-16 (24 Dec 2026): after a decision the reviewer goes straight to the next closure waiting for approval (it stayed
+   * on the closed incident with Reopen only). The oldest other one; its own page says when it was this person's proposal.
+   */
+  readonly nextReview = signal<{ id: string; ref: string; count: number } | null>(null);
+  readonly nextReviewChecked = signal(false);
+  async findNextReview() {
+    const here = this.bundle()?.incident.id,
+      epoch = this.epoch;
+    try {
+      const r = await this.api.list({ phase: 'closure_review' }, this.controller?.signal);
+      if (epoch !== this.epoch) return;
+      const others = r.items.filter((c) => c.id !== here).sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+      this.nextReview.set(others.length ? { id: others[0].id, ref: others[0].ref, count: others.length } : null);
+    } catch {
+      this.nextReview.set(null);
+    } finally {
+      if (epoch === this.epoch) this.nextReviewChecked.set(true);
+    }
   }
   async reload() {
     this.correcting.set(false);
@@ -3912,6 +4467,8 @@ export class LiveCommandPage {
     this.resource.set(structuredClone(r));
     this.resourceStatus.set(status);
     this.resourceFields.set(resourceFields(r));
+    this.resourceBaseline.set(JSON.stringify(this.resourceFields()));
+    this.resourceTried.set(false);
     this.readiness.set(savedReadiness(r));
     this.latestResource.set(null);
     this.resourceConflict.set(false);
@@ -3919,9 +4476,29 @@ export class LiveCommandPage {
     this.readinessTimesEdited.set(false);
   }
   setResource<K extends keyof CommandResourceFields>(key: K, value: CommandResourceFields[K]) {
-    const officeChanged = key === 'office_id' && value !== this.resourceFields().office_id;
+    const before = this.resourceFields(),
+      officeChanged = key === 'office_id' && value !== before.office_id,
+      kindChanged = key === 'kind' && value !== before.kind;
     this.resourceFields.update((r) => ({ ...r, [key]: value }));
-    if (officeChanged && this.view === 'resource-edit') void this.loadStaffChoices();
+    if (kindChanged) {
+      // Test matrix E1.14 (24 Dec 2026): a vehicle or equipment has no roster (its card is hidden, so hidden members
+      // were still sent), and a team or a vehicle is one unit (the server's rule). A vehicle's lead is its driver;
+      // equipment's is who looks after it, the person adding it unless they choose someone else.
+      this.resourceFields.update((r) => ({
+        ...r,
+        member_person_ids: value === 'team' ? (r.lead_person_id ? [r.lead_person_id] : []) : [],
+        quantity: value === 'equipment' ? r.quantity : 1,
+      }));
+      if (value === 'equipment' && !this.resourceFields().lead_person_id) void this.useActingLead();
+    }
+    if (officeChanged && this.view === 'resource-edit') {
+      void this.loadStaffChoices();
+      // Test matrix E1.2, E1.3: the people already chosen are checked again in the new office; their names stay, and the
+      // old "not found yet" line goes, since it was about the other office.
+      if (this.error().startsWith(PEOPLE_ERROR)) this.error.set('');
+      const f = this.resourceFields();
+      for (const id of new Set([f.lead_person_id, ...f.member_person_ids].filter(Boolean))) void this.resolvePerson(id, f.office_id);
+    }
     this.readiness.update((r) => ({ ...r, roster_checked: false, equipment_checked: false, comms_checked: false }));
     this.resetChecks('resource-check-');
   }
@@ -3999,12 +4576,21 @@ export class LiveCommandPage {
   readonly newCap = signal<CommandNeed>({ capability: 'rescue', quantity: 1, unit: 'persons' });
   setNewCap<K extends keyof CommandNeed>(key: K, value: CommandNeed[K]) {
     this.newCap.update((c) => ({ ...c, [key]: value }));
+    if (key === 'quantity') this.capError.set('');
   }
+  /** Test matrix E1.6, E1.7 (24 Dec 2026): "How many" 0, blank or letters is refused beside the box, not turned into 1. */
+  readonly capError = signal('');
   addCapability() {
     const c = this.newCap(),
-      quantity = Math.max(1, Math.floor(Number(c.quantity) || 1)),
-      caps = this.resourceFields().capabilities,
-      at = caps.findIndex((x) => x.capability === c.capability && x.unit === c.unit);
+      typed = c.quantity as unknown,
+      quantity = typed === null || typed === '' ? NaN : Number(typed),
+      caps = this.resourceFields().capabilities;
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      this.capError.set('How many: enter a whole number, 1 or more. Nothing was added.');
+      return;
+    }
+    this.capError.set('');
+    const at = caps.findIndex((x) => x.capability === c.capability && x.unit === c.unit);
     // The server takes one row per capability and unit, so adding one already there changes its number.
     this.setResource(
       'capabilities',
@@ -4017,7 +4603,8 @@ export class LiveCommandPage {
   readonly memberDraft = signal('');
   readonly barangaysOpen = signal(false);
   readonly checkOpen = signal(false);
-  readonly historyOpen = signal(false);
+  /** Test matrix E1.22 (24 Dec 2026): History is open and fills the side column down to the form's end (no dead space). */
+  readonly historyOpen = signal(true);
   /** Opening a new check starts on "Yes, ready to send" when the saved one has run out; staff change it if not. */
   openTeamCheck() {
     if (!this.resourceStatus()?.readiness_current && this.readiness().state !== 'available') this.setReadiness('state', 'available');
@@ -4141,18 +4728,92 @@ export class LiveCommandPage {
       this.resourceFields().member_person_ids.filter((m) => m !== id),
     );
   }
-  /** A person on the team by name; while looking up, or when not found, says so. */
-  personShort(id: string): string {
-    const lk = this.personLookup(id);
-    return lk.state === 'found' ? lk.text : lk.state === 'busy' ? 'Looking up…' : id + ' (not found yet)';
+  /** A person's name as found in any office (they were chosen under another office), or ''. */
+  knownName(id: string): string {
+    const end = '|' + id;
+    for (const [key, name] of Object.entries(this.people())) if (key.endsWith(end) && name) return name;
+    return '';
   }
-  /** People on the team the server could not find in this office, said once each. */
+  /**
+   * A person on the team by name; while looking up, or when not in this office, says so. Test matrix E1.2 (24 Dec 2026):
+   * after the office changed, people chosen under the old one kept showing as raw account ids "(not found yet)".
+   */
+  personShort(id: string): string {
+    const lk = this.personLookup(id),
+      name = this.knownName(id);
+    if (lk.state === 'found') return lk.text;
+    if (lk.state === 'missing') return (name || id) + ' · not in this office';
+    return name || (lk.state === 'busy' ? 'Looking up…' : id);
+  }
+  /** Whether a chosen person is not on the staff of the team's office (the chip turns red). */
+  personMissing(id: string) {
+    return this.personLookup(id).state === 'missing';
+  }
+  /** People on the team the server could not find in this office, said once, by name, with what to do. */
   peopleProblems(): string[] {
-    const f = this.resourceFields();
-    return [...new Set([f.lead_person_id, ...f.member_person_ids].filter(Boolean))]
-      .map((id) => this.personLookup(id))
-      .filter((lk) => lk.state === 'missing')
-      .map((lk) => lk.text);
+    const f = this.resourceFields(),
+      names = [...new Set([f.lead_person_id, ...f.member_person_ids].filter(Boolean))]
+        .filter((id) => this.personMissing(id))
+        .map((id) => this.knownName(id) || id);
+    if (!names.length) return [];
+    const office = this.officeName(f.office_id) || 'this office';
+    return [
+      `${listWords(names)} ${names.length === 1 ? 'isn’t' : 'aren’t'} on the staff of ${office} for Command & response, so they can’t be on its ${f.kind === 'team' ? 'team' : 'record'}. Remove them, or choose the office they work in.`,
+    ];
+  }
+  /** The name of the lead's box for this kind: a team's lead, a vehicle's driver, who looks after equipment. */
+  leadLabel(kind = this.resourceFields().kind) {
+    return kind === 'vehicle' ? 'Driver' : kind === 'equipment' ? 'Who looks after it' : 'Team lead';
+  }
+  /** Test matrix E1.1, E1.14 (24 Dec 2026): every box a new or changed resource still lacks, by its words on the page. */
+  resourceMissing(): { key: string; label: string }[] {
+    const f = this.resourceFields(),
+      about = f.kind === 'team' ? 'About this team' : 'About it',
+      quantity = Number(f.quantity);
+    return [
+      { key: 'capabilities', label: 'What it can do', bad: !f.capabilities.length },
+      { key: 'lead', label: this.leadLabel(f.kind), bad: !f.lead_person_id },
+      { key: 'barangays', label: 'Barangays it serves', bad: !f.barangay_ids.length },
+      { key: 'name', label: 'Name', bad: !f.name.trim() },
+      { key: 'office', label: 'Office', bad: !f.office_id },
+      {
+        key: 'quantity',
+        label: 'How many (a whole number, 1 or more)',
+        bad: f.kind === 'equipment' && !(Number.isInteger(quantity) && quantity >= 1),
+      },
+      { key: 'notes', label: about, bad: !f.notes.trim() },
+    ]
+      .filter((m) => m.bad)
+      .map(({ key, label }) => ({ key, label }));
+  }
+  /** Add it or Save changes was pressed with boxes missing: those boxes turn red until filled. */
+  readonly resourceTried = signal(false);
+  resourceBad(key: string) {
+    return this.resourceTried() && this.resourceMissing().some((m) => m.key === key);
+  }
+  /** The form as it was opened or last saved, to tell whether leaving would lose typed changes. */
+  readonly resourceBaseline = signal('');
+  /** Test matrix E1.17 (24 Dec 2026): the team page has changes that are not saved. */
+  resourceDirty() {
+    return (
+      this.view === 'resource-edit' &&
+      !this.writing() &&
+      !!this.resourceBaseline() &&
+      JSON.stringify(this.resourceFields()) !== this.resourceBaseline()
+    );
+  }
+  /** Leaving the team page with unsaved changes asks first (the route's canDeactivate, as on Center teams). */
+  leave(): boolean {
+    if (!this.resourceDirty()) return true;
+    const name = this.resourceFields().name.trim();
+    return confirm(
+      (name ? 'Your changes to ' + name + ' aren’t saved.' : 'This new team or asset isn’t added yet.') +
+        ' Leave this page and discard them?',
+    );
+  }
+  @HostListener('window:beforeunload', ['$event'])
+  protected unload(e: BeforeUnloadEvent) {
+    if (this.resourceDirty()) e.preventDefault();
   }
   kindWord(kind: string) {
     return ({ team: 'Team', vehicle: 'Vehicle', equipment: 'Equipment' } as Record<string, string>)[kind] ?? kind;
@@ -4166,6 +4827,113 @@ export class LiveCommandPage {
     ['equipment_checked', 'Equipment', 'gear'],
     ['comms_checked', 'Communications', 'wifi'],
   ] as const;
+  // FI-17 (24 Dec 2026): at the start of a shift every team is checked in one go, so a 2 AM dispatch is not a
+  // readiness form first. Each ticked team's check is saved as its own readiness check (the same one a team's page saves).
+  readonly shiftOpen = signal(false);
+  readonly shiftSource = signal('');
+  readonly shiftTicks = signal<Record<string, ShiftTick>>({});
+  readonly shiftTried = signal(false);
+  readonly shiftResult = signal<{ saved: string[]; failed: string[] } | null>(null);
+  /** Teams and assets on the list that can be checked now: one out on a dispatch is checked when it comes back. */
+  readonly shiftRows = computed(() => this.resources().filter((r) => !r.resource.reserved_quantity));
+  readonly shiftOut = computed(() => this.resources().filter((r) => r.resource.reserved_quantity > 0));
+  readonly shiftOutNames = computed(() => listWords(this.shiftOut().map((r) => r.resource.name)));
+  canCheckShift() {
+    return this.municipal() && this.permission('Verify');
+  }
+  /** Opens the shift check with the teams that need a check already ticked. */
+  openShift() {
+    this.shiftTicks.set(Object.fromEntries(this.shiftRows().map((r) => [r.resource.id, { ...SHIFT_TICK, on: !r.readiness_current }])));
+    this.shiftTried.set(false);
+    this.shiftResult.set(null);
+    this.shiftOpen.set(true);
+  }
+  /** A tick in a team's row also ticks the team, so no box waits greyed out. */
+  setShift(id: string, key: keyof ShiftTick, value: boolean) {
+    this.shiftTicks.update((t) => ({
+      ...t,
+      [id]: { ...(t[id] ?? SHIFT_TICK), [key]: value, ...(key !== 'on' && value ? { on: true } : {}) },
+    }));
+  }
+  shiftTick(id: string): ShiftTick {
+    return this.shiftTicks()[id] ?? SHIFT_TICK;
+  }
+  shiftChosen() {
+    return this.shiftRows().filter((r) => this.shiftTick(r.resource.id).on);
+  }
+  /** Every missing part at once, by the words on the page. */
+  shiftMissing(): string[] {
+    const out: string[] = [];
+    if (!this.shiftChosen().length) out.push('Tick at least one team');
+    if (!this.shiftSource().trim()) out.push('Who confirmed it');
+    for (const r of this.shiftChosen()) {
+      const t = this.shiftTick(r.resource.id),
+        miss = this.readinessChecks.filter(([k]) => !t[k]).map(([, label]) => label);
+      if (miss.length) out.push(r.resource.name + ': ' + listWords(miss));
+    }
+    return out;
+  }
+  /** Red after a refused save: the name box, or one team's row with a missing tick. */
+  shiftBad(id?: string) {
+    if (!this.shiftTried()) return false;
+    if (!id) return !this.shiftSource().trim();
+    const t = this.shiftTick(id);
+    return t.on && this.readinessChecks.some(([k]) => !t[k]);
+  }
+  async saveShift() {
+    if (!this.canWrite('Verify', true)) return;
+    const missing = this.shiftMissing();
+    this.shiftTried.set(missing.length > 0);
+    if (missing.length) {
+      this.error.set('Fill in the boxes in red: ' + missing.join('; ') + '. Nothing was saved.');
+      this.reveal();
+      return;
+    }
+    const source = this.shiftSource().trim(),
+      rows = this.shiftChosen(),
+      saved: string[] = [],
+      failed: string[] = [],
+      epoch = this.epoch;
+    this.error.set('');
+    this.shiftResult.set(null);
+    this.writing.set(true);
+    try {
+      for (const r of rows) {
+        const t = this.shiftTick(r.resource.id),
+          body = {
+            expected_version: r.resource.version,
+            readiness: {
+              state: 'available' as const,
+              source,
+              ...freshReadinessTimes(Date.now(), r.resource.updated_at),
+              roster_checked: t.roster_checked,
+              equipment_checked: t.equipment_checked,
+              comms_checked: t.comms_checked,
+            },
+          };
+        try {
+          await this.api.readiness(r.resource.id, { ...body, client_uuid: this.uuid('shift-check|' + r.resource.id, body) });
+          saved.push(r.resource.name);
+        } catch (e) {
+          if (epoch !== this.epoch) return;
+          if (e instanceof ApiError && e.status === 401) {
+            this.handle(e);
+            return;
+          }
+          failed.push(r.resource.name + ': ' + describeError(e, COMMAND_FIELD_LABELS['resource-edit']));
+        }
+      }
+    } finally {
+      if (epoch === this.epoch) this.writing.set(false);
+    }
+    this.shiftResult.set({ saved, failed });
+    if (saved.length) this.toasts.success('Readiness saved for ' + listWords(saved) + '.');
+    if (!failed.length) {
+      this.shiftOpen.set(false);
+      this.shiftSource.set('');
+    }
+    await this.loadResources();
+  }
   /** The resource screen's steps, so the locked banner can open History. */
   private readonly parts = viewChild(PageParts);
   showPart(label: string) {
@@ -4251,14 +5019,32 @@ export class LiveCommandPage {
       this.error.set('Save and reload changed resource fields before checking readiness separately.');
       return;
     }
-    const unfound = [...new Set([data.lead_person_id, ...data.member_person_ids])].filter(
-      (id) => !this.people()[data.office_id + '|' + id],
-    );
-    if (!check && unfound.length) {
-      this.error.set(
-        'Find each lead and roster person in this office before saving. Not found yet: ' + (unfound.join(', ') || 'the team lead') + '.',
-      );
-      return;
+    if (!check) {
+      // Test matrix E1.1, E1.14 (24 Dec 2026): a blank form named only the lead, and a vehicle or equipment could never
+      // be added (its lead was checked as a team's). Every missing box is named and turns red; nothing is sent.
+      const missing = this.resourceMissing();
+      this.resourceTried.set(missing.length > 0);
+      if (missing.length) {
+        this.error.set('Fill in the boxes in red: ' + missing.map((m) => m.label).join(', ') + '. Nothing was saved.');
+        this.reveal();
+        return;
+      }
+      // Test matrix E1.2: people are named, never by account id, and the lead is checked as well as the members.
+      const people = [...new Set([data.lead_person_id, ...data.member_person_ids].filter(Boolean))],
+        checking = people.filter((id) => this.personLookup(id, data.office_id).state === 'busy'),
+        absent = people.filter((id) => !this.people()[data.office_id + '|' + id] && !checking.includes(id));
+      if (checking.length || absent.length) {
+        const office = this.officeName(data.office_id) || 'this office';
+        this.error.set(
+          PEOPLE_ERROR +
+            (absent.length
+              ? ` aren’t on the staff of ${office} for Command & response: ${listWords(absent.map((id) => this.knownName(id) || id))}. Remove them, or choose the office they work in. Nothing was saved.`
+              : ` are still being checked in ${office}. Try again in a moment. Nothing was saved.`),
+        );
+        for (const id of absent) if (this.personLookup(id, data.office_id).state === 'none') void this.resolvePerson(id, data.office_id);
+        return;
+      }
+      data.quantity = Number(data.quantity);
     }
     const payload = check ? { expected_version: r!.version, readiness } : r ? { expected_version: r.version, data } : data,
       kind = check ? 'readiness' : r ? 'resource-edit' : 'resource-create',
@@ -4275,14 +5061,27 @@ export class LiveCommandPage {
             : this.api.createResource({ ...data, client_uuid }),
       async (saved) => {
         this.applyResource(saved, null);
-        this.toasts.success(check ? 'Readiness check saved.' : 'Resource saved.');
+        const text = check
+          ? 'Readiness check for ' + saved.name + ' saved.' + (this.fromIncident ? ' Go back to dispatch to send it.' : '')
+          : saved.name + (r ? ' saved.' : ' added. Check its readiness before it can be sent.');
+        this.toasts.success(check ? 'Readiness check saved.' : r ? 'Resource saved.' : text);
+        // Test matrix E1.10 (24 Dec 2026): a new resource opens its own page, so the address names it (it stayed on
+        // /resource-edit, where a reload showed an empty form). The note goes with it.
+        if (!check && !r) {
+          this.resourceBaseline.set(JSON.stringify(this.resourceFields()));
+          // Said here at once as well, so the note shows even if opening the new page is slow or fails.
+          this.saved.set({ view: 'resource-edit', text });
+          this.savedNotes.keep({ person: this.actor(), incident: saved.id, kind: 'resource-create', view: 'resource-edit', text });
+          void this.router
+            .navigate(this.link('resource-edit', saved.id), {
+              replaceUrl: true,
+              ...(this.fromIncident ? { queryParams: { from: this.fromIncident } } : {}),
+            })
+            .catch(() => {});
+          return;
+        }
         // E2E (10 Dec 2026): saving a team said nothing on the page; the note stays beside the form.
-        this.saved.set({
-          view: check ? 'resource-check' : 'resource-edit',
-          text: check
-            ? 'Readiness check for ' + saved.name + ' saved.' + (this.fromIncident ? ' Go back to dispatch to send it.' : '')
-            : saved.name + (r ? ' saved.' : ' added. Check its readiness before it can be sent.'),
-        });
+        this.saved.set({ view: check ? 'resource-check' : 'resource-edit', text });
         this.notice.set('');
         this.error.set('');
         // QA (10 Dec 2026): read the saved resource back here, so the next change needs no manual reload.
@@ -4301,8 +5100,8 @@ export class LiveCommandPage {
           this.checkingTeam.set(null);
           await this.loadResources();
           const ready = this.resources().find((x) => x.resource.id === saved.id);
-          if (ready?.readiness_current && ready.available_quantity > 0 && !this.resourceSelected(saved.id))
-            this.selectResource(ready, true);
+          if (ready && this.resourceSelected(saved.id)) this.keepSelectedVersion(saved.id, ready.resource.version);
+          else if (ready?.readiness_current && ready.available_quantity > 0) this.selectResource(ready, true);
         }
       },
       () => this.resourceConflict.set(true),

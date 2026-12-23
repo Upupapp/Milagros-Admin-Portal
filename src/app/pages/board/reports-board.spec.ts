@@ -7,6 +7,8 @@ import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { Call, envelope, fakeBackend } from '../../../testing/fake-api';
 import { until } from '../../../testing/until';
+import { manilaDay } from '../../core/dates';
+import { periodRange } from './reports-board';
 
 /** Reports & executive, Overview (owner, 18 Dec 2026): the relief report is its last card. Every row is synthetic. */
 const REPORT = {
@@ -232,6 +234,66 @@ describe('Reports & executive: Overview (API mode)', () => {
     await t.settle(() => words(t.main()).includes('Not in your access'));
     expect(words(t.main())).not.toContain('You do not have access to this');
     expect(button(t.main(), 'Try again')).toBeUndefined();
+  });
+
+  it('FI-56: keeps the disaster, barangay and period in the address and in the card links', async () => {
+    const t = await open(undefined, '/sakuna/reports-and-executive?event=ev-ben&barangay=Tawad&period=month');
+    const month = periodRange('month', manilaDay())!;
+    await t.settle(() => asked.some((q) => q.includes('barangay_ids=b-tawad')));
+    expect(asked.at(-1)).toContain('from=' + month.from + '&to=' + month.to);
+    expect(asked.at(-1)).toContain('event_id=ev-ben');
+    expect((t.main().querySelector('select[aria-label="Period"]') as HTMLSelectElement).value).toBe('month');
+    expect((t.main().querySelector('select[aria-label="Barangay"]') as HTMLSelectElement).value).toBe('b-tawad');
+    const href = (name: string) =>
+      Array.from(t.main().querySelectorAll('h2 a'))
+        .find((a) => a.textContent!.trim() === name)
+        ?.getAttribute('href');
+    await t.settle(() => !!href('Incidents')?.includes('barangay=Tawad'));
+    expect(href('Incidents')).toBe('/sakuna/incident-reports?from=' + month.from + '&to=' + month.to + '&event=ev-ben&barangay=Tawad');
+    expect(href('Damage reports')).toBe('/sakuna/damage-and-needs?event=ev-ben');
+    // A new choice goes back into the address.
+    const period = t.main().querySelector('select[aria-label="Period"]') as HTMLSelectElement;
+    period.value = 'quarter';
+    period.dispatchEvent(new Event('change'));
+    await t.settle(() => t.at().includes('period=quarter'));
+    expect(t.at()).toContain('event=ev-ben');
+    expect(t.at()).toContain('barangay=Tawad');
+  });
+
+  it('FI-56: the last calendar month and this quarter count Manila days', () => {
+    expect(periodRange('month', '2026-12-24')).toEqual({ from: '2026-11-01', to: '2026-11-30' });
+    expect(periodRange('month', '2027-01-05')).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+    expect(periodRange('month', '2028-03-01')).toEqual({ from: '2028-02-01', to: '2028-02-29' });
+    expect(periodRange('quarter', '2026-12-24')).toEqual({ from: '2026-10-01', to: '2026-12-24' });
+    expect(periodRange('quarter', '2027-02-10')).toEqual({ from: '2027-01-01', to: '2027-02-10' });
+    expect(periodRange('7', '2026-12-24')).toEqual({ from: '2026-12-18', to: '2026-12-24' });
+    expect(periodRange('custom', '2026-12-24')).toBeNull();
+  });
+
+  it('FI-56: "Print this page" prints every card, with the period and barangay', async () => {
+    const t = await open();
+    await t.settle(
+      () => words(t.card('rb-r')).includes('Bacolod Sample food pack') && button(t.main(), 'Print this page')?.disabled === false,
+    );
+    button(t.main(), 'Print this page')!.click();
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(sheet()!.querySelector('h1')!.textContent).toBe('Sakuna report');
+    expect(Array.from(sheet()!.querySelectorAll('.ps-section h2')).map((h) => h.textContent)).toEqual([
+      'Incidents',
+      'People in centers',
+      'Damage reports',
+      'Barangay preparedness',
+      'Low relief stock',
+      'Relief given',
+    ]);
+    expect(Array.from(sheet()!.querySelectorAll('.ps-head .ps-line')).map((p) => p.textContent)).toContain('Every barangay in your access');
+    const relief = sheet()!.querySelectorAll('.ps-section')[5];
+    expect(
+      Array.from(relief.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent)),
+    ).toEqual([
+      ['Tawad', '3', '2'],
+      ['Bacolod', '1', '1'],
+    ]);
   });
 
   it('leads every older address to its place in the two tabs', async () => {

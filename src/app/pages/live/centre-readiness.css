@@ -83,6 +83,15 @@ a {
   color: var(--gold-800);
   font-size: var(--fs-sm);
 }
+/* FI-26: the MDRRMO's reason for changes, at the top of step 1. */
+.warnbox.asked {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-0);
+}
+.warnbox.asked b {
+  font-weight: 500;
+}
 .why {
   margin: 0;
   font-size: var(--fs-sm);

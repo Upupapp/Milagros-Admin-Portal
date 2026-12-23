@@ -19,6 +19,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfile, CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi, RView } from '../../core/centre-readiness-api';
+import { admissionReference, rememberAdmission } from '../../core/command-admission-api';
 import { dateTime } from '../../core/dates';
 import { EvacIdentity, EvacuationApi, nameSearchQ } from '../../core/evacuation-api';
 import { parseFamilyRecordLocator } from '../../core/family-record-locator';
@@ -31,12 +32,12 @@ import { canAddResident } from '../../core/registry-api';
 import { ApiNeed, VulnerabilityApi, VulnerabilityBundle, vulnerabilityError } from '../../core/vulnerability-api';
 import { FamilyRecordCapture } from '../family-record-capture';
 import { AddFamily } from './add-family';
+import { AdmissionReference } from './admission-reference';
 import { SHOWN, familiesInside, givenName, nameList } from './centre-inside';
-import { blockingReasons, checkInReason, matchParts } from './check-in-copy';
+import { NeedKind, blockingReasons, checkInReason, matchParts, roomLacks, supportGap } from './check-in-copy';
 import { OfficeAssignmentHint } from './office-access';
 
-const NEED_KINDS = ['medical', 'mobility', 'assisted'] as const;
-type NeedKind = (typeof NEED_KINDS)[number];
+const NEED_KINDS = ['medical', 'mobility', 'assisted'] as const satisfies readonly NeedKind[];
 const NEED_LABELS: Record<NeedKind, string> = { medical: 'Medical support', mobility: 'Help with moving', assisted: 'Help to evacuate' };
 interface NeedAnswer {
   status: ApiNeed;
@@ -49,6 +50,17 @@ interface RoomChoice {
   free: number | null;
   why: string[];
   off: boolean;
+  /**
+   * FI-6: why a room can't take them, beside its name: what it lacks for whom ("no medical support for Juan"), "full", or
+   * "can't take them"; for the room with the most free places, "most space".
+   */
+  note: string;
+}
+/** FI-6: another center that can take the people ticked, when no room here can. */
+interface OtherCentre {
+  id: string;
+  name: string;
+  free: number | null;
 }
 interface Done {
   family: string;
@@ -57,9 +69,17 @@ interface Done {
   at: string;
   inside: string;
   rest: string[];
+  /** FI-24: the family's own page (its registration) and its needs record, one click from the done card. */
+  registration: string;
+  needsFamily: string;
+  /** Live test E2.26: what the incident's admission step asks for, shown with a Copy button. */
+  reference: string;
 }
 /** Pages one search reads at the server's largest page (200 families each): then it says it looked at part of the list. */
 const SEARCH_PAGES = 40;
+/** FI-6: other centers named when no room fits, and how many more pages of ten centers are read to find them. */
+const OTHERS_SHOWN = 5;
+const OTHER_PAGES = 10;
 const SEARCH_WAIT = 300;
 const READ_WAIT = 150;
 /** Said when Record arrival is pressed before a room shows; it goes away once the rooms are read. */
@@ -83,7 +103,7 @@ const said = (e: unknown) => (e instanceof Error && e.constructor === Error ? e.
  */
 @Component({
   selector: 'app-check-in',
-  imports: [AddFamily, FamilyRecordCapture, FormsModule, OfficeAssignmentHint, RouterLink],
+  imports: [AddFamily, AdmissionReference, FamilyRecordCapture, FormsModule, OfficeAssignmentHint, RouterLink],
   templateUrl: './check-in.html',
   styleUrl: './check-in.css',
 })
@@ -141,10 +161,22 @@ export class CheckInPage {
 
   // ---- The center ----
   readonly centreId = signal('');
-  readonly centres = signal<{ id: string; name: string }[]>([]);
+  readonly centres = signal<{ id: string; name: string; barangay?: string }[]>([]);
   readonly centresRead = signal(false);
   readonly choosing = signal(false);
-  private readonly profile = signal<{ id: string; name: string; status: CentreProfile['reported_status'] } | null>(null);
+  private readonly profile = signal<{
+    id: string;
+    name: string;
+    status: CentreProfile['reported_status'];
+    barangay?: string;
+  } | null>(null);
+  /** The barangays' names by the server's id, read once for Add family. */
+  private readonly barangayNames = signal<ReadonlyMap<string, string>>(new Map());
+  /** FI-25: Add family starts on the center's barangay, where most families at its desk come from. */
+  readonly centreBarangay = computed(() => {
+    const id = this.profile()?.barangay || this.centres().find((c) => c.id === this.centreId())?.barangay || '';
+    return (id && this.barangayNames().get(id)) || '';
+  });
   private readonly readiness = signal<RView | null>(null);
   /** What the last check-in left inside: newer than the readiness record read when the page opened. */
   private readonly after = signal<{ people: number; reserved: number } | null>(null);
@@ -250,27 +282,66 @@ export class CheckInPage {
   readonly optionCentres = computed(() => this.model.context()?.centres ?? []);
   /** The rooms as they were when Record arrival was pressed: each server step puts the read away. */
   private readonly held = signal<RoomChoice[]>([]);
-  readonly rooms = computed<RoomChoice[]>(() =>
-    this.recording()
-      ? this.held()
-      : (this.centreOption()?.rooms ?? []).map((r) => {
-          const why = blockingReasons(r.reasons);
-          return { id: r.id, name: r.name, free: this.roomFree(r), why, off: why.length > 0 };
-        }),
+  /** FI-6: the people ticked, by first name, with the needs recorded or just said for them here. */
+  private readonly tickedNeeds = computed(() =>
+    this.picked().map((id) => ({
+      name: this.given(id),
+      needs: NEED_KINDS.filter((k) => (this.answers()[id]?.[k] ?? this.known(id, k))?.status === 'required'),
+    })),
   );
-  /** The room used: the one chosen while it can take them, else the first that can. */
+  readonly rooms = computed<RoomChoice[]>(() => {
+    if (this.recording()) return this.held();
+    const people = this.tickedNeeds();
+    const list = (this.centreOption()?.rooms ?? []).map((r) => {
+      const why = blockingReasons(r.reasons),
+        support = why.includes('ARRIVAL_SUPPORT'),
+        gap = support ? supportGap(roomLacks(r.support_summary), people) : '',
+        note = !why.length
+          ? ''
+          : gap || (support ? 'can’t give the help they need' : why.includes('ARRIVAL_CAPACITY') ? 'full' : 'can’t take them');
+      return { id: r.id, name: r.name, free: this.roomFree(r), why, off: why.length > 0, note };
+    });
+    // FI-6: the rooms that can take them come first, the most free places on top, so that one is picked unless staff choose.
+    const open = list.filter((r) => !r.off).sort((a, b) => (b.free ?? -1) - (a.free ?? -1));
+    if (open.length > 1 && open[0].free !== null && open[0].free > (open[1].free ?? -1)) open[0] = { ...open[0], note: 'most space' };
+    return [...open, ...list.filter((r) => r.off)];
+  });
+  /** The room used: the one chosen while it can take them, else the one with the most free places. */
   readonly room = computed(() => {
     const open = this.rooms().filter((r) => !r.off);
     return open.find((r) => r.id === this.roomChoice()) ?? open[0] ?? null;
   });
+  /** "Main room · 9 free · most space", "Annex · no medical support for Juan". */
+  roomLabel(r: RoomChoice) {
+    return r.off ? r.name + ' · ' + r.note : r.name + (r.free === null ? '' : ' · ' + r.free + ' free') + (r.note ? ' · ' + r.note : '');
+  }
   /** Why no room of this center can take them, once the rooms are read. */
   readonly noRoom = computed(() => {
     if (!this.model.context()?.options_complete || !this.centreId() || this.recording() || this.reading() || this.room()) return '';
     const o = this.centreOption();
     if (!o) return 'Your access doesn’t cover this center. Choose another center.';
+    const rooms = this.rooms();
+    // FI-6: a room that lacks a need says which, and for whom.
+    if (!blockingReasons(o.reasons).length && rooms.some((r) => r.why.includes('ARRIVAL_SUPPORT'))) {
+      const notes = [...new Set(rooms.map((r) => r.note))];
+      return 'No room here can take them: ' + (notes.length === 1 ? notes[0] : rooms.map((r) => r.name + ', ' + r.note).join('; ')) + '.';
+    }
     const why = [...blockingReasons(o.reasons), ...o.rooms.flatMap((r) => blockingReasons(r.reasons))];
     return checkInReason(why[0] ?? 'READINESS_CONFIGURATION_REQUIRED');
   });
+  /**
+   * FI-6: when no room here can take them, the other centers whose rooms can (approved, with room, and giving the help
+   * they need), most free places first. Each is a center this person may check families in at.
+   */
+  readonly otherCentres = computed<OtherCentre[]>(() =>
+    this.noRoom()
+      ? this.optionCentres()
+          .filter((c) => c.id !== this.centreId() && c.allowed)
+          .map((c) => ({ id: c.id, name: c.name, free: c.counts.available === null ? null : Math.max(0, c.counts.available) }))
+          .sort((a, b) => (b.free ?? -1) - (a.free ?? -1))
+          .slice(0, OTHERS_SHOWN)
+      : [],
+  );
   /** People ticked whose needs are not in the records yet. */
   readonly unknownPeople = computed(() => this.picked().filter((id) => NEED_KINDS.some((k) => this.known(id, k)?.status === 'unknown')));
   /** Of those, the ones nothing was said about on this page either. */
@@ -328,7 +399,18 @@ export class CheckInPage {
     const family = this.params()?.get('id');
     if (family) void this.openRegistration(family);
     if (this.canSearch()) void this.readOffices();
+    if (this.canAddFamily()) void this.readBarangays();
     await this.readCentres();
+  }
+  /** FI-25: the barangays' names, so Add family can start on the center's. Without them it starts empty, as before. */
+  private async readBarangays() {
+    const epoch = this.epoch;
+    try {
+      const list = await this.injector.get(CentreProfilesApi).barangays();
+      if (epoch === this.epoch) this.barangayNames.set(new Map(list.items.map((b) => [b.id, b.name])));
+    } catch {
+      // Add family still offers every barangay in the person's scope.
+    }
   }
 
   // ---- Center ----
@@ -337,17 +419,17 @@ export class CheckInPage {
   }
   private async readCentres() {
     const epoch = this.epoch,
-      found: { id: string; name: string }[] = [];
+      found: { id: string; name: string; barangay?: string }[] = [];
     try {
       for (let cursor: string | undefined, n = 0; n < 25; n++) {
         let next: string | null = null;
         if (this.canOpenCentre()) {
           const p = await this.injector.get(CentreProfilesApi).list(cursor);
-          found.push(...p.items.map((c) => ({ id: c.id, name: c.state.profile.name })));
+          found.push(...p.items.map((c) => ({ id: c.id, name: c.state.profile.name, barangay: c.state.profile.barangay_id })));
           next = p.next_cursor;
         } else if (this.canOpenReadiness()) {
           const p = await this.injector.get(CentreReadinessApi).centres('', cursor);
-          found.push(...p.items.map((c) => ({ id: c.id, name: c.name })));
+          found.push(...p.items.map((c) => ({ id: c.id, name: c.name, barangay: c.barangay })));
           next = p.next_cursor;
         }
         if (!next || next === cursor) break;
@@ -393,7 +475,12 @@ export class CheckInPage {
         .get(id)
         .then((c) => {
           if (epoch === this.centreEpoch)
-            this.profile.set({ id: c.id, name: c.state.profile.name, status: c.state.profile.reported_status });
+            this.profile.set({
+              id: c.id,
+              name: c.state.profile.name,
+              status: c.state.profile.reported_status,
+              barangay: c.state.profile.barangay_id,
+            });
         })
         .catch(() => undefined);
     this.readReadiness();
@@ -716,6 +803,13 @@ export class CheckInPage {
       }
       const limit = this.centreOption()?.limit;
       if (mine() && typeof limit === 'number') this.limit.set(limit);
+      // FI-6: no room here can take them, so read on through the other centers to name those that can.
+      for (let n = 0; n < OTHER_PAGES && mine() && !this.recording() && this.centreOption() && !this.room(); n++) {
+        const before = this.model.context()?.next_cursor;
+        if (!before || this.model.error()) break;
+        await this.model.loadMoreOptions();
+        if (this.model.context()?.next_cursor === before) break;
+      }
     } finally {
       if (mine()) {
         this.reading.set(false);
@@ -909,7 +1003,17 @@ export class CheckInPage {
       name = this.familyName();
     if (c && s.placement.centre_id === this.centreId()) this.after.set({ people: c.present, reserved: c.reserved });
     const free = this.free(),
-      inside = c && 'Now inside: ' + plural(c.present, 'person', 'people') + ', ' + plural(c.present_families, 'family', 'families');
+      inside = c && 'Now inside: ' + plural(c.present, 'person', 'people') + ', ' + plural(c.present_families, 'family', 'families'),
+      reference = admissionReference('arrival', r.client_uuid);
+    // Kept on this computer so the incident's admission step can offer it as a choice (the server has no such list).
+    rememberAdmission(r.acting_person_id, {
+      reference,
+      kind: 'arrival',
+      recorded_at: r.recorded_at,
+      centre_label: s.centre_label,
+      room_label: s.room_label,
+      people: s.member_ids.length,
+    });
     this.done.set({
       family: name.replace(/\s+family$/i, ''),
       who: nameList(
@@ -923,6 +1027,9 @@ export class CheckInPage {
       rest: this.members()
         .filter((m) => m.eligible)
         .map((m) => m.id),
+      registration: r.aggregate_id,
+      needsFamily: r.family_id,
+      reference,
     });
     this.focusOn('#ci-done');
   }

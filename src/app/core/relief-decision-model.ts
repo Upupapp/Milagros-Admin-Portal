@@ -99,7 +99,8 @@ export class ReliefDecisionModel {
       error instanceof ApiError && error.code === 'DECISION_COMMAND_UNRESOLVED'
         ? 'The original decision result is not yet confirmed. Keep its reference; another decision remains blocked.'
         : error instanceof ApiError && error.code === 'DECISION_BINDING_CHANGED'
-          ? 'The eligibility check renewed again while this was being sent, so nothing was recorded. Press Compare current decision evidence, then record the decision again.'
+          ? // Edge matrix I32 (24 Dec 2026): name the card's real button.
+            'This request changed while your decision was being sent, so nothing was recorded. Press Load the latest details, check them, then record the decision again.'
           : needsProgram(error)
             ? NEEDS_PROGRAM
             : error instanceof ApiError && error.status === 503

@@ -268,7 +268,15 @@ export class DamageBoard {
   protected readonly rows = signal<DamageAssessment[]>([]);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
-  protected readonly status = signal('all');
+  /**
+   * FI-19 (24 Dec 2026): a figure's link opens the list it counts: `?status=validated` starts on that status, and
+   * `?barangay=` (an id or a name, from Affected people) starts the panel on that barangay.
+   */
+  private readonly askedQuery = inject(ActivatedRoute).snapshot?.queryParamMap;
+  private readonly askedBarangay = (this.askedQuery?.get('barangay') ?? '').trim().toLowerCase();
+  protected readonly status = signal<string>(
+    (STATUSES as string[]).includes(this.askedQuery?.get('status') ?? '') ? this.askedQuery!.get('status')! : 'all',
+  );
   protected readonly pickedId = signal('');
   protected readonly query = signal('');
   protected readonly showAll = signal(false);
@@ -329,7 +337,9 @@ export class DamageBoard {
       if (this.busy()) return;
       untracked(() => {
         if (tiles.some((t) => t.id === this.pickedId())) return;
-        this.pickedId.set(waiting[0]?.barangay_id ?? tiles.find((t) => t.row)?.id ?? tiles[0]?.id ?? '');
+        const b = this.askedBarangay,
+          asked = b ? tiles.find((t) => t.id.toLowerCase() === b || t.name.toLowerCase() === b) : undefined;
+        this.pickedId.set(asked?.id ?? waiting[0]?.barangay_id ?? tiles.find((t) => t.row)?.id ?? tiles[0]?.id ?? '');
       });
     });
   }

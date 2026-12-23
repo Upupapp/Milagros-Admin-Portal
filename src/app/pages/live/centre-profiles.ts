@@ -54,7 +54,8 @@ import { LiveCentreConfiguration } from './centre-configuration';
 import { CentreInside } from './centre-inside';
 import { CentreTeam } from './centre-team';
 import { plural } from '../../core/overview';
-import { readinessActionLabel } from '../../core/centre-readiness-copy';
+import { OPENING_PLANS, openingPlanFor, openingPlanProblem, readinessActionLabel } from '../../core/centre-readiness-copy';
+import { DISASTER_SUBS, DisastersApi, PINNED_LIMIT, PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
 import { destinationUrl, mapPoint, viewportTiles } from '../../core/centre-map';
 import { load as loadPref, save as savePref } from '../../core/persist';
 import { fmtDate } from '../../core/dates';
@@ -105,6 +106,18 @@ export type SetupPart = (typeof SETUP)[number][0];
 export interface SendBlocker {
   text: string;
   part: SetupPart | null;
+  /** The evidence to save again, when the line is about one (FI-26: its "Fix in Setup" opens on it). */
+  evidence?: string;
+}
+/** FI-50: this center's team for an open disaster, as the center page shows it. */
+export interface OpenTeam {
+  disaster: { id: string; name: string };
+  /** The leader's name, or '' when the team has none yet. */
+  leader: string;
+  /** Everyone on the team, the leader included. */
+  size: number;
+  /** This person may name the team (the server's `can_assign`). */
+  assign: boolean;
 }
 /** The server's reasons a send was refused, in words (READINESS_NOT_APPLICABLE details.reasons). */
 const SEND_REASONS: Record<string, string> = {
@@ -320,6 +333,10 @@ export function centreCommandCopy(
     .cbody { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); }
     .cgrid > .cbody { padding: var(--s-4) var(--s-5); }
     .wide { grid-column: 1 / -1; }
+    /* FI-50: the center's team for each open disaster, a full-width bar so no card is left alone in a row. */
+    .teambar { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); }
+    .teambar .tmrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
+    #inside { scroll-margin-top: calc(var(--ctl-xl) + var(--s-4)); }
     .cgrid { grid-auto-flow: row dense; }
     .two { grid-column: span 2; }
     @media (max-width: 1080px) { .two { grid-column: 1 / -1; } }
@@ -471,6 +488,10 @@ export class LiveCentreProfiles {
   readonly dialog = signal<Dialog>('');
   readonly readiness = signal<RView | null>(null);
   readonly readinessError = signal('');
+  private readonly disastersApi = inject(DisastersApi);
+  private readonly pinned = inject(PinnedDisasters);
+  /** FI-50 (24 Dec 2026): who leads this center for each open disaster, read from that disaster's center teams. */
+  readonly openTeams = signal<OpenTeam[]>([]);
   readonly setupView = signal<OView | null>(null);
   /** The setup was read (a center with no configuration yet has none of its parts). */
   readonly setupKnown = signal(false);
@@ -717,12 +738,16 @@ export class LiveCentreProfiles {
   private async loadOperations(g: number, id: string) {
     const signal = this.controller?.signal;
     let configId: string | null = null;
+    void this.loadTeams(g, id);
     if (this.canOpenReadiness()) {
       try {
         const r = await this.readinessApi.get(id, signal);
         if (g !== this.generation) return;
         this.readiness.set(r);
         configId = r.centre.configuration_id;
+        // FI-50: "People inside" on the Centers board opens this page at the list of families inside.
+        if (this.route.snapshot.fragment === 'inside')
+          afterNextRender(() => document.getElementById('inside')?.scrollIntoView?.({ block: 'start' }), { injector: this.injector });
       } catch (e) {
         if (g === this.generation)
           this.readinessError.set(
@@ -748,6 +773,53 @@ export class LiveCentreProfiles {
     } catch (e) {
       if (g === this.generation) this.setupError.set(describeError(e));
     }
+  }
+  /** The disaster's Center teams page opens for disaster staff and for those who open evacuation centers (its route). */
+  canOpenTeams() {
+    const p = this.access.current();
+    return [...DISASTER_SUBS, 'centre-profiles', 'evacuation-centres'].some((s) => canOpenSub(p, 'sakuna', s));
+  }
+  /**
+   * FI-50: this center's team for each open disaster (active first, at most the few the sidebar pins). Only for people
+   * who can list disasters and open Center teams; a disaster whose teams can't be read is left out.
+   */
+  async loadTeams(g: number, id: string) {
+    this.openTeams.set([]);
+    if (!canReadDisasters(this.access.current()) || !this.canOpenTeams()) return;
+    try {
+      await this.pinned.refresh();
+      const open = this.pinned.ordered().slice(0, PINNED_LIMIT);
+      const rows = await Promise.all(
+        open.map(async (d): Promise<OpenTeam | null> => {
+          try {
+            const t = await this.disastersApi.teams(d.id, this.controller?.signal);
+            const row = t.centres.find((c) => c.centre.id === id);
+            if (!row) return null;
+            const members = row.team?.members ?? [];
+            return {
+              disaster: { id: d.id, name: d.name },
+              leader: members.find((m) => m.role === 'leader')?.name ?? '',
+              size: members.length,
+              assign: t.can_assign,
+            };
+          } catch {
+            return null;
+          }
+        }),
+      );
+      if (g === this.generation) this.openTeams.set(rows.filter((r): r is OpenTeam => !!r));
+    } catch {
+      /* The team bar is left out; the rest of the page stands. */
+    }
+  }
+  /** "Leader: MDRRMO Staff 2 · 3 more on the team", or that no team is named yet. */
+  teamLine(t: OpenTeam) {
+    if (!t.size) return 'No team named yet.';
+    const more = t.size - (t.leader ? 1 : 0);
+    return (
+      (t.leader ? 'Leader: ' + t.leader : 'No leader named yet') +
+      (more > 0 ? ' · ' + more + (t.leader ? ' more' : '') + (more === 1 ? ' person' : ' people') + ' on the team' : '')
+    );
   }
   can(action: string) {
     return !!this.context()?.actions.includes(action);
@@ -1335,7 +1407,10 @@ export class LiveCentreProfiles {
   // Setup pop-up (owner, 15 Dec 2026): the four parts on the left, the chosen part's form beside them.
   readonly setupForm = viewChild(LiveCentreConfiguration);
   readonly setupPart = signal<SetupPart>('rooms');
+  /** The evidence a "Fix in Setup" link was for (FI-26); '' when Setup was opened another way. */
+  readonly setupFocus = signal('');
   openSetup(part?: SetupPart) {
+    this.setupFocus.set('');
     // Without a part, the first one not saved yet; a part beyond it opens that one instead.
     const reach = this.setupReach(),
       first = setupParts(this.setupView()).every(Boolean) ? 'rooms' : SETUP[reach][0];
@@ -1348,10 +1423,11 @@ export class LiveCentreProfiles {
     this.sendError.set('');
     this.dialog.set('setup');
   }
-  /** From a "Fix in Setup" link: straight to the part that fixes it. */
-  fixIn(part: SetupPart) {
+  /** From a "Fix in Setup" link: straight to the part that fixes it, and to the evidence the line names (FI-26). */
+  fixIn(part: SetupPart, evidence = '') {
     this.dialog.set('');
     this.openSetup(part);
+    this.setupFocus.set(evidence);
   }
   /** After a part is saved, the Setup and Readiness cards read the center again. */
   async reloadOps() {
@@ -1394,6 +1470,15 @@ export class LiveCentreProfiles {
   /** Evidence saved for an older room list or profile, or no longer in date. */
   readonly staleEvidence = computed(() =>
     (this.readiness()?.basis?.evidence ?? []).filter((e) => e.kind !== 'service' && !e.current && !e.withdrawn),
+  );
+  /**
+   * Evidence to save again in Setup so it counts for the current rooms (FI-26, live test D4.4). Evidence out of date
+   * needs new dates (Edit), not the same again.
+   */
+  readonly redoEvidence = computed(() =>
+    this.staleEvidence()
+      .filter((e) => !e.reasons.some((x) => x === 'EVIDENCE_ENDED' || x === 'EVIDENCE_NOT_EFFECTIVE'))
+      .map((e) => e.id),
   );
   /** Center-wide capacity evidence first; otherwise the room limits added up. */
   readonly sendLimit = computed<{ limit: number; from: string } | null>(() => {
@@ -1451,6 +1536,7 @@ export class LiveCentreProfiles {
             ? 'isn’t in date.'
             : 'was saved for an older room list. Save it again.'),
         part: e.kind === 'assessment' ? 'assessment' : 'capacity',
+        evidence: e.id,
       });
     if (!this.sendEvidence().length && !this.staleEvidence().length) out.push({ text: 'No capacity evidence saved.', part: 'capacity' });
     return out;
@@ -1577,12 +1663,9 @@ export class LiveCentreProfiles {
     const src = this.sendSource(),
       limit = this.sendLimit();
     if (!r.basis || !src || !limit || this.sendBlockers().length) return null;
-    const c = r.counter,
-      intent = !c
-        ? 'establish'
-        : c.population_hash === r.basis.population_hash && JSON.stringify(c.counts) === JSON.stringify(r.basis.counts)
-          ? 'preserve'
-          : 'reconcile';
+    // FI-26: the same plan the server approves (live test D3.0: a re-approval with people inside was sent as the first
+    // opening count, and only the approver's Approve was refused).
+    const intent = openingPlanFor(r);
     const source = src.source.trim() || src.subject;
     return {
       source,
@@ -1655,6 +1738,21 @@ export class LiveCentreProfiles {
     this.sendReasons.set([]);
     this.dialog.set('review');
   }
+  /** Why Approve can't be used for what was sent, or '' (FI-26: the approver learned it only from a refusal, D3.0). */
+  reviewApproveBlock(): string {
+    const r = this.readiness(),
+      intent = r?.declaration?.material?.opening?.intent;
+    if (!r || !openingPlanProblem(intent, r)) return '';
+    return (
+      'This can’t be approved: ' +
+      (intent === 'establish'
+        ? 'it was sent as the first opening count, but one is already on record.'
+        : 'no opening count is on record yet.') +
+      ' Ask for changes: sending it again from this page uses “' +
+      OPENING_PLANS[openingPlanFor(r)] +
+      '”.'
+    );
+  }
   /** The person who sent it can't approve it (the server checks this too). */
   ownSubmission() {
     const r = this.readiness();
@@ -1667,6 +1765,7 @@ export class LiveCentreProfiles {
     const reason = this.reviewReason().trim();
     if (!r?.basis || !c || !d?.submission || d.state !== 'submitted' || !r.capabilities.approve || this.sending()) return;
     if (!this.reviewChecked() || !reason || reason.length > 2000) return;
+    if (decision === 'approved' && this.reviewApproveBlock()) return;
     this.sending.set(true);
     this.sendError.set('');
     this.sendReasons.set([]);

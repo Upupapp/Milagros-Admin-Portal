@@ -153,6 +153,8 @@ export class StockCorrectionPage {
     if (!this.preview()) return '';
     if (this.tooMany()) return 'Check the number';
     if (!d.occurred) return 'Enter when you counted';
+    if (!Number.isFinite(Date.parse(d.occurred))) return 'Check when you counted';
+    if (Date.parse(d.occurred) > Date.now()) return 'When you counted can’t be later than now';
     if (!d.source.trim()) return 'Enter who counted';
     if (!d.reason.trim()) return 'Enter why it is different';
     return '';

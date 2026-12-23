@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { Type, signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { Affected, DisasterSitrepSnapshot, DisastersApi } from '../../core/disasters-api';
 import { DisasterAffectedPage } from './disaster-affected';
 import { DisasterSitrepPage } from './disaster-sitrep';
+import { until } from '../../../testing/until';
 
 // Sakuna step 5b (Kim, 19 Nov 2026): who a disaster affected, by sector, and one of its own SitReps. Sample data only.
 const person: Person = {
@@ -116,6 +117,13 @@ describe('Sakuna step 5b: affected people and the disaster SitRep', () => {
     expect(s.text()).toContain('Downloaded affected-by-sector-sample.csv.');
   });
 
+  it('FI-19 (24 Dec 2026): each barangay row opens its damage report for this disaster', async () => {
+    const s = await open('/sakuna/disasters/d1/affected', DisasterAffectedPage, {});
+    const a = s.el().querySelector<HTMLAnchorElement>('tbody tr td a')!;
+    expect(a.textContent).toBe('Bangad');
+    expect(a.getAttribute('href')).toBe('/sakuna/damage-and-needs?event=d1&barangay=Bangad');
+  });
+
   it('keeps names away from staff who may not see them', async () => {
     const s = await open('/sakuna/disasters/d1/affected', DisasterAffectedPage, { affected: affected(false) });
     expect(s.text()).not.toContain('Sample Farmer');
@@ -131,6 +139,26 @@ describe('Sakuna step 5b: affected people and the disaster SitRep', () => {
     expect(s.text()).toContain('2 of 7');
     expect(s.text()).toContain('Not available: the person who generated it does not open Damage & needs.');
     expect(s.text()).not.toContain('Evacuees on record');
+  });
+
+  it("N3 (24 Dec 2026): a SitRep opened under another disaster's address moves to its own disaster", async () => {
+    const s = await open('/sakuna/disasters/d2/sitreps/s1', DisasterSitrepPage, {});
+    const router = TestBed.inject(Router);
+    await until(
+      () => router.url === '/sakuna/disasters/d1/sitreps/s1' && s.text().includes('SitRep 4'),
+      () => s.el(),
+    );
+    expect(s.api.sitrep).toHaveBeenCalledWith('s1');
+  });
+
+  it('FI-41: a SitRep of an earthquake shows its kind and no signal level', async () => {
+    const quake = {
+      ...sitrep,
+      content: { ...sitrep.content, disaster: { ...sitrep.content.disaster, hazard: 'earthquake' as const, level: 'none' as const } },
+    };
+    const s = await open('/sakuna/disasters/d1/sitreps/s1', DisasterSitrepPage, { sitrep: quake });
+    expect(s.text()).toContain('Earthquake');
+    expect(s.text()).not.toContain('Signal level');
   });
 
   it('shows the evacuees on record from imported lists on a SitRep that saved them', async () => {

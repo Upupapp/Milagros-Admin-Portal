@@ -1,5 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub, visibleBarangays } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
@@ -11,7 +11,7 @@ import { num } from '../../core/money';
 import { tabByKey } from '../../core/nav';
 import { plural, rangeText } from '../../core/overview';
 import { plainKey } from '../../core/plain-words';
-import { printSheet } from '../../core/print';
+import { PrintSection, printSheet } from '../../core/print';
 import { ReliefDistribution, ReliefDistributionApi } from '../../core/relief-distribution-api';
 import { INCIDENT_STEPS, Step, cellsOf, countCells, stockAmount, stockUnit } from '../../core/report-view';
 import {
@@ -44,6 +44,21 @@ interface Bar {
 const DASH = '–';
 const DAY = 86400_000;
 const show = (v: number | null | undefined) => (v === null || v === undefined ? DASH : num(v));
+const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z'));
+const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * FI-56 (24 Dec 2026): the days a period covers, counted from `today` (a Manila day): the last 7, 30 or 90 days, the last
+ * calendar month (for the monthly report to the council), or this quarter so far. Null for chosen dates.
+ */
+export function periodRange(v: string, today: string): { from: string; to: string } | null {
+  const t = Date.parse(today + 'T00:00:00Z');
+  const [y, m] = today.split('-').map(Number);
+  if (v === 'month') return { from: dayOf(Date.UTC(y, m - 2, 1)), to: dayOf(Date.UTC(y, m - 1, 0)) };
+  if (v === 'quarter') return { from: dayOf(Date.UTC(y, Math.floor((m - 1) / 3) * 3, 1)), to: today };
+  const n = Number(v);
+  return ['7', '30', '90'].includes(v) ? { from: dayOf(t - (n - 1) * DAY), to: today } : null;
+}
 
 /**
  * Sakuna › Reports & executive › Overview (API builds). One screen for the Mayor and council (owner, 18 Dec 2026): the
@@ -79,6 +94,9 @@ const show = (v: number | null | undefined) => (v === null || v === undefined ? 
           @for (b of barangays(); track b.id) { <option [value]="b.id" [selected]="b.id === barangay()">{{ b.name }}</option> }
         </select></label>
         <button type="button" class="act" (click)="pop.set('details')"><app-icon name="info" [size]="16" />Details</button>
+        <!-- FI-56: every card on one printed sheet, with the period, disaster and barangay chosen. -->
+        <button type="button" class="act" [disabled]="busy()" (click)="printAll()"><app-icon name="print" [size]="16" />Print this page</button>
+        @if (busy()) { <small class="sm">Printing waits for the figures to load.</small> }
       }
     </app-reports-head>
     @if (!canView()) {
@@ -87,7 +105,7 @@ const show = (v: number | null | undefined) => (v === null || v === undefined ? 
       @if (error()) { <p class="say bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
       <div class="rx" [attr.aria-busy]="busy()">
         <section class="c green strip" aria-labelledby="rb-i">
-          <header><h2 id="rb-i">@if (open('incident-reports'); as to) { <a [routerLink]="to">Incidents</a> } @else { Incidents }</h2></header>
+          <header><h2 id="rb-i">@if (open('incident-reports'); as to) { <a [routerLink]="to" [queryParams]="incidentQuery()">Incidents</a> } @else { Incidents }</h2></header>
           <p class="big">@if (incidents(); as i) { <b>{{ i.active }}</b> active now } @else { <b class="words">{{ state(inc()?.command, 'inc') }}</b> }</p>
           <app-steps class="slim" [steps]="steps()" />
           <div class="facts">
@@ -115,7 +133,7 @@ const show = (v: number | null | undefined) => (v === null || v === undefined ? 
         </section>
 
         <section class="c w6" aria-labelledby="rb-d">
-          <header><h2 id="rb-d">@if (open('damage-and-needs'); as to) { <a [routerLink]="to">Damage reports</a> } @else { Damage reports }</h2><span class="ico"><app-icon name="home" [size]="20" /></span></header>
+          <header><h2 id="rb-d">@if (open('damage-and-needs'); as to) { <a [routerLink]="to" [queryParams]="eventId() ? { event: eventId() } : {}">Damage reports</a> } @else { Damage reports }</h2><span class="ico"><app-icon name="home" [size]="20" /></span></header>
           <p class="big">@if (damage(); as d) { <b>{{ d.barangays_assessed }}</b> of {{ d.barangays_in_scope }} {{ d.barangays_in_scope === 1 ? 'barangay' : 'barangays' }} } @else { <b class="words">{{ state(sum()?.damage, 'sum') }}</b> }</p>
           <app-squares [cells]="damageCells()" />
           <div class="lgd"><span><i></i>Reported</span><span><i class="none"></i>No report</span></div>
@@ -213,6 +231,10 @@ export class ReportsBoard {
   private readonly client = inject(ApiClient);
   private readonly ids = inject(BarangayIds);
   private readonly toasts = inject(Toasts);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  /** The address the page was opened with: `?period=`, `?from=` and `?to=` (chosen dates), `?event=` and `?barangay=`. */
+  private readonly asked = this.route.snapshot?.queryParamMap;
   protected readonly when = dateTime;
   protected readonly day = dayTime;
   protected readonly n = num;
@@ -232,11 +254,14 @@ export class ReportsBoard {
     { value: '7', label: 'Last 7 days' },
     { value: '30', label: 'Last 30 days' },
     { value: '90', label: 'Last 90 days' },
+    { value: 'month', label: 'Last calendar month' },
+    { value: 'quarter', label: 'This quarter' },
     { value: 'custom', label: 'Choose dates' },
   ];
-  readonly period = signal('90');
-  readonly from = signal(manilaDay(Date.now() - 89 * DAY));
-  readonly to = signal(manilaDay());
+  /** FI-56: the period, disaster and barangay stay in the address, so a reload or a shared link shows the same figures. */
+  readonly period = signal(this.startPeriod());
+  readonly from = signal(this.startDay('from'));
+  readonly to = signal(this.startDay('to'));
   /** One barangay's id, or '' for every barangay in the person's access. */
   readonly barangay = signal('');
   readonly by = signal<'barangay' | 'item'>('barangay');
@@ -268,7 +293,19 @@ export class ReportsBoard {
   private readonly places = computed(() => this.names().length || BARANGAYS.length);
   private readonly pinned = inject(PinnedDisasters);
   /** The disaster the figures are for ('' for all); `?event=` from a disaster's Reports tab. */
-  readonly eventId = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('event') ?? '');
+  readonly eventId = signal(this.asked?.get('event') ?? '');
+  /** `?barangay=<name>` until the barangays' ids are read; then the Barangay box holds its id. */
+  private wantBarangay = (this.asked?.get('barangay') ?? '').trim();
+  /** Incident reports opens on the same disaster, dates and barangay (the register reads `event`, `from`, `to`, `barangay`). */
+  protected readonly incidentQuery = computed(() => {
+    const name = this.barangays().find((b) => b.id === this.barangay())?.name;
+    return {
+      from: this.from(),
+      to: this.to(),
+      ...(this.eventId() ? { event: this.eventId() } : {}),
+      ...(name ? { barangay: name } : {}),
+    };
+  });
   protected readonly disasters = computed(() => this.pinned.ordered());
   protected readonly knownEvent = computed(() => this.disasters().some((d) => d.id === this.eventId()));
   readonly query = computed(() => ({
@@ -494,9 +531,36 @@ export class ReportsBoard {
     inject(DestroyRef).onDestroy(() => this.epoch++);
     void this.pinned.refresh();
     this.ids.byName().then(
-      (m) => this.idOf.set(m),
+      (m) => {
+        this.idOf.set(m);
+        const want = this.barangays().find((b) => b.name === this.wantBarangay);
+        if (want) this.barangay.set(want.id);
+        this.wantBarangay = '';
+      },
       () => this.idOf.set(new Map()),
     );
+    // FI-56: the choices go back into the address (the defaults leave it bare), replacing the entry, not adding one.
+    effect(() => {
+      const p = this.period(),
+        from = this.from(),
+        to = this.to(),
+        ev = this.eventId(),
+        b = this.barangay(),
+        list = this.barangays();
+      untracked(() => {
+        const q = this.route.snapshot?.queryParamMap;
+        if (!q) return;
+        const want: Record<string, string | null> = {
+          period: p === '90' ? null : p,
+          from: p === 'custom' ? from : null,
+          to: p === 'custom' ? to : null,
+          event: ev || null,
+          barangay: this.wantBarangay || list.find((x) => x.id === b)?.name || null,
+        };
+        if (Object.entries(want).every(([k, v]) => q.get(k) === v)) return;
+        void this.router.navigate([], { relativeTo: this.route, queryParams: want, queryParamsHandling: 'merge', replaceUrl: true });
+      });
+    });
     effect(() => {
       this.access.current();
       untracked(() => {
@@ -518,9 +582,20 @@ export class ReportsBoard {
 
   setPeriod(v: string) {
     this.period.set(v);
-    if (v === 'custom') return;
-    this.to.set(manilaDay());
-    this.from.set(manilaDay(Date.now() - (Number(v) - 1) * DAY));
+    const r = periodRange(v, manilaDay());
+    if (!r) return;
+    this.to.set(r.to);
+    this.from.set(r.from);
+  }
+  private startPeriod() {
+    const v = this.asked?.get('period') ?? '';
+    if (v === 'custom') return isDay(this.asked?.get('from') ?? '') && isDay(this.asked?.get('to') ?? '') ? v : '90';
+    return this.periods.some((p) => p.value === v) ? v : '90';
+  }
+  private startDay(k: 'from' | 'to') {
+    const p = this.startPeriod();
+    if (p === 'custom') return this.asked!.get(k)!;
+    return periodRange(p, manilaDay())![k];
   }
   setDay(k: 'from' | 'to', v: string) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(v)) (k === 'from' ? this.from : this.to).set(v);
@@ -588,6 +663,126 @@ export class ReportsBoard {
     } finally {
       this.working.set('');
     }
+  }
+
+  /**
+   * FI-56 (24 Dec 2026): "Print this page": every card on one A4 sheet, as the screen shows it (the Mayor's copy matches
+   * the screen). A card the person can't read says so, never 0. Nothing is sent or stored.
+   */
+  printAll() {
+    const inc = this.incidents(),
+      ppl = this.people(),
+      m = usable(this.cen()?.managed),
+      dmg = this.damage(),
+      prep = this.ready(),
+      st = this.stock(),
+      rel = this.relief();
+    const disaster = this.eventId() ? (this.disasters().find((d) => d.id === this.eventId())?.name ?? 'The chosen disaster') : '';
+    const sections: PrintSection[] = [
+      {
+        title: 'Incidents',
+        lines: [
+          inc
+            ? inc.active + ' active now · ' + inc.closed + ' closed in the period · slowest step: ' + this.slowest()
+            : this.state(this.inc()?.command, 'inc'),
+        ],
+        heads: ['Step', 'Active incidents'],
+        rows: inc ? this.steps().map((s) => [s.label, s.value]) : [],
+        empty: 'No figures to show.',
+      },
+      {
+        title: 'People in centers',
+        lines: [
+          ppl.said ||
+            ppl.present +
+              ' ' +
+              ppl.filled +
+              ' · ' +
+              ppl.left +
+              ' places left · ' +
+              ppl.families +
+              ' families · ' +
+              ppl.open +
+              ' open centers',
+        ],
+        heads: ['Center', 'People', 'Places'],
+        rows: (m?.by_centre ?? [])
+          .slice()
+          .sort((a, b) => (b.present ?? 0) - (a.present ?? 0) || a.name.localeCompare(b.name))
+          .map((c) => [c.name, show(c.present), c.capacity === null ? DASH : num(c.capacity)]),
+        empty: m ? 'No center yet.' : 'Not shown.',
+      },
+      {
+        title: 'Damage reports',
+        lines: [
+          dmg
+            ? dmg.barangays_assessed +
+              ' of ' +
+              dmg.barangays_in_scope +
+              (dmg.barangays_in_scope === 1 ? ' barangay' : ' barangays') +
+              ' reported'
+            : this.state(this.sum()?.damage, 'sum'),
+        ],
+        heads: ['Barangay', 'Reports'],
+        rows: (dmg?.by_barangay ?? []).map((b) => [b.barangay, num(b.submitted)]),
+        empty: dmg ? 'No damage report in this period.' : 'Not shown.',
+      },
+      {
+        title: 'Barangay preparedness',
+        lines: [prep ? prep.on + ' of ' + prep.all + ' ready' : this.state(this.preparedness())],
+        heads: ['State', 'Barangays'],
+        rows: prep
+          ? [
+              ['Ready', prep.on],
+              ['In review', prep.half],
+              ['Review expired', prep.old],
+              ['Not assessed', Math.max(0, prep.all - prep.on - prep.half - prep.old)],
+            ]
+          : [],
+        empty: 'Not shown.',
+      },
+      {
+        title: 'Low relief stock',
+        lines: [
+          st
+            ? st.low_stock_lots + ' of ' + st.lots + (st.lots === 1 ? ' batch' : ' batches') + ' low · relief stock is test data'
+            : this.state(this.sum()?.stock, 'sum'),
+        ],
+        heads: ['Item', 'Where', 'Left', 'Low below'],
+        rows: (st?.items_low ?? []).map((x) => [
+          x.item,
+          x.warehouse,
+          x.available === null ? 'Not counted' : stockAmount(x.available) + ' ' + stockUnit(x.unit_code, x.available),
+          stockAmount(x.line),
+        ]),
+        empty: !st ? 'Not shown.' : st.lots ? 'Nothing is low.' : 'No stock yet.',
+      },
+      {
+        title: 'Relief given',
+        lines: [
+          rel
+            ? plural(rel.totals.releases, 'release', 'releases') + ' · ' + plural(rel.totals.families, 'family', 'families') + ' reached'
+            : this.reliefSay() || 'Not shown.',
+          this.leftOut(),
+        ],
+        heads: ['Barangay', 'Releases', 'Families'],
+        rows: (rel?.by_barangay ?? []).map((b) => [b.barangay, num(b.releases), num(b.families)]),
+        empty: rel ? 'No relief was released in this period.' : 'Not shown.',
+      },
+    ];
+    printSheet({
+      title: 'Sakuna report',
+      lines: [
+        this.rangeWords(),
+        disaster ? 'Disaster: ' + disaster : 'Every disaster',
+        this.barangay() ? 'Barangay: ' + this.names().join(', ') : 'Every barangay in your access',
+      ],
+      heads: [],
+      rows: [],
+      empty: '',
+      by: this.access.current().role,
+      sections,
+    });
   }
 
   /** The relief figures on screen, on A4: by barangay and item, then the totals. Nothing is sent or stored. */

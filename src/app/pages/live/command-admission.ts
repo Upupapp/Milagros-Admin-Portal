@@ -2,17 +2,20 @@ import { plainKey } from '../../core/plain-words';
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { AccessService, can } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { CommandBundle } from '../../core/command-api';
 import {
   AdmissionCommand,
   AdmissionContext,
   AdmissionReviewState,
-  AdmissionSource,
   CommandAdmissionApi,
+  RecentAdmission,
+  parseAdmissionReference,
+  recentAdmissions,
 } from '../../core/command-admission-api';
 import { dateTime, exactDateTime } from '../../core/dates';
+import { plural } from '../../core/overview';
 
 @Component({
   selector: 'app-command-admission',
@@ -40,7 +43,10 @@ export class CommandAdmissionPanel {
   readonly correction = signal('');
   readonly attested = signal(false);
   readonly correcting = signal(false);
+  /** Live test E2.26: arrivals and receipts this person recorded on this computer; the server has no such list yet. */
+  readonly recent = signal<RecentAdmission[]>([]);
   readonly time = exactDateTime;
+  readonly people = (n: number) => plural(n, 'person', 'people');
   readonly stateLabel = {
     not_transported: 'No transport recorded',
     pending: 'Admission confirmation pending',
@@ -81,6 +87,12 @@ export class CommandAdmissionPanel {
     () => !!this.anchor() && !!this.preview() && Date.parse(this.preview()!.source.recorded_at) >= Date.parse(this.anchor()!.occurred_at),
   );
   readonly stale = computed(() => !!this.context() && this.context()!.case_version !== this.bundle().incident.version);
+  /** Only those recorded at or after the trip: an earlier one could never match it. */
+  readonly choices = computed(() => {
+    const a = this.anchor();
+    return this.recent().filter((r) => !a || Date.parse(r.recorded_at) >= Date.parse(a.occurred_at));
+  });
+  readonly canOpenEvacuees = computed(() => canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring'));
   readonly canConfirm = computed(
     () =>
       !this.locked() &&
@@ -102,6 +114,7 @@ export class CommandAdmissionPanel {
       void actor;
       untracked(() => {
         this.clear();
+        this.readRecent();
         if (can(p, 'sakuna', 'Command & response', 'View')) void this.load(false, b.incident.id);
       });
     });
@@ -127,24 +140,23 @@ export class CommandAdmissionPanel {
     this.error.set('');
   }
   private parseReference() {
-    const match = /^(S06-ARRIVAL-1|S06-TRANSFER-1|ARRIVAL|TRANSFER):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
-      this.reference().trim(),
-    );
-    return match
-      ? {
-          source_contract: (/ARRIVAL/i.test(match[1]) ? 'S06-ARRIVAL-1' : 'S06-TRANSFER-1') as AdmissionSource,
-          original_command_uuid: match[2].toLowerCase(),
-        }
-      : null;
+    return parseAdmissionReference(this.reference());
+  }
+  /** Only the person's own, and never while viewing as someone else: the server checks the recorder too. */
+  private readRecent() {
+    const p = this.access.current(),
+      own = this.access.signedIn?.()?.id === p.id && !this.access.viewingAs?.();
+    this.recent.set(own ? recentAdmissions(p.id) : []);
   }
   async load(withPreview = false, id = this.bundle().incident.id) {
     if (this.busy() || (withPreview && this.locked())) return;
     const ref = withPreview ? this.parseReference() : undefined;
     if (withPreview && !ref) {
-      this.error.set('Copy the complete admission reference from your completed arrival or receiving receipt.');
+      this.error.set('Paste the complete admission reference, starting with ARRIVAL: or TRANSFER:.');
       return;
     }
     const epoch = this.epoch;
+    if (!withPreview) this.readRecent();
     this.reviewState.emit(null);
     this.busy.set(true);
     this.error.set('');
@@ -207,6 +219,12 @@ export class CommandAdmissionPanel {
     this.context.update((c) => (c ? { ...c, preview: null } : null));
     this.selected.set([]);
     this.attested.set(false);
+  }
+  /** One of this person's recent admissions: fills the reference and previews it at once. */
+  pick(reference: string) {
+    if (this.locked() || this.busy()) return;
+    this.setReference(reference);
+    void this.load(true);
   }
   chooseAnchor(id: string) {
     this.anchorId.set(id);

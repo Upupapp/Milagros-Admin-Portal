@@ -60,7 +60,8 @@ const W = 1200,
                 <div class="mmore">
                   <span class="msub">{{ c.sub }}@if (c.setup) { · {{ c.setup }} }@if (!placed(c.id)) { · No map pin yet }</span>
                   <div class="macts">
-                    @if (c.canCheck) { <a class="btn soft" routerLink="/sakuna/evacuee-monitoring">Check in</a> }
+                    <!-- L14: Check in opens on this center, as the list and grid views do. -->
+                    @if (c.canCheck) { <a class="btn soft" [routerLink]="checkInLink()" [queryParams]="{ center: c.id }">Check in</a> }
                     <a class="btn primary" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">Open center</a>
                   </div>
                 </div>
@@ -147,6 +148,8 @@ const W = 1200,
 export class CentresMap {
   private readonly access = inject(AccessService);
   readonly centres = input<MapCentre[]>([]);
+  /** Where Check in starts (the board's own link: the family search, or the list for someone who can't register families). */
+  readonly checkInLink = input('/sakuna/evacuee-monitoring/checkin');
   protected readonly w = W;
   protected readonly h = H;
   protected readonly grid = [200, 400, 600, 800, 1000];

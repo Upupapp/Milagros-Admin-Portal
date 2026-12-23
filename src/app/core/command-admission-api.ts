@@ -1,9 +1,70 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
 import { CommandBundle, CommandKey } from './command-api';
+import { load, save } from './persist';
 
 /** Prospective S03 adapter. A missing endpoint is unavailable, never a local success. */
 export type AdmissionSource = 'S06-ARRIVAL-1' | 'S06-TRANSFER-1';
+
+/**
+ * Live test E2.26 (24 Dec 2026): the reference a check-in or a destination receipt gives, which the incident's admission
+ * step asks for. The server looks it up as the signed-in person's own arrival or transfer command (its client uuid).
+ */
+export function admissionReference(kind: 'arrival' | 'transfer', uuid: string) {
+  return (kind === 'arrival' ? 'ARRIVAL:' : 'TRANSFER:') + uuid;
+}
+/** Reads ARRIVAL:/TRANSFER: references, and the older coded ones; anything else is null. */
+export function parseAdmissionReference(value: string) {
+  const match = /^(S06-ARRIVAL-1|S06-TRANSFER-1|ARRIVAL|TRANSFER):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
+    value.trim(),
+  );
+  return match
+    ? {
+        source_contract: (/ARRIVAL/i.test(match[1]) ? 'S06-ARRIVAL-1' : 'S06-TRANSFER-1') as AdmissionSource,
+        original_command_uuid: match[2].toLowerCase(),
+      }
+    : null;
+}
+/**
+ * An admission this person recorded in this browser, so the incident's admission step can offer it as a choice: the
+ * server has no list of a person's own arrivals and transfers. Only where and when is kept, never names; the server
+ * checks the reference again when it is used.
+ */
+export interface RecentAdmission {
+  reference: string;
+  kind: 'arrival' | 'transfer';
+  recorded_at: string;
+  centre_label: string;
+  room_label: string;
+  people: number;
+}
+const RECENT_KEPT = 8;
+const recentKey = (personId: string) => 'admission-references.' + personId;
+export function recentAdmissions(personId: string | null | undefined): RecentAdmission[] {
+  if (!personId) return [];
+  const list = load<unknown>(recentKey(personId), []);
+  return Array.isArray(list)
+    ? list.filter(
+        (r): r is RecentAdmission =>
+          !!r &&
+          typeof r === 'object' &&
+          typeof r.reference === 'string' &&
+          !!parseAdmissionReference(r.reference) &&
+          (r.kind === 'arrival' || r.kind === 'transfer') &&
+          typeof r.recorded_at === 'string' &&
+          !Number.isNaN(Date.parse(r.recorded_at)) &&
+          typeof r.centre_label === 'string' &&
+          typeof r.room_label === 'string' &&
+          Number.isSafeInteger(r.people),
+      )
+    : [];
+}
+/** Keeps the newest few, one row per reference. */
+export function rememberAdmission(personId: string | null | undefined, entry: RecentAdmission) {
+  if (!personId || !parseAdmissionReference(entry.reference)) return;
+  const rest = recentAdmissions(personId).filter((r) => r.reference !== entry.reference);
+  save(recentKey(personId), [entry, ...rest].slice(0, RECENT_KEPT));
+}
 export interface TransportAnchor {
   history_id: string;
   response_revision: number;

@@ -625,6 +625,14 @@
       <button class="btn small" [disabled]="busy() || conflict() || dirty() || !b.assessment.publication" (click)="asking.set('withdraw')">
         {{ b.assessment.publication ? 'Take it off the app' : 'Not on the app' }}
       </button>
+      <!-- FI-54: after a validation or a publication, on to the next barangay waiting for validation. -->
+      @if (nextUp(); as n) {
+      <a class="btn small" [routerLink]="link('edit', n.id)" [queryParams]="{ step: 3 }" (click)="go(2)"
+        >Next barangay to validate: {{ n.name }} ›</a
+      >
+      } @else if (nextUp() === null) {
+      <small role="status">No other barangay is waiting for your validation.</small>
+      }
     </div>
     <!-- Test matrix B7.15: publishing and taking it off the app reach residents, so each asks first. -->
     @if (asking(); as a) {

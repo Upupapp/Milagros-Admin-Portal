@@ -817,6 +817,161 @@ describe('center page: Readiness sends what Setup holds', () => {
     });
     expect(p.ownSubmission()).toBe(true);
   });
+  // FI-26 (24 Dec 2026): a re-approval with people inside is right the first time (live test D3.0).
+  const onRecord = (placement: string) =>
+    ({
+      id: 'k',
+      version: 1,
+      centre_id: 'centre',
+      generation: 1,
+      population_hash: basis.population_hash,
+      placement_hash: placement,
+      counts: basis.counts,
+    }) as any;
+  it('FI-26: sends the opening plan the server approves: keep the count on record, or a new checked one once people moved', async () => {
+    const { page: p, rApi } = await page();
+    p.setupView.set(setupOf({ people: 50, accessible: 'No' }));
+    const save = vi.spyOn(rApi, 'save').mockRejectedValue(new ApiError(409, 'STALE', ''));
+    // Same people, same rooms: keep it.
+    p.readiness.set(readiness({ counter: onRecord('placed'), basis: { ...basis, placement_hash: 'placed', opening_generation: 1 } }));
+    p.openSend();
+    p.sendChecked.set(true);
+    await p.send();
+    expect(save.mock.calls[0][1].material.opening.intent).toBe('preserve');
+    // Same head count, but someone moved rooms: the server wants a new, checked count (it was sent as "keep" before).
+    p.readiness.set(readiness({ counter: onRecord('placed'), basis: { ...basis, placement_hash: 'moved', opening_generation: 1 } }));
+    p.openSend();
+    p.sendChecked.set(true);
+    await p.send();
+    expect(save.mock.calls[1][1].material.opening.intent).toBe('reconcile');
+  });
+  it('FI-26: greys Approve, with the reason beside it, for a submission that sets the first opening count again', async () => {
+    const { page: p, fixture, rApi } = await page();
+    p.readiness.set(
+      readiness({
+        capabilities: { prepare: false, submit: false, approve: true, view_private: true, view_history: true, assign: false },
+        counter: onRecord('placed'),
+        basis: { ...basis, placement_hash: 'placed', opening_generation: 1 },
+        declaration: {
+          id: 'd',
+          version: 3,
+          material_version: 2,
+          state: 'submitted',
+          submission: { id: 's1', preparer_person_id: 'someone-else', recorded_at: '2026-12-15T01:00:00.000Z' },
+          material: {
+            source: 'S',
+            source_revision: 'R',
+            evidence: [{ id: 'cap', version: 2 }],
+            effective: '2026-12-01T00:00:00.000Z',
+            expires: null,
+            centre_limit: 150,
+            ready: 'yes',
+            rooms: [{ room_id: 'r1', limit: 100, ready: 'yes', accessible: 'yes', medical: 'no', assisted: 'no' }],
+            opening: { intent: 'establish' },
+          },
+        },
+      }),
+    );
+    p.openReview();
+    p.reviewChecked.set(true);
+    p.reviewReason.set('Matches the building check.');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const approve = Array.from(el.querySelectorAll<HTMLButtonElement>('.dfoot button')).find((b) => b.textContent!.trim() === 'Approve')!;
+    expect(approve.disabled).toBe(true);
+    expect(el.querySelector('p.note.bad')!.textContent).toContain('This can’t be approved: it was sent as the first opening count');
+    expect(p.reviewApproveBlock()).toContain('“Keep the opening count on record”');
+    const decide = vi.spyOn(rApi, 'decide');
+    await p.decide('approved');
+    expect(decide).not.toHaveBeenCalled();
+  });
+  it('FI-26: "Fix in Setup" for evidence saved for an older room list opens Setup on it, where it can be saved again', async () => {
+    const { page: p } = await page();
+    const older = { ...basis.evidence[1], current: false, reasons: ['EVIDENCE_NOT_CURRENT'] },
+      ended = { ...basis.evidence[0], id: 'old-cap', current: false, reasons: ['EVIDENCE_ENDED'] };
+    p.readiness.set(readiness({ basis: { ...basis, evidence: [basis.evidence[0], older, ended] } }));
+    p.setupView.set(setupOf({ people: 50, accessible: 'No' }));
+    expect(p.sendBlockers()).toContainEqual({
+      text: '“Fire safety” was saved for an older room list. Save it again.',
+      part: 'assessment',
+      evidence: 'ass',
+    });
+    // Out-of-date evidence needs new dates, not the same again.
+    expect(p.redoEvidence()).toEqual(['ass']);
+    p.fixIn('assessment', 'ass');
+    expect(p.dialog()).toBe('setup');
+    expect(p.setupPart()).toBe('assessment');
+    expect(p.setupFocus()).toBe('ass');
+    p.openSetup('rooms');
+    expect(p.setupFocus()).toBe('');
+  });
+});
+
+/** FI-50 (24 Dec 2026): the center page names who leads it for each open disaster, one click from its Center teams. */
+describe('center page: the team for an open disaster', () => {
+  it('names the leader and the team size, offers to name a team where there is none, and links to Center teams', async () => {
+    const { PinnedDisasters, DisastersApi } = await import('../../core/disasters-api');
+    const { page: p, fixture } = await setup();
+    const pinned = TestBed.inject(PinnedDisasters),
+      teams = TestBed.inject(DisastersApi);
+    vi.spyOn(pinned, 'refresh').mockResolvedValue(undefined);
+    pinned.items.set([
+      { id: 'd1', name: 'TEST Typhoon Ada', state: 'active', started_on: '2026-12-20' },
+      { id: 'd2', name: 'TEST Flood', state: 'monitoring', started_on: '2026-12-01' },
+    ] as any);
+    const centreRow = (team: unknown) => ({
+      centre: { id: 'centre', name: 'Sample center', barangay: 'Test barangay', status: 'Open' },
+      team,
+    });
+    vi.spyOn(teams, 'teams').mockImplementation(async (id: string) =>
+      id === 'd1'
+        ? ({
+            disaster: { id: 'd1', name: 'TEST Typhoon Ada', state: 'active' },
+            can_assign: false,
+            centres: [
+              centreRow({
+                id: 't1',
+                version: 1,
+                updated_at: '2026-12-20T00:00:00.000Z',
+                members: [
+                  { kind: 'staff', person_id: 'p2', role: 'member', name: 'Brgy. Tawad Staff 1', title: '' },
+                  { kind: 'staff', person_id: 'p1', role: 'leader', name: 'MDRRMO Staff 2', title: '' },
+                ],
+              }),
+            ],
+            staff: [],
+          } as any)
+        : ({
+            disaster: { id: 'd2', name: 'TEST Flood', state: 'monitoring' },
+            can_assign: true,
+            centres: [centreRow(null)],
+            staff: [],
+          } as any),
+    );
+    await p.loadTeams((p as unknown as { generation: number }).generation, 'centre');
+    const el = fixture.nativeElement as HTMLElement;
+    await until(
+      () => !!el.querySelector('.teambar'),
+      () => fixture.detectChanges(),
+    );
+    const rows = Array.from(el.querySelectorAll('.teambar .tmrow'));
+    expect(rows.map((r) => r.querySelector('b')!.textContent)).toEqual(['Team for TEST Typhoon Ada', 'Team for TEST Flood']);
+    expect(rows[0].textContent).toContain('Leader: MDRRMO Staff 2 · 1 more person on the team');
+    expect(rows[1].textContent).toContain('No team named yet.');
+    expect(rows.map((r) => [r.querySelector('a')!.textContent!.trim(), r.querySelector('a')!.getAttribute('href')])).toEqual([
+      ['Open center teams', '/sakuna/disasters/d1/teams'],
+      ['Name a team', '/sakuna/disasters/d2/teams'],
+    ]);
+  });
+  it('shows no team bar to someone who can’t list disasters', async () => {
+    const { DisastersApi } = await import('../../core/disasters-api');
+    const { page: p, current } = await setup();
+    current.set({ id: 'actor', superAdmin: false, tabs: { sakuna: { subs: ['centre-profiles'], items: {} } } } as any);
+    const teams = vi.spyOn(TestBed.inject(DisastersApi), 'teams');
+    await p.loadTeams((p as unknown as { generation: number }).generation, 'centre');
+    expect(p.openTeams()).toEqual([]);
+    expect(teams).not.toHaveBeenCalled();
+  });
 });
 
 /**

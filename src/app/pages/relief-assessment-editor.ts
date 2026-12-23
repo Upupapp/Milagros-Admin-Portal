@@ -158,6 +158,19 @@ export class ReliefAssessmentEditor {
   readonly valid = computed(
     () => !!this.program() && !!this.operation() && !!this.item() && exactDecimalValid(this.quantity(), this.item()!.unit.precision),
   );
+  /** Edge matrix J28 (24 Dec 2026): why the quantity typed can't be saved, in words ('' while empty or when it can). */
+  readonly quantityProblem = computed(() => {
+    const item = this.item(),
+      q: string = this.quantity();
+    // Checked as a plain yes/no so the type guard doesn't narrow q to never below.
+    const ok: boolean = !!item && !!q && exactDecimalValid(`${q}`, item.unit.precision);
+    if (!item || !q || ok) return '';
+    const p = item.unit.precision;
+    if (q !== q.trim()) return 'Remove the spaces around the quantity.';
+    if (q.includes(',')) return 'Write the quantity without commas, like 1000.';
+    if (/^0\d/.test(q)) return 'Write the quantity without a 0 in front, like 5.';
+    return p ? `Enter a number above 0 with at most ${p} decimal places.` : 'Enter a whole number above 0, like 2.';
+  });
   /**
    * The saved program choice in words (designer, 15 Dec 2026): once saved, the step shows it, not an empty
    * form, and the form opens only to change it. Version numbers stay in Reference for support.

@@ -1484,8 +1484,71 @@ describe('Sakuna review (23 Dec 2026): Draft advisory from a barangay', () => {
     expect(page.draft().audience).toBe('communities');
     expect(page.draft().community_ids).toEqual(['c1']);
   });
+  it('edge matrix K7 (24 Dec 2026): a long hazard in the link still gives a title that fits its 140-character box', async () => {
+    const page = await compose({ barangay: 'b1', hazard: 'Flooding '.repeat(40) });
+    expect(page.draft().title.length).toBeLessThanOrEqual(140);
+    expect(page.draft().title.endsWith(' advisory for Barangay Bacolod')).toBe(true);
+  });
   it("Connected modules (23 Dec 2026): Publish an advisory on a disaster's page names the disaster in the title", async () => {
     const page = await compose({ disaster: 'Typhoon Ben' });
     expect(page.draft().title).toBe('Typhoon Ben advisory');
+  });
+});
+
+describe('Edge matrix N17-N18 (24 Dec 2026): an advisory link that does not open', () => {
+  async function open(view: 'compose' | 'review', error: ApiError) {
+    const current = signal(actor(['View', 'Edit advisory']));
+    const api = {
+      context: vi.fn().mockResolvedValue({
+        offices: [{ id: 'o1', name: 'Sample office' }],
+        barangays: [],
+        provider: 'unavailable',
+        server_time: new Date().toISOString(),
+        notice: 'Sample notice.',
+      }),
+      communities: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      get: vi.fn().mockRejectedValue(error),
+      create: vi.fn(),
+      edit: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveAlertsPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+        { provide: AlertsApi, useValue: api },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap({ id: '00000000-0000-0000-0000-000000000000' })) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveAlertsPage);
+    const page = fixture.componentInstance;
+    await until(
+      () => api.get.mock.calls.length > 0 && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    return { page, api, el: fixture.nativeElement as HTMLElement };
+  }
+  it('Compose on a removed advisory says it is not here, shows no "New advisory" form, and Save draft creates nothing', async () => {
+    const { page, api, el } = await open('compose', new ApiError(404, 'NOT_FOUND', 'Not found'));
+    expect(el.querySelector('app-not-here')!.textContent).toContain('That advisory is not here');
+    expect(el.querySelector('app-not-here')!.textContent).toContain('It may have been removed, or the link may be wrong.');
+    expect(el.querySelector('app-not-here a')!.textContent!.trim()).toBe('Back to Advisories & alerts');
+    expect(el.querySelector('.cform')).toBeNull();
+    expect(Array.from(el.querySelectorAll('h2')).map((h) => h.textContent)).not.toContain('New advisory');
+    page.draft.update((d) => ({ ...d, title: 'Typed', body: 'Typed', authority: 'Sample office', office_id: 'o1' }));
+    await page.save();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.edit).not.toHaveBeenCalled();
+    expect(page.error()).toBe('This advisory couldn’t be loaded, so nothing was saved. Go back to Advisories & alerts and open it again.');
+  });
+  it('Review on an advisory outside the person’s access names the reason in the not-here panel', async () => {
+    const { el, page } = await open('review', new ApiError(403, 'OUT_OF_SCOPE', 'Out of scope'));
+    expect(page.missing()).toBe(describeError(new ApiError(403, 'OUT_OF_SCOPE', 'Out of scope')));
+    expect(el.querySelector('app-not-here')!.textContent).toContain(page.missing());
+    expect(el.querySelector('[role=alert]')).toBeNull();
   });
 });

@@ -504,6 +504,22 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     expect(api.save).toHaveBeenCalledOnce();
     expect(page.bundle()?.assessment.data.families).toBe(4);
   });
+  it('edge matrix I31 (24 Dec 2026): an ended disaster says so and what to do, without the "newer version" panel', async () => {
+    const { api, page, el, settle, step, next } = fresh();
+    await settle(() => !!page.draft() && !page.busy() && step() === 'Where and counts');
+    api.create.mockRejectedValueOnce(new ApiError(409, 'EVENT_ENDED', 'This event has ended'));
+    next();
+    await settle(() => !page.writing() && !!page.error());
+    expect(page.conflict()).toBe(false);
+    expect(page.error()).toContain('This disaster has ended, so its damage reports can no longer be added or changed.');
+    expect(page.error()).toContain('Choose a disaster that is still going on');
+    expect(el.textContent).not.toContain('Someone saved a newer version');
+    expect(step()).toBe('Where and counts');
+    api.create.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'stale'));
+    next();
+    await settle(() => !page.writing() && page.conflict());
+    expect(el.textContent).toContain('Someone saved a newer version');
+  });
   it('does not pick a barangay for the person, and stays on the step until one is chosen', async () => {
     const { api, page, el, settle, step, next } = fresh({ barangays: 3 });
     await settle(() => !!page.draft() && !page.busy() && step() === 'Where and counts');

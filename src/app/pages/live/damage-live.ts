@@ -30,6 +30,7 @@ import {
   damageFilled,
   damageError,
   damageFigures,
+  damageVersionClash,
   emptyDamageContent,
 } from '../../core/damage-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
@@ -900,7 +901,7 @@ export class LiveDamagePage {
       if (epoch === this.epoch && !this.denied(e)) {
         this.error.set(damageError(e));
         if (e instanceof ApiError && e.code === 'ASSESSMENT_ALREADY_EXISTS') await this.findExisting(epoch, event, barangay);
-        else if (e instanceof ApiError && e.status === 409) this.conflict.set(true);
+        else if (damageVersionClash(e)) this.conflict.set(true);
       }
       return false;
     } finally {
@@ -1000,7 +1001,7 @@ export class LiveDamagePage {
     } catch (e) {
       if (epoch === this.epoch && !this.denied(e)) {
         this.error.set(damageError(e));
-        if (e instanceof ApiError && e.status === 409) this.conflict.set(true);
+        if (damageVersionClash(e)) this.conflict.set(true);
       }
     } finally {
       if (epoch === this.epoch) this.writing.set(false);

@@ -120,7 +120,8 @@ export class OverviewController {
       this.router.getCurrentNavigation?.();
     const own = !!nav?.extras?.state?.ovOwn || (typeof history !== 'undefined' && !!(history.state as { ovOwn?: boolean } | null)?.ovOwn);
     const arrived = own ? '' : (this.route.snapshot?.queryParamMap?.get('barangay') ?? '');
-    if (arrived && this.choices().names.includes(arrived)) this.access.scopeFilter.set(arrived);
+    // Edge matrix M12 (24 Dec 2026): for this visit only; the person's own saved choice comes back when the page closes.
+    const restoreScope = arrived && this.choices().names.includes(arrived) ? this.access.scopeFromLink(arrived) : null;
     // The header scope resets the page's barangay (not on the first read: the address may already carry one).
     let first = true;
     effect(() => {
@@ -151,6 +152,7 @@ export class OverviewController {
       this.refresher.stop();
       this.abort?.abort();
       window.removeEventListener('focus', focus);
+      restoreScope?.();
     });
   }
 

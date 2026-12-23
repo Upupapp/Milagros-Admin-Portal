@@ -6,10 +6,10 @@ import { AccessService, Person } from '../../core/access';
 import { AlertReviewStore, communitiesFor } from '../../core/alert-review';
 import { AlertCommunity, AlertsApi } from '../../core/alerts-api';
 import { ApiError } from '../../core/api-client';
-import { SampleAudiences, canManageAudiences } from '../../core/audiences';
+import { ComposeStash, SampleAudiences, canManageAudiences } from '../../core/audiences';
 import { ResidentStore } from '../../core/resident-store';
 import { until } from '../../../testing/until';
-import { AdvisoryAudiences } from './advisory-audiences';
+import { AdvisoryAudiences, backToComposer } from './advisory-audiences';
 
 const person = (actions: string[], scope: Person['scope'] = 'lgu'): Person => ({
   id: 'mdrrmo1',
@@ -137,6 +137,17 @@ describe('Advisory audiences (FE-24), API build', () => {
     expect(text()).toContain('Old list (sample)');
   });
 
+  it('edge matrix N27 (24 Dec 2026): leaving Audiences anywhere but back to the advisory lets the kept draft go', () => {
+    const { f } = setup();
+    const stash = TestBed.inject(ComposeStash);
+    stash.keep('api:', { title: 'Typed before Audiences' });
+    f.destroy();
+    expect(stash.take('api:')).toBeNull();
+    expect(backToComposer('/sakuna/advisories-and-alerts/compose')).toBe(true);
+    expect(backToComposer('/sakuna/advisories-and-alerts/compose/a1')).toBe(true);
+    expect(backToComposer('/sakuna/advisories-and-alerts')).toBe(false);
+    expect(backToComposer('/sakuna/advisories-and-alerts/composed')).toBe(false);
+  });
   it("adds with this audience's membership version, shows other audiences as information only, and removes only after the confirm step", async () => {
     const { f, el, api, text, button } = setup();
     await until(
@@ -271,6 +282,35 @@ describe('Advisory audiences (FE-24), API build', () => {
       () => text().includes('Checked against: targeting source is required.'),
       () => f.detectChanges(),
     );
+  });
+
+  it('edge matrix I27 (24 Dec 2026): after someone else saved first, Save changes again sends the version just read', async () => {
+    const { f, api, text, button } = setup();
+    await until(
+      () => text().includes('Tawad creekside households (sample)'),
+      () => f.detectChanges(),
+    );
+    (f.componentInstance as unknown as { startEdit: (c: AlertCommunity) => void }).startEdit(community());
+    f.detectChanges();
+    api.editCommunity.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'stale'));
+    api.communities.mockResolvedValue({ items: [community({ version: 2, name: 'Renamed in another tab (sample)' })], next_cursor: null });
+    button('Save changes').click();
+    await until(
+      () => api.communities.mock.calls.length >= 2 && !!button('Save changes') && !button('Save changes').disabled,
+      () => f.detectChanges(),
+    );
+    await until(
+      () => (f.componentInstance as unknown as { editing: () => AlertCommunity | null }).editing()?.version === 2,
+      () => f.detectChanges(),
+    );
+    api.editCommunity.mockResolvedValueOnce(community({ version: 3 }));
+    button('Save changes').click();
+    await until(
+      () => api.editCommunity.mock.calls.length === 2,
+      () => f.detectChanges(),
+    );
+    expect(api.editCommunity.mock.calls[0][1].expected_version).toBe(1);
+    expect(api.editCommunity.mock.calls[1][1].expected_version).toBe(2);
   });
 
   it('says so, and loads nothing, without Manage advisory targeting', async () => {

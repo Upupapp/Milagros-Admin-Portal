@@ -2,7 +2,7 @@ import { batchName } from '../core/relief-batch-name';
 import { plainQty, qtyUnit, unitFor } from '../core/relief-qty';
 import { familyTitle } from '../core/relief-family';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { ManilaPipe, fmtDate } from '../core/dates';
+import { ManilaPipe, dateTime, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { ReliefStockSelector } from './relief-stock-selector';
 import type { StockSelectionIntent } from './relief-stock-selector';
@@ -175,6 +175,47 @@ export class ReliefPhysicalEditor {
       (a(this.usable()) === a(issued) && a(this.damaged()) === 0n && a(this.missing()) === 0n)
     );
   });
+  /**
+   * Edge matrix J26 (24 Dec 2026): why the three receipt amounts can't be saved yet, in words: an empty box, a number the
+   * unit can't take (2.5 packs, a space), or a sum that is not the quantity released. '' when they can.
+   */
+  readonly receiptProblem = computed(() => {
+    const c = this.context(),
+      p = c.approved.unit.precision,
+      values = [this.usable(), this.damaged(), this.missing()];
+    if (this.receiptValid()) return '';
+    if (values.some((v) => !v.trim())) return 'Fill in all three amounts, using 0 where there are none.';
+    if (values.some((v) => !exactDecimalValid(v, p, true)))
+      return p === 0
+        ? `Enter whole numbers of ${unitFor('2', c.approved.unit.unit_code)}, like 2 or 0, with no spaces.`
+        : `Enter numbers with at most ${p} decimal places, like 2 or 0, with no spaces.`;
+    if (c.approved.policy.receipt.mode === 'full_usable_only' && exactDecimalValid(this.usable(), p, true))
+      return 'Damaged and missing must be 0 for this program.';
+    return 'The three amounts do not add up to the quantity released yet.';
+  });
+  /**
+   * Edge matrix J27 and I34 (24 Dec 2026): why "When it happened" can't be used, in words, before anything is sent: it
+   * is in the future, or before the step it follows (the server's rule: the same second is allowed). '' when it can.
+   */
+  readonly timeProblem = computed(() => {
+    const k = this.kind(),
+      c = this.context(),
+      typed = this.occurredAt();
+    if (!this.physicalEvent() || !typed) return '';
+    const at = reliefTimeFromPHT(typed);
+    if (!at) return 'Enter the whole date and time in When it happened.';
+    if (Date.parse(at) > stepLatest(c)) return "When it happened can't be in the future. Press Now if it happened just now.";
+    const prior =
+      k === 'release'
+        ? c.reservation?.created_at
+        : k === 'deliver'
+          ? c.release?.occurred_at
+          : (c.delivery?.occurred_at ?? c.release?.occurred_at);
+    const floor = prior ? Math.floor(Date.parse(prior) / 1000) * 1000 : NaN;
+    if (Date.parse(at) < floor)
+      return `When it happened can't be before the step it follows, ${dateTime(new Date(floor).toISOString())}. Check the time.`;
+    return '';
+  });
   readonly canSubmit = computed(() => {
     const k = this.kind(),
       c = this.context();
@@ -184,7 +225,7 @@ export class ReliefPhysicalEditor {
       return !c.release && !!c.reservation && c.reservation.state === 'active' && c.reservation.due && textValid(this.source());
     if (k === 'resolve_variance') return !!c.receipt && c.variance?.state === 'follow_up_pending' && textValid(this.source());
     const at = reliefTimeFromPHT(this.occurredAt());
-    if (!this.physical() || !textValid(this.source()) || !at || Date.parse(at) > stepLatest(c)) return false;
+    if (!this.physical() || !textValid(this.source()) || !at || Date.parse(at) > stepLatest(c) || this.timeProblem()) return false;
     if (k === 'release') return !!c.reservation && c.reservation.state === 'active' && !c.reservation.due;
     if (k === 'deliver') return !!c.release;
     return (

@@ -54,6 +54,7 @@ import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame, SectionFilter } from './overview-frame';
 import { PHASE_LABELS, phaseLabel, phaseTone } from '../../core/status';
+import { SakunaUpkeepList, UPKEEP_KINDS, UpkeepKind, UpkeepReader, upkeepShown } from './sakuna-upkeep';
 
 const STEP_LABELS: Record<string, string> = {
   received_to_validated: 'Received → Validated',
@@ -106,7 +107,7 @@ const SECTION_ICON: Record<string, string> = {
  */
 @Component({
   selector: 'app-sakuna-overview',
-  imports: [OverviewFrame, OverviewBlock, RouterLink, IncidentMap, Icon, ChartTip, ...CHARTS],
+  imports: [OverviewFrame, OverviewBlock, RouterLink, IncidentMap, Icon, ChartTip, SakunaUpkeepList, ...CHARTS],
   template: `
     <app-overview-frame section="sakuna" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="partKpis()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()" [sections]="sections()"
       [parts]="parts" [part]="part()" (partChange)="setPart($event)" [sectionsFolded]="true">
@@ -122,7 +123,7 @@ const SECTION_ICON: Record<string, string> = {
       @if (part() === 'response') {
       @if (rows()[0].show) {
       <app-overview-block heading="Incident map" span="two" [tight]="true" subject="Incident locations" [state]="activeState()" [source]="activeSrc()" [error]="inc.error()" (retry)="inc.retry()"
-        emptyText="No incidents are active now." [link]="incidentsLink()">
+        emptyText="No incidents are active now." [link]="activeLink()">
         <app-incident-map name="Map of active incidents" [pins]="mapPins()" emptyText="No active incident has a location.">
           <span>{{ locationLine() }}</span>
         </app-incident-map>
@@ -146,7 +147,7 @@ const SECTION_ICON: Record<string, string> = {
 
       @if (rows()[1].show) {
       <app-overview-block heading="Incident queue" span="two" subject="Active incidents" [state]="activeState()" [source]="activeSrc()" [error]="inc.error()" (retry)="inc.retry()"
-        aside="Newest first" emptyText="No incidents are active now." [link]="incidentsLink()">
+        aside="Newest first" emptyText="No incidents are active now." [link]="activeLink()">
         @if (queue().length) {
           <div class="scroll-x"><table class="q"><caption class="sr-only">Newest active incidents</caption>
             <thead><tr><th scope="col">Reference</th><th scope="col">Type</th><th scope="col">Barangay</th><th scope="col">Phase</th><th scope="col">Updated</th></tr></thead>
@@ -216,6 +217,9 @@ const SECTION_ICON: Record<string, string> = {
         <app-dumbbell [rows]="stepRows()" [spread]="true" />
       </app-overview-block>
       } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
+      } @else if (part() === 'upkeep') {
+      <!-- FI-49 (24 Dec 2026): what is due between disasters, from every list the person can open, soonest first. -->
+      <app-sakuna-upkeep [reader]="upkeep" [barangay]="ctl.filters().barangay" />
       } @else {
 
       @if (evRows()[0].show) {
@@ -494,16 +498,15 @@ export class SakunaOverview {
       ...(f.barangay ? { barangay: f.barangay } : {}),
       ...(f.section ? { type: f.section } : {}),
     };
+    // FI-19: a figure counted "now" (active, awaiting validation, responding) is not limited to the dates, so its list
+    // carries only the barangay and incident type; a figure counted in the range carries the dates too.
+    const now: Record<string, string> = { ...(f.barangay ? { barangay: f.barangay } : {}), ...(f.section ? { type: f.section } : {}) };
     const open = (sub: string) => canOpenSub(me, 'sakuna', sub);
     return {
-      incidents: open('incident-reports') || open('command-and-response') ? { path: '/sakuna/incident-reports', query: q } : null,
       // Test matrix C3.4: Active incidents counts the reports open now, whatever their day, so it opens the open ones.
       active:
         open('incident-reports') || open('command-and-response')
-          ? {
-              path: '/sakuna/incident-reports',
-              query: { status: 'open', ...(f.barangay ? { barangay: f.barangay } : {}), ...(f.section ? { type: f.section } : {}) },
-            }
+          ? { path: '/sakuna/incident-reports', query: { status: 'open', ...now } }
           : null,
       sos:
         open('incident-reports') || open('command-and-response')
@@ -511,15 +514,16 @@ export class SakunaOverview {
           : null,
       awaiting:
         open('incident-reports') || open('command-and-response')
-          ? { path: '/sakuna/incident-reports', query: { ...q, phase: 'received' } }
+          ? { path: '/sakuna/incident-reports', query: { ...now, phase: 'received' } }
           : null,
       responding:
         open('incident-reports') || open('command-and-response')
-          ? { path: '/sakuna/incident-reports', query: { ...q, phase: 'responding' } }
+          ? { path: '/sakuna/incident-reports', query: { ...now, phase: 'responding' } }
           : null,
       evacuees: open('evacuee-monitoring') ? { path: '/sakuna/evacuee-monitoring' } : null,
+      // FI-19 (24 Dec 2026): "Centers in use" opens the centers with people inside (the board's `?status=in-use`).
       centres: open('evacuation-centres')
-        ? { path: '/sakuna/evacuation-centres' }
+        ? { path: '/sakuna/evacuation-centres', query: { status: 'in-use' } }
         : open('evacuee-monitoring')
           ? { path: '/sakuna/evacuee-monitoring' }
           : null,
@@ -536,26 +540,61 @@ export class SakunaOverview {
     { key: 'response', label: 'Response' },
     { key: 'trends', label: 'Trends and response times' },
     { key: 'evacuation', label: 'Evacuation and relief' },
+    { key: 'upkeep', label: 'Upkeep' },
   ];
   private readonly partParam = toSignal(this.route.queryParamMap.pipe(map((m) => m.get('part'))), {
     initialValue: this.route.snapshot?.queryParamMap?.get('part') ?? null,
   });
-  /** Response first; `?part=trends` or `?part=evacuation` keeps the part in the address, so Back and links return to it. */
-  readonly part = computed<'response' | 'trends' | 'evacuation'>(() => {
+  /** Response first; `?part=trends`, `?part=evacuation` or `?part=upkeep` keeps the part in the address, so Back and links return to it. */
+  readonly part = computed<'response' | 'trends' | 'evacuation' | 'upkeep'>(() => {
     const p = this.partParam();
-    return p === 'evacuation' || p === 'trends' ? p : 'response';
+    return p === 'evacuation' || p === 'trends' || p === 'upkeep' ? p : 'response';
   });
   protected setPart(p: string) {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { part: p === 'evacuation' || p === 'trends' ? p : null },
+      // The upkeep list's Show choice belongs to that part only.
+      queryParams: { part: p === 'evacuation' || p === 'trends' || p === 'upkeep' ? p : null, show: null },
       queryParamsHandling: 'merge',
       state: { ovOwn: true },
     });
   }
   /** Four key figures per part: response (active, awaiting validation, responding, advisories), then evacuation and relief. */
   /** The trends part keeps the response figures; each page stays about one scroll (owner, 1 Dec 2026). */
-  readonly partKpis = computed(() => (this.part() === 'evacuation' ? this.kpis().slice(4) : this.kpis().slice(0, 4)));
+  readonly partKpis = computed(() =>
+    this.part() === 'upkeep' ? this.upkeepKpis() : this.part() === 'evacuation' ? this.kpis().slice(4) : this.kpis().slice(0, 4),
+  );
+
+  // ------------------------------------------------------------ FI-49: the upkeep part
+  /** The lists are read only when the Upkeep part is open (eight sources, some one read per center or barangay). */
+  readonly upkeep = new UpkeepReader();
+  private readonly allQuery = toSignal(
+    this.route.queryParamMap.pipe(map((m) => Object.fromEntries(m.keys.map((k) => [k, m.get(k) ?? ''])) as Record<string, string>)),
+    { initialValue: {} as Record<string, string> },
+  );
+  /** Each figure opens the list below on the rows it counts (the page's dates and barangay stay in the address). */
+  private upkeepKpi(key: string, label: string, kinds: UpkeepKind[] | null, show: string, sub: string): Kpi {
+    const st = this.upkeep.states(),
+      want = (kinds ?? UPKEEP_KINDS.map((k) => k.key)).filter((k) => (st[k]?.state ?? 'off') !== 'off');
+    if (!want.length) return { key, label, state: 'denied' };
+    if (want.some((k) => st[k]?.state === 'loading')) return { key, label, state: 'loading' };
+    const n = upkeepShown(this.upkeep.rows(), this.ctl.filters().barangay, show, this.upkeep.today()).length;
+    const short = want.some((k) => st[k]?.state !== 'ok');
+    return {
+      key,
+      label,
+      state: short ? 'partial' : 'ok',
+      value: formatCount(n),
+      sub: short ? 'At least ' + formatCount(n) + '; some lists could not be read in full' : sub,
+      link: { path: '/sakuna/overview', query: { ...this.allQuery(), part: 'upkeep', show } },
+    };
+  }
+  readonly upkeepKpis = computed<Kpi[]>(() => [
+    this.upkeepKpi('upkeep-late', 'Overdue or due today', null, 'late', 'Across every upkeep list'),
+    this.upkeepKpi('upkeep-soon', 'Due in the next 30 days', null, 'soon', 'Plan these before they run out'),
+    this.upkeepKpi('upkeep-centres', 'Centers not ready', ['readiness'], 'readiness', 'Cannot take people now'),
+    this.upkeepKpi('upkeep-stock', 'Stock expiring', ['stock'], 'stock', 'Batches expiring within 60 days'),
+  ]);
 
   // ------------------------------------------------------------ fields added 30 Nov 2026 (older servers: "needs the latest server")
   readonly activeSrc = computed(() => sourceFrom(this.inc, (d) => newField<ActiveIncidents>(d, 'active', ['command'])));
@@ -657,8 +696,9 @@ export class SakunaOverview {
       link: canOpenSub(this.access.current(), 'sakuna', 'advisories-and-alerts') ? ['/sakuna/advisories-and-alerts/review', a.id] : null,
     })),
   );
-  protected readonly incidentsLink = computed(() => {
-    const l = this.links().incidents;
+  /** FI-19: the map and the queue show the incidents active now, so their link opens the open ones, not the range. */
+  protected readonly activeLink = computed(() => {
+    const l = this.links().active;
     return l ? { label: 'Open incident reports', path: l.path, query: l.query } : null;
   });
   protected readonly advisoriesLink = computed(() => {
@@ -1421,6 +1461,12 @@ export class SakunaOverview {
     }
   }
   constructor() {
+    // FI-49: the upkeep lists are read when their part opens, once per person; Try again reads them afresh.
+    effect(() => {
+      if (this.part() !== 'upkeep') return;
+      this.access.current();
+      untracked(() => this.upkeep.load());
+    });
     effect(() => {
       const may = canOpenSub(this.access.current(), 'sakuna', 'hotlines') && this.access.mode !== 'local';
       untracked(() => {

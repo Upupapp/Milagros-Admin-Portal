@@ -597,3 +597,30 @@
   background: var(--gold-50);
   color: var(--gold-800);
 }
+
+/* Test matrix E6.4: a contact with no phone says why there is no line status, with Set to Not checked beside it. */
+.ls .nophone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  min-width: 0;
+}
+.ls .nophone .phint {
+  flex: 1 1 16rem;
+  font-size: var(--fs-sm);
+}
+.ls .nophone .btn {
+  flex: none;
+}
+
+/* Test matrix E6.1: the directory's Disaster dropdown keeps the bar's look (styles.css .vfield), not this page's form boxes. */
+.vfields .vfield select {
+  width: auto;
+  min-height: calc(var(--ctl-sm) - var(--s-1));
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-left: 0;
+  border: 0;
+  background-color: transparent;
+}

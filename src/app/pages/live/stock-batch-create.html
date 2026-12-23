@@ -71,6 +71,9 @@
             <label class="rfield"
               >Expiry date<span class="req-mark" aria-hidden="true">*</span><input name="batch-date" type="date" required aria-required="true" [ngModel]="form().date" (ngModelChange)="set('date', $event)"
             /></label>
+            @if (pastExpiry()) {
+              <p class="notice warning" role="status">This date has already passed. A batch past its expiry date can’t be moved or handed out, so check the date on the pack.</p>
+            }
           }
           @if (warehouse(); as w) {
             @if (item(); as i) {

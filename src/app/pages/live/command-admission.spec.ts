@@ -1,9 +1,19 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { CommandBundle } from '../../core/command-api';
-import { AdmissionCommand, AdmissionContext, AdmissionPreview, CommandAdmissionApi } from '../../core/command-admission-api';
+import {
+  AdmissionCommand,
+  AdmissionContext,
+  AdmissionPreview,
+  CommandAdmissionApi,
+  RecentAdmission,
+  admissionReference,
+  rememberAdmission,
+} from '../../core/command-admission-api';
 import { CommandAdmissionPanel } from './command-admission';
 const uuid = '11111111-1111-4111-8111-111111111111';
 const actor = (actions = ['View', 'Respond']): Person => ({
@@ -57,16 +67,22 @@ const context = (): AdmissionContext => ({
   authority: { can_confirm: true, confirm_reason: null, can_mdrrmo_review: false, review_reason: 'Explicit assignment required' },
   canonical_trip: null,
 });
-async function setup() {
-  const current = signal(actor()),
+/** `own`: the signed-in person, not viewing as anyone. `rendered`: with the real template. */
+async function setup({ own = false, rendered = false, person = actor() } = {}) {
+  const current = signal(person),
     api = { get: vi.fn().mockResolvedValue(context()), confirm: vi.fn().mockResolvedValue({ incident: { id: 'case', version: 6 } }) };
   TestBed.configureTestingModule({
     imports: [CommandAdmissionPanel],
     providers: [
-      { provide: AccessService, useValue: { current } },
+      provideRouter([]),
+      {
+        provide: AccessService,
+        useValue: own ? { current, signedIn: signal(person), viewingAs: signal<string | null>(null) } : { current },
+      },
       { provide: CommandAdmissionApi, useValue: api },
     ],
-  }).overrideComponent(CommandAdmissionPanel, { set: { template: '', imports: [] } });
+  });
+  if (!rendered) TestBed.overrideComponent(CommandAdmissionPanel, { set: { template: '', imports: [] } });
   const fixture = TestBed.createComponent(CommandAdmissionPanel);
   fixture.componentRef.setInput('bundle', { incident: { id: 'case', version: 5, evacuees_transported: true } } as CommandBundle);
   fixture.detectChanges();
@@ -285,5 +301,79 @@ describe('transport admission coded adapter boundary', () => {
       incident: { id: 'case', version: 5, phase: 'responding', evacuees_transported: true },
     } as CommandBundle);
     expect(p.reviewRecorded()).toBe(false);
+  });
+});
+
+// Live test E2.26 (24 Dec 2026): the box asked staff to paste a reference an arrival never showed. The server has no list of
+// a person's own arrivals yet, so the step offers those this person recorded on this computer.
+describe('transport admission: choosing what you recorded', () => {
+  const later = '22222222-2222-4222-8222-222222222222',
+    other = '33333333-3333-4333-8333-333333333333';
+  const kept = (reference: string, recorded_at: string, over: Partial<RecentAdmission> = {}): RecentAdmission => ({
+    reference,
+    kind: reference.startsWith('ARRIVAL') ? 'arrival' : 'transfer',
+    recorded_at,
+    centre_label: 'Synthetic center',
+    room_label: 'Synthetic room',
+    people: 1,
+    ...over,
+  });
+  beforeEach(() => {
+    localStorage.clear();
+    rememberAdmission('recorder', kept(admissionReference('transfer', other), '2026-10-22T07:00:00Z'));
+    rememberAdmission('recorder', kept(admissionReference('arrival', uuid), '2026-10-22T08:05:00Z'));
+    rememberAdmission('someone-else', kept(admissionReference('arrival', later), '2026-10-22T08:30:00Z'));
+  });
+  afterEach(() => localStorage.clear());
+  it('offers only your own, recorded after the trip, and one click previews it', async () => {
+    const { p, api } = await setup({ own: true });
+    await until(() => !!p.anchor());
+    expect(p.choices().map((r) => r.reference)).toEqual(['ARRIVAL:' + uuid]);
+    api.get.mockResolvedValue({ ...context(), mode: 'source_preview', preview: preview() });
+    p.pick('ARRIVAL:' + uuid);
+    await until(() => !!p.preview());
+    expect(p.reference()).toBe('ARRIVAL:' + uuid);
+    expect(api.get).toHaveBeenLastCalledWith('case', { source_contract: 'S06-ARRIVAL-1', original_command_uuid: uuid }, expect.anything());
+  });
+  it('offers none while the page shows someone else’s access', async () => {
+    const { p, current, fixture } = await setup({ own: true });
+    await until(() => !!p.anchor());
+    expect(p.recent().length).toBe(2);
+    current.set({ ...actor(), id: 'someone-else' });
+    fixture.detectChanges();
+    await until(() => !p.recent().length);
+    expect(p.choices()).toEqual([]);
+  });
+  it('says where the reference is, links there for evacuee staff, and lists the choices', async () => {
+    const person = actor();
+    person.tabs = {
+      sakuna: {
+        subs: ['command-and-response', 'evacuee-monitoring'],
+        items: { 'Command & response': ['View', 'Respond'], 'Evacuee monitoring': ['View'] },
+      },
+    };
+    const { fixture } = await setup({ own: true, rendered: true, person });
+    const el = fixture.nativeElement as HTMLElement,
+      text = () => el.textContent!.replace(/\s+/g, ' ');
+    await until(
+      () => text().includes('Recorded by you on this computer'),
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelectorAll('input[name=admission-recent]').length).toBe(1);
+    expect(text()).toContain('Check-in · Synthetic center / Synthetic room · 1 person');
+    expect(text()).toContain('starts with ARRIVAL: or TRANSFER:');
+    expect(text()).toContain('on the “checked in” card right after Check-in');
+    const links = [...el.querySelectorAll('a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+    expect(links).toContainEqual(['Check in a family', '/sakuna/evacuee-monitoring/checkin']);
+    expect(links).toContainEqual(['Receiving inbox', '/sakuna/evacuee-monitoring/receiving']);
+  });
+  it('shows no evacuee links to someone who can’t open Evacuee monitoring', async () => {
+    const { fixture } = await setup({ own: true, rendered: true });
+    const el = fixture.nativeElement as HTMLElement;
+    await until(
+      () => el.textContent!.includes('Admission reference'),
+      () => fixture.detectChanges(),
+    );
+    expect([...el.querySelectorAll('a')].map((a) => a.getAttribute('href'))).not.toContain('/sakuna/evacuee-monitoring/checkin');
   });
 });

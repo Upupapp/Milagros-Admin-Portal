@@ -339,6 +339,20 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
     expect(damage.createEvent.mock.invocationCallOrder[0]).toBeLessThan(api.createCycle.mock.invocationCallOrder[0]!);
   });
 
+  it('FI-41: asks the signal level only for a typhoon, and records an earthquake with no signal', async () => {
+    const { page, damage, render } = await setup({ who: recorder() });
+    await vi.waitFor(() => expect(page.office()).toBe(office));
+    page.choose('disaster');
+    await vi.waitFor(() => expect(page.disasters()).toEqual([]));
+    expect(render()).toContain('Signal level');
+    page.eventLevel.set('signal_3');
+    page.eventHazard.set('earthquake');
+    expect(render()).not.toContain('Signal level');
+    page.setEvent('Sample earthquake');
+    await page.start();
+    expect(damage.createEvent.mock.calls[0]![0]).toMatchObject({ hazard: 'earthquake', level: 'none' });
+  });
+
   it('sends a chosen recorded disaster without recording a new one', async () => {
     const older = damageEvent('00000000-0000-4000-8000-0000000000e1', 'Typhoon Ofel', '2026-11-10'),
       newer = damageEvent('00000000-0000-4000-8000-0000000000e2', 'Typhoon Pepito', '2026-11-16');

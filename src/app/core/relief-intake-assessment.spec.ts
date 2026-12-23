@@ -152,6 +152,20 @@ describe('intake assessment command boundaries', () => {
     expect(model.conflict()).toBe(false);
     expect(model.canStart()).toBe(false);
   });
+  it('edge matrix N21 (24 Dec 2026): a wrong or removed request link is gone, a server fault is not', async () => {
+    const { model, api } = fixture();
+    await model.initialize(actor.person_id, 'abc');
+    expect(model.error()).toBe('That link doesn’t lead to a request. Open the request from the list instead.');
+    expect(model.gone()).toBe(true);
+    api.detail.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'x'));
+    await model.initialize(actor.person_id, id);
+    expect(model.error()).not.toBe('');
+    expect(model.gone()).toBe(true);
+    api.detail.mockRejectedValueOnce(new ApiError(500, 'INTERNAL', 'x'));
+    await model.initialize(actor.person_id, id);
+    expect(model.error()).not.toBe('');
+    expect(model.gone()).toBe(false);
+  });
   it('allows an explicitly assigned reviewer to start without configured ration rules', async () => {
     const { model, api } = fixture();
     await model.initialize(actor.person_id, id);

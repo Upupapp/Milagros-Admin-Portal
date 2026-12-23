@@ -55,6 +55,7 @@ import { barangaysText } from '../../core/barangays';
 import { num } from '../../core/money';
 import { BackLink } from '../back-link';
 import { AdvisoryPhone, AdvisoryPhoneView } from './advisory-phone';
+import { NotHere } from '../not-here';
 
 /** "1 resident", "1,204 residents". */
 const people = (k: number) => num(k) + (k === 1 ? ' resident' : ' residents');
@@ -113,6 +114,7 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
     Icon,
     InfoTip,
     ConfirmDialog,
+    NotHere,
   ],
   templateUrl: './alerts-live.html',
   styleUrls: ['../vulnerability.css', '../alerts.css', './alerts-live.css'],
@@ -162,6 +164,11 @@ export class LiveAlertsPage {
   readonly busy = signal(false);
   readonly writing = signal(false);
   readonly error = signal('');
+  /**
+   * Edge matrix N17-N18 (24 Dec 2026): why the advisory in the link can't be opened (removed, wrong link, outside the
+   * person's access), or '' when it can. The page then shows "That advisory is not here" and never an empty form.
+   */
+  readonly missing = signal('');
   readonly notice = signal('');
   /** QA (1 Dec 2026): the draft just saved on Compose, for the "Go to Review & publication" next step. */
   readonly savedDraft = signal('');
@@ -690,6 +697,7 @@ export class LiveAlertsPage {
     this.replacementError.set('');
     this.completionSource.set('');
     this.error.set('');
+    this.missing.set('');
     this.notice.set('');
     this.savedDraft.set('');
     this.more.set(this.step === 'Withdraw');
@@ -709,7 +717,14 @@ export class LiveAlertsPage {
   }
   private handle(e: unknown, labels?: FieldLabels) {
     if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+      const opened = !!this.bundle();
       this.clear();
+      // N17: an advisory link that can't be opened (gone, or refused before it ever opened) says so in place of the
+      // page; the line above it would repeat it. A refused action on an open advisory keeps its own line.
+      if (this.id() && (e.status === 404 || (e.status === 403 && !opened))) {
+        this.missing.set(e.status === 404 ? 'It may have been removed, or the link may be wrong.' : describeError(e));
+        return;
+      }
     }
     this.error.set(describeError(e, labels));
   }
@@ -818,8 +833,9 @@ export class LiveAlertsPage {
     const ids = this.communities()
       .filter((c) => c.barangay_id === barangay && c.active)
       .map((c) => c.id);
-    if (!this.draft().title)
-      this.setField('title', `${hazard || 'Preparedness'} advisory for ${name ? 'Barangay ' + name : 'the barangay'}`);
+    // Edge matrix K7 (24 Dec 2026): the title fits its box (140 characters), however long the hazard in the link is.
+    const tail = ` advisory for ${name ? 'Barangay ' + name : 'the barangay'}`;
+    if (!this.draft().title) this.setField('title', (hazard || 'Preparedness').slice(0, 140 - tail.length).trim() + tail);
     this.draft.update((d) => ({
       ...d,
       audience: ids.length ? 'communities' : d.audience,
@@ -1165,6 +1181,11 @@ export class LiveAlertsPage {
   });
   readonly draftBad = computed<ReadonlySet<string>>(() => new Set(this.draftTried() ? this.draftMissing().map((m) => m[0]) : []));
   async save() {
+    // N17 (24 Dec 2026): an advisory link that did not load is never saved as a new advisory.
+    if (this.id() && !this.bundle()) {
+      this.error.set('This advisory couldn’t be loaded, so nothing was saved. Go back to Advisories & alerts and open it again.');
+      return;
+    }
     if (!this.allowed('Edit advisory')) return;
     const miss = this.draftMissing();
     if (miss.length) {
@@ -1205,7 +1226,8 @@ export class LiveAlertsPage {
   ) {
     if (!this.allowed(action)) return;
     const b = this.bundle();
-    if (!b && !creating) return;
+    // N17: only a page with no advisory in its link creates one.
+    if (!b && (!creating || this.id())) return;
     const epoch = this.epoch,
       key = {
         expected_version: b?.advisory.version ?? 0,

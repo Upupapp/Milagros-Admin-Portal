@@ -8,6 +8,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { BarangayIds } from '../../core/incident-register-api';
+import { searchWords } from '../../core/text-match';
 import { ApiError, FieldLabels, describeError, isStaleWrite } from '../../core/api-client';
 import { plural } from '../../core/overview';
 import { familyNeeds } from '../../core/family-needs';
@@ -241,10 +243,11 @@ export class LiveEvacuees {
    */
   readonly query = signal('');
   readonly shownRows = computed(() => {
-    const q = this.query().trim().toLowerCase();
+    // Edge matrix K5 (24 Dec 2026): accents and case don't matter ("nino" finds "Niño"), as on Check in a family.
+    const q = searchWords(this.query());
     if (!q) return this.rows();
     return this.rows().filter(
-      (c) => c.display.family_name.toLowerCase().includes(q) || c.display.members.some((m) => m.name.toLowerCase().includes(q)),
+      (c) => searchWords(c.display.family_name).includes(q) || c.display.members.some((m) => searchWords(m.name).includes(q)),
     );
   });
   /** The registry's selected row (the first shown until one is picked). */
@@ -315,7 +318,22 @@ export class LiveEvacuees {
     ];
   });
   readonly context = signal<EvacContext | null>(null);
-  readonly rows = signal<EvacBundle[]>([]);
+  /** Every family the server listed, before the barangay limit below. */
+  private readonly loaded = signal<EvacBundle[]>([]);
+  /**
+   * Edge matrix M5 (24 Dec 2026): the server ids of the barangays this list may show (the person's barangays, narrowed by
+   * the header's choice), or null for all. Every list is limited to the person's barangays (ACCESS_MODEL.md); a family
+   * belongs to its own barangay.
+   */
+  private readonly scopeIds = signal<ReadonlySet<string> | null>(null);
+  private readonly barangayIds = inject(BarangayIds);
+  private scopeSeq = 0;
+  /** The families in the list: those the server sent, inside the barangays this person may see. */
+  readonly rows = computed(() => {
+    const ids = this.scopeIds(),
+      all = this.loaded();
+    return ids === null ? all : all.filter((c) => ids.has(c.aggregate.barangay_id));
+  });
   readonly next = signal<string | null>(null);
   /**
    * The registry's first page has arrived (E2E 11 Dec 2026: the list read "0 shown" and "No families registered" while it
@@ -384,6 +402,11 @@ export class LiveEvacuees {
   /** What the assistance form says under its fields: what is missing, or why the server refused it (nothing was saved). */
   readonly aidProblem = signal('');
   constructor() {
+    // M5: the barangays this list may show follow the person's access and the header's choice.
+    effect(() => {
+      const names = this.access.barangaysFor(this.tab);
+      untracked(() => void this.readScope(names));
+    });
     effect(() => {
       this.access.current();
       this.access.signedIn();
@@ -401,7 +424,7 @@ export class LiveEvacuees {
       this.busy.set(false);
       this.recovered.set(null);
       this.record.set(null);
-      this.rows.set([]);
+      this.loaded.set([]);
       this.listed.set(false);
       this.latest.set(null);
       this.assistance.set([]);
@@ -463,7 +486,7 @@ export class LiveEvacuees {
   }
   private clearProtected() {
     this.context.set(null);
-    this.rows.set([]);
+    this.loaded.set([]);
     this.next.set(null);
     this.listed.set(false);
     this.query.set('');
@@ -542,6 +565,22 @@ export class LiveEvacuees {
       !this.readRequired()
     );
   }
+  /** M5: turns the barangay names in scope into the ids the families carry. Nothing is listed until they are known. */
+  private async readScope(names: string[] | null) {
+    const seq = ++this.scopeSeq;
+    if (names === null) {
+      this.scopeIds.set(null);
+      return;
+    }
+    this.scopeIds.set(new Set());
+    try {
+      const byName = await this.barangayIds.byName();
+      if (seq === this.scopeSeq) this.scopeIds.set(new Set(names.map((n) => byName.get(n)).filter((id): id is string => !!id)));
+    } catch {
+      if (seq === this.scopeSeq)
+        this.notice.set('The barangays in your access could not be read, so no family is listed. Refresh the page to try again.');
+    }
+  }
   private async initial() {
     if (this.view === 'unavailable') return;
     await this.run(async (g) => {
@@ -551,7 +590,7 @@ export class LiveEvacuees {
       if (this.view === 'registry') {
         const p = await this.api.list(undefined, this.controller.signal);
         if (g === this.generation) {
-          this.rows.set(p.items);
+          this.loaded.set(p.items);
           this.next.set(p.next_cursor);
           this.listed.set(true);
         }
@@ -819,7 +858,7 @@ export class LiveEvacuees {
     });
   }
   refreshRegistry(more = false) {
-    this.rows.set(more ? this.rows() : []);
+    this.loaded.set(more ? this.loaded() : []);
     if (!more) this.listed.set(false);
     void this.run(async (g) => {
       const context = await this.api.context(this.controller.signal);
@@ -827,7 +866,7 @@ export class LiveEvacuees {
       this.context.set(context);
       const p = await this.api.list(more ? (this.next() ?? undefined) : undefined, this.controller.signal);
       if (g === this.generation) {
-        this.rows.set(more ? [...this.rows(), ...p.items] : p.items);
+        this.loaded.set(more ? [...this.loaded(), ...p.items] : p.items);
         this.next.set(p.next_cursor);
         this.listed.set(true);
       }

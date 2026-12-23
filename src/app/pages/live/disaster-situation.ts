@@ -1,0 +1,208 @@
+import { dayTime, fmtDate } from '../../core/dates';
+import { DisasterItem, HAZARD_LABEL, LEVEL_LABEL, lateText, showsLevel, untilText } from '../../core/disasters-api';
+import { RegisterItem, typeLabel } from '../../core/incident-register-api';
+import { num } from '../../core/money';
+import type { PrintSection, PrintSheet } from '../../core/print';
+import type { ReliefCycle } from '../../core/relief-api';
+import { DISASTER_STATE_LABEL, phaseLabel } from '../../core/status';
+import { isClosed } from './incident-map';
+import { operationStatus } from './relief-operations';
+
+/** Centers now, for the whole municipality (the server does not split them by disaster). */
+export interface CentresNow {
+  people: number | null;
+  families: number | null;
+  open: number;
+  left: number | null;
+  fullest: { name: string; present: number | null; capacity: number | null }[];
+}
+/** One relief operation of the disaster, with the families handed out to (null when it could not be counted). */
+export interface ReliefNow {
+  op: ReliefCycle;
+  served: { n: number; more: boolean } | null;
+}
+export interface AdvisoryNow {
+  title: string;
+  level: string;
+  area: string;
+  published_at: string;
+}
+/**
+ * FI-18 (24 Dec 2026): what the disaster page has read, for the Mayor's one page. Each part is null when the person
+ * cannot see it or it could not be read; its `say` then names why on the sheet.
+ */
+export interface Situation {
+  item: DisasterItem;
+  incidents: RegisterItem[] | null;
+  incMore: boolean;
+  centres: CentresNow | null;
+  centresSay: string;
+  relief: ReliefNow[] | null;
+  reliefSay: string;
+  advisories: AdvisoryNow[] | null;
+  advSay: string;
+  advLinked: boolean;
+}
+
+/** The order phases are read in, so the sheet lists them as the work moves. */
+const PHASE_ORDER = ['received', 'validated', 'dispatched', 'responding', 'closure_review'].map((k) => phaseLabel(k));
+const phaseKey = (x: RegisterItem) => (x.kind === 'command' ? x.phase : x.legacy_status) ?? '';
+const NOT_IN_ACCESS = 'Not in your access.';
+
+/** A relief operation is open until it is closed (the Relief operations page's own rule). */
+export const reliefOpen = (c: Pick<ReliefCycle, 'active' | 'closed_at'>) => c.active && !c.closed_at;
+
+/** "Next SitRep (no. 5) due 24 Dec 2026, 3:00 PM, in 2 h; then every 6 hours", or overdue, or none due. */
+export function nextSitrepLine(item: DisasterItem, now = Date.now()): string {
+  const sr = item.sitrep;
+  if (!sr) return '';
+  if (!sr.next_due_at) return item.disaster.state === 'completed' ? 'No SitRep is due: this disaster is completed.' : '';
+  const no = 'Next SitRep (no. ' + (sr.count + 1) + ') ';
+  const every = sr.every_hours ? '; then every ' + (sr.every_hours === 1 ? 'hour' : sr.every_hours + ' hours') : '';
+  return sr.overdue
+    ? no + 'is overdue: ' + lateText(sr.next_due_at, now) + ' (' + dayTime(sr.next_due_at, now) + ')' + every
+    : no + 'due ' + dayTime(sr.next_due_at, now) + ', ' + untilText(sr.next_due_at, now) + every;
+}
+
+function incidentParts(s: Situation, now: number): PrintSection[] {
+  const inc = s.item.figures.incidents,
+    rows = s.incidents;
+  if (!inc && !rows) {
+    return [{ title: 'Incidents', heads: ['Phase', 'Reports'], rows: [], empty: NOT_IN_ACCESS }];
+  }
+  const all = rows ?? [],
+    open = all.filter((x) => !isClosed(phaseKey(x))),
+    by = new Map<string, number>();
+  for (const x of open) {
+    const p = phaseLabel(phaseKey(x));
+    by.set(p, (by.get(p) ?? 0) + 1);
+  }
+  const rank = (p: string) => (PHASE_ORDER.includes(p) ? PHASE_ORDER.indexOf(p) : PHASE_ORDER.length);
+  const phases: (string | number)[][] = [...by]
+    .sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]))
+    .map(([p, n]) => [p, num(n)]);
+  const closed = all.length - open.length;
+  if (rows && closed) phases.push(['Closed', num(closed)]);
+  const oldest = [...open]
+    .sort((a, b) => a.received_at.localeCompare(b.received_at))
+    .slice(0, 5)
+    .map((x) => [x.ref, typeLabel(x.type), x.barangay || 'Not recorded', phaseLabel(phaseKey(x)), dayTime(x.received_at, now)]);
+  return [
+    {
+      title: 'Incidents by phase',
+      lines: [
+        inc ? num(inc.open) + ' open of ' + num(inc.total) + ' linked to this disaster' : '',
+        s.incMore ? 'Phases counted from the newest ' + num(all.length) + ' linked reports' : '',
+      ],
+      heads: ['Phase', 'Reports'],
+      rows: phases,
+      empty: rows ? 'No incident report is linked to this disaster.' : 'The reports could not be read.',
+    },
+    {
+      title: 'Oldest open incidents',
+      heads: ['Reference', 'Type', 'Barangay', 'Phase', 'Received'],
+      rows: oldest,
+      empty: rows ? 'No incident is open.' : 'The reports could not be read.',
+    },
+  ];
+}
+
+function centresPart(s: Situation): PrintSection {
+  const c = s.centres,
+    fig = (v: number | null, one: string, many: string) => (v === null ? 'Not counted ' + many : num(v) + ' ' + (v === 1 ? one : many));
+  return {
+    title: 'People in evacuation centers',
+    lines: c
+      ? [
+          fig(c.people, 'person', 'people') +
+            ' · ' +
+            fig(c.families, 'family', 'families') +
+            ' · ' +
+            num(c.open) +
+            (c.open === 1 ? ' open center' : ' open centers') +
+            (c.left === null ? '' : ' · ' + fig(c.left, 'place', 'places') + ' left'),
+          'All centers in the municipality, not only for this disaster. Fullest first:',
+        ]
+      : [],
+    heads: ['Center', 'People inside', 'Capacity'],
+    rows: (c?.fullest ?? []).map((x) => [
+      x.name,
+      x.present === null ? 'Not counted' : num(x.present),
+      x.capacity === null ? 'Not set' : num(x.capacity),
+    ]),
+    empty: c ? 'No one is in a center now.' : s.centresSay || NOT_IN_ACCESS,
+  };
+}
+
+function damagePart(s: Situation): PrintSection {
+  const d = s.item.figures.damage,
+    known = (v: number | null) => (v === null ? 'Not counted' : num(v));
+  return {
+    title: 'Damage by barangay (validated reports)',
+    lines: d
+      ? [
+          num(d.validated) +
+            ' of ' +
+            num(d.assessments) +
+            ' reports validated · ' +
+            known(d.families) +
+            ' families · ' +
+            known(d.people) +
+            ' people affected',
+        ]
+      : [],
+    heads: ['Barangay', 'Families', 'People'],
+    rows: (d?.by_barangay ?? []).map((b) => [b.barangay, known(b.families), known(b.people)]),
+    empty: d ? 'No damage report is validated yet.' : NOT_IN_ACCESS,
+  };
+}
+
+function reliefPart(s: Situation): PrintSection {
+  const r = s.relief;
+  return {
+    title: 'Relief operations',
+    lines: r?.length ? ['Families served: families whose relief was handed out'] : [],
+    heads: ['Operation', 'State', 'Families served'],
+    rows: (r ?? []).map((x) => [
+      x.op.name,
+      operationStatus(x.op).label,
+      x.served ? num(x.served.n) + (x.served.more ? '+' : '') : 'Not counted',
+    ]),
+    empty: r ? 'No relief operation is recorded for this disaster.' : s.reliefSay || NOT_IN_ACCESS,
+  };
+}
+
+function advisoryPart(s: Situation, now: number): PrintSection {
+  const a = s.advisories;
+  return {
+    title: s.advLinked ? 'Advisories for this disaster' : 'Advisories in effect',
+    lines: a && !s.advLinked && a.length ? ['Every advisory in effect now: advisories are not linked to a disaster yet'] : [],
+    heads: ['Advisory', 'Level', 'Area', 'Published'],
+    rows: (a ?? []).map((x) => [x.title, x.level, x.area || 'Not recorded', dayTime(x.published_at, now)]),
+    empty: a ? 'No advisory is in effect.' : s.advSay || NOT_IN_ACCESS,
+  };
+}
+
+/**
+ * FI-18: the Mayor's one page for a disaster, from what the disaster page reads: incidents by phase and the oldest open
+ * ones, people in centers and the fullest centers, validated damage by barangay, relief operations with the families
+ * served, the advisories in effect, and when the next SitRep is due.
+ */
+export function situationSheet(s: Situation, by: string, now = Date.now()): PrintSheet {
+  const d = s.item.disaster;
+  const head = [
+    HAZARD_LABEL[d.hazard],
+    ...(showsLevel(d) ? [LEVEL_LABEL[d.level]] : []),
+    DISASTER_STATE_LABEL[d.state],
+    'started ' + fmtDate(d.started_on) + (d.ended_on ? ', ended ' + fmtDate(d.ended_on) : ''),
+  ].join(' · ');
+  return {
+    title: d.name + ': situation now',
+    lines: [head, nextSitrepLine(s.item, now)],
+    heads: [],
+    rows: [],
+    empty: '',
+    by,
+    sections: [...incidentParts(s, now), centresPart(s), damagePart(s), reliefPart(s), advisoryPart(s, now)],
+  };
+}

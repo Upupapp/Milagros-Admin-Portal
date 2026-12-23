@@ -1,9 +1,9 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Navigation, Router } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { AlertCandidate, AlertCommunity, AlertContext, AlertMember } from '../../core/alerts-api';
 import { ApiError, describeError } from '../../core/api-client';
-import { AUDIENCE_LABELS, audienceSource, canManageAudiences } from '../../core/audiences';
+import { AUDIENCE_LABELS, ComposeStash, audienceSource, canManageAudiences } from '../../core/audiences';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
@@ -14,6 +14,9 @@ import { fmtDate, manilaDay } from '../../core/dates';
 import { BackLink } from '../back-link';
 
 const BASE = '/sakuna/advisories-and-alerts';
+/** Edge matrix N27 (24 Dec 2026): leaving Audiences for this address is the way back to the draft being composed. */
+export const backToComposer = (url: string) =>
+  url === BASE + '/compose' || url.startsWith(BASE + '/compose/') || url.startsWith(BASE + '/compose?');
 const DAY = 86400000;
 /** "2026-11-18" for a Manila calendar day, `days` from now. */
 /** The end of a Manila calendar day as an instant: what "Valid until" means. */
@@ -287,10 +290,18 @@ export class AdvisoryAudiences {
   protected readonly backLink = computed(() => (this.back ? BASE + '/' + this.back : BASE));
   protected readonly backLabel = computed(() => (this.back ? 'Back to the advisory' : 'Advisories & alerts'));
 
+  private readonly router = inject(Router);
+  private readonly stash = inject(ComposeStash);
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.epoch++;
       this.controller?.abort();
+      // N27: the draft the composer kept is for the way back only; going anywhere else lets it go.
+      const nav =
+        (this.router as unknown as { currentNavigation?: () => Navigation | null }).currentNavigation?.() ??
+        this.router.getCurrentNavigation?.();
+      const to = nav ? this.router.serializeUrl(nav.finalUrl ?? nav.extractedUrl) : '';
+      if (!backToComposer(to)) this.stash.drop();
     });
     effect(() => {
       this.access.current();
@@ -579,7 +590,13 @@ export class AdvisoryAudiences {
     this.problem.set(describeError(e, AUDIENCE_LABELS));
     // Someone else changed it: show what is there now.
     if (e instanceof ApiError && e.status === 409) {
-      void this.load();
+      const open = this.editing()?.id;
+      void this.load().then(() => {
+        // Edge matrix I27 (24 Dec 2026): the open edit form now works from the version just read, so saving again
+        // is the person's choice after seeing the message, not a refusal on every try until the form is reopened.
+        const latest = open ? this.rows().find((x) => x.id === open) : undefined;
+        if (latest && this.editing()?.id === open) this.editing.set(latest);
+      });
       void this.loadMembers();
     }
   }

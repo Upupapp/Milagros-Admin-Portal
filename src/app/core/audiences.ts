@@ -84,6 +84,10 @@ export class ComposeStash {
     this.held = null;
     return h && h.key === key ? { draft: h.draft as T, reason: h.reason } : null;
   }
+  /** Edge matrix N27 (24 Dec 2026): the way back was not taken, so a later, fresh Compose starts empty. */
+  drop() {
+    this.held = null;
+  }
 }
 
 const SAMPLE_OFFICE = { id: 'sample-mdrrmo', name: 'MDRRMO (sample)' };

@@ -106,6 +106,9 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
       @if (error()) {
         <p class="rnote bad" role="alert">{{ error() }}</p>
       }
+      @if (closeNote()) {
+        <p class="rnote warn" role="status">{{ closeNote() }}</p>
+      }
       <app-relief-rule-pending />
       <section class="rcard">
         <div class="rtitle"><h2>Operations</h2><span class="sp"></span>
@@ -308,6 +311,9 @@ export class ReliefOperationsPage {
   readonly done = signal('');
   readonly busy = signal(false);
   readonly error = signal('');
+  /** Why a ?close= link opened no close form (edge matrix N23). */
+  readonly closeNote = signal('');
+  private askChecked = false;
   readonly closing = signal<ReliefCycle | null>(null);
   readonly impact = signal<ReliefCloseImpact | null>(null);
   readonly reason = signal('');
@@ -403,6 +409,14 @@ export class ReliefOperationsPage {
       this.rows.set(out);
       this.more.set(more);
       const ask = this.askClose ? out.find((c) => c.id === this.askClose && this.isOpen(c)) : undefined;
+      // Edge matrix N23 (24 Dec 2026): a close link for an operation that is closed already, or not in the list, says so once.
+      if (this.askClose && !this.askChecked) {
+        this.askChecked = true;
+        const row = out.find((c) => c.id === this.askClose);
+        if (row?.closed_at) this.closeNote.set('That relief operation is closed already, so there is nothing to close.');
+        else if (!row && !more)
+          this.closeNote.set('That relief operation isn’t in the list. It may have been removed, or the link may be wrong.');
+      }
       if (ask && this.catalogue() && !this.closing()) {
         this.page.set(Math.floor(out.indexOf(ask) / 10));
         void this.startClose(ask);

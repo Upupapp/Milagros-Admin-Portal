@@ -368,6 +368,9 @@ describe('Final-QA F-3: a human-paced relief approval', () => {
     expect(m.conflict()).toBe(true);
     expect(m.pending()).toBeNull();
     expect(m.error()).toContain('nothing was recorded');
+    // Edge matrix I32 (24 Dec 2026): the line names the card's real button, and no button that is not there.
+    expect(m.error()).toContain('Press Load the latest details');
+    expect(m.error()).not.toContain('Compare current decision evidence');
   });
   it('sends nothing when what the reviewer saw changed, and names it', async () => {
     const c = context(),

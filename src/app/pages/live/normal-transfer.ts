@@ -6,16 +6,18 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { describeError } from '../../core/api-client';
+import { admissionReference, rememberAdmission } from '../../core/command-admission-api';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NormalTransferModel } from '../../core/normal-transfer-model';
 import { counterText, physicalStageText, transferReasonText, transferStateText } from '../../core/normal-transfer-presentation';
 import type { Phase, Kind, TransferState } from '../../core/normal-transfer-types';
 import { plainKey } from '../../core/plain-words';
 import { plural } from '../../core/overview';
+import { AdmissionReference } from './admission-reference';
 
 @Component({
   selector: 'app-normal-transfer',
-  imports: [FormsModule, RouterLink, ManilaPipe],
+  imports: [AdmissionReference, FormsModule, RouterLink, ManilaPipe],
   templateUrl: './normal-transfer.html',
   styleUrl: './normal-transfer.css',
 })
@@ -95,6 +97,14 @@ export class NormalTransferPage {
       this.model.current()?.drafts.filter((draft) => draft.actor_user_id === this.model.context()?.actor.user_id && !draft.consumed_at) ??
       [],
   );
+  /**
+   * Live test E2.26 (24 Dec 2026): a destination receipt's reference, which the incident's admission step asks for. Only a
+   * completed receipt has one: the server refuses a reservation, a departure or a draft there.
+   */
+  readonly admissionRef = computed(() => {
+    const r = this.model.receipt();
+    return r?.kind === 'receive' && r.transfer_state === 'received' ? admissionReference('transfer', r.client_uuid) : '';
+  });
   private epoch = 0;
 
   constructor() {
@@ -119,6 +129,22 @@ export class NormalTransferPage {
       this.model.draft();
       this.model.pending();
       untracked(() => this.clearPhysical());
+    });
+    // Kept on this computer so the incident's admission step can offer it as a choice (the server has no such list).
+    effect(() => {
+      const r = this.model.receipt(),
+        reference = this.admissionRef();
+      if (!r || !reference) return;
+      untracked(() =>
+        rememberAdmission(r.acting_person_id, {
+          reference,
+          kind: 'transfer',
+          recorded_at: r.recorded_at,
+          centre_label: r.selection.destination.centre_label,
+          room_label: r.selection.destination.room_label,
+          people: r.selection.member_ids.length,
+        }),
+      );
     });
     const timer = setInterval(() => this.now.set(Date.now()), 1000);
     inject(DestroyRef).onDestroy(() => {

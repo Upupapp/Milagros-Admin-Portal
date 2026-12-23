@@ -23,6 +23,8 @@ import { leaveConfiguration } from './core/configuration-guard';
 import { leaveBalitaCompose } from './pages/live/balita-leave';
 import { leaveAddResident } from './pages/live/add-resident-leave';
 import { leaveCentreTeams } from './pages/live/centre-teams-leave';
+import { leaveContactEdit } from './pages/live/coordination-leave';
+import { leaveCommandResource } from './pages/live/command-leave';
 import { IMPORT_AREAS, importGuard } from './pages/live/import-kinds';
 import { Shell } from './layout/shell';
 import { reliefNeedsMatcher } from './core/relief-needs-route';
@@ -110,6 +112,8 @@ export const routes: Routes = [
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: view === 'matrix' ? [subGuard, personPageGuard] : [subGuard],
+        // Test matrix E6.3 (24 Dec 2026): leaving a contact edit with unsaved changes asks first.
+        ...(view === 'verify' ? { canDeactivate: [leaveContactEdit] } : {}),
         // Flow 4 (17 Dec 2026): the directory is a board like Hotlines (its banner draws the Hotlines tabs itself).
         data: { tab, sub, view, ...(view === 'directory' ? { board: true } : {}) },
         title: COORDINATION_TITLES[view] + ' · Milagros Admin',
@@ -294,6 +298,8 @@ export const routes: Routes = [
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: [subGuard],
+        // Test matrix E1.17 (24 Dec 2026): leaving a half-filled team or asset asks first.
+        ...(view === 'resource-edit' ? { canDeactivate: [leaveCommandResource] } : {}),
         data: {
           tab: 'sakuna',
           sub: 'command-and-response',

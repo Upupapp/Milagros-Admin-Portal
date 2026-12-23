@@ -7,7 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { allDamageEvents, DamageApi, type DamageEvent } from '../../core/damage-api';
 import { fmtDate, manilaDay } from '../../core/dates';
-import { HAZARDS, HAZARD_LABEL, LEVELS, LEVEL_LABEL, type Hazard, type Level } from '../../core/disasters-api';
+import { HAZARDS, HAZARD_LABEL, LEVELS, LEVEL_LABEL, usesSignal, type Hazard, type Level } from '../../core/disasters-api';
 import { ReliefApi, reliefStageC, type ReliefCycle, type ReliefCycleData, type ReliefOfficeOption } from '../../core/relief-api';
 import { PlanStock, fromSites, fromUnits, planError, planProblem, toSites, toUnits, type PlanRow } from '../../core/relief-plan';
 import { unitFor } from '../../core/relief-qty';
@@ -203,7 +203,8 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                   <!-- Sakuna review (23 Dec 2026): a disaster recorded here keeps its kind and signal level, not "Other". -->
                   <div class="rkl">
                     <label class="rfield">Kind<select name="event-hazard" [ngModel]="eventHazard()" (ngModelChange)="eventHazard.set($event)">@for (h of hazards; track h) { <option [value]="h">{{ hazardLabel[h] }}</option> }</select></label>
-                    <label class="rfield">Signal level<select name="event-level" [ngModel]="eventLevel()" (ngModelChange)="eventLevel.set($event)">@for (l of levels; track l) { <option [value]="l">{{ levelLabel[l] }}</option> }</select></label>
+                    <!-- FI-41: the signal level only for a typhoon or its storm surge; other kinds are saved with no signal. -->
+                    @if (usesSignal(eventHazard())) { <label class="rfield">Signal level<select name="event-level" [ngModel]="eventLevel()" (ngModelChange)="eventLevel.set($event)">@for (l of levels; track l) { <option [value]="l">{{ levelLabel[l] }}</option> }</select></label> }
                   </div>
                 } @else {
                   <p class="rnote warn" role="status">
@@ -416,6 +417,7 @@ export class ReliefNextRoundPage {
   protected readonly levels = LEVELS;
   protected readonly hazardLabel = HAZARD_LABEL;
   protected readonly levelLabel = LEVEL_LABEL;
+  protected readonly usesSignal = usesSignal;
   readonly name = signal('');
   readonly opens = signal('');
   readonly closes = signal('');
@@ -750,7 +752,7 @@ export class ReliefNextRoundPage {
         client_uuid: crypto.randomUUID(),
         name: this.event().trim(),
         hazard: this.eventHazard(),
-        level: this.eventLevel(),
+        level: usesSignal(this.eventHazard()) ? this.eventLevel() : 'none',
         started_on: opens < today ? opens : today,
         source: 'Recorded in the admin portal by ' + me,
       });

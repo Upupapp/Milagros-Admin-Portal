@@ -58,6 +58,32 @@ describe('printed lists', () => {
     expect(el.querySelector('tfoot td')!.textContent).not.toContain('confidential');
   });
 
+  it('prints several parts under one title, each with its heading and table, and closes with the printed line once', () => {
+    const el = buildSheet(
+      document,
+      {
+        title: 'Situation now',
+        lines: ['Sample disaster'],
+        heads: [],
+        rows: [],
+        empty: '',
+        by: 'MDRRMO staff',
+        sections: [
+          { title: 'Incidents', lines: ['2 open'], heads: ['Phase', 'Count'], rows: [['Received', 2]], empty: 'None' },
+          { title: 'Advisories in effect', heads: ['Title'], rows: [], empty: 'No advisory in effect.' },
+        ],
+      },
+      at,
+    );
+    expect(Array.from(el.querySelectorAll('.ps-section h2')).map((h) => h.textContent)).toEqual(['Incidents', 'Advisories in effect']);
+    expect(el.querySelectorAll('table').length).toBe(2);
+    expect(el.querySelector('.ps-section .ps-line')!.textContent).toBe('2 open');
+    expect(el.querySelector('.ps-section:nth-of-type(2) .ps-empty')!.textContent).toBe('No advisory in effect.');
+    expect(el.querySelector('tfoot')).toBeNull();
+    expect(el.querySelectorAll('.ps-foot').length).toBe(1);
+    expect(el.querySelector('.ps-foot')!.textContent).toBe('Printed 18 Nov 2026, 1:30 PM by MDRRMO staff');
+  });
+
   it('prints only the sheet, then takes it away; a second print replaces a sheet still waiting', () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => {});
     const sheet = { title: 'Advisories in effect', heads: ['Level'], rows: [['Danger']], empty: 'none', by: 'x' };

@@ -21,6 +21,7 @@ import {
 } from '../../core/executive-api';
 import { exportFileName } from '../../core/file-names';
 import { plainKey } from '../../core/plain-words';
+import { printSheet } from '../../core/print';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { REPORT_KINDS, comparedFigures, reportView } from '../../core/report-view';
 import { reportFigures, reportGaps, reportNotes } from '../../core/report-words';
@@ -680,6 +681,31 @@ export class LiveExecutivePage {
         this.busy.set(false);
       }
     }
+  }
+  /**
+   * FI-56 (24 Dec 2026): the open saved report on A4, from the figures on screen: each figure with its validated and
+   * not-yet-validated values, then the notes. Anyone who can open the report can print it; Excel and the data file stay
+   * with Export reports. Nothing is sent or stored.
+   */
+  printReport() {
+    const r = this.report();
+    if (!r) return;
+    const p = r.manifest.params;
+    const event = this.context()?.events.find((e) => e.id === p.event_id)?.name;
+    printSheet({
+      title: this.kindLabel(p.kind) + ' report',
+      lines: [
+        event ? 'Disaster: ' + event : '',
+        this.reportArea() ? 'Barangays: ' + this.reportArea() : 'Every barangay in the report',
+        'Period: ' + dateTime(p.from) + ' to ' + dateTime(p.through) + ' · saved ' + dateTime(r.created_at),
+        this.gaps(),
+        ...this.notes(),
+      ],
+      heads: ['Figure', 'Validated', 'Not validated yet', 'No data from'],
+      rows: this.figures().map((f) => [f.label, f.validated, f.preliminary, f.missing]),
+      empty: 'This report has no figures.',
+      by: this.access.current().role,
+    });
   }
   /** Section 32 (Kim, 18 Dec 2026): Excel is a real workbook in the portal's greens; the server still offers CSV. */
   async export(format: 'json' | 'xlsx') {

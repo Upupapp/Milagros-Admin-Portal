@@ -8,6 +8,9 @@ import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, PinnedDisasters }
 import { Disasters, day, disasterViews } from './disasters';
 import { IncidentRegisterApi, RegisterItem } from '../../core/incident-register-api';
 import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
+import { ReliefApi, ReliefCycle } from '../../core/relief-api';
+import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { until } from '../../../testing/until';
 
 // Sakuna step 2 (Kim, 19 Nov 2026): the Disasters dashboard and one disaster's Overview. Sample data only.
 const person = (items: Record<string, string[]>, extra: Partial<Person> = {}): Person => ({
@@ -153,6 +156,7 @@ async function setup(
     linked?: RegisterItem[];
     advisories?: object;
     centres?: object;
+    relief?: ReliefCycle[];
   } = {},
 ) {
   const who = opts.who ?? person({ 'Reports & executive': ['View', 'Manage disasters'], 'Evacuee monitoring': ['View'] });
@@ -189,6 +193,8 @@ async function setup(
       .fn()
       .mockResolvedValue(opts.centres ?? { managed: { status: 'denied', reasons: [], complete: false, checked_at: '', data: null } }),
   };
+  const relief = { cycles: vi.fn().mockResolvedValue({ items: opts.relief ?? [], next_cursor: null }) };
+  const intake = { queue: vi.fn().mockResolvedValue({ items: [], next_cursor: null }) };
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
@@ -210,6 +216,8 @@ async function setup(
       { provide: PinnedDisasters, useValue: pinned },
       { provide: IncidentRegisterApi, useValue: register },
       { provide: SakunaAnalyticsApi, useValue: analytics },
+      { provide: ReliefApi, useValue: relief },
+      { provide: ReliefIntakeApi, useValue: intake },
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -225,7 +233,7 @@ async function setup(
     await harness.navigateByUrl(url);
     await new Promise((r) => setTimeout(r));
   };
-  return { harness, page, api, pinned, el, text, go, register, analytics };
+  return { harness, page, api, pinned, el, text, go, register, analytics, relief, intake };
 }
 
 describe('Sakuna step 2: Disasters', () => {
@@ -611,7 +619,8 @@ describe('Sakuna step 2: Disasters', () => {
     expect(s.text()).toContain('Sample flood advisory');
     expect(s.text()).toContain('Sample heat advisory');
     expect(s.text()).toContain('Advisories aren’t linked to a disaster yet; these are all the advisories in effect now.');
-    expect(s.el().querySelector('.cards4 a')?.getAttribute('href')).toBe('/sakuna/incident-reports?event=d1');
+    // FI-19: Active incidents opens the open ones only, so the list matches the figure.
+    expect(s.el().querySelector('.cards4 a')?.getAttribute('href')).toBe('/sakuna/incident-reports?event=d1&status=open');
     // The map: closed incidents only with "Show closed"; the one without a place is counted, not pinned.
     const pins = () => Array.from(s.el().querySelectorAll('app-incident-map .pin')).map((p) => p.getAttribute('aria-label'));
     expect(pins()).toEqual(['IR-2026-0433, SOS, Brgy. Bangad, Received', 'IR-2026-0434, Flooding, Brgy. Bangad, Responding']);
@@ -790,5 +799,198 @@ describe('Sakuna step 2: Disasters', () => {
       .click();
     s.harness.fixture.detectChanges();
     expect(s.text()).not.toContain('No disaster is being monitored now.');
+  });
+});
+
+describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelectorAll('body > .print-sheet').forEach((n) => n.remove());
+    document.body.classList.remove('printing');
+  });
+  const everyone = () =>
+    person({
+      'Reports & executive': ['View', 'Generate reports', 'Manage disasters'],
+      'Incident reports': ['View'],
+      'Damage & needs': ['View'],
+      'Evacuee monitoring': ['View'],
+      'Evacuation centres': ['View'],
+      'Relief & logistics': ['View'],
+      'Advisories & alerts': ['View'],
+    });
+  const MANAGED = {
+    status: 'available',
+    reasons: [],
+    complete: true,
+    checked_at: '',
+    data: {
+      assigned_centres: 2,
+      evaluated_centres: 2,
+      reported_open_centres: 2,
+      current_approved_centres: 2,
+      unknown_centres: 0,
+      present_people: 30,
+      present_families: 8,
+      reserved_people: 0,
+      approved_capacity_people: 80,
+      capacity_residual_people: 50,
+      by_centre: [
+        { centre_id: 'a', name: 'Sample Center A', present: 5, reserved: 0, capacity: 40, residual: 35 },
+        { centre_id: 'b', name: 'Sample Center B', present: 25, reserved: 0, capacity: 40, residual: 15 },
+      ],
+      excluded: [],
+    },
+  };
+  /** A relief operation (synthetic). */
+  const op = (id: string, over: Partial<ReliefCycle> = {}) =>
+    ({
+      id,
+      code: 'OP-' + id,
+      name: 'Sample relief ' + id,
+      event_id: 'd1',
+      active: true,
+      closed_at: null,
+      opens_at: '2026-09-25T00:00:00Z',
+      closes_at: '2026-10-25T00:00:00Z',
+      ...over,
+    }) as ReliefCycle;
+  const button = (s: { el: () => HTMLElement }, t: string) =>
+    Array.from(s.el().querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === t);
+
+  it('FI-41: the start form asks the signal level only for a typhoon or storm surge, and sends none for an earthquake', async () => {
+    const s = await setup();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    button(s, 'Start a disaster record')!.click();
+    const level = s.el().querySelector<HTMLSelectElement>('#dz-level')!;
+    level.value = 'signal_2';
+    level.dispatchEvent(new Event('change'));
+    const kind = s.el().querySelector<HTMLSelectElement>('#dz-hazard')!;
+    kind.value = 'earthquake';
+    kind.dispatchEvent(new Event('change'));
+    expect(s.el().querySelector('#dz-level')).toBeNull();
+    const name = s.el().querySelector<HTMLInputElement>('#dz-name')!;
+    name.value = 'Sample earthquake';
+    name.dispatchEvent(new Event('input'));
+    s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
+    await until(() => s.api.create.mock.calls.length > 0);
+    expect(s.api.create).toHaveBeenCalledWith(expect.objectContaining({ hazard: 'earthquake', level: 'none' }));
+  });
+
+  it('FI-41: an earthquake shows its kind, never "No signal"; a level set before can still be cleared', async () => {
+    const s = await setup({ url: '/sakuna/disasters/d1', one: item(disaster({ hazard: 'earthquake', level: 'none' })) });
+    expect(s.text()).toContain('Earthquake · Active · started 24 Sep 2026');
+    expect(s.text()).toContain('Kind and state');
+    expect(s.text()).not.toContain('No signal');
+    expect(s.el().querySelector('#dz-level-edit')).toBeNull();
+    await s.go('/sakuna/disasters/d1?tab=sitreps');
+    expect(s.text()).toContain('Due every 1 hour · Earthquake');
+    TestBed.resetTestingModule();
+    const old = await setup({ url: '/sakuna/disasters/d1', one: item(disaster({ hazard: 'fire', level: 'signal_2' })) });
+    expect(old.el().querySelector('#dz-level-edit')).not.toBeNull();
+    expect(old.text()).toContain('Signal level and state');
+  });
+
+  it('FI-19: the banner figures open the list they count, only for those who can open it', async () => {
+    const s = await setup({ url: '/sakuna/disasters/d1', who: everyone() });
+    await until(() => s.text().includes('IR-2026-0433'));
+    const fig = (label: string) =>
+      Array.from(s.el().querySelectorAll('.bfig'))
+        .find((d) => d.querySelector('dt')!.textContent === label)!
+        .querySelector('a');
+    expect(fig('open incidents')!.getAttribute('href')).toBe('/sakuna/incident-reports?event=d1&status=open');
+    expect(fig('families affected')!.getAttribute('href')).toBe('/sakuna/disasters/d1/affected');
+    expect(fig('people affected')!.getAttribute('href')).toBe('/sakuna/disasters/d1/affected');
+    expect(fig('damage reports validated')!.getAttribute('href')).toBe('/sakuna/damage-and-needs?event=d1&status=validated');
+    TestBed.resetTestingModule();
+    const few = await setup({ url: '/sakuna/disasters/d1', who: person({ 'Reports & executive': ['View'] }) });
+    expect(few.el().querySelector('.bfig a')).toBeNull();
+  });
+
+  it('FI-21: Mark as completed lists what is still open, each a link, and completing anyway still works', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      who: everyone(),
+      centres: { managed: MANAGED },
+      relief: [op('o1'), op('o2', { active: false, closed_at: '2026-09-26T00:00:00Z' }), op('o3', { event_id: 'd2' })],
+    });
+    await until(() => s.text().includes('Sample flood advisory'));
+    button(s, 'Mark as completed')!.click();
+    await until(() => !!s.el().querySelector('[aria-label="Still open"]'));
+    expect(s.relief.cycles).toHaveBeenCalled();
+    const items = Array.from(s.el().querySelectorAll('[aria-label="Still open"] a')).map(
+      (a) => a.textContent!.trim() + ' ' + a.getAttribute('href'),
+    );
+    expect(items).toEqual([
+      '2 incident reports linked to it are still open /sakuna/incident-reports?event=d1&status=open',
+      '30 people are still in evacuation centers (all centers, not only for this disaster) /sakuna/evacuation-centres?status=in-use',
+      '1 relief operation for it is still open /sakuna/relief-and-logistics/operations?event=d1',
+      '2 advisories are still in effect (all advisories, not only for this disaster) /sakuna/advisories-and-alerts',
+    ]);
+    button(s, 'Yes, mark as completed')!.click();
+    await until(() => s.api.update.mock.calls.length > 0);
+    expect(s.api.update).toHaveBeenCalledWith('d1', expect.objectContaining({ state: 'completed' }));
+  });
+
+  it('FI-21: with nothing open the person can see, it says so', async () => {
+    const quiet = item(disaster());
+    quiet.figures.incidents = { total: 1, open: 0, by_barangay: [] };
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      who: person({ 'Reports & executive': ['View', 'Manage disasters'] }),
+      one: quiet,
+    });
+    button(s, 'Mark as completed')!.click();
+    await until(() => s.text().includes('Nothing you can see is still open.'));
+    expect(s.relief.cycles).not.toHaveBeenCalled();
+  });
+
+  it('FI-18: Print situation now prints one page with every part, from what the page reads', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const s = await setup({ url: '/sakuna/disasters/d1', who: everyone(), centres: { managed: MANAGED }, relief: [op('o1')] });
+    s.intake.queue.mockResolvedValue({
+      items: [
+        { operation: { id: 'o1' }, family: { family_id: 'f1' } },
+        { operation: { id: 'o1' }, family: { family_id: 'f2' } },
+      ],
+      next_cursor: null,
+    });
+    await until(() => s.text().includes('Sample flood advisory'));
+    button(s, 'Print situation now')!.click();
+    await until(() => print.mock.calls.length > 0);
+    const sheet = document.querySelector('body > .print-sheet')!;
+    expect(sheet.querySelector('h1')!.textContent).toBe('Sample typhoon: situation now');
+    expect(Array.from(sheet.querySelectorAll('h2')).map((h) => h.textContent)).toEqual([
+      'Incidents by phase',
+      'Oldest open incidents',
+      'People in evacuation centers',
+      'Damage by barangay (validated reports)',
+      'Relief operations',
+      'Advisories in effect',
+    ]);
+    const text = sheet.textContent!;
+    expect(text).toContain('Typhoon · Signal no. 3 · Active · started 24 Sep 2026');
+    expect(text).toContain('Next SitRep (no. 3) due');
+    expect(text).toContain('30 people · 8 families · 2 open centers · 50 places left');
+    expect(text).toContain('Sample Center B');
+    expect(text).toContain('Jamorawon');
+    expect(text).toContain('Sample flood advisory');
+    const relief = sheet.querySelectorAll('.ps-section')[4];
+    expect(Array.from(relief.querySelectorAll('tbody td')).map((d) => d.textContent)).toEqual(['Sample relief o1', 'Open', '2']);
+    expect(s.intake.queue).toHaveBeenCalledWith(expect.objectContaining({ cycle_id: 'o1', stage: 'given_out' }), undefined);
+  });
+
+  it('L1: a completed disaster offers a final SitRep and says what it is', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters/d1?tab=sitreps',
+      who: person({ 'Reports & executive': ['View', 'Generate reports', 'Manage disasters'] }),
+      one: item(
+        disaster({ state: 'completed', ended_on: '2026-09-30' }),
+        120,
+        sitrep({ tier: null, every_hours: null, next_due_at: null }),
+      ),
+    });
+    expect(s.text()).toContain('None due: this disaster is completed. A final SitRep saves its figures at the close.');
+    expect(button(s, 'Generate final SitRep')).toBeTruthy();
+    expect(button(s, 'Generate SitRep')).toBeUndefined();
   });
 });

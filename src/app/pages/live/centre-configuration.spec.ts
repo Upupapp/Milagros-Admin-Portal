@@ -18,6 +18,7 @@ import {
   resultOf,
 } from '../../core/centre-configuration-api';
 import { LiveCentreConfiguration } from './centre-configuration';
+import { until } from '../../../testing/until';
 const centre = 'f05489ff-71e8-4e29-8f51-612168bc1428',
   id = '10000000-0000-4000-8000-000000000001',
   eid = '20000000-0000-4000-8000-000000000002';
@@ -813,5 +814,53 @@ describe('Evidence, simplified (owner, 15 Dec 2026)', () => {
     await c.takeFile(new File(['%PDF-1.4 sample'], 'Building check.pdf', { type: 'application/pdf' }));
     expect(c.file()?.name).toBe('Building check.pdf');
     expect(c.fields.source_revision).toMatch(/^Uploaded /);
+  });
+});
+
+describe('FI-26: "Fix in Setup" opens on the evidence to save again (live test D4.4)', () => {
+  it('offers Save again for evidence the center’s readiness says is out of step, and outlines the one the link was for', async () => {
+    const { f, c, api } = await setup(true, 'rooms');
+    // This page's own check sees nothing wrong with it; the readiness check does.
+    const ev = {
+      id: eid,
+      version: 1,
+      kind: 'assessment',
+      withdrawn: false,
+      status: 'Ready',
+      room_id: null,
+      limit: null,
+      unit: 'people',
+      recorded_at: '2026-10-16T12:00:00Z',
+      authorization: 'unverified',
+      bindings: { profile_revision: 1, inventory_revision: 2, policy_revision: 1 },
+      private: {
+        subject: 'Safety check of the covered court',
+        claimed_assessor: 'Engineer’s Office Staff 1',
+        qualification_source: '',
+        source: 'Sample inspection sheet',
+        source_revision: 'Rev 1',
+        effective: '2026-10-01T00:00:00Z',
+        expires: null,
+        finding: '',
+        action: '',
+        recorded_by: 'MDRRMO Staff 1',
+      },
+      applicability: { approved: false, reasons: [] },
+    } as any;
+    api.get.mockImplementation(async () => ({ ...oFixture(), evidence: [ev] }));
+    expect(c.stale(ev)).toBe(false);
+    f.componentRef.setInput('centre', centre);
+    f.componentRef.setInput('part', 'assessment');
+    f.componentRef.setInput('redo', [eid]);
+    f.componentRef.setInput('focus', eid);
+    c.record.set({ ...oFixture(), evidence: [ev] });
+    expect(c.stale(ev)).toBe(true);
+    const row = () => f.nativeElement.querySelector('.ev.focus') as HTMLElement | null;
+    await until(
+      () => !!row() && row()!.classList.contains('stale'),
+      () => f.detectChanges(),
+    );
+    expect(row()!.textContent).toContain('Save it again so Readiness can use it.');
+    expect(Array.from(row()!.querySelectorAll('button')).map((b) => b.textContent!.trim())).toContain('Save again');
   });
 });

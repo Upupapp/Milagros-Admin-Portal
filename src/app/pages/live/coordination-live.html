@@ -383,7 +383,8 @@
       }
       <div class="ls">
         <span class="flabel" id="ls-l">Line status</span>
-        <div class="seg fill" role="radiogroup" aria-labelledby="ls-l">
+        <!-- Test matrix E6.4: Working or Not working only after a test call, so only for a contact with a phone. -->
+        @if(hasPhone(c)){<div class="seg fill" role="radiogroup" aria-labelledby="ls-l">
           @for(v of lineValues;track v){<button
             type="button"
             role="radio"
@@ -394,9 +395,22 @@
           >
             {{lineLabels[v]}}</button
           >}
-        </div>
-        <div class="under">
-          <span class="phint">After a test call. It lasts {{lineDays}} days.</span>@if(takeOutKinds().length){<button
+        </div>}@else{<div class="nophone" aria-labelledby="ls-l" role="group">
+          <p class="phint">
+            A phone number is needed to test the line.@if(allowed('Edit')){ Add one under Phone above, then Save changes.}@if(lineOf(c)!=='unknown'){
+            It still reads {{lineLabels[lineOf(c)]}} from an earlier check.}
+          </p>
+          @if(lineOf(c)!=='unknown'&&allowed('Availability')){<button
+            type="button"
+            class="btn small"
+            [disabled]="busy()||conflict()||dirty()"
+            (click)="setLine('unknown')"
+          >
+            Set to {{lineLabels.unknown}}</button
+          >}
+        </div>}
+        @if(hasPhone(c)||takeOutKinds().length){<div class="under">
+          @if(hasPhone(c)){<span class="phint">After a test call. It lasts {{lineDays}} days.</span>}@if(takeOutKinds().length){<button
             type="button"
             class="outlink"
             [disabled]="busy()||conflict()||dirty()"
@@ -404,7 +418,7 @@
           >
             {{takeOutKinds().includes('withdraw')?'Take out of the app…':'Unverify…'}}</button
           >}
-        </div>
+        </div>}
       </div>
     </section>
     <section class="hist" [class.open]="historyOpen()">
@@ -544,6 +558,16 @@
 <div class="viewrow">
   <app-board-tabs label="Hotlines sections" [tabs]="chips()" selected="/sakuna/coordination-directory" />
   <div class="vfields">
+    <!-- Test matrix E6.1 (FI-55): narrow the list to the contacts marked for a disaster on their page. -->
+    @if(disasterOptions().length){<label class="vfield"
+      ><span>Disaster</span
+      ><select name="disaster" aria-label="Disaster" [ngModel]="disaster()" (ngModelChange)="disaster.set($event)">
+        <option value="">All disasters</option>
+        @for(o of disasterOptions();track o.id){
+        <option [value]="o.id">{{label(o)}} ({{taggedCounts().get(o.id) ?? 0}})</option>
+        }
+      </select></label
+    >}
     <form class="srch dsearch" role="search" (ngSubmit)="refresh()">
       <app-icon name="search" [size]="16" /><input
         type="search"
@@ -667,8 +691,10 @@
             <p role="status" class="muted">Loading…</p>
             }@else if(noScope()){
             <p class="note" role="status">{{noScopeNote}}</p>
+            }@else if(rows().length&&disaster()&&!taggedCounts().get(disaster())){
+            <p class="muted">{{notMarked()}}</p>
             }@else if(rows().length){
-            <p class="muted">No contacts here. Choose All contacts or All services to see the others.</p>
+            <p class="muted">No contacts here. Choose All contacts{{disaster()?', All services or All disasters':' or All services'}} to see the others.</p>
             }@else{
             <p class="muted">No contacts match this search.</p>
             }

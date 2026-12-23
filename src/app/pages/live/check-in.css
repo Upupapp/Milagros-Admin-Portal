@@ -163,6 +163,12 @@ h2[tabindex]:focus-visible {
 .opt .pill {
   flex: none;
 }
+/* FI-6: another center that can take them; its name opens its page. */
+.t .cname {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--brand-700);
+}
 h2 .fine {
   font-weight: 400;
 }

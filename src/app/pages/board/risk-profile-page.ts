@@ -144,7 +144,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
           } @else {
             <p class="bempty grow">You don’t have access to this.</p>
           }
-          @if (canIncidents()) { <a class="lnk" routerLink="/sakuna/incident-reports">Open Incident reports</a> }
+          @if (canIncidents()) { <a class="lnk" routerLink="/sakuna/incident-reports" [queryParams]="{ barangay: r.barangay }">Open Incident reports</a> }
         </section>
 
         <!-- 6 · Resources -->

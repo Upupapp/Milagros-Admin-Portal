@@ -740,10 +740,23 @@ describe('center readiness summary and tabs', () => {
       recorded_at: stamp,
     };
     d.applicability.reasons = ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'];
-    const { el } = await render(d);
-    expect(el.querySelector('.whylist')!.textContent).toContain(
-      'MDRRMO requested changes. Edit and save the material, review the returned draft, then resubmit for approval. The MDRRMO’s reason: “Please add the date the inspection sheet was revised”',
+    const { fixture, el, page } = await render(d);
+    // FI-26 (24 Dec 2026): the reason is at the top of step 1, where the preparer starts the changes; Why says it once.
+    await until(
+      () => !!el.querySelector('.rmain .asked'),
+      () => fixture.detectChanges(),
     );
+    const asked = el.querySelector('.rmain .asked')!;
+    expect(asked.textContent).toContain('The MDRRMO asked for changes');
+    expect(asked.textContent).toContain('“Please add the date the inspection sheet was revised”');
+    expect(el.querySelector('.whylist')!.textContent).toContain('MDRRMO requested changes.');
+    expect(el.querySelector('.whylist')!.textContent).not.toContain('Please add the date');
+    // It stays while the new draft is prepared, and goes once that draft is sent.
+    page.detail.update((v) => ({ ...v!, declaration: { ...v!.declaration!, state: 'draft' } }));
+    fixture.detectChanges();
+    expect(el.querySelector('.rmain .asked')).not.toBeNull();
+    page.detail.update((v) => ({ ...v!, declaration: { ...v!.declaration!, state: 'submitted' } }));
+    expect(page.askedChanges(page.detail()!)).toBeNull();
   });
   it('offers only the opening plans that fit, and says why (D3.0)', async () => {
     const { fixture, el } = await render(opened(saved()));

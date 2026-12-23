@@ -13,7 +13,7 @@ export interface FaqItem {
   /** Stable anchor: `/sakuna/faq#<id>` opens this answer. */
   id: string;
   q: string;
-  /** One paragraph per entry. */
+  /** One paragraph per entry. `[[Name]]` names a page of `FAQ_PAGES`: it is a link for those who can open it (FI-58). */
   a: string[];
   /** The Sakuna screens the answer is about. */
   where: string;
@@ -27,6 +27,81 @@ export interface FaqGroup {
 }
 
 const FAQ_GROUPS: FaqGroup[] = [
+  {
+    // FI-58 (24 Dec 2026): what to do in the first hour, for every kind of disaster, not only a storm. Each answer names
+    // who starts the disaster record, how often a SitRep is due, centers or staying outside, and the first relief.
+    id: 'first-hour',
+    title: 'First hour, by hazard',
+    items: [
+      {
+        id: 'first-hour-any',
+        q: 'What comes first in any disaster?',
+        a: [
+          'Start the disaster record on [[Disasters]] with Start a disaster record: its name, kind, the day it started, and Active or Monitoring. Only staff who manage disasters for the whole municipality can start one. Incident reports, damage reports, SitReps and relief operations are then tied to it.',
+          'Then: link the incoming reports to it on [[Incident reports]] (open a report, choose the disaster in its Disaster box, press Save); tell residents what to do on [[Advisories & alerts]]; see which centers are open and have room on [[Evacuation centers]]; and press Generate SitRep on the disaster page for the first situation report.',
+          'How often a SitRep is due follows the signal level, set in the SitRep schedule. A disaster without a PAGASA signal is on the slowest pace ("No signal or monitoring"). A SitRep does not have to be due: make one whenever the figures change.',
+        ],
+        where: 'Disasters, Incident reports, Advisories & alerts, Evacuation centers',
+      },
+      {
+        id: 'first-hour-typhoon',
+        q: 'A typhoon is coming. What do I do in the first hour?',
+        a: [
+          'Start the record on [[Disasters]] with the kind Typhoon and the PAGASA signal for Milagros. Change the signal on the disaster page each time PAGASA changes it: Signal no. 3 to 5 is the fastest SitRep pace in the schedule, Signal no. 1 and 2 the middle one.',
+          'Print the lists you need on paper while the portal can still be reached (see "What should I print before a storm?"). Check-in needs a center whose readiness is approved, so check the centers you will open on [[Center readiness]]. Families are counted when they are checked in at a center.',
+          'Relief: start an operation for the typhoon on [[Relief & logistics]] (Operations, New operation) once you know which barangays need packs.',
+        ],
+        where: 'Disasters, Center readiness, Relief & logistics',
+      },
+      {
+        id: 'first-hour-flood',
+        q: 'A flood is rising. What is different?',
+        a: [
+          'Start the record on [[Disasters]] with the kind Flood. A flood has no PAGASA signal, so its SitRep falls due at the slowest pace in the schedule. While the water rises, press Generate SitRep on the disaster page whenever the figures change.',
+          'Reports from residents come in on the [[Incident queue]]; link each one to the flood. Check families in at centers away from the water: [[Evacuation centers]] shows which are open and have room. Families staying with relatives are not counted by check-in, so count them as families affected in the barangay’s [[Damage & needs]] report.',
+        ],
+        where: 'Disasters, Incident queue, Evacuation centers, Damage & needs',
+      },
+      {
+        id: 'first-hour-earthquake',
+        q: 'An earthquake just hit. What do I do in the first hour?',
+        a: [
+          'There is no warning, so start the record on [[Disasters]] at once, with the kind Earthquake and the state Active. An earthquake has no PAGASA signal, so its SitRep falls due at the slowest pace in the schedule: press Generate SitRep on the disaster page as soon as the first figures are in, and again whenever they change.',
+          'Many reports arrive at once: open the [[Incident queue]], validate the urgent ones first, and link each one to the earthquake. A center damaged by the earthquake should take no one: close it on its page in [[Evacuation centers]].',
+          'Barangays record damaged houses and the families affected in [[Damage & needs]]; relief follows on [[Relief & logistics]].',
+        ],
+        where: 'Disasters, Incident queue, Evacuation centers, Damage & needs, Relief & logistics',
+      },
+      {
+        id: 'first-hour-fire',
+        q: 'A fire burned houses in one barangay. What do I do?',
+        a: [
+          'Start the record on [[Disasters]] with the kind Fire, named for the barangay and the day, so others see where it is. A fire has no PAGASA signal; press Generate SitRep on the disaster page once the families are known.',
+          'Families who lost their house often stay with relatives, and check-in counts only families at a center. Record them as families affected, with the houses damaged, in the barangay’s [[Damage & needs]] report. If some need a place tonight, check them in at an open center on [[Evacuation centers]].',
+          'Relief: start an operation for the fire on [[Relief & logistics]] for the families affected.',
+        ],
+        where: 'Disasters, Damage & needs, Evacuation centers, Relief & logistics',
+      },
+      {
+        id: 'first-hour-landslide',
+        q: 'There is a landslide warning for one area. What do I do?',
+        a: [
+          'Start the record on [[Disasters]] with the kind Landslide and the state Monitoring while it is a warning, named for the barangay or sitio at risk: a disaster record does not hold an area of its own. Press Mark as active on the disaster page if the slope fails or families must leave.',
+          'Tell the residents at risk on [[Advisories & alerts]]. If families must leave, check them in at a center outside the area at risk on [[Evacuation centers]].',
+        ],
+        where: 'Disasters, Advisories & alerts, Evacuation centers',
+      },
+      {
+        id: 'first-hour-drought',
+        q: 'A drought is declared. How do I run a long event?',
+        a: [
+          'Start the record on [[Disasters]] with the kind Drought and the state Monitoring. A drought has no PAGASA signal, and its SitRep falls due at the slowest pace for as long as the record stays open, so make one at that pace even when little changes.',
+          'A drought rarely fills centers. Barangays record the families affected in [[Damage & needs]]; relief goes out in rounds, each an operation on [[Relief & logistics]]. Press Mark as completed on the disaster page when the drought is over.',
+        ],
+        where: 'Disasters, Damage & needs, Relief & logistics',
+      },
+    ],
+  },
   {
     id: 'figures',
     title: 'Reading figures',
@@ -109,7 +184,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         id: 'pipeline-open-now',
         q: 'Why does the Incident pipeline count open cases now but Closed only in the date range?',
         a: [
-          'Received, Validated, Dispatched, Responding and Closure review are the incidents open now, whatever the dates. They are the same incidents as the Incident queue, the map and the "active now" figure, so the numbers agree.',
+          'Received, Validated, Dispatched, Responding and Closure review are the incidents open now, whatever the dates. They are the same incidents as the [[Incident queue]], the map and the "active now" figure, so the numbers agree.',
           'Closed counts the cases from the dates chosen above that are closed now, so it changes when you change the range.',
         ],
         where: 'Sakuna overview',
@@ -201,7 +276,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         id: 'readiness-config',
         q: 'Does an approved readiness declaration or a saved configuration open a center for admission?',
         a: [
-          'No. Approving a readiness declaration does not admit, move or reserve anyone; arrivals are still recorded in the arrival screen. Center configuration is administrative only: it is not official approval or certification, and usable capacity and physical admission are not part of it.',
+          'No. Approving a readiness declaration does not admit, move or reserve anyone; arrivals are still recorded in the arrival screen. [[Center configuration]] is administrative only: it is not official approval or certification, and usable capacity and physical admission are not part of it.',
           'Saving or binding evidence does not certify a claim or verify its authority. A practice administrative review does not open a center, admit people, reserve capacity, place members, or change stock or the app.',
         ],
         where: 'Center readiness, Center configuration, Center administrative review',
@@ -210,7 +285,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         id: 'capacity',
         q: 'How much space is really left in a center?',
         a: [
-          'Capacity residual is not a guarantee of assignable beds: room and support requirements may be tighter. On the Command overview, the capacity quantities cover only the comparable centers it counts.',
+          'Capacity residual is not a guarantee of assignable beds: room and support requirements may be tighter. On the [[Command overview]], the capacity quantities cover only the comparable centers it counts.',
           'Bed and family counts are not limits on people, and a center without a known unsupported need is not thereby suitable for every person. No placements, rooms or zones on record does not mean the center is empty or that space is available: a sourced head count is still needed.',
         ],
         where: 'Command overview, Center readiness, Center configuration, Evacuation planning',
@@ -595,7 +670,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         id: 'print-before-storm',
         q: 'What should I print before a storm?',
         a: [
-          'Print the evacuation center list, the roster of each center you run, the hotlines and coordination contacts, and the advisories in effect, while the portal can still be reached. Each of those pages has a Print button for those who can open it. A printed list is as of the time at its foot; a printed roster is confidential, so keep it safe and destroy it when it is no longer needed.',
+          'Print the evacuation center list ([[Evacuation centers]]), the roster of each center you run ([[Evacuee family profiling]]), the [[Hotlines]] and the [[Coordination directory]] contacts, and the advisories in effect ([[Advisories & alerts]]), while the portal can still be reached. Each of those pages has a Print button for those who can open it. A printed list is as of the time at its foot; a printed roster is confidential, so keep it safe and destroy it when it is no longer needed.',
           "The residents' app keeps the hotlines, the evacuation centers, the advisories in effect and the family's QR on the phone, so residents can still open them without a connection.",
         ],
         where: 'Evacuation centers, Evacuee family profiling, Hotlines, Coordination directory, Advisories & alerts',
@@ -605,10 +680,12 @@ const FAQ_GROUPS: FaqGroup[] = [
 ];
 
 /**
- * Sakuna review (23 Dec 2026): the groups follow a storm from start to finish, so a new staff member starts with what to do
- * before a storm; how to read odd figures comes last. The content is unchanged.
+ * Sakuna review (23 Dec 2026): the groups follow a disaster from start to finish, so a new staff member starts with what to
+ * do first; how to read odd figures comes last. FI-58 (24 Dec 2026): the first hour of each kind of disaster comes first,
+ * then what to print before a storm.
  */
 const FAQ_ORDER = [
+  'First hour, by hazard',
   'Before a storm',
   'Incidents & response',
   'Evacuation centers & evacuees',
@@ -621,6 +698,65 @@ const FAQ_ORDER = [
   'Reading figures',
 ];
 export const SAKUNA_FAQ: FaqGroup[] = [...FAQ_GROUPS].sort((a, b) => FAQ_ORDER.indexOf(a.title) - FAQ_ORDER.indexOf(b.title));
+
+/**
+ * FI-58 (24 Dec 2026): the pages the guide names, with where each one opens (a page some people reach at another address
+ * lists both). In an answer, `[[Name]]` is one of these; "Applies to" links the names it holds. The guide page shows a
+ * name as a link only to someone who can open it.
+ */
+export const FAQ_PAGES: Record<string, string[]> = {
+  Disasters: ['/sakuna/disasters'],
+  'Incident reports': ['/sakuna/incident-reports'],
+  'Incident queue': ['/sakuna/command-and-response/queue'],
+  'Command overview': ['/sakuna/command-and-response'],
+  'Teams & assets': ['/sakuna/command-and-response/resources'],
+  'Add a report': ['/sakuna/command-and-response/intake'],
+  Hotlines: ['/sakuna/hotlines'],
+  'Coordination directory': ['/sakuna/coordination-directory', '/sakuna/hotlines/coordination'],
+  'Evacuation centers': ['/sakuna/evacuation-centres'],
+  Centers: ['/sakuna/evacuation-centres'],
+  'Center readiness': ['/sakuna/centre-readiness'],
+  'Center configuration': ['/sakuna/centre-configuration', '/sakuna/centre-configuration/overview'],
+  'Evacuee monitoring': ['/sakuna/evacuee-monitoring'],
+  'Receiving inbox': ['/sakuna/evacuee-monitoring/receiving'],
+  'Evacuee family profiling': ['/sakuna/evacuation-centres/family-profiling'],
+  'Center administrative review': ['/sakuna/centre-administrative-review'],
+  // Evacuation planning is a rehearsal with sample figures, not a Sakuna tab: it stays plain words, not a link.
+  'Advisories & alerts': ['/sakuna/advisories-and-alerts'],
+  'Barangay preparedness': ['/sakuna/barangay-preparedness'],
+  'Relief & logistics': ['/sakuna/relief-and-logistics'],
+  'Damage & needs': ['/sakuna/damage-and-needs'],
+  Reports: ['/sakuna/reports-and-executive'],
+};
+/** One part of an answer or an "Applies to" line: plain words, or a page name with where it can open. */
+export interface FaqPart {
+  t: string;
+  pages?: string[];
+}
+const PAGE_MARK = /\[\[([^\]]+)\]\]/g;
+/** An answer without the page marks: `[[Hotlines]]` reads "Hotlines" (search lines, snippets). */
+export const plainFaq = (text: string) => text.replace(PAGE_MARK, '$1');
+/** An answer in parts: its words, and each page it names. A `[[Name]]` the list does not hold stays plain words. */
+export function faqParts(text: string): FaqPart[] {
+  const out: FaqPart[] = [];
+  let last = 0;
+  for (const m of text.matchAll(PAGE_MARK)) {
+    if (m.index! > last) out.push({ t: text.slice(last, m.index) });
+    out.push(FAQ_PAGES[m[1]] ? { t: m[1], pages: FAQ_PAGES[m[1]] } : { t: m[1] });
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) out.push({ t: text.slice(last) });
+  return out;
+}
+/** "Applies to: …" in parts, each listed page that the list holds with where it can open. */
+export function whereParts(where: string): FaqPart[] {
+  const out: FaqPart[] = [{ t: 'Applies to: ' }];
+  where.split(', ').forEach((name, i) => {
+    if (i) out.push({ t: ', ' });
+    out.push(FAQ_PAGES[name] ? { t: name, pages: FAQ_PAGES[name] } : { t: name });
+  });
+  return out;
+}
 
 /** Every answer, with its group, in page order. */
 export const FAQ_ITEMS = SAKUNA_FAQ.flatMap((g) => g.items.map((item) => ({ group: g, item })));
@@ -647,7 +783,7 @@ export interface FaqHit {
 
 /** The first answer line (or "Applies to") holding a word typed, cut to about 150 characters around it. */
 function snippetOf(item: FaqItem, q: string[]): string {
-  const lines = [...item.a, 'Applies to: ' + item.where];
+  const lines = [...item.a.map(plainFaq), 'Applies to: ' + item.where];
   return lineAround(lines.find((l) => holdsAny(l, q)) ?? lines[0], q);
 }
 

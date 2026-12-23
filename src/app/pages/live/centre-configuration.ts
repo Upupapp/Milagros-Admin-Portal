@@ -1,6 +1,20 @@
 import { plainKey } from '../../core/plain-words';
 import { DidNote } from '../../core/did-note';
-import { Component, DestroyRef, HostListener, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  HostListener,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -129,6 +143,15 @@ export class LiveCentreConfiguration {
   readonly saved = output<void>();
   /** In the pop-up: what a save ends (the readiness approval), as the center page read it (test matrix D2.11, D4.2). */
   readonly endsNote = input<string | null>(null);
+  /**
+   * In the pop-up: evidence the center's readiness says must be saved again for the current rooms (FI-26, live test D4.4:
+   * one "Fix in Setup" opened a part where that item had no Save again, because only this page's own check marked it).
+   */
+  readonly redo = input<string[]>([]);
+  /** In the pop-up: the evidence its "Fix in Setup" was for, brought into view and outlined. */
+  readonly focus = input('');
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly injector = inject(Injector);
   private readonly readinessApi = inject(CentreReadinessApi);
   /** On the full page, the center's readiness, read for the same note; null when this person can't open readiness. */
   readonly readiness = signal<RView | null>(null);
@@ -209,6 +232,20 @@ export class LiveCentreConfiguration {
         this.scope = JSON.stringify({ id: who.id, scope: who.scope, tabs: who.tabs, as, sid: loadApiSession()?.sessionId });
         void this.initialize();
       });
+    });
+    // FI-26: "Fix in Setup" for one piece of evidence brings that row into view once its part has been read.
+    effect(() => {
+      const id = this.focus(),
+        r = this.record();
+      this.part();
+      if (!this.embedded() || !id || !r?.evidence.some((e) => e.id === id)) return;
+      afterNextRender(
+        () =>
+          Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>('[data-ev]'))
+            .find((n) => n.dataset['ev'] === id)
+            ?.scrollIntoView?.({ block: 'nearest' }),
+        { injector: this.injector },
+      );
     });
     // In the pop-up, changing part keeps the record and only resets the forms for that part.
     effect(() => {
@@ -598,8 +635,11 @@ export class LiveCentreConfiguration {
   }
   /** Evidence saved before the rooms, the profile or the draft rules last changed. */
   stale(e: OEvidence) {
-    return e.applicability.reasons.some((r) =>
-      ['inventory_revision_mismatch', 'profile_revision_mismatch', 'policy_revision_mismatch'].includes(r),
+    return (
+      this.redo().includes(e.id) ||
+      e.applicability.reasons.some((r) =>
+        ['inventory_revision_mismatch', 'profile_revision_mismatch', 'policy_revision_mismatch'].includes(r),
+      )
     );
   }
   /** One line for a saved piece of evidence in the pop-up. */

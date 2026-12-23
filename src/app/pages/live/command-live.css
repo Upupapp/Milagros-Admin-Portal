@@ -2035,6 +2035,31 @@ textarea.note {
   position: sticky;
   top: var(--s-4);
 }
+/* Test matrix E1.22 (24 Dec 2026): about 590 px stood empty under Readiness and History beside the long form. The side
+   column now runs as long as the form, and History fills what is left, scrolling inside itself. Its own length never
+   makes the row taller (contain: size). */
+@media (min-width: 1101px) {
+  .tgridpage:not(.solo) {
+    align-items: stretch;
+  }
+  .tgridpage:not(.solo) > .tside {
+    position: static;
+  }
+  .tside > .thist[open] {
+    flex: 1 1 auto;
+    min-height: 12rem;
+    overflow: auto;
+    contain: size;
+  }
+}
+/* A box the last Add it or Save changes named as missing, and people the chosen office doesn't have. */
+.tcard.bad {
+  border-color: var(--rose);
+}
+.tname.missing,
+.tchip.missing {
+  color: var(--rose);
+}
 .tcard {
   display: flex;
   flex-direction: column;
@@ -2244,4 +2269,91 @@ textarea.note {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2);
+}
+/* Hand over (test matrix E2.34, 24 Dec 2026): the sent handover read as facts, and the receiver picker's red box. */
+.handsent {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--s-3);
+  margin: 0;
+}
+.handsent .wide {
+  grid-column: 1 / -1;
+}
+.handsent dt {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.handsent dd {
+  margin: 0;
+}
+.pickbad {
+  border: 1px solid var(--rose);
+  border-radius: var(--r-md);
+}
+/* Test matrix E2.37, E2.38: a handover in the receiving inbox, its reference and state on one line above its facts. */
+.recv {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.recvhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.recv .muted {
+  margin: 0;
+}
+
+/* FI-5 (24 Dec 2026): the sound switch sits beside the "new since you looked" strip. */
+.liverow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+}
+
+/* FI-7 (24 Dec 2026): the overview keeps its last totals, greyed, while it reloads. */
+.oldfigures {
+  opacity: 0.55;
+}
+
+/* FI-4 (24 Dec 2026): the SOS button above the intake form, and the "confirmed on the call" tick beside Add. */
+.sosbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+.callok {
+  height: auto;
+  padding-block: var(--s-2);
+}
+.callok > span {
+  display: flex;
+  flex-direction: column;
+}
+.callok .hint {
+  margin-left: 0;
+  font-size: var(--fs-xs);
+}
+
+/* FI-17 (24 Dec 2026): the shift check, one row per team with its three ticks. */
+.shift {
+  gap: var(--s-3);
+}
+.shiftname {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.shiftname > span {
+  display: flex;
+  flex-direction: column;
+}
+.shiftlist tr.bad td {
+  background: var(--rose-50);
 }

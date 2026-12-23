@@ -109,6 +109,25 @@ describe('FE-01 Damage & needs board', () => {
     expect((el.querySelector('select[aria-label="Disaster event"]') as HTMLSelectElement).value).toBe('ben');
   });
 
+  it('FI-19 (24 Dec 2026): a figure link opens the validated reports, and a barangay link opens that barangay', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', component: DamageBoard }]),
+        { provide: AccessService, useValue: access(person({ 'Damage & needs': ['View'] }, ['damage-and-needs'])) },
+        { provide: DamageApi, useValue: api },
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/sakuna/damage-and-needs?event=ev&status=validated&barangay=Synthetic%20C', DamageBoard);
+    const el = harness.routeNativeElement as HTMLElement;
+    await until(
+      () => el.querySelectorAll('.tile').length === 4 && !!el.querySelector('.tile[aria-pressed="true"]'),
+      () => harness.detectChanges(),
+    );
+    expect(el.querySelector('.tile[aria-pressed="true"] .tn')!.textContent).toBe('Synthetic C');
+    expect(Array.from(el.querySelectorAll('.list tbody th')).map((x) => x.textContent)).toEqual(['Synthetic A']);
+  });
+
   it('shows every barangay as a tile, the reports waiting largest first, and opens the review for a validator', async () => {
     const el = await open(
       person({ 'Damage & needs': ['View', 'Edit assessment', 'Validate assessment', 'Consolidate assessments'] }, ['damage-and-needs']),

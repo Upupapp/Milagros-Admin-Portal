@@ -15,6 +15,7 @@ import { Toasts } from '../../core/toast';
 import { BackLink } from '../back-link';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
+import { manilaDay } from '../../core/dates';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 
 type UnitPreview = { unit_code: string; precision: number; item_version: number; warehouse_version: number };
@@ -162,6 +163,11 @@ export class StockBatchCreatePage {
     if (!f.expiry) return 'Choose the expiry';
     if (f.expiry === 'known' && !batchDateValid(f.date)) return 'Choose the expiry date';
     return '';
+  });
+  /** A known expiry date that is already past (Manila day): allowed, but the batch can't move or be handed out. */
+  readonly pastExpiry = computed(() => {
+    const f = this.form();
+    return f.expiry === 'known' && batchDateValid(f.date) && f.date < manilaDay();
   });
   expiryText(kind: string, on: string | null) {
     return kind === 'known' ? (on ?? '') : kind === 'unknown' ? 'Not known yet' : 'Doesn’t expire';

@@ -778,7 +778,16 @@ export class AccessService {
       // Access edits are kept in this browser only in local mode.
       effect(() => save(STORE_KEY, this.people()));
     }
-    effect(() => save(SCOPE_KEY, this.scopeFilter()));
+    effect(() => {
+      const filter = this.scopeFilter();
+      // M12: while the header shows a link's barangay, the person's own choice stays saved.
+      if (this.linkScope?.name === filter) {
+        save(SCOPE_KEY, this.linkScope.saved);
+        return;
+      }
+      this.linkScope = null;
+      save(SCOPE_KEY, filter);
+    });
   }
 
   /** Adds a person with no access yet, and returns their id. API mode: in this page only; the server is not changed yet. */
@@ -828,6 +837,24 @@ export class AccessService {
    * signing out and viewing as someone else start again from 'ALL'. The shell drops a barangay the person can't see.
    */
   readonly scopeFilter = signal<string>(load<string>(SCOPE_KEY, 'ALL'));
+  /** The barangay a link set in the header (see {@link scopeFromLink}), with the choice saved before it. */
+  private linkScope: { name: string; saved: string } | null = null;
+  /**
+   * Edge matrix M12 (24 Dec 2026): a barangay that arrives in a link (`?barangay=`) filters the page it opens through
+   * the header selection (D-5), but is not saved as the person's own choice: a reload of another page, or a new visit,
+   * keeps the barangay they chose themselves. Returns how to put the header back when that page closes; it does so only
+   * while the header still shows the link's barangay.
+   */
+  scopeFromLink(name: string): () => void {
+    const mine = { name, saved: this.linkScope?.saved ?? this.scopeFilter() };
+    this.linkScope = mine;
+    this.scopeFilter.set(name);
+    return () => {
+      if (this.linkScope !== mine) return;
+      this.linkScope = null;
+      if (this.scopeFilter() === name) this.scopeFilter.set(mine.saved);
+    };
+  }
 
   /** Everyone the portal knows: the sample people (local), or the server's admin users when the person may list them (API). */
   readonly all = computed(() => this.people());

@@ -67,6 +67,24 @@ describe('assessed mapping is distinct from eligibility and approval', () => {
     expect(page.context().evaluation).toBeNull();
     expect(page.context().mapped).toBeNull();
   });
+  it('edge matrix J28 (24 Dec 2026): says why a typed quantity can’t be saved', async () => {
+    const { page, fixture } = await setup();
+    page.chooseProgram('generated-program');
+    page.chooseItem('generated-item');
+    const said = (q: string) => {
+      page.quantity.set(q);
+      return page.quantityProblem();
+    };
+    expect(said('1,000')).toBe('Write the quantity without commas, like 1000.');
+    expect(said('05')).toBe('Write the quantity without a 0 in front, like 5.');
+    expect(said(' 5')).toBe('Remove the spaces around the quantity.');
+    expect(said('1.0001')).toBe('Enter a number above 0 with at most 3 decimal places.');
+    expect(said('1.000')).toBe('');
+    expect(said('')).toBe('');
+    page.quantity.set('1,000');
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Write the quantity without commas, like 1000.');
+  });
   it('cannot turn unknown shared coverage into a locally eligible result', async () => {
     const { fixture, page } = await setup();
     const emit = vi.spyOn(page.action, 'emit');

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { of } from 'rxjs';
 import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
@@ -244,7 +245,8 @@ describe('Barangay risk profile page (A2)', () => {
     expect(el.textContent).toContain('Partly ready');
     expect(el.textContent).toContain('Not in the registry');
     expect(el.querySelector('.cols')?.getAttribute('aria-label')).toContain('Nov 2026 2');
-    expect(hrefs(el)).toContain('/sakuna/incident-reports');
+    // FI-54 (24 Dec 2026): Incident reports opens on this barangay (the register reads `?barangay=`).
+    expect(hrefs(el)).toContain('/sakuna/incident-reports?barangay=Synthetic%20A');
     expect(hrefs(el)).toContain('/residents/household-vulnerability');
     expect(hrefs(el)).not.toContain('/sakuna/evacuation-centres');
     expect(hrefs(el)).not.toContain('/sakuna/damage-and-needs');
@@ -270,5 +272,52 @@ describe('Barangay risk profile page (A2)', () => {
     expect(hrefs(el)).not.toContain('/sakuna/disasters');
     expect(hrefs(el)).not.toContain('/residents/household-vulnerability');
     expect(hrefs(el)).not.toContain('/sakuna/incident-reports');
+  });
+});
+
+describe('FI-54 (24 Dec 2026): the banner counts open their group, and the filters stay in the address', () => {
+  it('opens on ?group=, follows a count link, and writes a picked filter back to the address', async () => {
+    const rows = [
+      row('Synthetic Ready'),
+      row('Synthetic Pending', { group: 'pending', validation: 'pending' }),
+      row('Synthetic Stale', { group: 'stale', validation: 'validated' }),
+    ];
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'sakuna/barangay-preparedness/risk', component: RiskProfilesBoard }]),
+        { provide: AccessService, useValue: access(person({ sakuna: prep })) },
+        { provide: RiskProfileApi, useValue: { list: async () => page(rows) } },
+      ],
+    });
+    const h = await RouterTestingHarness.create();
+    await h.navigateByUrl('/sakuna/barangay-preparedness/risk?group=pending', RiskProfilesBoard);
+    const el = h.routeNativeElement as HTMLElement;
+    const names = () => Array.from(el.querySelectorAll('tbody .t')).map((a) => a.textContent?.trim());
+    await until(
+      () => names().length === 1,
+      () => h.detectChanges(),
+    );
+    expect(names()).toEqual(['Synthetic Pending']);
+    const legend = Array.from(el.querySelectorAll<HTMLAnchorElement>('.slegend a'));
+    expect(legend.map((a) => a.getAttribute('href'))).toEqual([
+      '/sakuna/barangay-preparedness/risk?group=pending',
+      '/sakuna/barangay-preparedness/risk?group=stale',
+      '/sakuna/barangay-preparedness/risk?group=unassessed',
+    ]);
+    legend[1].click();
+    await until(
+      () => names().join() === 'Synthetic Stale',
+      () => h.detectChanges(),
+    );
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/sakuna/barangay-preparedness/risk?group=stale');
+    const pick = el.querySelector<HTMLSelectElement>('select[aria-label="Filter by planning checks"]')!;
+    pick.value = 'open';
+    pick.dispatchEvent(new Event('change'));
+    await until(
+      () => router.url.includes('checks=open'),
+      () => h.detectChanges(),
+    );
+    expect(router.url).toContain('group=stale');
   });
 });

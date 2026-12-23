@@ -153,20 +153,22 @@ const TYPE_ICON: Record<string, string> = {
             @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
             @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. To link one, open it, choose the disaster in its Disaster box, then press Save.</p> }
             @if (chosenDisaster(); as dn) { <p class="bnote dfor" role="status">Reports linked to {{ dn }}. <button type="button" class="btn small" (click)="setDisaster('')">Show all reports</button></p> }
+            @if (chosenStatus(); as st) { <p class="bnote dfor" role="status">{{ st }} <button type="button" class="btn small" (click)="clearStatus()">Show all reports</button></p> }
             @if (denied()) {
               <p class="notice warn" role="status">{{ denied() }}</p>
             } @else {
-              <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports"
-                [empty]="filtered() ? 'No reports match these filters, so the map has nothing to show.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
+              <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports" [empty]="emptyText()" (retry)="load()" />
             }
             @if (rows().length) {
-              <!-- UI review FE-12: a wide table scrolls inside its card, so the page never scrolls sideways on a phone. -->
+              <!-- UI review FE-12: a wide table scrolls inside its card, so the page never scrolls sideways on a phone.
+                   Test matrix E5.4: the disaster each report is linked to shows here too, not only in "List only". -->
               <div class="table-wrap"><table class="blist compact"><caption class="sr-only">Reports</caption>
-                <thead><tr><th>Reference</th><th>Type · barangay</th><th>Step</th><th class="r">Updated</th></tr></thead>
+                <thead><tr><th>Reference</th><th>Type · barangay</th><th>Disaster</th><th>Step</th><th class="r">Updated</th></tr></thead>
                 <tbody>@for (x of rows(); track x.kind + x.id) {
                   <tr [class.on]="isPicked(x)" (click)="pick(x)" [appRowOpen]="route(x)">
                     <td><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.ref }}</span></button></td>
                     <td><span class="t2">{{ typeLabel(x.type) }}</span><span class="s">{{ x.barangay ? 'Brgy. ' + x.barangay : 'Barangay not recorded' }}@if (!hasPlace(x)) { · no location }</span></td>
+                    <td class="disaster">{{ disasterLabel(x) }}</td>
                     <td>@if (x.kind === 'command') { <app-incident-progress compact [phase]="x.phase" [app]="residentStatus(x)" /> } @else { <app-step-progress compact label="Status of this older-app report" [steps]="legacyStatuses" [states]="legacyStates(x)" doneLabel="Closed" /> }</td>
                     <td class="r"><a [routerLink]="route(x)" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + x.ref">{{ waited(x.updated_at) }} ago</a></td>
                   </tr>
@@ -182,11 +184,11 @@ const TYPE_ICON: Record<string, string> = {
           @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
           @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. To link one, open it, choose the disaster in its Disaster box, then press Save.</p> }
           @if (chosenDisaster(); as dn) { <p class="bnote dfor" role="status">Reports linked to {{ dn }}. <button type="button" class="btn small" (click)="setDisaster('')">Show all reports</button></p> }
+          @if (chosenStatus(); as st) { <p class="bnote dfor" role="status">{{ st }} <button type="button" class="btn small" (click)="clearStatus()">Show all reports</button></p> }
           @if (denied()) {
             <p class="notice warn" role="status">{{ denied() }}</p>
           } @else {
-            <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports"
-              [empty]="filtered() ? 'No reports match these filters.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
+            <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports" [empty]="emptyText()" (retry)="load()" />
           }
           @if (rows().length) {
             <div class="scroll-x"><table class="blist" style="min-width: 600px"><caption class="sr-only">Reports</caption>

@@ -5,6 +5,7 @@ import { BehaviorSubject } from 'rxjs';
 import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { recentAdmissions } from '../../core/command-admission-api';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NormalTransferPage } from './normal-transfer';
 import type { Context } from '../../core/normal-transfer-types';
@@ -294,6 +295,54 @@ describe('normal transfer conflict card and reasons', () => {
     fixture.detectChanges();
     expect(el.textContent).toContain('Compare with the latest records');
     expect(el.textContent).toContain('Compare current records');
+  });
+  // Live test E2.26 (24 Dec 2026): the reference sat in a read-only box under "Original command result", at the page's foot.
+  it('a destination receipt shows its admission reference with Copy, first on the page, and keeps it for the admission step', async () => {
+    localStorage.clear();
+    const { fixture, page, el } = await render();
+    const uuid = '00000000-0000-4000-8000-0000000000aa',
+      original = {
+        kind: 'receive',
+        transfer_state: 'received',
+        client_uuid: uuid,
+        acting_person_id: actor.person_id,
+        recorded_at: '2026-12-24T02:00:00Z',
+        selection: {
+          member_ids: ['member-1', 'member-2'],
+          source: { centre_id: 'centre-A', room_id: 'room-A', centre_label: 'Sample center A (test only)', room_label: 'Room A' },
+          destination: { centre_id: 'centre-B', room_id: 'room-B', centre_label: 'Sample center B (test only)', room_label: 'Room B' },
+        },
+        counter_results: [],
+      };
+    page.model.outcomes.set([{ original, current: {} } as never]);
+    await until(
+      () => !!el.querySelector('app-admission-reference'),
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector('app-admission-reference .value')!.textContent).toBe('TRANSFER:' + uuid);
+    expect([...el.querySelectorAll('app-admission-reference button')].map((b) => b.textContent!.trim())).toEqual(['Copy']);
+    const headings = [...el.querySelectorAll('h2')].map((h) => h.textContent!.trim());
+    expect(headings.indexOf('Destination receipt recorded')).toBeGreaterThan(-1);
+    expect(headings.indexOf('Destination receipt recorded')).toBeLessThan(headings.indexOf('Recorded transfers'));
+    expect(el.textContent).not.toContain('Original command result');
+    expect(recentAdmissions(actor.person_id)).toEqual([
+      {
+        reference: 'TRANSFER:' + uuid,
+        kind: 'transfer',
+        recorded_at: '2026-12-24T02:00:00Z',
+        centre_label: 'Sample center B (test only)',
+        room_label: 'Room B',
+        people: 2,
+      },
+    ]);
+    // A departure has no admission to link, so no reference.
+    page.model.outcomes.set([{ original: { ...original, kind: 'depart', transfer_state: 'in_transit' }, current: {} } as never]);
+    await until(
+      () => el.textContent!.includes('Departure recorded'),
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector('app-admission-reference')).toBeNull();
+    localStorage.clear();
   });
   it('keeps plain server wording and replaces office wording', () => {
     expect(transferReasonText({ code: 'ONE_SOURCE_ROOM_REQUIRED', detail: 'Choose one recorded source room' })).toBe(

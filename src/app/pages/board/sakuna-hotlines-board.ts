@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import {
@@ -9,7 +9,11 @@ import {
   CoordinationContext,
   CoordinationGroup,
   PublicCoordinationContact,
+  choiceLabel,
+  disasterChoices,
+  disasterCounts,
   noDirectoryScope,
+  notMarkedForDisaster,
 } from '../../core/coordination-api';
 import { tabByKey } from '../../core/nav';
 import { isConflict } from '../../core/services-api';
@@ -76,7 +80,19 @@ const CONTACT = '/sakuna/hotlines/verify/';
       @if (canAdd()) { <a inBanner class="btn light" [routerLink]="contactLink('new')"><app-icon name="plus" [size]="16" />Add contact</a> }
       @if (!loading() && !error() && !publicLoading()) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print list</button> }
     </app-page-frame>
-    <app-board-tabs label="Hotlines sections" [tabs]="chips()" [selected]="'/sakuna/hotlines'" />
+    <!-- Test matrix E6.1 (FI-55): the list narrowed to the contacts marked for a disaster, as in the Coordination directory. -->
+    <div class="viewrow">
+      <app-board-tabs label="Hotlines sections" [tabs]="chips()" [selected]="'/sakuna/hotlines'" />
+      @if (!publicOnly() && disasterOptions().length) {
+        <div class="vfields">
+          <label class="vfield"><span>Disaster</span>
+            <select name="disaster" aria-label="Disaster" (change)="disaster.set($any($event.target).value)">
+              <option value="" [selected]="!disaster()">All disasters</option>
+              @for (o of disasterOptions(); track o.id) { <option [value]="o.id" [selected]="o.id === disaster()">{{ label(o) }} ({{ taggedCounts().get(o.id) ?? 0 }})</option> }
+            </select></label>
+        </div>
+      }
+    </div>
     @if (notice()) { <p class="did-note" role="status">{{ notice() }}</p> }
     @if (problem()) { <p class="notice bad" role="alert">{{ problem() }}</p> }
     @if (conflict()) { <p class="notice warn" role="status">{{ conflict() }}</p> }
@@ -112,13 +128,17 @@ const CONTACT = '/sakuna/hotlines/verify/';
           }
         } @else {
         <app-list-state [loading]="loading()" [error]="error()" [count]="items().length" what="public contacts" empty="No public contact yet. Add one, verify it and publish it to show it in the app." (retry)="load()" />
-        @for (c of items(); track c.id; let i = $index, first = $first, last = $last) {
+        @if (disaster() && items().length) {
+          @if (!shown().length) { <p class="bnote">{{ notMarked() }}</p> }
+          @else if (canEdit() && !more()) { <p class="bnote">To change the order, choose All disasters.</p> }
+        }
+        @for (c of shown(); track c.id; let i = $index, first = $first, last = $last) {
           <article class="hcard" [class.off]="!isLive(c)">
             <div class="move">
               @if (canMove()) {
                 <button type="button" class="arrow" [disabled]="busy() || first" (click)="move(i, -1)" [attr.aria-label]="'Move ' + c.state.data.name + ' up'"><app-icon name="down" [size]="14" class="up" /></button>
               }
-              <span class="pos">{{ i + (national() ? 2 : 1) }}</span>
+              <span class="pos">{{ items().indexOf(c) + (national() ? 2 : 1) }}</span>
               @if (canMove()) {
                 <button type="button" class="arrow" [disabled]="busy() || last" (click)="move(i, 1)" [attr.aria-label]="'Move ' + c.state.data.name + ' down'"><app-icon name="down" [size]="14" /></button>
               }
@@ -330,8 +350,34 @@ export class SakunaHotlinesBoard {
   protected readonly canOpenContact = computed(() => canOpenSub(this.access.current(), 'sakuna', 'coordination-directory'));
   protected readonly canEdit = computed(() => this.can('Edit coordination contacts'));
   protected readonly canAdd = computed(() => this.canEdit() && this.canOpenContact() && !this.noScope());
-  /** Reordering renumbers the whole public list, so it needs all of it on this page (no further page of contacts). */
-  protected readonly canMove = computed(() => this.canEdit() && !this.more());
+  /**
+   * Reordering renumbers the whole public list, so it needs all of it on this page (no further page of contacts) and no
+   * disaster chosen.
+   */
+  protected readonly canMove = computed(() => this.canEdit() && !this.more() && !this.disaster());
+  /**
+   * Test matrix E6.1 (FI-55): the disaster the list is narrowed to, '' for every contact. The same list as "Also for a
+   * disaster" on the contact page and the Coordination directory's Disaster box; a link with `?event=` opens it narrowed.
+   * Only the staff list carries the disasters (the public list residents read does not), so the read-only view has no box.
+   */
+  protected readonly disaster = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('event') ?? '');
+  protected readonly taggedCounts = computed(() => disasterCounts(this.items()));
+  protected readonly disasterOptions = computed(() =>
+    disasterChoices(this.context(), this.context()?.choices?.events ?? [], [
+      ...this.taggedCounts().keys(),
+      ...(this.disaster() ? [this.disaster()] : []),
+    ]),
+  );
+  protected readonly label = choiceLabel;
+  protected readonly shown = computed(() => {
+    const e = this.disaster();
+    return e ? this.items().filter((c) => (c.state.data.event_ids ?? []).includes(e)) : this.items();
+  });
+  /** A disaster no listed contact is marked for: how to mark one (the same words as in the Coordination directory). */
+  protected readonly notMarked = computed(() => {
+    const id = this.disaster();
+    return notMarkedForDisaster(this.label(this.disasterOptions().find((o) => o.id === id) ?? { id, name: '' }));
+  });
   protected readonly canPublish = computed(() => this.can('Publish coordination contacts'));
   protected contactLink(id: string) {
     return CONTACT + encodeURIComponent(id);

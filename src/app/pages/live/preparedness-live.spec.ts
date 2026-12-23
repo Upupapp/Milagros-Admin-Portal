@@ -703,3 +703,88 @@ describe('Owner, 13 Dec 2026: a planning area opens with Edit and closes with Ca
     expect(page.dirtyChecks()).toBe(true);
   });
 });
+describe('FI-54 (24 Dec 2026): preparedness reviews flow from one barangay to the next', () => {
+  const waiting = (id: string, name: string, recorder: string) => {
+    const b = recorded(recorder);
+    b.assessment.barangay_id = id;
+    b.assessment.barangay = name;
+    return b;
+  };
+  const validated = () => {
+    const b = recorded('recorder-user', 8);
+    b.assessment.validation = {
+      state: 'validated',
+      source: 'Synthetic desk check',
+      actor_user_id: 'validator-user',
+      at: '2026-12-10T07:00:00Z',
+    };
+    return b;
+  };
+  it('after a validation, offers the next barangay waiting, never this one or one this person recorded', async () => {
+    const api = {
+      get: vi.fn().mockResolvedValue(recorded('recorder-user')),
+      history: noHistory(),
+      identity: signedInAs('validator-user'),
+      save: vi.fn().mockResolvedValue(validated()),
+      list: vi.fn().mockResolvedValue({
+        items: [
+          waiting('barangay', 'Synthetic barangay', 'recorder-user'),
+          waiting('mine', 'Synthetic own', 'validator-user'),
+          waiting('next', 'Synthetic next', 'recorder-user'),
+        ],
+        total: 3,
+        groups: {},
+        next_cursor: null,
+      }),
+    };
+    const { page, h } = await setup(api);
+    await until(
+      () => page.me() === 'validator-user',
+      () => h.detectChanges(),
+    );
+    page.go(2);
+    page.validation = 'validated';
+    page.source = 'Synthetic desk check';
+    await page.save('validation');
+    await until(
+      () => page.nextUp() !== undefined,
+      () => h.detectChanges(),
+    );
+    expect(api.list).toHaveBeenCalledWith({ group: 'pending', limit: 50 });
+    expect(page.nextUp()).toEqual({ id: 'next', name: 'Barangay Synthetic next' });
+    h.detectChanges();
+    const link = [...h.routeNativeElement!.querySelectorAll('a')].find((a) => a.textContent!.includes('Next barangay to validate'))!;
+    expect(link.textContent).toContain('Barangay Synthetic next');
+    expect(link.getAttribute('href')).toBe('/sakuna/barangay-preparedness/edit/next?step=3');
+  });
+  it('says so when no other barangay waits, and asks nothing after a save that is not a validation', async () => {
+    const api = {
+      get: vi.fn().mockResolvedValue(recorded('recorder-user')),
+      history: noHistory(),
+      identity: signedInAs('validator-user'),
+      save: vi.fn().mockResolvedValue(validated()),
+      list: vi
+        .fn()
+        .mockResolvedValue({ items: [waiting('mine', 'Synthetic own', 'validator-user')], total: 1, groups: {}, next_cursor: null }),
+    };
+    const { page, h } = await setup(api);
+    page.draft()!.actions[0].owner = 'Synthetic owner';
+    await page.save('checks');
+    expect(api.list).not.toHaveBeenCalled();
+    expect(page.nextUp()).toBeUndefined();
+    await until(
+      () => page.me() === 'validator-user',
+      () => h.detectChanges(),
+    );
+    page.go(2);
+    page.validation = 'validated';
+    page.source = 'Synthetic desk check';
+    await page.save('validation');
+    await until(
+      () => page.nextUp() === null,
+      () => h.detectChanges(),
+    );
+    h.detectChanges();
+    expect(h.routeNativeElement!.textContent).toContain('No other barangay is waiting for your validation.');
+  });
+});

@@ -225,6 +225,15 @@ export const LEVEL_LABEL: Record<Level, string> = {
   signal_5: 'Signal no. 5',
 };
 export const LEVEL_TONE = (l: Level) => (l === 'none' ? 'tone-slate' : l === 'signal_1' || l === 'signal_2' ? 'tone-gold' : 'tone-rose');
+/**
+ * FI-41 (24 Dec 2026): PAGASA wind signals are raised for tropical cyclones only, so the signal level is asked for a
+ * typhoon and the storm surge it brings. An earthquake, fire, flood, landslide, drought or other disaster is saved with
+ * no signal (the server takes `none` for any kind).
+ */
+export const SIGNAL_HAZARDS: readonly Hazard[] = ['typhoon', 'storm_surge'];
+export const usesSignal = (h: Hazard) => SIGNAL_HAZARDS.includes(h);
+/** Whether a disaster's signal level is shown: its kind takes one, or one was set before (so it can still be cleared). */
+export const showsLevel = (d: { hazard: Hazard; level: Level }) => usesSignal(d.hazard) || d.level !== 'none';
 
 /** The pages whose holders may see disasters (the server's rule, `canReadDisasters`). */
 export const DISASTER_SUBS = ['reports-and-executive', 'damage-and-needs', 'command-and-response', 'incident-reports'];

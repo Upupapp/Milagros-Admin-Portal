@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ReliefRuleEditor } from './relief-rule-editor';
 import { ruleEditorFixture } from './relief-rule-preview';
-import { blankRuleDraft, completeRuleMaterial, ruleDraftProblems } from '../core/relief-rule-editor';
+import { blankRuleDraft, completeRuleMaterial, hoursToSeconds, ruleDraftProblems } from '../core/relief-rule-editor';
 describe('explicit program rule configuration', () => {
   it('leaves all policy settings unconfigured in a new draft', () => {
     const draft = blankRuleDraft();
@@ -166,6 +166,45 @@ describe('explicit program rule configuration', () => {
     expect(page.changed()).toBe(false);
     expect(page.draft().sourceNote).toBe('  SYNTHETIC unfinished note  ');
     expect(page.reviewed()).toBe(false);
+  });
+  it('edge matrix J30 (24 Dec 2026): Hours to hold it keeps what was typed, sends seconds, and its line speaks in hours', async () => {
+    const { fixture, page } = await setup();
+    const box = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('label.field')]
+        .find((l) => l.textContent?.startsWith('Hours to hold it'))!
+        .querySelector('input') as HTMLInputElement;
+    page.update('lifetime', 'duration');
+    page.part.set('handout');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const type = async (v: string) => {
+      box().value = v;
+      box().dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    await type('1.5');
+    expect(box().value).toBe('1.5');
+    expect(page.draft().seconds).toBe('5400');
+    expect(page.problems().some((p) => p.includes('hours to hold it'))).toBe(false);
+    for (const bad of ['0', '1.', 'abc', '1.005']) {
+      await type(bad);
+      expect(box().value).toBe(bad);
+      expect(page.problems()).toContain(
+        'Enter the hours to hold it: a number above 0, such as 72 for three days or 1.5 for an hour and a half.',
+      );
+      expect(page.problems().join(' ')).not.toContain('seconds');
+    }
+    await type('72');
+    expect(page.draft().seconds).toBe(String(72 * 3600));
+    expect(box().value).toBe('72');
+  });
+  it('edge matrix J30: hoursToSeconds takes hours with up to two decimals and nothing else', () => {
+    expect(hoursToSeconds('72')).toBe('259200');
+    expect(hoursToSeconds(' 1.5 ')).toBe('5400');
+    expect(hoursToSeconds('0.25')).toBe('900');
+    expect(hoursToSeconds('1.15')).toBe('4140');
+    for (const bad of ['', '0', '0.00', '1.', '-1', '1e3', '1,5', '1.005']) expect(hoursToSeconds(bad)).toBeNull();
   });
   it('End-to-end run (22 Dec 2026): a rule saved before allowances that gives once per operation shows that in How often', async () => {
     const { fixture, page } = await setup();

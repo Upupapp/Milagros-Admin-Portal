@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { AdvisoryPhone, AdvisoryPhoneView } from './advisory-phone';
+import { AdvisoryPhone, AdvisoryPhoneView, smsTexts } from './advisory-phone';
 
 /**
  * Section 4 of "Phone previews in the portal vs the app" (Kim approved, 19 Dec 2026). The words are copied from the app
@@ -92,5 +92,17 @@ describe('advisory phone: the app advisory page and notification (section 4, 19 
     expect(paused.el.querySelector('.pnone')!.textContent).toBe(
       'Phone notifications for advisories are paused, so residents get no lock-screen notice. They see it only in Alerts.',
     );
+  });
+});
+
+describe('edge matrix J17 (24 Dec 2026): how many texts an SMS takes', () => {
+  it('counts plain text in 160 and 153, and any emoji or curly quote as Unicode in 70 and 67', () => {
+    expect(smsTexts('a'.repeat(160))).toBe(1);
+    expect(smsTexts('a'.repeat(161))).toBe(2);
+    expect(smsTexts('Sto. Niño, Purok 2: ' + 'a'.repeat(140))).toBe(1);
+    expect(smsTexts('[' + 'a'.repeat(159))).toBe(2);
+    expect(smsTexts('⚠️ ' + 'a'.repeat(60))).toBe(1);
+    expect(smsTexts('⚠️ ' + 'a'.repeat(97))).toBe(2);
+    expect(smsTexts('’'.repeat(135))).toBe(3);
   });
 });

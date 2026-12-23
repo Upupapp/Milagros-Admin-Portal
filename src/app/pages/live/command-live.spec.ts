@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { CommandApi, CommandBundle, CommandCase, CommandOverview, CommandResourceBundle } from '../../core/command-api';
@@ -315,7 +315,7 @@ describe('S03 protected command state', () => {
     expect(page.reviewEligible()).toBe(false);
   });
 
-  it('clears previous overview totals before refresh and keeps them cleared on a failed read', async () => {
+  it('keeps the last overview totals (greyed) while a refresh is in flight, and clears them on a failed read', async () => {
     const { page, fixture, current, api } = setup('command');
     const overview = {
       phases: { responding: 2 },
@@ -333,8 +333,11 @@ describe('S03 protected command state', () => {
     await vi.waitFor(() => expect(page.overview()).toEqual(overview));
     api.overview.mockRejectedValue(new ApiError(503, 'SOURCE_UNAVAILABLE', 'Overview unavailable'));
     const refresh = page.load();
-    expect(page.overview()).toBeNull();
+    // FI-7 (24 Dec 2026): while the read is on its way the last totals stay (the page greys them and says so)...
+    expect(page.busy()).toBe(true);
+    expect(page.overview()).toEqual(overview);
     await refresh;
+    // ...but a failed read clears them, and they stay cleared (owner: old figures never pass for current ones).
     expect(page.overview()).toBeNull();
     expect(page.busy()).toBe(false);
     expect(page.error()).not.toBe('');
@@ -1516,9 +1519,16 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(form.querySelector('#reopen-what')!.textContent).toContain('back to Received');
     const send = () =>
       Array.from(form.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Reopen the incident')!;
-    expect(send().disabled).toBe(true);
+    // Test matrix E3.1 (24 Dec 2026): never greyed with no words; a press without a reason marks the box and says so.
+    expect(send().disabled).toBe(false);
+    send().click();
+    fixture.detectChanges();
+    expect(review).not.toHaveBeenCalled();
+    expect(form.querySelector('textarea')!.getAttribute('aria-invalid')).toBe('true');
+    expect(form.querySelector('#reopen-why')!.textContent).toContain('Write why you are reopening it');
     page.reviewReason.set('Sample: the water is rising again.');
     fixture.detectChanges();
+    expect(form.querySelector('#reopen-why')).toBeNull();
     expect(send().disabled).toBe(false);
     send().click();
     await until(
@@ -2808,12 +2818,16 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     fixture.detectChanges();
     await fixture.whenStable();
     page.busy.set(false);
+    // Test matrix E1.1 (24 Dec 2026): a new team is sent only with every box filled (what it can do, barangays, about it).
     page.resourceFields.update((r) => ({
       ...r,
       name: 'Rescue team Alpha',
       office_id: 'o',
       lead_person_id: 'lead',
       member_person_ids: ['lead'],
+      barangay_ids: ['b'],
+      capabilities: [{ capability: 'rescue', quantity: 2, unit: 'persons' }],
+      notes: 'Sample water rescue team.',
     }));
     page.people.set({ 'o|lead': 'MDRRMO Staff 2' });
     const saved = {
@@ -2829,8 +2843,11 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
       getResource: vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', 'offline')),
       resourceHistory: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
     });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     await page.saveResource();
     expect(page.saved()).toEqual({ view: 'resource-edit', text: 'Rescue team Alpha added. Check its readiness before it can be sent.' });
+    // Test matrix E1.10 (24 Dec 2026): the new resource then opens on its own page, where the same note shows.
+    expect(navigate).toHaveBeenCalledWith(['/sakuna/command-and-response', 'resource-edit', saved.id], { replaceUrl: true });
   });
 
   it('E2E (11 Dec 2026): an uploaded closure photo goes in the proposal, and a report no team was sent to still needs the reason', async () => {

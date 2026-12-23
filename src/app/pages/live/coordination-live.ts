@@ -1,6 +1,6 @@
 import { PlainRecord } from '../plain-record';
 import { DidNote } from '../../core/did-note';
-import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
@@ -30,6 +30,9 @@ import {
   directoryScopeLine,
   scopeWords,
   NO_DIRECTORY_SCOPE,
+  disasterChoices,
+  disasterCounts,
+  notMarkedForDisaster,
 } from '../../core/coordination-api';
 
 import { NotHere } from '../not-here';
@@ -154,6 +157,11 @@ export class LiveCoordinationPage {
   /** Directory: the tile and the service chip that filter the loaded contacts. */
   readonly filter = signal<DirFilter>('all');
   readonly service = signal<CoordinationData['group'] | ''>('');
+  /**
+   * Directory: the disaster a contact is marked for ("Also for a disaster"), or '' for every contact (test matrix E6.1,
+   * FI-55). A link with `?event=` opens the list narrowed to that disaster.
+   */
+  readonly disaster = signal('');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly router = inject(Router);
   /** Barangay names by id, from the public barangay list (a contact's office is shown by its ID: no list of those offices is open to this page). */
@@ -245,6 +253,8 @@ export class LiveCoordinationPage {
     this.controller = new AbortController();
     this.filter.set('all');
     this.service.set('');
+    this.disaster.set(this.route.snapshot.queryParamMap?.get('event') ?? '');
+    this.newBaseline = '';
     this.history.set([]);
     this.historyNext.set(null);
     this.busy.set(false);
@@ -394,6 +404,7 @@ export class LiveCoordinationPage {
       fallback: d.fallback || FALLBACK_CHOICES[0].says,
     }));
     this.formFromDraft();
+    this.newBaseline = JSON.stringify(this.draft());
   }
   /**
    * Directory access: office and event names from the context's choices (every one, for the Super Admin), else from
@@ -909,9 +920,18 @@ export class LiveCoordinationPage {
     const until = Date.parse(a?.expires_at ?? '');
     return a && a.value !== 'unknown' && Number.isFinite(until) && until > Date.now() ? a.value : 'unknown';
   }
+  /** The saved contact has a number to call: only then can a test call mark its line (test matrix E6.4). */
+  hasPhone(c: Pick<CoordinationContact, 'state'>) {
+    return !!c.state.data.phone?.trim();
+  }
   setLine(value: CoordinationAvailability['value']) {
     const c = this.contact();
     if (!c || this.dirty() || !this.allowed('Availability') || value === this.lineOf(c)) return;
+    // E6.4: Working or Not working means someone called the number; a contact without one can only go back to Not checked.
+    if (value !== 'unknown' && !this.hasPhone(c)) {
+      this.error.set('A phone number is needed to test the line. Add one under Phone, then Save changes. Nothing was saved.');
+      return;
+    }
     // A minute back, so a computer clock a little ahead of the server's never reads as a check in the future.
     const now = Date.now() - 60_000;
     const availability: CoordinationAvailability =
@@ -976,12 +996,35 @@ export class LiveCoordinationPage {
     const until = Date.parse(c.state.verification?.expires_at ?? '');
     return !c.verification_current || !Number.isFinite(until) || until - Date.now() <= 30 * DAY;
   }
+  /** Directory: how many loaded contacts are marked for each disaster. */
+  readonly taggedCounts = computed(() => disasterCounts(this.rows()));
+  /**
+   * Directory: the disasters to narrow the list to, from the same list as "Also for a disaster" on the contact page,
+   * plus any a loaded contact is marked for and the one chosen (the Hotlines board uses the same list).
+   */
+  readonly disasterOptions = computed(() =>
+    disasterChoices(
+      this.context(),
+      this.events(),
+      [...this.taggedCounts().keys(), ...(this.disaster() ? [this.disaster()] : [])],
+      this.allNames(),
+    ),
+  );
+  /** The chosen disaster's name, for the empty-list line. */
+  readonly disasterName = computed(() => {
+    const id = this.disaster();
+    return id ? this.label(this.disasterOptions().find((o) => o.id === id) ?? { id, name: this.allNames().get(id) ?? '' }) : '';
+  });
+  /** A disaster no loaded contact is marked for: how to mark one (the same words as on the Hotlines board). */
+  readonly notMarked = computed(() => notMarkedForDisaster(this.disasterName()));
   readonly shown = computed(() => {
     const f = this.filter(),
-      g = this.service();
+      g = this.service(),
+      e = this.disaster();
     return this.rows().filter(
       (c) =>
         (!g || c.state.data.group === g) &&
+        (!e || (c.state.data.event_ids ?? []).includes(e)) &&
         (f === 'all' ||
           (f === 'app' && c.publication_current) ||
           (f === 'staff' && c.state.data.visibility === 'internal') ||
@@ -1076,6 +1119,28 @@ export class LiveCoordinationPage {
   }
   dirty() {
     return !!this.contact() && JSON.stringify(this.contact()!.state.data) !== JSON.stringify(this.draft());
+  }
+  /** A new contact's boxes as the page filled them in (office, source dates, fallback): typing beyond these is unsaved. */
+  private newBaseline = '';
+  /** Typed and not saved (test matrix E6.3): a change to the saved contact, or anything typed into a new one. */
+  unsaved() {
+    if (this.view !== 'verify') return false;
+    if (this.contact()) return this.dirty();
+    return this.id === 'new' && !this.receipt() && !!this.newBaseline && JSON.stringify(this.draft()) !== this.newBaseline;
+  }
+  /** Leaving with unsaved changes asks first (the route's canDeactivate, as on Add resident and Center teams). */
+  leave(): boolean {
+    if (!this.unsaved()) return true;
+    const name = this.contact()?.state.data.name;
+    return confirm(
+      name
+        ? 'Your changes to ' + name + ' aren’t saved. Leave this page and discard them?'
+        : 'This new contact isn’t saved. Leave this page and discard it?',
+    );
+  }
+  @HostListener('window:beforeunload', ['$event'])
+  protected unload(e: BeforeUnloadEvent) {
+    if (this.unsaved()) e.preventDefault();
   }
   refresh(more = false) {
     void this.run(async (g) => {

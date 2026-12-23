@@ -7,6 +7,7 @@ import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { API_SESSION_KEY } from '../../core/session';
 import { EvacuationApi, EvacBundle, EvacAssistance, EvacPreparation } from '../../core/evacuation-api';
+import { BarangayIds } from '../../core/incident-register-api';
 import { LiveEvacuees, aidTime, physicalCounts, physicalStateLine } from './evacuees';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 import { until } from '../../../testing/until';
@@ -129,7 +130,10 @@ async function setup(view = 'family') {
     providers: [
       provideRouter([]),
       { provide: ActivatedRoute, useValue: { paramMap: params, snapshot: { data: { view }, paramMap: new Map([['id', 'registry-a']]) } } },
-      { provide: AccessService, useValue: { current, signedIn, viewingAs, mode: 'api', scopeFilter: signal('ALL') } },
+      {
+        provide: AccessService,
+        useValue: { current, signedIn, viewingAs, mode: 'api', scopeFilter: signal('ALL'), barangaysFor: () => null },
+      },
       { provide: SakunaAnalyticsApi, useValue: { centres: vi.fn().mockReturnValue(new Promise(() => {})) } },
       { provide: EvacuationApi, useValue: api },
     ],
@@ -539,7 +543,10 @@ describe('AC 1.3 office assignment hint on the family registry', () => {
           provide: ActivatedRoute,
           useValue: { paramMap: new BehaviorSubject(new Map()), snapshot: { data: { view: 'registry' }, paramMap: new Map() } },
         },
-        { provide: AccessService, useValue: { current, signedIn, viewingAs, mode: 'api', scopeFilter: signal('ALL') } },
+        {
+          provide: AccessService,
+          useValue: { current, signedIn, viewingAs, mode: 'api', scopeFilter: signal('ALL'), barangaysFor: () => null },
+        },
         { provide: EvacuationApi, useValue: api },
         { provide: SakunaAnalyticsApi, useValue: { centres: vi.fn().mockReturnValue(new Promise(() => {})) } },
         hint.provider,
@@ -816,5 +823,89 @@ describe('family identity registry: the selected family’s next step', () => {
     expect(names()).toEqual([]);
     expect(el.textContent).toContain('No family or member named “nobody” among the 2 loaded. Show more families to look further.');
     expect(el.textContent).not.toContain('No families registered in your area yet.');
+    // Edge matrix K5 (24 Dec 2026): case, spaces and accents don't matter, as on Check in a family.
+    for (const typed of ['DUMALAGAN ', 'rogélio']) {
+      box.value = typed;
+      box.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(names()).toEqual(['Dumalagan']);
+    }
+  });
+});
+
+describe('Edge matrix M5 (24 Dec 2026): the families list keeps to the person’s barangays', () => {
+  it('lists only families of the barangays in scope, follows the header choice, and counts only those', async () => {
+    sessionStorage.setItem(API_SESSION_KEY, JSON.stringify({ token: 'synthetic-unit-session', sessionId: 'session-a' }));
+    const current = signal(person()),
+      signedIn = signal<Person | null>(person()),
+      scope = signal<string[] | null>(['Tawad']);
+    const of = (id: string, barangay_id: string, family_name: string): EvacBundle => {
+      const f = family();
+      f.aggregate = { ...f.aggregate, id, barangay_id };
+      f.display = { family_name, members: [{ member_id: id + '-m', name: family_name + ' head', is_head: true }] };
+      return f;
+    };
+    const api = {
+      context: vi.fn().mockResolvedValue({
+        office_ids: ['office-a'],
+        receiving_centre_ids: [],
+        admission: 'unavailable',
+        relief: 'unavailable',
+        server_time: 'now',
+      }),
+      list: vi.fn().mockResolvedValue({
+        items: [of('f1', 'id-tawad', 'Sample Tawad family'), of('f2', 'id-matanglad', 'Sample Matanglad family')],
+        next_cursor: null,
+      }),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveEvacuees],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { paramMap: new BehaviorSubject(new Map()), snapshot: { data: { view: 'registry' }, paramMap: new Map() } },
+        },
+        {
+          provide: AccessService,
+          useValue: { current, signedIn, viewingAs: signal(false), mode: 'api', scopeFilter: signal('ALL'), barangaysFor: () => scope() },
+        },
+        { provide: EvacuationApi, useValue: api },
+        { provide: SakunaAnalyticsApi, useValue: { centres: vi.fn().mockReturnValue(new Promise(() => {})) } },
+        officeHint({ offices: 1, extra: null }).provider,
+        {
+          provide: BarangayIds,
+          useValue: {
+            byName: async () =>
+              new Map([
+                ['Tawad', 'id-tawad'],
+                ['Matanglad', 'id-matanglad'],
+              ]),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveEvacuees),
+      page = fixture.componentInstance,
+      text = () => (fixture.nativeElement as HTMLElement).textContent!;
+    await until(
+      () => page.listed() && !page.busy() && text().includes('Sample Tawad family'),
+      () => fixture.detectChanges(),
+    );
+    expect(page.rows().map((r) => r.aggregate.id)).toEqual(['f1']);
+    expect(text()).not.toContain('Sample Matanglad family');
+    expect(page.figures().find((f) => f.label === 'Registered identities')?.value).toBe('1');
+    // Whole LGU: both.
+    scope.set(null);
+    await until(
+      () => page.rows().length === 2,
+      () => fixture.detectChanges(),
+    );
+    // A barangay with no family here: none, and the list says so.
+    scope.set(['Bacolod']);
+    await until(
+      () => page.rows().length === 0 && text().includes('No families registered in your area yet.'),
+      () => fixture.detectChanges(),
+    );
   });
 });

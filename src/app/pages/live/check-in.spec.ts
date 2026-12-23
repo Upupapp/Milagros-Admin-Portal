@@ -8,11 +8,12 @@ import { ApiError } from '../../core/api-client';
 import { API_CONFIG } from '../../core/api-config';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi, RView } from '../../core/centre-readiness-api';
+import { recentAdmissions } from '../../core/command-admission-api';
 import { EvacIdentity, EvacuationApi } from '../../core/evacuation-api';
 import { NAArriveBody, NADraft, NADraftBody, NAKey, NASelection, NormalArrivalApi } from '../../core/normal-arrival-api';
 import { VulnerabilityApi } from '../../core/vulnerability-api';
 import { CheckInPage } from './check-in';
-import { blockingReasons, checkInReason, matchParts } from './check-in-copy';
+import { blockingReasons, checkInReason, matchParts, roomLacks, supportGap } from './check-in-copy';
 
 const actor = { user_id: 'staff-user', person_id: 'staff-person' },
   stamp = '2026-12-16T02:00:00.000Z',
@@ -306,10 +307,16 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
           useValue: {
             list: async () => ({
               items: [
-                { id: 'centre-1', state: { profile: { name: 'Sample hall' } } },
-                { id: 'centre-2', state: { profile: { name: 'Sample gym' } } },
+                { id: 'centre-1', state: { profile: { name: 'Sample hall', barangay_id: 'b-tawad' } } },
+                { id: 'centre-2', state: { profile: { name: 'Sample gym', barangay_id: 'b-bara' } } },
               ],
               next_cursor: null,
+            }),
+            barangays: async () => ({
+              items: [
+                { id: 'b-tawad', name: 'Tawad' },
+                { id: 'b-bara', name: 'Bara' },
+              ],
             }),
             get: async (id: string) => ({
               id,
@@ -560,6 +567,30 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     await shows('Sample checked in');
     expect(page.stuck()).toBeNull();
   });
+  // Live test E2.26 (24 Dec 2026): an arrival never showed the reference the incident's admission step asks for.
+  it('the checked-in card shows the arrival’s admission reference with Copy, and keeps it for the admission step', async () => {
+    await openFamily();
+    page.tick('juan', true);
+    await ready();
+    page.noneNeeds.set(true);
+    page.chooseCheck('Barangay ID shown');
+    page.inPerson.set(true);
+    await page.record();
+    await shows('Sample checked in');
+    const uuid = api.arrivals.arrive.mock.calls[0][1].client_uuid;
+    expect(el().querySelector('app-admission-reference .value')!.textContent).toBe('ARRIVAL:' + uuid);
+    expect(button('Copy')).toBeDefined();
+    expect(recentAdmissions('staff-person')).toEqual([
+      {
+        reference: 'ARRIVAL:' + uuid,
+        kind: 'arrival',
+        recorded_at: stamp,
+        centre_label: 'Sample hall',
+        room_label: 'Main room',
+        people: 1,
+      },
+    ]);
+  });
   it('a reply that never came is checked, not sent again', async () => {
     await openFamily();
     page.tick('juan', true);
@@ -605,14 +636,15 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     });
     await openFamily();
     page.tick('juan', true);
-    await shows('It can’t give the help these people need.');
+    // FI-6: the room's facts here don't say what it lacks, so it says so in general.
+    await shows('No room here can take them: can’t give the help they need.');
     expect(text()).toContain('No room can take them');
     page.openNeeds('juan');
     page.setNeed('medical', { status: 'none' });
     page.saveNeeds();
     await ready();
     expect(api.needs.save.mock.calls[0][1].members).toEqual([{ individual_id: 'juan', medical: none, mobility: none, assisted: none }]);
-    expect(text()).not.toContain('It can’t give the help these people need.');
+    expect(text()).not.toContain('No room here can take them');
     expect(text()).not.toContain('No room can take them');
     page.chooseCheck('Barangay ID shown');
     page.inPerson.set(true);
@@ -620,6 +652,130 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     await shows('Sample checked in');
     // Nothing more to write at Record arrival: the need was saved from the dialog.
     expect(api.needs.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('FI-6: a room that lacks a need names who and what, and other centers that can take them are one click away', async () => {
+    api.s.needs.set('juan', { medical: { status: 'required', help: 'Daily medicine' }, mobility: none, assisted: none });
+    const real = api.arrivals.options.getMockImplementation()!;
+    api.arrivals.options.mockImplementation(async (id: string, ids: string[], cursor?: string) => {
+      const o = await real(id, ids),
+        [hall] = o.items,
+        [room] = hall.rooms;
+      // Centers come a page at a time: the hall, whose only room has no medical support, then the gym.
+      if (!cursor)
+        return {
+          ...o,
+          next_cursor: 'page-2',
+          items: [
+            {
+              ...hall,
+              available: false,
+              rooms: [{ ...room, medical: 'no', available: false, reasons: ['ARRIVAL_SUPPORT'], selection: null, selection_hash: null }],
+            },
+          ],
+        } as never;
+      return {
+        ...o,
+        items: [
+          {
+            ...hall,
+            centre_id: 'centre-2',
+            label: 'Sample gym',
+            person_limit: 20,
+            counts: { ...hall.counts, present: 2 },
+            rooms: [{ ...room, room_id: 'room-2', label: 'Gym floor', person_limit: 20 }],
+          },
+        ],
+      } as never;
+    });
+    await openFamily();
+    page.tick('juan', true);
+    await shows('No room here can take them: no medical support for Juan.');
+    const options = () => [...el().querySelectorAll<HTMLOptionElement>('select[name=ci-room] option')].map((o) => o.text);
+    expect(options()).toContain('Main room · no medical support for Juan');
+    // The other centers were read on to find one with room.
+    await shows('Other centers that can take them');
+    expect(text()).toContain('Sample gym');
+    expect(text()).toContain('18 places free');
+    expect(el().querySelector('a[href="/sakuna/evacuation-centres/profile/centre-2"]')).not.toBeNull();
+    button('Check in there')!.click();
+    await until(() => page.room()?.id === 'room-2', tick);
+    tick();
+    expect(page.centreId()).toBe('centre-2');
+    expect(page.picked()).toEqual(['juan']);
+    expect(options()).toContain('Gym floor · 18 free');
+    expect(text()).not.toContain('Other centers that can take them');
+  });
+
+  it('FI-6: the room with the most free places is picked, and named so; another can still be chosen', async () => {
+    const real = api.arrivals.options.getMockImplementation()!;
+    api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
+      const o = await real(id, ids),
+        [hall] = o.items,
+        [room] = hall.rooms;
+      return {
+        ...o,
+        items: [
+          {
+            ...hall,
+            rooms: [
+              { ...room, person_limit: 4 },
+              { ...room, room_id: 'room-2', label: 'Side room', person_limit: 9 },
+            ],
+          },
+        ],
+      };
+    });
+    await openFamily();
+    page.tick('juan', true);
+    await until(() => !page.reading() && page.room()?.id === 'room-2', tick);
+    tick();
+    const options = [...el().querySelectorAll<HTMLOptionElement>('select[name=ci-room] option')].map((o) => o.text);
+    expect(options).toEqual(['Side room · 9 free · most space', 'Main room · 4 free']);
+    page.chooseRoom('room-1');
+    expect(page.room()?.id).toBe('room-1');
+  });
+
+  it('FI-24: the checked-in card opens the family and its needs record, each only for someone who may', async () => {
+    await openFamily();
+    page.tick('juan', true);
+    await ready();
+    page.noneNeeds.set(true);
+    page.chooseCheck('Barangay ID shown');
+    page.inPerson.set(true);
+    await page.record();
+    await shows('Sample checked in');
+    const family = el().querySelector('a[href="/sakuna/evacuee-monitoring/family/reg-1"]')!,
+      needs = el().querySelector('a[href="/residents/household-vulnerability/edit/family-1"]')!;
+    expect(family.textContent!.trim()).toBe('Open family');
+    expect(needs.textContent!.trim()).toBe('Update needs');
+  });
+
+  it('FI-24: without Edit on Household vulnerability, the card has no Update needs', async () => {
+    current.set(person(EVAC, false));
+    signedIn.set(current());
+    for (const p of people) api.s.needs.set(p.member_id, { medical: none, mobility: none, assisted: none });
+    await openFamily();
+    page.tick('juan', true);
+    await ready();
+    page.chooseCheck('Barangay ID shown');
+    page.inPerson.set(true);
+    await page.record();
+    await shows('Sample checked in');
+    expect(el().querySelector('a[href="/sakuna/evacuee-monitoring/family/reg-1"]')).not.toBeNull();
+    expect(el().querySelector('a[href^="/residents/household-vulnerability"]')).toBeNull();
+  });
+
+  it('FI-25: Add family is given the center’s barangay by name', async () => {
+    const p = person();
+    p.tabs['residents']!.items['Resident registry'] = ['View', 'Edit'];
+    current.set(p);
+    signedIn.set(p);
+    await open();
+    await until(() => page.centreBarangay() === 'Tawad', tick);
+    expect(page.canAddFamily()).toBe(true);
+    page.chooseCentre('centre-2');
+    await until(() => page.centreBarangay() === 'Bara', tick);
   });
 
   it('needs nobody here may record stop the arrival, with who can do it', async () => {
@@ -729,5 +885,17 @@ describe('check-in wording', () => {
     expect(checkInReason('SOME_NEW_CODE')).toContain('Choose another center');
     expect(checkInReason('Plain words')).toBe('Plain words');
     expect(blockingReasons(['ARRIVAL_NEEDS_UNKNOWN', 'ARRIVAL_SUPPORT'])).toEqual(['ARRIVAL_SUPPORT']);
+  });
+  it('FI-6: says what a room lacks for whom, from its approved facts; a fact not recorded counts as missing', () => {
+    expect(roomLacks('Ready for use · Accessible · No medical support · Assisted-evacuation support not recorded')).toEqual([
+      'medical',
+      'assisted',
+    ]);
+    const people = [
+      { name: 'Juan', needs: ['medical' as const] },
+      { name: 'Ana', needs: ['medical' as const, 'mobility' as const] },
+    ];
+    expect(supportGap(['medical', 'mobility'], people)).toBe('no medical support for Juan and Ana, not accessible for Ana');
+    expect(supportGap(['assisted'], people)).toBe('');
   });
 });

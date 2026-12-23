@@ -5,7 +5,7 @@ import { reliefCatalogueShown } from '../core/relief-catalogue-access';
 import { ManilaPipe } from '../core/dates';
 import { Icon } from '../core/ui';
 import { FormsModule } from '@angular/forms';
-import { blankRuleDraft, completeRuleMaterial, ruleDraftProblems } from '../core/relief-rule-editor';
+import { blankRuleDraft, completeRuleMaterial, hoursToSeconds, ruleDraftProblems } from '../core/relief-rule-editor';
 import type { RuleEditorContext, RuleEditorDraft } from '../core/relief-rule-editor';
 import { ruleDraftToForm, ruleFormToDraft } from '../core/relief-rule-form';
 import { qtyUnit, unitFor } from '../core/relief-qty';
@@ -45,18 +45,23 @@ export class ReliefRuleEditor {
   readonly impact = input<{ approved: number; released: number; under_review: number; waiting: number } | null>(null);
   /** The count of families a stop affects couldn't be read: say so, with Try again, instead of "Counting…" for good. */
   readonly impactFailed = input(false);
+  /**
+   * Edge matrix J30 (24 Dec 2026): what was typed in "Hours to hold it", with the seconds it gave. The box keeps the
+   * typed text ("1.5" never turns into 0.000416…) while the draft holds seconds, the unit the server takes.
+   */
+  private readonly typedHours = signal<{ text: string; seconds: string } | null>(null);
   /** Reservation hold in hours, as staff say it (the form keeps seconds). */
   protected hours() {
-    const s = Number(this.draft().seconds);
-    return this.draft().seconds && Number.isSafeInteger(s) && s % 3600 === 0
-      ? String(s / 3600)
-      : this.draft().seconds
-        ? String(s / 3600)
-        : '';
+    const raw = this.draft().seconds,
+      typed = this.typedHours();
+    if (typed && typed.seconds === raw) return typed.text;
+    // A saved whole number of seconds reads as hours; anything else was kept as it was typed.
+    return /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw)) ? String(Number(raw) / 3600) : raw;
   }
   protected setHours(v: string) {
-    const h = v.trim();
-    this.update('seconds', /^[1-9]\d*$/.test(h) ? String(Number(h) * 3600) : h);
+    const seconds = hoursToSeconds(v) ?? v.trim();
+    this.typedHours.set({ text: v, seconds });
+    this.update('seconds', seconds);
   }
   /** Choosing a period fills the owner's defaults (D3): every 7 days, 3 in an evacuation centre, from receipt. */
   protected setPeriod(v: string) {

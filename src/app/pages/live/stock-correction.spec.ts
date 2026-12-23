@@ -222,6 +222,15 @@ describe('stock correction original/current and command protection', () => {
     expect(t).not.toMatch(/set aside|set-aside|quarantin/i);
     expect(t).not.toMatch(/· held |Held and/);
   });
+  it('edge matrix J29 (24 Dec 2026): a count time later than now says why Review stays off', async () => {
+    const s = setup();
+    await ready(s);
+    s.page.set('occurred', new Date(Date.now() + 86_400_000).toISOString());
+    expect(s.page.canSubmit()).toBe(false);
+    expect(s.page.missing()).toBe('When you counted can’t be later than now');
+    s.page.set('occurred', new Date(Date.now() - 1000).toISOString());
+    expect(s.page.missing()).toBe('');
+  });
   it('accepts completed unchanged count with no movement/version change, while current can have advanced', async () => {
     const s = setup();
     await ready(s, '10');

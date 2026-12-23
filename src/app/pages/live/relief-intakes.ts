@@ -62,6 +62,8 @@ export interface StepView {
   state: 'done' | 'now' | 'later' | 'skip';
   /** One plain line: what was done, what to do, or when it opens. */
   line: string;
+  /** Edge matrix L21 (24 Dec 2026): the step is due, but someone other than this person does it (a make-up pack they asked for). */
+  others?: boolean;
 }
 
 /**
@@ -89,7 +91,9 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     at = now ? ORDER.indexOf(now) : ORDER.length,
     started = detail.intake.history.find((e) => e.kind === 'under_review'),
     mapping = decision?.mapping ?? null,
-    made = decision?.manual_decision ?? null;
+    made = decision?.manual_decision ?? null,
+    // L21: a make-up pack is approved by a second person, never by the one who asked for it.
+    askedByMe = stage === 'make_up_pending' && !!made?.actor?.person_id && made.actor.person_id === decision?.actor?.person_id;
   const done: Record<RequestStep, string> = {
     request: started ? 'Review started ' + dateTime(started.recorded_at) : 'Review started',
     program: mapping
@@ -111,9 +115,15 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     decision:
       stage === 'waiting'
         ? `On the waiting list until ${detail.intake.eligible_from ? fmtDate(detail.intake.eligible_from + 'T00:00:00+08:00') : 'its next pack date'}. It comes back to To review by itself.`
-        : decision?.evaluation?.status === 'ineligible'
-          ? 'Not eligible in this operation. Decline it, or choose another operation in step 2.'
-          : 'Everything is checked. Approve or decline the request.',
+        : askedByMe
+          ? 'You asked for this make-up pack, so another staff member with Approve make-up packs approves it. It can’t be handed out until then.'
+          : stage === 'make_up_pending'
+            ? 'A make-up pack waits for a second approval. Approve or refuse it; the person who asked for it can’t.'
+            : stage === 'appeal_under_review'
+              ? 'The family appealed the decline. Look at the request again, then approve or decline it.'
+              : decision?.evaluation?.status === 'ineligible'
+                ? 'Not eligible in this operation. Decline it, or choose another operation in step 2.'
+                : 'Everything is checked. Approve or decline the request.',
     handout:
       stage === 'reserved'
         ? 'Stock is held. Next: release it from the warehouse.'
@@ -131,14 +141,25 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     handout: 'Opens once the request is approved.',
   };
   return ORDER.map((key, i) => {
-    const state: StepView['state'] = stage === 'declined' && key === 'handout' ? 'skip' : i < at ? 'done' : i === at ? 'now' : 'later';
+    // Edge matrix L22 (24 Dec 2026): a cancelled request was never handed out, so step 5 is not ticked.
+    const state: StepView['state'] =
+      (stage === 'declined' || stage === 'cancelled') && key === 'handout' ? 'skip' : i < at ? 'done' : i === at ? 'now' : 'later';
     return {
       key,
       n: i + 1,
       title: TITLES[key],
       state,
       line:
-        state === 'done' ? done[key] : state === 'now' ? todo[key] : state === 'skip' ? 'Not needed: the request was declined.' : wait[key],
+        state === 'done'
+          ? done[key]
+          : state === 'now'
+            ? todo[key]
+            : state === 'skip'
+              ? stage === 'cancelled'
+                ? done.handout
+                : 'Not needed: the request was declined.'
+              : wait[key],
+      ...(state === 'now' && key === 'decision' && askedByMe ? { others: true } : {}),
     };
   });
 }

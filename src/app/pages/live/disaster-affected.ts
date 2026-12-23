@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import { Affected, DisastersApi, SECTORS, SECTOR_LABEL, SectorCell } from '../../core/disasters-api';
@@ -26,7 +26,7 @@ const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === 
  */
 @Component({
   selector: 'app-disaster-affected',
-  imports: [PageFrame, BoardTabs, Icon, ListState],
+  imports: [PageFrame, BoardTabs, Icon, ListState, RouterLink],
   template: `
     <app-page-frame [tab]="tab" active="disasters" title="Affected people" [board]="true" [live]="true" icon="users" [figures]="figures()" [desc]="desc()">
       @if (data()) { <button inBanner type="button" class="btn light" [disabled]="busyExport()" (click)="exportPart('sectors')"><app-icon name="download" [size]="16" />Export sector report</button> }
@@ -42,7 +42,7 @@ const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === 
           <div class="scroll-x" tabindex="0" aria-label="Affected people by barangay and sector; scroll sideways if needed"><table><caption class="sr-only">By barangay</caption>
             <thead><tr><th scope="col">Barangay</th><th scope="col" class="num">Families</th><th scope="col" class="num">People</th>@for (s of sectors; track s) { <th scope="col" class="num">{{ label[s] }}</th> }</tr></thead>
             <tbody>
-              @for (r of a.by_barangay; track r.barangay) { <tr><td>{{ r.barangay }}</td><td class="num">{{ fmt(r.families) }}</td><td class="num">{{ fmt(r.people) }}</td>@for (s of sectors; track s) { <td class="num">{{ fmt(r[s]) }}</td> }</tr> }
+              @for (r of a.by_barangay; track r.barangay) { <tr><td>@if (canDamage()) {<a routerLink="/sakuna/damage-and-needs" [queryParams]="{ event: id(), barangay: r.barangay }">{{ r.barangay }}</a>} @else {<ng-container>{{ r.barangay }}</ng-container>}</td><td class="num">{{ fmt(r.families) }}</td><td class="num">{{ fmt(r.people) }}</td>@for (s of sectors; track s) { <td class="num">{{ fmt(r[s]) }}</td> }</tr> }
               <tr class="tot"><td>All barangays</td><td class="num">{{ fmt(a.totals.families) }}</td><td class="num">{{ fmt(a.totals.people) }}</td>@for (s of sectors; track s) { <td class="num">{{ fmt(a.totals[s]) }}</td> }</tr>
             </tbody>
           </table></div>
@@ -91,6 +91,8 @@ export class DisasterAffectedPage {
   protected readonly busyExport = signal(false);
   protected readonly note = signal('');
   private epoch = 0;
+  /** FI-19 (24 Dec 2026): a barangay's row opens its damage report for this disaster, for those who open Damage & needs. */
+  protected readonly canDamage = computed(() => canOpenSub(this.access.current(), 'sakuna', 'damage-and-needs'));
 
   protected readonly views = computed(() =>
     disasterViews(

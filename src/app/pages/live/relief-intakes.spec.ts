@@ -270,5 +270,23 @@ describe('ReliefIntakesPage', () => {
     expect(states(declined)).toBe('done done done done skip');
     expect(declined[3].line).toBe('Declined: Sample reason');
     expect(states(requestSteps(detail('received'), null))).toBe('done done done done done');
+    // Edge matrix L22 (24 Dec 2026): a cancelled request was never handed out, so step 5 is not ticked.
+    const cancelled = requestSteps(detail('cancelled'), null);
+    expect(states(cancelled)).toBe('done done done done skip');
+    expect(cancelled[4].line).toBe('Cancelled: the approved relief was not handed out.');
+    // Edge matrix L21: a make-up pack waits for a second person; the one who asked is not told it is their turn.
+    const makeUp = (asker: string) =>
+      requestSteps(detail('make_up_pending'), {
+        ...(decision(true, { kind: 'approve', actor: { person_id: asker }, make_up: { approval: null } }) as object),
+        actor: { person_id: 'me' },
+      } as never);
+    const mine = makeUp('me');
+    expect(states(mine)).toBe('done done done now later');
+    expect(mine[3].others).toBe(true);
+    expect(mine[3].line).toContain('You asked for this make-up pack, so another staff member');
+    expect(mine[3].line).not.toContain('Approve or decline the request');
+    const theirs = makeUp('someone else');
+    expect(theirs[3].others).toBeUndefined();
+    expect(theirs[3].line).toContain('A make-up pack waits for a second approval.');
   });
 });

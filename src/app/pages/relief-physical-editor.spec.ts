@@ -185,6 +185,43 @@ describe('normal physical action presentation boundaries', () => {
     expect(page.context().receipt).toBeNull();
     expect(page.context().reservation?.lot.balance?.on_hand).toBe('4.000');
   });
+  it('edge matrix J26 (24 Dec 2026): says why the receipt amounts can’t be saved, not only that they don’t add up', async () => {
+    const c = physicalFixture('released');
+    c.approved.unit.precision = 0;
+    c.release!.quantity = '2';
+    const { page } = await setup(c);
+    receiptFields(page);
+    page.update('usable', '2.5');
+    expect(page.receiptProblem()).toMatch(/^Enter whole numbers of .+, like 2 or 0, with no spaces\.$/);
+    page.update('usable', '2 ');
+    expect(page.receiptProblem()).toContain('with no spaces');
+    page.update('usable', '');
+    expect(page.receiptProblem()).toBe('Fill in all three amounts, using 0 where there are none.');
+    page.update('usable', '1');
+    expect(page.receiptProblem()).toBe('The three amounts do not add up to the quantity released yet.');
+    page.update('usable', '2');
+    expect(page.receiptProblem()).toBe('');
+  });
+  it('edge matrix J27 and I34 (24 Dec 2026): a time in the future or before the step it follows is said, and nothing can be sent', async () => {
+    const { page, fixture } = await setup(physicalFixture('released'));
+    receiptFields(page);
+    page.physical.set(true);
+    page.reviewed.set(true);
+    expect(page.timeProblem()).toBe('');
+    expect(page.canSubmit()).toBe(true);
+    page.update('occurredAt', reliefLocalTime(new Date(Date.now() + 3_600_000).toISOString()));
+    page.physical.set(true);
+    page.reviewed.set(true);
+    expect(page.timeProblem()).toBe("When it happened can't be in the future. Press Now if it happened just now.");
+    expect(page.canSubmit()).toBe(false);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain("When it happened can't be in the future.");
+    page.update('occurredAt', reliefLocalTime(new Date(Date.parse(physicalFixtureTime) - 3_600_000).toISOString()));
+    page.physical.set(true);
+    page.reviewed.set(true);
+    expect(page.timeProblem()).toMatch(/^When it happened can't be before the step it follows, .+\. Check the time\.$/);
+    expect(page.canSubmit()).toBe(false);
+  });
   it('honors the explicitly approved full-usable-only receipt policy', async () => {
     const c = physicalFixture('released');
     c.approved.policy.receipt.mode = 'full_usable_only';

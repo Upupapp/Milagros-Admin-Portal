@@ -2,6 +2,28 @@ import { Component, computed, input, signal } from '@angular/core';
 import { Icon } from '../../core/ui';
 
 /** What the phone shows: an advisory's own words and times, already formatted by the page. */
+/** The GSM 7-bit alphabet a plain text message is sent in (ñ and Ñ are in it); the second string takes two places each. */
+const GSM_BASIC =
+  '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
+const GSM_EXTENDED = '^{}\\[~]|€\f';
+/**
+ * Edge matrix J17 (24 Dec 2026): how many texts a phone sends this message as. Plain GSM text fits 160 places in one
+ * text and 153 in each part of a longer one; one character outside it (an emoji such as ⚠️, curly quotes) sends the
+ * whole message as Unicode, 70 in one text and 67 in each part, counting an emoji as two.
+ */
+export function smsTexts(text: string): number {
+  let septets = 0;
+  for (const ch of text) {
+    if (GSM_BASIC.includes(ch)) septets += 1;
+    else if (GSM_EXTENDED.includes(ch)) septets += 2;
+    else {
+      const units = text.length;
+      return units <= 70 ? 1 : Math.ceil(units / 67);
+    }
+  }
+  return septets <= 160 ? 1 : Math.ceil(septets / 153);
+}
+
 export interface AdvisoryPhoneView {
   title: string;
   body: string;
@@ -117,7 +139,7 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
           <div class="pscreen">
             <small class="pday">Text message</small>
             <div class="psms">{{ v.sms || 'The SMS text appears here.' }}</div>
-            @if (v.sms) { <small class="pcount">{{ v.sms.length }} characters · {{ v.sms.length <= 160 ? '1 text' : texts(v.sms.length) + ' texts' }}</small> }
+            @if (v.sms) { <small class="pcount">{{ v.sms.length }} characters · {{ smsTexts(v.sms) === 1 ? '1 text' : smsTexts(v.sms) + ' texts' }}</small> }
           </div>
         }
         <span class="home" aria-hidden="true"></span>
@@ -204,7 +226,5 @@ export class AdvisoryPhone {
   });
   /** Withdrawn or superseded: the server sends residents no message, area, level, times or source. */
   protected readonly hidden = computed(() => this.view().ended === 'withdrawn' || this.view().ended === 'superseded');
-  protected texts(n: number) {
-    return Math.ceil(n / 153);
-  }
+  protected readonly smsTexts = smsTexts;
 }

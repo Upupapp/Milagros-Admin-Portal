@@ -133,8 +133,7 @@ export interface DisasterName {
       @if (denied()) {
         <p class="note warn" role="status">{{ denied() }}</p>
       } @else {
-        <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports"
-          [empty]="filtered() ? 'No reports match these filters.' : 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.'" (retry)="load()" />
+        <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports" [empty]="emptyText()" (retry)="load()" />
       }
       @if (rows().length) {
         <div class="scroll-x"><table style="min-width: 860px"><caption class="sr-only">Reports</caption>
@@ -237,7 +236,7 @@ export class LiveIncidentRegister {
   /** Filters the list applies but the figures and the summary do not. */
   readonly listOnly = computed(() => {
     const f = this.filters();
-    return !!(f.phase || f.legacy_status || f.q || f.event_id);
+    return !!(f.phase || f.legacy_status || f.open_only || f.q || f.event_id);
   });
   readonly tab = tabByKey('sakuna')!;
   readonly pageSize = REGISTER_PAGE;
@@ -297,8 +296,33 @@ export class LiveIncidentRegister {
 
   readonly filtered = computed(() => {
     const f = this.filters();
-    return !!(f.source || f.phase || f.legacy_status || f.type || f.from || f.to || f.q || f.event_id);
+    return !!(f.source || f.phase || f.legacy_status || f.open_only || f.type || f.from || f.to || f.q || f.event_id);
   });
+  /**
+   * Test matrix E5.3: the phase the list is narrowed to (open, or one command phase), so the page says so beside a
+   * "Show all reports" button; '' when no phase is chosen.
+   */
+  readonly chosenStatus = computed(() => {
+    const f = this.filters();
+    return f.open_only
+      ? 'Only open reports (not closed yet).'
+      : f.phase
+        ? 'Only reports in the ' + (PHASE_LABELS[f.phase] ?? f.phase) + ' phase.'
+        : '';
+  });
+  /** The empty list's line: none open, none matching the filters, or (with no filter at all) none yet (test matrix E5.3). */
+  readonly emptyText = computed(() => {
+    const f = this.filters();
+    if (!this.filtered()) return 'No incident reports yet. Reports residents send from the app, and reports staff enter, show up here.';
+    if (!f.open_only) return 'No reports match these filters.';
+    return f.source || f.type || f.from || f.to || f.q || f.event_id
+      ? 'No open reports match these filters.'
+      : 'No open reports right now.';
+  });
+  /** "Show all reports" beside the phase line: drops the phase (or open-only) filter and keeps the others. */
+  clearStatus() {
+    this.setStatus('');
+  }
 
   /**
    * Sakuna step 6: the disasters a report can be linked to, newest first, for the Disaster filter and column. Read

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { AccessService, type Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { PinnedDisasters } from '../../core/disasters-api';
@@ -104,7 +104,7 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     });
   async function setup(
     items: ReliefCycle[],
-    opts: { rows?: CurrentRoundRow[]; summaries?: ProgramRuleSummary[]; queue?: ReturnType<typeof given> } = {},
+    opts: { rows?: CurrentRoundRow[]; summaries?: ProgramRuleSummary[]; queue?: ReturnType<typeof given>; close?: string } = {},
   ) {
     const intakesQueue = opts.queue ?? given({});
     const api = {
@@ -135,6 +135,7 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
         },
       ],
     });
+    if (opts.close) await TestBed.inject(Router).navigateByUrl('/?close=' + opts.close);
     const fixture = TestBed.createComponent(ReliefOperationsPage);
     const el = fixture.nativeElement as HTMLElement;
     const render = () => {
@@ -152,6 +153,17 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     return { page: fixture.componentInstance, el, api, render, button, chip, queue: intakesQueue };
   }
   const closed = { closed_at: '2026-12-20T00:00:00Z', status: 'closed' as const };
+
+  it('edge matrix N23 (24 Dec 2026): a close link for a closed or unknown operation says why no form opened', async () => {
+    const shut = await setup([op(1, { archived_at: null, status: 'open' }), op(2, { ...closed, archived_at: null })], { close: op(2).id });
+    expect(shut.render()).toContain('That relief operation is closed already, so there is nothing to close.');
+    TestBed.resetTestingModule();
+    const gone = await setup([op(1, { archived_at: null, status: 'open' })], { close: 'not-a-real-operation' });
+    expect(gone.render()).toContain('That relief operation isn’t in the list.');
+    TestBed.resetTestingModule();
+    const plain = await setup([op(1, { archived_at: null, status: 'open' })]);
+    expect(plain.page.closeNote()).toBe('');
+  });
 
   it('keeps archived operations under Archived, and archives a closed one from its row', async () => {
     const x = await setup([

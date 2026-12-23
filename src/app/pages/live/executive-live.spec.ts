@@ -557,10 +557,31 @@ describe('Reports: six cards, one place to make a report', () => {
       'Barangays that reported',
     ]);
     expect(el.querySelector('table')).toBeNull();
-    expect(Array.from(el.querySelectorAll('app-action-menu .list button')).map(words)).toEqual(['Excel', 'Data file (JSON)']);
+    expect(Array.from(el.querySelectorAll('app-action-menu .list button')).map(words)).toEqual(['Print', 'Excel', 'Data file (JSON)']);
     press(el, 'Details');
     fixture.detectChanges();
     expect(words(el.querySelector('app-report-pop'))).toContain('A saved report never changes.');
+  });
+  it('FI-56 (24 Dec 2026): prints the open report, its figures and notes, on A4', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    try {
+      const { page, el } = await library([saved('r', 'damage', 1)], { snapshot: 'r' });
+      press(el.querySelector('app-action-menu .list')!, 'Print');
+      expect(print).toHaveBeenCalledTimes(1);
+      const sheet = document.querySelector('body > .print-sheet')!;
+      expect(sheet.querySelector('h1')!.textContent).toBe('Damage & needs report');
+      expect(Array.from(sheet.querySelectorAll('thead th')).map((t) => t.textContent)).toEqual([
+        'Figure',
+        'Validated',
+        'Not validated yet',
+        'No data from',
+      ]);
+      expect(sheet.querySelectorAll('tbody tr').length).toBe(Math.max(1, page.figures().length));
+    } finally {
+      document.querySelectorAll('body > .print-sheet').forEach((n) => n.remove());
+      document.body.classList.remove('printing');
+      print.mockRestore();
+    }
   });
   it('reads every page of saved reports before it chooses the latest', async () => {
     const { page, api } = await library([]);

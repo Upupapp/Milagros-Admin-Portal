@@ -39,6 +39,41 @@ export function checkInReason(code: string): string {
       : code)
   );
 }
+/** The three support needs a check-in asks about. */
+export type NeedKind = 'medical' | 'mobility' | 'assisted';
+/**
+ * FI-6 (24 Dec 2026): which needs a room can't give, from its approved facts as `roomSupportText` words them
+ * ("Medical support", "Accessible", "Assisted-evacuation support"); a fact not recorded counts as missing, as the server
+ * counts it.
+ */
+export function roomLacks(summary: string): NeedKind[] {
+  const facts = summary.split(' · ');
+  return (
+    [
+      ['medical', 'Medical support'],
+      ['mobility', 'Accessible'],
+      ['assisted', 'Assisted-evacuation support'],
+    ] as const
+  )
+    .filter(([, fact]) => !facts.includes(fact))
+    .map(([kind]) => kind);
+}
+const GAP: Record<NeedKind, string> = {
+  medical: 'no medical support for ',
+  mobility: 'not accessible for ',
+  assisted: 'no assisted-evacuation support for ',
+};
+/** "no medical support for Juan, not accessible for Ana": what a room lacks for the people ticked, by name. */
+export function supportGap(lacks: readonly NeedKind[], people: readonly { name: string; needs: readonly NeedKind[] }[]): string {
+  return lacks
+    .map((k) => ({ k, who: people.filter((p) => p.needs.includes(k)).map((p) => p.name) }))
+    .filter((x) => x.who.length)
+    .map((x) => GAP[x.k] + nameOf(x.who))
+    .join(', ');
+}
+function nameOf(names: string[]): string {
+  return names.length < 2 ? (names[0] ?? '') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+}
 /** A name split where the typed letters match, ignoring case and accents, as the server's search does. */
 export function matchParts(text: string, query: string): { text: string; hit: boolean }[] {
   const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();

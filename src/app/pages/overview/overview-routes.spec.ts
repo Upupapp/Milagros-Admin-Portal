@@ -188,6 +188,41 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     access.scopeFilter.set('ALL');
   });
 
+  it('edge matrix M12 (24 Dec 2026): a link with barangay= filters that page only; the saved header choice stays and comes back', async () => {
+    const { harness } = await start('sa');
+    const access = TestBed.inject(AccessService);
+    const saved = () => JSON.parse(localStorage.getItem('milagros-admin.scope-filter') ?? 'null');
+    const tick = () => {
+      harness.detectChanges();
+      TestBed.tick();
+    };
+    access.scopeFilter.set('ALL');
+    harness.detectChanges();
+    await until(() => saved() === 'ALL', tick);
+    await harness.navigateByUrl('/dokyu/overview?barangay=Tawad');
+    harness.detectChanges();
+    expect(access.scopeFilter()).toBe('Tawad');
+    // A reload now would open the person's own choice, not the link's.
+    tick();
+    expect(saved()).toBe('ALL');
+    // A list opened from a tile with the same barangay keeps it; leaving the list brings the header back.
+    await harness.navigateByUrl('/dokyu/request-queue?barangay=Tawad');
+    harness.detectChanges();
+    expect(access.scopeFilter()).toBe('Tawad');
+    await harness.navigateByUrl('/dashboard/overview');
+    harness.detectChanges();
+    await until(() => access.scopeFilter() === 'ALL', tick);
+    expect(saved()).toBe('ALL');
+    // A choice the person makes in the header is theirs, and is saved.
+    await harness.navigateByUrl('/dokyu/overview?barangay=Tawad');
+    access.scopeFilter.set('Bacolod');
+    harness.detectChanges();
+    await until(() => saved() === 'Bacolod', tick);
+    await harness.navigateByUrl('/dashboard/overview');
+    harness.detectChanges();
+    expect(access.scopeFilter()).toBe('Bacolod');
+    access.scopeFilter.set('ALL');
+  });
   it('QA2-20 and QA2-22: unusable dates in a link are said; a section address with no page has no breadcrumb (FE-16: none anywhere)', async () => {
     const { harness, body } = await start('sa');
     await harness.navigateByUrl('/sakuna/overview?from=2026-02-31&to=2026-03-05');

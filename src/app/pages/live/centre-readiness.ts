@@ -1,6 +1,15 @@
 import { plainKey } from '../../core/plain-words';
 import { DidNote } from '../../core/did-note';
-import { readinessStateLabel, readinessActionLabel, readinessReasonLabel } from '../../core/centre-readiness-copy';
+import {
+  OPENING_PLANS,
+  hasOpening,
+  openingPlanFor,
+  openingPlanNote,
+  openingPlanProblem,
+  readinessStateLabel,
+  readinessActionLabel,
+  readinessReasonLabel,
+} from '../../core/centre-readiness-copy';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -19,8 +28,6 @@ import {
   RReceipt,
   ROutcome,
   RDeclaration,
-  RBasis,
-  RCounter,
 } from '../../core/centre-readiness-api';
 import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
 import { plural } from '../../core/overview';
@@ -119,61 +126,15 @@ export function readinessDoneCopy(kind: RReceipt['kind'], state: RDeclaration['s
   if (kind === 'decision') return state === 'approved' ? 'Readiness approved.' : 'Changes requested.';
   return 'Recorded.';
 }
-/** The opening plans as the page names them (live test D3.0, 24 Dec 2026: "Preserve … matching counters" was office wording). */
-export const OPENING_PLANS: Record<Draft['intent'], string> = {
-  establish: 'Set the first opening count',
-  preserve: 'Keep the opening count on record',
-  reconcile: 'Approve a new, checked opening count',
-};
-const same = (a: unknown, b: unknown): boolean =>
-  a === b ||
-  (!!a &&
-    !!b &&
-    typeof a === 'object' &&
-    typeof b === 'object' &&
-    Object.keys({ ...a, ...b }).every((k) => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])));
-/** Whether an opening count is on record for the center (the server keeps one per center once it is first approved). */
-export function hasOpening(d: Pick<RView, 'counter' | 'basis'>): boolean {
-  return !!d.counter || (d.basis?.opening_generation ?? 0) > 0;
-}
-/** Whether the opening count on record still matches who is placed where now (the server's own check, counterMatches). */
-export function openingCountMatches(counter: RCounter, basis: RBasis): boolean {
-  if (!same(counter.counts, basis.counts)) return false;
-  return counter.placement_hash ? counter.placement_hash === basis.placement_hash : counter.population_hash === basis.population_hash;
-}
-/** The opening plan the MDRRMO can approve for the center as it is now. */
-export function openingPlanFor(d: Pick<RView, 'counter' | 'basis'>): Draft['intent'] {
-  if (!hasOpening(d)) return 'establish';
-  return d.counter && d.basis && openingCountMatches(d.counter, d.basis) ? 'preserve' : 'reconcile';
-}
-/**
- * Why a plan can't be approved, or '' (live test D3.0, 24 Dec 2026: "Set the first opening count" was copied from the
- * first approval, went through Save and Submit, and only the MDRRMO's Approve was refused).
- */
-export function openingPlanProblem(intent: Draft['intent'] | undefined, d: Pick<RView, 'counter' | 'basis'>): string {
-  if (!intent) return '';
-  if (intent === 'establish' && hasOpening(d)) {
-    const plan = openingPlanFor(d);
-    return (
-      'An opening count is already on record, so “Set the first opening count” can’t be used again. In Opening plan, choose “' +
-      OPENING_PLANS[plan] +
-      (plan === 'reconcile' ? '”: the people on record no longer match it.' : '”.')
-    );
-  }
-  if (intent !== 'establish' && !hasOpening(d))
-    return 'No opening count is on record yet. In Opening plan, choose “Set the first opening count”.';
-  return '';
-}
-/** The line under Opening plan: what is on record, and which plan fits it. */
-export function openingPlanNote(d: Pick<RView, 'counter' | 'basis'>): string {
-  if (!hasOpening(d)) return 'No opening count is on record yet, so this sets the first one.';
-  const on = d.counter ? ' (' + plural(d.counter.counts.present, 'person', 'people') + ' present)' : '';
-  const fit =
-    openingPlanFor(d) === 'preserve'
-      ? ' The people on record match it, so you can keep it.'
-      : ' The people on record no longer match it, so approve a new, checked count.';
-  return 'An opening count is already on record' + on + ', so the first one can’t be set again.' + fit;
-}
+// The opening plans are shared with the center page's Send and Review (FI-26), so they live with the readiness copy.
+export {
+  OPENING_PLANS,
+  hasOpening,
+  openingCountMatches,
+  openingPlanFor,
+  openingPlanNote,
+  openingPlanProblem,
+} from '../../core/centre-readiness-copy';
 /**
  * What the server refuses a submission for (its `blockers`). The approval reasons also listed under Why (not approved
  * yet, an earlier approval cancelled) don't stop a submission.
@@ -667,16 +628,19 @@ export class LiveCentreReadiness {
       '” in Opening plan.'
     );
   }
-  /** A line under Why. A request for changes carries the MDRRMO's own reason (live test D1.23, 24 Dec 2026). */
+  /** A line under Why. The MDRRMO's own reason for changes is at the top of step 1 (`askedChanges`). */
   why(code: string, d: RView): string {
-    const line = readinessReasonLabel(code, d.declaration?.state),
-      x = d.declaration?.decision;
-    return code === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED' &&
-      d.declaration?.state === 'changes_requested' &&
-      x?.kind === 'changes_requested' &&
-      x.reason.trim()
-      ? line + ' The MDRRMO’s reason: “' + x.reason.trim() + '”'
-      : line;
+    return readinessReasonLabel(code, d.declaration?.state);
+  }
+  /**
+   * The MDRRMO's latest request for changes, while it is still being answered (asked, or a new draft not yet sent), for
+   * the top of step 1 (live test D1.23; FI-26, 24 Dec 2026: the reason was under Why or Declaration history only).
+   */
+  askedChanges(d: RView): { reason: string; at: string } | null {
+    const x = d.declaration?.decision,
+      s = d.declaration?.state;
+    if (x?.kind !== 'changes_requested' || !x.reason.trim() || (s !== 'changes_requested' && s !== 'draft')) return null;
+    return { reason: x.reason.trim(), at: dateTime(x.recorded_at) };
   }
   /** The summary's opening count, in place of the server's "opening generation" number (live test D1.21). */
   openingCount(d: RView): string {

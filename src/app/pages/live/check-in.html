@@ -118,7 +118,7 @@
               @if (centreId()) {
                 <label class="field">Room<span class="req-mark" aria-hidden="true">*</span><select name="ci-room" aria-required="true" [disabled]="recording() || !rooms().length" [ngModel]="room()?.id ?? ''" (ngModelChange)="chooseRoom($event)">
                   @if (!room()) { <option value="">{{ !picked().length ? 'Tick who is here first' : reading() ? 'Reading the rooms…' : 'No room can take them' }}</option> }
-                  @for (r of rooms(); track r.id) { <option [value]="r.id" [disabled]="r.off">{{ r.name + (r.off ? ' · can’t take them' : r.free === null ? '' : ' · ' + r.free + ' free') }}</option> }
+                  @for (r of rooms(); track r.id) { <option [value]="r.id" [disabled]="r.off">{{ roomLabel(r) }}</option> }
                 </select></label>
               } @else {
                 <label class="field">Center<span class="req-mark" aria-hidden="true">*</span><select name="ci-center-2" aria-required="true" [disabled]="recording() || !optionCentres().length" [ngModel]="centreId()" (ngModelChange)="chooseCentre($event)"><option value="" disabled>{{ picked().length ? 'Choose a center' : 'Tick who is here first' }}</option>@for (c of optionCentres(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
@@ -133,7 +133,21 @@
                 }
               </div>
             </div>
-            @if (noRoom(); as why) { <p class="note bad" role="status">{{ why }}</p> }
+            @if (noRoom(); as why) { <p class="note bad" role="status">{{ why }}</p>
+              @if (!reading()) {
+                <div class="sec others" aria-labelledby="ci-others">
+                  <h3 id="ci-others">Other centers that can take them</h3>
+                  @if (otherCentres().length) {
+                    <ul class="list">@for (c of otherCentres(); track c.id) {
+                      <li class="opt">
+                        <span class="t grow">@if (canOpenCentre()) { <a class="cname" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a> } @else { <b>{{ c.name }}</b> }<span>{{ c.free === null ? 'Has room for them' : plural(c.free, 'place', 'places') + ' free' }}</span></span>
+                        <button type="button" class="btn small" [attr.aria-label]="'Check in there: ' + c.name" (click)="chooseCentre(c.id)">Check in there</button>
+                      </li>
+                    }</ul>
+                  } @else { <p class="fine">No other center you check families in at can take them now. Ask the MDRRMO where to send them.</p> }
+                </div>
+              }
+            }
             <div class="sec row">
               <label class="here grow"><input type="checkbox" name="ci-here" aria-required="true" [disabled]="recording()" [ngModel]="inPerson()" (ngModelChange)="inPerson.set($event); problem.set('')" /><span>They are here in person, in this room.<span class="req-mark" aria-hidden="true">*</span></span></label>
               <button type="submit" class="btn primary" [disabled]="recording() || !!pending() || model.storageError()">{{ recording() ? 'Recording…' : 'Record arrival' + (picked().length ? ' · ' + plural(picked().length, 'person', 'people') : '') }}</button>
@@ -148,7 +162,10 @@
       @if (done(); as d) {
         <section class="card">
           <div class="row"><span class="ok" aria-hidden="true">✓</span><div class="t grow"><h2 id="ci-done" tabindex="-1">{{ d.family }} checked in</h2><span>{{ d.who }} · {{ d.room }} · {{ d.at }}</span></div></div>
+          <app-admission-reference [reference]="d.reference" />
           <div class="sec row"><span class="fine grow">{{ d.inside }}</span>
+          <a class="btn" [routerLink]="['/sakuna/evacuee-monitoring/family', d.registration]">Open family</a>
+          @if (canRecordNeeds()) { <a class="btn" [routerLink]="['/residents/household-vulnerability/edit', d.needsFamily]">Update needs</a> }
           @if (d.rest.length) { <button type="button" class="btn" (click)="checkInRest()">{{ restLabel(d.rest) }}</button> }
           @if (canSearch()) { <button type="button" class="btn primary" (click)="searchAgain()">Next family</button> }</div>
         </section>
@@ -167,6 +184,6 @@
       <div class="foot"><button type="button" class="btn" (click)="closeNeeds()">Cancel</button><button type="submit" class="btn primary">Save</button></div>
     </form>
   }
-  @if (adding()) { <app-add-family [searched]="searched()" (done)="added($event)" (closed)="adding.set(false)" /> }
+  @if (adding()) { <app-add-family [searched]="searched()" [barangay]="centreBarangay()" (done)="added($event)" (closed)="adding.set(false)" /> }
 }
 </div>

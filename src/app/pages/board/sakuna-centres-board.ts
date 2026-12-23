@@ -1,9 +1,11 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfilesApi, ManagedCentre, normalizedReportedServices } from '../../core/centre-profiles-api';
-import { CentreReadinessApi, RTotals } from '../../core/centre-readiness-api';
+import { CentreReadinessApi, RTotals, RView } from '../../core/centre-readiness-api';
+import { readinessReasonLabel } from '../../core/centre-readiness-copy';
 import { tabByKey } from '../../core/nav';
 import { printSheet } from '../../core/print';
 import { Icon } from '../../core/ui';
@@ -23,6 +25,65 @@ import { CentresMap, MapCentre } from './centres-map';
 const STATUSES = ['Open', 'Standby', 'Full', 'Closed'] as const;
 /** At most this many centre readiness records are read for the occupancy (one call each). */
 const MAX_COUNTS = 40;
+/**
+ * FI-50 (24 Dec 2026): the board also filters on whether a center can take people now, from each center's readiness
+ * record. `in-use` is the Overview's "Centers in use" (FI-19). Kept in the URL as `?status=`, like the statuses.
+ */
+export const READY_FILTERS = [
+  ['can-take', 'Can take people now'],
+  ['in-use', 'With people inside'],
+  ['lapsed', 'Approval lapsed'],
+  ['not-set-up', 'Not set up'],
+] as const;
+type ReadyFilter = (typeof READY_FILTERS)[number][0];
+const isReadyFilter = (v: string): v is ReadyFilter => READY_FILTERS.some(([k]) => k === v);
+/** Where a center's readiness stands: approved and in force, an approval that no longer holds, sent, or never approved. */
+export type Ready = 'now' | 'lapsed' | 'waiting' | 'not-set-up';
+/** The server's reasons an approval no longer holds (centre-readiness/service.ts). */
+const LAPSED = ['APPROVED_MATERIAL_CHANGED', 'OPENING_GENERATION_CHANGED', 'CANONICAL_COUNTER_RECONCILIATION_REQUIRED'];
+/**
+ * A center's readiness from its record. An approved one whose record lists reasons other than "private details not
+ * shown" has lapsed (its setup, count or evidence changed); one approved before (an opening count is on record) and not
+ * approved now is being approved again, so it is lapsed too.
+ */
+export function readinessNow(v: Pick<RView, 'declaration' | 'counter'> & { applicability?: RView['applicability'] }): Ready {
+  const d = v.declaration,
+    reasons = v.applicability?.reasons ?? [];
+  if (d?.state === 'approved')
+    return reasons.some((r) => LAPSED.includes(r)) ||
+      (v.applicability?.available === false && reasons.some((r) => r !== 'READINESS_PRIVATE_REQUIRED'))
+      ? 'lapsed'
+      : 'now';
+  if (v.counter || d?.decision?.kind === 'approved') return 'lapsed';
+  return d?.state === 'submitted' ? 'waiting' : 'not-set-up';
+}
+type ReadinessRecord = Pick<RView, 'declaration' | 'counter'> & {
+  applicability?: RView['applicability'];
+  capabilities?: RView['capabilities'];
+};
+/**
+ * R13 (24 Dec 2026): why a lapsed approval no longer holds, in the readiness page's own words (`readinessReasonLabel`),
+ * cut to its first sentence for a card; '' when the record gives no reason this person can read.
+ */
+export function lapseReason(v: ReadinessRecord): string {
+  if (readinessNow(v) !== 'lapsed') return '';
+  const reasons = (v.applicability?.reasons ?? []).filter((r) => r !== 'READINESS_PRIVATE_REQUIRED'),
+    code = reasons.find((r) => LAPSED.includes(r)) ?? reasons[0];
+  if (!code) return '';
+  const label = readinessReasonLabel(code, v.declaration?.state),
+    first = label.split(/(?<=\.)\s/)[0];
+  return first.length >= 20 ? first : label;
+}
+/**
+ * R13: what this person can do on the readiness page to get a lapsed approval back, from the server's answer for the
+ * center: send it again (its manager or the MDRRMO), or review what was sent (its approver); '' when neither.
+ */
+export function reapproval(v: ReadinessRecord): '' | 'send' | 'review' {
+  const k = v.capabilities;
+  if (!k) return '';
+  if (v.declaration?.state === 'submitted') return k.approve ? 'review' : '';
+  return k.prepare && k.submit ? 'send' : '';
+}
 
 interface Card {
   id: string;
@@ -41,6 +102,12 @@ interface Card {
   lng: number | null;
   /** The readiness record says approved (null: not read). */
   approved: boolean | null;
+  /** FI-50: whether the approval is in force now (null: not read). */
+  ready: Ready | null;
+  /** R13: why a lapsed approval no longer holds ('' when not lapsed or not said). */
+  why: string;
+  /** R13: what this person can do about a lapsed approval on the readiness page. */
+  reapprove: '' | 'send' | 'review';
   /** When the people inside last changed (the readiness counter). */
   updated: string | null;
   /** Setup parts saved, of five (null: the setup was not read). */
@@ -79,9 +146,17 @@ type View = 'grid' | 'list' | 'map';
         <!-- Barangay filter (owner, 15 Dec 2026): a checklist in a pop-up card, shared with Map. -->
         @if (brgyOptions().length > 1) { <app-barangay-filter [options]="brgyOptions()" [shown]="shown().length" /> }
         <label class="vfield"><span>Status</span>
-          <select aria-label="Filter by status" (change)="status.set($any($event.target).value)">
-            <option value="" [selected]="status() === ''">All ({{ inBrgy().length }})</option>
-            @for (s of statuses; track s) { <option [value]="s" [selected]="status() === s">{{ s }} ({{ countOf(s) }})</option> }
+          <select aria-label="Filter by status" (change)="setStatus($any($event.target).value)">
+            <option value="" [selected]="filter() === ''">All ({{ inBrgy().length }})</option>
+            <optgroup label="Status">
+              @for (s of statuses; track s) { <option [value]="s" [selected]="filter() === s">{{ s }} ({{ countOf(s) }})</option> }
+            </optgroup>
+            <!-- FI-50: which centers can take people now, from each center's readiness (only for people who can read it). -->
+            @if (canCount()) {
+              <optgroup label="Taking people">
+                @for (f of readyFilters; track f[0]) { <option [value]="f[0]" [selected]="filter() === f[0]">{{ f[1] }} ({{ countOf(f[0]) }})</option> }
+              </optgroup>
+            }
           </select>
         </label>
         <label class="vfield">
@@ -118,11 +193,14 @@ type View = 'grid' | 'list' | 'map';
                 <div class="cnum">@if (c.counts) { <b>{{ inside(c) }}</b> }<span>{{ ofText(c) }}</span></div>
                 <span class="cbar" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span>
                 <span class="bnote">{{ sub(c) }}</span>
+                @if (insideLink(c)) { <a class="inlink" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" fragment="inside">People inside ({{ fmt(c.counts!.present) }})</a> }
               </div>
               <div class="cmeta">@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 4 ? 'green' : 'slate')">{{ s }}</span> }<span class="bnote">{{ counted(c) }}</span></div>
               <div class="cacts">
                 @if (checkable(c)) { <a class="btn soft" [routerLink]="checkInLink()" [queryParams]="{ center: c.id }">Check in</a> }
-                <a class="btn" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a>
+                <!-- R13: a lapsed approval leads to getting it approved again, for someone who can act there. -->
+                @if (reapproveLabel(c); as r) { <a class="btn" [routerLink]="['/sakuna/centre-readiness', c.id]">{{ r }}</a> }
+                @else { <a class="btn" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }
               </div>
             </article>
           }
@@ -135,15 +213,15 @@ type View = 'grid' | 'list' | 'map';
             <tr>
               <th scope="row"><a [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a><span class="s">{{ c.barangay || 'Barangay not recorded' }}@if (c.sample) { · Sample record }</span></th>
               <td><span [class]="'tag tone-' + tone(c.status)">{{ c.status }}</span></td>
-              <td><span class="lfull">@if (c.counts) { {{ inside(c) }} }<span class="s">{{ ofText(c) }}</span></span><span class="cbar thin" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span></td>
+              <td><span class="lfull">@if (c.counts) { {{ inside(c) }} }<span class="s">{{ ofText(c) }}</span></span><span class="cbar thin" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span>@if (insideLink(c)) { <a class="inlink" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" fragment="inside">People inside ({{ fmt(c.counts!.present) }})</a> }</td>
               <td>@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 4 ? 'green' : 'slate')">{{ s }}</span> } @else { <span class="s">Not shown</span> }</td>
               <td><span class="s">{{ counted(c) }}</span></td>
-              <td class="act">@if (checkable(c)) { <a class="btn small soft" [routerLink]="checkInLink()" [queryParams]="{ center: c.id }">Check in</a> } @else { <a class="btn small" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }</td>
+              <td class="act">@if (checkable(c)) { <a class="btn small soft" [routerLink]="checkInLink()" [queryParams]="{ center: c.id }">Check in</a> } @else if (reapproveLabel(c); as r) { <a class="btn small" [routerLink]="['/sakuna/centre-readiness', c.id]">{{ r }}</a> } @else { <a class="btn small" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }</td>
             </tr>
           }</tbody>
         </table></div>
       } @else {
-        <app-centres-map [centres]="mapCentres()" />
+        <app-centres-map [centres]="mapCentres()" [checkInLink]="checkInLink()" />
       }
     }
   `,
@@ -186,6 +264,9 @@ type View = 'grid' | 'list' | 'map';
     .ctable td:nth-child(3) { min-width: 10rem; }
     .ctable .act { text-align: right; white-space: nowrap; }
     .cbar.thin { height: 6px; margin-top: var(--s-1); }
+    .inlink { align-self: flex-start; font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); text-decoration: none; }
+    .inlink:hover { text-decoration: underline; }
+    .ctable .inlink { display: inline-block; margin-top: var(--s-1); }
     .cbar { display: flex; height: var(--s-2); border-radius: var(--r-pill); background: var(--slate-50); overflow: hidden; }
     .cbar .used.tone-green { background: var(--green); } .cbar .used.tone-gold { background: var(--gold); } .cbar .used.tone-rose { background: var(--rose); } .cbar .used.tone-slate { background: var(--slate); }
     .cbar .held { background: repeating-linear-gradient(135deg, var(--gold) 0 3px, transparent 3px 6px); }
@@ -205,6 +286,9 @@ export class SakunaCentresBoard {
   protected readonly view = signal<View>('grid');
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly statuses = STATUSES;
+  protected readonly readyFilters = READY_FILTERS;
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   protected readonly cards = signal<Card[]>([]);
   protected readonly loading = signal(false);
@@ -253,7 +337,7 @@ export class SakunaCentresBoard {
       ['View', 'Import centre profiles', 'Edit centre profiles', 'View centre private'].every((a) => can(p, 'sakuna', 'Centre profiles', a))
     );
   });
-  private readonly canCount = computed(
+  protected readonly canCount = computed(
     () =>
       canOpenSub(this.access.current(), 'sakuna', 'centre-readiness') && can(this.access.current(), 'sakuna', 'Centre readiness', 'View'),
   );
@@ -275,11 +359,19 @@ export class SakunaCentresBoard {
       return this.brgyOptions().some((o) => this.brgyState.has(o.id))
         ? 'No center in the chosen barangays.'
         : 'Choose at least one barangay.';
-    return 'No center has this status in the chosen barangays.';
+    return isReadyFilter(this.filter())
+      ? 'No center in the chosen barangays is “' + this.filterLabel() + '”.'
+      : 'No center has this status in the chosen barangays.';
   });
-  protected readonly shown = computed(() => {
+  /** The filter in force: a readiness filter counts only for someone who can read readiness. */
+  protected readonly filter = computed(() => {
     const s = this.status();
-    const list = this.inBrgy().filter((c) => !s || c.status === s);
+    return isReadyFilter(s) && !this.canCount() ? '' : s;
+  });
+  protected readonly filterLabel = computed(() => READY_FILTERS.find(([k]) => k === this.filter())?.[1] ?? this.filter());
+  protected readonly shown = computed(() => {
+    const s = this.filter();
+    const list = this.inBrgy().filter((c) => this.matches(c, s));
     return [...list].sort(
       this.sort() === 'name'
         ? (a, b) => a.name.localeCompare(b.name)
@@ -335,6 +427,11 @@ export class SakunaCentresBoard {
   );
 
   constructor() {
+    // FI-50, FI-19: the filter comes from the URL (?status=), so a figure elsewhere can open the board filtered.
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((q) => {
+      const v = q.get('status') ?? '';
+      this.status.set((STATUSES as readonly string[]).includes(v) || isReadyFilter(v) ? v : '');
+    });
     effect(() => {
       const key = this.viewKey();
       untracked(() => {
@@ -443,6 +540,9 @@ export class SakunaCentresBoard {
             // The approved limit, as on the center's own page ("0 of 40 approved places"), before the reported size.
             capacity: v.declaration?.material?.centre_limit ?? c.capacity,
             approved: v.declaration?.state === 'approved',
+            ready: readinessNow(v),
+            why: lapseReason(v),
+            reapprove: reapproval(v),
             updated: v.counter?.updated_at ?? null,
           };
         }),
@@ -522,6 +622,9 @@ export class SakunaCentresBoard {
       lat: p.latitude,
       lng: p.longitude,
       approved: null,
+      ready: null,
+      why: '',
+      reapprove: '',
       updated: null,
       setupDone: null,
       rooms: null,
@@ -530,14 +633,14 @@ export class SakunaCentresBoard {
 
   /** FE-27: the centres shown (this status filter and order) as an A4 list. */
   protected print() {
-    const s = this.status();
+    const s = this.filter();
     printSheet({
       title: 'Evacuation centers',
       by: this.access.current().role,
-      empty: s ? 'No center has this status.' : 'No center profiles yet.',
+      empty: s ? 'No center matches this filter.' : 'No center profiles yet.',
       lines: [
         (this.brgyNote() ? this.brgyNote() + ' · ' : '') +
-          (s ? 'Status: ' + s + ' · ' : '') +
+          (s ? (isReadyFilter(s) ? 'Showing: ' : 'Status: ') + this.filterLabel() + ' · ' : '') +
           this.shown().length +
           (this.shown().length === 1 ? ' center' : ' centers'),
       ],
@@ -611,17 +714,61 @@ export class SakunaCentresBoard {
   /** The last-change line: what stops check-in first, else when the count last changed. */
   protected counted(c: Card) {
     if (c.rooms === 0) return 'Rooms not set up';
+    if (c.ready === 'lapsed') return 'Approval lapsed' + (c.why ? ' · ' + c.why : '');
     if (c.approved === false) return 'Readiness not approved';
     if (c.counts && c.counts.present === 0 && c.counts.reserved === 0) return 'No one inside';
     if (c.updated) return 'Updated ' + dayTime(c.updated);
     return c.approved === null ? 'Readiness not shown' : 'Readiness approved';
   }
-  /** Check in only where readiness is approved and the center takes people (Open or Standby). */
+  /**
+   * Check in only where readiness is approved and in force, and the center takes people (Open or Standby). FI-50: a
+   * lapsed approval no longer offers Check in (the check-in page refused it).
+   */
   protected checkable(c: Card) {
-    return this.canCheckIn() && c.approved === true && (c.status === 'Open' || c.status === 'Standby');
+    return this.canCheckIn() && c.ready === 'now' && (c.status === 'Open' || c.status === 'Standby');
+  }
+  /** FI-50: approved and in force, Open or Standby, and not full (people inside and places held under its limit). */
+  protected canTake(c: Card) {
+    if (c.ready !== 'now' || (c.status !== 'Open' && c.status !== 'Standby')) return false;
+    return !c.capacity || !c.counts || c.counts.present + c.counts.reserved < c.capacity;
+  }
+  protected matches(c: Card, s: string) {
+    switch (s) {
+      case '':
+        return true;
+      case 'can-take':
+        return this.canTake(c);
+      case 'in-use':
+        return !!c.counts && c.counts.present > 0;
+      case 'lapsed':
+        return c.ready === 'lapsed';
+      case 'not-set-up':
+        return c.rooms === 0 || c.ready === 'not-set-up';
+      default:
+        return c.status === s;
+    }
   }
   protected countOf(s: string) {
-    return this.inBrgy().filter((c) => c.status === s).length;
+    return this.inBrgy().filter((c) => this.matches(c, s)).length;
+  }
+  /** R13: the button that gets a lapsed approval back, for someone who can open readiness and act there. */
+  protected reapproveLabel(c: Card) {
+    if (!this.canCount() || c.ready !== 'lapsed' || !c.reapprove) return '';
+    return c.reapprove === 'review' ? 'Review approval' : 'Send for approval again';
+  }
+  /** FI-50: the families inside, on the center's own page, for someone who can open its readiness. */
+  protected insideLink(c: Card) {
+    return this.canCount() && !!c.counts && c.counts.present > 0;
+  }
+  /** The filter goes into the URL, so Back and a shared link keep it. */
+  protected setStatus(v: string) {
+    this.status.set(v);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { status: v || null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
   protected fmt(n: number) {
     return num(n);

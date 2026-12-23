@@ -24,7 +24,11 @@ import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
 import { exportFileName } from '../../core/file-names';
 
-const reason = (code: string) => PROFILING_REASON[code] ?? code;
+/** Edge matrix I46 (24 Dec 2026): a reason in words, never a code; one this page has no words for reads as not allowed. */
+const reason = (code: string) => PROFILING_REASON[code] ?? 'not allowed for you here';
+/** "The file was not made: …" with this page's reason, or the portal's own sentence for any other refusal (never a code). */
+const refused = (start: string, e: ApiError) =>
+  Object.hasOwn(PROFILING_REASON, e.code) ? start + ': ' + PROFILING_REASON[e.code] + '.' : start + '. ' + describeError(e);
 
 /**
  * Sakuna › Evacuation centres › Evacuee family profiling (Sakuna v2 §5): the LGU's Pre-DisasterProfile template filled by
@@ -194,7 +198,16 @@ export class FamilyProfiling {
   private readonly refs = inject(CentreProfilesApi);
   readonly tab = tabByKey('sakuna')!;
   readonly date = fmtDate;
-  readonly centres = signal<ProfilingCentre[]>([]);
+  /** Every center the server listed, before the barangay limit below. */
+  private readonly loadedCentres = signal<ProfilingCentre[]>([]);
+  /**
+   * Edge matrix M5 (24 Dec 2026): the centers to choose from, inside the barangays this person may see (their access,
+   * narrowed by the header's choice). Every list is limited to the person's barangays (ACCESS_MODEL.md).
+   */
+  readonly centres = computed(() => {
+    const names = this.access.barangaysFor(this.tab);
+    return names === null ? this.loadedCentres() : this.loadedCentres().filter((c) => names.includes(c.barangay));
+  });
   readonly loadingCentres = signal(false);
   readonly centresError = signal('');
   /** No one is checked in anywhere in scope: one card says so, instead of two half-empty ones. */
@@ -293,6 +306,12 @@ export class FamilyProfiling {
       this.access.current();
       untracked(() => void this.loadCentres());
     });
+    // M5: a center the header's barangay no longer shows is no longer the chosen one.
+    effect(() => {
+      const shown = this.centres(),
+        id = untracked(this.centreId);
+      if (id && this.loadedCentres().length && !shown.some((c) => c.centre_id === id)) untracked(() => this.centreId.set(null));
+    });
     effect(() => {
       this.centreId();
       this.roomId();
@@ -322,16 +341,16 @@ export class FamilyProfiling {
     this.centresError.set('');
     try {
       const r = await this.api.centres(abort.signal);
-      this.centres.set(r.items);
-      if (this.centreId() && !r.items.some((c) => c.centre_id === this.centreId())) {
+      this.loadedCentres.set(r.items);
+      if (this.centreId() && !this.centres().some((c) => c.centre_id === this.centreId())) {
         this.centreId.set(null);
         this.summary.set(null);
       }
     } catch (e) {
       if (abort.signal.aborted) return;
-      this.centres.set([]);
+      this.loadedCentres.set([]);
       this.centresError.set(
-        e instanceof ApiError && e.status === 403 ? 'Family profiling is not available to you: ' + reason(e.code) + '.' : describeError(e),
+        e instanceof ApiError && e.status === 403 ? refused('Family profiling is not available to you', e) : describeError(e),
       );
     } finally {
       if (!abort.signal.aborted) this.loadingCentres.set(false);
@@ -363,9 +382,7 @@ export class FamilyProfiling {
     } catch (e) {
       if (epoch !== this.sEpoch || abort.signal.aborted) return;
       this.summaryError.set(
-        e instanceof ApiError && [403, 404, 409].includes(e.status)
-          ? 'The summary cannot be shown: ' + reason(e.code) + '.'
-          : describeError(e),
+        e instanceof ApiError && [403, 404, 409].includes(e.status) ? refused('The summary cannot be shown', e) : describeError(e),
       );
     } finally {
       if (epoch === this.sEpoch) this.loadingSummary.set(false);
@@ -497,9 +514,7 @@ export class FamilyProfiling {
         );
       } else {
         this.downloadError.set(
-          e instanceof ApiError && [403, 404, 409, 503].includes(e.status)
-            ? 'The file was not made: ' + reason(e.code) + '.'
-            : describeError(e),
+          e instanceof ApiError && [403, 404, 409, 503].includes(e.status) ? refused('The file was not made', e) : describeError(e),
         );
       }
     } finally {

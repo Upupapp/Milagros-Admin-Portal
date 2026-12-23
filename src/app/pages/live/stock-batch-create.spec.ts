@@ -150,6 +150,12 @@ describe('empty batch creation and current identity safety', () => {
     expect(s.page.missing()).toBe('Choose the expiry');
     s.page.set('expiry', 'known');
     expect(s.page.missing()).toBe('Choose the expiry date');
+    s.page.set('date', '2020-01-31');
+    expect(s.page.pastExpiry()).toBe(true);
+    expect(text()).toContain('This date has already passed.');
+    s.page.set('date', '2999-01-31');
+    expect(s.page.pastExpiry()).toBe(false);
+    expect(text()).not.toContain('This date has already passed.');
     s.page.set('date', '2027-01-31');
     expect(s.page.missing()).toBe('');
     expect(s.page.review()).toBe(false);

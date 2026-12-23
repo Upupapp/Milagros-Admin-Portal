@@ -61,7 +61,14 @@ function verifyQrResolution(r: ReliefQrResolution, b: ReliefQrLookup) {
       'delivery_recorded',
       'received',
       'cancelled',
+      // Edge matrix L19 (24 Dec 2026): a request on the waiting list, waiting for a make-up's second approval or under
+      // appeal can be scanned too; the card says what the desk does next. None of them can be released or received.
+      'waiting',
+      'make_up_pending',
+      'appeal_under_review',
     ].includes(r.intake.stage) ||
+    (['waiting', 'make_up_pending', 'appeal_under_review'].includes(r.intake.stage) &&
+      (r.capabilities.release || r.capabilities.receive)) ||
     (r.result === 'matched' && r.approval_source !== 'current') ||
     (r.result === 'already_released' && r.capabilities.release) ||
     (r.result === 'already_received' && (r.capabilities.release || r.capabilities.receive)) ||

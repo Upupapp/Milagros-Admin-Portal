@@ -15,6 +15,9 @@ export interface BannerFigure {
   tone?: 'danger' | 'warning' | 'info';
   /** UI review FE-07: the value is words for a figure nobody has reported ("Not counted yet"), set small and muted. */
   missing?: boolean;
+  /** FI-19 (24 Dec 2026): the list that figure counts, so the value opens it. Give it only when the person can open it. */
+  link?: string | string[];
+  query?: Record<string, string> | null;
 }
 
 /** The top of every sub function page: banner and four figures. */
@@ -50,7 +53,7 @@ export interface BannerFigure {
       </div>
       @if (figures().length) {
         <dl class="bfigs" aria-label="Key figures">
-          @for (f of figures(); track f.label) { <div class="bfig" [class]="'bfig' + (f.tone ? ' fig-' + f.tone : '')"><dt>{{ f.label }}</dt><dd [class.nc]="f.missing">{{ f.value }}</dd></div> }
+          @for (f of figures(); track f.label) { <div class="bfig" [class]="'bfig' + (f.tone ? ' fig-' + f.tone : '')"><dt>{{ f.label }}</dt><dd [class.nc]="f.missing">@if (f.link) {<a [routerLink]="f.link" [queryParams]="f.query ?? null" [attr.aria-label]="f.value + ' ' + f.label">{{ f.value }}</a>} @else {<ng-container>{{ f.value }}</ng-container>}</dd></div> }
         </dl>
       }
       <ng-content select="[bannerAside]" />
@@ -140,6 +143,8 @@ export interface BannerFigure {
     .bfig dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.4px; font-variant-numeric: tabular-nums; }
     .bfig dt { font-size: var(--fs-xs); color: var(--muted); }
     .bfig dd.nc { font-size: var(--fs-sm); font-weight: 400; letter-spacing: 0; color: var(--muted); }
+    .bfig dd a { color: inherit; text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: .15em; }
+    .bfig dd a:hover { text-decoration-thickness: .1em; }
     /* Walkthrough (23 Dec 2026): the tones are fig-*, so "info" no longer picks up the round info button's style. */
     .bfig.fig-danger { background: var(--rose-50); } .bfig.fig-danger dd, .bfig.fig-danger dt { color: var(--rose); }
     .bfig.fig-warning { background: var(--gold-50); } .bfig.fig-warning dd, .bfig.fig-warning dt { color: var(--gold-800); }

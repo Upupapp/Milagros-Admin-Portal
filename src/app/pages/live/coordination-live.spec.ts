@@ -7,6 +7,10 @@ import { CoordinationApi, emptyCoordinationData, emptyCoordinationScope } from '
 import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { OfficeAccessApi } from '../../core/office-access-api';
+import { apiMode } from '../../core/guards';
+import { routes } from '../../app.routes';
+import { until } from '../../../testing/until';
+import { leaveContactEdit } from './coordination-leave';
 const contact = (version = 1) => ({
   id: 'contact',
   version,
@@ -384,5 +388,66 @@ describe('Test matrix A (23 Dec 2026): Save with empty boxes', () => {
     expect([...page.bad()]).toEqual(['name', 'phone', 'organization']);
     page.setField('website', 'milagrosmasbate.gov.ph');
     expect([...page.bad()]).toEqual(['name', 'organization']);
+  });
+});
+
+describe('Test matrix E6.3 (24 Dec 2026): leaving a contact edit with unsaved changes', () => {
+  it('asks first through the route guard, and leaves without asking when nothing changed or the change is saved', async () => {
+    const { page, api, fixture } = await setup();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const guard = () => leaveContactEdit(page, null as never, null as never, null as never);
+    // Nothing typed: leaving asks nothing.
+    expect(guard()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    // A cleared name (as in the live test) is an unsaved change: No keeps the page and the input.
+    page.setField('name', '');
+    expect(guard()).toBe(false);
+    expect(ask).toHaveBeenLastCalledWith('Your changes to Sample hall desk aren’t saved. Leave this page and discard them?');
+    expect(page.draft().name).toBe('');
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    ask.mockReturnValue(true);
+    expect(guard()).toBe(true);
+    // Saved: the page reads the contact again and leaving asks nothing.
+    ask.mockClear();
+    page.setField('name', 'Sample hall desk, night line');
+    api.edit.mockResolvedValueOnce({ entity_id: 'contact', version: 2, command_uuid: 'r', recorded_at: 'now', content_revision: 2 });
+    api.get.mockResolvedValueOnce({
+      ...contact(2),
+      state: { ...contact(2).state, data: { ...contact(2).state.data, name: 'Sample hall desk, night line' } },
+    });
+    void page.save();
+    await until(
+      () => !page.busy() && page.contact()?.version === 2,
+      () => fixture.detectChanges(),
+    );
+    expect(page.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    ask.mockRestore();
+  });
+
+  it('asks before a new contact with typed boxes is left, not for the boxes the page filled in itself', async () => {
+    const { page, params, fixture } = await setup();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    params.next(new Map([['id', 'new']]));
+    await until(
+      () => page.id === 'new' && !page.busy() && !!page.draft().fallback,
+      () => fixture.detectChanges(),
+    );
+    expect(page.leave()).toBe(true);
+    page.setField('name', 'Sample barangay desk');
+    expect(page.leave()).toBe(false);
+    expect(ask).toHaveBeenLastCalledWith('This new contact isn’t saved. Leave this page and discard it?');
+    ask.mockRestore();
+  });
+
+  it('is wired on the connected contact page only', () => {
+    const shell = routes.find((r) => r.path === '' && r.children)!;
+    const verify = shell.children!.filter((r) => r.path === 'sakuna/hotlines/verify/:id' && r.canMatch?.includes(apiMode));
+    expect(verify.length).toBe(1);
+    expect(verify[0].canDeactivate).toEqual([leaveContactEdit]);
+    const directory = shell.children!.find((r) => r.path === 'sakuna/coordination-directory' && r.canMatch?.includes(apiMode))!;
+    expect(directory.canDeactivate).toBeUndefined();
   });
 });

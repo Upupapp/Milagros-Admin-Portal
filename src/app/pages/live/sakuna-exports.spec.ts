@@ -138,7 +138,7 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
       providers: [
         provideRouter([]),
         { provide: EvacueeProfilingApi, useValue: api },
-        { provide: AccessService, useValue: { current: signal(person(actions)), tabs: signal([]) } },
+        { provide: AccessService, useValue: { current: signal(person(actions)), tabs: signal([]), barangaysFor: () => null } },
       ],
     });
     const f = TestBed.createComponent(FamilyProfiling);
@@ -341,5 +341,72 @@ describe('Sakuna v2 §5 Evacuee family profiling', () => {
       () => f.detectChanges(),
     );
     expect(words(f.nativeElement)).toContain('Family profiling is not available to you: no evacuation office is assigned to you.');
+  });
+  it('edge matrix I46 (24 Dec 2026): a refusal this page has no words for is said in the portal’s words, never as a code', async () => {
+    const f = setup({ centres: vi.fn().mockRejectedValue(new ApiError(403, 'MISSING_ACTION', 'Missing action')) });
+    await until(
+      () => !!f.componentInstance.centresError(),
+      () => f.detectChanges(),
+    );
+    expect(f.componentInstance.centresError()).toMatch(/^Family profiling is not available to you\. \S/);
+    expect(words(f.nativeElement)).not.toContain('MISSING_ACTION');
+    expect(f.componentInstance.reasonsText(['SOME_FUTURE_CODE'])).toBe('not allowed for you here');
+  });
+});
+
+describe('Edge matrix M5 (24 Dec 2026): the profiling chooser keeps to the person’s barangays', () => {
+  it('offers only the centers of the barangays in scope, and follows the header choice', async () => {
+    const scope = signal<string[] | null>(['Tawad']);
+    const person: Person = {
+      id: 'p',
+      name: 'Synthetic staff',
+      role: 'x',
+      superAdmin: false,
+      scope: ['Tawad'],
+      tabs: { sakuna: { subs: ['evacuee-monitoring'], items: { 'Evacuee monitoring': ['View', 'View evacuee needs'] } } },
+    };
+    const centre = (centre_id: string, name: string, barangay: string) => ({
+      centre_id,
+      name,
+      barangay,
+      present_people: 1,
+      present_families: 1,
+      can_export: false,
+      reasons: [],
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        {
+          provide: EvacueeProfilingApi,
+          useValue: {
+            centres: vi.fn().mockResolvedValue({
+              items: [centre('c1', 'Sample Tawad center', 'Tawad'), centre('c2', 'Sample Matanglad center (test only)', 'Matanglad')],
+            }),
+            summary: vi.fn().mockReturnValue(new Promise(() => {})),
+          },
+        },
+        { provide: AccessService, useValue: { current: signal(person), tabs: signal([]), barangaysFor: () => scope() } },
+      ],
+    });
+    const f = TestBed.createComponent(FamilyProfiling),
+      text = () => (f.nativeElement as HTMLElement).textContent ?? '';
+    await until(
+      () => text().includes('Sample Tawad center'),
+      () => f.detectChanges(),
+    );
+    expect(text()).not.toContain('Sample Matanglad center');
+    expect(f.componentInstance.centres().map((c) => c.centre_id)).toEqual(['c1']);
+    scope.set(null);
+    await until(
+      () => text().includes('Sample Matanglad center'),
+      () => f.detectChanges(),
+    );
+    f.componentInstance.pick('c2');
+    scope.set(['Tawad']);
+    await until(
+      () => !text().includes('Sample Matanglad center') && f.componentInstance.centreId() === null,
+      () => f.detectChanges(),
+    );
   });
 });

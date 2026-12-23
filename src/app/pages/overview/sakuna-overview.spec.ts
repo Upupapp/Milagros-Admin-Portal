@@ -404,6 +404,39 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Incident map')).toContain('Open incident reports');
   });
 
+  it('FI-19: a figure counted now opens its list without the dates; the map and the queue open the open incidents', async () => {
+    const { el } = await render();
+    const href = (label: string) =>
+      Array.from(el.querySelectorAll('.tile'))
+        .find((t) => t.querySelector('.lab')?.textContent?.trim() === label)!
+        .querySelector('a')
+        ?.getAttribute('href') ?? '';
+    for (const [label, phase] of [
+      ['Awaiting validation', 'phase=received'],
+      ['Responding', 'phase=responding'],
+    ]) {
+      expect(href(label)).toContain(phase);
+      expect(href(label)).not.toContain('from=');
+    }
+    expect(href('Active incidents')).toContain('status=open');
+    const blockLink = (h: string) =>
+      Array.from(el.querySelectorAll('app-overview-block'))
+        .find((b) => b.querySelector('h2')?.textContent === h)!
+        .querySelector('a.open')
+        ?.getAttribute('href') ?? '';
+    for (const h of ['Incident map', 'Incident queue']) {
+      expect(blockLink(h)).toContain('status=open');
+      expect(blockLink(h)).not.toContain('from=');
+    }
+    // "Centers in use" opens the centers with people inside (the centers board reads ?status=in-use).
+    TestBed.resetTestingModule();
+    const e = await render({}, {}, [], 'evacuation');
+    const centres = Array.from(e.el.querySelectorAll('.tile'))
+      .find((t) => t.querySelector('.lab')?.textContent?.trim() === 'Centers in use')!
+      .querySelector('a');
+    expect(centres?.getAttribute('href')).toBe('/sakuna/evacuation-centres?status=in-use');
+  });
+
   it('board 1: the queue lists the newest five active incidents with their phase, each opening its own record', async () => {
     const { el, block } = await render();
     expect(block('Incident queue')).toContain('IR-2026-0004 Flooding Tawad Received');

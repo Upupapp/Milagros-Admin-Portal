@@ -48,4 +48,43 @@ describe('ReliefQrResult', () => {
     expect(el.textContent).toContain('Held, ready to hand out');
     expect(el.textContent).not.toContain('Reserved');
   });
+  it('edge matrix L19 (24 Dec 2026): a request that waits reads in plain words and says what the desk does next', () => {
+    const fixture = TestBed.createComponent(ReliefQrResult);
+    const el = fixture.nativeElement as HTMLElement;
+    const show = (stage: string) => {
+      fixture.componentRef.setInput('result', {
+        ...result(),
+        result: 'blocked',
+        intake: { ...result().intake, stage },
+        capabilities: { open_physical: false, release: false, receive: false },
+        reasons: [],
+      });
+      fixture.detectChanges();
+      return el.textContent ?? '';
+    };
+    const cases: [string, string, string][] = [
+      ['waiting', 'Waiting for its next pack date', 'on the waiting list for its next pack date'],
+      ['make_up_pending', 'Make-up pack, waiting for a second approval', 'needs a second staff member to approve it'],
+      ['appeal_under_review', 'Under Review', 'The family appealed a declined request'],
+    ];
+    for (const [stage, word, next] of cases) {
+      const text = show(stage);
+      expect(el.querySelector('h2')?.textContent).toBe('Not ready to hand out yet');
+      expect(text).toContain('Status' + word);
+      expect(text).toContain(next);
+      expect(text).toContain('Do not hand anything over yet.');
+      expect(text).not.toContain('Check the ID of the person collecting');
+      expect(text).not.toMatch(/make up pending|appeal under review|_/);
+    }
+    expect(show('declined')).toContain('The request was declined');
+    expect(el.querySelector('h2')?.textContent).toBe('This relief cannot be handed out');
+  });
+  it('edge matrix L19: a stage it does not know is never shown raw', () => {
+    const fixture = TestBed.createComponent(ReliefQrResult);
+    fixture.componentRef.setInput('result', { ...result(), claim: { ...result().claim, state: 'future_stage' as never } });
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Not known here. Open the request under Requests to check it.');
+    expect(text).not.toContain('future');
+  });
 });

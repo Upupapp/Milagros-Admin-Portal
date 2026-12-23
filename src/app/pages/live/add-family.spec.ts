@@ -4,19 +4,20 @@ import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { RegistryApi } from '../../core/registry-api';
 import { ResidentsApi } from '../../core/residents-api';
+import { until } from '../../../testing/until';
 import { AddFamily } from './add-family';
 
-const staff = (actions: string[]): Person =>
+const staff = (actions: string[], scope = ['Bacolod']): Person =>
   ({
     id: 'staff',
     name: 'Sample staff',
     role: 'Staff',
     superAdmin: false,
-    scope: ['Bacolod'],
+    scope,
     tabs: { residents: { subs: ['households', 'resident-registry'], items: { Households: actions } } },
   }) as Person;
 
-function open(actions = ['View', 'Edit']) {
+function open(actions = ['View', 'Edit'], scope?: string[], centre = '') {
   const registry = { addResident: vi.fn(async (_: unknown) => ({ id: 'account' })) },
     residents = {
       resident: vi.fn(async () => ({ householdId: 'household' })),
@@ -26,13 +27,14 @@ function open(actions = ['View', 'Edit']) {
   TestBed.configureTestingModule({
     imports: [AddFamily],
     providers: [
-      { provide: AccessService, useValue: { current: signal(staff(actions)), mode: 'api' } },
+      { provide: AccessService, useValue: { current: signal(staff(actions, scope)), mode: 'api' } },
       { provide: RegistryApi, useValue: registry },
       { provide: ResidentsApi, useValue: residents },
     ],
   });
   const f = TestBed.createComponent(AddFamily);
   f.componentRef.setInput('searched', 'sample');
+  if (centre) f.componentRef.setInput('barangay', centre);
   f.detectChanges();
   const page = f.componentInstance,
     done: string[] = [];
@@ -93,6 +95,45 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     registry.addResident.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
     await page.save();
     expect(page.problem()).toContain('search for them before adding them again');
+  });
+
+  it('FI-25: Barangay starts on the center’s when it is in the person’s scope, and a choice made stays', () => {
+    const { f, page } = open(['View', 'Edit'], ['Bacolod', 'Tawad'], 'Tawad');
+    expect(page.barangay()).toBe('Tawad');
+    page.barangay.set('Bacolod');
+    // The check-in page moves to another center: what was chosen here stays.
+    f.componentRef.setInput('barangay', 'Bara');
+    f.detectChanges();
+    expect(page.barangay()).toBe('Bacolod');
+  });
+
+  it('FI-25: a center outside the person’s barangays leaves the choice to them', () => {
+    expect(open(['View', 'Edit'], ['Bacolod', 'Tawad'], 'Bara').page.barangay()).toBe('');
+  });
+
+  it('FI-25: someone whose date of birth nobody knows is added without one; it is never made up', async () => {
+    const { f, page, residents, done, el } = open();
+    page.setHead({ first: 'Juan', born: '1950-01-02', sex: 'Male' });
+    page.addOther();
+    page.setOther(0, { first: 'Lolo', sex: 'Male', relation: 'Father' });
+    await page.save();
+    expect(page.problem()).toBe('Person 2: fill in Date of birth, or remove them.');
+    page.setOther(0, { unknownBorn: true, born: '' });
+    f.detectChanges();
+    // A bound [name] goes to ngModel, not the element, so the date box is found inside the "Others" part.
+    const born = () =>
+      [...el.querySelectorAll('fieldset')]
+        .find((s) => s.querySelector('legend')?.textContent?.includes('Others'))
+        ?.querySelector<HTMLInputElement>('input[type="date"]');
+    await until(
+      () => !!born()?.disabled,
+      () => f.detectChanges(),
+    );
+    // The date field drops its red star while "not known" is ticked.
+    expect(born()!.parentElement!.querySelector('.req-mark')).toBeNull();
+    await page.save();
+    expect(residents.addMember.mock.calls[0][1]).toMatchObject({ full_name: 'Lolo Sample', birthdate: null, sex: 'Male' });
+    expect(done).toEqual(['family']);
   });
 
   it('without Edit on Households it adds the head only, and says who adds the others', () => {

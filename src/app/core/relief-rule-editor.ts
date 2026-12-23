@@ -91,6 +91,17 @@ export const blankRuleDraft = (): RuleEditorDraft => ({
   largeMin: '',
   largeExtra: '',
 });
+/**
+ * Edge matrix J30 (24 Dec 2026): "Hours to hold it" as typed ("72", "1.5", " 2 ") in whole seconds for the server, or
+ * null when it is not a number of hours above 0 with at most two decimals (then the box keeps the typed text and the
+ * rule's line asks for hours).
+ */
+export function hoursToSeconds(typed: string): string | null {
+  const h = typed.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(h)) return null;
+  const seconds = Math.round(Number(h) * 3600);
+  return seconds > 0 && Number.isSafeInteger(seconds) ? String(seconds) : null;
+}
 const ruleChoices = (draft: RuleEditorDraft) =>
   draft.citizenQuantities
     .split(/[\n,]/)
@@ -135,8 +146,9 @@ export function ruleDraftProblems(draft: RuleEditorDraft, context: RuleEditorCon
   )
     problems.push('For large families, enter both the family size and the extra amount, or leave both empty.');
   if (!draft.lifetime) problems.push('Choose reservation expiry behavior.');
+  // Edge matrix J30 (24 Dec 2026): the box asks for hours, so its line does too; the draft holds the seconds sent.
   if (draft.lifetime === 'duration' && (!/^[1-9]\d*$/.test(draft.seconds) || !Number.isSafeInteger(Number(draft.seconds))))
-    problems.push('Enter a positive whole number of reservation seconds.');
+    problems.push('Enter the hours to hold it: a number above 0, such as 72 for three days or 1.5 for an hour and a half.');
   if (!draft.separateApproverIssuer || !draft.separateIssuerReceiver) problems.push('Explicitly choose both staff separation rules.');
   if (!draft.receipt) problems.push('Choose receipt and variance handling.');
   if (!draft.delivery) problems.push('Choose whether a separate delivery event is required.');

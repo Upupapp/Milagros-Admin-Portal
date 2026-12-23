@@ -1,0 +1,220 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../../app.routes';
+import { AccessService } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import { Call, fakeBackend } from '../../../testing/fake-api';
+import { until } from '../../../testing/until';
+import { lapseReason, readinessNow, reapproval } from './sakuna-centres-board';
+
+/**
+ * FI-50 (24 Dec 2026): the Centers board says which centers can take people now, which approvals lapsed and which
+ * centers aren't set up, keeps that filter in the URL, and leads from a card to the families inside. Synthetic rows only.
+ */
+const iso = (ms: number) => new Date(ms).toISOString();
+const profile = (id: string, name: string, status: string, cap: number) => ({
+  id,
+  version: 1,
+  created_at: iso(0),
+  updated_at: iso(0),
+  state: {
+    profile: { name, barangay_id: 'b-tawad', address: '', manager: '', contact: '', reported_capacity: cap, reported_status: status },
+    content_revision: 1,
+    supplied_by: null,
+    supplied_at: iso(0),
+    sample_origin: false,
+    sharing: null,
+  },
+  sharing_current: false,
+  location_review: 'unconfirmed',
+  operational_authority: 'unavailable',
+  server_time: iso(0),
+});
+const counts = (present: number, reserved = 0) => ({
+  present,
+  present_families: present ? 1 : 0,
+  reserved,
+  reserved_families: reserved ? 1 : 0,
+  rooms: [],
+});
+/** c1 approved and in force with room; c2 approved but its setup changed since; c3 never sent; c4 approved but full. */
+const records: Record<string, unknown> = {
+  c1: {
+    basis: { counts: counts(12, 2) },
+    declaration: { state: 'approved', decision: { kind: 'approved' } },
+    counter: { counts: counts(12, 2), updated_at: iso(0) },
+    applicability: { available: true, reasons: [] },
+  },
+  c2: {
+    basis: { counts: counts(5) },
+    declaration: { state: 'approved', decision: { kind: 'approved' } },
+    counter: { counts: counts(5), updated_at: iso(0) },
+    applicability: { available: false, reasons: ['APPROVED_MATERIAL_CHANGED'] },
+    // Its manager may send it again (R13).
+    capabilities: { prepare: true, submit: true, approve: false, view_private: true, view_history: true, assign: false },
+  },
+  c3: {
+    basis: { counts: counts(0) },
+    declaration: null,
+    counter: null,
+    applicability: { available: false, reasons: ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'] },
+  },
+  c4: {
+    basis: { counts: counts(20) },
+    declaration: { state: 'approved', decision: { kind: 'approved' } },
+    counter: { counts: counts(20), updated_at: iso(0) },
+    applicability: { available: true, reasons: [] },
+  },
+};
+
+describe('FI-50 Centers board: which centers can take people now', () => {
+  let api: ReturnType<typeof fakeBackend>;
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    api = fakeBackend();
+  });
+  afterEach(() => {
+    TestBed.inject(AccessService).signOut();
+    api.restore();
+    sessionStorage.clear();
+  });
+
+  async function open(url: string) {
+    api.on((c: Call) => {
+      if (c.path === '/staff/centre-profiles')
+        return {
+          status: 200,
+          body: {
+            items: [
+              profile('c1', 'TEST Center One', 'Open', 100),
+              profile('c2', 'TEST Center Two', 'Standby', 100),
+              profile('c3', 'TEST Center Three', 'Open', 100),
+              profile('c4', 'TEST Center Four', 'Open', 20),
+            ],
+            next_cursor: null,
+          },
+        };
+      if (c.path === '/barangays') return { status: 200, body: { items: [{ id: 'b-tawad', name: 'Tawad' }] } };
+      if (c.path === '/staff/centre-readiness-centres')
+        return {
+          status: 200,
+          body: {
+            items: ['c1', 'c2', 'c3', 'c4'].map((id) => ({ id, name: id, barangay: 'Tawad', profile_revision: 1 })),
+            next_cursor: null,
+          },
+        };
+      const m = /^\/staff\/centre-readiness\/(c\d)$/.exec(c.path);
+      if (m)
+        return {
+          status: 200,
+          body: { centre: { id: m[1], name: m[1], profile_revision: 1, configuration_id: null }, ...(records[m[1]] as object) },
+        };
+      // c3 has no setup yet; the others have a room each.
+      if (c.path === '/staff/centre-configuration-centres')
+        return {
+          status: 200,
+          body: { items: ['c1', 'c2', 'c4'].map((id) => ({ id, configuration_id: 'cfg-' + id })), next_cursor: null },
+        };
+      if (c.path.startsWith('/staff/centre-configurations/cfg-'))
+        return {
+          status: 200,
+          body: { id: c.path.split('/').pop(), inventory: { zones: [], rooms: [{ id: 'r1' }] }, evidence: [], policy: null },
+        };
+      return undefined;
+    }, true);
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
+    await TestBed.inject(AccessService).signInWithPassword('sa@milagros-admin.test', 'demo');
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    const settle = (ready: () => boolean) => until(ready, () => harness.detectChanges());
+    const names = () => Array.from(body.querySelectorAll('main .ccard h2')).map((h) => h.textContent!.trim());
+    const select = () => body.querySelector('main select[aria-label="Filter by status"]') as HTMLSelectElement;
+    return { harness, body, settle, names, select };
+  }
+
+  it('reads an approval as lapsed once its setup or count changed, or while it is approved again', () => {
+    expect(readinessNow(records['c1'] as never)).toBe('now');
+    expect(readinessNow(records['c2'] as never)).toBe('lapsed');
+    expect(readinessNow(records['c3'] as never)).toBe('not-set-up');
+    // Approved once (an opening count is on record), now sent again: still lapsed until the MDRRMO approves it.
+    expect(readinessNow({ declaration: { state: 'submitted' }, counter: { generation: 1 } } as never)).toBe('lapsed');
+    expect(readinessNow({ declaration: { state: 'submitted' }, counter: null } as never)).toBe('waiting');
+    // Someone who can't see private details: the approval is taken as it stands.
+    expect(
+      readinessNow({
+        declaration: { state: 'approved' },
+        counter: null,
+        applicability: { available: false, reasons: ['READINESS_PRIVATE_REQUIRED'] },
+      } as never),
+    ).toBe('now');
+  });
+
+  it('R13: says why an approval lapsed, and who can get it back on the readiness page', () => {
+    const lapsed = (reasons: string[], state = 'approved') =>
+      ({
+        declaration: { state, decision: { kind: 'approved' } },
+        counter: { generation: 1 },
+        applicability: { available: false, reasons },
+      }) as never;
+    expect(lapseReason(lapsed(['OPENING_GENERATION_CHANGED']))).toBe('The opening count changed after the approval.');
+    expect(lapseReason(lapsed(['EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'APPROVED_MATERIAL_CHANGED'], 'draft'))).toBe(
+      'The earlier approval no longer applies: newer material was saved.',
+    );
+    // A short first sentence keeps the rest, so it still says what is happening.
+    expect(lapseReason(lapsed(['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'], 'submitted'))).toBe('Submitted. Waiting for the MDRRMO decision.');
+    expect(lapseReason(lapsed(['READINESS_PRIVATE_REQUIRED']))).toBe('');
+    expect(lapseReason(records['c1'] as never)).toBe('');
+    const can = (prepare: boolean, approve: boolean) => ({
+      prepare,
+      submit: prepare,
+      approve,
+      view_private: true,
+      view_history: true,
+      assign: false,
+    });
+    expect(reapproval({ declaration: { state: 'approved' }, counter: null, capabilities: can(true, false) } as never)).toBe('send');
+    expect(reapproval({ declaration: { state: 'submitted' }, counter: null, capabilities: can(true, false) } as never)).toBe('');
+    expect(reapproval({ declaration: { state: 'submitted' }, counter: null, capabilities: can(false, true) } as never)).toBe('review');
+    expect(reapproval({ declaration: { state: 'approved' }, counter: null } as never)).toBe('');
+  });
+
+  it('opens filtered from the URL: Can take people now leaves out lapsed, not set up and full centers', async () => {
+    const t = await open('/sakuna/evacuation-centres?status=can-take');
+    await t.settle(() => t.names().length > 0 && !t.body.querySelector('main [aria-busy="true"]') && t.select().value === 'can-take');
+    await t.settle(() => t.names().join() === 'TEST Center One');
+    const options = Array.from(t.select().querySelectorAll('optgroup[label="Taking people"] option')).map((o) => o.textContent!.trim());
+    expect(options).toEqual(['Can take people now (1)', 'With people inside (3)', 'Approval lapsed (1)', 'Not set up (1)']);
+    // "People inside (n)" opens the center's own page at the families inside.
+    const inside = t.body.querySelector('main .ccard a.inlink') as HTMLAnchorElement;
+    expect(inside.textContent!.trim()).toBe('People inside (12)');
+    expect(inside.getAttribute('href')).toBe('/sakuna/evacuation-centres/profile/c1#inside');
+  });
+
+  it('a lapsed approval offers no Check in, says so, and the chosen filter goes into the URL', async () => {
+    const t = await open('/sakuna/evacuation-centres');
+    await t.settle(() => t.names().length === 4 && t.body.textContent!.includes('Approval lapsed'));
+    t.select().value = 'lapsed';
+    t.select().dispatchEvent(new Event('change'));
+    await t.settle(() => t.names().join() === 'TEST Center Two');
+    const card = t.body.querySelector('main .ccard')!;
+    expect(card.textContent).toContain('Approval lapsed');
+    expect(card.querySelector('a.soft')).toBeNull();
+    // R13: the reason it lapsed, in the readiness page's words, and the way to get it approved again instead of Open.
+    expect(card.textContent).toContain('Approval lapsed · Approved material or its source changed.');
+    const again = Array.from(card.querySelectorAll('.cacts a')).map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+    expect(again).toEqual([['Send for approval again', '/sakuna/centre-readiness/c2']]);
+    await t.settle(() => TestBed.inject(Router).url.includes('status=lapsed'));
+    t.select().value = 'not-set-up';
+    t.select().dispatchEvent(new Event('change'));
+    await t.settle(() => t.names().join() === 'TEST Center Three');
+    // The Overview's "Centers in use" (FI-19) opens the centers with people inside.
+    t.select().value = 'in-use';
+    t.select().dispatchEvent(new Event('change'));
+    await t.settle(() => t.names().length === 3 && !t.names().includes('TEST Center Three'));
+  });
+});

@@ -122,6 +122,7 @@ async function setup(
     summaries?: ProgramRuleSummary[];
     tulong?: boolean;
     handedFails?: boolean;
+    cycleFails?: ApiError;
   } = {},
 ) {
   const who = person(opts.actions ?? ['View', 'Manage relief catalogue']);
@@ -133,7 +134,7 @@ async function setup(
         next_cursor: null,
       });
   const api = {
-    cycle: vi.fn().mockResolvedValue(opts.op ?? cycle()),
+    cycle: opts.cycleFails ? vi.fn().mockRejectedValue(opts.cycleFails) : vi.fn().mockResolvedValue(opts.op ?? cycle()),
     closeImpact: opts.impactFails ? vi.fn().mockRejectedValue(new ApiError(500, 'INTERNAL', 'x')) : vi.fn().mockResolvedValue(impact),
     cyclePlan: vi.fn().mockResolvedValue(opts.plan ?? planRead('200')),
     context: vi.fn().mockResolvedValue({
@@ -180,6 +181,16 @@ async function setup(
 }
 
 describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => {
+  it('edge matrix N22 (24 Dec 2026): a wrong or removed operation link shows Not here with Back to Operations', async () => {
+    const gone = await setup({ cycleFails: new ApiError(404, 'NOT_FOUND', 'x') });
+    const text = gone.render();
+    expect(text).toContain('It may have been removed, or the link may be wrong.');
+    expect(text).toContain('Back to Operations');
+    expect(text).not.toContain('Try again');
+    TestBed.resetTestingModule();
+    const down = await setup({ cycleFails: new ApiError(500, 'INTERNAL', 'x') });
+    expect(down.render()).toContain('Try again');
+  });
   it('shows what it is, the programs giving relief in it, and its requests by stage', async () => {
     const x = await setup();
     const text = x.render();

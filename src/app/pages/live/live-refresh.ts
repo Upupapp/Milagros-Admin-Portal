@@ -3,10 +3,11 @@ import { timeOfDay } from '../../core/dates';
 
 /**
  * Staff work pages re-read themselves so new work shows up without a reload (P1-PRE-05, IG-40): the Command &
- * response queue, the command overview, the dashboard and My work queue.
+ * response queue, the command overview, an incident's pages (FI-7), the dashboard and My work queue.
  *
  * **This is the setting.** Change the numbers here; every page that auto-refreshes reads them from this one place.
- * There is no sound and no push: who is alerted, and how, waits on Q-08.
+ * The queue and the overview play a short sound on a new incident, with a switch to turn it off (FI-5, arrival-alert.ts).
+ * There is no push: who else is alerted, and how, waits on Q-08.
  */
 export const AUTO_REFRESH = {
   /** Wait between quiet re-reads while the tab is visible. */

@@ -448,6 +448,11 @@ fieldset {
 .ev.stale {
   background: var(--gold-50);
 }
+/* FI-26: the evidence a "Fix in Setup" link was for. */
+.ev.focus {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
 .evt {
   flex: 1 1 16rem;
   display: flex;

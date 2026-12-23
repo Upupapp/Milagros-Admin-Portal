@@ -271,7 +271,10 @@ describe('FE-06 Evacuee monitoring board (API builds)', () => {
           provide: ActivatedRoute,
           useValue: { paramMap: new BehaviorSubject(new Map()), snapshot: { data: { view: 'registry' }, paramMap: new Map() } },
         },
-        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: signal(false), scopeFilter: signal('ALL') } },
+        {
+          provide: AccessService,
+          useValue: { current, signedIn: current, viewingAs: signal(false), scopeFilter: signal('ALL'), barangaysFor: () => null },
+        },
         { provide: EvacuationApi, useValue: api },
         // Board 4's centre figures and family needs read the centre analytics (none here: an older server).
         { provide: SakunaAnalyticsApi, useValue: { centres: vi.fn().mockResolvedValue({ contract: 'x', not_available: [] }) } },

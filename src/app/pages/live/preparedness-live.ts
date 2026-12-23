@@ -170,6 +170,11 @@ export class LivePreparednessPage {
   /** The open area's values when Edit was clicked, so Cancel can put them back (owner, 13 Dec 2026). */
   private checkSnap: { id: string; owner: string; evidence: string; status: PlanningCheck['status'] } | null = null;
   readonly historyTab = signal<'all' | 'evidence' | 'publication'>('all');
+  /**
+   * FI-54 (24 Dec 2026): after a validation or a publication, the next barangay waiting for validation that this person
+   * did not record, so the pre-season review runs from one barangay to the next. Undefined until asked; null when none is left.
+   */
+  readonly nextUp = signal<{ id: string; name: string } | null | undefined>(undefined);
   /** The page of the barangay list shown (10 rows a page). */
   readonly page = signal(0);
   readonly ordered = computed(() => this.groups.flatMap((g) => this.rows().filter((r) => r.group === g)));
@@ -472,6 +477,7 @@ export class LivePreparednessPage {
     this.notice.set('');
     this.stepNote.set(null);
     this.me.set(null);
+    this.nextUp.set(undefined);
     this.source = '';
   }
   private denied(e: unknown) {
@@ -615,6 +621,23 @@ export class LivePreparednessPage {
       this.notice.set('Latest assessment loaded; previous draft discarded. Re-enter reviewed changes deliberately.');
     } else void this.load();
   }
+  /**
+   * FI-54: the first barangay in the "Waiting for validation" group other than this one, leaving out the ones this person
+   * recorded (they may not validate their own). An older record that does not name its recorder is offered: the server
+   * still decides. On a failed read the line is left out; the list page still has every barangay.
+   */
+  private async findNext(epoch: number) {
+    try {
+      const r = await this.api.list({ group: 'pending', limit: 50 });
+      if (epoch !== this.epoch) return;
+      const here = this.bundle()?.assessment.barangay_id,
+        me = this.me();
+      const next = r.items.find((x) => x.assessment.barangay_id !== here && !(me && x.assessment.recorded_by_user_id === me));
+      this.nextUp.set(next ? { id: next.assessment.barangay_id, name: barangayName(next.assessment.barangay) } : null);
+    } catch {
+      if (epoch === this.epoch) this.nextUp.set(undefined);
+    }
+  }
   /** A save the page or the server refused: said in the step whose button was pressed, and moved to (STYLE: revealAlert). */
   private refuse(kind: SaveKind, text: string) {
     this.stepNote.set({ kind, text, bad: true });
@@ -689,6 +712,7 @@ export class LivePreparednessPage {
       const gaps = kind === 'evidence' ? validationGaps(r.assessment, manilaDay()) : [];
       if (gaps.length) this.stepNote.set({ kind, text: `Before it can be validated, also record: ${gaps.join(', ')}.`, bad: false });
       await this.loadHistory(epoch);
+      if (kind === 'publish' || (kind === 'validation' && r.assessment.validation.state === 'validated')) await this.findNext(epoch);
     } catch (e) {
       if (epoch !== this.epoch) return;
       // Bug 3: a rule about who may validate, or any refusal while viewing as someone, refuses this one action; the

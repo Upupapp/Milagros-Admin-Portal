@@ -1809,6 +1809,16 @@ app-overview-block .body:has(> app-donut-chart) {
   .print-sheet .ps-empty {
     color: var(--muted);
   }
+  /* A sheet with several parts (core/print.ts `sections`): a heading over each table. */
+  .print-sheet .ps-section {
+    margin-top: var(--s-3);
+  }
+  .print-sheet h2 {
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    margin-bottom: var(--s-1);
+    break-after: avoid;
+  }
 }
 
 /*

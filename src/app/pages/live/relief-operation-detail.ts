@@ -4,7 +4,7 @@ import { fromUnits, planKey, toUnits } from '../../core/relief-plan';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { describeError } from '../../core/api-client';
+import { ApiError, describeError } from '../../core/api-client';
 import { fmtDate } from '../../core/dates';
 import {
   ReliefApi,
@@ -18,6 +18,7 @@ import { CurrentRound, canStartRound, getsByOperation } from '../../core/relief-
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
+import { NotHere } from '../not-here';
 import { RELIEF_STYLES, ReliefRulePending, ReliefTabs } from './relief-kit';
 import { archiveError, countHandedOut, handedOutText, operationDates, operationStatus, type HandedOut } from './relief-operations';
 import { barangaysText } from '../../core/barangays';
@@ -32,7 +33,7 @@ import { qtyUnit } from '../../core/relief-qty';
  */
 @Component({
   selector: 'app-relief-operation-detail',
-  imports: [RouterLink, ReliefTabs, ReliefRulePending, Icon, BackLink, Pager],
+  imports: [RouterLink, ReliefTabs, ReliefRulePending, Icon, BackLink, Pager, NotHere],
   template: `
     <app-relief-tabs active="operations" />
     @if (!allowed()) {
@@ -67,7 +68,9 @@ import { qtyUnit } from '../../core/relief-qty';
           <h2>Relief operation</h2>
         }
       </header>
-      @if (error()) {
+      @if (missing()) {
+        <app-not-here what="relief operation" [why]="missing()" to="/sakuna/relief-and-logistics/operations" label="Back to Operations" />
+      } @else if (error()) {
         <div class="rnote bad" role="alert">
           <p>{{ error() }}</p>
           <div class="racts"><button type="button" class="btn small" [disabled]="busy()" (click)="load()">Try again</button></div>
@@ -340,6 +343,8 @@ export class ReliefOperationDetailPage {
   });
   readonly busy = signal(false);
   readonly error = signal('');
+  /** Why the operation in the link can't be shown (not found or a wrong link). */
+  readonly missing = signal('');
   readonly open = computed(() => {
     const c = this.op();
     return !!c && c.active && !c.closed_at;
@@ -432,6 +437,7 @@ export class ReliefOperationDetailPage {
       epoch = ++this.epoch;
     this.busy.set(true);
     this.error.set('');
+    this.missing.set('');
     this.impactError.set('');
     void this.current.load(true);
     try {
@@ -446,7 +452,12 @@ export class ReliefOperationDetailPage {
           () => undefined,
         );
     } catch (e) {
-      if (epoch === this.epoch && !controller.signal.aborted) this.error.set(describeError(e));
+      // Edge matrix N22 (24 Dec 2026): a wrong or removed operation link says so, with a way back, not Try again.
+      if (epoch === this.epoch && !controller.signal.aborted) {
+        if (e instanceof ApiError && (e.status === 404 || e.status === 400))
+          this.missing.set('It may have been removed, or the link may be wrong.');
+        else this.error.set(describeError(e));
+      }
       if (epoch === this.epoch) this.busy.set(false);
       return;
     }

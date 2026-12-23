@@ -1,0 +1,383 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { describe, expect, it, vi } from 'vitest';
+import { AccessService, Person } from '../../core/access';
+import { AlertsApi } from '../../core/alerts-api';
+import { ApiError } from '../../core/api-client';
+import { CentreProfilesApi } from '../../core/centre-profiles-api';
+import { CentreReadinessApi } from '../../core/centre-readiness-api';
+import { CommandApi } from '../../core/command-api';
+import { CoordinationApi } from '../../core/coordination-api';
+import { manilaDay } from '../../core/dates';
+import { DisastersApi, PinnedDisasters } from '../../core/disasters-api';
+import { BarangayIds } from '../../core/incident-register-api';
+import { ReliefStockApi } from '../../core/relief-stock-api';
+import { RiskProfileApi } from '../../core/risk-profile-api';
+import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
+import { until } from '../../../testing/until';
+import { SakunaOverview } from './sakuna-overview';
+import { SakunaUpkeepList, UpkeepReader, dueWords, upkeepShown } from './sakuna-upkeep';
+
+/**
+ * FI-49 (24 Dec 2026): the overview's Upkeep part lists what is due between disasters from every list the person can
+ * open, soonest first, each row opening its page; a list the person can't open is not read.
+ */
+const DAY = 86_400_000;
+const day = (n: number) => manilaDay(Date.now() + n * DAY);
+const iso = (n: number) => new Date(Date.now() + n * DAY).toISOString();
+
+function apis() {
+  const contact = (id: string, name: string, expires: number | null, extra: Record<string, unknown> = {}) => ({
+    id,
+    verification_current: expires !== null && expires > 0,
+    publication_current: true,
+    state: {
+      data: { name, barangay_ids: id === 'k1' ? ['b-tawad'] : [] },
+      verification: expires === null ? null : { expires_at: iso(expires) },
+      revoked_at: null,
+      ...extra,
+    },
+  });
+  return {
+    readiness: {
+      centres: vi.fn(async () => ({
+        items: [
+          { id: 'c1', name: 'Sample Center A', barangay: 'Tawad', profile_revision: 1 },
+          { id: 'c2', name: 'Sample Center B', barangay: 'Bacolod', profile_revision: 1 },
+        ],
+        next_cursor: null,
+      })),
+      get: vi.fn(async (id: string) =>
+        id === 'c1'
+          ? { applicability: { available: false, reasons: [] }, declaration: { state: 'submitted' } }
+          : { applicability: { available: true, reasons: [] }, declaration: { state: 'approved' } },
+      ),
+    },
+    profiles: { list: vi.fn(async () => ({ items: [], next_cursor: null })) },
+    disasters: {
+      teams: vi.fn(async () => ({
+        disaster: { id: 'd1', name: 'Sample Typhoon', state: 'active' },
+        can_assign: true,
+        centres: [
+          { centre: { id: 'c1', name: 'Sample Center A', barangay: 'Tawad', status: 'Open' }, team: null },
+          {
+            centre: { id: 'c2', name: 'Sample Center B', barangay: 'Bacolod', status: 'Open' },
+            team: { id: 't', version: 1, updated_at: iso(-1), members: [{ role: 'leader', person_id: 'x', name: 'MSWDO Staff 2' }] },
+          },
+          { centre: { id: 'c3', name: 'Sample Center C', barangay: 'Bara', status: 'Closed' }, team: null },
+        ],
+        staff: [],
+      })),
+    },
+    pinned: { refresh: vi.fn(async () => {}), items: signal([{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]), ordered: signal([]) },
+    command: {
+      context: vi.fn(async () => ({ barangays: [{ id: 'b-tawad', name: 'Tawad' }] })),
+      resources: vi.fn(async () => ({
+        items: [
+          { resource: { id: 'r1', name: 'Sample rescue team', barangay_ids: ['b-tawad'], readiness: null } },
+          {
+            resource: { id: 'r2', name: 'Sample boat', barangay_ids: ['b-tawad'], readiness: { state: 'available', checked_at: iso(-1) } },
+          },
+        ],
+        next_cursor: null,
+      })),
+    },
+    coordination: {
+      list: vi.fn(async () => ({
+        items: [
+          contact('k1', 'Sample barangay responder', 10),
+          contact('k2', 'Sample hospital desk', 200),
+          contact('k3', 'Sample withdrawn line', -3, { revoked_at: iso(-3) }),
+        ],
+        next_cursor: null,
+      })),
+      publicList: vi.fn(async () => ({ items: [], next_cursor: null })),
+    },
+    alerts: {
+      communities: vi.fn(async () => ({
+        items: [
+          { id: 'm1', name: 'Sample riverside purok', barangay_id: 'b-bacolod', active: true, provenance: { expires_at: iso(5) } },
+          { id: 'm2', name: 'Sample archived audience', barangay_id: 'b-tawad', active: false, provenance: { expires_at: iso(2) } },
+        ],
+        next_cursor: null,
+      })),
+      list: vi.fn(async () => ({
+        items: [{ id: 'a1', content: { title: 'Sample flood advisory', audience: 'municipality_public' }, published_at: iso(-4) }],
+        next_cursor: null,
+      })),
+      tasks: vi.fn(async () => ({
+        items: [
+          { id: 'f1', state: 'open', due_on: day(-2), action: 'Call the barangay hall' },
+          { id: 'f2', state: 'completed', due_on: day(-5), action: '' },
+        ],
+        next_cursor: null,
+      })),
+    },
+    risk: {
+      list: vi.fn(async () => ({
+        as_of: iso(0),
+        access: { people: true, incidents: true },
+        items: [
+          { barangay_id: 'b-bacolod', barangay: 'Bacolod', group: 'stale', expires_on: day(-10) },
+          { barangay_id: 'b-bara', barangay: 'Bara', group: 'validated', expires_on: day(200) },
+        ],
+        trend: null,
+      })),
+    },
+    stock: {
+      context: vi.fn(async () => ({
+        capabilities: { view_inventory: true },
+        warehouses: [{ id: 'w1', name: 'Sample warehouse', barangay_id: 'b-tawad' }],
+      })),
+      inventory: vi.fn(async () => ({
+        items: [
+          {
+            lot_id: 'l1',
+            lot_code: 'L1',
+            item: { name: 'Sample rice' },
+            unit: { unit_code: 'kg' },
+            warehouse: { name: 'Sample warehouse', barangay_id: 'b-tawad' },
+            expiry_kind: 'known',
+            expires_on: day(20),
+            balance: { on_hand: '12.000' },
+          },
+          {
+            lot_id: 'l2',
+            lot_code: 'L2',
+            item: { name: 'Sample canned fish' },
+            unit: { unit_code: 'can' },
+            warehouse: { name: 'Sample warehouse', barangay_id: 'b-tawad' },
+            expiry_kind: 'known',
+            expires_on: day(200),
+            balance: { on_hand: '40' },
+          },
+          {
+            lot_id: 'l3',
+            lot_code: 'L3',
+            item: { name: 'Sample noodles' },
+            unit: { unit_code: 'pack' },
+            warehouse: { name: 'Sample warehouse', barangay_id: 'b-tawad' },
+            expiry_kind: 'known',
+            expires_on: day(5),
+            balance: { on_hand: '0' },
+          },
+        ],
+        next_cursor: null,
+      })),
+    },
+    ids: {
+      byName: async () =>
+        new Map([
+          ['Tawad', 'b-tawad'],
+          ['Bacolod', 'b-bacolod'],
+        ]),
+    },
+  };
+}
+type Apis = ReturnType<typeof apis>;
+const ADMIN: Person = { id: 'p', name: 'Synthetic staff', role: 'x', superAdmin: true, scope: 'lgu', tabs: {} };
+
+function providers(a: Apis, person: Person) {
+  return [
+    provideRouter([]),
+    {
+      provide: AccessService,
+      useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL'), mode: 'api', tabs: signal([]) },
+    },
+    { provide: BarangayIds, useValue: a.ids },
+    { provide: CentreReadinessApi, useValue: a.readiness },
+    { provide: CentreProfilesApi, useValue: a.profiles },
+    { provide: DisastersApi, useValue: a.disasters },
+    { provide: PinnedDisasters, useValue: a.pinned },
+    { provide: CommandApi, useValue: a.command },
+    { provide: CoordinationApi, useValue: a.coordination },
+    { provide: AlertsApi, useValue: a.alerts },
+    { provide: RiskProfileApi, useValue: a.risk },
+    { provide: ReliefStockApi, useValue: a.stock },
+  ];
+}
+
+@Component({
+  imports: [SakunaUpkeepList],
+  template: `<app-sakuna-upkeep [reader]="reader" [barangay]="barangay()" />`,
+})
+class Host {
+  readonly reader = new UpkeepReader();
+  readonly barangay = signal('');
+}
+
+async function renderList(person: Person = ADMIN, a: Apis = apis()) {
+  TestBed.configureTestingModule({ providers: providers(a, person) });
+  const f = TestBed.createComponent(Host);
+  f.componentInstance.reader.load();
+  f.detectChanges();
+  await until(
+    () => f.componentInstance.reader.kinds().length > 0 && !f.componentInstance.reader.loading().length,
+    () => f.detectChanges(),
+  );
+  f.detectChanges();
+  const el = f.nativeElement as HTMLElement;
+  const items = () => Array.from(el.querySelectorAll('tbody tr .it')).map((x) => x.textContent?.trim());
+  const hrefs = () => Array.from(el.querySelectorAll('tbody td.act a')).map((x) => x.getAttribute('href'));
+  return { f, el, a, items, hrefs };
+}
+
+describe('FI-49 upkeep list', () => {
+  it('words a due date plainly', () => {
+    const today = '2026-12-24';
+    expect(dueWords('2026-12-20', today)).toEqual({ text: 'Overdue since 20 Dec', tone: 'tone-rose' });
+    expect(dueWords('2026-12-24', today)).toEqual({ text: 'Due today', tone: 'tone-gold' });
+    expect(dueWords('2026-12-25', today).text).toBe('Tomorrow · 25 Dec');
+    expect(dueWords('2027-01-05', today).text).toBe('In 12 days · 5 Jan 2027');
+  });
+
+  it('lists what is due from every list, soonest first, each row opening its own page', async () => {
+    const { items, hrefs, el } = await renderList();
+    expect(items()).toEqual([
+      'Barangay Bacolod', // preparedness review expired 10 days ago
+      'Sample flood advisory', // follow-up overdue 2 days
+      'Sample Center A', // not ready now
+      'Sample rescue team', // never checked
+      'Sample Center A', // no team for the open disaster
+      'Sample riverside purok', // audience ends in 5 days
+      'Sample barangay responder', // contact check runs out in 10 days
+      'Sample rice · batch L1', // expires in 20 days
+    ]);
+    expect(hrefs()).toEqual([
+      '/sakuna/barangay-preparedness/edit/b-bacolod',
+      '/sakuna/advisories-and-alerts/coverage/a1?step=Follow-up',
+      '/sakuna/centre-readiness/c1',
+      '/sakuna/command-and-response/resource-edit/r1',
+      '/sakuna/disasters/d1/teams',
+      '/sakuna/advisories-and-alerts/audiences',
+      '/sakuna/hotlines/verify/k1',
+      '/sakuna/relief-and-logistics/inventory/l1',
+    ]);
+    const text = el.textContent ?? '';
+    expect(text).toContain('Not ready to take people · waiting for MDRRMO approval');
+    expect(text).toContain('No team for Sample Typhoon');
+    expect(text).toContain('Overdue since');
+    // Left out: an approved center, a closed one, a team with a leader, a checked boat, a withdrawn contact, an archived
+    // audience, a completed follow-up, an empty batch, and anything due after its list's window.
+    for (const gone of ['Sample Center B', 'Sample Center C', 'Sample boat', 'Sample withdrawn line', 'Sample hospital desk'])
+      expect(text).not.toContain(gone);
+    for (const gone of ['Sample archived audience', 'Sample canned fish', 'Sample noodles', 'Barangay Bara'])
+      expect(text).not.toContain(gone);
+  });
+
+  it('keeps one barangay (and the whole-LGU rows) when the overview is filtered', async () => {
+    const r = await renderList();
+    r.f.componentInstance.barangay.set('Bacolod');
+    await until(
+      () => r.items().length === 3,
+      () => r.f.detectChanges(),
+    );
+    expect(r.items()).toEqual(['Barangay Bacolod', 'Sample flood advisory', 'Sample riverside purok']);
+  });
+
+  it('Show narrows the list, and the choice stays in the address', async () => {
+    const r = await renderList();
+    const options = Array.from(r.el.querySelectorAll('select option')).map((o) => o.textContent?.trim());
+    expect(options.slice(0, 3)).toEqual(['Everything (8)', 'Overdue or due today (5)', 'Due in the next 30 days (3)']);
+    expect(options).toContain('Stock expiring (1)');
+    const select = r.el.querySelector('select') as HTMLSelectElement;
+    select.value = 'stock';
+    select.dispatchEvent(new Event('change'));
+    await until(
+      () => r.items().length === 1,
+      () => r.f.detectChanges(),
+    );
+    expect(r.items()).toEqual(['Sample rice · batch L1']);
+    expect(TestBed.inject(Router).url).toContain('show=stock');
+  });
+
+  it('reads only the lists whose page the person can open', async () => {
+    const a = apis();
+    const stockOnly: Person = {
+      ...ADMIN,
+      superAdmin: false,
+      tabs: { sakuna: { subs: ['relief-and-logistics'], items: {} } },
+    };
+    const r = await renderList(stockOnly, a);
+    expect(r.items()).toEqual(['Sample rice · batch L1']);
+    expect(a.readiness.centres).not.toHaveBeenCalled();
+    expect(a.coordination.list).not.toHaveBeenCalled();
+    expect(a.alerts.communities).not.toHaveBeenCalled();
+    expect(a.command.context).not.toHaveBeenCalled();
+    expect(a.risk.list).not.toHaveBeenCalled();
+    const options = Array.from(r.el.querySelectorAll('select option')).map((o) => o.textContent?.trim());
+    expect(options).toEqual(['Everything (1)', 'Overdue or due today (0)', 'Due in the next 30 days (1)', 'Stock expiring (1)']);
+  });
+
+  it('a list that fails says so, keeps the others, and Try again reads them afresh', async () => {
+    const a = apis();
+    a.risk.list.mockImplementationOnce(async () => {
+      throw new ApiError(500, 'SERVER_ERROR', 'x');
+    });
+    const r = await renderList(ADMIN, a);
+    expect(r.items()).not.toContain('Barangay Bacolod');
+    expect(r.items()).toContain('Sample rice · batch L1');
+    expect(r.el.textContent).toContain('Preparedness reviews due could not be read.');
+    (Array.from(r.el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Try again') as HTMLButtonElement).click();
+    await until(
+      () => r.items().includes('Barangay Bacolod'),
+      () => r.f.detectChanges(),
+    );
+    expect(r.el.textContent).not.toContain('could not be read');
+  });
+
+  it('upkeepShown sorts by due date and splits overdue from the next 30 days', () => {
+    const row = (key: string, due: string) => ({
+      key,
+      kind: 'stock' as const,
+      item: key,
+      what: '',
+      where: '',
+      barangays: [],
+      due,
+      link: ['/'],
+    });
+    const rows = [row('later', '2027-01-30'), row('late', '2026-12-01'), row('soon', '2026-12-30'), row('far', '2027-03-01')];
+    expect(upkeepShown(rows, '', '', '2026-12-24').map((r) => r.key)).toEqual(['late', 'soon', 'later', 'far']);
+    expect(upkeepShown(rows, '', 'late', '2026-12-24').map((r) => r.key)).toEqual(['late']);
+    expect(upkeepShown(rows, '', 'soon', '2026-12-24').map((r) => r.key)).toEqual(['soon']);
+  });
+});
+
+describe('FI-49 the overview’s Upkeep part', () => {
+  it('opens on its own four figures and the list, read only once the part is opened', async () => {
+    const a = apis();
+    const no = () => Promise.reject(new ApiError(403, 'NO_ACCESS', 'Not in your access'));
+    TestBed.configureTestingModule({
+      providers: [
+        ...providers(a, ADMIN),
+        { provide: SakunaOverviewApi, useValue: { incidents: no, centres: no, advisories: no, summary: no } },
+      ],
+    });
+    const f = TestBed.createComponent(SakunaOverview);
+    f.detectChanges();
+    await until(
+      () => !f.nativeElement.querySelector('[aria-busy="true"]'),
+      () => f.detectChanges(),
+    );
+    const el = f.nativeElement as HTMLElement;
+    expect(a.risk.list).not.toHaveBeenCalled();
+    (Array.from(el.querySelectorAll('.parts button')) as HTMLButtonElement[]).find((b) => b.textContent?.trim() === 'Upkeep')!.click();
+    await until(
+      () => el.querySelectorAll('app-sakuna-upkeep tbody tr').length === 8,
+      () => f.detectChanges(),
+    );
+    const labels = Array.from(el.querySelectorAll('.tile .lab')).map((l) => l.textContent?.trim());
+    expect(labels).toEqual(['Overdue or due today', 'Due in the next 30 days', 'Centers not ready', 'Stock expiring']);
+    const tile = (label: string) =>
+      Array.from(el.querySelectorAll('.tile')).find((t) => t.querySelector('.lab')?.textContent?.trim() === label)!;
+    expect(tile('Overdue or due today').textContent).toContain('5');
+    expect(tile('Centers not ready').textContent).toContain('1');
+    const href = tile('Stock expiring').querySelector('a')?.getAttribute('href') ?? '';
+    expect(href).toContain('/sakuna/overview');
+    expect(href).toContain('part=upkeep');
+    expect(href).toContain('show=stock');
+    expect(a.risk.list).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,5 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { fmtDate } from '../../core/dates';
@@ -42,7 +43,8 @@ const DAY_MS = 86_400_000;
         <div class="meter" aria-hidden="true">
           <span class="v" [style.width.%]="pct('validated')"></span><span class="p" [style.width.%]="pct('pending')"></span><span class="d" [style.width.%]="pct('stale')"></span>
         </div>
-        <div class="slegend"><span>{{ count('pending') }} not official yet</span><span>{{ count('stale') }} review expired</span><span>{{ count('unassessed') }} not assessed</span></div>
+        <!-- FI-54 (24 Dec 2026): each count opens the list on its group, kept in the address. -->
+        <div class="slegend"><a [routerLink]="[base, 'risk']" [queryParams]="{ group: 'pending' }">{{ count('pending') }} not official yet</a><a [routerLink]="[base, 'risk']" [queryParams]="{ group: 'stale' }">{{ count('stale') }} review expired</a><a [routerLink]="[base, 'risk']" [queryParams]="{ group: 'unassessed' }">{{ count('unassessed') }} not assessed</a></div>
       </div>
     </app-page-frame>
     @if (canView()) {
@@ -152,6 +154,7 @@ const DAY_MS = 86_400_000;
     .meter { display: flex; height: 8px; border-radius: var(--r-pill); background: var(--on-brand-line); overflow: hidden; }
     .meter .v { background: var(--white); } .meter .p { background: var(--gold); } .meter .d { background: var(--gold-300); }
     .slegend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); color: var(--brand-100); }
+    .slegend a { color: inherit; text-decoration: underline; text-underline-offset: var(--s-0); }
     .cards { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-4); }
     .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); align-items: start; }
     .span2 { grid-column: auto; }
@@ -186,6 +189,7 @@ export class RiskProfilesBoard {
   private readonly access = inject(AccessService);
   private readonly api = inject(RiskProfileApi);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = RISK_BASE;
   protected readonly w = plainKey;
@@ -332,6 +336,26 @@ export class RiskProfilesBoard {
     effect(() => {
       this.access.current();
       untracked(() => void this.load());
+    });
+    // FI-54 (24 Dec 2026): the filters live in the address (`?group=pending`, `?risk=`, `?checks=`), so a count in the
+    // banner opens its group, and a reload or a shared link keeps the same list.
+    this.route.queryParamMap?.pipe(takeUntilDestroyed()).subscribe((q) => {
+      const pick = (k: string, ok: readonly string[]) => {
+        const v = q.get(k) ?? '';
+        return ok.includes(v) ? v : 'all';
+      };
+      this.risk.set(pick('risk', RISK_ORDER));
+      this.group.set(pick('group', this.groups));
+      this.checks.set(pick('checks', ['open', 'complete']));
+    });
+    effect(() => {
+      const want: Record<string, string> = { risk: this.risk(), group: this.group(), checks: this.checks() };
+      untracked(() => {
+        const q = this.route.snapshot?.queryParamMap;
+        if (!q || Object.keys(want).every((k) => (q.get(k) ?? 'all') === want[k])) return;
+        const queryParams = Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v === 'all' ? null : v]));
+        void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true });
+      });
     });
     effect(() => {
       this.risk();

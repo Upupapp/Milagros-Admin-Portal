@@ -117,6 +117,8 @@ export class ReliefIntakeAssessmentModel {
   readonly conflict = signal(false);
   readonly storageError = signal(false);
   readonly error = signal('');
+  /** The request in the link is not there (a wrong link, or removed): retrying can't help. */
+  readonly gone = signal(false);
   readonly locked = computed(() => this.busy() || !!this.pending() || this.conflict() || this.storageError() || !this.context());
   readonly filtersChanged = computed(() => !same(this.filter(), this.applied()));
   readonly canStart = computed(() => {
@@ -176,6 +178,7 @@ export class ReliefIntakeAssessmentModel {
     this.conflict.set(false);
     this.storageError.set(false);
     this.error.set('');
+    this.gone.set(false);
     this.actor = null;
   }
   async initialize(personId: string, id?: string) {
@@ -433,8 +436,11 @@ export class ReliefIntakeAssessmentModel {
   }
   async open(id: string) {
     if (this.busy() || !this.context()?.capabilities.view_queue.allowed) return;
+    // Edge matrix N21 (24 Dec 2026): a wrong or removed request link is `gone`: the page offers Back to Requests, not Try again.
+    this.gone.set(false);
     if (!uuid(id)) {
-      this.error.set('The request reference is invalid.');
+      this.error.set('That link doesn’t lead to a request. Open the request from the list instead.');
+      this.gone.set(true);
       return;
     }
     const epoch = this.epoch;
@@ -447,7 +453,10 @@ export class ReliefIntakeAssessmentModel {
       this.checkDetail(detail, id);
       this.detail.set(detail);
     } catch (error) {
-      if (epoch === this.epoch) this.fail(error);
+      if (epoch === this.epoch) {
+        this.fail(error);
+        if (error instanceof ApiError && error.status === 404) this.gone.set(true);
+      }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

@@ -45,7 +45,7 @@
   @if(id()){<div class="main">
    <!-- Beginner-clear pass (22 Dec 2026): on a laptop the list is hidden while a request is open; this leads back to it. -->
    <a class="backall" routerLink="/sakuna/relief-and-logistics/needs"><app-icon name="back" [size]="14"/>All requests</a>
-   @if(model.error()&&!detail()){<p class="notice bad" role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}
+   @if(model.error()&&!detail()){<p class="notice bad" role="alert">{{model.error()}}</p>@if(model.gone()){<a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Back to Requests</a>}@else{<button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}}
    @if(model.storageError()){<p class="notice bad" role="alert">This browser could not read the saved record of your last action. Keep this tab open and contact your coordinator before doing anything else.</p>}
    <!-- Walkthrough (23 Dec 2026): not while Start the review is still on its way, so a normal start never flashes this. -->
    @if(model.pending();as pending){@if(!model.sending()){<section class="card warning stack"><h2>We could not confirm your last action</h2><p>Check whether it was saved before you start another review.</p>@if(pendingElsewhere()){<a class="btn" [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id]">Open that request</a>}@else{<button type="button" class="btn" [disabled]="model.busy()" (click)="recover()">Check if it was saved</button>}</section>}}
@@ -61,7 +61,7 @@
     @if(!ready()){<p class="muted" role="status">Loading the steps…</p>}
     @if(decisionError()){<p class="notice" role="status">Some details of this request could not be read, so the steps below may be behind. Select Reload.</p>}
     <ol class="steps" aria-label="Steps for this request">@for(s of steps();track s.key){<li class="step" [class.done]="s.state==='done'" [class.now]="s.state==='now'" [class.later]="s.state==='later'||s.state==='skip'" [class.open]="open()===s.key" [attr.aria-current]="s.state==='now'?'step':null">
-     <div class="shead"><span class="n">@if(s.state==='done'){<app-icon name="tick" [size]="16"/><span class="sr-only">Done:</span>}@else{ {{s.n}} }</span><div class="st"><h3>{{s.title}}@if(s.state==='now'){<span class="nowtag">Your turn</span>}</h3><p>{{s.line}}</p></div>
+     <div class="shead"><span class="n">@if(s.state==='done'){<app-icon name="tick" [size]="16"/><span class="sr-only">Done:</span>}@else{ {{s.n}} }</span><div class="st"><h3>{{s.title}}@if(s.state==='now'){<span class="nowtag">{{s.others?'Waiting for someone else':'Your turn'}}</span>}</h3><p>{{s.line}}</p></div>
       @if(s.state==='done'){@if(open()===s.key){<a class="btn small" [routerLink]="stepLink(null)">Close</a>}@else{<a class="btn small" [routerLink]="stepLink(s.key)">View</a>}}
       @if(s.state==='now'&&open()!==s.key){<a class="btn small primary" [routerLink]="stepLink(null)">Continue</a>}</div>
      @if(open()===s.key){<div class="sbody">@switch(s.key){

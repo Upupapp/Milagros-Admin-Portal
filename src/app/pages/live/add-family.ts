@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
@@ -21,6 +21,11 @@ interface Person {
 }
 interface Other extends Person {
   relation: string;
+  /**
+   * FI-25 (24 Dec 2026): no papers and nobody knows the date. The person is saved without one, as the app's member form
+   * allows; the head still needs one, because adding a resident does.
+   */
+  unknownBorn?: boolean;
 }
 const mobileOk = (s: string) => /^(?:\+?63|0)?9\d{9}$/.test(s.replace(/[\s\-().]/g, ''));
 const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
@@ -62,10 +67,11 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
           <div class="g4">
             <label class="field">First name<span class="req-mark" aria-hidden="true">*</span><input [name]="'af-o-first-' + i" aria-required="true" maxlength="80" autocomplete="off" [disabled]="i < added()" [ngModel]="o.first" (ngModelChange)="setOther(i, { first: $event })" /></label>
             <label class="field">Last name<span class="req-mark" aria-hidden="true">*</span><input [name]="'af-o-last-' + i" aria-required="true" maxlength="80" autocomplete="off" [disabled]="i < added()" [ngModel]="o.last" (ngModelChange)="setOther(i, { last: $event })" /></label>
-            <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input [name]="'af-o-born-' + i" type="date" aria-required="true" [max]="today" [disabled]="i < added()" [ngModel]="o.born" (ngModelChange)="setOther(i, { born: $event })" /></label>
+            <label class="field">Date of birth@if (!o.unknownBorn) {<span class="req-mark" aria-hidden="true">*</span>}<input [name]="'af-o-born-' + i" type="date" [attr.aria-required]="o.unknownBorn ? null : true" [max]="today" [disabled]="i < added() || !!o.unknownBorn" [ngModel]="o.born" (ngModelChange)="setOther(i, { born: $event })" /></label>
             <label class="field">Sex<span class="req-mark" aria-hidden="true">*</span><select [name]="'af-o-sex-' + i" aria-required="true" [disabled]="i < added()" [ngModel]="o.sex" (ngModelChange)="setOther(i, { sex: $event })"><option value="">Choose</option>@for (x of sexes; track x) { <option [value]="x">{{ x }}</option> }</select></label>
             <label class="field">To the head<span class="req-mark" aria-hidden="true">*</span><select [name]="'af-o-rel-' + i" aria-required="true" [disabled]="i < added()" [ngModel]="o.relation" (ngModelChange)="setOther(i, { relation: $event })"><option value="">Choose</option>@for (r of relations; track r) { <option>{{ r }}</option> }</select></label>
             <button type="button" class="x" [disabled]="i < added()" [attr.aria-label]="'Remove person ' + (i + 1)" (click)="remove(i)"><app-icon name="x" [size]="16" /></button>
+            <label class="nk"><input type="checkbox" [name]="'af-o-nk-' + i" [disabled]="i < added()" [ngModel]="!!o.unknownBorn" (ngModelChange)="setOther(i, { unknownBorn: $event, born: '' })" />Date of birth not known</label>
           </div>
         }
         <button type="button" class="btn small" (click)="addOther()">+ Add another person</button>
@@ -95,6 +101,8 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
     .g2 { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .g3 { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(9rem, 11rem) minmax(6.5rem, 8rem); }
     .g4 { display: grid; gap: var(--s-2); align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(8.5rem, 10rem) minmax(6.5rem, 7.5rem) minmax(7rem, 9rem) auto; }
+    .nk { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
+    .nk input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--brand); }
     fieldset .btn { align-self: flex-start; }
     .x { flex: none; width: var(--ctl); height: var(--ctl); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
     .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
@@ -104,6 +112,8 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
 export class AddFamily {
   /** What was typed in the search: a single word that found no one is most likely the family's name. */
   readonly searched = input('');
+  /** FI-25: the center's barangay, where most families at its desk come from: Barangay starts on it. */
+  readonly centreBarangay = input('', { alias: 'barangay' });
   readonly added$ = output<string>({ alias: 'done' });
   readonly closed = output<void>();
   private readonly registry = inject(RegistryApi);
@@ -126,7 +136,15 @@ export class AddFamily {
       last = /^[\p{L}'’.-]{2,}$/u.test(q) ? q.charAt(0).toUpperCase() + q.slice(1) : '';
     return { first: '', last, born: '', sex: '', ...this.typed() };
   });
-  readonly barangay = signal(this.barangays.length === 1 ? this.barangays[0] : '');
+  /** The only barangay in scope, else the center's when it is in scope; once set or chosen, it stays as it is. */
+  readonly barangay = linkedSignal<string, string>({
+    source: this.centreBarangay,
+    computation: (centre, before) =>
+      before?.value ||
+      (this.barangays.length === 1
+        ? this.barangays[0]
+        : (this.barangays.find((b) => b.toLowerCase() === centre.trim().toLowerCase()) ?? '')),
+  });
   readonly mobile = signal('');
   readonly others = signal<Other[]>([]);
   readonly problem = signal('');
@@ -164,10 +182,10 @@ export class AddFamily {
     return (p.first.trim() + ' ' + p.last.trim()).trim();
   }
   private missing(): string {
-    const gaps = (p: Person) => [
+    const gaps = (p: Person & { unknownBorn?: boolean }) => [
       ...(p.first.trim() ? [] : ['First name']),
       ...(p.last.trim() ? [] : ['Last name']),
-      ...(p.born ? [] : ['Date of birth']),
+      ...(p.born || p.unknownBorn ? [] : ['Date of birth']),
       ...(p.sex ? [] : ['Sex']),
     ];
     const h = [...gaps(this.head()), ...(this.barangay() ? [] : ['Barangay'])];
@@ -210,7 +228,7 @@ export class AddFamily {
           await this.residents.addMember(this.household, {
             full_name: at,
             relationship_to_head: o.relation,
-            birthdate: o.born,
+            birthdate: o.unknownBorn ? null : o.born,
             sex: o.sex,
             ...(senior(o.born) && { is_senior_citizen: true }),
           });
