@@ -48,7 +48,8 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
       }
     </app-page-frame>
 
-    <div class="fgrid">
+    <div class="fgrid" [class.one]="noCentres()">
+      @if (!noCentres()) {
       <section class="card stack" style="gap: var(--s-2)" aria-labelledby="fp-c" [attr.aria-busy]="loadingCentres()">
         <h2 id="fp-c">Center</h2>
         @if (centresError()) {
@@ -56,9 +57,6 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
           <button type="button" class="btn small" style="align-self: flex-start" (click)="loadCentres()">Try again</button>
         } @else if (loadingCentres() && !centres().length) {
           <p class="muted" role="status">Loading centers…</p>
-        } @else if (!centres().length) {
-          <p class="muted" role="status">No one is checked in at a center in your scope yet. Families show here once they are checked in.</p>
-          @if (canCheckIn()) { <a class="btn small" style="align-self: flex-start" routerLink="/sakuna/evacuee-monitoring/checkin">Check in a family</a> }
         } @else {
           <div class="clist" role="radiogroup" aria-labelledby="fp-c">
             @for (c of centres(); track c.centre_id) {
@@ -94,6 +92,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
           </div>
         }
       </section>
+      }
 
       <section class="card stack" style="gap: var(--s-3)" aria-labelledby="fp-s" [attr.aria-busy]="loadingSummary()">
         <div class="shead">
@@ -103,7 +102,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
           }
         </div>
         @if (!centreId()) {
-          <div class="empty"><span class="ring"><app-icon name="building" [size]="40" /></span>@if (!loadingCentres() && !centresError() && !centres().length) { <h3>Nothing to fill in yet</h3><p>The form fills from the families checked in at a center.</p> } @else { <h3>Choose a center</h3><p>The people in its file will show here.</p> }</div>
+          <div class="empty"><span class="ring"><app-icon name="building" [size]="40" /></span>@if (noCentres()) { <h3>Nothing to fill in yet</h3><p role="status">No one is checked in at a center in your scope yet. The form fills from the families checked in at a center.</p>@if (canCheckIn()) { <a class="btn small" routerLink="/sakuna/evacuee-monitoring/checkin">Check in a family</a> } } @else { <h3>Choose a center</h3><p>The people in its file will show here.</p> }</div>
         } @else if (summaryError()) {
           <p class="note bad" role="alert">{{ summaryError() }}</p>
         } @else if (loadingSummary() && !summary()) {
@@ -143,7 +142,7 @@ const reason = (code: string) => PROFILING_REASON[code] ?? code;
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
-    .fgrid { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); gap: var(--s-3); align-items: stretch; }
+    .fgrid { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); gap: var(--s-3); align-items: stretch; } .fgrid.one { grid-template-columns: minmax(0, 1fr); }
     .fgrid > .card { margin: 0; min-width: 0; }
     .clist { display: flex; flex-direction: column; gap: var(--s-2); }
     .crow { display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; }
@@ -198,6 +197,8 @@ export class FamilyProfiling {
   readonly centres = signal<ProfilingCentre[]>([]);
   readonly loadingCentres = signal(false);
   readonly centresError = signal('');
+  /** No one is checked in anywhere in scope: one card says so, instead of two half-empty ones. */
+  readonly noCentres = computed(() => !this.loadingCentres() && !this.centresError() && !this.centres().length);
   readonly centreId = signal<string | null>(null);
   readonly roomId = signal<string | null>(null);
   readonly summary = signal<ProfilingSummary | null>(null);

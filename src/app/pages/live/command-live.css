@@ -2005,6 +2005,17 @@ textarea.note {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* No dead space: a new team has no readiness yet, so its form takes the whole width and the next step is one line beside Add it. */
+.tgridpage.solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tgridpage.solo > .tside {
+  display: none;
+}
+.tnext {
+  margin-right: auto;
+  font-size: var(--fs-sm);
+}
 .tmain {
   margin: 0;
   padding: 0;

@@ -124,7 +124,7 @@ function arrivable(c: EvacBundle) {
     BOARD_STYLES + SAKUNA_BOARD_STYLES + OPS_BOARD_STYLES + '.fam .btn{min-height:var(--ctl)}',
     // Registry (Kim, 16 Dec 2026): both cards the same height; the family stays in view beside a long list.
     `.bsplit { align-items: stretch; }
-    .bsplit > .bpanel { position: static; }
+    .bsplit > .bpanel { position: static; align-self: stretch; }
     .pin { position: sticky; top: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); }
     .next .btn { flex: 1; justify-content: center; text-align: center; }
     .bhead .btn.small { min-height: var(--ctl); }

@@ -215,7 +215,7 @@ interface Tile {
     .asof { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .again { display: inline-grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--brand-700); cursor: pointer; } .again:hover { background: var(--brand-50); } .again:disabled { opacity: .5; cursor: default; }
     /* The map and the barangay's panel end level, so no empty space is left under the shorter one. */
-    .bsplit { align-items: stretch; } .col > .bcard { flex: 1; } .bpanel { position: static; } .bpanel .bfoot { margin-top: auto; }
+    .bsplit { align-items: stretch; } .col > .bcard { flex: 1; } .bpanel { position: static; align-self: stretch; } .bpanel .bfoot { margin-top: auto; }
     .find { flex: 0 1 16rem; } .find input { min-height: var(--ctl); }
     .list { width: 100%; border-collapse: collapse; } .list th, .list td { padding: var(--s-2) var(--s-3); text-align: left; font-size: var(--fs-md); color: var(--text); font-variant-numeric: tabular-nums; }
     .list thead th { font-size: var(--fs-xs); font-weight: 500; color: var(--muted); } .list tbody th { font-weight: 600; color: var(--ink); } .list tbody tr > * { border-top: 1px solid var(--line); }

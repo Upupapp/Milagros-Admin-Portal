@@ -93,7 +93,9 @@ export class BoardTabs {
  */
 export const BOARD_STYLES = `
   :host { display: flex; flex-direction: column; gap: var(--s-4); }
-  .bsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); gap: var(--s-4); align-items: start; }
+  /* No dead space (owner, 11 Dec 2026): a list shorter than its panel grows to the panel's height, with its buttons at the bottom; the panel keeps its own height and stays in view beside a long list. */
+  .bsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); gap: var(--s-4); align-items: stretch; }
+  .bsplit > .bcard > .bfoot { margin-top: auto; }
   @media (max-width: 1100px) { .bsplit { grid-template-columns: minmax(0, 1fr); } }
   .bcard { padding: var(--s-4); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
   .bcard h2 { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
@@ -106,7 +108,7 @@ export const BOARD_STYLES = `
   .blist .t { display: block; color: var(--ink); font-weight: 500; font-size: var(--fs-md); }
   .blist .s { display: block; color: var(--muted); font-size: var(--fs-xs); }
   .blist button.rowpick { padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; color: inherit; }
-  .bpanel { position: sticky; top: var(--s-4); }
+  .bpanel { position: sticky; top: var(--s-4); align-self: start; }
   .bpanel h2 { font-size: var(--fs-xl); letter-spacing: -.3px; }
   .bpanel .ref { font-size: var(--fs-xs); color: var(--muted); }
   .kvs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); margin: 0; }

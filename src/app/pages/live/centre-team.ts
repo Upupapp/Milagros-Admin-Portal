@@ -86,6 +86,8 @@ export function initialsOf(name: string): string {
     ul { list-style: none; margin: 0; padding: 0; }
     li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) 0; border-top: 1px solid var(--line); }
     li:first-child { border-top: 0; padding-top: 0; }
+    /* No dead space: beside the taller Inside card, the manager and the approver share the card's height. */
+    :host > ul { flex: 1; display: flex; flex-direction: column; } :host > ul > li { flex: 1; }
     .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); overflow-wrap: anywhere; }
     .t b { font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
     .t > span { font-size: var(--fs-sm); color: var(--muted); }

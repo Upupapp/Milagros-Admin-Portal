@@ -249,7 +249,7 @@ const manilaToday = () => manilaDay(Date.now());
               <section class="bcard rise d1" aria-labelledby="dz-pipe-h">
                 <div class="bhead"><h2 id="dz-pipe-h">Response pipeline</h2>@if (sosCount()) { <span class="tag tone-rose">{{ sosCount() }} SOS</span> }</div>
                 @if (incRows(); as rows) {
-                  <ul class="bars">@for (p of pipeline(); track p.key) {
+                  <ul class="bars fill">@for (p of pipeline(); track p.key) {
                     <li><span class="bn">{{ p.label }}</span><span class="track" aria-hidden="true"><i [style.width.%]="p.pct" [style.background]="p.tone"></i></span><span class="bv">{{ p.value }}</span></li>
                   }</ul>
                   @if (incMore()) { <p class="bnote">Counted from the newest {{ rows.length }} linked reports.</p> }
@@ -403,7 +403,10 @@ const manilaToday = () => manilaDay(Date.now());
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .bpanel h2.sub, .bcard h2.sub { margin-top: var(--s-3); font-size: var(--fs-md); }
     .cards4 { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-3); }
-    .rgrid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+    /* No dead space: the cards in a row end level; the pipeline's bars spread down its card beside the taller map. */
+    .rgrid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s-4); align-items: stretch; }
+    .bars.fill { flex: 1; justify-content: space-evenly; }
+    .rgrid > .bcard > a:last-child { margin-top: auto; }
     @media (max-width: 1000px) { .rgrid { grid-template-columns: minmax(0, 1fr); } }
     .chk { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); font-size: var(--fs-sm); color: var(--text); cursor: pointer; } .chk input { margin: 0; accent-color: var(--brand); }
     .state { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2) var(--s-4); align-items: start; }
