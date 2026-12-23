@@ -1,10 +1,11 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { fmtDate } from '../../core/dates';
+import { PinnedDisasters } from '../../core/disasters-api';
 import { ReliefApi, reliefArchive, type ReliefCloseImpact, type ReliefCycle } from '../../core/relief-api';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { CurrentRound, canStartRound, getsByOperation, type CurrentRoundRow } from '../../core/relief-current-round';
@@ -118,6 +119,9 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
             <span class="rhint">{{ rows() === null ? 'Reading…' : rows()!.length + (more() ? '+' : '') + (rows()!.length === 1 && !more() ? ' operation' : ' operations') }}</span>
           }
         </div>
+        @if (eventId()) {
+          <p class="rnote" role="status">Operations for {{ eventName() }}. <button type="button" class="rlink" (click)="showAll()">Show all operations</button></p>
+        }
         @if (done()) {
           <p class="rnote" role="status">{{ done() }}</p>
         }
@@ -184,7 +188,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
           } @else if (!error()) {
             <!-- Beginner-clear pass (22 Dec 2026): the empty list says the one next thing, with its button. -->
             <div class="racts">
-              <p class="rhint">No operation is open. {{ mayStart() ? 'Start one to accept requests.' : 'Ask the Super Admin to start one.' }}</p>
+              <p class="rhint">{{ eventId() ? 'No relief operation is linked to ' + eventName() + ' yet.' : 'No operation is open.' }} {{ mayStart() ? 'Start one to accept requests.' : 'Ask the Super Admin to start one.' }}</p>
               @if (mayStart()) {
                 <a class="btn small primary" routerLink="/sakuna/relief-and-logistics/next-round"><app-icon name="plus" [size]="14" />New operation</a>
               }
@@ -261,6 +265,11 @@ export class ReliefOperationsPage {
   private readonly intakes = inject(ReliefIntakeApi);
   /** An operation's own page opens the close form here with ?close=<id> (one close form, 21 Dec 2026). */
   private readonly askClose = inject(ActivatedRoute).snapshot.queryParamMap.get('close');
+  private readonly router = inject(Router);
+  private readonly pinned = inject(PinnedDisasters);
+  /** Connected modules (23 Dec 2026): a disaster's Relief tab opens its own operations here (`?event=`). */
+  readonly eventId = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('event') ?? '');
+  readonly eventName = computed(() => this.pinned.items().find((d) => d.id === this.eventId())?.name ?? 'this disaster');
   readonly allowed = computed(
     () =>
       this.config.mode === 'api' &&
@@ -276,13 +285,15 @@ export class ReliefOperationsPage {
   /** Archived operations (22 Dec 2026): shown only when the server can archive. Current is every other operation. */
   readonly archiveOn = computed(() => reliefArchive(this.rows()));
   readonly view = signal<'current' | 'archived'>('current');
+  /** The operations this list is about: every one, or the chosen disaster's. */
+  private readonly scoped = computed(() => (this.rows() ?? []).filter((c) => !this.eventId() || c.event_id === this.eventId()));
   readonly counts = computed(() => {
-    const all = this.rows() ?? [],
+    const all = this.scoped(),
       archived = all.filter((c) => !!c.archived_at).length;
     return { current: all.length - archived, archived };
   });
   readonly listed = computed(() => {
-    const all = this.rows() ?? [];
+    const all = this.scoped();
     return this.archiveOn() ? all.filter((c) => !!c.archived_at === (this.view() === 'archived')) : all;
   });
   readonly shown = computed(() => pageOf(this.listed(), this.page()).rows);
@@ -300,7 +311,14 @@ export class ReliefOperationsPage {
   readonly reason = signal('');
   protected readonly dates = operationDates;
   protected readonly statusOf = operationStatus;
+  /** Leaves the disaster's view: every operation, and the address without `?event=`. */
+  showAll() {
+    this.eventId.set('');
+    this.page.set(0);
+    void this.router.navigate([], { queryParams: { event: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
   constructor() {
+    if (this.eventId()) void this.pinned.refresh();
     effect(() => {
       if (this.allowed()) untracked(() => void this.load());
     });

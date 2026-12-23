@@ -177,6 +177,18 @@ describe('Reports & executive: Overview (API mode)', () => {
     expect(words(t.main())).toContain('Family food pack · Tawad');
   });
 
+  it("Connected modules (23 Dec 2026): from a disaster's Reports tab, the figures are that disaster's", async () => {
+    const t = await open(undefined, '/sakuna/reports-and-executive?event=ev-ben');
+    await t.settle(() => asked.length > 0);
+    expect(asked[0]).toContain('event_id=ev-ben');
+    const pick = t.main().querySelector('select[aria-label="Disaster"]') as HTMLSelectElement;
+    expect(pick.value).toBe('ev-ben');
+    pick.value = '';
+    pick.dispatchEvent(new Event('change'));
+    await t.settle(() => asked.length > 1);
+    expect(asked[asked.length - 1]).not.toContain('event_id');
+  });
+
   it('choosing a barangay asks for that barangay only', async () => {
     const t = await open();
     const pick = () => t.main().querySelector('select[aria-label="Barangay"]') as HTMLSelectElement;

@@ -83,12 +83,14 @@ export function disasterViews(
   v.push({ label: 'Evacuation', link: page, query: { tab: 'evacuation' }, value: 'evacuation' });
   if (EVACUEE_LIST_SUBS.some(opens)) v.push({ label: 'Evacuee lists', link: page + '/evacuee-lists', value: 'evacuee-lists' });
   v.push({ label: 'Center teams', link: page + '/teams', value: 'teams' });
-  if (opens('relief-and-logistics')) v.push({ label: 'Relief', link: '/sakuna/relief-and-logistics' });
+  if (opens('relief-and-logistics'))
+    v.push({ label: 'Relief', link: '/sakuna/relief-and-logistics/operations', ...(id ? { query: { event: id } } : {}) });
   if (opens('damage-and-needs'))
     v.push({ label: 'Damage & needs', link: '/sakuna/damage-and-needs', ...(id ? { query: { event: id } } : {}) });
   if (opens('incident-reports') || opens('command-and-response'))
     v.push({ label: 'Incidents', link: '/sakuna/incident-reports', count: incidents, ...(id ? { query: { event: id } } : {}) });
-  if (opens('reports-and-executive')) v.push({ label: 'Reports', link: '/sakuna/reports-and-executive' });
+  if (opens('reports-and-executive'))
+    v.push({ label: 'Reports', link: '/sakuna/reports-and-executive', ...(id ? { query: { event: id } } : {}) });
   return v;
 }
 /** The start form's fields, for a VALIDATION_FAILED that names one. */

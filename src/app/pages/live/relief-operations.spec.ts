@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { AccessService, type Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { PinnedDisasters } from '../../core/disasters-api';
 import { ReliefApi, type ReliefCycle } from '../../core/relief-api';
 import { CurrentRound, type CurrentRoundRow } from '../../core/relief-current-round';
 import type { ProgramRuleSummary } from '../../core/relief-program-summary';
@@ -122,6 +123,7 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
         { provide: ReliefApi, useValue: api },
         { provide: ReliefIntakeApi, useValue: { queue: intakesQueue } },
+        { provide: PinnedDisasters, useValue: { items: signal([{ id: 'ev-ben', name: 'Typhoon Ben' }]), refresh: vi.fn() } },
         {
           provide: CurrentRound,
           useValue: {
@@ -176,6 +178,22 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     expect(text).toContain('Sample operation 3');
     expect(text).toContain('Archived');
     expect(x.button('Bring back')).toBeTruthy();
+  });
+
+  it("Connected modules (23 Dec 2026): from a disaster's Relief tab, only its operations, with Show all", async () => {
+    const x = await setup([op(1, { event_id: 'ev-ben', kind: 'disaster', name: 'Typhoon Ben relief' }), op(2)]);
+    x.page.eventId.set('ev-ben');
+    let text = x.render();
+    expect(text).toContain('Operations for Typhoon Ben.');
+    expect(text).toContain('Typhoon Ben relief');
+    expect(text).not.toContain('Sample operation 2');
+    x.button('Show all operations')!.click();
+    text = x.render();
+    expect(text).toContain('Sample operation 2');
+    expect(text).not.toContain('Operations for Typhoon Ben.');
+    // A disaster with no operation yet says so, with the next step.
+    x.page.eventId.set('ev-none');
+    expect(x.render()).toContain('No relief operation is linked to this disaster yet.');
   });
 
   it('End-to-end run (22 Dec 2026): a double click on Close operation sends the close once', async () => {

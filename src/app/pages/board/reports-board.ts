@@ -1,9 +1,10 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub, visibleBarangays } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
 import { dateTime, dayTime, manilaDay } from '../../core/dates';
+import { PinnedDisasters } from '../../core/disasters-api';
 import { exportFileName } from '../../core/file-names';
 import { BarangayIds, RegisterSource, filterQuery } from '../../core/incident-register-api';
 import { num } from '../../core/money';
@@ -61,6 +62,14 @@ const show = (v: number | null | undefined) => (v === null || v === undefined ? 
         <label class="vfield"><span>Period</span><select aria-label="Period" (change)="setPeriod($any($event.target).value)">
           @for (p of periods; track p.value) { <option [value]="p.value" [selected]="p.value === period()">{{ p.label }}</option> }
         </select></label>
+        <!-- Connected modules (23 Dec 2026): the figures for one disaster; a disaster's Reports tab opens here with it. -->
+        @if (disasters().length || eventId()) {
+          <label class="vfield"><span>Disaster</span><select aria-label="Disaster" (change)="eventId.set($any($event.target).value)">
+            <option value="" [selected]="!eventId()">All</option>
+            @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="d.id === eventId()">{{ d.name }}</option> }
+            @if (eventId() && !knownEvent()) { <option [value]="eventId()" selected>This disaster</option> }
+          </select></label>
+        }
         @if (period() === 'custom') {
           <label class="vfield day"><span>From</span><input type="date" [value]="from()" [max]="to()" (change)="setDay('from', $any($event.target).value)" /></label>
           <label class="vfield day"><span>To</span><input type="date" [value]="to()" [min]="from()" (change)="setDay('to', $any($event.target).value)" /></label>
@@ -257,11 +266,22 @@ export class ReportsBoard {
       .map((b) => b.name),
   );
   private readonly places = computed(() => this.names().length || BARANGAYS.length);
-  readonly query = computed(() => ({ from: this.from(), to: this.to(), ...(this.barangay() ? { barangay_id: this.barangay() } : {}) }));
+  private readonly pinned = inject(PinnedDisasters);
+  /** The disaster the figures are for ('' for all); `?event=` from a disaster's Reports tab. */
+  readonly eventId = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('event') ?? '');
+  protected readonly disasters = computed(() => this.pinned.ordered());
+  protected readonly knownEvent = computed(() => this.disasters().some((d) => d.id === this.eventId()));
+  readonly query = computed(() => ({
+    from: this.from(),
+    to: this.to(),
+    ...(this.barangay() ? { barangay_id: this.barangay() } : {}),
+    ...(this.eventId() ? { event_id: this.eventId() } : {}),
+  }));
   private readonly reliefQuery = computed(() => ({
     from: this.from(),
     to: this.to(),
     ...(this.barangay() ? { barangay_ids: this.barangay() } : {}),
+    ...(this.eventId() ? { event_id: this.eventId() } : {}),
   }));
   protected readonly rangeWords = computed(() => rangeText(this.from(), this.to()));
 
@@ -470,6 +490,7 @@ export class ReportsBoard {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.epoch++);
+    void this.pinned.refresh();
     this.ids.byName().then(
       (m) => this.idOf.set(m),
       () => this.idOf.set(new Map()),
