@@ -372,7 +372,17 @@ th.r,
 input[aria-invalid='true'],
 select[aria-invalid='true'],
 textarea[aria-invalid='true'] {
-  border-color: var(--rose);
+  /* Pages give their fields a border in their own sheets, which outrank this rule (24 Dec 2026: the boxes stayed grey). */
+  border-color: var(--rose) !important;
+  box-shadow: 0 0 0 1px var(--rose);
+}
+/* The line that names what to fix, on pages whose own sheet doesn't style it (as .detail and alerts do). */
+p.note.bad {
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--rose-50);
+  color: var(--rose);
+  font-size: var(--fs-sm);
 }
 .ferr {
   margin: 0;
