@@ -146,12 +146,12 @@ describe('FE-06 Command & response board (API builds)', () => {
     const panel = el.querySelector('aside.bpanel')!;
     expect(panel.querySelector('h2')?.textContent).toBe('Sample a');
     expect(panel.querySelector('a.btn.primary')?.getAttribute('href')).toBe('/sakuna/command-and-response/validate/a');
+    // Test matrix C5.2: View and Verify only, so no "Add a report" (the intake needs Edit).
     expect(Array.from(el.querySelectorAll('app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim())).toEqual([
       'Reports',
       'Incident queue',
       'Command overview',
       'Teams & assets',
-      'Add a report',
     ]);
     expect(el.querySelector('app-board-tabs a.on')?.childNodes[0].textContent?.trim()).toBe('Incident queue');
     expect(Array.from(el.querySelectorAll('.bfig dt')).map((d) => d.textContent)).toEqual([
