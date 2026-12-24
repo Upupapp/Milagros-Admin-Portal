@@ -420,7 +420,15 @@ describe('Edge case N15 (25 Dec 2026): a transfer link that leads nowhere', () =
     const { fixture, page } = await open('00000000-0000-4000-8000-000000000090');
     const review = vi.spyOn(page.model, 'reviewTransfer');
     vi.spyOn(page.model, 'initialize').mockImplementation(async () => {
-      page.model.current.set({ transfers: [], drafts: [] } as never);
+      const cap = { allowed: false, reasons: [] };
+      page.model.current.set({
+        display: { family_name: 'Sample family', members: [] },
+        aggregate: { version: 1, state: { stays: [], transfers: [] } },
+        server_time: '2026-11-09T00:00:00Z',
+        transfers: [],
+        drafts: [],
+        capabilities: { reserve: cap },
+      } as never);
     });
     page.refresh();
     await until(() => page.linkNote() !== '');

@@ -178,6 +178,8 @@ describe('One question before typed work is lost (edge cases N24, N25, N27 to N2
     current.set({ id: 'p1' });
     const other = await h.navigateByUrl('/form/b', FormPage);
     expect(other.typed.bringBack()).toBe(false);
+    // The same page is used again for another record of its own route, so it is left first.
+    await h.navigateByUrl('/elsewhere');
     const again = await h.navigateByUrl('/form/a', FormPage);
     expect(again.typed.bringBack()).toBe(true);
     expect(again.reason()).toBe('Sample reason');

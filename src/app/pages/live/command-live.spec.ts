@@ -1100,7 +1100,11 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         provideRouter([]),
         { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
         { provide: CommandApi, useValue: api },
-        { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap({ id: 'a' })) } },
+        // The queue's address names no incident.
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap(view === 'queue' ? {} : { id: 'a' })) },
+        },
       ],
     });
     const fixture = TestBed.createComponent(LiveCommandPage);

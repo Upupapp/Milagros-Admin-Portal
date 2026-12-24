@@ -38,6 +38,8 @@ describe('the search on the residents’ lists', () => {
       providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
     });
     await TestBed.inject(AccessService).signInWithPassword('sa@milagros-admin.test', 'demo');
+    // Started with the app (app.config.ts), so the first page is on the trail.
+    TestBed.inject(NavHistory);
     const harness = await RouterTestingHarness.create(),
       router = TestBed.inject(Router);
     const box = () =>

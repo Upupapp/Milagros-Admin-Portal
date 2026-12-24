@@ -53,6 +53,7 @@ function bundle(): AlertBundle {
     },
     approval_current: true,
     audience: { current: true },
+    provider: { state: 'unavailable', delivery_proven: false },
     server_time: new Date().toISOString(),
   } as AlertBundle;
 }

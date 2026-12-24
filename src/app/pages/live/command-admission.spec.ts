@@ -295,7 +295,7 @@ describe('transport admission coded adapter boundary', () => {
     api.get.mockResolvedValue(c);
     await p.load();
     expect(p.reviewRecorded()).toBe(true);
-    expect(p.statusLabel()).toContain('review recorded');
+    expect(p.statusLabel()).toBe('Admission confirmed · closure review done');
     p.context.set({ ...c, state: 'review_needed' });
     expect(p.reviewRecorded()).toBe(false);
     expect(p.statusLabel()).toContain('reconfirmation');
