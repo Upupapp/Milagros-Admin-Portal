@@ -355,9 +355,9 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
               @if (it.disaster.state === 'completed' && it.disaster.ended_on) {
                 <section class="bcard finals rise d3" id="dz-finals" tabindex="-1" aria-labelledby="dz-finals-h">
                   <h2 id="dz-finals-h">Final reports to file</h2>
-                  <ul class="flist">@for (f of finals(it.disaster.ended_on); track f.key) {
+                  <ul class="flist">@for (f of finals(it.disaster.ended_on, it.sitrep?.reports); track f.key) {
                     <li>
-                      <div class="fh"><b>{{ f.title }}</b><span [class]="'tag ' + (f.due && f.due < today ? 'tone-rose' : 'tone-gold')">{{ f.due ? (f.due < today ? 'Was due ' : 'Due ') + day(f.due) : 'Make it now' }}</span></div>
+                      <div class="fh"><b>{{ f.title }}</b>@if (f.made) { <span class="tag tone-green">Made: {{ f.made }}</span> } @else { <span [class]="'tag ' + (f.due && f.due < today ? 'tone-rose' : 'tone-gold')">{{ f.due ? (f.due < today ? 'Was due ' : 'Due ') + day(f.due) : 'Make it now' }}</span> }</div>
                       <span class="bnote">To {{ f.to }}. {{ f.basis }}</span>
                       @if (finalLink(f.key, it); as l) { <a class="btn small" [routerLink]="l.link" [queryParams]="l.query">{{ l.label }}</a> }
                     </li>

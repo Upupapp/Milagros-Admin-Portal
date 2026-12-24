@@ -18,7 +18,11 @@ export interface FinalReport {
   /** "2026-12-31", or null when it is due now. */
   due: string | null;
   basis: string;
+  /** Matrix S S7.21 (25 Dec 2026): the final SitRep once made ("SitRep 3"), so the list stops asking for it. */
+  made?: string;
 }
+
+import { manilaDay } from './dates';
 
 const DAY = 86_400_000;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -37,7 +41,17 @@ export function addWorkingDays(from: string, n: number): string {
 }
 export const addDays = (from: string, n: number) => iso(at(from) + n * DAY);
 
-export function finalReports(endedOn: string): FinalReport[] {
+/**
+ * A SitRep made on or after the day the disaster was completed is its final SitRep (the SitReps list keeps only the
+ * day it was completed, not the hour).
+ */
+export function finalSitrep(endedOn: string, reports: { number: number; created_at: string; kind: string }[] = []) {
+  const made = reports.filter((r) => r.kind === 'sitrep' && manilaDay(r.created_at) >= endedOn).sort((a, b) => b.number - a.number)[0];
+  return made ? 'SitRep ' + made.number : '';
+}
+
+export function finalReports(endedOn: string, reports: { number: number; created_at: string; kind: string }[] = []): FinalReport[] {
+  const made = finalSitrep(endedOn, reports);
   return [
     {
       key: 'sitrep',
@@ -45,6 +59,7 @@ export function finalReports(endedOn: string): FinalReport[] {
       to: 'NDRRMC, through the provincial DRRM office',
       due: null,
       basis: 'Saves the disaster’s figures at the close.',
+      ...(made ? { made } : {}),
     },
     {
       key: 'dromic',

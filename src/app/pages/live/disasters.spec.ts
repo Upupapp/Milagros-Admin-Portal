@@ -1111,6 +1111,28 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     });
     expect(Array.from(reader.el().querySelectorAll('#dz-finals a')).map((a) => a.textContent)).toEqual(['Open SitReps']);
     TestBed.resetTestingModule();
+    // Matrix S S7.21: once the final SitRep is made, the list says so instead of "Make it now".
+    const made = await setup({
+      url: '/sakuna/disasters/d1',
+      who: person({ 'Reports & executive': ['View'] }),
+      one: item(
+        disaster({ state: 'completed', ended_on: '2026-09-30' }),
+        120,
+        sitrep({
+          tier: null,
+          every_hours: null,
+          next_due_at: null,
+          reports: [
+            { id: 'r3', number: 3, created_at: '2026-09-30T06:00:00Z', kind: 'sitrep' },
+            { id: 'r2', number: 2, created_at: '2026-09-24T03:00:00Z', kind: 'sitrep' },
+          ],
+        }),
+      ),
+    });
+    const first = made.el().querySelector('#dz-finals li')!.textContent!.replace(/\s+/g, ' ');
+    expect(first).toContain('Made: SitRep 3');
+    expect(first).not.toContain('Make it now');
+    TestBed.resetTestingModule();
     const open = await setup({ url: '/sakuna/disasters/d1' });
     expect(open.el().querySelector('#dz-finals')).toBeNull();
   });
