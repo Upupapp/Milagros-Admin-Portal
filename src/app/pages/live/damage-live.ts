@@ -134,7 +134,9 @@ export class LiveDamagePage {
     openFirst(this.events(), this.states()).map((e) => ({ ...e, label: eventChoice(e, this.states()) })),
   );
   /** The chosen disaster has ended: said under the box. */
-  readonly eventEnded = computed(() => !!this.eventId() && isEnded(this.states(), this.eventId()));
+  readonly eventEnded = computed(
+    () => !!this.eventId() && isEnded(this.states(), this.events().find((e) => e.id === this.eventId()) ?? this.eventId()),
+  );
   /** N20: a link named a disaster that isn't in the list, so none is chosen for the person, and the page says so. */
   readonly eventMissing = signal(false);
   /** M7: the report in the address is outside the person's barangays, or not there. */
@@ -686,7 +688,7 @@ export class LiveDamagePage {
         const asked = this.route.snapshot.queryParamMap?.get('event') ?? '',
           askedEvent = events.find((e) => e.id === asked)?.id;
         this.eventMissing.set(!!asked && !askedEvent);
-        const open = openFirst(events, states).find((e) => !isEnded(states, e.id))?.id ?? '';
+        const open = openFirst(events, states).find((e) => !isEnded(states, e))?.id ?? '';
         this.eventId.set(this.eventId() || askedEvent || (asked ? '' : open));
         // Moving on saves a draft for this barangay, so it is picked by the person unless there is only one.
         const only = (list: { id: string }[]) => (list.length === 1 ? list[0].id : '');

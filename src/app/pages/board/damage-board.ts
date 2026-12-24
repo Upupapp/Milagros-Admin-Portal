@@ -424,7 +424,7 @@ export class DamageBoard {
       this.states.set(states);
       // With none named (or one that isn't there, which is then said), the first disaster still going on.
       const open = openFirst(events, states),
-        first = open.find((e) => !isEnded(states, e.id)) ?? open[0];
+        first = open.find((e) => !isEnded(states, e)) ?? open[0];
       this.eventGone.set(!!keep && !events.some((e) => e.id === keep));
       this.eventId.set(events.some((e) => e.id === keep) ? keep : (first?.id ?? ''));
       if (this.eventId()) await this.loadRows(epoch);

@@ -18,7 +18,7 @@ import { reliefCell, rememberGive } from '../../core/relief-give-memo';
 import type { StaffDetail, StaffQueue } from '../../core/relief-intake-types';
 import { qtyUnit } from '../../core/relief-qty';
 import { familyTitle } from '../../core/relief-family';
-import { reasonText } from '../../core/relief-reason-text';
+import { ENDED_OPERATION_LINE, reasonText, reliefOperationEnded } from '../../core/relief-reason-text';
 import { needsProgram } from '../../core/relief-needs-program';
 import { Icon } from '../../core/ui';
 import { reliefAppWord, reliefStageTone } from '../relief-steps';
@@ -33,6 +33,7 @@ import { ReliefPhysicalPage } from './relief-physical';
 import { dateTime, fmtDate } from '../../core/dates';
 import { CursorPager } from './live-bits';
 import { NotHere } from '../not-here';
+import { barangayName } from '../../core/barangays';
 
 const BASE = '/sakuna/relief-and-logistics/needs';
 /** The five steps of a family's relief request, shown one under the other on the request's own page. */
@@ -83,6 +84,13 @@ export function requestNow(stage: string, mapped: boolean, checked: boolean | nu
   return null;
 }
 
+/** A declined request whose operation has ended (live test G2.8): what an appeal can still do, after the decline's line. */
+const withEnded = (line: string, ended: boolean) =>
+  ended
+    ? line +
+      (/[.!?]$/.test(line) ? ' ' : '. ') +
+      'Its relief operation has ended: an appeal can keep the decline; approving needs a new request in an open operation.'
+    : line;
 /**
  * The five steps of one request, each with its state and one plain line (redesign A, 16 Dec 2026). The program staff
  * chose, past relief and the decision come from the decision read; without it (no program chosen yet) step 2 is next.
@@ -100,6 +108,8 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     askedByMe = stage === 'make_up_pending' && !!made?.actor?.person_id && made.actor.person_id === decision?.actor?.person_id,
     // Matrix G G2.9: an appeal whose past-relief check went stale since the decline.
     staleAppeal = stage === 'appeal_under_review' && checked === false,
+    // Live test G2.8 (24 Dec 2026): the server says the request's relief operation has ended (null on an older server).
+    ended = reliefOperationEnded(decision, detail.intake) === true,
     nextPack = decision?.allowance?.next_pack_date ? fmtDate(decision.allowance.next_pack_date + 'T00:00:00+08:00') : '';
   const done: Record<RequestStep, string> = {
     request: started ? 'Review started ' + dateTime(started.recorded_at) : 'Review started',
@@ -109,7 +119,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     coverage: staleAppeal ? 'Checked before the decline. Check it again to approve on appeal.' : 'Checked.',
     decision:
       stage === 'declined' || made?.kind === 'decline'
-        ? 'Declined' + (made?.citizen_reason ? ': ' + made.citizen_reason : '')
+        ? withEnded('Declined' + (made?.citizen_reason ? ': ' + made.citizen_reason : ''), stage === 'declined' && ended)
         : made?.line
           ? `Approved · ${qtyUnit(made.line.quantity, made.line.unit.unit_code)}`
           : 'Approved',
@@ -127,9 +137,11 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
           : stage === 'make_up_pending'
             ? 'A make-up pack waits for a second approval. Approve or refuse it; the person who asked for it can’t.'
             : stage === 'appeal_under_review'
-              ? staleAppeal
-                ? 'The family appealed the decline. To approve on appeal, check past relief again first; to keep the decline, give the reason.'
-                : 'The family appealed the decline. Look at the request again, then approve or decline it.'
+              ? ended
+                ? 'The family appealed the decline. ' + ENDED_OPERATION_LINE
+                : staleAppeal
+                  ? 'The family appealed the decline. To approve on appeal, check past relief again first; to keep the decline, give the reason.'
+                  : 'The family appealed the decline. Look at the request again, then approve or decline it.'
               : // Matrix G G1.5n: one instruction. The next pack date alone stops the pack: the waiting list, not "not eligible".
                 decision?.allowance?.reason_code === 'RELIEF_NOT_YET_ELIGIBLE'
                 ? `Not yet: the family's next pack date${nextPack ? ' (' + nextPack + ')' : ''} hasn't come. Put it on the waiting list${decision.make_up_evaluation?.status === 'eligible' ? ', give a make-up pack' : ''}, or decline it.`
@@ -285,6 +297,26 @@ export class ReliefIntakesPage {
   readonly rows = computed(() => (this.list.page() ?? this.lastPage())?.items ?? []);
   /** Requests by operation (22 Dec 2026): the Operation column shows when the server names each request's operation. */
   readonly opOn = computed(() => this.rows().some((r) => r.operation !== undefined));
+  /** Live test M11 (24 Dec 2026): the barangay chosen at the top, by name; '' for every barangay. */
+  private readonly scopeBarangay = computed(() => {
+    const f = this.access.scopeFilter?.() ?? 'ALL';
+    return f && f !== 'ALL' ? f : '';
+  });
+  /**
+   * M11: the server listed only the chosen barangay's requests. It sent the barangay and wasn't refused, and its rows name
+   * each family's barangay (a server that ignores the filter names none); with no rows, once this server has named one.
+   * Otherwise the banner keeps "Whole town".
+   */
+  readonly scopeApplied = computed(() => {
+    if (!this.scopeBarangay() || this.list.barangayRefused() || this.list.barangay() !== this.scopeBarangay()) return false;
+    const items = (this.list.page() ?? this.lastPage())?.items;
+    if (!items) return false;
+    return items.length ? items.every((r) => typeof r.family.barangay === 'string') : this.list.familiesNamed();
+  });
+  /** M11: the family's barangay under its name in the list, on a server that sends it. */
+  familyPlace(family: StaffQueue['items'][number]['family']) {
+    return family.barangay ? barangayName(family.barangay) : '';
+  }
   /** G1.8: bumped when what step 2 saved for a request is read, so its row's Relief cell says it at once. */
   private readonly giveRead = signal(0);
   private readonly reliefCells = computed(() => {
@@ -397,6 +429,8 @@ export class ReliefIntakesPage {
         void binding;
         this.list.destroy();
         this.lastPage.set(null);
+        // Live test M11: the list follows the barangay chosen at the top, on a server that takes it.
+        this.list.barangay.set(this.scopeBarangay());
         // Relief plan 5.2: an Overview card opens the list on its chip (?stage=approved, ?stage=given_out). Matrix G Q9:
         // the filter goes in with the first read (the read used to reset it, so every link opened on To review).
         if (allowed && this.enabled) void this.list.initialize(this.access.current().id, undefined, this.urlFilter());
@@ -572,6 +606,17 @@ export class ReliefIntakesPage {
     if (this.id() !== id) return;
     if (this.stepParam() || this.badStep()) void this.router.navigate([BASE, id], { replaceUrl: true, queryParams: this.listQuery() });
     void this.samePage();
+  }
+  /**
+   * Live test G1.7 (24 Dec 2026): a request taken off the waiting list is in To review again. A list on the Waiting chip
+   * turns to To review, where the request now is; the read that follows (`moved`) starts from its first page.
+   */
+  backInReview() {
+    if (this.list.filter().stage !== 'waiting') return;
+    this.list.filter.update((f) => ({ ...f, stage: '' }));
+    this.pageNo.set(0);
+    this.cursors = [undefined];
+    this.syncUrl();
   }
   /**
    * FI-12 (24 Dec 2026): one press starts the review; the approval keeps one tick, on the decision. The family's words

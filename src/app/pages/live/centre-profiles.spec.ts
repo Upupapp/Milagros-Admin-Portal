@@ -842,6 +842,19 @@ describe('center page: Readiness sends what Setup holds', () => {
       declaration: { ...sent.declaration, submission: { ...sent.declaration.submission, preparer_person_id: 'actor' } },
     });
     expect(p.ownSubmission()).toBe(true);
+    // Data review (24 Dec 2026): the one who sent it neither approves nor asks for changes (403 READINESS_SELF_DECISION).
+    decide.mockClear();
+    p.openReview();
+    p.reviewChecked.set(true);
+    p.reviewReason.set('Matches the building check.');
+    await p.decide('changes_requested');
+    await p.decide('approved');
+    expect(decide).not.toHaveBeenCalled();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const button = (t: string) => [...el.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent!.trim() === t);
+    expect(button('Ask for changes')!.disabled).toBe(true);
+    expect(el.textContent).toContain('You sent this, so someone else approves it or asks for changes.');
   });
   // FI-26 (24 Dec 2026): a re-approval with people inside is right the first time (live test D3.0).
   const onRecord = (placement: string) =>

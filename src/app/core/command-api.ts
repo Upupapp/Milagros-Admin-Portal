@@ -1,6 +1,7 @@
 import type { OverviewSource, OverviewCentres, OverviewStock, OverviewAdvisories } from './command-overview';
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
+import type { EventStatus } from './disaster-states';
 export type CommandPhase = 'received' | 'validated' | 'dispatched' | 'responding' | 'closure_review' | 'closed' | 'legacy_closed';
 export type CommandSeverity = 'critical' | 'high' | 'moderate' | 'low' | 'unknown';
 export interface CommandLocation {
@@ -169,6 +170,13 @@ export interface CommandHandoff extends CommandRow {
   state: 'pending' | 'acknowledged';
   acknowledged_at: string | null;
   acknowledged_by_user_id: string | null;
+  /**
+   * Live test E2.38 (24 Dec 2026): who sent the handoff, the incident's office then, and the office it is for, by name.
+   * Absent on an older server; null when the server can't tell (an older handoff).
+   */
+  sender_name?: string | null;
+  sender_office_name?: string | null;
+  destination_office_name?: string | null;
 }
 export interface CommandHistory extends CommandRow {
   incident_id: string;
@@ -179,6 +187,13 @@ export interface CommandHistory extends CommandRow {
   action: string;
   source: string;
   snapshot: CommandCase;
+}
+/** A disaster in the incident pickers (`GET /staff/command-events`). */
+export interface CommandEvent extends EventStatus {
+  id: string;
+  version: number;
+  name: string;
+  started_on: string;
 }
 export interface CommandPage<T> {
   items: T[];
@@ -279,8 +294,9 @@ export class CommandApi {
   context(signal?: AbortSignal) {
     return this.api.get<CommandContext>('/staff/command-context', { signal });
   }
+  /** Live test F4.1, FI-39 (24 Dec 2026): each disaster adds `state`, `open` and `ended_on` (absent on an older server). */
   events(cursor?: string, signal?: AbortSignal) {
-    return this.api.get<CommandPage<{ id: string; version: number; name: string; started_on: string }>>('/staff/command-events', {
+    return this.api.get<CommandPage<CommandEvent>>('/staff/command-events', {
       query: { limit: 50, cursor },
       signal,
     });

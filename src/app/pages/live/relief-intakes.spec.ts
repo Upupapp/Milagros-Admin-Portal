@@ -21,12 +21,12 @@ const person = (actions = ['View'], id = 'staff-person'): Person => ({
   scope: 'lgu',
   tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': actions } } },
 });
-async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local'; url?: string } = {}) {
+async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local'; url?: string; scope?: string } = {}) {
   const who = opts.who ?? person(),
     current = signal(who),
     signedIn = signal<{ id: string } | null>({ id: who.id }),
     viewingAs = signal<string | null>(opts.viewingAs ?? null),
-    scopeFilter = signal(null);
+    scopeFilter = signal<string | null>(opts.scope ?? null);
   const init = vi.spyOn(ReliefIntakeAssessmentModel.prototype, 'initialize').mockResolvedValue(undefined as never);
   TestBed.configureTestingModule({
     providers: [
@@ -495,5 +495,90 @@ describe('ReliefIntakesPage', () => {
     expect(states(appeal)).toBe('done done done now later');
     expect(appeal[2].line).toBe('Checked before the decline. Check it again to approve on appeal.');
     expect(appeal[3].line).toContain('check past relief again first');
+  });
+
+  it('live test M11 (24 Dec 2026): the list follows the barangay chosen at the top, and says so only when the server applied it', async () => {
+    const x = await setup({ scope: 'Tawad' });
+    expect(x.page.list.barangay()).toBe('Tawad');
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    const row = (id: string, barangay?: string) => ({
+      intake: { id, need: 'Food for the family (synthetic)', stage: 'under_review', item: null, history: [] },
+      family: { family_id: 'f-' + id, family_name: 'Sample family ' + id, members: [], ...(barangay ? { barangay } : {}) },
+      program: null,
+    });
+    const el = x.harness.routeNativeElement as HTMLElement;
+    x.page.list.page.set({ items: [row('i1', 'Tawad')], next_cursor: null } as never);
+    expect(x.render()).toContain('Barangay Tawad only');
+    expect(x.page.scopeApplied()).toBe(true);
+    expect(el.querySelector('.reqtable .famcell .fambrgy')!.textContent).toBe('Barangay Tawad');
+    // An older server ignores the filter: its rows name no barangay, so the banner keeps Whole town.
+    x.page.list.page.set({ items: [row('i2')], next_cursor: null } as never);
+    expect(x.render()).toContain('Whole town: this page doesn’t filter by barangay');
+    expect(el.querySelector('.reqtable .fambrgy')).toBeNull();
+    // A server that refused the barangay lists the whole town, and says so.
+    x.page.list.page.set({ items: [row('i1', 'Tawad')], next_cursor: null } as never);
+    x.page.list.barangayRefused.set(true);
+    expect(x.page.scopeApplied()).toBe(false);
+    expect(x.render()).toContain('Whole town: this page doesn’t filter by barangay');
+    // With no rows, the filter counts as applied once this server has named a family's barangay.
+    x.page.list.barangayRefused.set(false);
+    x.page.list.page.set({ items: [], next_cursor: null } as never);
+    expect(x.page.scopeApplied()).toBe(false);
+    x.page.list.familiesNamed.set(true);
+    expect(x.page.scopeApplied()).toBe(true);
+  });
+
+  it('live test M11: every barangay chosen sends none, and the narrow list names the family’s barangay too', async () => {
+    const x = await setup({ scope: 'ALL', url: '/sakuna/relief-and-logistics/needs/i1' });
+    expect(x.page.list.barangay()).toBe('');
+    expect(x.page.familyPlace({ family_id: 'f', family_name: 'Sample', members: [], barangay: 'Bara' })).toBe('Barangay Bara');
+    expect(x.page.familyPlace({ family_id: 'f', family_name: 'Sample', members: [] })).toBe('');
+  });
+
+  it('live test G1.7 (24 Dec 2026): a request taken off the waiting list turns a Waiting list to To review', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i1?stage=waiting' });
+    x.page.list.filter.set({ stage: 'waiting', program: '', query: '' });
+    x.page.pageNo.set(2);
+    x.page.backInReview();
+    expect(x.page.list.filter().stage).toBe('');
+    expect(x.page.pageNo()).toBe(0);
+    // Any other list stays where it is.
+    x.page.list.filter.set({ stage: 'all', program: '', query: '' });
+    x.page.backInReview();
+    expect(x.page.list.filter().stage).toBe('all');
+  });
+
+  it('live test G2.8 (24 Dec 2026): an appeal or a decline of an ended relief operation says what is left to do', () => {
+    const detail = (stage: string, appeal?: object) =>
+      ({ intake: { stage, history: [], ...(appeal ? { appeal } : {}) }, program: null }) as unknown as StaffDetail;
+    const decision = (made: unknown, ended?: boolean) =>
+      ({
+        intake: { id: 'i1' },
+        operation: { id: 'op-1', version: 1, ...(ended === undefined ? {} : { ended }) },
+        coverage: { status: 'current' },
+        mapping: {
+          program: { label: 'Sample program' },
+          line: { item: { label: 'Food pack', unit: { unit_code: 'pack' } }, quantity: '1.000' },
+        },
+        manual_decision: made,
+      }) as never;
+    const ended = { allowed: true, last_day: '2027-01-20', sent_at: null, reason: null, operation_ended: true };
+    expect(requestSteps(detail('appeal_under_review'), decision({ kind: 'decline' }, true))[3].line).toBe(
+      'The family appealed the decline. This relief operation has ended: you can keep the decline; approving needs a new request in an open operation.',
+    );
+    // The request's own appeal says it when the decision read doesn't.
+    expect(requestSteps(detail('appeal_under_review', ended), decision({ kind: 'decline' }))[3].line).toContain(
+      'This relief operation has ended',
+    );
+    // An older server says neither: the line is as before.
+    expect(requestSteps(detail('appeal_under_review'), decision({ kind: 'decline' }))[3].line).toBe(
+      'The family appealed the decline. Look at the request again, then approve or decline it.',
+    );
+    expect(requestSteps(detail('declined', ended), decision({ kind: 'decline', citizen_reason: 'Sample reason.' }))[3].line).toBe(
+      'Declined: Sample reason. Its relief operation has ended: an appeal can keep the decline; approving needs a new request in an open operation.',
+    );
+    expect(requestSteps(detail('declined'), decision({ kind: 'decline', citizen_reason: 'Sample reason' }))[3].line).toBe(
+      'Declined: Sample reason',
+    );
   });
 });

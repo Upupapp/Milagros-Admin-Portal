@@ -118,6 +118,11 @@ export type OwnIntake = {
   decision: { kind: 'approve' | 'decline'; recorded_at: string; citizen_reason: string | null } | null;
   /** Relief plan 4.5: a waiting request's next pack date (Manila day). */
   eligible_from?: string | null;
+  /**
+   * Relief plan 4.8: whether the decline can be appealed. Live test G2.8 (24 Dec 2026): `operation_ended` is true once the
+   * relief operation of the decision has ended (an appeal is still taken within the 30 days). Absent on an older server.
+   */
+  appeal?: { allowed: boolean; last_day: string | null; sent_at: string | null; reason: string | null; operation_ended?: boolean } | null;
   dependency: { status: 'available' | 'needs_configuration' | 'needs_verification'; reasons: string[] };
   history_complete: boolean;
   history: { id: UUID; version: number; kind: IntakeStage; recorded_at: string }[];

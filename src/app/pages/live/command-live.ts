@@ -1,5 +1,6 @@
 import { PlainRecord } from '../plain-record';
 import { DidNote } from '../../core/did-note';
+import { NO_STATES, eventChoice, onlyOpen, openFirst } from '../../core/disaster-states';
 import { CommandOverviewPanel } from './command-overview';
 import { AUTO_REFRESH, AutoRefresh, LiveUpdates } from './live-refresh';
 import { arrivalSoundOn, countedTitle, playChime, queueOrder, saveArrivalSound } from './arrival-alert';
@@ -37,6 +38,8 @@ import {
   CommandContext,
   CommandEvidence,
   CommandFields,
+  CommandEvent,
+  CommandHandoff,
   CommandHistory,
   CommandKey,
   CommandNeed,
@@ -488,7 +491,12 @@ export class LiveCommandPage {
   readonly view = this.route.snapshot.data['view'] as string;
   readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))));
   readonly context = signal<CommandContext | null>(null);
-  readonly events = signal<{ id: string; version: number; name: string; started_on: string }[]>([]);
+  readonly events = signal<CommandEvent[]>([]);
+  /**
+   * Live test F4.1, FI-39 (24 Dec 2026): the disaster pickers list the disasters still going on first and mark the ended
+   * ones, from the server's own `open` and `state`; an older server's list stays as it came, unmarked.
+   */
+  readonly eventOptions = computed(() => openFirst(this.events(), NO_STATES).map((e) => ({ ...e, label: eventChoice(e, NO_STATES) })));
   readonly eventCursor = signal<string | null>(null);
   readonly eventId = signal<string | null>(null);
   readonly officeId = signal('');
@@ -2381,7 +2389,7 @@ export class LiveCommandPage {
     const i = this.bundle()?.incident;
     if (!i || !handedOver(i)) return '';
     const h = this.handoff()?.handoff,
-      office = h ? this.receivingOfficeName(h.destination_office_id) : 'the receiving office';
+      office = h ? this.handoffOffice(h) : 'the receiving office';
     if (i.receiving_status === 'acknowledged')
       return `Handed over to ${office}. They confirmed${h?.acknowledged_at ? ' ' + this.time(h.acknowledged_at) : ''}, so you can propose closure.`;
     if (i.receiving_status === 'review_needed')
@@ -2893,8 +2901,11 @@ export class LiveCommandPage {
         const mdrrmo = context.offices.find((o) => /disaster risk reduction/i.test(o.name));
         this.officeId.set(context.offices.length === 1 ? context.offices[0].id : (mdrrmo?.id ?? ''));
         this.barangayId.set(this.context()!.barangays.length === 1 ? this.context()!.barangays[0].id : '');
-        // FI-39 (24 Dec 2026): from a disaster (`?event=<id>`) a new report starts linked to it.
+        // FI-39 (24 Dec 2026): from a disaster (`?event=<id>`) a new report starts linked to it; without one, to the one
+        // disaster still going on, when the server marks them and exactly one is open.
         this.eventFromAddress();
+        const only = onlyOpen(this.events());
+        if (only && !this.eventId() && !this.route.snapshot.queryParamMap?.get('event')) this.eventId.set(only);
       }
       if (this.id()) {
         if (this.view === 'resource-edit') {
@@ -4079,6 +4090,14 @@ export class LiveCommandPage {
   receivingOfficeName(id: string) {
     const name = this.officeName(id);
     return name && name !== id ? name : 'the receiving office';
+  }
+  /** Live test E2.38 (24 Dec 2026): the office a handoff is for, by the name the server sends, else as before. */
+  handoffOffice(h: Pick<CommandHandoff, 'destination_office_id' | 'destination_office_name'>) {
+    return h.destination_office_name?.trim() || this.receivingOfficeName(h.destination_office_id);
+  }
+  /** E2.38: who sent a handoff and from which office ("MDRRMO Staff 2 · MDRRMO"); '' when the server doesn't say. */
+  handoffSender(h: Pick<CommandHandoff, 'sender_name' | 'sender_office_name'>) {
+    return [h.sender_name?.trim(), h.sender_office_name?.trim()].filter(Boolean).join(' · ');
   }
   /** "Ask them to confirm" was pressed with boxes empty: those boxes turn red until filled. */
   readonly handoffTried = signal(false);

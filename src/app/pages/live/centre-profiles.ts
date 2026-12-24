@@ -1771,7 +1771,10 @@ export class LiveCentreProfiles {
       '”.'
     );
   }
-  /** The person who sent it can't approve it (the server checks this too). */
+  /**
+   * The person who sent it can't approve it, nor ask for changes (data review, 24 Dec 2026: 403 READINESS_SELF_DECISION
+   * for both); the server checks this too.
+   */
   ownSubmission() {
     const r = this.readiness();
     return !!r?.declaration?.submission && r.declaration.submission.preparer_person_id === r.actor.person_id;
@@ -1784,6 +1787,7 @@ export class LiveCentreProfiles {
     if (!r?.basis || !c || !d?.submission || d.state !== 'submitted' || !r.capabilities.approve || this.sending()) return;
     if (!this.reviewChecked() || !reason || reason.length > 2000) return;
     if (decision === 'approved' && this.reviewApproveBlock()) return;
+    if (this.ownSubmission()) return;
     this.sending.set(true);
     this.sendError.set('');
     this.sendReasons.set([]);

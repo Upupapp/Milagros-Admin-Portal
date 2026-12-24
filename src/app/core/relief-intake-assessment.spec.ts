@@ -2,6 +2,7 @@ import { ReliefIntakeAssessmentModel, canonicalAssessmentJSON, assessmentBodyHas
 import { ReliefIntakeApi, ASSESSMENT_CONTRACT as C } from './relief-intake-api';
 import { ApiError } from './api-client';
 import type * as T from './relief-intake-types';
+import { until } from '../../testing/until';
 const actor = { user_id: '11111111-1111-4111-8111-111111111111', person_id: 'reviewer' };
 const id = '22222222-2222-4222-8222-222222222222',
   time = '2026-10-18T08:00:00.000Z';
@@ -310,5 +311,63 @@ describe('intake assessment command boundaries', () => {
         attempt_id: '00000000-0000-4000-8000-000000000004',
       }),
     ).toBe('e483a1384860c83c28a1f527be0656fe84fa51b0d613abf2279e8fc6f7d01ea0');
+  });
+});
+describe('live test M11 (24 Dec 2026): the relief requests list by barangay', () => {
+  const page = (family: Partial<T.CanonicalFamilyDisplay> = {}): T.StaffQueue => ({
+    contract: C,
+    actor,
+    items: [
+      {
+        intake: detail().intake,
+        family: { ...detail().family, ...family },
+        program: null,
+        applicable_assignment: assignment,
+        assessment: null,
+        capabilities: { start_assessment: { allowed: true, reasons: [] } },
+      },
+    ],
+    next_cursor: null,
+    complete_page: true,
+    server_time: time,
+  });
+  it('sends the barangay chosen at the top, and notes a server that names each family’s barangay', async () => {
+    const { api, model } = fixture();
+    api.queue.mockResolvedValue(page({ barangay: 'Tawad', barangay_id: '77777777-7777-4777-8777-777777777777' }));
+    model.barangay.set('Tawad');
+    await model.initialize('reviewer');
+    expect(api.queue.mock.calls[0][0]).toMatchObject({ contract: C, barangay: 'Tawad' });
+    expect(model.page()?.items[0].family.barangay).toBe('Tawad');
+    expect(model.familiesNamed()).toBe(true);
+    expect(model.barangayRefused()).toBe(false);
+    // A reset (a new read) keeps the barangay; the page sets it again when the top filter changes.
+    model.destroy();
+    expect(model.barangay()).toBe('Tawad');
+  });
+  it('sends no barangay while every barangay is chosen', async () => {
+    const { api, model } = fixture();
+    api.queue.mockResolvedValue(page());
+    await model.initialize('reviewer');
+    expect(api.queue.mock.calls[0][0]).not.toHaveProperty('barangay');
+    expect(model.familiesNamed()).toBe(false);
+  });
+  it('a server that refuses the barangay lists without it, and remembers that until the next reset', async () => {
+    for (const refusal of [
+      new ApiError(400, 'VALIDATION_FAILED', 'x', [{ path: '/barangay', message: 'Unknown barangay "Tawad"' }]),
+      new ApiError(403, 'OUT_OF_SCOPE', 'Outside your barangays'),
+    ]) {
+      const { api, model } = fixture();
+      api.queue.mockRejectedValueOnce(refusal).mockResolvedValue(page());
+      model.barangay.set('Tawad');
+      await model.initialize('reviewer');
+      await until(() => !!model.page());
+      expect(api.queue).toHaveBeenCalledTimes(2);
+      expect(api.queue.mock.calls[0][0]).toMatchObject({ barangay: 'Tawad' });
+      expect(api.queue.mock.calls[1][0]).not.toHaveProperty('barangay');
+      expect(model.barangayRefused()).toBe(true);
+      expect(model.error()).toBe('');
+      await model.loadQueue();
+      expect(api.queue.mock.calls[2][0]).not.toHaveProperty('barangay');
+    }
   });
 });

@@ -872,6 +872,12 @@ form > .btn {
   color: var(--brand-700);
   text-decoration: underline;
 }
+/* Live test M11 (24 Dec 2026): the family's barangay under its name, on a server that sends it. */
+.reqtable .famcell .fambrgy {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
 .reqtable td.progcell {
   width: 16%;
   white-space: normal;

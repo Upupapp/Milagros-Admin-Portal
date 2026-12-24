@@ -244,8 +244,12 @@ export class WaitingReader {
             key: 'handovers:' + h.id,
             kind: 'handovers',
             item: h.incident_ref,
-            what: 'Confirm you received it' + (h.summary ? ' · ' + h.summary : ''),
-            where: 'Sent to your office',
+            what:
+              'Confirm you received it' +
+              (h.sender_name?.trim() ? ' from ' + h.sender_name.trim() : '') +
+              (h.summary ? ' · ' + h.summary : ''),
+            // Live test E2.38 (24 Dec 2026): the office that sent it, on a server that says.
+            where: h.sender_office_name?.trim() ? 'From ' + h.sender_office_name.trim() : 'Sent to your office',
             barangays: [],
             since: h.created_at,
             link: ['/sakuna/command-and-response'],

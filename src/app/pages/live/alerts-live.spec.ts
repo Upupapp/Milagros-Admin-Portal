@@ -937,6 +937,37 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
     );
   });
 
+  it('live test 24 Dec 2026 (B5.12): the writer is not offered Approve; Mark reviewed says before the press that someone else approves', async () => {
+    const mine = await render({}, undefined, {}, {}, 'review', { written_by_me: true });
+    expect(mine.page.canApprove()).toBe(false);
+    expect(text(mine.el.querySelector('.rvside .rvbtn'))).toBe('Mark reviewed');
+    expect(text(mine.el.querySelector('#signoff-mine'))).toBe(
+      'Someone else approves what you wrote. You can still review it: Mark reviewed, then another person with Approve advisory approves it.',
+    );
+    expect(mine.el.querySelector('.rvside .rvbtn')!.getAttribute('aria-describedby')).toBe('signoff-mine');
+    mine.page.confirm(true);
+    mine.fixture.detectChanges();
+    expect(mine.el.querySelector<HTMLButtonElement>('.rvside .rvbtn')!.disabled).toBe(false);
+    const calls: boolean[] = [];
+    vi.spyOn(mine.page, 'review').mockImplementation(async (approve = false) => {
+      calls.push(approve);
+    });
+    await mine.page.signOff();
+    // Only the review is sent: never an approval the server would refuse.
+    expect(calls).toEqual([false]);
+    TestBed.resetTestingModule();
+    const reviewed = await render({ state: 'In_review', review: review(Date.now()) }, undefined, {}, {}, 'review', { written_by_me: true });
+    expect(reviewed.el.querySelector('.rvtick')).toBeNull();
+    expect(text(reviewed.el.querySelector('#signoff-reason'))).toBe(
+      'Reviewed. Someone else approves what you wrote: another person with the Approve advisory permission.',
+    );
+    TestBed.resetTestingModule();
+    // An older server sends no written_by_me: Approve shows as before, and a refusal is worded (error-copy.ts).
+    const old = await render();
+    expect(text(old.el.querySelector('.rvside .rvbtn'))).toBe('Approve');
+    expect(old.el.querySelector('#signoff-mine')).toBeNull();
+  });
+
   it('once approved, Publish is one button with no reason to type, and asks first', async () => {
     const { el, page } = await render(
       { state: 'Approved', review: review(Date.now()), approval: review(Date.now()) },

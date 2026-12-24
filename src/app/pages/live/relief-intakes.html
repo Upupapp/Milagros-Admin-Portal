@@ -1,5 +1,5 @@
-<!-- Matrix G M11: the list can't follow the top barangay filter yet (the server lists requests without a barangay), so it says so; one request's page has nothing to filter. -->
-@if(canView()&&enabled){<app-relief-tabs active="requests" sub="needs" [scope]="id()?'none':'whole'" />}
+<!-- Matrix G M11: the list follows the top barangay filter where the server takes it (live test, 24 Dec 2026: ?barangay=); an older server lists the whole town, and the banner says so. One request's page has nothing to filter. -->
+@if(canView()&&enabled){<app-relief-tabs active="requests" sub="needs" [scope]="id()?'none':scopeApplied()?'applied':'whole'" />}
 @if(!enabled){<p class="notice" role="status">Families' relief requests show here once the portal is connected to the server.</p>}
 @else if(!canView()){<p class="notice" role="status">Sign in with your own staff account to see relief requests.</p>}
 @else{
@@ -24,7 +24,7 @@
    @if(!id()){<div class="table-wrap reqwrap"><table class="reqtable as-cards wide"><caption class="sr-only">Relief requests</caption>
     <thead><tr><th scope="col">Family</th><th scope="col">What they need</th><th scope="col">Relief</th>@if(opOn()){<th scope="col">Operation</th>}<th scope="col">Status</th><th scope="col">Sent</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
     <tbody>@for(row of rows();track row.intake.id){<tr [appRowOpen]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [appRowOpenQuery]="listQuery()">
-     <td class="famcell"><a [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [queryParams]="listQuery()">{{row.family.family_name}}</a></td>
+     <td class="famcell"><a [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [queryParams]="listQuery()">{{row.family.family_name}}</a>@if(familyPlace(row.family);as place){<span class="fambrgy">{{place}}</span>}</td>
      <!-- Owner, 19 Dec 2026: a request is what the family wrote in the app (and the needs it ticked), not a Tulong program. -->
      <td class="needcell" data-label="What they need"><span class="needtext" [attr.title]="row.intake.need">{{row.intake.need}}</span></td>
      <!-- Redesign brief (21 Dec 2026): the program staff chose in step 2, or that none is chosen yet. -->
@@ -39,7 +39,7 @@
    <ul class="rows">@for(row of rows();track row.intake.id){<li><a class="row" [class.on]="row.intake.id===id()" [attr.aria-current]="row.intake.id===id()?'page':null" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [queryParams]="listQuery()">
     <span class="rtop"><b>{{row.family.family_name}}</b><span class="pill" [class]="tone(row.intake.stage)">{{rowStatus(row.intake.stage,row.intake.eligible_from)}}</span></span>
     <span class="rneed">{{row.intake.need}}</span>
-    <span class="rmeta">@if(row.program){ {{row.program.label}} · }sent {{sentAt(row.intake)}}</span>
+    <span class="rmeta">@if(familyPlace(row.family);as place){ {{place}} · }@if(row.program){ {{row.program.label}} · }sent {{sentAt(row.intake)}}</span>
    </a></li>}@empty{@if(!list.busy()){<li class="none">{{list.applied().stage||list.applied().program||list.applied().query?'No requests match.':'No requests to review. New ones from the app show here.'}}</li>}}</ul>}
    @if(nextCursor()||pageNo()){<app-cursor-pager [page]="pageNo()" [hasNext]="!!nextCursor()" [size]="20" [busy]="list.busy()" label="Pages of requests" (prev)="prevPage()" (next)="nextPage()"/>}
    <div class="handoff"><p>{{list.historyUnavailable()?'Approved and handed-out requests can’t be listed right now.':'On hand-out day, scan the family’s relief QR.'}}</p><a class="btn small" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="qr" [size]="16"/>Hand out</a></div>
@@ -82,7 +82,7 @@
       }
       @case('program'){<app-live-relief-operation [intake]="id()" [embedded]="true" (changed)="moved()"/>}
       @case('coverage'){<app-live-relief-coverage [intake]="id()" [embedded]="true" (changed)="moved()"/>}
-      @case('decision'){<app-live-relief-decision [intake]="id()" [embedded]="true" (changed)="moved()"/>}
+      @case('decision'){<app-live-relief-decision [intake]="id()" [embedded]="true" (backInReview)="backInReview()" (changed)="moved()"/>}
       @case('handout'){<app-live-relief-physical [intake]="id()" [embedded]="true" (changed)="moved()"/>}
      }</div>}
     </li>}</ol>

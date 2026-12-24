@@ -172,6 +172,11 @@ export interface AlertBundle {
   outreach_history_complete: boolean;
   provider: { state: AlertProvider; delivery_proven: false };
   server_time: string;
+  /**
+   * Live test 24 Dec 2026: true when the signed-in person created this advisory or wrote its current wording, so another
+   * person approves it (403 ADVISORY_SELF_APPROVAL). Absent on an older server.
+   */
+  written_by_me?: boolean;
 }
 export interface AlertTask extends AlertRow {
   advisory_id: string;

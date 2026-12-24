@@ -35,6 +35,9 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   ADVISORY_SEND_DEPENDENCY_CHANGED: 'This advisory or its audience changed just before sending. Reload it and send it again.',
   ADVISORY_SEND_NOT_CURRENT:
     'This advisory must be approved, with its current audience, before it can be sent. Reload it and check its status.',
+  // Live test 24 Dec 2026 (B5.12, F2.5): whoever wrote an advisory may review it; another person approves it.
+  ADVISORY_SELF_APPROVAL:
+    'You wrote this advisory, so someone else approves it. You can still review it; another person with Approve advisory approves it next.',
   ADVISORY_TERMINAL: "This advisory was withdrawn or replaced, so it can't be brought back. Write a new advisory.",
   ALERT_ALREADY_ADOPTED: 'This advisory is already handled in Advisories & alerts. Open it there.',
   ALERT_ENDPOINT_REQUIRED: 'This advisory is handled in Advisories & alerts. Open it there.',
@@ -164,6 +167,9 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   CURRENT_SOURCE_SCOPE_DENIED:
     'None of the barangays or offices you chose for this report are in your access. Choose ones you are assigned to.',
   DAMAGE_OFFICE_UNASSIGNED: 'No damage office is assigned to you. Ask the Super Admin to assign you one.',
+  // Live test 24 Dec 2026 (C1.7): a second person validates or returns a damage report.
+  DAMAGE_SELF_REVIEW:
+    'You sent this damage report, so someone else validates it or returns it for correction. Ask another reviewer to open it.',
   DECISION_BINDING_CHANGED: "This request's eligibility check changed, or it is no longer eligible. Reload the request and check it again.",
   DECISION_CHANGED: 'This request changed since you opened it. Reload it and decide again.',
   DECISION_CONFIGURATION_CHANGED:
@@ -175,6 +181,9 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   DIRECTORY_ACTUAL_ACTOR_REQUIRED:
     "Verifying, publishing or updating a contact's availability is recorded under your own account. Stop viewing as someone else, then try again.",
   DIRECTORY_ALREADY_MANAGED: 'This hotline is already in the Coordination directory. Open it there instead.',
+  // Live test 24 Dec 2026 (E6.4): only a number someone can call can be marked Working.
+  DIRECTORY_AVAILABILITY_NO_PHONE:
+    'This contact has no phone number, so its line can’t be marked Working. Add a number under Phone, save, then test the line.',
   DIRECTORY_AVAILABILITY_SOURCE:
     'Availability needs where it was reported from and when it was checked, and that check must still be current. Fill these in and save again.',
   DIRECTORY_CHANNEL_CONFLICT:
@@ -461,6 +470,8 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   READINESS_ROOM_UNAVAILABLE:
     "The centre's current opening uses a room that was removed or is no longer in use. Check the opening's rooms, then try again.",
   READINESS_SELF_ASSIGNMENT: "You can't choose yourself. Ask another administrator to do it.",
+  // Data review (24 Dec 2026): no one decides their own submission; the preparer can still save a new revision.
+  READINESS_SELF_DECISION: 'You sent this center for approval, so another approver decides it. You can still save a new revision.',
   READINESS_SOURCE_CHANGED:
     "The evacuation centre's profile changed after its setup was made. Open the setup and choose Link to the new profile, then try again.",
   RECEIVER_OUT_OF_SCOPE: "Choose a receiver who is assigned to the receiving office and to the incident's barangay.",
@@ -620,6 +631,16 @@ export function grantLeftover(code: string, details: unknown): string | null {
   return `a tab called "${words(tab)}"`;
 }
 
+/**
+ * Live test 24 Dec 2026 (I31): `EVENT_ENDED` with `details.event_id` is a disaster marked completed, which takes no more
+ * damage reports. The damage pages say the same (damage-api.ts `damageError`). Without it, the code is a community event
+ * that has ended (Balita), and the general line stays.
+ */
+export const DISASTER_ENDED =
+  'This disaster has ended, so its damage reports can no longer be added or changed. Choose a disaster that is still going on, or ask the MDRRMO to mark this one active again.';
+const disasterEnded = (details: unknown) =>
+  !!details && typeof details === 'object' && !Array.isArray(details) && !!field(details as Record<string, unknown>, 'event_id');
+
 function filled(copy: ServerCopy, details: unknown): string {
   if (typeof copy === 'string') return copy;
   const d = details && typeof details === 'object' && !Array.isArray(details) ? (details as Record<string, unknown>) : {};
@@ -640,6 +661,7 @@ export function serverCopy(code: string, details: unknown): string | null {
     return `This access still includes ${leftover}, which is no longer in the portal, so it can't be saved. Take it off, then try again.`;
   if (code === 'INVALID_GRANT')
     return "This access includes something that is no longer in the portal, so it can't be saved. Take it off, then try again.";
+  if (code === 'EVENT_ENDED' && disasterEnded(details)) return DISASTER_ENDED;
   const copy = Object.prototype.hasOwnProperty.call(SERVER_COPY, code) ? SERVER_COPY[code] : undefined;
   return copy === undefined ? null : filled(copy, details);
 }

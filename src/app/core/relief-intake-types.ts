@@ -65,6 +65,9 @@ export type CanonicalFamilyDisplay = {
   family_id: UUID;
   family_name: string;
   members: { member_id: UUID; name: string; is_head: boolean }[];
+  /** Live test M11 (24 Dec 2026): the family's barangay, on a server that sends it; absent on an older one. */
+  barangay?: string;
+  barangay_id?: UUID;
 };
 export type Assessment = {
   started_at: string;
@@ -97,6 +100,12 @@ export type StaffQueueQuery = {
   unassigned_only?: true;
   /** Requests by operation (22 Dec 2026): only requests matched to this operation, on a server that has it. */
   cycle_id?: string;
+  /**
+   * Live test M11 (24 Dec 2026): only one barangay's families' requests, by name (or by id). A barangay outside the
+   * person's barangays is refused with 403 OUT_OF_SCOPE, an unknown one with 400 VALIDATION_FAILED.
+   */
+  barangay?: string;
+  barangay_id?: UUID;
   q?: string;
   limit?: number;
   cursor?: string;

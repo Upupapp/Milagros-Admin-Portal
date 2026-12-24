@@ -7,7 +7,9 @@ import { API_CONFIG } from '../../core/api-config';
 import { ReliefCoverageApi } from '../../core/relief-coverage-api';
 import { ReliefDecisionModel } from '../../core/relief-decision-model';
 import type { DecisionEditorIntent } from '../relief-decision-editor';
-import { ReliefDecisionPage } from './relief-decision';
+import { ReliefDecisionPage, offListError } from './relief-decision';
+import { ApiError } from '../../core/api-client';
+import { Toasts } from '../../core/toast';
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
   id,
@@ -17,7 +19,7 @@ const person = (actions = ['View'], id = 'staff-person'): Person => ({
   scope: 'lgu',
   tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': actions } } },
 });
-async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local' } = {}) {
+async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local'; api?: object; stub?: boolean } = {}) {
   const who = opts.who ?? person(),
     current = signal(who),
     signedIn = signal<{ id: string } | null>({ id: who.id }),
@@ -32,9 +34,11 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
         provide: API_CONFIG,
         useValue: opts.mode === 'local' ? { mode: 'local', baseUrl: null } : { mode: 'api', baseUrl: 'https://api.test/api/v1' },
       },
-      { provide: ReliefCoverageApi, useValue: {} },
+      { provide: ReliefCoverageApi, useValue: opts.api ?? {} },
     ],
   });
+  // A page whose steps are read through the model alone: its template (the editor) is left out.
+  if (opts.stub) TestBed.overrideComponent(ReliefDecisionPage, { set: { template: '' } });
   const harness = await RouterTestingHarness.create();
   const page = await harness.navigateByUrl('/sakuna/relief-and-logistics/needs/intake-1/decision', ReliefDecisionPage);
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -121,5 +125,72 @@ describe('ReliefDecisionPage', () => {
     expect(
       (x.harness.routeNativeElement as HTMLElement).querySelector('a[href="/sakuna/relief-and-logistics/mapping-recovery"]'),
     ).not.toBeNull();
+  });
+
+  describe('live test G1.7 (24 Dec 2026): take a request off the waiting list', () => {
+    const waiting = { intake: { id: 'intake-1', version: 4, stage: 'waiting' } } as never;
+
+    it('Approve relief takes a waiting request off the list: back to To review, read again, and said so', async () => {
+      const backToReview = vi.fn().mockResolvedValue({
+        contract: 'S07-RELIEF-DECISION-1',
+        intake_id: 'intake-1',
+        intake_version: 5,
+        stage: 'under_review',
+        recorded_at: '2026-12-24T10:00:00Z',
+      });
+      const x = await setup({ who: person(['View', 'Approve relief']), api: { backToReview }, stub: true });
+      expect(x.page.canBackToReview()).toBe(true);
+      const refresh = vi.spyOn(x.page.model, 'refresh').mockResolvedValue(undefined as never);
+      const events: string[] = [];
+      x.page.backInReview.subscribe(() => events.push('back in review'));
+      x.page.changed.subscribe(() => events.push('changed'));
+      x.page.model.context.set(waiting);
+      await x.page.dispatch({ kind: 'back-to-review' });
+      expect(backToReview).toHaveBeenCalledOnce();
+      const [id, body] = backToReview.mock.calls[0];
+      expect(id).toBe('intake-1');
+      expect(body).toMatchObject({ contract: 'S07-RELIEF-DECISION-1', expected_intake_version: 4, note: null });
+      expect(body.client_uuid).toMatch(/^[0-9a-f-]{36}$/);
+      expect(body.attempt_id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(events).toEqual(['back in review', 'changed']);
+      expect(
+        TestBed.inject(Toasts)
+          .list()
+          .map((t) => t.text),
+      ).toContain('Taken off the waiting list. It is back in To review: decide it now.');
+      expect(x.page.model.error()).toBe('');
+    });
+
+    it('sends nothing without Approve relief, or for a request that is not waiting', async () => {
+      const backToReview = vi.fn();
+      const x = await setup({ who: person(['View']), api: { backToReview }, stub: true });
+      expect(x.page.canBackToReview()).toBe(false);
+      x.page.model.context.set(waiting);
+      await x.page.dispatch({ kind: 'back-to-review' });
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const y = await setup({ who: person(['View', 'Approve relief']), api: { backToReview }, stub: true });
+      y.page.model.context.set({ intake: { id: 'intake-1', version: 4, stage: 'under_review' } } as never);
+      await y.page.dispatch({ kind: 'back-to-review' });
+      expect(backToReview).not.toHaveBeenCalled();
+    });
+
+    it('a refusal says what to do: not waiting any more, a changed request, or a server without the action yet', async () => {
+      const backToReview = vi.fn().mockRejectedValue(new ApiError(409, 'DECISION_STAGE_REQUIRED', 'Not on the waiting list'));
+      const x = await setup({ who: person(['View', 'Approve relief']), api: { backToReview }, stub: true });
+      const changed = vi.fn();
+      x.page.changed.subscribe(changed);
+      x.page.model.context.set(waiting);
+      await x.page.dispatch({ kind: 'back-to-review' });
+      expect(x.page.model.error()).toBe('This request is no longer on the waiting list. Reload it to see where it is now.');
+      expect(changed).not.toHaveBeenCalled();
+      expect(offListError(new ApiError(409, 'DECISION_CHANGED', 'x'))).toBe(
+        'This request changed since you opened it. Reload it and decide again.',
+      );
+      expect(offListError(new ApiError(404, 'NOT_FOUND', 'This page or action does not exist.'))).toBe(
+        'Taking a request off the waiting list isn’t open on this server yet. It comes back to To review by itself on its date.',
+      );
+    });
   });
 });

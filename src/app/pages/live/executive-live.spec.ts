@@ -403,6 +403,54 @@ describe('Sakuna step 3: Generate SitRep preset', () => {
     });
   });
 });
+// Live test F4.1 (24 Dec 2026): the library opened on a completed disaster while two were still going on.
+describe('Live test F4.1: the reports library opens on a disaster still going on', () => {
+  async function open(events: ExecutiveContext['events']) {
+    const actor = signal(structuredClone(person));
+    TestBed.configureTestingModule({
+      imports: [LiveExecutivePage],
+      providers: [
+        provideRouter([{ path: '**', children: [] }]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: new BehaviorSubject(convertToParamMap({})) } },
+        { provide: AccessService, useValue: { current: actor, signedIn: actor, viewingAs: () => false } },
+        {
+          provide: ExecutiveApi,
+          useValue: {
+            context: async () => ({ ...context, events }),
+            get: async () => report(),
+            list: async () => ({ items: [], next_cursor: null }),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveExecutivePage);
+    const page = fixture.componentInstance;
+    fixture.detectChanges();
+    await until(
+      () => !page.busy() && !!page.scope(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    return { fixture, page, el: fixture.nativeElement as HTMLElement };
+  }
+  const flood = { id: 'flood', name: 'Sample shear line flooding', started_on: '2026-12-20' },
+    typhoon = { id: 'typhoon', name: 'Sample typhoon', started_on: '2026-12-18' };
+  it('lists the open disasters first, marks the ended ones, and opens on an open one', async () => {
+    const { page, el } = await open([
+      { ...typhoon, state: 'active', open: true, ended_on: null },
+      { ...flood, state: 'completed', open: false, ended_on: '2026-12-22' },
+    ]);
+    expect(page.scope()!.event_id).toBe('typhoon');
+    expect(page.context()!.events.map((e) => e.id)).toEqual(['typhoon', 'flood']);
+    const options = [...el.querySelectorAll('select[aria-label=Disaster] option')].map((o) => o.textContent!.trim());
+    expect(options).toEqual(['Sample typhoon', 'Sample shear line flooding (ended)']);
+  });
+  it('an older server that doesn’t say opens on the newest disaster, as before', async () => {
+    const { page } = await open([typhoon, flood]);
+    expect(page.scope()!.event_id).toBe('flood');
+    expect(page.eventLabel(flood)).toBe('Sample shear line flooding');
+  });
+});
 // Owner, 16 Dec 2026: the first office and barangay were ticked already, so they got into reports by mistake.
 describe('The report area starts as everything, said openly', () => {
   async function open() {

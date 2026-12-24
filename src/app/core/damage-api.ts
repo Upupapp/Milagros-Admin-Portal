@@ -1,6 +1,7 @@
 import type { Hazard, Level } from './disasters-api';
 import { Injectable, inject } from '@angular/core';
 import { ApiClient, ApiError, describeError, type FieldLabels } from './api-client';
+import { DISASTER_ENDED } from './error-copy';
 import { dateTime } from './dates';
 import { pesoText } from './money';
 export const DAMAGE_KINDS = ['housing', 'infrastructure', 'agriculture', 'livelihood'] as const;
@@ -234,8 +235,7 @@ export function damageError(error: unknown, labels?: FieldLabels) {
       SUBMISSION_EVIDENCE_REQUIRED:
         'Fill in the date and time, How checked and Reported by, and attach at least one file before you send it.',
       // Edge matrix I31 (24 Dec 2026): the refusal and the next step, never the "newer version" panel.
-      EVENT_ENDED:
-        'This disaster has ended, so its damage reports can no longer be added or changed. Choose a disaster that is still going on, or ask the MDRRMO to mark this one active again.',
+      EVENT_ENDED: DISASTER_ENDED,
       INVALID_TRANSITION: 'This assessment moved to another step while you had it open. Reload the page to see where it stands now.',
     };
     if (Object.hasOwn(copy, error.code)) return copy[error.code];

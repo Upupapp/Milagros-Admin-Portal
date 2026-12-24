@@ -48,21 +48,15 @@ export class ReliefCoverageApi {
     return this.client.get<DecisionDetailR2>(this.root(id) + '/decision', { query: { contract: DECISION_CONTRACT }, signal });
   }
   /** Relief plan 4.5: put a request on the waiting list until the family's next pack date. */
-  waitingList(
-    id: string,
-    body: {
-      contract: 'S07-RELIEF-DECISION-1';
-      client_uuid: string;
-      attempt_id: string;
-      expected_intake_version: number;
-      note: string | null;
-    },
-  ) {
-    return this.client.post<{ intake_id: string; intake_version: number; stage: 'waiting'; eligible_from: string; recorded_at: string }>(
-      '/staff/relief-operations/' + encodeURIComponent(id) + '/waiting-list',
-      body,
-      { retryUnauthorized: false },
-    );
+  waitingList(id: string, body: T.WaitingList) {
+    return this.client.post<T.WaitingListOutcome>(this.root(id) + '/waiting-list', body, { retryUnauthorized: false });
+  }
+  /**
+   * Live test 24 Dec 2026 (G1.7): take a waiting request off the list before its date; it is Under review again now
+   * (Approve relief). A server without the route answers 404.
+   */
+  backToReview(id: string, body: T.WaitingList) {
+    return this.client.post<T.BackToReviewOutcome>(this.root(id) + '/waiting-list/back-to-review', body, { retryUnauthorized: false });
   }
   /** Relief plan 4.6: a second person approves or refuses a make-up pack (Approve make-up packs). */
   makeUpApproval(

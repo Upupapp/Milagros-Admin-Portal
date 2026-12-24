@@ -639,6 +639,8 @@ export class LiveAlertsPage {
     if (this.access.viewingAs()) return what + ' uses your own signed-in access; View as cannot do it.';
     if (!this.permission(action))
       return `${what} needs the ${action} permission, which your current access does not include. Someone who has it must do this step.`;
+    // Live test 24 Dec 2026 (B5.12): the writer reviews; another person approves.
+    if (kind === 'approve' && this.writtenByMe()) return 'Someone else approves what you wrote. You can still review it.';
     // E2E (10 Dec 2026): the server approves only an up-to-date review; say so before Approve is pressed.
     if (kind === 'approve' && this.reviewState() === 'none') return 'Record a review first: tick the three checks and press Record review.';
     if (kind === 'approve' && this.reviewState() !== 'current')
@@ -1526,21 +1528,43 @@ export class LiveAlertsPage {
     this.confirmed.set(value);
     this.checks.set({ audience: value, action: value, equivalence: value });
   }
-  /** Approving is a separate permission, and needs the signed-in person (not View as). */
+  /**
+   * Live test 24 Dec 2026 (B5.12, F2.5): the server says the signed-in person wrote this advisory (`written_by_me`), so
+   * another person approves it (403 ADVISORY_SELF_APPROVAL). A server without the field leaves it false: Approve shows as
+   * before, and a refusal says why (error-copy.ts).
+   */
+  writtenByMe() {
+    return this.bundle()?.written_by_me === true;
+  }
+  /** Approving is a separate permission, and needs the signed-in person (not View as), who didn't write it. */
   canApprove() {
-    return this.permission('Approve advisory') && !this.access.viewingAs();
+    return this.permission('Approve advisory') && !this.access.viewingAs() && !this.writtenByMe();
   }
   /** Reviewed, and this person can't approve: someone else does the next step. */
   waitingForApprover() {
     return this.reviewed() && !this.bundle()?.approval_current && !this.canApprove();
   }
+  /**
+   * Before the press: the writer, who could otherwise approve, reads that the button only marks it reviewed and that
+   * someone else approves (no surprise refusal after the tick).
+   */
+  selfWrittenNote() {
+    return this.writtenByMe() && this.permission('Approve advisory') && !this.reviewed() && this.permission('Review advisory')
+      ? 'Someone else approves what you wrote. You can still review it: Mark reviewed, then another person with Approve advisory approves it.'
+      : '';
+  }
   /** Why the one Approve (or Mark reviewed) button can't run, or '' when it can. */
   signOffReason() {
     if (this.endedReason()) return this.endedReason();
     if (this.access.viewingAs()) return 'Reviewing and approving use your own signed-in access; View as cannot do them.';
-    if (this.waitingForApprover()) return 'Reviewed. Someone with the Approve advisory permission approves it next.';
+    if (this.waitingForApprover())
+      return this.writtenByMe() && this.permission('Approve advisory')
+        ? 'Reviewed. Someone else approves what you wrote: another person with the Approve advisory permission.'
+        : 'Reviewed. Someone with the Approve advisory permission approves it next.';
     if (!this.reviewed() && !this.permission('Review advisory'))
-      return 'Someone with the Review advisory permission reviews it first; then you can approve it.';
+      return this.writtenByMe()
+        ? 'Someone with the Review advisory permission reviews it first; then someone else approves what you wrote.'
+        : 'Someone with the Review advisory permission reviews it first; then you can approve it.';
     return '';
   }
   /** The track's two steps: done, now (this step is next) or waiting. */

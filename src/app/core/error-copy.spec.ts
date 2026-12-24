@@ -1,5 +1,5 @@
 import { ApiError, describeError } from './api-client';
-import { SERVER_COPY, grantLeftover, serverCopy } from './error-copy';
+import { DISASTER_ENDED, SERVER_COPY, grantLeftover, serverCopy } from './error-copy';
 
 describe('plain wording for server errors (owner, 20 Dec 2026)', () => {
   const refused = (code: string, message: string, details?: unknown) => describeError(new ApiError(400, code, message, details));
@@ -59,6 +59,31 @@ describe('plain wording for server errors (owner, 20 Dec 2026)', () => {
       expect(serverCopy(code, {}), code).toBe(copy.else);
       expect(serverCopy(code, [{ path: '/x' }]), code).toBe(copy.else);
     }
+  });
+
+  it('words the rules from the Sakuna live tests (24 Dec 2026), each with the next step', () => {
+    const say = (status: number, code: string, details?: unknown) => describeError(new ApiError(status, code, 'Server words', details));
+    expect(say(403, 'DAMAGE_SELF_REVIEW')).toBe(
+      'You sent this damage report, so someone else validates it or returns it for correction. Ask another reviewer to open it.',
+    );
+    expect(say(403, 'ADVISORY_SELF_APPROVAL')).toContain('You wrote this advisory, so someone else approves it. You can still review it');
+    expect(say(403, 'READINESS_SELF_DECISION')).toBe(
+      'You sent this center for approval, so another approver decides it. You can still save a new revision.',
+    );
+    expect(say(422, 'DIRECTORY_AVAILABILITY_NO_PHONE')).toContain('Add a number under Phone, save, then test the line.');
+    // The waiting list's refusals were already worded; they still are.
+    expect(say(409, 'DECISION_STAGE_REQUIRED')).toContain('Reload the page');
+    expect(say(409, 'DECISION_CHANGED')).toContain('Reload it and decide again');
+  });
+
+  it('says an ended disaster in the damage words when the refusal names it, and keeps the event line otherwise (I31)', () => {
+    const ended = (details?: unknown) => describeError(new ApiError(409, 'EVENT_ENDED', 'This event has ended', details));
+    expect(ended({ event_id: '00000000-0000-4000-8000-000000000001' })).toBe(DISASTER_ENDED);
+    expect(DISASTER_ENDED).toContain('Choose a disaster that is still going on');
+    // A community event that has ended (Balita) names no disaster.
+    expect(ended()).toBe('This event has already ended.');
+    expect(ended({ event_id: '' })).toBe('This event has already ended.');
+    expect(ended([{ path: '/event_id' }])).toBe('This event has already ended.');
   });
 
   it('reads as plain sentences: no codes, keys, paths or developer words', () => {

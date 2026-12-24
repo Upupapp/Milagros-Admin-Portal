@@ -403,6 +403,41 @@ describe('Test matrix E and flow improvements on Command & response', () => {
     });
   });
 
+  describe('Live test F4.1, FI-39 (24 Dec 2026): disasters still going on come first, and intake starts on the only one', () => {
+    const ben = { id: 'ben', version: 1, name: 'Sample Typhoon Ben', started_on: '2026-12-18' },
+      flood = { id: 'flood', version: 1, name: 'Sample flooding', started_on: '2026-12-20' };
+    it('a new report starts linked to the only open disaster; the ended one is marked and listed last', async () => {
+      const s = await loaded(setup('intake'));
+      expect(s.page.eventId()).toBeNull();
+      s.api.events.mockResolvedValue({
+        items: [
+          { ...flood, state: 'completed', open: false, ended_on: '2026-12-22' },
+          { ...ben, state: 'active', open: true, ended_on: null },
+        ],
+        next_cursor: null,
+      });
+      await s.page.load();
+      expect(s.page.eventId()).toBe('ben');
+      expect(s.page.eventOptions().map((e) => e.label)).toEqual(['Sample Typhoon Ben', 'Sample flooding (ended)']);
+    });
+    it('with two open, or an older server that doesn’t say, it starts Not linked, in the order sent', async () => {
+      const s = await loaded(setup('intake'));
+      s.api.events.mockResolvedValue({
+        items: [
+          { ...flood, open: true },
+          { ...ben, open: true },
+        ],
+        next_cursor: null,
+      });
+      await s.page.load();
+      expect(s.page.eventId()).toBeNull();
+      s.api.events.mockResolvedValue({ items: [flood, ben], next_cursor: null });
+      await s.page.load();
+      expect(s.page.eventId()).toBeNull();
+      expect(s.page.eventOptions().map((e) => e.label)).toEqual(['Sample flooding', 'Sample Typhoon Ben']);
+    });
+  });
+
   describe('Response, hand over and the Receiving inbox (E2.20-E2.37)', () => {
     it('an update names every empty box and sends nothing', async () => {
       const s = await loaded(setup('response'));
@@ -457,6 +492,24 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       expect(s.page.receivingState(now).word).toBe('Confirmed');
       expect(s.page.notice()).toContain('You confirmed the handover of IR-2026-0109');
       expect(s.page.notice()).not.toMatch(/\bv\d+|Reload inbox/);
+    });
+    it('live test E2.38 (24 Dec 2026): a handover names who sent it, from which office, and for which office', async () => {
+      const s = await loaded(setup('response'));
+      const sent = {
+        destination_office_id: 'o9',
+        destination_office_name: 'Municipal Social Welfare and Development Office',
+        sender_name: 'MDRRMO Staff 2',
+        sender_office_name: 'Municipal Disaster Risk Reduction and Management Office',
+      };
+      expect(s.page.handoffSender(sent)).toBe('MDRRMO Staff 2 · Municipal Disaster Risk Reduction and Management Office');
+      expect(s.page.handoffOffice(sent)).toBe('Municipal Social Welfare and Development Office');
+      expect(
+        s.page.handoffSender({ sender_name: null, sender_office_name: 'Municipal Disaster Risk Reduction and Management Office' }),
+      ).toBe('Municipal Disaster Risk Reduction and Management Office');
+      // An older server (or handoff) names neither: no sender line, and the office from the offices this person works with.
+      expect(s.page.handoffSender({})).toBe('');
+      expect(s.page.handoffOffice({ destination_office_id: 'o2' })).toBe('Municipal Social Welfare and Development Office');
+      expect(s.page.handoffOffice({ destination_office_id: 'o9', destination_office_name: null })).toBe('the receiving office');
     });
   });
 

@@ -664,3 +664,98 @@ describe('E2E 22 Dec 2026: no "could not confirm" box while a decision is being 
     expect(fixture.nativeElement.textContent).toContain('We could not confirm your last decision');
   });
 });
+describe('live test G1.7 (24 Dec 2026): take a request off the waiting list', () => {
+  const waiting = (): DecisionDetailR2 => ({ ...context(), intake: { ...context().intake, stage: 'waiting' as never } });
+  it('offers it only to someone with Approve relief, while the request waits, and sends the intent', async () => {
+    const { fixture, page } = await setup();
+    fixture.componentRef.setInput('context', waiting());
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const off = () => [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Take it off the waiting list');
+    expect(el.textContent).toContain('On the waiting list');
+    expect(off()).toBeUndefined();
+    fixture.componentRef.setInput('backToReviewer', true);
+    fixture.detectChanges();
+    expect(el.querySelector('.offlist')!.textContent).toContain(
+      "Take it off the waiting list: it goes back to To review now, and the family's app reads Under review again.",
+    );
+    const intents: unknown[] = [];
+    page.action.subscribe((i) => intents.push(i));
+    off()!.click();
+    expect(intents).toEqual([{ kind: 'back-to-review' }]);
+    fixture.componentRef.setInput('busy', true);
+    fixture.detectChanges();
+    expect(off()!.disabled).toBe(true);
+    // Under review there is nothing to take off.
+    fixture.componentRef.setInput('busy', false);
+    fixture.componentRef.setInput('context', context());
+    fixture.detectChanges();
+    expect(off()).toBeUndefined();
+  });
+});
+describe('live test G2.8 (24 Dec 2026): the server says the relief operation has ended', () => {
+  const declined = {
+    id: id(41),
+    version: 1,
+    kind: 'decline' as const,
+    actor,
+    assignment_id: id(4),
+    assignment_version: 1,
+    mapping_version: 1,
+    publication: { id: id(11), revision: 1, material_hash: 'a'.repeat(64) },
+    identity_fingerprint: 'SYNTHETIC fingerprint',
+    coverage_generation: 'SYNTHETIC generation',
+    line: null,
+    claim: null,
+    citizen_reason: 'SYNTHETIC: not on the list',
+    note: null,
+    supporting_reference: null,
+    recorded_at: time,
+  };
+  const closed = { allowed: false, reasons: [{ code: 'MANUAL_DECISION_UNAVAILABLE', detail: 'MAPPING_OR_PUBLICATION_CHANGED' }] };
+  const appeal = (ended: boolean | undefined): DecisionDetailR2 => {
+    const c = context();
+    return {
+      ...c,
+      intake: { ...c.intake, stage: 'appeal_under_review' as never },
+      operation: { ...c.operation, ...(ended === undefined ? {} : { ended }) },
+      manual_decision: declined,
+      appeal: { reason: 'SYNTHETIC: the water came again', sent_at: time, declined_at: time },
+      capabilities: { approve: closed, decline: { allowed: true, reasons: [] } },
+    };
+  };
+  it('an appeal can keep the decline; approving needs a new request in an open operation', async () => {
+    const { fixture, page } = await setup();
+    fixture.componentRef.setInput('context', appeal(true));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(page.operationEnded()).toBe(true);
+    expect(el.querySelector('.ended-op')!.textContent!.trim()).toBe(
+      'This relief operation has ended: you can keep the decline; approving needs a new request in an open operation.',
+    );
+    expect(el.querySelector('.appeal')!.textContent).toContain('Its relief operation has ended, so keep the decline below, with a reason.');
+    expect(el.textContent).not.toContain('Ask your coordinator to have the appeal closed');
+    expect(el.querySelector<HTMLInputElement>('input[value=approve]')!.disabled).toBe(true);
+    expect(el.querySelector<HTMLInputElement>('input[value=decline]')!.disabled).toBe(false);
+    page.update('decision', 'decline');
+    page.update('citizenReason', 'SYNTHETIC: we checked again');
+    expect(page.decideBlocker()).toBe('Tick the box to say you checked the request.');
+    page.update('decision', 'approve');
+    expect(page.decideBlocker()).toBe('Its relief operation has ended: approving needs a new request in an open operation.');
+  });
+  it('a request under review on an ended operation can be declined, or matched to the operation now running', async () => {
+    const { fixture } = await setup();
+    fixture.componentRef.setInput('context', { ...context(), operation: { ...context().operation, ended: true } });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Choose the operation now running on the What to give step, then decide. Or decline it below.');
+  });
+  it('the server’s word wins over the older signs; without it, the older signs are read as before', async () => {
+    const { fixture, page } = await setup();
+    const signs = { ...appeal(false), capabilities: { approve: closed, decline: closed } };
+    fixture.componentRef.setInput('context', signs);
+    expect(page.operationEnded()).toBe(false);
+    fixture.componentRef.setInput('context', { ...signs, operation: context().operation });
+    expect(page.operationEnded()).toBe(true);
+  });
+});

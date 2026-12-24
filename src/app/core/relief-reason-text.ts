@@ -210,6 +210,23 @@ export const REASON_FALLBACK = `This step is not available yet. Reload the page.
  * One plain sentence for a reason code. `permission` names the portal permission a step needs (for example
  * "Release relief"), so a missing-permission reason can say which one.
  */
+/**
+ * Live test G2.8 (24 Dec 2026): an appeal (or a decline) of a relief operation that has ended. The server still takes a
+ * decline, or Keep the decline; approving needs a new request in an operation that is open.
+ */
+export const ENDED_OPERATION_LINE =
+  'This relief operation has ended: you can keep the decline; approving needs a new request in an open operation.';
+/**
+ * Whether the request's relief operation has ended, from the server: the decision read's `operation.ended`, else the
+ * request's `appeal.operation_ended`; null when the server says neither (an older server).
+ */
+export function reliefOperationEnded(
+  decision: { operation?: { ended?: boolean } } | null | undefined,
+  intake?: { appeal?: { operation_ended?: boolean } | null } | null,
+): boolean | null {
+  const said = decision?.operation?.ended ?? intake?.appeal?.operation_ended;
+  return typeof said === 'boolean' ? said : null;
+}
 export function reasonText(code: string, permission?: string): string {
   if (code === 'MISSING_ACTION' && permission) return `You need the ${permission} permission for this step. ${ASK_ADMIN}`;
   return Object.hasOwn(TEXT, code) ? TEXT[code] : REASON_FALLBACK;

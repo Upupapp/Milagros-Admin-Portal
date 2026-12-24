@@ -99,6 +99,17 @@ export const STAGE_GROUPS: Record<Exclude<AssessmentFilter['stage'], ''>, string
   ],
 };
 const OLD_SERVER_STAGES: AssessmentFilter['stage'][] = ['waiting', 'approved', 'given_out', 'closed', 'all'];
+/**
+ * Live test M11 (24 Dec 2026): the list's read was refused for the barangay it sent: 403 OUT_OF_SCOPE, or a
+ * VALIDATION_FAILED that names the barangay (or comes with no record filter an older server would refuse).
+ */
+function barangayRefusal(error: unknown, stage: AssessmentFilter['stage']): boolean {
+  if (!(error instanceof ApiError)) return false;
+  if (error.code === 'OUT_OF_SCOPE') return true;
+  if (error.code !== 'VALIDATION_FAILED') return false;
+  const paths = Array.isArray(error.details) ? error.details.map((d) => String((d as { path?: unknown })?.path ?? '')) : [];
+  return paths.some((p) => /barangay/.test(p)) || !OLD_SERVER_STAGES.includes(stage);
+}
 const emptyFilter = (): AssessmentFilter => ({ stage: '', program: '', query: '' });
 
 /** Staff need triage only. No rule evaluation, eligibility, approval or stock mutation. */
@@ -115,6 +126,15 @@ export class ReliefIntakeAssessmentModel {
   /** True once the server refused the Approved, Given out, Closed or All filter: it doesn't list past requests yet. */
   readonly historyUnavailable = signal(false);
   readonly applied = signal<AssessmentFilter>(emptyFilter());
+  /**
+   * Live test M11 (24 Dec 2026): the barangay chosen at the top (by name), sent as `?barangay=`; '' for every barangay.
+   * The page sets it before it reads the list; a reset keeps it.
+   */
+  readonly barangay = signal('');
+  /** The server refused the barangay (an older server, or one outside the person's barangays): the list reads without it. */
+  readonly barangayRefused = signal(false);
+  /** A row or request from this server named its family's barangay, so it knows the filter (kept across resets). */
+  readonly familiesNamed = signal(false);
   readonly busy = signal(false);
   readonly conflict = signal(false);
   readonly storageError = signal(false);
@@ -181,6 +201,7 @@ export class ReliefIntakeAssessmentModel {
     this.storageError.set(false);
     this.error.set('');
     this.gone.set(false);
+    this.barangayRefused.set(false);
     this.actor = null;
   }
   /**
@@ -381,7 +402,8 @@ export class ReliefIntakeAssessmentModel {
       this.error.set('Apply the changed filters before requesting another page.');
       return;
     }
-    const epoch = this.epoch;
+    const epoch = this.epoch,
+      barangay = this.barangayRefused() ? '' : this.barangay();
     this.busy.set(true);
     this.error.set('');
     this.page.set(null);
@@ -397,6 +419,7 @@ export class ReliefIntakeAssessmentModel {
               : {}),
           ...(filters.query ? { q: filters.query } : {}),
           ...(filters.cycle ? { cycle_id: filters.cycle } : {}),
+          ...(barangay ? { barangay } : {}),
           ...(cursor ? { cursor } : {}),
         },
         page = await this.api.queue(query, this.controller.signal);
@@ -421,9 +444,18 @@ export class ReliefIntakeAssessmentModel {
         )
           throw failure();
       }
+      if (page.items.some((item) => typeof item.family.barangay === 'string')) this.familiesNamed.set(true);
       this.page.set(page);
       this.applied.set(filters);
     } catch (error) {
+      // Live test M11: a server that refuses the barangay (an older one, or one outside the person's barangays) lists
+      // without it, and the page says the list is the whole town.
+      if (epoch === this.epoch && barangay && barangayRefusal(error, filters.stage)) {
+        this.barangayRefused.set(true);
+        this.busy.set(false);
+        void this.loadQueue(cursor);
+        return;
+      }
       // A server without the record filters refuses them: say so in plain words and go back to the open requests.
       if (
         epoch === this.epoch &&

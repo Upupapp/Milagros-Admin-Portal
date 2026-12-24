@@ -314,6 +314,44 @@ describe('FI-29 Waiting for me', () => {
     expect(a.transfers.context).not.toHaveBeenCalled();
   });
 
+  it('live test E2.38 (24 Dec 2026): a handover names who sent it and from which office, when the server says', async () => {
+    const a = apis();
+    const now = new Date().toISOString();
+    a.command.receiving.mockImplementationOnce(
+      async () =>
+        ({
+          items: [
+            {
+              id: 'h3',
+              incident_ref: 'IR-2026-0105',
+              summary: 'Road cleared',
+              state: 'pending',
+              current: true,
+              created_at: now,
+              sender_name: 'MDRRMO Staff 2',
+              sender_office_name: 'Municipal Disaster Risk Reduction and Management Office',
+            },
+            { id: 'h4', incident_ref: 'IR-2026-0106', summary: '', state: 'pending', current: true, created_at: now, sender_name: null },
+          ],
+          next_cursor: null,
+        }) as never,
+    );
+    const responder: Person = {
+      ...ADMIN,
+      superAdmin: false,
+      tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View', 'Respond'] } } },
+    };
+    const r = await renderList(responder, a);
+    const rows = r.f.componentInstance.reader.rows();
+    const named = rows.find((x) => x.key === 'handovers:h3')!;
+    expect(named.what).toBe('Confirm you received it from MDRRMO Staff 2 · Road cleared');
+    expect(named.where).toBe('From Municipal Disaster Risk Reduction and Management Office');
+    // An older handover (or server) names no sender: as before.
+    const older = rows.find((x) => x.key === 'handovers:h4')!;
+    expect(older.what).toBe('Confirm you received it');
+    expect(older.where).toBe('Sent to your office');
+  });
+
   it('reads nothing while viewing as someone else, and says why the list is empty', async () => {
     const a = apis();
     const r = await renderList(ADMIN, a, true);

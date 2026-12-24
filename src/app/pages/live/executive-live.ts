@@ -27,6 +27,7 @@ import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { REPORT_KINDS, comparedFigures, reportView } from '../../core/report-view';
 import { reportFigures, reportGaps, reportNotes } from '../../core/report-words';
 import { Toasts } from '../../core/toast';
+import { NO_STATES, eventChoice, openFirst, type EventStatus } from '../../core/disaster-states';
 import { Icon } from '../../core/ui';
 import { PlainRecord } from '../plain-record';
 import { OfficeAssignmentHint } from './office-access';
@@ -478,8 +479,13 @@ export class LiveExecutivePage {
     try {
       const context = await this.api.context(this.controller?.signal);
       if (epoch !== this.epoch) return;
-      // F4.1 (24 Dec 2026): the newest disaster first, and the library opens on it unless the address names one.
-      const events = [...context.events].sort((a, b) => (b.started_on ?? '').localeCompare(a.started_on ?? ''));
+      // F4.1 (24 Dec 2026): the newest disaster first, and the library opens on it unless the address names one. Live
+      // test 24 Dec: the disasters still going on come before the ended ones (by the server's `open`), so it opens on an
+      // open disaster rather than a completed one; an older server's list is by date alone.
+      const events = openFirst(
+        [...context.events].sort((a, b) => (b.started_on ?? '').localeCompare(a.started_on ?? '')),
+        NO_STATES,
+      );
       this.context.set({ ...context, events, barangays: [...context.barangays].sort((a, b) => a.name.localeCompare(b.name)) });
       const asked = this.query().get('event');
       this.scope.set({
@@ -555,6 +561,10 @@ export class LiveExecutivePage {
   setKind(kind: ExecutiveKind) {
     this.setParam('kind', kind);
     if (this.supportsCurrentScoped()) this.setSourceBasis('current_scoped');
+  }
+  /** Live test F4.1 (24 Dec 2026): a disaster's name in the pickers, "(ended)" once the server says it is completed. */
+  eventLabel(e: EventStatus & { name: string }) {
+    return eventChoice(e, NO_STATES);
   }
   /** The library follows the disaster at once. */
   pickEvent(id: string) {

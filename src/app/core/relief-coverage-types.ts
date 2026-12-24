@@ -218,7 +218,11 @@ export type DecisionDetail = {
   contract: 'S07-RELIEF-DECISION-1';
   actor: Actor;
   intake: { id: UUID; version: number; stage: 'under_review' | 'approved' | 'declined'; need: string; family_label: string };
-  operation: { id: UUID; version: number };
+  /**
+   * Live test G2.8 (24 Dec 2026): `ended` is true when the request's relief operation has ended: nothing can be approved
+   * for it, and staff can still decline it or keep the decline of an appeal. Absent on an older server, and once decided.
+   */
+  operation: { id: UUID; version: number; ended?: boolean };
   /** Relief plan 4.3: present when the program's rule has an allowance and the request is being decided. */
   allowance?: AllowanceView | null;
   applicable_assignment: Assignment | null;
@@ -309,8 +313,31 @@ export type B1Error = { error: { code: string; message: string; details?: { reje
  * GET /staff/relief-operations/:intake_id/decision ->DecisionDetail
  * POST /staff/relief-operations/:intake_id/decision Decide ->DecisionOutcome
  * GET /staff/relief-decision-commands/:uuid ->DecisionOutcome
+ * POST /staff/relief-operations/:intake_id/waiting-list WaitingList ->WaitingListOutcome (relief plan 4.5)
+ * POST /staff/relief-operations/:intake_id/waiting-list/back-to-review WaitingList ->BackToReviewOutcome (live test G1.7,
+ *   24 Dec 2026; operationId takeReliefRequestOffWaitingList in the backend's docs/openapi-v1.json)
  * Existing citizen S07-OWN-RELIEF-2 read projection gains actual decision facts only when implemented;
  * no new citizen fields/controls: OwnTracking is the pinned V7 shape.
  */
 export type CitizenDecisionProjection = OwnTracking;
+/** Relief plan 4.5: the body of both waiting-list writes (put on it; take it off, back to review). */
+export type WaitingList = {
+  contract: 'S07-RELIEF-DECISION-1';
+  client_uuid: UUID;
+  attempt_id: UUID;
+  expected_intake_version: number;
+  note: string | null;
+};
+export type WaitingListOutcome = { intake_id: UUID; intake_version: number; stage: 'waiting'; eligible_from: string; recorded_at: string };
+/**
+ * Live test 24 Dec 2026 (G1.7): a request taken off the waiting list before its next pack date is Under review again, and
+ * is decided as any other. 409 DECISION_STAGE_REQUIRED when it is not on the list; DECISION_CHANGED on a stale version.
+ */
+export type BackToReviewOutcome = {
+  contract: 'S07-RELIEF-DECISION-1';
+  intake_id: UUID;
+  intake_version: number;
+  stage: 'under_review';
+  recorded_at: string;
+};
 export type CoverageReason = Reason;

@@ -1,4 +1,4 @@
-import { eventChoice, isEnded, openFirst, readDisasterStates } from './disaster-states';
+import { NO_STATES, eventChoice, isEnded, onlyOpen, openFirst, readDisasterStates } from './disaster-states';
 import type { DisasterItem, DisasterState } from './disasters-api';
 
 const item = (id: string, state: DisasterState) => ({ disaster: { id, state } }) as unknown as DisasterItem;
@@ -31,5 +31,38 @@ describe('disaster pickers mark ended disasters and list open ones first (matrix
     expect(eventChoice(list[0], states)).toBe('Typhoon Carina (ended)');
     expect(eventChoice(list[1], states)).toBe('Typhoon Ben');
     expect(openFirst(list, new Map()).map((e) => e.id)).toEqual(list.map((e) => e.id));
+  });
+
+  it('live test F4.1, FI-39 (24 Dec 2026): the server’s own open and state win over the register, which stays the fallback', () => {
+    const register = new Map<string, DisasterState>([
+      ['ben', 'completed'],
+      ['shear', 'active'],
+    ]);
+    const list = [
+      { id: 'shear', name: 'Shear line flooding', state: 'completed' as const, open: false, ended_on: '2026-12-22' },
+      { id: 'ben', name: 'Typhoon Ben', state: 'active' as const, open: true, ended_on: null },
+      { id: 'carina', name: 'Typhoon Carina' },
+    ];
+    expect(isEnded(register, list[0])).toBe(true);
+    expect(isEnded(register, list[1])).toBe(false);
+    // Without the server's fields, the register (or an id alone) decides as before.
+    expect(isEnded(new Map([['carina', 'completed']]), list[2])).toBe(true);
+    expect(isEnded(register, 'ben')).toBe(true);
+    expect(isEnded(NO_STATES, { id: 'x', state: 'completed' })).toBe(true);
+    expect(openFirst(list, NO_STATES).map((e) => e.id)).toEqual(['ben', 'carina', 'shear']);
+    expect(eventChoice(list[0], NO_STATES)).toBe('Shear line flooding (ended)');
+    expect(eventChoice(list[1], register)).toBe('Typhoon Ben');
+  });
+
+  it('FI-39: the one disaster still going on, only when the server marks them and exactly one is open', () => {
+    const ben = { id: 'ben', open: true },
+      ada = { id: 'ada', open: true },
+      shear = { id: 'shear', open: false };
+    expect(onlyOpen([shear, ben])).toBe('ben');
+    expect(onlyOpen([ben, ada, shear])).toBe('');
+    expect(onlyOpen([shear])).toBe('');
+    expect(onlyOpen([{ id: 'old1' }, { id: 'old2' }])).toBe('');
+    expect(onlyOpen([{ id: 'old' }])).toBe('');
+    expect(onlyOpen([{ id: 'one', state: 'active' }])).toBe('one');
   });
 });

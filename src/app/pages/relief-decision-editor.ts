@@ -8,7 +8,7 @@ import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
 import { MAKE_UP_REASONS, type Decide, type MakeUpReason } from '../core/relief-coverage-types';
 import { decisionBasis, decisionBasisChanges, decisionOpen, RELIEF_NOTE_MAX } from '../core/relief-decision-model';
-import { reasonDetailTexts, reasonText } from '../core/relief-reason-text';
+import { ENDED_OPERATION_LINE, reasonDetailTexts, reasonText } from '../core/relief-reason-text';
 import { decisionDraftKey, dropDecisionDraft, readDecisionDraft, saveDecisionDraft } from '../core/relief-decision-draft';
 import { Icon } from '../core/ui';
 import { reliefStageTone } from './relief-steps';
@@ -18,7 +18,7 @@ export type DecisionEditorIntent =
   | { kind: 'decline'; fields: Omit<Extract<Decide, { decision: 'decline' }>, Keys> }
   | { kind: 'make-up-approve' }
   | { kind: 'make-up-refuse'; reason: string }
-  | { kind: 'refresh' | 'compare' | 'recover' | 'coverage' | 'mapping' | 'physical' | 'waiting' };
+  | { kind: 'refresh' | 'compare' | 'recover' | 'coverage' | 'mapping' | 'physical' | 'waiting' | 'back-to-review' };
 type Form = {
   decision: '' | 'approve' | 'decline' | 'make_up';
   quantity: string;
@@ -65,6 +65,8 @@ export class ReliefDecisionEditor {
   readonly savedRef = input<string | null>(null);
   /** FI-30: the signed-in person has Approve make-up packs (the server still refuses the one who asked). */
   readonly makeUpApprover = input(false);
+  /** Live test G1.7 (24 Dec 2026): the signed-in person has Approve relief, so a waiting request can be taken off the list. */
+  readonly backToReviewer = input(false);
   /** N25: the reviewer's entries came back from this tab's draft after a reload or a new sign-in. */
   readonly restored = signal(false);
   readonly action = output<DecisionEditorIntent>();
@@ -126,13 +128,15 @@ export class ReliefDecisionEditor {
     return out;
   });
   /**
-   * G2.8: the request's relief operation has ended. An appeal then can't be approved or declined against it (its program
-   * choice can't be made again either); a request under review is matched to the operation now running in step 2.
+   * G2.8: the request's relief operation has ended. Nothing can be approved against it; a request under review is matched
+   * to the operation now running in step 2. Live test 24 Dec 2026: the server says so (`operation.ended`) and still takes a
+   * decline, or Keep the decline of an appeal; an older server (no `ended`) is read from the signs below, and refused both.
    */
   readonly operationEnded = computed(() => {
     const c = this.context(),
       codes = this.blockCodes();
     if (!decisionOpen(c)) return false;
+    if (typeof c.operation?.ended === 'boolean') return c.operation.ended;
     const ends = Date.parse(c.coverage.scope.cycle.ends_at),
       now = Date.parse(c.server_time);
     return (
@@ -142,6 +146,8 @@ export class ReliefDecisionEditor {
       (this.appealing() && codes.has('MAPPING_OR_PUBLICATION_CHANGED') && !c.capabilities.decline.allowed)
     );
   });
+  /** Live test G2.8: the words for an appeal (or decline) of an ended operation, where the decline is still taken. */
+  protected readonly endedLine = ENDED_OPERATION_LINE;
   /** G2.9: an appeal whose past-relief check went stale since the decline is approved only after it is checked again. */
   readonly recheckCoverage = computed(() => {
     const c = this.context();
@@ -258,7 +264,9 @@ export class ReliefDecisionEditor {
     if (!f.decision) return 'Choose Approve or Decline.';
     if (f.decision === 'approve' && !this.mayApprove())
       return this.operationEnded()
-        ? 'Its relief operation has ended.'
+        ? this.appealing() && this.mayDecline()
+          ? 'Its relief operation has ended: approving needs a new request in an open operation.'
+          : 'Its relief operation has ended.'
         : this.recheckCoverage()
           ? 'Check past relief again first (the button above).'
           : (this.approveNotes()[0] ?? 'You can approve once the checks above are done.');

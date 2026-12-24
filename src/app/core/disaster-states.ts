@@ -20,20 +20,53 @@ export async function readDisasterStates(
   }
 }
 
-/** True when the register says the disaster is over. */
-export const isEnded = (states: DisasterStates, id: string) => states.get(id) === 'completed';
+/**
+ * A disaster as a list sends it. Live test F4.1, FI-39 (24 Dec 2026): `/staff/command-events` and the report context add
+ * `state`, `open` (false once completed) and `ended_on`; an older server sends none of them.
+ */
+export interface EventStatus {
+  id: string;
+  state?: DisasterState;
+  open?: boolean;
+  ended_on?: string | null;
+}
+
+/**
+ * True when the disaster is over: the list's own `open` or `state` when the server sends them, else the disaster
+ * register's state (an id alone is read from the register).
+ */
+export function isEnded(states: DisasterStates, e: string | EventStatus): boolean {
+  if (typeof e !== 'string') {
+    if (typeof e.open === 'boolean') return !e.open;
+    if (e.state) return e.state === 'completed';
+  }
+  return states.get(typeof e === 'string' ? e : e.id) === 'completed';
+}
+
+/** No register read: the server's own fields alone (a page that doesn't read the disaster register). */
+export const NO_STATES: DisasterStates = new Map();
 
 /**
  * Matrix G (24 Dec 2026): disaster pickers put the ones still going on first and the ended ones last, each group in the
  * order given (newest first where the list is), so the first choice is never an ended disaster when an open one exists.
  */
-export function openFirst<T extends { id: string }>(events: readonly T[], states: DisasterStates): T[] {
+export function openFirst<T extends EventStatus>(events: readonly T[], states: DisasterStates): T[] {
   return events
-    .map((e, i) => ({ e, i, ended: isEnded(states, e.id) ? 1 : 0 }))
+    .map((e, i) => ({ e, i, ended: isEnded(states, e) ? 1 : 0 }))
     .sort((a, b) => a.ended - b.ended || a.i - b.i)
     .map((x) => x.e);
 }
 
 /** A disaster's name in a picker: "Typhoon Carina (ended)" once it is over. */
-export const eventChoice = (e: { id: string; name: string }, states: DisasterStates) =>
-  isEnded(states, e.id) ? e.name + ' (ended)' : e.name;
+export const eventChoice = (e: EventStatus & { name: string }, states: DisasterStates) =>
+  isEnded(states, e) ? e.name + ' (ended)' : e.name;
+
+/**
+ * FI-39 (24 Dec 2026): the one disaster still going on, when the server marks each disaster and exactly one is open; ''
+ * otherwise (none or several open, or an older server that doesn't say). Intake starts linked to it.
+ */
+export function onlyOpen(events: readonly EventStatus[]): string {
+  if (!events.some((e) => typeof e.open === 'boolean' || !!e.state)) return '';
+  const open = events.filter((e) => !isEnded(NO_STATES, e));
+  return open.length === 1 ? open[0].id : '';
+}
