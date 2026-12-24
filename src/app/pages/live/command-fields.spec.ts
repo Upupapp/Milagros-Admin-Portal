@@ -83,6 +83,27 @@ describe('command report summaries', () => {
     expect(t).toContain('Handed to another office No · Handled by the team on site.');
     expect(t).not.toMatch(/[{}"]|handoff_required/);
   });
+  it('J5 (edge check, 25 Dec 2026): a position far from Milagros is pointed out beside its boxes, and never refused', () => {
+    const f = TestBed.createComponent(CommandFieldsEditor);
+    const say = (lat: number | null, lng: number | null) => {
+      f.componentRef.setInput('value', { ...fields, location: { ...fields.location, lat, lng } });
+      f.detectChanges();
+      return (f.nativeElement as HTMLElement).querySelector('p.note.warn')?.textContent ?? '';
+    };
+    expect(say(null, null)).toBe('');
+    expect(say(12.2, 123.49)).toBe('');
+    expect(say(12.2, null)).toBe('');
+    expect(say(14.5995, 120.9842)).toBe(
+      'This position is outside Milagros. Check the numbers, or leave them if the report is about another place.',
+    );
+    expect(say(123.49, 12.2)).toContain('Latitude and longitude look swapped.');
+  });
+  it('K3 (edge check, 25 Dec 2026): what a resident wrote keeps its lines', () => {
+    const f = TestBed.createComponent(CommandFieldsSummary);
+    f.componentRef.setInput('value', { ...fields, description: 'Water at the knee.\nTwo elders upstairs.' });
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).querySelector('dd.said')!.textContent).toBe('Water at the knee.\nTwo elders upstairs.');
+  });
 });
 
 // DR-17 (Sakuna data review, 24 Dec 2026): queue rows show people and how long each report has waited. Sample data only.
@@ -104,26 +125,5 @@ describe('DR-17: people and waiting time on a queue row', () => {
     expect(queueWaiting({ phase: 'received', created_at: at(3 * 24 * 60) }, now)!.text).toBe('waiting 3 days');
     expect(queueWaiting({ phase: 'validated', created_at: at(120), triage: { recorded_at: at(15) } }, now)!.text).toBe('waiting 15 min');
     expect(queueWaiting({ phase: 'dispatched', created_at: at(120) }, now)).toBeNull();
-  });
-  it('J5 (edge check, 25 Dec 2026): a position far from Milagros is pointed out beside its boxes, and never refused', () => {
-    const f = TestBed.createComponent(CommandFieldsEditor);
-    const say = (lat: number | null, lng: number | null) => {
-      f.componentRef.setInput('value', { ...fields, location: { ...fields.location, lat, lng } });
-      f.detectChanges();
-      return (f.nativeElement as HTMLElement).querySelector('p.note.warn')?.textContent ?? '';
-    };
-    expect(say(null, null)).toBe('');
-    expect(say(12.2, 123.49)).toBe('');
-    expect(say(12.2, null)).toBe('');
-    expect(say(14.5995, 120.9842)).toBe(
-      'This position is outside Milagros. Check the numbers, or leave them if the report is about another place.',
-    );
-    expect(say(123.49, 12.2)).toContain('Latitude and longitude look swapped.');
-  });
-  it('K3 (edge check, 25 Dec 2026): what a resident wrote keeps its lines', () => {
-    const f = TestBed.createComponent(CommandFieldsSummary);
-    f.componentRef.setInput('value', { ...fields, description: 'Water at the knee.\nTwo elders upstairs.' });
-    f.detectChanges();
-    expect((f.nativeElement as HTMLElement).querySelector('dd.said')!.textContent).toBe('Water at the knee.\nTwo elders upstairs.');
   });
 });

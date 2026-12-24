@@ -432,12 +432,12 @@ describe('FE-01 Sakuna boards (API mode)', () => {
       superseded_by: null,
       legacy_origin: null,
     });
-    // The server lists the later one first; the board shows the one that expired first first and picks it.
+    // The server lists the earlier one first; the board shows the one that ended last first (edge matrix O11).
     const later = row('w1', 'Withdrawn', content('TEST synthetic later withdrawn advisory', now + 14 * HOUR));
     const first = row('w2', 'Withdrawn', content('TEST synthetic first withdrawn advisory', now - 20 * HOUR));
     const old = row('e1', 'Published', content('TEST synthetic expired advisory', now - 10 * HOUR));
     const t = await open('/sakuna/advisories-and-alerts', (c) => {
-      if (c.path === '/staff/alert-advisories') return { status: 200, body: { items: [later, first, old], next_cursor: null } };
+      if (c.path === '/staff/alert-advisories') return { status: 200, body: { items: [first, later, old], next_cursor: null } };
       const id = /^\/staff\/alert-advisories\/(\w+)\/history$/.exec(c.path)?.[1];
       if (id === 'w1' || id === 'w2')
         return {
@@ -463,12 +463,14 @@ describe('FE-01 Sakuna boards (API mode)', () => {
       .find((b) => b.textContent!.includes('History'))!
       .click();
     await t.settle(
-      () => t.body.querySelectorAll('.alist tbody tr').length === 3 && t.text().includes('Withdrawn ' + dateTime(withdrawnAt)),
+      () =>
+        t.body.querySelectorAll('.alist tbody tr').length === 3 &&
+        t.text().includes('Withdrawn ' + dateTime(withdrawnAt)) &&
+        t.text().includes('Withdrawn ' + dateTime(iso(now - HOUR))),
     );
-    // Each withdrawn advisory's time is asked for, the one that ended first first.
+    // Each withdrawn advisory's time is asked for, once.
     const asked = api.calls.filter((c) => c.path.endsWith('/history')).map((c) => c.path);
-    expect(asked[0]).toBe('/staff/alert-advisories/w2/history');
-    expect(asked).toContain('/staff/alert-advisories/w1/history');
+    expect([...asked].sort()).toEqual(['/staff/alert-advisories/w1/history', '/staff/alert-advisories/w2/history']);
     const line = (title: string) => Array.from(t.body.querySelectorAll('.alist tbody tr')).find((r) => r.textContent!.includes(title))!;
     const cells = (title: string) => Array.from(line(title).querySelectorAll('td')).map((c) => c.textContent!.trim());
     for (const title of ['TEST synthetic first withdrawn advisory', 'TEST synthetic later withdrawn advisory']) {
@@ -479,8 +481,12 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     // One that simply expired keeps its level.
     expect(cells('TEST synthetic expired advisory')[1]).toBe('Warning');
     expect(cells('TEST synthetic first withdrawn advisory')[4]).toBe('Withdrawn ' + dateTime(withdrawnAt));
-    // The first row is the one that ended first.
-    expect(t.body.querySelector('.alist tbody tr')!.textContent).toContain('TEST synthetic first withdrawn advisory');
+    // The first row is the one that ended last, and the last row the one that ended first.
+    expect(Array.from(t.body.querySelectorAll('.alist tbody tr .at')).map((x) => x.textContent)).toEqual([
+      'TEST synthetic later withdrawn advisory',
+      'TEST synthetic first withdrawn advisory',
+      'TEST synthetic expired advisory',
+    ]);
   });
 
   it('QA-04 H2: Advisories without an advisory office says so, never that nothing is reaching residents', async () => {
