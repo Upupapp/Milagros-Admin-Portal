@@ -1,5 +1,6 @@
 import { Component, computed, ElementRef, inject, input, output, signal } from '@angular/core';
 import { Icon } from '../core/ui';
+import { textHas } from '../core/text-match';
 
 /** A staff ID as words: a long one (a generated ID) by its last four characters, as staff would read it out. */
 export const staffIdWords = (id: string) => (id.length > 12 ? 'Staff ID ending ' + id.slice(-4).toUpperCase() : 'Staff ID ' + id);
@@ -169,7 +170,7 @@ export class PersonPick {
 
   /** The staff whose name (or ID) has every typed word, A to Z, not counting those already chosen. */
   readonly shown = computed(() => {
-    const words = this.q().trim().toLowerCase().split(/\s+/).filter(Boolean),
+    const words = this.q().split(/\s+/).filter(Boolean),
       taken = new Set(this.exclude().filter(Boolean)),
       names = new Map<string, number>();
     for (const c of this.choices()) names.set(c.name, (names.get(c.name) ?? 0) + 1);
@@ -177,7 +178,7 @@ export class PersonPick {
     return this.choices()
       .map((c) => ((names.get(c.name) ?? 0) > 1 ? { ...c, note: (c.note ? c.note + ' · ' : '') + staffIdWords(c.id) } : c))
       .filter((c) => !taken.has(c.id))
-      .filter((c) => words.every((w) => (c.name + ' ' + (c.note ?? '') + ' ' + c.id).toLowerCase().includes(w)))
+      .filter((c) => words.every((w) => textHas(c.name + ' ' + (c.note ?? '') + ' ' + c.id, w)))
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name))
       .slice(0, 50);

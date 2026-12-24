@@ -121,6 +121,25 @@ describe('ReliefIntakesPage', () => {
     expect(x.page.list.filter().query).toBe('Sample');
   });
 
+  it('Edge matrix O14 (25 Dec 2026): Next page applies a search typed without Enter, from its first page', async () => {
+    const x = await setup();
+    const load = vi.spyOn(x.page.list, 'loadQueue').mockResolvedValue(undefined as never);
+    x.page.list.page.set({ items: [], next_cursor: 'c2' } as never);
+    x.page.list.applied.set(x.page.list.filter());
+    x.page.nextPage();
+    expect(load).toHaveBeenLastCalledWith('c2');
+    expect(x.page.pageNo()).toBe(1);
+    // Spaces around it are not a new search.
+    x.page.setFilter('query', '  ');
+    x.page.nextPage();
+    expect(load).toHaveBeenLastCalledWith('c2');
+    expect(x.page.pageNo()).toBe(2);
+    x.page.setFilter('query', 'Sample');
+    x.page.nextPage();
+    expect(load.mock.lastCall).toEqual([]);
+    expect(x.page.pageNo()).toBe(0);
+  });
+
   it('Walkthrough (23 Dec 2026): We could not confirm your last action shows only once Start the review is no longer on its way', async () => {
     const x = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3' });
     x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);

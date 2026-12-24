@@ -31,6 +31,7 @@ import { DisasterStates, eventChoice, isEnded, openFirst, readDisasterStates } f
 import { aggregateFor, inScope } from '../../core/damage-scope';
 import { barangayName } from '../../core/barangays';
 import { printSheet } from '../../core/print';
+import { textHas } from '../../core/text-match';
 import { ScopeNote } from '../scope-note';
 
 const BASE = '/sakuna/damage-and-needs';
@@ -358,10 +359,9 @@ export class DamageBoard {
   ]);
   /** The list: waiting for review first, then to correct, drafts and validated; the most families first in each. */
   protected readonly listed = computed(() => {
-    const order = ['submitted', 'correction', 'draft', 'validated'],
-      q = this.query().trim().toLowerCase();
+    const order = ['submitted', 'correction', 'draft', 'validated'];
     return this.scopedRows()
-      .filter((r) => (this.status() === 'all' || r.status === this.status()) && r.barangay.toLowerCase().includes(q))
+      .filter((r) => (this.status() === 'all' || r.status === this.status()) && textHas(r.barangay, this.query()))
       .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || (b.data.families ?? -1) - (a.data.families ?? -1));
   });
   protected readonly shortList = computed(() => (this.showAll() ? this.listed() : this.listed().slice(0, SHORT_LIST)));

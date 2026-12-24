@@ -3,6 +3,7 @@ import { Person } from './access';
 import { peso } from './money';
 import {
   barangayChoices,
+  barangayLinkProblem,
   deniedTile,
   medianDays,
   medianWorkingDays,
@@ -152,6 +153,17 @@ describe('dates (§1.2)', () => {
 
 describe('filters in the web address (§1.2)', () => {
   const opts = { section: 'sakuna' as const, barangays: ['Tawad', 'Bacolod'], header: 'ALL', now: NOW };
+  it('Edge matrix M10 (25 Dec 2026): names a barangay in the link that the page can’t show', () => {
+    const tawad = barangayChoices(person({}, ['Tawad']), 'sakuna'),
+      two = barangayChoices(person({}, ['Tawad', 'Bacolod']), 'sakuna'),
+      town = barangayChoices(person({}), 'sakuna');
+    expect(barangayLinkProblem('Bara', tawad)).toBe('Barangay Bara in this link isn’t in your access, so the page shows Barangay Tawad.');
+    expect(barangayLinkProblem('Bara', two)).toBe('Barangay Bara in this link isn’t in your access, so the page shows all your barangays.');
+    expect(barangayLinkProblem('Nowhere', town)).toBe('The barangay in this link isn’t one in Milagros, so the page shows every barangay.');
+    for (const asked of [undefined, '', 'ALL', 'Tawad']) expect(barangayLinkProblem(asked, tawad)).toBe('');
+    expect(barangayLinkProblem('Bara', town)).toBe('');
+  });
+
   it('defaults to the section preset and the header scope, and drops unknown values', () => {
     expect(filtersFromQuery({}, opts)).toEqual({ preset: '7', from: '2026-11-04', to: '2026-11-10', barangay: '', section: '' });
     expect(filtersFromQuery({}, { ...opts, section: 'tulong', header: 'Tawad' })).toMatchObject({ preset: '30', barangay: 'Tawad' });

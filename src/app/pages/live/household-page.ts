@@ -50,6 +50,7 @@ import { FamilyHead, type CountTile } from '../family-head';
 import { MemberAvatar, MemberRow, NeedLegend, type NeedMark } from '../member-card';
 import { ActionRail, type RailAction } from '../action-rail';
 import { VulnerabilityApi, type VulnerabilityBundle } from '../../core/vulnerability-api';
+import { textHas } from '../../core/text-match';
 import { BackLink } from '../back-link';
 
 /**
@@ -1093,10 +1094,10 @@ export class LiveHouseholdPage {
   protected readonly mfind = signal('');
   protected shownRows(f: HouseholdDetail['families'][number]): HouseholdMember[] {
     const first = f === this.h()?.families[0];
-    const q = this.mfind().trim().toLowerCase();
+    const q = this.mfind();
     const show = this.mshow();
     return this.rowsOf(f).filter((m) => {
-      if (q && !m.full_name.toLowerCase().includes(q)) return false;
+      if (!textHas(m.full_name, q)) return false;
       const age = ageOf(m);
       if (show === 'need') return first && !!this.needsOf(m)?.some((n) => n.status === 'required');
       if (show === 'senior') return age !== null && age >= 60;

@@ -1,13 +1,17 @@
 import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
+import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advisory-scope';
 import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
+import { Clock } from '../../core/clock';
 import { noAnswer } from '../../core/lost-answer';
 import {
   Disaster,
   DisasterItem,
+  DisasterSitrep,
   DisasterState,
   DisastersApi,
   HAZARDS,
@@ -27,6 +31,7 @@ import {
   canSetSitrepSchedule,
   DisasterEnds,
   opensReports,
+  sitrepOverdue,
   untilText,
   lateText,
   showsLevel,
@@ -39,6 +44,7 @@ import {
   disasterStartErrors,
   disasterStartReady,
   firstDisasterStartError,
+  freshDisasterStart,
 } from '../../core/disaster-start';
 import { DisasterStartFields } from './disaster-start-fields';
 import { FinalReport, finalReports } from '../../core/final-reports';
@@ -78,6 +84,7 @@ import { DISASTER_STATE_LABEL, DISASTER_STATE_TONE } from '../../core/status';
 import { printSheet } from '../../core/print';
 import { ReliefApi, type ReliefCycle } from '../../core/relief-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { textHas } from '../../core/text-match';
 import { countHandedOut } from './relief-operations';
 import { outdatedSignal, reliefOpen, situationSheet } from './disaster-situation';
 
@@ -230,8 +237,8 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                 </td>
                 <td data-label="SitRep">
                   @if (i.sitrep?.next_due_at; as due) {
-                    <span [class]="'due ' + (i.sitrep!.overdue ? 'late' : '')">{{ i.sitrep!.overdue ? cap(lateLine(due)) : 'Due ' + until(due) }}</span>
-                    <span class="dmeta">{{ i.sitrep!.overdue ? '' : 'at ' + short(due) + ' · ' }}every {{ hours(i.sitrep!.every_hours) }}</span>
+                    <span [class]="'due ' + (late(i.sitrep) ? 'late' : '')">{{ late(i.sitrep) ? cap(lateLine(due)) : 'Due ' + until(due) }}</span>
+                    <span class="dmeta">{{ late(i.sitrep) ? '' : 'at ' + short(due) + ' · ' }}every {{ hours(i.sitrep!.every_hours) }}</span>
                   } @else { <span class="nc">None due</span> }
                 </td>
                 <td class="go"><a class="btn small" [routerLink]="[base, i.disaster.id]" [attr.aria-label]="'Open ' + i.disaster.name">Open</a></td>
@@ -336,7 +343,8 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
               </section>
               <section class="bcard rise d2" aria-labelledby="dz-adv-h">
                 <h2 id="dz-adv-h">{{ advLinked() ? 'Advisories for this disaster' : 'Advisories in effect' }}</h2>
-                @if (advState() === 'ok' && !advLinked()) { <p class="bnote">Advisories aren’t linked to a disaster yet; these are all the advisories in effect now.</p> }
+                @if (advState() === 'ok' && !advLinked()) { <p class="bnote">Advisories aren’t linked to a disaster yet; these are all the advisories in effect now{{ ownArea() ? ' that you are given' : '' }}.</p> }
+                @if (advList().length && ownArea()) { <p class="bnote">{{ leftOut(ownArea()) }}</p> }
                 @if (!canAdvisories()) { <p class="bempty">Advisories need Advisories &amp; alerts access.</p> }
                 @else if (advState() === 'latest') { <p class="bempty" role="status">Advisories for a disaster need the latest server.</p> }
                 @else if (advState() === 'error') { <p class="bempty" role="alert">{{ advError() }}</p> }
@@ -344,7 +352,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                   <ul class="advs">@for (a of advList(); track a.id) {
                     <li><a [routerLink]="['/sakuna/advisories-and-alerts/review', a.id]"><span class="t">{{ a.title }}</span><span class="s"><span [class]="'tag ' + a.tone">{{ a.level }}</span> Published {{ short(a.published_at) }}</span>@if (a.outdated) { <span class="o">{{ a.outdated }}. Publish a new one, then withdraw this one.</span> }</a></li>
                   }</ul>
-                } @else if (advState() === 'ok') { <p class="bempty">{{ advLinked() ? 'No advisory linked to this disaster is in effect.' : 'No advisories are in effect now.' }}</p> }
+                } @else if (advState() === 'ok') { <p class="bempty">{{ noAdvisory() }}</p> }
                 @if (canPublish()) { <a class="btn small" routerLink="/sakuna/advisories-and-alerts/compose" [queryParams]="{ disaster: it.disaster.name, event: it.disaster.id }">Publish an advisory</a> }
               </section>
             </div>
@@ -386,7 +394,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                       } @else { <p class="bnote">Nothing you can see is still open.</p> }
                       <!-- Matrix S S2.82: the final reports and their due dates are said while deciding, not only after. -->
                       <!-- L3 (25 Dec 2026): the day it ended can be given; an earlier end date is filled in again. -->
-                      <label class="field">Ended on<span class="req-mark" aria-hidden="true">*</span><input id="dz-ended" type="date" aria-required="true" [min]="it.disaster.started_on" [max]="today" [disabled]="saving()" [value]="endDraft()" [attr.aria-invalid]="!!endError() || null" [attr.aria-describedby]="endError() ? 'dz-ended-err' : null" (input)="setEnd($any($event.target).value)" /></label>
+                      <label class="field">Ended on<span class="req-mark" aria-hidden="true">*</span><input id="dz-ended" type="date" aria-required="true" [min]="it.disaster.started_on" [max]="today()" [disabled]="saving()" [value]="endDraft()" [attr.aria-invalid]="!!endError() || null" [attr.aria-describedby]="endError() ? 'dz-ended-err' : null" (input)="setEnd($any($event.target).value)" /></label>
                       @if (endError()) { <p class="ferr" id="dz-ended-err" role="alert">{{ endError() }}</p> }
                       <p class="bnote" id="dz-done-finals">{{ finalsAhead() }}</p>
                       <div class="acts"><button type="button" class="btn" [disabled]="saving()" (click)="keepOpen()">Keep it open</button><button type="button" class="btn primary" [disabled]="saving()" (click)="complete()">Yes, mark as completed</button></div>
@@ -402,7 +410,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                   <h2 id="dz-finals-h">Final reports to file</h2>
                   <ul class="flist">@for (f of finals(it.disaster.ended_on, it.sitrep?.reports, it.disaster.updated_at, it.disaster.completed_at); track f.key) {
                     <li>
-                      <div class="fh"><b>{{ f.title }}</b>@if (f.made) { <span class="tag tone-green">Made: {{ f.made }}</span> } @else if (f.check) { <span class="tag tone-gold">Check {{ f.check }}</span> } @else { <span [class]="'tag ' + (f.due && f.due < today ? 'tone-rose' : 'tone-gold')">{{ f.due ? (f.due < today ? 'Was due ' : 'Due ') + day(f.due) : 'Make it now' }}</span> }</div>
+                      <div class="fh"><b>{{ f.title }}</b>@if (f.made) { <span class="tag tone-green">Made: {{ f.made }}</span> } @else if (f.check) { <span class="tag tone-gold">Check {{ f.check }}</span> } @else { <span [class]="'tag ' + (f.due && f.due < today() ? 'tone-rose' : 'tone-gold')">{{ f.due ? (f.due < today() ? 'Was due ' : 'Due ') + day(f.due) : 'Make it now' }}</span> }</div>
                       <span class="bnote">To {{ f.to }}. {{ f.basis }}</span>
                       @if (finalLink(f.key, it); as l) { <a class="btn small" [routerLink]="l.link" [queryParams]="l.query">{{ l.label }}</a> }
                     </li>
@@ -418,7 +426,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                     <div class="bhead"><div><h2 id="dz-sr-h">SitReps</h2><p class="bnote">@if (sr.every_hours) { Due every {{ hours(sr.every_hours) }} · {{ showsLevel(it.disaster) ? levelLabel[it.disaster.level] : hazardLabel[it.disaster.hazard] }}{{ it.disaster.state === 'monitoring' ? ' (monitoring)' : '' }} } @else if (it.disaster.state === 'completed') { None due: this disaster is completed. A final SitRep saves its figures at the close. } @else { None due }</p></div>
                       @if (canMake()) { <button type="button" class="btn primary" [disabled]="saving()" (click)="makeSitrep()">{{ sitrepUnsure() ? 'Check and generate' : it.disaster.state === 'completed' ? 'Generate final SitRep' : 'Generate SitRep' }}</button> }</div>
                     @if (sr.next_due_at; as due) {
-                      <p [class]="'due big ' + (sr.overdue ? 'late' : '')" role="status">{{ sr.overdue ? 'Overdue: SitRep ' + (sr.count + 1) + ' ' + lateSentence(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>
+                      <p [class]="'due big ' + (late(sr) ? 'late' : '')" role="status">{{ late(sr) ? 'Overdue: SitRep ' + (sr.count + 1) + ' ' + lateSentence(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>
                     }
                     @if (sr.reports.length) {
                       <ol class="timeline">@for (r of sr.reports; track r.id) {
@@ -436,7 +444,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
           @case ('evacuation') {
             <section class="bcard rise d1" aria-labelledby="dz-ev-h">
               <h2 id="dz-ev-h">People in evacuation centers</h2>
-              <p class="bnote">People in centers are counted for the whole municipality, not per disaster.</p>
+              <p class="bnote">{{ evacScope() }}</p>
               <!-- Connected modules (23 Dec 2026): today's figures here, not only links away. -->
               @if (evac(); as m) {
                 <dl class="evnums">
@@ -560,7 +568,9 @@ export class Disasters {
   protected readonly base = BASE;
   protected readonly day = day;
   protected readonly shown = shown;
-  protected readonly today = manilaToday();
+  /** Edge checks J1 and R2: the page follows the clock while it stays open (today, the start form, SitReps falling due). */
+  private readonly clock = inject(Clock);
+  protected readonly today = this.clock.today;
   protected readonly hazards = HAZARDS;
   protected readonly levels = LEVELS;
   protected readonly hazardLabel = HAZARD_LABEL;
@@ -684,15 +694,19 @@ export class Disasters {
   }
   protected readonly tiers = ['highest', 'middle', 'monitoring'] as const;
   protected readonly tierLabel = TIER_LABEL;
-  protected readonly until = (iso: string) => untilText(iso);
+  protected readonly until = (iso: string) => untilText(iso, this.clock.now());
+  /** R2: overdue from the due time, so a page left on a wall screen says it without a reload. */
+  protected late(s: DisasterSitrep | null) {
+    return !!s && sitrepOverdue(s, this.clock.now());
+  }
   /** UI review FE-07: "overdue, due 5 h ago" up to 48 hours, then "overdue by 9 days". */
   protected lateLine(iso: string) {
-    const t = lateText(iso);
+    const t = lateText(iso, this.clock.now());
     return t.startsWith('due') ? 'overdue, ' + t : t;
   }
   /** "was due 5 h ago, at 1 Dec, 5:00 PM", then "is overdue by 9 days (due 24 Nov, 5:00 PM)". */
   protected lateSentence(iso: string) {
-    const t = lateText(iso);
+    const t = lateText(iso, this.clock.now());
     return t.startsWith('due') ? 'was ' + t + ', at ' + this.short(iso) : 'is ' + t + ' (due ' + this.short(iso) + ')';
   }
   protected readonly short = dayTime;
@@ -773,7 +787,7 @@ export class Disasters {
   protected async complete() {
     const it = this.item(),
       on = this.endDraft(),
-      today = manilaToday();
+      today = this.clock.tick();
     if (!it || this.saving()) return;
     this.endError.set(
       !on
@@ -788,7 +802,7 @@ export class Disasters {
     if (!this.endError()) await this.change({ state: 'completed', ...(on === today ? {} : { ended_on: on }) });
     if (this.endError()) afterNextRender(() => document.getElementById('dz-ended')?.focus(), { injector: this.injector });
   }
-  private readonly errorsOf = computed(() => disasterStartErrors(this.draft(), this.today));
+  private readonly errorsOf = computed(() => disasterStartErrors(this.draft(), this.today()));
   protected readonly current = computed(() => this.items().filter((i) => i.disaster.state !== 'completed'));
   protected readonly activeCount = computed(() => this.current().filter((i) => i.disaster.state === 'active').length);
   protected readonly done = computed(() =>
@@ -811,9 +825,13 @@ export class Disasters {
     this.openPage.set(0);
     this.donePage.set(0);
   }
+  /** Edge matrix O1 (25 Dec 2026): the list's search and state chip, from its address (`?q=`, `?state=`). */
+  private readList(p: ParamMap) {
+    this.find(p.get('q') ?? '');
+    this.pick(this.showOptions().find((o) => o.key === p.get('state'))?.key ?? 'all');
+  }
   private matches(i: DisasterItem) {
-    const q = this.q().trim().toLowerCase();
-    return !q || i.disaster.name.toLowerCase().includes(q);
+    return textHas(i.disaster.name, this.q());
   }
   protected readonly showOptions = computed(() => {
     const n = (st: DisasterState) => this.items().filter((i) => i.disaster.state === st).length;
@@ -861,11 +879,12 @@ export class Disasters {
   protected readonly finals = finalReports;
   /** Matrix S S2.82: what completing it today starts, said in the question. */
   protected finalsAhead() {
-    const on = this.endDraft() || this.today,
+    const today = this.today(),
+      on = this.endDraft() || today,
       [, dromic, ocd] = finalReports(on),
-      by = (d: string) => this.day(d) + (d < this.today ? ' (already past)' : '');
+      by = (d: string) => this.day(d) + (d < today ? ' (already past)' : '');
     return (
-      (on === this.today ? 'Completing it today' : 'An end date of ' + this.day(on)) +
+      (on === today ? 'Completing it today' : 'An end date of ' + this.day(on)) +
       ' starts the final reports: the final SitRep now, the DROMIC terminal report by ' +
       by(dromic.due!) +
       ' and the lessons-learned report by ' +
@@ -1010,6 +1029,15 @@ export class Disasters {
   private readonly analyticsApi = inject(SakunaAnalyticsApi);
   protected readonly canIncidents = computed(() => this.opens('incident-reports') || this.opens('command-and-response'));
   protected readonly canAdvisories = computed(() => this.opens('advisories-and-alerts'));
+  /** Edge matrix M5 and M8 (25 Dec 2026): the barangays a limited person sees, in words; '' for whole-town staff. */
+  protected readonly ownArea = computed(() => limitedArea(this.access.current()));
+  protected readonly leftOut = advisoriesLeftOut;
+  protected noAdvisory() {
+    return noAdvisoryLine(
+      this.ownArea(),
+      this.advLinked() ? 'No advisory linked to this disaster is in effect.' : 'No advisories are in effect now.',
+    );
+  }
   /** Linking happens on the case itself (Command & response, Edit): the list opens on the reports not linked yet. */
   protected readonly canLink = computed(
     () => this.opens('command-and-response') && can(this.access.current(), 'sakuna', 'Command & response', 'Edit'),
@@ -1027,7 +1055,7 @@ export class Disasters {
   private incEpoch = 0;
   private advEpoch = 0;
   protected readonly route = recordRoute;
-  protected readonly ago = (iso: string) => waited(iso);
+  protected readonly ago = (iso: string) => waited(iso, this.clock.now());
   protected typeWords(t: string) {
     return typeLabel(t);
   }
@@ -1177,8 +1205,10 @@ export class Disasters {
           adv === 'latest'
             ? 'This needs the latest server'
             : this.advLinked()
-              ? 'Linked to this disaster'
-              : 'All in effect now, not by disaster',
+              ? 'Linked to this disaster' + (this.ownArea() ? '; town-wide ones not counted' : '')
+              : this.ownArea()
+                ? 'Only to ' + this.ownArea() + '; town-wide ones not counted'
+                : 'All in effect now, not by disaster',
         link: this.canAdvisories() ? '/sakuna/advisories-and-alerts' : null,
         query: null,
       },
@@ -1194,7 +1224,7 @@ export class Disasters {
     }
     try {
       const page = await this.registerApi.list(
-        { event_id: it.disaster.id, from: it.disaster.started_on, to: it.disaster.ended_on ?? this.today },
+        { event_id: it.disaster.id, from: it.disaster.started_on, to: it.disaster.ended_on ?? this.clock.tick() },
         null,
         LINKED_MAX,
       );
@@ -1208,7 +1238,16 @@ export class Disasters {
       }
     }
   }
-  /** Today's center figures for the Evacuation tab (whole municipality; the server does not split them by disaster). */
+  /**
+   * Edge matrix M5 (25 Dec 2026): whose centers the Evacuation tab counts. Staff limited to some barangays are given
+   * their own centers only, and read Tawad's number as the town's.
+   */
+  protected readonly evacScope = computed(() =>
+    this.ownArea()
+      ? 'Only the centers in ' + this.ownArea() + ' are counted, not the whole municipality, and not per disaster.'
+      : 'People in centers are counted for the whole municipality, not per disaster.',
+  );
+  /** Today's center figures for the Evacuation tab, for the person's barangays (the server does not split them by disaster). */
   protected readonly evac = signal<NonNullable<CentreAnalytics['managed']['data']> | null>(null);
   protected readonly evacSay = signal('');
   protected readonly evacTop = computed(() =>
@@ -1287,7 +1326,7 @@ export class Disasters {
   protected readonly checking = signal(false);
   protected async ask() {
     const d = this.item()?.disaster;
-    this.endDraft.set((d && this.ends.before(d)) ?? manilaToday());
+    this.endDraft.set((d && this.ends.before(d)) ?? this.clock.tick());
     this.endError.set('');
     this.askDone.set(true);
     // S1 (25 Dec 2026): the pressed button makes way for the question, so focus moves to the question, and back on Keep it open.
@@ -1328,7 +1367,9 @@ export class Disasters {
         text:
           num(people) +
           (people === 1 ? ' person is' : ' people are') +
-          ' still in evacuation centers (all centers, not only for this disaster)',
+          ' still in evacuation centers (' +
+          (this.ownArea() ? 'only the centers in ' + this.ownArea() + ', and' : 'all centers,') +
+          ' not only for this disaster)',
         link: this.opens('centre-profiles') || this.opens('evacuation-centres') ? '/sakuna/evacuation-centres' : null,
         query: { status: 'in-use' },
       });
@@ -1351,7 +1392,11 @@ export class Disasters {
       });
     const advs = this.advState() === 'ok' ? this.advList() : [],
       adv = advs.length,
-      all = this.advLinked() ? '' : ' (all advisories, not only for this disaster)';
+      all = this.advLinked()
+        ? ''
+        : this.ownArea()
+          ? ' (not only for this disaster; ones for the whole municipality aren’t listed)'
+          : ' (all advisories, not only for this disaster)';
     if (adv === 1)
       out.push({
         key: 'advisories',
@@ -1425,6 +1470,7 @@ export class Disasters {
                 ? 'Advisories for a disaster need the latest server.'
                 : this.advError() || 'The advisories could not be read.',
             advLinked: this.advLinked(),
+            ownArea: this.ownArea(),
           },
           this.access.current().role,
         ),
@@ -1471,6 +1517,13 @@ export class Disasters {
     // `?start=1` (the import's "Start a disaster record") opens the start form on the list.
     const q = route.snapshot.queryParamMap;
     this.then = q.get('then');
+    if (!route.snapshot.paramMap.get('id')) {
+      this.readList(q);
+      keepInAddress(
+        () => ({ q: this.q().trim() || null, state: this.show() === 'all' ? null : this.show() }),
+        (p) => this.readList(p),
+      );
+    }
     this.askedToStart.set(!route.snapshot.paramMap.get('id') && q.get('start') === '1');
     if (this.askedToStart() && this.canManage()) this.openForm();
   }
@@ -1528,7 +1581,11 @@ export class Disasters {
 
   protected openForm() {
     this.formError.set('');
-    if (!this.formOpen()) this.draft.update((d) => ({ ...d, client_uuid: crypto.randomUUID() }));
+    // J1 (25 Dec 2026): opened again on a later day, a start day nobody picked is today, not the day the page opened.
+    if (!this.formOpen()) {
+      const today = this.clock.tick();
+      this.draft.update((d) => ({ ...d, ...freshDisasterStart(d, today, true), client_uuid: crypto.randomUUID() }));
+    }
     this.formOpen.set(!this.formOpen());
   }
   protected set(k: 'state', v: 'active' | 'monitoring') {
@@ -1536,7 +1593,8 @@ export class Disasters {
   }
   /** DR-1: the shared fields changed (FI-41's dropped signal level is done there). */
   protected setStart(v: DisasterStart) {
-    this.draft.update((d) => ({ ...d, name: v.name, hazard: v.hazard, level: v.level, started_on: v.started_on }));
+    const { name, hazard, level, started_on, year_ok, day_set } = v;
+    this.draft.update((d) => ({ ...d, name, hazard, level, started_on, year_ok, day_set }));
   }
   /** Cancel goes back to the page that asked for a new disaster (Damage & needs, the evacuee list import). */
   protected cancelForm() {
@@ -1556,6 +1614,7 @@ export class Disasters {
   }
   protected async create() {
     if (this.saving()) return;
+    this.clock.tick();
     if (!this.ready()) {
       this.tried.set(true);
       document.getElementById('dz-' + firstDisasterStartError(this.errorsOf()))?.focus();

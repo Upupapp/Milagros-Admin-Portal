@@ -1,6 +1,6 @@
 import { Person, visibleBarangays } from './access';
 import { describeError } from './api-client';
-import { BARANGAYS } from './barangays';
+import { BARANGAYS, barangayName } from './barangays';
 import { MONTHS, manilaDay, realDate, timeOfDay } from './dates';
 import { num, peso } from './money';
 import { RegisterSource, sourceReason } from './incident-register-api';
@@ -397,6 +397,22 @@ export function barangayChoices(p: Person, tab: OverviewSection): { all: string;
   const scoped = visibleBarangays(p, tabByKey(tab));
   if (scoped === null) return { all: 'All barangays', names: BARANGAYS.map((b) => b.name), fixed: false };
   return { all: 'All my barangays', names: [...scoped], fixed: scoped.length === 1 };
+}
+
+/**
+ * Edge matrix M10 (25 Dec 2026): what to say when the barangay in a link is not one this person can see: the page then
+ * shows all of theirs, and that is not what the link asked for. '' when the page follows it.
+ */
+export function barangayLinkProblem(asked: string | undefined, choices: { names: string[]; fixed: boolean }): string {
+  if (!asked || asked === 'ALL' || choices.names.includes(asked)) return '';
+  const shown = choices.fixed
+    ? barangayName(choices.names[0])
+    : choices.names.length === BARANGAYS.length
+      ? 'every barangay'
+      : 'all your barangays';
+  return BARANGAYS.some((b) => b.name === asked)
+    ? barangayName(asked) + ' in this link isn’t in your access, so the page shows ' + shown + '.'
+    : 'The barangay in this link isn’t one in Milagros, so the page shows ' + shown + '.';
 }
 
 /** The filters from a query, falling back to the section's default preset and the header scope. Unknown values are dropped. */

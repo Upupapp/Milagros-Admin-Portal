@@ -229,6 +229,44 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     expect(handed).toEqual([{ family: '', head: 'Juan Sample', last: 'Sample', people: 1, residentNo: 'MM-RES-2026-0031' }]);
   });
 
+  it('J12: a baby born today refused by an older server says what to do; the family can still be checked in without them', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-24T18:30:00Z')); // 25 Dec, 2:30 AM in Milagros
+    try {
+      const { f, page, registry, residents, handed, el } = open();
+      page.setHead({ first: 'Ana', born: '1998-01-02', sex: 'Female' });
+      page.addOther();
+      page.setOther(0, { first: 'Baby', born: '2026-12-25', sex: 'Female', relation: 'Child' });
+      page.addOther();
+      page.setOther(1, { first: 'Ben', born: '1995-01-02', sex: 'Male', relation: 'Spouse' });
+      residents.addMember.mockRejectedValueOnce(new ApiError(400, 'INVALID_BIRTHDATE', 'A date of birth cannot be in the future'));
+      await page.save();
+      f.detectChanges();
+      expect(el.textContent).toContain('Ana Sample is saved');
+      expect(page.problem()).toContain('Baby Sample wasn’t added: before 8:00 AM the server can refuse a birth date of today.');
+      expect(handed).toEqual([]);
+      const go = [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('without Baby Sample'))!;
+      go.click();
+      await until(() => handed.length > 0);
+      expect(registry.addResident).toHaveBeenCalledTimes(1);
+      expect(residents.addMember.mock.calls.map((c) => (c[1] as { full_name: string }).full_name)).toEqual(['Baby Sample', 'Ben Sample']);
+      expect(handed[0]).toMatchObject({ family: 'family', people: 2 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('J12: when no answer came for a person, the desk is not offered to leave them out: they may be saved', async () => {
+    const { page, residents } = open();
+    page.setHead({ first: 'Ana', born: '1998-01-02', sex: 'Female' });
+    page.addOther();
+    page.setOther(0, { first: 'Ben', born: '1995-01-02', sex: 'Male', relation: 'Spouse' });
+    residents.addMember.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await page.save();
+    expect(page.problem()).toContain('Ben Sample wasn’t added');
+    expect(page.refused()).toBe('');
+  });
+
   it('without Edit on Households it adds the head only, and says who adds the others', () => {
     const { el } = open(['View']);
     expect(el.textContent).not.toContain('Others with them');

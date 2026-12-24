@@ -225,7 +225,9 @@ export class CheckInPage {
   readonly notReady = computed(() => {
     const v = this.readiness();
     if (!v || v.applicability.available) return '';
-    return checkInReason(v.declaration?.state === 'approved' ? 'ARRIVAL_SOURCE_CHANGED' : 'ARRIVAL_APPROVAL_REQUIRED');
+    if (v.declaration?.state !== 'approved') return checkInReason('ARRIVAL_APPROVAL_REQUIRED');
+    // Edge check R13 (25 Dec 2026): an approval that simply ran out says so, as the Centers board does.
+    return checkInReason(v.applicability.reasons?.includes('SOURCE_ENDED') ? 'ARRIVAL_SOURCE_ENDED' : 'ARRIVAL_SOURCE_CHANGED');
   });
   /** FI-1 (24 Dec 2026): who approves this center's readiness, by name, read from its team when it can't take anyone. */
   readonly approvers = signal<string[]>([]);
@@ -722,6 +724,12 @@ export class CheckInPage {
           seen.add(p.next_cursor);
           cursor = p.next_cursor;
         }
+      } else {
+        // Edge check J13 (25 Dec 2026): the server isn't asked, so "No family found" would be wrong.
+        this.results.set([]);
+        this.searched.set('');
+        this.searchError.set('That is too long to search. Type a name of up to 100 characters.');
+        return;
       }
       this.results.set(found);
       this.leftOut.set(left);

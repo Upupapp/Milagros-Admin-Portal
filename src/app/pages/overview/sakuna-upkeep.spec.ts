@@ -9,6 +9,7 @@ import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { CommandApi } from '../../core/command-api';
 import { CoordinationApi } from '../../core/coordination-api';
+import { Clock } from '../../core/clock';
 import { manilaDay } from '../../core/dates';
 import { DisastersApi, PinnedDisasters } from '../../core/disasters-api';
 import { BarangayIds } from '../../core/incident-register-api';
@@ -379,5 +380,55 @@ describe('FI-49 the overview’s Upkeep part', () => {
     expect(href).toContain('part=upkeep');
     expect(href).toContain('show=stock');
     expect(a.risk.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('Edge check R2 (25 Dec 2026): left open past midnight, the lists are read once more, for the new day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-24T15:50:00Z')); // 24 Dec, 11:50 PM in Milagros
+      const a = apis();
+      a.alerts.tasks.mockImplementation(async () => ({
+        items: [{ id: 'f1', state: 'open', due_on: '2026-12-24', action: 'Call the barangay hall' }],
+        next_cursor: null,
+      }));
+      const no = () => Promise.reject(new ApiError(403, 'NO_ACCESS', 'Not in your access'));
+      TestBed.configureTestingModule({
+        providers: [
+          ...providers(a, ADMIN),
+          { provide: SakunaOverviewApi, useValue: { incidents: no, centres: no, advisories: no, summary: no } },
+        ],
+      });
+      const f = TestBed.createComponent(SakunaOverview),
+        el = f.nativeElement as HTMLElement;
+      f.detectChanges();
+      await until(
+        () => !el.querySelector('[aria-busy="true"]'),
+        () => f.detectChanges(),
+      );
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.parts button'))
+        .find((b) => b.textContent?.trim() === 'Upkeep')!
+        .click();
+      const followUp = () =>
+        Array.from(el.querySelectorAll('app-sakuna-upkeep tbody tr')).find((r) => r.textContent!.includes('Sample flood advisory'))
+          ?.textContent ?? '';
+      const shows = (words: string) =>
+        until(
+          () => followUp().includes(words),
+          () => f.detectChanges(),
+        );
+      await shows('Due today');
+      expect(a.alerts.tasks).toHaveBeenCalledTimes(1);
+      const clock = TestBed.inject(Clock);
+      vi.setSystemTime(new Date('2026-12-24T15:55:00Z'));
+      clock.tick();
+      f.detectChanges();
+      expect(a.alerts.tasks).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(new Date('2026-12-24T16:05:00Z'));
+      clock.tick();
+      await shows('Overdue since 24 Dec');
+      expect(a.alerts.tasks).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

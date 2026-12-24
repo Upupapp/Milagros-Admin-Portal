@@ -6,6 +6,7 @@ import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { Call, fakeBackend } from '../../../testing/fake-api';
 import { until } from '../../../testing/until';
+import { BarangayFilterState } from './barangay-filter';
 import { lapseReason, readinessNow, reapproval } from './sakuna-centres-board';
 
 /**
@@ -81,7 +82,7 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     sessionStorage.clear();
   });
 
-  async function open(url: string) {
+  async function open(url: string, barangays = [{ id: 'b-tawad', name: 'Tawad' }]) {
     api.on((c: Call) => {
       if (c.path === '/staff/centre-profiles')
         return {
@@ -96,7 +97,7 @@ describe('FI-50 Centers board: which centers can take people now', () => {
             next_cursor: null,
           },
         };
-      if (c.path === '/barangays') return { status: 200, body: { items: [{ id: 'b-tawad', name: 'Tawad' }] } };
+      if (c.path === '/barangays') return { status: 200, body: { items: barangays } };
       if (c.path === '/staff/centre-readiness-centres')
         return {
           status: 200,
@@ -193,6 +194,27 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     const inside = t.body.querySelector('main .ccard a.inlink') as HTMLAnchorElement;
     expect(inside.textContent!.trim()).toBe('People inside (12)');
     expect(inside.getAttribute('href')).toBe('/sakuna/evacuation-centres/profile/c1#inside');
+  });
+
+  it('Edge matrix O9 (25 Dec 2026): the sort and the ticked barangays are in the address, so a reload keeps them', async () => {
+    const two = [
+      { id: 'b-tawad', name: 'Tawad' },
+      { id: 'b-bara', name: 'Bara' },
+    ];
+    const t = await open('/sakuna/evacuation-centres?sort=name&barangays=Bara', two);
+    const router = TestBed.inject(Router),
+      state = TestBed.inject(BarangayFilterState);
+    await t.settle(() => t.body.textContent!.includes('No center in the chosen barangays.'));
+    expect([...state.picked()!]).toEqual(['b-bara']);
+    expect(router.url).toBe('/sakuna/evacuation-centres?sort=name&barangays=Bara');
+    expect((t.body.querySelector('main select[aria-label="Sort"]') as HTMLSelectElement).value).toBe('name');
+    // Every barangay is the plain list again; none of them is kept as an empty choice.
+    state.picked.set(null);
+    await t.settle(() => t.names().length === 4 && router.url === '/sakuna/evacuation-centres?sort=name');
+    expect(t.names()).toEqual(['TEST Center Four', 'TEST Center One', 'TEST Center Three', 'TEST Center Two']);
+    state.picked.set(new Set());
+    await t.settle(() => router.url === '/sakuna/evacuation-centres?sort=name&barangays=');
+    expect(t.body.textContent).toContain('Choose at least one barangay.');
   });
 
   it('a lapsed approval offers no Check in, says so, and the chosen filter goes into the URL', async () => {

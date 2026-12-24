@@ -8,6 +8,7 @@ import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { OfficeAccessApi } from '../../core/office-access-api';
 import { apiMode } from '../../core/guards';
+import { sourceLabel, sourceRoom } from '../../core/coordination-words';
 import { routes } from '../../app.routes';
 import { until } from '../../../testing/until';
 import { leaveContactEdit } from './coordination-leave';
@@ -569,5 +570,108 @@ describe('Test matrix E6.3 (24 Dec 2026): leaving a contact edit with unsaved ch
     expect(verify[0].canDeactivate).toEqual([leaveContactEdit]);
     const directory = shell.children!.find((r) => r.path === 'sakuna/coordination-directory' && r.canMatch?.includes(apiMode))!;
     expect(directory.canDeactivate).toBeUndefined();
+  });
+});
+
+it('edge check R12 (25 Dec 2026): Good for counts months on the Manila calendar, and still reads the old saved dates', async () => {
+  const { page } = await setup();
+  page.setGoodFor(6);
+  page.setCheckedOn('2026-12-01');
+  // Midnight on 1 Jun 2027 in Milagros, not 31 May.
+  expect(page.draft().source_expires_at).toBe('2027-05-31T16:00:00.000Z');
+  page.setCheckedOn('2026-03-01');
+  expect(page.draft().source_expires_at).toBe('2026-08-31T16:00:00.000Z');
+  // A month without that day ends on its last one: 31 Aug and 6 months is 28 Feb.
+  page.setCheckedOn('2026-08-31');
+  expect(page.draft().source_expires_at).toBe('2027-02-27T16:00:00.000Z');
+  // Saved before the fix: 1 Mar and 6 months was kept as 29 Aug. It still reads as 6 months.
+  page.draft.update((d) => ({ ...d, source_checked_at: '2026-02-28T16:00:00.000Z', source_expires_at: '2026-08-28T16:00:00.000Z' }));
+  expect(page.goodFor()).toBe(6);
+});
+
+describe('Edge check, limits (25 Dec 2026): the contact form takes as much as the server does', () => {
+  it('gives each box its limit, by its label', async () => {
+    const { fixture, page } = await setup();
+    for (const x of ['website', 'public_location', 'private_location', 'private_note'] as const) page.openExtra(x);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const box = (label: string) =>
+      Array.from(el.querySelectorAll('label.field'))
+        .find((l) => l.textContent!.replace(/\s+/g, ' ').trim().startsWith(label))!
+        .querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')!;
+    expect(box('Name').maxLength).toBe(120);
+    expect(box('Phone').maxLength).toBe(40);
+    expect(box('Website').maxLength).toBe(1000);
+    expect(box('Location residents see').maxLength).toBe(300);
+    expect(box('Location · staff only').maxLength).toBe(1000);
+    expect(box('Staff note').maxLength).toBe(4000);
+  });
+  it('the source and its link share one line of 2,000 characters', () => {
+    expect(sourceRoom({ key: 'other', other: 'x'.repeat(500), link: '' }, 'link')).toBe(1498);
+    expect(sourceRoom({ key: 'other', other: '', link: 'y'.repeat(100) }, 'other')).toBe(1898);
+    expect(sourceRoom({ key: 'other', other: '', link: '' }, 'other')).toBe(2000);
+    const p = { key: 'called' as const, other: '', link: '' };
+    expect(sourceLabel({ ...p, link: 'z'.repeat(sourceRoom(p, 'link')) })).toHaveLength(2000);
+  });
+});
+
+describe('Edge matrix O6 (25 Dec 2026): the directory’s tiles count every contact', () => {
+  /** A verified contact whose check runs out on that day. */
+  const due = (n: number, until: string) => {
+    const c = contact();
+    return {
+      ...c,
+      id: 'c' + n,
+      verification_current: true,
+      state: {
+        ...c.state,
+        data: { ...c.state.data, name: 'Sample contact ' + n },
+        verification: { expires_at: until, checked_at: '2026-01-01T00:00:00Z' },
+      },
+    };
+  };
+  const far = '2099-01-01T00:00:00Z';
+  const tile = (el: HTMLElement, label: string) =>
+    Array.from(el.querySelectorAll('.dtile'))
+      .find((t) => t.querySelector('small')!.textContent === label)!
+      .querySelector('b')!.textContent;
+  it('reads the pages after the first, so a check running out on the third page is counted', async () => {
+    const soon = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    const pages: Record<string, unknown> = {
+      '': { items: Array.from({ length: 30 }, (_, i) => due(i, far)), next_cursor: 'p2' },
+      p2: { items: [due(30, far)], next_cursor: 'p3' },
+      p3: { items: [due(31, soon)], next_cursor: null },
+    };
+    const list = vi.fn(async (q: { cursor?: string }) => pages[q.cursor ?? '']);
+    const { fixture, page } = await setup('directory', { api: { list: list as unknown as Fn } });
+    const el = fixture.nativeElement as HTMLElement;
+    await until(
+      () => page.rows().length === 32 && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    expect(list).toHaveBeenCalledTimes(3);
+    expect([tile(el, 'All contacts'), tile(el, 'Check due in 30 days')]).toEqual(['32', '1']);
+    // The table stays short: 25 at a time.
+    expect(el.querySelectorAll('.dtable tbody tr.rowlink').length).toBe(25);
+    expect(el.querySelector('.dfoot')!.textContent).toContain('1–25 of 32');
+  });
+  it('says so when the rest can’t be read: "30+", and what the numbers count', async () => {
+    const list = vi.fn(async (q: { cursor?: string }) => {
+      if (q.cursor) throw new ApiError(500, 'INTERNAL', 'down');
+      return { items: Array.from({ length: 30 }, (_, i) => due(i, far)), next_cursor: 'p2' };
+    });
+    const { fixture, page } = await setup('directory', { api: { list: list as unknown as Fn } });
+    await until(
+      () => !!page.error() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(tile(el, 'All contacts')).toBe('30+');
+    expect(el.querySelector('.dfoot')!.textContent!.replace(/\s+/g, ' ')).toContain(
+      '30 contacts read so far; the numbers above count only these',
+    );
+    expect(Array.from(el.querySelectorAll('.dfoot button')).some((b) => b.textContent!.trim() === 'Load more contacts')).toBe(true);
   });
 });

@@ -5,6 +5,7 @@ import { FormsModule, NgModel } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, FieldLabels, describeError } from '../../core/api-client';
+import { Clock } from '../../core/clock';
 import { ManilaPipe, dateTime, fmtDate, manilaDay } from '../../core/dates';
 import { DidNote } from '../../core/did-note';
 import { DisastersApi } from '../../core/disasters-api';
@@ -135,6 +136,7 @@ export function reportFileName(kindLabel: string, disaster: string | null | unde
 export class LiveExecutivePage {
   readonly api = inject(ExecutiveApi);
   private readonly toasts = inject(Toasts);
+  private readonly clock = inject(Clock);
   readonly client = inject(ApiClient);
   private readonly disasters = inject(DisastersApi);
   /**
@@ -333,15 +335,18 @@ export class LiveExecutivePage {
   /** What is wrong with the period, said beside the dates before anything is sent. */
   readonly periodProblem = computed(() => {
     const p = this.params(),
+      // The clock's tick clears "in the future" by itself once that time has come.
+      now = Math.max(this.clock.now(), Date.now()),
       from = Date.parse(p.from),
       through = Date.parse(p.through);
     if (!Number.isFinite(from)) return 'Choose when the period starts.';
     if (!Number.isFinite(through)) return 'Choose when the period ends.';
-    if (through > Date.now()) return 'The end time can’t be in the future.';
-    if (from > through) return 'The period must start before it ends.';
+    if (through > now) return 'The end time can’t be in the future.';
+    // Edge matrix J34 (25 Dec 2026): the same minute twice covers no time at all.
+    if (from >= through) return 'The period must start before it ends.';
     if (through - from > 366 * 86400000) return 'Choose a period of 366 days or less.';
     const cutoff = this.knowledgeMode() === 'historical' && p.cutoff ? Date.parse(p.cutoff) : NaN;
-    if (cutoff > Date.now()) return 'The cut-off can’t be in the future.';
+    if (cutoff > now) return 'The cut-off can’t be in the future.';
     if (through > cutoff) return 'The cut-off can’t be before the period ends.';
     return '';
   });
@@ -490,12 +495,14 @@ export class LiveExecutivePage {
       );
       this.context.set({ ...context, events, barangays: [...context.barangays].sort((a, b) => a.name.localeCompare(b.name)) });
       // N6 (25 Dec 2026): a link to a disaster that isn't in the list leaves the box empty and says so, never another one.
-      const asked = this.query().get('event');
+      const asked = this.query().get('event'),
+        // Edge matrix O8 (25 Dec 2026): the disaster and the barangay chosen stay on reload and on Back.
+        area = context.barangays.find((b) => b.name === this.query().get('barangay'));
       this.unknownEvent.set(!!asked && !events.some((e) => e.id === asked));
       this.scope.set({
         event_id: this.unknownEvent() ? '' : asked || events[0]?.id || '',
         office_ids: context.offices.map((o) => o.id),
-        barangay_ids: context.barangays.map((b) => b.id),
+        barangay_ids: area ? [area.id] : context.barangays.map((b) => b.id),
       });
       this.params.update((p) => ({ ...p, ...this.scope()! }));
       if (this.queryId()) await this.open(this.queryId()!);
@@ -543,7 +550,21 @@ export class LiveExecutivePage {
   }
   /** Puts a report (or, with none, the six cards) in the address; the page follows it. */
   show(id: string | null, replace = this.query().has('make')) {
-    void this.router.navigate([REPORTS_LIBRARY], { queryParams: id ? { snapshot: id } : {}, replaceUrl: replace });
+    void this.router.navigate([REPORTS_LIBRARY], {
+      queryParams: { ...(id ? { snapshot: id } : {}), ...this.where() },
+      replaceUrl: replace,
+    });
+  }
+  /** O8: the disaster and barangay on show, for the address; nothing for the ones the library opens on by itself. */
+  private where(): Record<string, string> {
+    const c = this.context(),
+      s = this.scope();
+    if (!c || !s) return {};
+    const one = c.barangays.length > 1 && s.barangay_ids.length === 1 && c.barangays.find((b) => b.id === s.barangay_ids[0]);
+    return {
+      ...(s.event_id && s.event_id !== c.events[0]?.id ? { event: s.event_id } : {}),
+      ...(one ? { barangay: one.name } : {}),
+    };
   }
   /**
    * Opens the New report pop-up. It starts with the kind asked for (or the open report's), the disaster and area on show,
@@ -603,6 +624,7 @@ export class LiveExecutivePage {
     this.scope.update((s) => (s ? { ...s, ...change } : s));
     this.reports.set([]);
     void this.loadLibrary();
+    this.show(this.queryId(), true);
   }
   pickMakeArea(value: string) {
     this.several.set(value === 'some');

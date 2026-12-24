@@ -1,6 +1,6 @@
 import { Component, inject, output, signal } from '@angular/core';
+import { Clock } from '../../core/clock';
 import { DamageApi, DamageEvent, damageError } from '../../core/damage-api';
-import { manilaDay } from '../../core/dates';
 import {
   DisasterStart,
   blankDisasterStart,
@@ -45,9 +45,10 @@ import { DisasterStartFields } from './disaster-start-fields';
 export class DamageEventForm {
   private readonly api = inject(DamageApi);
   private readonly toasts = inject(Toasts);
+  private readonly clock = inject(Clock);
   readonly added = output<DamageEvent>();
   readonly closed = output<void>();
-  protected readonly draft = signal<DisasterStart>(blankDisasterStart(manilaDay()));
+  protected readonly draft = signal<DisasterStart>(blankDisasterStart(this.clock.today()));
   protected readonly tried = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -57,7 +58,7 @@ export class DamageEventForm {
 
   async add() {
     if (this.busy()) return;
-    const errors = disasterStartErrors(this.draft(), manilaDay()),
+    const errors = disasterStartErrors(this.draft(), this.clock.tick()),
       first = firstDisasterStartError(errors);
     if (first) {
       this.tried.set(true);

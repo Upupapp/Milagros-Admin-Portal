@@ -14,6 +14,7 @@ import { dokyuAdmin, switchedOff } from '../../core/dokyu-scope';
 import { FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Pager, pageOf } from '../pager';
 import { serviceStatus } from '../../core/status';
+import { textHas } from '../../core/text-match';
 
 /** Dokyu › Services catalogue and Tulong › Programs from the server (API mode). */
 @Component({
@@ -306,11 +307,8 @@ export class LiveServicesCatalogue {
   }
   /** The whole catalogue is one short list, so search and status filter on the page. */
   protected readonly rows = computed(() => {
-    const t = this.q().trim().toLowerCase();
     return this.items().filter(
-      (s) =>
-        (this.status() === 'All' || this.label(s)[0] === this.status()) &&
-        (!t || (s.name + ' ' + s.group + ' ' + s.office).toLowerCase().includes(t)),
+      (s) => (this.status() === 'All' || this.label(s)[0] === this.status()) && textHas(s.name + ' ' + s.group + ' ' + s.office, this.q()),
     );
   });
   /** DOKYU-TWO-SERVICES: Dokyu lists the services in the app first and the switched-off ones in their own group. */

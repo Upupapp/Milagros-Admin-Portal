@@ -66,7 +66,15 @@ async function setup(read?: ApiError) {
   return { page: fixture.componentInstance, fixture, api, params, current, signedIn, viewingAs };
 }
 describe('S05-A1 connected center screens', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+  /** 10 Dec 2026, 4:00 PM in Milagros: Share with residents compares its two dates with the time now (J11). */
+  const pin = () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T08:00:00Z'));
+  };
   it.each(['actual actor', 'permission', 'version', 'draft', 'sharing evidence'])(
     'does not dispatch after %s changes during token refresh',
     async (change) => {
@@ -96,6 +104,7 @@ describe('S05-A1 connected center screens', () => {
     },
   );
   it("shares with date-time pickers: checked defaults to now, and Manila picks are sent with Manila's offset (D2.5)", async () => {
+    pin();
     const { page, fixture, api } = await setup();
     // Sharing is a switch on the summary (owner, 15 Dec 2026); turning it on opens the sharing dialog.
     page.dialog.set('share');
@@ -132,6 +141,7 @@ describe('S05-A1 connected center screens', () => {
     });
   });
   it('names the empty boxes of Share with residents by their labels and sends nothing (test matrix D2.5, D2.6)', async () => {
+    pin();
     const { page, fixture, api } = await setup();
     page.dialog.set('share');
     page.checked.set('');
@@ -158,6 +168,7 @@ describe('S05-A1 connected center screens', () => {
     expect(page.error()).toBe('Some details need fixing. Share until: choose a date and time. How you checked: fill this in.');
   });
   it('offers what was typed in Share with residents again in the same visit; only the tick is asked again (D2.9)', async () => {
+    pin();
     const { page, api } = await setup();
     page.shareEvidence.set('Called the barangay captain');
     page.expires.set('2026-12-17T07:31:00.000Z');
@@ -248,6 +259,7 @@ describe('S05-A1 connected center screens', () => {
     expect(page.confirmEnds()).toBe(false);
   });
   it('after sharing, says it is shared and until when, not "saved"', async () => {
+    pin();
     const { page, api } = await setup();
     api.share.mockResolvedValue({ entity_id: 'centre', version: 2 });
     api.get.mockResolvedValue(sharedCentre(2));
@@ -257,6 +269,51 @@ describe('S05-A1 connected center screens', () => {
     page.share();
     await vi.waitFor(() => expect(page.notice()).toContain('Shared with residents until 17 Dec 2026'));
     expect(page.notice()).not.toContain('saved');
+  });
+  it('edge check J11 (25 Dec 2026): each wrong sharing date is named by its box, and nothing is sent', async () => {
+    pin();
+    const { page, fixture, api } = await setup();
+    page.dialog.set('share');
+    const share = (checked: string, until: string) => {
+      page.checked.set(checked);
+      page.expires.set(until);
+      page.shareEvidence.set('Called the barangay captain');
+      page.attested.set(true);
+      page.share();
+      fixture.detectChanges();
+    };
+    const red = () =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('input[type="datetime-local"]')).map((i) =>
+        i.getAttribute('aria-invalid'),
+      );
+    share('2026-12-11T08:00:00.000Z', '2026-12-17T07:31:00.000Z');
+    expect(page.error()).toBe('Details checked on: it can’t be later than now. Nothing was saved.');
+    expect(red()).toEqual(['true', null]);
+    share('2026-12-10T07:31:00.000Z', '2026-12-09T07:31:00.000Z');
+    expect(page.error()).toBe('Share until: choose a time after now. Nothing was saved.');
+    expect(red()).toEqual([null, 'true']);
+    share('2026-12-10T07:31:00.000Z', '2036-12-17T07:31:00.000Z');
+    expect(page.error()).toBe('Share until: a year from now at most. Check the year. Nothing was saved.');
+    expect(api.share).not.toHaveBeenCalled();
+  });
+  it('edge check J9 (25 Dec 2026): a capacity slip is named and not sent; a large number already on record can stay', async () => {
+    const { page, api } = await setup();
+    page.setNumber('reported_capacity', 999999999);
+    page.save();
+    expect(page.error()).toBe('Capacity: enter a whole number of people, up to 100,000. Nothing was saved.');
+    expect(page.saveBad().has('capacity')).toBe(true);
+    page.setNumber('reported_capacity', 2.5);
+    page.save();
+    expect(page.error()).toContain('Capacity: enter a whole number');
+    expect(api.edit).not.toHaveBeenCalled();
+    const saved = centre() as any;
+    saved.state.profile.reported_capacity = 999999999;
+    page.record.set(saved);
+    page.setNumber('reported_capacity', 999999999);
+    page.setText('name', 'Synthetic corrected');
+    api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
+    page.save(true);
+    await until(() => api.edit.mock.calls.length === 1);
   });
   it('words each command by what it did to sharing', () => {
     const shared = sharedCentre() as any,

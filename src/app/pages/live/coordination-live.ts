@@ -53,11 +53,13 @@ import { NotHere } from '../not-here';
 import { ContactTimeline } from './contact-timeline';
 import { printSheet } from '../../core/print';
 import { localPhone } from '../../core/phone';
+import { Clock } from '../../core/clock';
 import { dateTime, fmtDate, fromManilaInput, manilaDay } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Icon, ROW_FILTER_CSS } from '../../core/ui';
 import {
   CONTACT_FIELD_LABELS,
+  CONTACT_MAX,
   FALLBACK_CHOICES,
   GOOD_FOR,
   GROUP_ICONS,
@@ -69,17 +71,22 @@ import {
   FieldChange,
   sourceLabel,
   sourcePick,
+  sourceRoom,
 } from '../../core/coordination-words';
 import { BackLink } from '../back-link';
 import { OfficeAccessApi, readsDirectory, readsSakuna } from '../../core/office-access-api';
 import { contactActionWords } from '../../core/contacts-access';
+import { textHas } from '../../core/text-match';
 import { PageFrame } from '../page-frame';
+import { Pager, pageOf } from '../pager';
 import { BoardTabs } from '../board/board-kit';
 import { groupChips } from '../board/sakuna-chips';
 import { PhoneFrame } from '../board/phone-frame';
 type Extra = 'website' | 'public_location' | 'private_note' | 'private_location';
 type DirFilter = 'all' | 'app' | 'staff' | 'due';
 const DAY = 86_400_000;
+/** The directory is read 50 contacts at a time, up to 1,000; Load more contacts reads on. */
+const DIRECTORY_READS = 20;
 /** Codes that mean the contact is outside what this person may open (403s from the directory's scope checks). */
 const OUTSIDE = ['DIRECTORY_OBJECT_SCOPE', 'DIRECTORY_OFFICE_SCOPE'];
 const CHECKED_LATER = 'Checked on can’t be later than today. Choose the day the number was checked.';
@@ -107,6 +114,7 @@ const REFUSED_BOX: Partial<Record<string, keyof CoordinationData>> = {
     PageFrame,
     BoardTabs,
     PhoneFrame,
+    Pager,
   ],
   templateUrl: './coordination-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css', './coordination-live.css', './coordination-record.css'],
@@ -281,6 +289,13 @@ export class LiveCoordinationPage {
         void this.initial();
       });
     });
+    // Another choice starts the table on its first page.
+    effect(() => {
+      this.filter();
+      this.service();
+      this.disaster();
+      untracked(() => this.dirPage.set(0));
+    });
     this.destroy.onDestroy(() => {
       this.generation++;
       this.controller?.abort();
@@ -384,13 +399,7 @@ export class LiveCoordinationPage {
       this.offices.set(context.choices?.offices ?? []);
       this.events.set(context.choices?.events ?? []);
       if (this.view === 'directory') {
-        const search = this.search();
-        const page = await this.api.list({ search }, this.controller?.signal);
-        if (g === this.generation) {
-          this.searched.set(search.trim());
-          this.rows.set(page.items);
-          this.next.set(page.next_cursor);
-        }
+        await this.readDirectory(g);
       } else if (this.id && this.id !== 'new') {
         const c = await this.api.get(this.id, this.controller?.signal);
         if (g === this.generation) this.apply(c);
@@ -901,10 +910,7 @@ export class LiveCoordinationPage {
     this.barangayOpen.set(some);
     if (!some && this.draft().barangay_ids.length) this.change({ barangay_ids: [] });
   }
-  readonly barangayMatches = computed(() => {
-    const q = this.barangayFind().trim().toLowerCase();
-    return this.barangayOptions().filter((o) => !q || this.label(o).toLowerCase().includes(q));
-  });
+  readonly barangayMatches = computed(() => this.barangayOptions().filter((o) => textHas(this.label(o), this.barangayFind())));
   /** "2 barangays", "Tawad", or "Choose barangays". */
   readonly barangayLine = computed(() => {
     const ids = this.draft().barangay_ids,
@@ -932,9 +938,13 @@ export class LiveCoordinationPage {
     const label = sourceLabel(p);
     this.change({ public_source_label: label, source_evidence: label });
   }
+  /** The most each box takes, as the server does. */
+  readonly max = CONTACT_MAX;
+  readonly sourceMax = (box: 'link' | 'other') => sourceRoom(this.source(), box);
   /** Checked on is a day (Manila); the same day keeps the saved time. Good for keeps its length. */
   readonly checkedDay = computed(() => manilaDay(this.draft().source_checked_at));
-  readonly today = manilaDay();
+  private readonly clock = inject(Clock);
+  readonly today = this.clock.today;
   setCheckedOn(day: string) {
     if (!day || day === this.checkedDay()) return;
     const at = fromManilaInput(day + 'T00:00');
@@ -956,16 +966,26 @@ export class LiveCoordinationPage {
     const from = Date.parse(d.source_checked_at),
       to = Date.parse(d.source_expires_at);
     if (!Number.isFinite(from) || !Number.isFinite(to)) return 0;
-    return GOOD_FOR.find((g) => Math.abs(Date.parse(this.addMonths(d.source_checked_at, g.months)) - to) < DAY)?.months ?? 0;
+    // Up to 3 days: contacts saved before 25 Dec 2026 counted the months on the UTC day (R12).
+    return GOOD_FOR.find((g) => Math.abs(Date.parse(this.addMonths(d.source_checked_at, g.months)) - to) <= 3 * DAY)?.months ?? 0;
   });
   setGoodFor(months: number) {
     const at = this.draft().source_checked_at || new Date().toISOString();
     this.change({ source_checked_at: at, source_expires_at: this.addMonths(at, months) });
   }
+  /**
+   * Edge check R12 (25 Dec 2026): months on the Manila calendar. Midnight in Milagros is still the day before in UTC, so
+   * "checked 1 Dec, good for 6 months" ended on 31 May. A month without that day ends on its last one.
+   */
   private addMonths(iso: string, months: number) {
-    const t = new Date(iso);
+    const at = Date.parse(iso) + 8 * 3600_000;
+    if (!Number.isFinite(at)) return '';
+    const t = new Date(at),
+      day = t.getUTCDate();
+    t.setUTCDate(1);
     t.setUTCMonth(t.getUTCMonth() + months);
-    return t.toISOString();
+    t.setUTCDate(Math.min(day, new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate()));
+    return new Date(t.getTime() - 8 * 3600_000).toISOString();
   }
   /** If the line does not answer: one of the two choices, or the saved words when they are neither. */
   readonly fallbackKey = computed(
@@ -1066,7 +1086,7 @@ export class LiveCoordinationPage {
     await this.suppress(t.kind);
     if (!this.error()) this.takeOut.set(null);
   }
-  /** Directory: counts for the tiles, over the contacts loaded. */
+  /** Directory: counts for the tiles, over the contacts loaded; "25+" while some are still not read. */
   readonly counts = computed(() => {
     const rows = this.rows();
     return {
@@ -1076,10 +1096,14 @@ export class LiveCoordinationPage {
       due: rows.filter((c) => this.due(c)).length,
     };
   });
+  /** The table shows 25 contacts at a time. */
+  readonly dirSize = 25;
+  readonly dirPage = signal(0);
+  readonly pageRows = computed(() => pageOf(this.shown(), this.dirPage(), this.dirSize).rows);
   /** Needs a check within 30 days: not verified, or its verification runs out within 30 days. */
   due(c: CoordinationContact) {
     const until = Date.parse(c.state.verification?.expires_at ?? '');
-    return !c.verification_current || !Number.isFinite(until) || until - Date.now() <= 30 * DAY;
+    return !c.verification_current || !Number.isFinite(until) || until - this.clock.now() <= 30 * DAY;
   }
   /** Directory: how many loaded contacts are marked for each disaster. */
   readonly taggedCounts = computed(() => disasterCounts(this.rows()));
@@ -1228,15 +1252,26 @@ export class LiveCoordinationPage {
     if (this.unsaved()) e.preventDefault();
   }
   refresh(more = false) {
-    void this.run(async (g) => {
-      const search = more ? this.searched() : this.search();
-      const page = await this.api.list({ search, cursor: more ? (this.next() ?? undefined) : undefined }, this.controller?.signal);
-      if (g === this.generation) {
-        this.searched.set(search.trim());
-        this.rows.set(more ? [...this.rows(), ...page.items] : page.items);
-        this.next.set(page.next_cursor);
-      }
-    });
+    void this.run((g) => this.readDirectory(g, more ? this.next() : null));
+  }
+  /**
+   * Edge matrix O6 (25 Dec 2026): every contact is read, page after page, because the tiles count them: with the first 25
+   * only, "Check due in 30 days" left out contacts whose check was running out. What is still not read is said ("25+").
+   */
+  private async readDirectory(g: number, from: string | null = null) {
+    const search = from ? this.searched() : this.search();
+    let cursor = from;
+    for (let n = 0; n < DIRECTORY_READS; n++) {
+      const page = await this.api.list({ search, limit: 50, cursor: cursor ?? undefined }, this.controller?.signal);
+      if (g !== this.generation) return;
+      this.searched.set(search.trim());
+      const had = cursor ? this.rows() : [],
+        ids = new Set(had.map((c) => c.id));
+      this.rows.set([...had, ...page.items.filter((c) => !ids.has(c.id))]);
+      this.next.set(page.next_cursor);
+      cursor = page.next_cursor;
+      if (!cursor) return;
+    }
   }
   private key(action: string, body: unknown) {
     const fingerprint = JSON.stringify([this.contact()?.id, action, this.contact()?.version, body]);
@@ -1340,7 +1375,7 @@ export class LiveCoordinationPage {
     }
     const body = {
       attested: true as const,
-      evidence: 'Checked against the source: ' + (d.public_source_label || 'the saved source'),
+      evidence: ('Checked against the source: ' + (d.public_source_label || 'the saved source')).slice(0, CONTACT_MAX.source),
       checked_at: new Date(Number.isFinite(from) ? Math.max(from, now) : now).toISOString(),
       expires_at: d.source_expires_at,
     };

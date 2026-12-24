@@ -60,6 +60,7 @@ import { BackLink } from '../back-link';
 import { AdvisoryPhone, AdvisoryPhoneView } from './advisory-phone';
 import { NotHere } from '../not-here';
 import { ContentApi } from '../../core/content-api';
+import { textHas } from '../../core/text-match';
 
 /** "1 resident", "1,204 residents". */
 const people = (k: number) => num(k) + (k === 1 ? ' resident' : ' residents');
@@ -309,9 +310,7 @@ export class LiveAlertsPage {
       canOpenSub(this.access.current(), 'sakuna', 'advisories-and-alerts') &&
       can(this.access.current(), 'sakuna', 'Advisories & alerts', 'View'),
   );
-  readonly filteredRows = computed(() =>
-    this.rows().filter((a) => `${a.content.title} ${a.content.authority}`.toLowerCase().includes(this.search().toLowerCase())),
-  );
+  readonly filteredRows = computed(() => this.rows().filter((a) => textHas(`${a.content.title} ${a.content.authority}`, this.search())));
   readonly validNow = computed(() => {
     const b = this.bundle();
     return (
@@ -1900,6 +1899,10 @@ export class LiveAlertsPage {
       !d.action.trim() ? 'Action: fill this in.' : '',
       !d.due_on ? 'Due date: fill this in.' : d.due_on < today ? 'Due date: choose today or a later day.' : '',
     ].filter(Boolean);
+  }
+  /** Edge check R10 (25 Dec 2026): an open follow-up whose due day has passed is marked, as the board counts it. */
+  taskLate(t: Pick<AlertTask, 'state' | 'due_on'>) {
+    return t.state === 'open' && !!t.due_on && t.due_on < manilaDay(this.now());
   }
   followup() {
     const b = this.bundle(),

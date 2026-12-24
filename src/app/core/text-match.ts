@@ -1,6 +1,8 @@
 /**
  * Word search shared by the Sakuna staff guide and Help & FAQ (owner, 18 Dec 2026): a word typed matches the start of a
  * word in the text, so "id" finds "ID" but not "provide"; with several words, every one must be there.
+ *
+ * A list's own search box uses `textHas` instead: any part of a name or a reference number matches.
  */
 
 /** Lower-case words of a text, accents dropped, for search. */
@@ -11,6 +13,18 @@ export const searchWords = (s: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+
+/**
+ * Whether a list's search box finds a text (edge matrix K2, 25 Dec 2026): "nino" finds "Niño", capitals don't matter, a
+ * space typed before, after or twice doesn't hide a row, and any part of a word or a reference number will do. An empty
+ * box finds everything. A search of only signs ("—") is looked for as typed.
+ */
+export const textHas = (text: string | null | undefined, query: string) => {
+  const typed = query.trim();
+  if (!typed) return true;
+  const q = searchWords(typed);
+  return q ? searchWords(text ?? '').includes(q) : (text ?? '').includes(typed);
+};
 
 /** The words typed in a search box. */
 export const queryWords = (query: string) => searchWords(query).split(' ').filter(Boolean);

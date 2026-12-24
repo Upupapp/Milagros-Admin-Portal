@@ -6,6 +6,7 @@ import type { ItemSummary, LedgerEntry, ReliefStockApi, StockLot, WarehouseSumma
 import { stockStatus, useFirst, type StockStatus } from './relief-stock-status';
 import type { StockQuery } from './relief-stock-table';
 import { lotHoldsStock, warehouseInUse } from './relief-warehouse-remove';
+import { textHas } from './text-match';
 
 /**
  * Inventory as a plain stock tally (Ella, 22 Dec 2026: "just a plain stock inventory that tallies supplies and monitors
@@ -116,11 +117,10 @@ export function matchesTally(row: TallyRow, f: StockQuery, barangay: (id: string
   if (f.status === 'use_first') {
     if (row.kind !== 'item' || !row.lots.some((l) => useFirst(l))) return false;
   } else if (f.status !== 'all' && (row.kind !== 'item' || row.status !== f.status)) return false;
-  const q = f.q.trim().toLowerCase();
-  if (!q) return true;
+  if (!f.q.trim()) return true;
   const words = [row.warehouse.name, barangay(row.warehouse.barangay_id)];
   if (row.kind === 'item') words.push(row.item.name);
-  return words.some((w) => w.toLowerCase().includes(q));
+  return words.some((w) => textHas(w, f.q));
 }
 
 /** The warehouses in use that hold something: what Inventory's heading counts ("2 items in 3 warehouses"). */

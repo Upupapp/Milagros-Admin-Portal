@@ -6,6 +6,7 @@ import { canImportResidents, canImportSakuna, canImportTulong } from './imports-
 import { tabByKey } from './nav';
 import { load, save } from './persist';
 import { exportFileName } from './file-names';
+import { textHas } from './text-match';
 
 /**
  * System notices for staff (owner, 27 Nov 2026; contract "Staff notices"): what happened to my imports, exports,
@@ -233,13 +234,12 @@ export class StaffNoticesApi {
   /** Local mode, answered at once (the cursor is an offset). */
   listNow(q: NoticeQuery): NoticeList {
     const all = this.sampleAll();
-    const text = q.q?.trim().toLowerCase() ?? '';
     const since = q.since ? Date.parse(q.since) : NaN;
     const rows = all.filter(
       (n) =>
         (!q.category || n.category === q.category) &&
         (!q.unread || !n.read_at) &&
-        (!text || (n.title + ' ' + n.detail).toLowerCase().includes(text)) &&
+        textHas(n.title + ' ' + n.detail, q.q ?? '') &&
         (Number.isNaN(since) || Date.parse(n.created_at) >= since),
     );
     const from = Number(q.cursor ?? 0) || 0,

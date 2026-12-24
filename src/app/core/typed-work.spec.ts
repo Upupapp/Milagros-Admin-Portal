@@ -99,6 +99,15 @@ describe('One question before typed work is lost (edge cases N24, N25, N27 to N2
     expect(page.typed.dirty()).toBe(true);
   });
 
+  it('a filter or a page kept in the address never asks: the same page stays, with what was typed on it', async () => {
+    const { page, ask, type, router } = await open();
+    type('Typed');
+    expect(await router.navigateByUrl('/form/a?q=flood&page=2')).toBe(true);
+    expect(router.url).toBe('/form/a?q=flood&page=2');
+    expect(ask).not.toHaveBeenCalled();
+    expect(page.reason()).toBe('Typed');
+    expect(page.typed.dirty()).toBe(true);
+  });
   it('asks nothing after a save', async () => {
     const { page, ask, type, router } = await open();
     type('Sample reason');

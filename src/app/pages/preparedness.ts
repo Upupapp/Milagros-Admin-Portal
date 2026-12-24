@@ -15,6 +15,7 @@ import {
   READINESS_CHECKS,
 } from '../core/preparedness-review';
 import { Toasts } from '../core/toast';
+import { textHas } from '../core/text-match';
 
 @Component({
   selector: 'app-preparedness',
@@ -55,7 +56,7 @@ export class PreparednessPage {
   readonly shown = computed(() => {
     const rows = this.rows().filter(
       (a) =>
-        a.barangay.toLowerCase().includes(this.query().toLowerCase()) &&
+        textHas(a.barangay, this.query()) &&
         (this.status() === 'All' || a.validation === this.status()) &&
         (this.risk() === 'All' || a.risk === this.risk()),
     );

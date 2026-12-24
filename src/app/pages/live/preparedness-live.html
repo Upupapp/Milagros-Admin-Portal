@@ -358,12 +358,12 @@
     } @case (1) {
     <div class="fgrid">
       <label class="field"
-        >Exposed households<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="0" step="1" name="exposed" [(ngModel)]="d.exposed_households" /><small
+        >Exposed households<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="0" step="1" max="100000" name="exposed" [(ngModel)]="d.exposed_households" /><small
           >Enter 0 if none</small
         ></label
       >
       <label class="field"
-        >Proposed center capacity<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="0" step="1" name="capacity" [(ngModel)]="d.capacity" /><small
+        >Proposed center capacity<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="0" step="1" max="100000" name="capacity" [(ngModel)]="d.capacity" /><small
           >Enter 0 if none</small
         ></label
       >

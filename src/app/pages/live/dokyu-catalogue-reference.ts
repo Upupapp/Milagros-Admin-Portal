@@ -4,6 +4,7 @@ import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
+import { textHas } from '../../core/text-match';
 import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { LIST_STYLES, ListState } from './live-bits';
@@ -74,10 +75,7 @@ export class LiveDokyuCatalogueReference {
   readonly q = signal('');
   readonly page = signal(0);
   readonly canEdit = computed(() => canOpenSub(this.access.current(), 'dokyu', 'services-catalogue'));
-  readonly shown = computed(() => {
-    const n = this.q().trim().toLowerCase();
-    return n ? this.items().filter((s) => [s.name, s.office, s.group].some((v) => v.toLowerCase().includes(n))) : this.items();
-  });
+  readonly shown = computed(() => this.items().filter((s) => [s.name, s.office, s.group].some((v) => textHas(v, this.q()))));
   readonly slice = computed(() => pageOf(this.shown(), this.page()));
   private abort: AbortController | null = null;
 

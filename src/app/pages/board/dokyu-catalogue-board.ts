@@ -15,6 +15,7 @@ import { Pager, pageOf } from '../pager';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 import { PhoneFrame } from './phone-frame';
 import { serviceStatus } from '../../core/status';
+import { textHas } from '../../core/text-match';
 import { RowOpen } from '../row-open';
 
 /** The words of the app's request form (Milagros-Mobile 7d3d868, lib/l10n/app_en.arb and requirement_uploader.dart). */
@@ -494,8 +495,7 @@ export class DokyuCatalogueBoard {
     ];
   });
   private matches(s: Row) {
-    const t = this.q().trim().toLowerCase();
-    return !t || (s.name + ' ' + s.group + ' ' + s.office).toLowerCase().includes(t);
+    return textHas(s.name + ' ' + s.group + ' ' + s.office, this.q());
   }
   /** The services in the app after the chips, search and status; most open requests first when they are counted. */
   protected readonly inApp = computed(() => {

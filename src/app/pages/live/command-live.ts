@@ -79,6 +79,7 @@ import { RequestChat } from '../request-chat';
 import { statusTone } from '../../core/incident-register-api';
 import { NotHere } from '../not-here';
 import { BannerFigure, PageFrame } from '../page-frame';
+import { ScopeNote } from '../scope-note';
 import { BackLink } from '../back-link';
 import { DupSubject, PossibleDuplicates } from './possible-duplicates';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from '../board/board-kit';
@@ -92,6 +93,7 @@ import { DispatchDrafts } from '../../core/dispatch-draft';
 import { CommandSavedNotes } from '../../core/command-saved-note';
 import { fileSize, fileType } from '../../core/files-api';
 import { plural } from '../../core/overview';
+import { textHas } from '../../core/text-match';
 import { RowOpen } from '../row-open';
 const CR = '/sakuna/command-and-response';
 /** When a closure can be proposed (the server's RESPONSE_REQUIRED rule, cases.ts closure). */
@@ -225,6 +227,9 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
     ),
     '/readiness/source': 'Who confirmed it',
     '/readiness/state': 'Is it ready?',
+    // Edge check J7 (25 Dec 2026): 25 hours, or Good until left empty, named a box that isn't on the page.
+    '/readiness/checked_at': 'Checked at',
+    '/readiness/expires_at': 'Good until',
   },
 };
 /**
@@ -492,6 +497,7 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
     LiveUpdates,
     OfficeAssignmentHint,
     PageFrame,
+    ScopeNote,
     BoardTabs,
     BackLink,
     Icon,
@@ -1787,7 +1793,7 @@ export class LiveCommandPage {
    */
   readonly filteredCases = computed(() =>
     this.cases()
-      .filter((c) => `${c.ref} ${c.assessment.title} ${c.barangay}`.toLowerCase().includes(this.search().toLowerCase()))
+      .filter((c) => textHas(`${c.ref} ${c.assessment.title} ${c.barangay}`, this.search()))
       .sort(queueOrder),
   );
   /** S2.33: the closed reports come last, under their own line, so the open work above them reads as the list. */
@@ -3878,6 +3884,9 @@ export class LiveCommandPage {
     if (!t.notes?.trim()) out.push('Note for staff: add your notes.');
     if (t.decision === 'duplicate' && !t.duplicate_of) out.push('Duplicate of incident: give the incident this report repeats.');
     if (t.decision === 'validate' && !t.requirements.length) out.push('Needs: add at least one.');
+    t.requirements.forEach((n, i) => {
+      if (Number(n.quantity) > 100_000) out.push('Required quantity ' + (i + 1) + ': enter 100,000 or less.');
+    });
     if (!t.duplicates_checked) out.push('Before saving, I checked · Duplicates: tick this box.');
     if (t.decision === 'validate')
       for (const [key, label] of TRIAGE_CHECKS)
@@ -4349,7 +4358,8 @@ export class LiveCommandPage {
       keys = d.map((n) => n.capability + ':' + n.unit),
       out: string[] = [];
     if (!d.length) out.push('Add at least one need.');
-    if (d.some((n) => !Number.isInteger(n.quantity) || n.quantity < 1)) out.push('How many: a whole number, 1 or more.');
+    if (d.some((n) => !Number.isInteger(n.quantity) || n.quantity < 1 || n.quantity > 100_000))
+      out.push('How many: a whole number, from 1 to 100,000.');
     if (new Set(keys).size !== keys.length) out.push('Each need once: two lines ask for the same thing.');
     return out;
   }
@@ -5319,8 +5329,13 @@ export class LiveCommandPage {
       typed = c.quantity as unknown,
       quantity = typed === null || typed === '' ? NaN : Number(typed),
       caps = this.resourceFields().capabilities;
-    if (!Number.isInteger(quantity) || quantity < 1) {
-      this.capError.set('How many: enter a whole number, 1 or more. Nothing was added.');
+    // Edge check, limits (25 Dec 2026): the server takes up to 100,000 of one need.
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100_000) {
+      this.capError.set(
+        quantity > 100_000
+          ? 'How many: enter 100,000 or less. Nothing was added.'
+          : 'How many: enter a whole number, 1 or more. Nothing was added.',
+      );
       return;
     }
     this.capError.set('');
@@ -5512,8 +5527,8 @@ export class LiveCommandPage {
       { key: 'office', label: 'Office', bad: !f.office_id },
       {
         key: 'quantity',
-        label: 'How many (a whole number, 1 or more)',
-        bad: f.kind === 'equipment' && !(Number.isInteger(quantity) && quantity >= 1),
+        label: 'How many (a whole number, from 1 to 10,000)',
+        bad: f.kind === 'equipment' && !(Number.isInteger(quantity) && quantity >= 1 && quantity <= 10_000),
       },
       { key: 'notes', label: about, bad: !f.notes.trim() },
     ]
@@ -5572,6 +5587,7 @@ export class LiveCommandPage {
   readonly shiftRows = computed(() => this.resources().filter((r) => !r.resource.reserved_quantity));
   readonly shiftOut = computed(() => this.resources().filter((r) => r.resource.reserved_quantity > 0));
   readonly shiftOutNames = computed(() => listWords(this.shiftOut().map((r) => r.resource.name)));
+  /** Who records readiness checks: Verify, for the whole municipality (edge matrix M13: Dispatch's button asks the same). */
   canCheckShift() {
     return this.municipal() && this.permission('Verify');
   }
@@ -5750,7 +5766,7 @@ export class LiveCommandPage {
       return;
     }
     if (check && JSON.stringify(resourceFields(r!)) !== JSON.stringify(data)) {
-      this.error.set('Save and reload changed resource fields before checking readiness separately.');
+      this.error.set('You changed its details. Press Save changes first, then save the check.');
       return;
     }
     if (!check) {

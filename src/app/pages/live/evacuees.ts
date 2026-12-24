@@ -11,8 +11,9 @@ import { barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
 import { BarangayIds } from '../../core/incident-register-api';
-import { searchWords } from '../../core/text-match';
+import { textHas } from '../../core/text-match';
 import { ApiError, FieldLabels, describeError, isStaleWrite, noSuchRecord } from '../../core/api-client';
 import { plural } from '../../core/overview';
 import { familyNeeds } from '../../core/family-needs';
@@ -319,7 +320,7 @@ export class LiveEvacuees {
    * Test matrix D10.2 (24 Dec 2026): a name search on the families list. It looks through the families loaded on screen
    * (family name or any member's name); Show more families loads the next ones.
    */
-  readonly query = signal('');
+  readonly query = signal(this.route.snapshot?.queryParamMap?.get('q') ?? '');
   // ── FI-51: center, barangay, group and status, from the address ──
   readonly statuses = EVAC_STATUSES;
   readonly brgyShort = barangayShort;
@@ -414,11 +415,9 @@ export class LiveEvacuees {
   }
   readonly shownRows = computed(() => {
     // Edge matrix K5 (24 Dec 2026): accents and case don't matter ("nino" finds "Niño"), as on Check in a family.
-    const q = searchWords(this.query());
-    if (!q) return this.narrowed();
-    return this.narrowed().filter(
-      (c) => searchWords(c.display.family_name).includes(q) || c.display.members.some((m) => searchWords(m.name).includes(q)),
-    );
+    const q = this.query();
+    if (!q.trim()) return this.narrowed();
+    return this.narrowed().filter((c) => textHas(c.display.family_name, q) || c.display.members.some((m) => textHas(m.name, q)));
   });
   /** The registry's selected row (the first shown until one is picked). */
   readonly pickedId = signal('');
@@ -577,6 +576,12 @@ export class LiveEvacuees {
   /** What the assistance form says under its fields: what is missing, or why the server refused it (nothing was saved). */
   readonly aidProblem = signal('');
   constructor() {
+    // Edge matrix O10 (25 Dec 2026): the name search stays in the address beside the filters.
+    if (this.view === 'registry')
+      keepInAddress(
+        () => ({ q: this.query().trim() || null }),
+        (q) => this.query.set(q.get('q') ?? ''),
+      );
     // M5: the barangays this list may show follow the person's access and the header's choice.
     effect(() => {
       const names = this.access.barangaysFor(this.tab);

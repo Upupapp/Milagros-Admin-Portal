@@ -127,8 +127,9 @@ export const distributionSteps: { key: DistributionStep; label: string }[] = [
 ];
 /**
  * A request's status as staff read it. Beginner-clear pass (Ella, 22 Dec 2026): the same few words on every relief tab,
- * each in one colour (`reliefStageTone`): To review, Waiting, Approved, Ready to hand out, Handed out, Declined. The
- * resident's own word (Under review, Ready to collect, Collected…) is shown apart, as "The resident sees".
+ * each in one colour (`reliefStageTone`): To review, Waiting, Approved, Ready to hand out, Handed out, Declined. Between
+ * the release and the family's receipt it reads Being handed out (edge matrix U11, 25 Dec 2026): the app has left "Ready
+ * to collect" by then. The resident's own word (Under review, Ready to collect, Collected…) is shown apart, as "The resident sees".
  */
 export function distributionPhaseLabel(phase: DistributionPhase): string {
   return {
@@ -138,10 +139,10 @@ export function distributionPhaseLabel(phase: DistributionPhase): string {
     under_review: 'To review',
     approved: 'Approved',
     reserved: 'Ready to hand out',
-    released: 'Ready to hand out',
-    delivery_recorded: 'Ready to hand out',
+    released: 'Being handed out',
+    delivery_recorded: 'Being handed out',
     declined: 'Declined',
-    in_transit: 'Ready to hand out',
+    in_transit: 'Being handed out',
     received: 'Handed out',
     distributed: 'Handed out',
     // Relief plan 4.5, 4.6, 4.8 (18 Dec 2026).

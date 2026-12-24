@@ -764,7 +764,7 @@ export class LivePreparednessPage {
     }
     // Bug 6: an empty or invalid evidence form is not sent, and an unchanged one is not reported as saved.
     if (kind === 'evidence') {
-      const problems = evidenceProblems(assessmentFields(d), manilaDay());
+      const problems = evidenceProblems(assessmentFields(d), manilaDay(), b.assessment);
       if (problems.length || !this.dirtyFields()) {
         this.refuse(kind, problems.length ? problems.join(' ') : 'Nothing to save: the evidence is the same as the saved version.');
         return;

@@ -1,7 +1,8 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfilesApi, ManagedCentre, normalizedReportedServices } from '../../core/centre-profiles-api';
 import { CentreReadinessApi, RTotals, RView } from '../../core/centre-readiness-api';
@@ -347,6 +348,35 @@ export class SakunaCentresBoard {
   private readonly brgyState = inject(BarangayFilterState);
   /** The barangays in this person's area, from the server's list. */
   private readonly brgys = signal<{ id: string; name: string }[]>([]);
+  /** Edge matrix O9 (25 Dec 2026): the barangays named in the address, until the server's list gives their ids. */
+  private readonly askedBrgys = signal<string | null>(null);
+  /** The ticked barangays by name for the address; null when every barangay is shown. */
+  private readonly brgyNames = computed(() => {
+    const asked = this.askedBrgys(),
+      all = this.brgys();
+    if (asked !== null) return asked;
+    if (!all.length || all.every((b) => this.brgyState.has(b.id))) return null;
+    return all
+      .filter((b) => this.brgyState.has(b.id))
+      .map((b) => b.name)
+      .join(',');
+  });
+  /** Ticks the barangays an address names ('' is none of them); names not on the list are left out. */
+  private pickBrgys(names: string) {
+    const want = names.split(',').filter(Boolean),
+      ids = this.brgys().filter((b) => want.includes(b.name));
+    this.brgyState.picked.set(want.length && !ids.length ? null : new Set(ids.map((b) => b.id)));
+    this.askedBrgys.set(null);
+  }
+  private readAddress(q: ParamMap, opening = false) {
+    this.sort.set(q.get('sort') === 'name' ? 'name' : 'full');
+    const names = q.get('barangays');
+    if (names === null) {
+      // Opened from Map, the choice made there holds (they share it); a plain link pressed here shows every barangay.
+      if (!opening) this.brgyState.picked.set(null);
+    } else if (this.brgys().length) this.pickBrgys(names);
+    else this.askedBrgys.set(names);
+  }
   protected readonly brgyOptions = computed<BarangayOption[]>(() => {
     const scope = this.access.scopeFilter();
     return this.brgys()
@@ -434,6 +464,11 @@ export class SakunaCentresBoard {
       const v = q.get('status') ?? '';
       this.status.set((STATUSES as readonly string[]).includes(v) || isReadyFilter(v) ? v : '');
     });
+    this.readAddress(this.route.snapshot.queryParamMap, true);
+    keepInAddress(
+      () => ({ sort: this.sort() === 'name' ? 'name' : null, barangays: this.brgyNames() }),
+      (q) => this.readAddress(q),
+    );
     effect(() => {
       const key = this.viewKey();
       untracked(() => {
@@ -468,6 +503,8 @@ export class SakunaCentresBoard {
       if (epoch !== this.epoch) return;
       const names = new Map(refs.items.map((b) => [b.id, b.name]));
       this.brgys.set(refs.items);
+      const asked = this.askedBrgys();
+      if (asked !== null && refs.items.length) this.pickBrgys(asked);
       const scope = this.access.scopeFilter();
       const cards = rows.map((r) => this.card(r, names)).filter((c) => scope === 'ALL' || c.barangay === scope);
       this.cards.set(cards);

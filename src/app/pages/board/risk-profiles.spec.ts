@@ -358,6 +358,67 @@ describe('FI-54 (24 Dec 2026): the banner counts open their group, and the filte
   });
 });
 
+describe('Edge matrix O12 (25 Dec 2026): the board’s sort, search and page are in the address', () => {
+  it('opens on them, and a new search starts at its first page', async () => {
+    const rows = Array.from({ length: 12 }, (_, i) => row('Synthetic ' + String(i + 1).padStart(2, '0')));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'sakuna/barangay-preparedness/risk', component: RiskProfilesBoard }]),
+        { provide: AccessService, useValue: access(person({ sakuna: prep })) },
+        { provide: RiskProfileApi, useValue: { list: async () => page(rows) } },
+      ],
+    });
+    const h = await RouterTestingHarness.create();
+    await h.navigateByUrl('/sakuna/barangay-preparedness/risk?sort=name&page=2', RiskProfilesBoard);
+    const el = h.routeNativeElement as HTMLElement,
+      router = TestBed.inject(Router);
+    const names = () => Array.from(el.querySelectorAll('tbody .t')).map((a) => a.textContent?.trim());
+    await until(
+      () => names().length === 2,
+      () => h.detectChanges(),
+    );
+    expect(names()).toEqual(['Synthetic 11', 'Synthetic 12']);
+    expect(router.url).toBe('/sakuna/barangay-preparedness/risk?sort=name&page=2');
+    const box = el.querySelector<HTMLInputElement>('app-table-search input')!;
+    box.value = '03';
+    box.dispatchEvent(new Event('input'));
+    await until(
+      () => names().join() === 'Synthetic 03' && router.url === '/sakuna/barangay-preparedness/risk?sort=name&q=03',
+      () => h.detectChanges(),
+    );
+  });
+});
+
+describe('Edge matrix Q7 (25 Dec 2026): whose planning checks the figure counts', () => {
+  it('names the barangay chosen at the top, and never says all barangays for part of them', async () => {
+    const who = access(person({ sakuna: prep }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: who },
+        { provide: RiskProfileApi, useValue: { list: async () => page([row('Tawad'), row('Bara')]) } },
+      ],
+    });
+    const f = TestBed.createComponent(RiskProfilesBoard);
+    const card = () =>
+      Array.from((f.nativeElement as HTMLElement).querySelectorAll('app-kpi-card')).find((c) =>
+        c.textContent!.includes('Open planning checks'),
+      )?.textContent ?? '';
+    const shows = (words: string) =>
+      until(
+        () => card().includes(words),
+        () => f.detectChanges(),
+      );
+    await shows('Across all barangays');
+    who.scopeFilter.set('Tawad');
+    await shows('In Barangay Tawad');
+    expect(card()).not.toContain('Across all barangays');
+    who.scopeFilter.set('ALL');
+    who.current.update((p) => ({ ...p, scope: ['Tawad', 'Bara'] }));
+    await shows('Across your barangays');
+  });
+});
+
 describe('Test matrix F3.5 (24 Dec 2026): the planning checks in a sentence', () => {
   it('says all checks are done instead of "0 checks are still open and 0 not reviewed yet", and leaves out a zero part', () => {
     const words = (x: { complete: number; open: number; unknown: number }) =>

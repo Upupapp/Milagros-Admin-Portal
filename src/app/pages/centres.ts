@@ -18,6 +18,7 @@ import {
 import { CentreIntakeStore } from '../core/centre-intake';
 import { exactDateTime } from '../core/dates';
 import { Toasts } from '../core/toast';
+import { textHas } from '../core/text-match';
 
 @Component({
   selector: 'app-centres',
@@ -54,9 +55,7 @@ export class CentresPage {
       .all()
       .filter((c) => canReadCentre(this.access.current(), c))
       .filter(
-        (c) =>
-          `${c.name} ${c.barangay} ${c.manager}`.toLowerCase().includes(this.query().toLowerCase()) &&
-          (this.status() === 'All' || c.status === this.status()),
+        (c) => textHas(`${c.name} ${c.barangay} ${c.manager}`, this.query()) && (this.status() === 'All' || c.status === this.status()),
       ),
   );
   readonly targets = computed(() => this.store.all().filter((c) => c.id !== this.id() && canReadCentre(this.access.current(), c)));

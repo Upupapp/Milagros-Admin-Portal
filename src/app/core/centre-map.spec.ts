@@ -1,4 +1,4 @@
-import { completePoint, destinationUrl, mapPoint, projectPoint, relativePoint, viewportTiles } from './centre-map';
+import { completePoint, destinationUrl, mapPoint, nearMilagros, projectPoint, relativePoint, viewportTiles } from './centre-map';
 describe('S05 geographic map semantics', () => {
   it('keeps zero coordinates valid and missing/invalid pairs unavailable', () => {
     expect(completePoint(0, 0)).toBe(true);
@@ -39,5 +39,15 @@ describe('S05 geographic map semantics', () => {
     expect(map.searchParams.get('query')).toBe('0,0');
     expect(directions.searchParams.get('destination')).toBe('-1.25,123.5');
     expect(directions.searchParams.has('origin')).toBe(false);
+  });
+  it('J5 (edge check, 25 Dec 2026): tells a point in or around Milagros from one in another place', () => {
+    expect(nearMilagros(12.2191, 123.5089)).toBe(true);
+    // Masbate City, next door: still on the map.
+    expect(nearMilagros(12.3686, 123.6417)).toBe(true);
+    // Manila, Cebu City, latitude and longitude the wrong way round, and no position at all (0, 0).
+    expect(nearMilagros(14.5995, 120.9842)).toBe(false);
+    expect(nearMilagros(10.3157, 123.8854)).toBe(false);
+    expect(nearMilagros(123.4875, 12.1967)).toBe(false);
+    expect(nearMilagros(0, 0)).toBe(false);
   });
 });

@@ -7,6 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { DamageApi, type DamageEvent } from '../../core/damage-api';
 import { DisastersApi } from '../../core/disasters-api';
+import { Clock } from '../../core/clock';
 import { manilaDay } from '../../core/dates';
 import type { ReliefContext, ReliefCycle } from '../../core/relief-api';
 import { ReliefStockApi, type StockLot } from '../../core/relief-stock-api';
@@ -20,6 +21,7 @@ import { routes } from '../../app.routes';
 import { apiMode } from '../../core/guards';
 import { ReliefNextRoundPage, disasterRoundName, regularRoundName } from './relief-next-round';
 import { leaveNextRound } from './relief-next-round-leave';
+import { until } from '../../../testing/until';
 
 describe('Start the next round names', () => {
   it('names a regular round by its months', () => {
@@ -385,6 +387,31 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
     expect(api.createCycle).toHaveBeenCalledTimes(1);
     expect(api.createCycle.mock.calls[0]![0].data).toMatchObject({ kind: 'disaster', event_id: newEvent });
     expect(damage.createEvent.mock.invocationCallOrder[0]).toBeLessThan(api.createCycle.mock.invocationCallOrder[0]!);
+  });
+
+  it('Edge check J1 (25 Dec 2026): left open past midnight, a new disaster starts on the new day and nothing counts as typed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-24T15:50:00Z')); // 24 Dec, 11:50 PM in Milagros
+      const { page, damage, render } = await setup({ who: recorder() });
+      await until(() => page.office() === office, render);
+      page.choose('disaster');
+      await until(() => page.disasters()?.length === 0, render);
+      expect(page.newEvent().started_on).toBe('2026-12-24');
+      expect(page.eventTried()).toBe(false);
+      vi.setSystemTime(new Date('2026-12-24T16:05:00Z'));
+      TestBed.inject(Clock).tick();
+      await until(() => page.newEvent().started_on === '2026-12-25', render);
+      expect(page.eventTried()).toBe(false);
+      page.setEvent('Sample typhoon');
+      page.setNewEvent({ ...page.newEvent(), hazard: 'typhoon' });
+      expect(page.eventTried()).toBe(true);
+      await page.start();
+      expect(page.error()).toBe('');
+      expect(damage.createEvent.mock.calls[0]![0]).toMatchObject({ name: 'Sample typhoon', started_on: '2026-12-25' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('FI-41: asks the signal level only for a typhoon, and records an earthquake with no signal', async () => {

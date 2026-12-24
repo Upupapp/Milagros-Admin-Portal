@@ -284,6 +284,10 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     status.dispatchEvent(new Event('change'));
     await t.settle(() => t.calls('/staff/incident-register').some((c) => c.search.includes('phase=validated')));
     expect(t.text()).not.toContain(note);
+    // Another link opened on the same list is read afresh, and its bad part is said.
+    await t.harness.navigateByUrl('/sakuna/incident-reports?phase=bogus');
+    await t.settle(() => t.text().includes("The phase in this link can't be used, so the list is not filtered by it."));
+    await t.settle(() => t.router.url === '/sakuna/incident-reports');
   });
 
   it('N11: a link with a From date only lists the reports from that day', async () => {
@@ -423,6 +427,35 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(t.body.querySelector<HTMLSelectElement>('.toolbar select')!.value).toBe('');
     expect(t.text()).not.toContain('Only open reports');
     expect(t.button('Show all reports')).toBeUndefined();
+  });
+
+  it('Edge matrix Q3 (25 Dec 2026): open reports with no dates are listed from any day, as the Overview counts them', async () => {
+    register = () => ({
+      status: 200,
+      body: {
+        items: [APP],
+        next_cursor: null,
+        range: { from: '2000-01-01', to: null, defaulted: false },
+        sources: { command: ok(1), legacy: ok(0) },
+      },
+    });
+    const t = await open('sa', '/sakuna/incident-reports?status=open');
+    const asked = () => new URLSearchParams(t.calls('/staff/incident-register').at(-1)!.search);
+    await t.settle(() => t.text().includes('Reports received on any day.'));
+    expect([asked().get('open_only'), asked().get('from'), asked().get('to')]).toEqual(['true', '2000-01-01', null]);
+    // The address keeps only what the person chose.
+    expect(t.router.url).toBe('/sakuna/incident-reports?status=open');
+    const status = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
+    // One step of the open ones too, and never the closed ones or a list with no status: those keep the last 90 days.
+    for (const [value, from] of [
+      ['phase:received', '2000-01-01'],
+      ['phase:closed', null],
+    ] as const) {
+      status.value = value;
+      status.dispatchEvent(new Event('change'));
+      await t.settle(() => asked().get('phase') === value.slice(6));
+      expect(asked().get('from'), value).toBe(from);
+    }
   });
 
   it('board 3: the Awaiting validation and Responding figures open the list on their phase (`?phase=`)', async () => {
@@ -593,6 +626,58 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(t.button('Previous')!.disabled).toBe(false);
     t.button('Previous')!.click();
     await t.settle(() => t.text().includes('IR-2026-0002'));
+  });
+
+  it('edge matrix O2: a report opened from page 2 of a filtered list leads back to that page, with the filters and the search', async () => {
+    register = (c) => {
+      const cur = new URLSearchParams(c.search).get('cursor');
+      return {
+        status: 200,
+        body: { items: cur ? [LEGACY] : [APP], next_cursor: cur ? null : 'c2', sources: { command: ok(1), legacy: ok(1) } },
+      };
+    };
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0002'));
+    const source = t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!;
+    source.value = 'resident';
+    source.dispatchEvent(new Event('change'));
+    const search = t.body.querySelector<HTMLInputElement>('input[type="search"][placeholder^="Reference"]')!;
+    search.value = 'flood';
+    search.dispatchEvent(new Event('input'));
+    search.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    await t.settle(() => t.router.url === '/sakuna/incident-reports?source=resident&q=flood');
+    await t.settle(() => t.button('Next')?.disabled === false);
+    t.button('Next')!.click();
+    await t.settle(() => t.router.url.endsWith('&page=2') && t.text().includes('IR-2026-0001'));
+    const list = t.router.url;
+    await t.harness.navigateByUrl('/sakuna/incident-reports/i1');
+    await t.settle(() => t.text().includes('Synthetic: water rising'));
+    const before = t.calls('/staff/incident-register').length;
+    await t.harness.navigateByUrl(list);
+    await t.settle(() => t.text().includes('IR-2026-0001') && t.button('Previous')?.disabled === false);
+    const asked = t.calls('/staff/incident-register').slice(before);
+    expect(asked.length).toBe(1);
+    const q = new URLSearchParams(asked[0].search);
+    expect([q.get('source'), q.get('q'), q.get('cursor')]).toEqual(['resident', 'flood', 'c2']);
+    expect(t.router.url).toBe(list);
+    // The side menu's plain link, pressed while the list is open, clears it.
+    await t.harness.navigateByUrl('/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0002'));
+    expect(t.router.url).toBe('/sakuna/incident-reports');
+    expect(t.body.querySelector<HTMLInputElement>('input[type="search"][placeholder^="Reference"]')!.value).toBe('');
+  });
+  it('edge matrix O2: a copied link to page 2 opens the first page, and drops the page it never read', async () => {
+    const t = await open('sa', '/sakuna/incident-reports?phase=received&page=2');
+    await t.settle(() => t.text().includes('IR-2026-0002') && t.router.url === '/sakuna/incident-reports?phase=received');
+    const q = new URLSearchParams(t.calls('/staff/incident-register').at(-1)!.search);
+    expect([q.get('phase'), q.get('cursor')]).toEqual(['received', null]);
+  });
+  it('edge matrix O5: a page of reports with no location has one line and no empty map', async () => {
+    const t = await open('sa', '/sakuna/incident-reports');
+    if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
+    await t.settle(() => t.text().includes('IR-2026-0002'));
+    expect(t.body.querySelector('app-incident-map')).toBeNull();
+    expect(t.text()).toContain('0 of 3 reports on this page have a location, so there is no map.');
   });
 
   it('opens an older-app report on its own page, with its photo, and acknowledges then closes it with the version', async () => {

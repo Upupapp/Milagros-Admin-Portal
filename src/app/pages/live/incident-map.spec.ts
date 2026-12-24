@@ -170,4 +170,32 @@ describe('Incident map framing (core/centre-map.ts)', () => {
     // One point: the closest zoom allowed.
     expect(fitPoints([pts[0]], { w: 768, h: 320 }, 28)!.zoom).toBe(16);
   });
+  it('J5 (edge check, 25 Dec 2026): one report from another place does not shrink the map; it is counted and opens on request', () => {
+    const { f, el, pins, button } = render();
+    const refs = () => pins().map((p) => p.getAttribute('aria-label')!.split(',')[0]);
+    f.componentInstance.pins.set([
+      pin('a', 'received', 12.2, 123.49),
+      pin('b', 'responding', 12.21, 123.5),
+      pin('c', 'received', 14.5995, 120.9842),
+    ]);
+    f.detectChanges();
+    expect(refs()).toEqual(['IR-2026-0010', 'IR-2026-0011']);
+    const line = () => el.querySelector('.far')?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(line()).toBe('1 report is outside Milagros, so not on this map. Show it');
+    button('Show it').click();
+    f.detectChanges();
+    expect(refs()).toEqual(['IR-2026-0010', 'IR-2026-0011', 'IR-2026-0012']);
+    expect(line()).toBe('1 report is outside Milagros. Show Milagros only');
+    button('Show Milagros only').click();
+    f.detectChanges();
+    expect(refs()).toHaveLength(2);
+    // Chosen in the page's list: the map opens on it.
+    f.componentInstance.picked.set('c');
+    f.detectChanges();
+    expect(refs()).toHaveLength(3);
+    // Every pin in Milagros: nothing is said.
+    f.componentInstance.pins.set([pin('a', 'received', 12.2, 123.49)]);
+    f.detectChanges();
+    expect(line()).toBeUndefined();
+  });
 });

@@ -30,6 +30,7 @@ import { QueuePanel } from './queue-panel';
 import { SampleNotice } from './sample-notice';
 import { Toasts } from '../core/toast';
 import { exportFileName, oneBarangay } from '../core/file-names';
+import { textHas } from '../core/text-match';
 
 type Row = (string | number)[];
 
@@ -738,6 +739,5 @@ export class ConfigPage {
   protected readonly label = displayLabel;
   protected shown = (key: string, v: string | number) => (SERVICE_COLS.has(key) ? serviceName(String(v)) : v);
   /** Search finds a cell by what it holds or by what it shows (an item or the app's name for its service). */
-  private hit = (key: string, v: string | number, q: string) =>
-    String(v).toLowerCase().includes(q) || String(this.shown(key, v)).toLowerCase().includes(q);
+  private hit = (key: string, v: string | number, q: string) => textHas(String(v), q) || textHas(String(this.shown(key, v)), q);
 }

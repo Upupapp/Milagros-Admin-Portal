@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
+import { Clock } from '../../core/clock';
 import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, DisasterEnds, PinnedDisasters } from '../../core/disasters-api';
 import { Disasters, day, disasterViews, endRefusal } from './disasters';
 import { IncidentRegisterApi, RegisterItem } from '../../core/incident-register-api';
@@ -439,6 +440,70 @@ describe('Sakuna step 2: Disasters', () => {
     // Without access to the counts, it says so in words, never 0.
     const none = await setup({ url: '/sakuna/disasters/d1?tab=evacuation' });
     await vi.waitFor(() => expect(none.text()).toContain('Today’s counts aren’t in your access.'));
+  });
+
+  it('Edge matrix O1 (25 Dec 2026): the list’s search and state chip are in its address, for Back and a reload', async () => {
+    const list = [
+      item(disaster()),
+      item(disaster({ id: 'd2', name: 'Sample flood', hazard: 'flood', level: 'none', state: 'monitoring' }), null),
+      item(disaster({ id: 'd3', name: 'Sample quake', state: 'monitoring' }), null),
+    ];
+    const s = await setup({ list, url: '/sakuna/disasters?state=monitoring&q=flood' });
+    const router = TestBed.inject(Router),
+      box = () => s.el().querySelector<HTMLInputElement>('input[placeholder="Find a disaster by name"]')!,
+      on = () => Array.from(s.el().querySelectorAll('button[aria-pressed="true"]')).map((b) => b.textContent!.trim().split(/\s/)[0]);
+    await until(() => s.text().includes('Sample flood'));
+    expect(box().value).toBe('flood');
+    expect(on()).toEqual(['Monitoring']);
+    expect(s.text()).not.toContain('Sample quake');
+    box().value = 'quake';
+    box().dispatchEvent(new Event('input'));
+    await until(() => s.text().includes('Sample quake') && router.url === '/sakuna/disasters?state=monitoring&q=quake');
+    // The menu's own link starts over.
+    await s.go('/sakuna/disasters');
+    await until(() => box().value === '' && on().join() === 'All');
+    expect(router.url).toBe('/sakuna/disasters');
+  });
+
+  it('Edge matrix M5 and M8 (25 Dec 2026): staff limited to Tawad read whose centers and advisories they see, never the town’s', async () => {
+    const managed = {
+      status: 'available',
+      reasons: [],
+      complete: true,
+      checked_at: '',
+      data: { reported_open_centres: 1, present_people: 5, present_families: 2, capacity_residual_people: 35, by_centre: [] },
+    };
+    const tawad = person(
+      { 'Reports & executive': ['View'], 'Evacuation centres': ['View'], 'Advisories & alerts': ['View'] },
+      { scope: ['Tawad'] },
+    );
+    const s = await setup({
+      url: '/sakuna/disasters/d1?tab=evacuation',
+      who: tawad,
+      centres: { managed },
+      advisories: { ...ADVISORIES, managed: { ...ADVISORIES.managed, data: { in_effect_now: 0 } }, in_effect_items: [] },
+    });
+    await until(() => s.text().includes('People inside'));
+    expect(s.text()).toContain('Only the centers in Barangay Tawad are counted, not the whole municipality, and not per disaster.');
+    expect(s.text()).not.toContain('counted for the whole municipality');
+    await s.go('/sakuna/disasters/d1');
+    await until(() => s.text().includes('No advisory that goes only to Barangay Tawad is in effect.'));
+    expect(s.text()).toContain('One for the whole municipality may be: it isn’t listed here, and residents see it in the app.');
+    expect(s.text()).not.toContain('No advisories are in effect now.');
+    // The printed page says the same.
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    Array.from(s.el().querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Print situation now')!
+      .click();
+    await until(() => print.mock.calls.length > 0);
+    const sheet = document.querySelector('body > .print-sheet')!.textContent!;
+    expect(sheet).toContain('Only the centers in Barangay Tawad, not the whole municipality, and not only for this disaster.');
+    expect(sheet).toContain('No advisory that goes only to Barangay Tawad is in effect.');
+    TestBed.resetTestingModule();
+    // With some listed, the page still says what the list leaves out.
+    const some = await setup({ url: '/sakuna/disasters/d1', who: tawad });
+    await until(() => some.text().includes('Sample flood advisory'));
+    expect(some.text()).toContain('You see only the advisories that go to Barangay Tawad and nowhere else.');
   });
 
   it('shows the evacuees on record from imported lists on the Overview, linked to the lists, only when there are some', async () => {
@@ -1382,5 +1447,123 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     expect(s.text()).toContain('None due: this disaster is completed. A final SitRep saves its figures at the close.');
     expect(button(s, 'Generate final SitRep')).toBeTruthy();
     expect(button(s, 'Generate SitRep')).toBeUndefined();
+  });
+});
+
+describe('Edge checks (25 Dec 2026): a page left open, and slips of the year', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const type = (root: HTMLElement, sel: string, v: string) => {
+    const box = root.querySelector<HTMLInputElement>(sel)!;
+    box.value = v;
+    box.dispatchEvent(new Event('input'));
+  };
+  const at = (iso: string) => {
+    vi.setSystemTime(new Date(iso));
+    TestBed.inject(Clock).tick();
+  };
+  const openStart = (s: { el: () => HTMLElement }) =>
+    Array.from(s.el().querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Start a disaster record')!
+      .click();
+  const submit = (s: { el: () => HTMLElement }) => s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
+
+  it('J1: a page opened before midnight starts the form on the new day, and takes that day', async () => {
+    vi.setSystemTime(new Date('2026-12-24T15:50:00Z')); // 24 Dec, 11:50 PM in Milagros
+    const s = await setup();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    // 25 Dec, 12:10 AM: nothing told the page yet; opening the form reads the clock.
+    vi.setSystemTime(new Date('2026-12-24T16:10:00Z'));
+    openStart(s);
+    const day = () => s.el().querySelector<HTMLInputElement>('#dz-start')!;
+    expect(day().value).toBe('2026-12-25');
+    expect(day().max).toBe('2026-12-25');
+    type(s.el(), '#dz-name', 'Sample fire');
+    pickKind(s.el(), 'fire');
+    submit(s);
+    await until(() => s.api.create.mock.calls.length > 0);
+    expect(s.api.create).toHaveBeenCalledWith(expect.objectContaining({ started_on: '2026-12-25' }));
+  });
+
+  it('J1: a form left open past midnight moves on only while it is blank; a day staff picked stays', async () => {
+    vi.setSystemTime(new Date('2026-12-24T15:50:00Z'));
+    const s = await setup({ url: '/sakuna/disasters?start=1' });
+    const day = () => s.el().querySelector<HTMLInputElement>('#dz-start')!;
+    expect(day().value).toBe('2026-12-24');
+    at('2026-12-24T16:10:00Z');
+    expect(day().value).toBe('2026-12-25');
+    type(s.el(), '#dz-start', '2026-12-25');
+    at('2026-12-25T16:10:00Z');
+    expect(day().value).toBe('2026-12-25');
+    expect(day().max).toBe('2026-12-26');
+  });
+
+  it('J2: refuses the year 1900 and says why; a drought that began long ago is asked about once', async () => {
+    vi.setSystemTime(new Date('2026-12-25T02:00:00Z'));
+    const s = await setup({ url: '/sakuna/disasters?start=1' });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    type(s.el(), '#dz-name', 'Sample drought');
+    pickKind(s.el(), 'drought');
+    type(s.el(), '#dz-start', '1900-01-01');
+    submit(s);
+    expect(s.text()).toContain('The year 1900 can’t be right.');
+    expect(s.el().querySelector('#dz-year-ok')).toBeNull();
+    type(s.el(), '#dz-start', '2025-08-01');
+    submit(s);
+    expect(s.text()).toContain('Is this the right year? 1 Aug 2025 is more than a year ago.');
+    expect(s.api.create).not.toHaveBeenCalled();
+    const yes = s.el().querySelector<HTMLInputElement>('#dz-year-ok')!;
+    yes.checked = true;
+    yes.dispatchEvent(new Event('change'));
+    expect(s.text()).not.toContain('Is this the right year?');
+    submit(s);
+    await until(() => s.api.create.mock.calls.length > 0);
+    expect(s.api.create.mock.calls[0][0]).toEqual({
+      client_uuid: expect.any(String),
+      name: 'Sample drought',
+      hazard: 'drought',
+      level: 'none',
+      started_on: '2025-08-01',
+      state: 'active',
+    });
+  });
+
+  it('R2: a SitRep that falls due while the page is open turns overdue without a reload', async () => {
+    vi.setSystemTime(new Date('2026-12-25T09:30:00Z')); // 5:30 PM
+    const sr = sitrep({ next_due_at: '2026-12-25T10:00:00Z', overdue: false });
+    const s = await setup({ list: [item(disaster(), 120, sr)], one: item(disaster(), 120, sr) });
+    const words = () => s.el().querySelector('.drow .due')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(words()).toBe('Due in 30 min');
+    at('2026-12-25T10:05:00Z');
+    expect(words()).toBe('Overdue, due 5 min ago');
+    expect(s.el().querySelectorAll('.drow .due.late').length).toBe(1);
+    // The disaster's own SitReps tab says it too.
+    vi.setSystemTime(new Date('2026-12-25T09:30:00Z'));
+    TestBed.inject(Clock).tick();
+    await s.go('/sakuna/disasters/d1?tab=sitreps');
+    await until(
+      () => !!s.el().querySelector('.due.big'),
+      () => s.el(),
+    );
+    expect(s.el().querySelector('.due.big')!.classList.contains('late')).toBe(false);
+    at('2026-12-25T10:05:00Z');
+    expect(s.el().querySelector('.due.big')!.textContent).toContain('Overdue: SitRep 3 was due 5 min ago');
+  });
+
+  it('K2: "nino " finds the disaster named with Niño', async () => {
+    vi.setSystemTime(new Date('2026-12-25T02:00:00Z'));
+    const s = await setup({
+      list: [
+        item(disaster({ name: 'Flooding with Tropical Storm Niño' }), 1, null),
+        item(disaster({ id: 'd2', name: 'Sample fire' }), 1, null),
+      ],
+    });
+    const names = () => Array.from(s.el().querySelectorAll('.drow .dname')).map((h) => h.textContent!.trim());
+    expect(names()).toHaveLength(2);
+    type(s.el(), 'input[type="search"]', 'nino ');
+    expect(names()).toEqual(['Flooding with Tropical Storm Niño']);
   });
 });

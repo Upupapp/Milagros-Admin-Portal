@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
+import { textHas } from '../../core/text-match';
 import type { CatalogService } from '../live/dokyu-catalogue-reference';
 import { ListState } from '../live/live-bits';
 import { BannerFigure, PageFrame } from '../page-frame';
@@ -94,12 +95,7 @@ export class DokyuFeesBoard {
   protected readonly page = signal(0);
   protected readonly canEdit = computed(() => canOpenSub(this.access.current(), 'dokyu', 'services-catalogue'));
   protected readonly canPayments = computed(() => canOpenSub(this.access.current(), 'payments', 'transactions'));
-  protected readonly shown = computed(() => {
-    const n = this.q().trim().toLowerCase();
-    return n
-      ? this.cat.items().filter((s) => [s.name, s.office, s.group].some((v) => (v ?? '').toLowerCase().includes(n)))
-      : this.cat.items();
-  });
+  protected readonly shown = computed(() => this.cat.items().filter((s) => [s.name, s.office, s.group].some((v) => textHas(v, this.q()))));
   protected readonly slice = computed(() => pageOf(this.shown(), this.page()));
   protected readonly picked = computed<CatalogService | null>(
     () => this.cat.items().find((s) => s.key === this.cat.selected()) ?? this.shown()[0] ?? null,

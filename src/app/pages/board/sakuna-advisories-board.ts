@@ -1,6 +1,8 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advisory-scope';
+import { ScopeNote } from '../scope-note';
 import { ApiError, describeError } from '../../core/api-client';
 import { AlertsApi, AlertTask, CanonicalAlert } from '../../core/alerts-api';
 import { tabByKey } from '../../core/nav';
@@ -32,15 +34,18 @@ const levelOf = (v: string | null | undefined) => (v && v in LEVEL ? v : '');
  */
 @Component({
   selector: 'app-sakuna-advisories-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, OfficeAssignmentHint],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, OfficeAssignmentHint, ScopeNote],
   template: `
     <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisories & alerts" [board]="true" [live]="true" icon="megaphone" [figures]="figures()" [desc]="desc">
+      <app-scope-note inBanner />
       @if (canCompose()) { <a inBanner class="btn light" [routerLink]="base + '/compose'"><app-icon name="plus" [size]="16" />New advisory</a> }
       <!-- Connected modules (23 Dec 2026): Print only when something is live; with nothing live it printed an empty sheet. -->
       <!-- Test matrix B5.7: Print shows on every view only while something is live; it prints the live advisories. -->
       @if (canView() && !loading() && !error() && !noOffice() && lists().live.length) { <button inBanner type="button" class="btn light" (click)="print()"><app-icon name="doc" [size]="16" />Print live advisories</button> }
     </app-page-frame>
     <app-board-tabs label="Advisories views" [tabs]="chips()" [(selected)]="view" />
+    <!-- Edge matrix M8 (25 Dec 2026): a limited person's list leaves out town-wide advisories, so it says so, empty or not. -->
+    @if (leftOut(); as t) { <p class="notice" role="note">{{ t }}</p> }
     @if (view() === 'approvals' && canView() && !loading() && lists().approvals.length) {
       <!-- FI-37 (24 Dec 2026): Approvals by the step each advisory waits for, so the person finds their own work. -->
       <nav class="steps" aria-label="Approvals by next step">
@@ -48,6 +53,7 @@ const levelOf = (v: string | null | undefined) => (v && v in LEVEL ? v : '');
           <button type="button" class="stepchip" [class.on]="step() === s.value" [attr.aria-pressed]="step() === s.value" (click)="pickStep(s.value)">{{ s.label }} <b>{{ s.count }}</b></button>
         }
       </nav>
+      @if (pastEnds()) { <p class="bnote">{{ pastEnds() === 1 ? '1 ended before it was published, so it isn’t counted as waiting. Open it to change its dates.' : pastEnds() + ' ended before they were published, so they aren’t counted as waiting. Open each one to change its dates.' }}</p> }
       @if (step() === 'approve' && mineLeftOut()) { <p class="bnote">{{ mineLeftOut() }} you reviewed {{ mineLeftOut() === 1 ? 'is' : 'are' }} left out: someone else approves {{ mineLeftOut() === 1 ? 'it' : 'them' }}.</p> }
     }
     @if (view() === 'live' && levelPick() && canView() && !noOffice() && !loading() && !quiet()) {
@@ -62,13 +68,13 @@ const levelOf = (v: string | null | undefined) => (v && v in LEVEL ? v : '');
         <div class="quiet">
           <section class="qhero" aria-labelledby="q-h" role="status">
             <span class="qart" aria-hidden="true"><app-icon name="megaphone" [size]="56" /></span>
-            <span class="qtext"><span class="qkick">Live now</span><h2 id="q-h">All quiet · 0 advisories live</h2><span class="qsub">No advisory is in effect, so residents see none in the app. Danger, Warning and Information are all at 0.</span></span>
+            <span class="qtext"><span class="qkick">Live now</span><h2 id="q-h">{{ mineOnly() ? 'No advisory only for ' + mineOnly() + ' is live' : 'All quiet · 0 advisories live' }}</h2><span class="qsub">{{ mineOnly() ? 'One for the whole municipality may be in effect, and residents see it in the app. To know, check the Milagros app or ask the MDRRMO.' : 'No advisory is in effect, so residents see none in the app. Danger, Warning and Information are all at 0.' }}</span></span>
           </section>
           <nav class="qacts" aria-label="Quick actions">
             @if (canCompose()) {
               <a class="qact" [routerLink]="base + '/compose'"><span class="qi" aria-hidden="true"><app-icon name="edit" [size]="16" /></span><b>Write an advisory</b><small>Start a draft for review</small></a>
             }
-            <button type="button" class="qact" (click)="view.set('approvals')"><span class="qi" aria-hidden="true"><app-icon name="check" [size]="16" /></span><b>Approvals</b><small>{{ lists().approvals.length }} waiting</small></button>
+            <button type="button" class="qact" (click)="view.set('approvals')"><span class="qi" aria-hidden="true"><app-icon name="check" [size]="16" /></span><b>Approvals</b><small>{{ waiting().length }} waiting</small></button>
             <button type="button" class="qact" (click)="view.set('history')"><span class="qi" aria-hidden="true"><app-icon name="clock" [size]="16" /></span><b>History</b><small>{{ lists().history.length }} past {{ lists().history.length === 1 ? 'advisory' : 'advisories' }}</small></button>
             @if (canTarget()) {
               <!-- In place of "Print live advisories · Nothing to print now": who advisories go to, which a first advisory needs. -->
@@ -180,7 +186,14 @@ export class SakunaAdvisoriesBoard {
    * list (one read each, the 30 most recently changed advisories). Withdrawn and replaced ones count: their open
    * follow-ups can still be completed. Missing: not read.
    */
-  protected readonly followups = signal(new Map<string, { open: number; overdue: number }>());
+  private readonly followupDues = signal(new Map<string, string[]>());
+  /** Edge check R2: overdue is worked out from the due days, so it follows the clock while the board stays open. */
+  protected readonly followups = computed(() => {
+    const today = manilaDay(this.now());
+    return new Map(
+      [...this.followupDues()].map(([id, dues]) => [id, { open: dues.length, overdue: dues.filter((d) => !!d && d < today).length }]),
+    );
+  });
   private readonly names = signal(new Map<string, string>());
   protected readonly now = signal(Date.now());
   /**
@@ -218,12 +231,24 @@ export class SakunaAdvisoriesBoard {
   protected ended(a: CanonicalAlert) {
     return a.state === 'Withdrawn' || a.state === 'Superseded';
   }
+  private unpublished(a: CanonicalAlert) {
+    return a.state === 'In_review' || a.state === 'Approved' || a.state === 'Draft';
+  }
+  /**
+   * Edge matrix Q8 (25 Dec 2026): an advisory past its end time before it was published can't be reviewed, approved or
+   * published until its dates change, so it says so and nobody's waiting count includes it.
+   */
+  protected pastEnd(a: CanonicalAlert) {
+    return this.unpublished(a) && Date.parse(a.content.expires_at) <= this.now();
+  }
+  protected readonly waiting = computed(() => this.lists().approvals.filter((a) => !this.pastEnd(a)));
+  protected readonly pastEnds = computed(() => this.lists().approvals.length - this.waiting().length);
   protected readonly lists = computed(() => {
     const all = this.rows(),
       f = this.followups();
     return {
       live: all.filter((a) => this.live(a)),
-      approvals: all.filter((a) => a.state === 'In_review' || a.state === 'Approved' || a.state === 'Draft'),
+      approvals: all.filter((a) => this.unpublished(a)),
       history: all.filter((a) => this.ended(a) || (a.state === 'Published' && !this.live(a))),
       followups: all.filter((a) => (f.get(a.id)?.open ?? 0) > 0),
     };
@@ -237,12 +262,12 @@ export class SakunaAdvisoriesBoard {
     const me = this.access.signedIn()?.id;
     return !!me && a.state === 'In_review' && a.review?.acting_person_id === me;
   }
-  protected readonly mineLeftOut = computed(() => this.lists().approvals.filter((a) => this.mine(a)).length);
+  protected readonly mineLeftOut = computed(() => this.waiting().filter((a) => this.mine(a)).length);
   protected readonly stepChips = computed(() => {
-    const rows = this.lists().approvals,
+    const rows = this.waiting(),
       n = (s: Step) => rows.filter((a) => this.stepFor(a) === s && !this.mine(a)).length;
     return [
-      { value: '' as const, label: 'All', count: rows.length },
+      { value: '' as const, label: 'All', count: this.lists().approvals.length },
       { value: 'review' as const, label: 'To review', count: n('review') },
       { value: 'approve' as const, label: 'To approve', count: n('approve') },
       { value: 'publish' as const, label: 'To publish', count: n('publish') },
@@ -263,16 +288,23 @@ export class SakunaAdvisoriesBoard {
     const lv = this.levelPick();
     const rows =
       v === 'approvals'
-        ? l.approvals.filter((a) => !s || (this.stepFor(a) === s && !this.mine(a)))
+        ? l.approvals.filter((a) => !s || (this.stepFor(a) === s && !this.mine(a) && !this.pastEnd(a)))
         : v === 'history'
           ? l.history
           : l.live.filter((a) => !lv || a.content.level === lv);
+    // Edge matrix O11 (25 Dec 2026): History starts with the one that ended last, whatever its level.
+    if (v === 'history') return [...rows].sort((a, b) => this.overAt(b) - this.overAt(a));
     const rank: Record<string, number> = { danger: 0, warning: 1, info: 2 };
     return [...rows].sort(
       (a, b) =>
         (rank[a.content.level] ?? 3) - (rank[b.content.level] ?? 3) || Date.parse(a.content.expires_at) - Date.parse(b.content.expires_at),
     );
   });
+  /** When it ended: its withdrawal or replacement (until that is read, its last change), else its end time. */
+  private overAt(a: CanonicalAlert) {
+    const at = this.ended(a) ? (this.endedAt().get(a.id) ?? a.updated_at) : a.content.expires_at;
+    return Date.parse(at ?? '') || Date.parse(a.content.expires_at) || 0;
+  }
   /** F1.3: open follow-ups across the advisories read, and how many are overdue. */
   protected readonly followupTotals = computed(() => {
     let open = 0,
@@ -297,7 +329,7 @@ export class SakunaAdvisoriesBoard {
       { label: 'Live now', value: 'live', count: this.noOffice() ? null : n(l.live) },
       ...(this.canCompose() ? [{ label: 'Compose', link: BASE + '/compose' }] : []),
       ...(this.canAudiences() ? [{ label: 'Audiences', link: BASE + '/audiences' }] : []),
-      { label: 'Approvals', value: 'approvals', count: this.noOffice() ? null : n(l.approvals) },
+      { label: 'Approvals', value: 'approvals', count: this.noOffice() ? null : n(this.waiting()) },
       { label: 'History', value: 'history', count: this.noOffice() ? null : n(l.history) },
       // F1.3: open follow-ups have their own view while any are open. Matrix S S2.13 (25 Dec 2026): it counts advisories,
       // so it isn't named like the banner's "Open follow-ups", which counts the follow-ups themselves.
@@ -347,8 +379,16 @@ export class SakunaAdvisoriesBoard {
           : this.view() === 'followups'
             ? 'No follow-up is open.'
             : this.levelPick()
-              ? 'No ' + this.levelWord() + ' advisory is in effect.'
-              : 'No advisory is in effect.',
+              ? noAdvisoryLine(this.mineOnly(), 'No ' + this.levelWord() + ' advisory is in effect.', this.levelWord())
+              : noAdvisoryLine(this.mineOnly()),
+  );
+  /** M8: the barangays a limited person's advisories are for; '' for whole-town staff, who are given every advisory. */
+  protected readonly mineOnly = computed(() =>
+    // A server that gives limited staff the town-wide advisories too leaves nothing to explain.
+    this.rows().some((a) => a.content.audience === 'municipality_public') ? '' : limitedArea(this.access.current()),
+  );
+  protected readonly leftOut = computed(() =>
+    this.mineOnly() && this.canView() && !this.noOffice() && !this.loading() && !this.quiet() ? advisoriesLeftOut(this.mineOnly()) : '',
   );
 
   /** Live now with nothing in effect, read without error, for someone with an advisory office: the quiet board. */
@@ -409,7 +449,7 @@ export class SakunaAdvisoriesBoard {
     this.offices.set(null);
     this.endedAt.set(new Map());
     this.endedAsked.clear();
-    this.followups.set(new Map());
+    this.followupDues.set(new Map());
     if (!this.canView()) {
       this.loading.set(false);
       return;
@@ -467,15 +507,18 @@ export class SakunaAdvisoriesBoard {
   private async loadFollowups(rows: CanonicalAlert[], epoch: number, signal: AbortSignal) {
     const changed = (a: CanonicalAlert) => a.updated_at ?? '';
     const want = [...rows].sort((a, b) => changed(b).localeCompare(changed(a))).slice(0, 30),
-      today = manilaDay(Date.now()),
-      found = new Map<string, { open: number; overdue: number }>();
+      found = new Map<string, string[]>();
     for (let i = 0; i < want.length; i += 6) {
       await Promise.all(
         want.slice(i, i + 6).map((a) =>
           this.api.tasks(a.id, undefined, signal).then(
             (r) => {
               const open = (r?.items ?? []).filter((t: AlertTask) => t.state === 'open');
-              if (open.length) found.set(a.id, { open: open.length, overdue: open.filter((t) => !!t.due_on && t.due_on < today).length });
+              if (open.length)
+                found.set(
+                  a.id,
+                  open.map((t) => t.due_on ?? ''),
+                );
             },
             () => {
               /* not read: the advisory's own page lists its follow-ups */
@@ -485,7 +528,7 @@ export class SakunaAdvisoriesBoard {
       );
       if (epoch !== this.epoch) return;
     }
-    this.followups.set(found);
+    this.followupDues.set(found);
   }
 
   /** The withdrawal or replacement entry of each advisory not read yet, one after another; one that fails stays without a time. */
@@ -531,7 +574,12 @@ export class SakunaAdvisoriesBoard {
       title: 'Advisories in effect',
       by: this.access.current().role,
       empty: 'No advisory is in effect.',
-      lines: [live.length + (live.length === 1 ? ' advisory' : ' advisories') + ' in effect'],
+      lines: [
+        live.length + (live.length === 1 ? ' advisory' : ' advisories') + ' in effect',
+        ...(this.mineOnly()
+          ? ['Only those that go to ' + this.mineOnly() + ' and nowhere else; ones for the whole municipality are not listed']
+          : []),
+      ],
       heads: ['Level', 'Advisory', 'Where', 'Issued', 'Ends', 'Getting help'],
       rows: live.map((a) => [
         this.level(a),
@@ -584,12 +632,14 @@ export class SakunaAdvisoriesBoard {
   /** The status in words, with its tone: in effect, waiting, or over. */
   protected stateWord(a: CanonicalAlert) {
     if (this.live(a)) return 'In effect';
+    if (this.pastEnd(a)) return 'Expired, change the dates';
     if (a.state === 'Published') return Date.parse(a.content.issued_at) > this.now() ? 'Published, starts later' : 'Ended';
     if (a.state === 'Approved') return 'Approved, not published';
     return this.stage(a);
   }
   protected stateTone(a: CanonicalAlert) {
     if (this.live(a)) return 'tone-green';
+    if (this.pastEnd(a)) return 'tone-rose';
     if (a.state === 'In_review' || a.state === 'Approved' || (a.state === 'Published' && Date.parse(a.content.issued_at) > this.now()))
       return 'tone-gold';
     return 'tone-slate';

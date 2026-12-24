@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { reasonText } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
+import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advisory-scope';
 import { INCIDENT_TYPE_LABELS } from '../../core/incident-register-api';
 import {
   BlockState,
@@ -46,6 +47,7 @@ import { readableKeys, seriesOf, weekAgoChange, withSpark } from '../../core/boa
 import { OCCUPANCY_NOTE, occupancyBand } from './bands';
 import { SectionCard } from './section-cards';
 import { ApiError } from '../../core/api-client';
+import { Clock } from '../../core/clock';
 import { CoordinationApi } from '../../core/coordination-api';
 import { LEVEL_LABEL, PinnedDisasters } from '../../core/disasters-api';
 import { sakunaEntries } from '../../core/sakuna-groups';
@@ -162,7 +164,7 @@ const SECTION_ICON: Record<string, string> = {
       </app-overview-block>
 
       <app-overview-block heading="Advisories in effect" span="one" subject="Advisories in effect" [state]="advItemsState()" [source]="advItemsSrc()" [error]="adv.error()" [notes]="advNotes()" (retry)="adv.retry()"
-        emptyText="No advisories are in effect now." [link]="advisoriesLink()">
+        [emptyText]="noAdvisories()" [link]="advisoriesLink()">
         <ul class="advs">@for (a of advItems(); track a.id) {
           <li>@if (a.link) { <a [routerLink]="a.link"><span class="t">{{ a.title }}</span><span class="s"><span [class]="'pill plain ' + a.tone">{{ a.level }}</span> {{ a.area }}</span></a> }
             @else { <span class="t">{{ a.title }}</span><span class="s"><span [class]="'pill plain ' + a.tone">{{ a.level }}</span> {{ a.area }}</span> }</li>
@@ -483,6 +485,8 @@ export class SakunaOverview {
     [
       this.note(this.advMState(), 'Advisories', this.advManaged()),
       this.note(this.advLState(), 'Older-app advisories', this.advLegacy()),
+      // M8: with some listed, a limited person is told what the list leaves out (an empty one says it in its own line).
+      this.ownArea() && this.advItems().length ? advisoriesLeftOut(this.ownArea()) : '',
     ].filter(Boolean),
   );
   readonly reliefNotes = computed(() =>
@@ -618,6 +622,7 @@ export class SakunaOverview {
   // ------------------------------------------------------------ FI-49: the upkeep part
   /** The lists are read only when the Upkeep part is open (eight sources, some one read per center or barangay). */
   readonly upkeep = new UpkeepReader();
+  private readonly clock = inject(Clock);
   private readonly allQuery = toSignal(
     this.route.queryParamMap.pipe(map((m) => Object.fromEntries(m.keys.map((k) => [k, m.get(k) ?? ''])) as Record<string, string>)),
     { initialValue: {} as Record<string, string> },
@@ -925,7 +930,8 @@ export class SakunaOverview {
             ' Warning · ' +
             adv.lv('info') +
             ' Info' +
-            (al?.in_effect_now ? ' · ' + formatCount(al.in_effect_now) + ' older-app not counted' : ''),
+            (al?.in_effect_now ? ' · ' + formatCount(al.in_effect_now) + ' older-app not counted' : '') +
+            (this.ownArea() ? ' · town-wide ones not counted' : ''),
           link: this.links().advisories,
         };
 
@@ -1002,6 +1008,9 @@ export class SakunaOverview {
     return [active, awaiting, responding, inEffect, open, families, people, releases];
   });
 
+  /** Edge matrix M8 (25 Dec 2026): a limited person isn't given the town-wide advisories, so no figure here speaks for them. */
+  private readonly ownArea = computed(() => limitedArea(this.access.current()));
+  protected readonly noAdvisories = computed(() => noAdvisoryLine(this.ownArea(), 'No advisories are in effect now.'));
   /** QA-04 M3: advisories in effect as the board counts them: the managed ones only. */
   protected readonly advCount = computed(() => {
     const src = this.am();
@@ -1468,7 +1477,7 @@ export class SakunaOverview {
         const { now, lv } = this.advCount();
         return {
           value: formatCount(now),
-          sub: 'In effect · ' + lv('danger') + ' danger',
+          sub: 'In effect · ' + lv('danger') + ' danger' + (this.ownArea() ? ' · town-wide ones not counted' : ''),
           mini: {
             kind: 'segments',
             parts: [
@@ -1542,7 +1551,9 @@ export class SakunaOverview {
     effect(() => {
       if (this.part() !== 'upkeep') return;
       this.access.current();
-      untracked(() => this.upkeep.load());
+      // Edge check R2: past midnight the lists are read again for the new day, so what fell due says so.
+      const day = this.clock.today();
+      untracked(() => this.upkeep.load(this.upkeep.today() !== day));
     });
     // FI-29: the waiting lists likewise, when their part opens; viewing as someone else reads them again (as nothing).
     effect(() => {

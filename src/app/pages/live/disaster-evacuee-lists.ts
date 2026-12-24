@@ -1,7 +1,8 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
 import { ApiError, noSuchRecord } from '../../core/api-client';
 import { DisastersApi, EvacueeRecord, EvacueeTotals } from '../../core/disasters-api';
 import { canImportSakuna } from '../../core/imports-api';
@@ -186,29 +187,40 @@ export class DisasterEvacueeListsPage {
   }, 50);
 
   constructor() {
-    const destroy = inject(DestroyRef);
+    const destroy = inject(DestroyRef),
+      route = inject(ActivatedRoute);
     destroy.onDestroy(() => clearTimeout(this.timer));
-    inject(ActivatedRoute)
-      .paramMap.pipe(takeUntilDestroyed(destroy))
-      .subscribe((p) => {
-        this.id.set(p.get('id') ?? '');
-        this.name.set('');
-        const id = this.id();
-        if (id)
-          void Promise.resolve()
-            .then(() => this.api.get(id))
-            .then(
-              (it) => this.id() === id && this.name.set(it.disaster.name),
-              () => {},
-            );
-        this.totals.set(null);
-        this.denied.set(false);
-        this.missing.set(false);
-        this.centre.set(null);
-        this.typed.set('');
-        this.query.set('');
-        if (this.id()) void this.list.reload();
-      });
+    route.paramMap.pipe(takeUntilDestroyed(destroy)).subscribe((p) => {
+      this.id.set(p.get('id') ?? '');
+      this.name.set('');
+      const id = this.id();
+      if (id)
+        void Promise.resolve()
+          .then(() => this.api.get(id))
+          .then(
+            (it) => this.id() === id && this.name.set(it.disaster.name),
+            () => {},
+          );
+      this.totals.set(null);
+      this.denied.set(false);
+      this.missing.set(false);
+      // Edge matrix O7 (25 Dec 2026): the center and the search stay on reload and on Back (`?center=` alone: no center named).
+      this.readAddress(route.snapshot.queryParamMap);
+      if (this.id()) void this.list.reload();
+    });
+    keepInAddress(
+      () => ({ center: this.centre(), q: this.query() || null }),
+      (q) => {
+        this.readAddress(q);
+        void this.list.reload();
+      },
+    );
+  }
+  private readAddress(q: ParamMap) {
+    clearTimeout(this.timer);
+    this.centre.set(q.get('center'));
+    this.typed.set(q.get('q') ?? '');
+    this.query.set(this.typed().trim());
   }
   protected type(v: string) {
     this.typed.set(v);
