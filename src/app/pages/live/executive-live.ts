@@ -5,6 +5,7 @@ import { FormsModule, NgModel } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, FieldLabels, describeError } from '../../core/api-client';
+import { Clock } from '../../core/clock';
 import { ManilaPipe, dateTime, fmtDate, manilaDay } from '../../core/dates';
 import { DidNote } from '../../core/did-note';
 import { DisastersApi } from '../../core/disasters-api';
@@ -135,6 +136,7 @@ export function reportFileName(kindLabel: string, disaster: string | null | unde
 export class LiveExecutivePage {
   readonly api = inject(ExecutiveApi);
   private readonly toasts = inject(Toasts);
+  private readonly clock = inject(Clock);
   readonly client = inject(ApiClient);
   private readonly disasters = inject(DisastersApi);
   /**
@@ -333,15 +335,18 @@ export class LiveExecutivePage {
   /** What is wrong with the period, said beside the dates before anything is sent. */
   readonly periodProblem = computed(() => {
     const p = this.params(),
+      // The clock's tick clears "in the future" by itself once that time has come.
+      now = Math.max(this.clock.now(), Date.now()),
       from = Date.parse(p.from),
       through = Date.parse(p.through);
     if (!Number.isFinite(from)) return 'Choose when the period starts.';
     if (!Number.isFinite(through)) return 'Choose when the period ends.';
-    if (through > Date.now()) return 'The end time can’t be in the future.';
-    if (from > through) return 'The period must start before it ends.';
+    if (through > now) return 'The end time can’t be in the future.';
+    // Edge matrix J34 (25 Dec 2026): the same minute twice covers no time at all.
+    if (from >= through) return 'The period must start before it ends.';
     if (through - from > 366 * 86400000) return 'Choose a period of 366 days or less.';
     const cutoff = this.knowledgeMode() === 'historical' && p.cutoff ? Date.parse(p.cutoff) : NaN;
-    if (cutoff > Date.now()) return 'The cut-off can’t be in the future.';
+    if (cutoff > now) return 'The cut-off can’t be in the future.';
     if (through > cutoff) return 'The cut-off can’t be before the period ends.';
     return '';
   });

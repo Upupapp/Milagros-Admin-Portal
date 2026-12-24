@@ -4,9 +4,11 @@ import { map } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
+import { Clock } from '../../core/clock';
 import {
   Disaster,
   DisasterItem,
+  DisasterSitrep,
   DisasterState,
   DisastersApi,
   HAZARDS,
@@ -25,6 +27,7 @@ import {
   canReadDisasters,
   canSetSitrepSchedule,
   opensReports,
+  sitrepOverdue,
   untilText,
   lateText,
   showsLevel,
@@ -37,6 +40,7 @@ import {
   disasterStartErrors,
   disasterStartReady,
   firstDisasterStartError,
+  freshDisasterStart,
 } from '../../core/disaster-start';
 import { DisasterStartFields } from './disaster-start-fields';
 import { FinalReport, finalReports } from '../../core/final-reports';
@@ -67,6 +71,7 @@ import { DISASTER_STATE_LABEL, DISASTER_STATE_TONE, phaseLabel, phaseTone } from
 import { printSheet } from '../../core/print';
 import { ReliefApi, type ReliefCycle } from '../../core/relief-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { textHas } from '../../core/text-match';
 import { countHandedOut } from './relief-operations';
 import { outdatedSignal, reliefOpen, situationSheet } from './disaster-situation';
 
@@ -201,8 +206,8 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                 </td>
                 <td data-label="SitRep">
                   @if (i.sitrep?.next_due_at; as due) {
-                    <span [class]="'due ' + (i.sitrep!.overdue ? 'late' : '')">{{ i.sitrep!.overdue ? cap(lateLine(due)) : 'Due ' + until(due) }}</span>
-                    <span class="dmeta">{{ i.sitrep!.overdue ? '' : 'at ' + short(due) + ' · ' }}every {{ hours(i.sitrep!.every_hours) }}</span>
+                    <span [class]="'due ' + (late(i.sitrep) ? 'late' : '')">{{ late(i.sitrep) ? cap(lateLine(due)) : 'Due ' + until(due) }}</span>
+                    <span class="dmeta">{{ late(i.sitrep) ? '' : 'at ' + short(due) + ' · ' }}every {{ hours(i.sitrep!.every_hours) }}</span>
                   } @else { <span class="nc">None due</span> }
                 </td>
                 <td class="go"><a class="btn small" [routerLink]="[base, i.disaster.id]" [attr.aria-label]="'Open ' + i.disaster.name">Open</a></td>
@@ -359,7 +364,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                   <h2 id="dz-finals-h">Final reports to file</h2>
                   <ul class="flist">@for (f of finals(it.disaster.ended_on, it.sitrep?.reports, it.disaster.updated_at); track f.key) {
                     <li>
-                      <div class="fh"><b>{{ f.title }}</b>@if (f.made) { <span class="tag tone-green">Made: {{ f.made }}</span> } @else if (f.check) { <span class="tag tone-gold">Check {{ f.check }}</span> } @else { <span [class]="'tag ' + (f.due && f.due < today ? 'tone-rose' : 'tone-gold')">{{ f.due ? (f.due < today ? 'Was due ' : 'Due ') + day(f.due) : 'Make it now' }}</span> }</div>
+                      <div class="fh"><b>{{ f.title }}</b>@if (f.made) { <span class="tag tone-green">Made: {{ f.made }}</span> } @else if (f.check) { <span class="tag tone-gold">Check {{ f.check }}</span> } @else { <span [class]="'tag ' + (f.due && f.due < today() ? 'tone-rose' : 'tone-gold')">{{ f.due ? (f.due < today() ? 'Was due ' : 'Due ') + day(f.due) : 'Make it now' }}</span> }</div>
                       <span class="bnote">To {{ f.to }}. {{ f.basis }}</span>
                       @if (finalLink(f.key, it); as l) { <a class="btn small" [routerLink]="l.link" [queryParams]="l.query">{{ l.label }}</a> }
                     </li>
@@ -375,7 +380,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                     <div class="bhead"><div><h2 id="dz-sr-h">SitReps</h2><p class="bnote">@if (sr.every_hours) { Due every {{ hours(sr.every_hours) }} · {{ showsLevel(it.disaster) ? levelLabel[it.disaster.level] : hazardLabel[it.disaster.hazard] }}{{ it.disaster.state === 'monitoring' ? ' (monitoring)' : '' }} } @else if (it.disaster.state === 'completed') { None due: this disaster is completed. A final SitRep saves its figures at the close. } @else { None due }</p></div>
                       @if (canMake()) { <button type="button" class="btn primary" [disabled]="saving()" (click)="makeSitrep()">{{ it.disaster.state === 'completed' ? 'Generate final SitRep' : 'Generate SitRep' }}</button> }</div>
                     @if (sr.next_due_at; as due) {
-                      <p [class]="'due big ' + (sr.overdue ? 'late' : '')" role="status">{{ sr.overdue ? 'Overdue: SitRep ' + (sr.count + 1) + ' ' + lateSentence(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>
+                      <p [class]="'due big ' + (late(sr) ? 'late' : '')" role="status">{{ late(sr) ? 'Overdue: SitRep ' + (sr.count + 1) + ' ' + lateSentence(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>
                     }
                     @if (sr.reports.length) {
                       <ol class="timeline">@for (r of sr.reports; track r.id) {
@@ -514,7 +519,9 @@ export class Disasters {
   protected readonly base = BASE;
   protected readonly day = day;
   protected readonly shown = shown;
-  protected readonly today = manilaToday();
+  /** Edge checks J1 and R2: the page follows the clock while it stays open (today, the start form, SitReps falling due). */
+  private readonly clock = inject(Clock);
+  protected readonly today = this.clock.today;
   protected readonly hazards = HAZARDS;
   protected readonly levels = LEVELS;
   protected readonly hazardLabel = HAZARD_LABEL;
@@ -561,15 +568,19 @@ export class Disasters {
   }
   protected readonly tiers = ['highest', 'middle', 'monitoring'] as const;
   protected readonly tierLabel = TIER_LABEL;
-  protected readonly until = (iso: string) => untilText(iso);
+  protected readonly until = (iso: string) => untilText(iso, this.clock.now());
+  /** R2: overdue from the due time, so a page left on a wall screen says it without a reload. */
+  protected late(s: DisasterSitrep | null) {
+    return !!s && sitrepOverdue(s, this.clock.now());
+  }
   /** UI review FE-07: "overdue, due 5 h ago" up to 48 hours, then "overdue by 9 days". */
   protected lateLine(iso: string) {
-    const t = lateText(iso);
+    const t = lateText(iso, this.clock.now());
     return t.startsWith('due') ? 'overdue, ' + t : t;
   }
   /** "was due 5 h ago, at 1 Dec, 5:00 PM", then "is overdue by 9 days (due 24 Nov, 5:00 PM)". */
   protected lateSentence(iso: string) {
-    const t = lateText(iso);
+    const t = lateText(iso, this.clock.now());
     return t.startsWith('due') ? 'was ' + t + ', at ' + this.short(iso) : 'is ' + t + ' (due ' + this.short(iso) + ')';
   }
   protected readonly short = dayTime;
@@ -623,7 +634,7 @@ export class Disasters {
   protected readonly tried = signal(false);
   /** "Mark as completed" asks once before it ends the disaster. */
   protected readonly askDone = signal(false);
-  private readonly errorsOf = computed(() => disasterStartErrors(this.draft(), this.today));
+  private readonly errorsOf = computed(() => disasterStartErrors(this.draft(), this.today()));
   protected readonly current = computed(() => this.items().filter((i) => i.disaster.state !== 'completed'));
   protected readonly activeCount = computed(() => this.current().filter((i) => i.disaster.state === 'active').length);
   protected readonly done = computed(() =>
@@ -647,8 +658,7 @@ export class Disasters {
     this.donePage.set(0);
   }
   private matches(i: DisasterItem) {
-    const q = this.q().trim().toLowerCase();
-    return !q || i.disaster.name.toLowerCase().includes(q);
+    return textHas(i.disaster.name, this.q());
   }
   protected readonly showOptions = computed(() => {
     const n = (st: DisasterState) => this.items().filter((i) => i.disaster.state === st).length;
@@ -696,7 +706,7 @@ export class Disasters {
   protected readonly finals = finalReports;
   /** Matrix S S2.82: what completing it today starts, said in the question. */
   protected finalsAhead() {
-    const [, dromic, ocd] = finalReports(this.today);
+    const [, dromic, ocd] = finalReports(this.today());
     return (
       'Completing it today starts the final reports: the final SitRep now, the DROMIC terminal report by ' +
       this.day(dromic.due!) +
@@ -859,7 +869,7 @@ export class Disasters {
   private incEpoch = 0;
   private advEpoch = 0;
   protected readonly route = recordRoute;
-  protected readonly ago = (iso: string) => waited(iso);
+  protected readonly ago = (iso: string) => waited(iso, this.clock.now());
   protected typeWords(t: string) {
     return typeLabel(t);
   }
@@ -1023,7 +1033,7 @@ export class Disasters {
     }
     try {
       const page = await this.registerApi.list(
-        { event_id: it.disaster.id, from: it.disaster.started_on, to: it.disaster.ended_on ?? this.today },
+        { event_id: it.disaster.id, from: it.disaster.started_on, to: it.disaster.ended_on ?? this.clock.tick() },
         null,
         LINKED_MAX,
       );
@@ -1322,7 +1332,11 @@ export class Disasters {
 
   protected openForm() {
     this.formError.set('');
-    if (!this.formOpen()) this.draft.update((d) => ({ ...d, client_uuid: crypto.randomUUID() }));
+    // J1 (25 Dec 2026): opened again on a later day, a start day nobody picked is today, not the day the page opened.
+    if (!this.formOpen()) {
+      const today = this.clock.tick();
+      this.draft.update((d) => ({ ...d, ...freshDisasterStart(d, today, true), client_uuid: crypto.randomUUID() }));
+    }
     this.formOpen.set(!this.formOpen());
   }
   protected set(k: 'state', v: 'active' | 'monitoring') {
@@ -1330,7 +1344,8 @@ export class Disasters {
   }
   /** DR-1: the shared fields changed (FI-41's dropped signal level is done there). */
   protected setStart(v: DisasterStart) {
-    this.draft.update((d) => ({ ...d, name: v.name, hazard: v.hazard, level: v.level, started_on: v.started_on }));
+    const { name, hazard, level, started_on, year_ok, day_set } = v;
+    this.draft.update((d) => ({ ...d, name, hazard, level, started_on, year_ok, day_set }));
   }
   /** Cancel goes back to the page that asked for a new disaster (Damage & needs, the evacuee list import). */
   protected cancelForm() {
@@ -1342,6 +1357,7 @@ export class Disasters {
   }
   protected async create() {
     if (this.saving()) return;
+    this.clock.tick();
     if (!this.ready()) {
       this.tried.set(true);
       document.getElementById('dz-' + firstDisasterStartError(this.errorsOf()))?.focus();

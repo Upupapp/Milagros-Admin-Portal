@@ -4,7 +4,8 @@ import { AccessService, canOpenSub } from '../../core/access';
 import { optionLabel } from '../../core/display-text';
 import { ApiError, describeError, type FieldLabels } from '../../core/api-client';
 import { BARANGAYS, barangayName, barangayShort, bareBarangay } from '../../core/barangays';
-import { fmtDate, manilaDay } from '../../core/dates';
+import { Clock } from '../../core/clock';
+import { fmtDate } from '../../core/dates';
 import { personName, personNameFull } from '../../core/names';
 import { tabByKey } from '../../core/nav';
 import { RegistryApi, canAddResident, type RegistryPerson } from '../../core/registry-api';
@@ -118,7 +119,7 @@ type Form = {
                 <datalist id="ar-suffixes">@for (s of suffixes; track s) { <option [value]="s"></option> }</datalist>
               </div>
               <div class="g g3">
-                <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input required aria-required="true" type="date" [max]="today" [attr.aria-invalid]="bad('birthdate')" [value]="f().birthdate" (input)="set('birthdate', $any($event.target).value)" /></label>
+                <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input required aria-required="true" type="date" [max]="today()" [attr.aria-invalid]="bad('birthdate')" [value]="f().birthdate" (input)="set('birthdate', $any($event.target).value)" /></label>
                 <label class="field">Sex<select (change)="set('sex', $any($event.target).value)"><option value="">Not recorded</option>@for (s of sexes; track s) { <option [value]="s" [selected]="f().sex === s">{{ s }}</option> }</select></label>
                 <label class="field">Civil status<select (change)="set('civilStatus', $any($event.target).value)"><option value="">Not recorded</option>@for (s of civil; track s) { <option [value]="s" [selected]="f().civilStatus === s">{{ s }}</option> }</select></label>
               </div>
@@ -372,7 +373,7 @@ export class AddResident {
   protected readonly senior = SENIOR;
   protected readonly farmer = FARMER;
   protected readonly fisherfolk = FISHERFOLK;
-  protected readonly today = manilaDay();
+  protected readonly today = inject(Clock).today;
   protected readonly barangays = (() => {
     const scope = this.access.current().scope;
     const all = BARANGAYS.map((b) => b.name).sort((a, b) => a.localeCompare(b));
@@ -554,7 +555,7 @@ export class AddResident {
       return [
         !v.firstName.trim() ? 'firstName' : '',
         !v.lastName.trim() ? 'lastName' : '',
-        !v.birthdate || v.birthdate > this.today ? 'birthdate' : '',
+        !v.birthdate || v.birthdate > this.today() ? 'birthdate' : '',
       ].filter(Boolean);
     }
     if (i === 1) return [!v.barangay ? 'barangay' : '', v.mobile.trim() && !mobileOk(v.mobile) ? 'mobile' : ''].filter(Boolean);

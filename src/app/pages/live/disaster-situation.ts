@@ -7,6 +7,7 @@ import {
   type Level,
   lateText,
   showsLevel,
+  sitrepOverdue,
   untilText,
 } from '../../core/disasters-api';
 import { RegisterItem, typeLabel } from '../../core/incident-register-api';
@@ -92,7 +93,7 @@ export function nextSitrepLine(item: DisasterItem, now = Date.now()): string {
   if (!sr.next_due_at) return item.disaster.state === 'completed' ? 'No SitRep is due: this disaster is completed.' : '';
   const no = 'Next SitRep (no. ' + (sr.count + 1) + ') ';
   const every = sr.every_hours ? '; then every ' + (sr.every_hours === 1 ? 'hour' : sr.every_hours + ' hours') : '';
-  return sr.overdue
+  return sitrepOverdue(sr, now)
     ? no + 'is overdue: ' + lateText(sr.next_due_at, now) + ' (' + dayTime(sr.next_due_at, now) + ')' + every
     : no + 'due ' + dayTime(sr.next_due_at, now) + ', ' + untilText(sr.next_due_at, now) + every;
 }

@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS, barangayShort } from '../../core/barangays';
-import { manilaDay } from '../../core/dates';
+import { Clock } from '../../core/clock';
 import { RegistryApi } from '../../core/registry-api';
 import { RELATIONSHIPS, ResidentsApi, SEX, ageFrom } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
@@ -67,12 +67,15 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
       </div>
       @if (account()) { <p class="did-note" role="status">{{ savedLine() }}</p> }
       @if (problem()) { <p class="note bad" role="alert" data-reveal>{{ problem() }}</p> }
+      <!-- Edge check J12 (25 Dec 2026): the head is saved and one of the others is refused: the family is never left half
+           made at the desk with no way on. -->
+      @if (refused(); as r) { <button type="button" class="btn small goon" [disabled]="saving()" (click)="goOnWithout()">Check in the family without {{ r }}</button> }
       <fieldset [disabled]="saving() || !!account()">
         <legend>Family head</legend>
         <div class="g3">
           <label class="field">First name<span class="req-mark" aria-hidden="true">*</span><input name="af-first" aria-required="true" maxlength="80" autocomplete="off" [ngModel]="head().first" (ngModelChange)="setHead({ first: $event })" /></label>
           <label class="field">Last name<span class="req-mark" aria-hidden="true">*</span><input name="af-last" aria-required="true" maxlength="80" autocomplete="off" [ngModel]="head().last" (ngModelChange)="setHead({ last: $event })" /></label>
-          <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input name="af-born" type="date" aria-required="true" [max]="today" [ngModel]="head().born" (ngModelChange)="setHead({ born: $event })" /></label>
+          <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input name="af-born" type="date" aria-required="true" [max]="today()" [ngModel]="head().born" (ngModelChange)="setHead({ born: $event })" /></label>
           <label class="field">Sex<span class="req-mark" aria-hidden="true">*</span><select name="af-sex" aria-required="true" [ngModel]="head().sex" (ngModelChange)="setHead({ sex: $event })"><option value="">Choose</option>@for (x of sexes; track x) { <option [value]="x">{{ x }}</option> }</select></label>
         </div>
         <!-- DR-40 (24 Dec 2026): the purok they came from, kept on their household as Add resident keeps it; DROMIC asks
@@ -91,7 +94,7 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
           <div class="g4">
             <label class="field">First name<span class="req-mark" aria-hidden="true">*</span><input [name]="'af-o-first-' + i" aria-required="true" maxlength="80" autocomplete="off" [disabled]="i < added()" [ngModel]="o.first" (ngModelChange)="setOther(i, { first: $event })" /></label>
             <label class="field">Last name<span class="req-mark" aria-hidden="true">*</span><input [name]="'af-o-last-' + i" aria-required="true" maxlength="80" autocomplete="off" [disabled]="i < added()" [ngModel]="o.last" (ngModelChange)="setOther(i, { last: $event })" /></label>
-            <label class="field">Date of birth@if (!o.unknownBorn) {<span class="req-mark" aria-hidden="true">*</span>}<input [name]="'af-o-born-' + i" type="date" [attr.aria-required]="o.unknownBorn ? null : true" [max]="today" [disabled]="i < added() || !!o.unknownBorn" [ngModel]="o.born" (ngModelChange)="setOther(i, { born: $event })" /></label>
+            <label class="field">Date of birth@if (!o.unknownBorn) {<span class="req-mark" aria-hidden="true">*</span>}<input [name]="'af-o-born-' + i" type="date" [attr.aria-required]="o.unknownBorn ? null : true" [max]="today()" [disabled]="i < added() || !!o.unknownBorn" [ngModel]="o.born" (ngModelChange)="setOther(i, { born: $event })" /></label>
             <label class="field">Sex<span class="req-mark" aria-hidden="true">*</span><select [name]="'af-o-sex-' + i" aria-required="true" [disabled]="i < added()" [ngModel]="o.sex" (ngModelChange)="setOther(i, { sex: $event })"><option value="">Choose</option>@for (x of sexes; track x) { <option [value]="x">{{ x }}</option> }</select></label>
             <label class="field">To the head<span class="req-mark" aria-hidden="true">*</span><select [name]="'af-o-rel-' + i" aria-required="true" [disabled]="i < added()" [ngModel]="o.relation" (ngModelChange)="setOther(i, { relation: $event })"><option value="">Choose</option>@for (r of relations; track r) { <option>{{ r }}</option> }</select></label>
             <button type="button" class="x" [disabled]="i < added()" [attr.aria-label]="'Remove person ' + (i + 1)" (click)="remove(i)"><app-icon name="x" [size]="16" /></button>
@@ -129,7 +132,7 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
     .g4 { display: grid; gap: var(--s-2); align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(8.5rem, 10rem) minmax(6.5rem, 7.5rem) minmax(7rem, 9rem) auto; }
     .nk { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
     .nk input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--brand); }
-    fieldset .btn { align-self: flex-start; }
+    fieldset .btn, .goon { align-self: flex-start; }
     .x { flex: none; width: var(--ctl); height: var(--ctl); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
     .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s-2); }
     .foot .fine { margin: 0; }
@@ -149,7 +152,8 @@ export class AddFamily {
   private readonly access = inject(AccessService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
-  protected readonly today = manilaDay();
+  private readonly clock = inject(Clock);
+  protected readonly today = this.clock.today;
   protected readonly relations = RELATIONSHIPS;
   protected readonly sexes = SEX;
   protected readonly short = barangayShort;
@@ -181,6 +185,8 @@ export class AddFamily {
   readonly others = signal<Other[]>([]);
   readonly problem = signal('');
   readonly saving = signal(false);
+  /** J12: who the server refused after the head was saved ("Baby Villareal"), so the desk can go on without them. */
+  readonly refused = signal('');
   /** What is already saved, so a second press goes on from there. */
   readonly account = signal('');
   readonly residentNo = signal('');
@@ -217,6 +223,13 @@ export class AddFamily {
   }
   remove(i: number) {
     this.others.update((list) => list.filter((_, n) => n !== i));
+    this.refused.set('');
+  }
+  /** The refused person (the first one not saved yet) is left out; the rest are saved and the family is checked in. */
+  goOnWithout() {
+    if (this.saving() || !this.refused()) return;
+    this.remove(this.added());
+    void this.save();
   }
   close() {
     if (this.saving()) return;
@@ -240,7 +253,7 @@ export class AddFamily {
     ];
     const h = [...gaps(this.head()), ...(this.barangay() ? [] : ['Barangay'])];
     if (h.length) return 'Family head: fill in ' + h.join(', ') + '.';
-    if ([this.head(), ...this.others()].some((p) => p.born > this.today)) return 'A date of birth can’t be after today.';
+    if ([this.head(), ...this.others()].some((p) => p.born > this.today())) return 'A date of birth can’t be after today.';
     if (this.mobile().trim() && !mobileOk(this.mobile())) return 'Mobile number: enter 11 digits starting with 09, or leave it empty.';
     for (const [i, o] of this.others().entries()) {
       const g = [...gaps(o), ...(o.relation ? [] : ['To the head'])];
@@ -250,6 +263,8 @@ export class AddFamily {
   }
   async save() {
     if (this.saving() || this.finished) return;
+    this.clock.tick();
+    this.refused.set('');
     this.problem.set(this.missing());
     if (this.problem()) return this.reveal();
     this.saving.set(true);
@@ -318,6 +333,8 @@ export class AddFamily {
       )
         return this.finish('');
       this.problem.set(this.refusal(e, stage, at));
+      // Not when no answer came: they may be saved, so pressing Add again checks.
+      if (stage === 'member' && !(e instanceof ApiError && e.status === 0)) this.refused.set(at);
       this.reveal();
     } finally {
       this.saving.set(false);
@@ -329,6 +346,13 @@ export class AddFamily {
       return 'No answer came, so ' + at + ' may have been added. Close this and search for them before adding them again.';
     if (!this.account() && e instanceof ApiError && e.code === 'ALREADY_IN_REGISTRY')
       return at + ' is in the records already. Close this and search for them by name to check them in.';
+    // J12: an older server counts its days in UTC, so until 8:00 AM it refuses a baby born today.
+    const born = stage === 'member' ? this.others()[this.added()]?.born : '';
+    if (e instanceof ApiError && e.code === 'INVALID_BIRTHDATE' && born === this.today())
+      return (
+        at +
+        ' wasn’t added: before 8:00 AM the server can refuse a birth date of today. Tick “Date of birth not known” for them now and press Add and check in, then write the date in Residents later.'
+      );
     const why = e instanceof Error && e.constructor === Error ? e.message : describeError(e, ADD_RESIDENT_LABELS);
     return stage === 'member' ? at + ' wasn’t added: ' + why + ' Press Add and check in again to go on; nobody is added twice.' : why;
   }

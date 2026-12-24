@@ -1,7 +1,17 @@
-import { Component, computed, input, model } from '@angular/core';
+import { Component, computed, effect, inject, input, model, untracked } from '@angular/core';
 import { HAZARDS, HAZARD_LABEL, Hazard, LEVELS, LEVEL_LABEL, usesSignal } from '../../core/disasters-api';
-import { DISASTER_NAME_MAX, DisasterStart, DisasterStartField, disasterStartErrors, withDisasterField } from '../../core/disaster-start';
-import { manilaDay } from '../../core/dates';
+import { Clock } from '../../core/clock';
+import {
+  DISASTER_NAME_MAX,
+  DISASTER_START_MIN,
+  DisasterStart,
+  DisasterStartField,
+  disasterStartErrors,
+  freshDisasterStart,
+  startLongAgo,
+  withDisasterField,
+} from '../../core/disaster-start';
+import { fmtDate } from '../../core/dates';
 
 /**
  * DR-1 (Sakuna data review, 24 Dec 2026): the fields of "Start a disaster", the same on the Disasters page, Damage &
@@ -67,7 +77,8 @@ import { manilaDay } from '../../core/dates';
         type="date"
         required
         aria-required="true"
-        [max]="today"
+        [min]="earliest"
+        [max]="today()"
         [disabled]="disabled()"
         [attr.aria-invalid]="!!errors().start || null"
         [attr.aria-describedby]="prefix() + '-start-h' + (errors().start ? ' ' + prefix() + '-start-e' : '')"
@@ -80,6 +91,18 @@ import { manilaDay } from '../../core/dates';
            drought is often declared weeks after it began. -->
       <span [id]="prefix() + '-start-h'" class="hint">The day it began, even if it is declared later. Damage reports can’t be dated before it.</span></label
     >
+    <!-- J2 (25 Dec 2026): a slip of the year can’t be corrected after Start; a drought really can begin long before. -->
+    @if (longAgo()) {
+      <label class="year"
+        ><input
+          type="checkbox"
+          [id]="prefix() + '-year-ok'"
+          [disabled]="disabled()"
+          [checked]="value().year_ok === value().started_on"
+          (change)="confirmYear($any($event.target).checked)"
+        />Yes, it started on {{ fmtDate(value().started_on) }}, more than a year ago</label
+      >
+    }
   `,
   styles: `
     :host { display: contents; }
@@ -89,6 +112,8 @@ import { manilaDay } from '../../core/dates';
     .field select { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); font: inherit; font-weight: 400; color: var(--ink); width: 100%; }
     .field [aria-invalid='true'] { border-color: var(--rose); }
     .field .hint { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+    .year { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); cursor: pointer; }
+    .year input { flex: none; margin: 0; accent-color: var(--brand); }
   `,
 })
 export class DisasterStartFields {
@@ -104,11 +129,31 @@ export class DisasterStartFields {
   protected readonly levels = LEVELS;
   protected readonly levelLabel = LEVEL_LABEL;
   protected readonly nameMax = DISASTER_NAME_MAX;
-  protected readonly today = manilaDay();
+  protected readonly earliest = DISASTER_START_MIN;
+  /** J1: from the shared clock, so the picker and its check move past midnight together with the host’s own check. */
+  protected readonly today = inject(Clock).today;
+  protected readonly fmtDate = fmtDate;
   protected readonly signal = computed(() => !!this.value().hazard && usesSignal(this.value().hazard as Hazard));
   protected readonly errors = computed(() =>
-    this.tried() ? disasterStartErrors(this.value(), this.today) : { name: '', hazard: '', start: '' },
+    this.tried() ? disasterStartErrors(this.value(), this.today()) : { name: '', hazard: '', start: '' },
   );
+  protected readonly longAgo = computed(() => startLongAgo(this.value().started_on, this.today()));
+  constructor() {
+    // J1: a start day nobody picked follows today: when the form opens, and at midnight while it is still blank.
+    let opening = true;
+    effect(() => {
+      const today = this.today();
+      untracked(() => {
+        const d = this.value(),
+          next = freshDisasterStart(d, today, opening);
+        opening = false;
+        if (next !== d) this.value.set(next);
+      });
+    });
+  }
+  protected confirmYear(on: boolean) {
+    this.value.set({ ...this.value(), year_ok: on ? this.value().started_on : undefined });
+  }
   protected set(k: DisasterStartField, v: string) {
     this.value.set(withDisasterField(this.value(), k, v));
   }

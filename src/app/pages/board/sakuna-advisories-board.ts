@@ -180,7 +180,14 @@ export class SakunaAdvisoriesBoard {
    * list (one read each, the 30 most recently changed advisories). Withdrawn and replaced ones count: their open
    * follow-ups can still be completed. Missing: not read.
    */
-  protected readonly followups = signal(new Map<string, { open: number; overdue: number }>());
+  private readonly followupDues = signal(new Map<string, string[]>());
+  /** Edge check R2: overdue is worked out from the due days, so it follows the clock while the board stays open. */
+  protected readonly followups = computed(() => {
+    const today = manilaDay(this.now());
+    return new Map(
+      [...this.followupDues()].map(([id, dues]) => [id, { open: dues.length, overdue: dues.filter((d) => !!d && d < today).length }]),
+    );
+  });
   private readonly names = signal(new Map<string, string>());
   protected readonly now = signal(Date.now());
   /**
@@ -409,7 +416,7 @@ export class SakunaAdvisoriesBoard {
     this.offices.set(null);
     this.endedAt.set(new Map());
     this.endedAsked.clear();
-    this.followups.set(new Map());
+    this.followupDues.set(new Map());
     if (!this.canView()) {
       this.loading.set(false);
       return;
@@ -467,15 +474,18 @@ export class SakunaAdvisoriesBoard {
   private async loadFollowups(rows: CanonicalAlert[], epoch: number, signal: AbortSignal) {
     const changed = (a: CanonicalAlert) => a.updated_at ?? '';
     const want = [...rows].sort((a, b) => changed(b).localeCompare(changed(a))).slice(0, 30),
-      today = manilaDay(Date.now()),
-      found = new Map<string, { open: number; overdue: number }>();
+      found = new Map<string, string[]>();
     for (let i = 0; i < want.length; i += 6) {
       await Promise.all(
         want.slice(i, i + 6).map((a) =>
           this.api.tasks(a.id, undefined, signal).then(
             (r) => {
               const open = (r?.items ?? []).filter((t: AlertTask) => t.state === 'open');
-              if (open.length) found.set(a.id, { open: open.length, overdue: open.filter((t) => !!t.due_on && t.due_on < today).length });
+              if (open.length)
+                found.set(
+                  a.id,
+                  open.map((t) => t.due_on ?? ''),
+                );
             },
             () => {
               /* not read: the advisory's own page lists its follow-ups */
@@ -485,7 +495,7 @@ export class SakunaAdvisoriesBoard {
       );
       if (epoch !== this.epoch) return;
     }
-    this.followups.set(found);
+    this.followupDues.set(found);
   }
 
   /** The withdrawal or replacement entry of each advisory not read yet, one after another; one that fails stays without a time. */

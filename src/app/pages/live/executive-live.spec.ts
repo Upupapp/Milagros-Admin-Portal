@@ -733,6 +733,9 @@ describe('Reports: six cards, one place to make a report', () => {
     expect(generate).not.toHaveBeenCalled();
     page.setParam('through', new Date(Date.now() - 2 * 86400000).toISOString());
     expect(page.periodProblem()).toBe('The period must start before it ends.');
+    // Edge check J34 (25 Dec 2026): the same minute twice covers no time.
+    page.setParam('from', page.params().through);
+    expect(page.periodProblem()).toBe('The period must start before it ends.');
     page.setParam('from', new Date(Date.now() - 400 * 86400000).toISOString());
     expect(page.periodProblem()).toBe('Choose a period of 366 days or less.');
     page.setParam('from', new Date(Date.now() - 3 * 86400000).toISOString());

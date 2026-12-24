@@ -19,12 +19,11 @@ import {
 import { fileSize } from '../../core/files-api';
 import { BarangayIds } from '../../core/incident-register-api';
 import { FIELD_STYLES } from './live-bits';
-import { fmtDate, manilaDay } from '../../core/dates';
+import { Clock } from '../../core/clock';
+import { fmtDate } from '../../core/dates';
 
 const MAX_FILES = 5;
 const RELATIONSHIPS: ChildRelationship[] = ['Son', 'Daughter', 'Grandchild', 'Other Relative', 'Non-Relative'];
-/** Today in Manila, YYYY-MM-DD: the latest date an update can name. */
-const today = () => manilaDay(Date.now());
 const uuid = () => crypto.randomUUID();
 
 /** "Send an update": one birth, death or move for one of the person's barangays, with its proof. */
@@ -46,7 +45,7 @@ const uuid = () => crypto.randomUUID();
             @for (b of barangays(); track b) { <option [value]="b" [selected]="barangay() === b">{{ b }}</option> }
           </select>
         </label>
-        <label class="field">{{ dateLabel() }}<span class="req-mark" aria-hidden="true">*</span><input type="date" name="event_on" aria-required="true" [max]="max" [value]="eventOn()" (input)="eventOn.set($any($event.target).value)" /></label>
+        <label class="field">{{ dateLabel() }}<span class="req-mark" aria-hidden="true">*</span><input type="date" name="event_on" aria-required="true" [max]="max()" [value]="eventOn()" (input)="eventOn.set($any($event.target).value)" /></label>
       </div>
 
       @switch (kind()) {
@@ -148,7 +147,8 @@ export class BarangayUpdateForm {
   protected readonly kinds = UPDATE_KINDS;
   protected readonly relationships = RELATIONSHIPS;
   protected readonly maxFiles = MAX_FILES;
-  protected readonly max = today();
+  /** Today in Manila: the latest date an update can name. */
+  protected readonly max = inject(Clock).today;
   /** The person's own barangays (all 27 for the whole LGU). */
   protected readonly barangays = computed(() => {
     const me = this.access.current();

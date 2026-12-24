@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { Clock } from '../../core/clock';
 import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, PinnedDisasters } from '../../core/disasters-api';
 import { Disasters, day, disasterViews } from './disasters';
 import { IncidentRegisterApi, RegisterItem } from '../../core/incident-register-api';
@@ -1150,5 +1151,123 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     expect(s.text()).toContain('None due: this disaster is completed. A final SitRep saves its figures at the close.');
     expect(button(s, 'Generate final SitRep')).toBeTruthy();
     expect(button(s, 'Generate SitRep')).toBeUndefined();
+  });
+});
+
+describe('Edge checks (25 Dec 2026): a page left open, and slips of the year', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const type = (root: HTMLElement, sel: string, v: string) => {
+    const box = root.querySelector<HTMLInputElement>(sel)!;
+    box.value = v;
+    box.dispatchEvent(new Event('input'));
+  };
+  const at = (iso: string) => {
+    vi.setSystemTime(new Date(iso));
+    TestBed.inject(Clock).tick();
+  };
+  const openStart = (s: { el: () => HTMLElement }) =>
+    Array.from(s.el().querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent!.trim() === 'Start a disaster record')!
+      .click();
+  const submit = (s: { el: () => HTMLElement }) => s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
+
+  it('J1: a page opened before midnight starts the form on the new day, and takes that day', async () => {
+    vi.setSystemTime(new Date('2026-12-24T15:50:00Z')); // 24 Dec, 11:50 PM in Milagros
+    const s = await setup();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    // 25 Dec, 12:10 AM: nothing told the page yet; opening the form reads the clock.
+    vi.setSystemTime(new Date('2026-12-24T16:10:00Z'));
+    openStart(s);
+    const day = () => s.el().querySelector<HTMLInputElement>('#dz-start')!;
+    expect(day().value).toBe('2026-12-25');
+    expect(day().max).toBe('2026-12-25');
+    type(s.el(), '#dz-name', 'Sample fire');
+    pickKind(s.el(), 'fire');
+    submit(s);
+    await until(() => s.api.create.mock.calls.length > 0);
+    expect(s.api.create).toHaveBeenCalledWith(expect.objectContaining({ started_on: '2026-12-25' }));
+  });
+
+  it('J1: a form left open past midnight moves on only while it is blank; a day staff picked stays', async () => {
+    vi.setSystemTime(new Date('2026-12-24T15:50:00Z'));
+    const s = await setup({ url: '/sakuna/disasters?start=1' });
+    const day = () => s.el().querySelector<HTMLInputElement>('#dz-start')!;
+    expect(day().value).toBe('2026-12-24');
+    at('2026-12-24T16:10:00Z');
+    expect(day().value).toBe('2026-12-25');
+    type(s.el(), '#dz-start', '2026-12-25');
+    at('2026-12-25T16:10:00Z');
+    expect(day().value).toBe('2026-12-25');
+    expect(day().max).toBe('2026-12-26');
+  });
+
+  it('J2: refuses the year 1900 and says why; a drought that began long ago is asked about once', async () => {
+    vi.setSystemTime(new Date('2026-12-25T02:00:00Z'));
+    const s = await setup({ url: '/sakuna/disasters?start=1' });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    type(s.el(), '#dz-name', 'Sample drought');
+    pickKind(s.el(), 'drought');
+    type(s.el(), '#dz-start', '1900-01-01');
+    submit(s);
+    expect(s.text()).toContain('The year 1900 can’t be right.');
+    expect(s.el().querySelector('#dz-year-ok')).toBeNull();
+    type(s.el(), '#dz-start', '2025-08-01');
+    submit(s);
+    expect(s.text()).toContain('Is this the right year? 1 Aug 2025 is more than a year ago.');
+    expect(s.api.create).not.toHaveBeenCalled();
+    const yes = s.el().querySelector<HTMLInputElement>('#dz-year-ok')!;
+    yes.checked = true;
+    yes.dispatchEvent(new Event('change'));
+    expect(s.text()).not.toContain('Is this the right year?');
+    submit(s);
+    await until(() => s.api.create.mock.calls.length > 0);
+    expect(s.api.create.mock.calls[0][0]).toEqual({
+      client_uuid: expect.any(String),
+      name: 'Sample drought',
+      hazard: 'drought',
+      level: 'none',
+      started_on: '2025-08-01',
+      state: 'active',
+    });
+  });
+
+  it('R2: a SitRep that falls due while the page is open turns overdue without a reload', async () => {
+    vi.setSystemTime(new Date('2026-12-25T09:30:00Z')); // 5:30 PM
+    const sr = sitrep({ next_due_at: '2026-12-25T10:00:00Z', overdue: false });
+    const s = await setup({ list: [item(disaster(), 120, sr)], one: item(disaster(), 120, sr) });
+    const words = () => s.el().querySelector('.drow .due')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(words()).toBe('Due in 30 min');
+    at('2026-12-25T10:05:00Z');
+    expect(words()).toBe('Overdue, due 5 min ago');
+    expect(s.el().querySelectorAll('.drow .due.late').length).toBe(1);
+    // The disaster's own SitReps tab says it too.
+    vi.setSystemTime(new Date('2026-12-25T09:30:00Z'));
+    TestBed.inject(Clock).tick();
+    await s.go('/sakuna/disasters/d1?tab=sitreps');
+    await until(
+      () => !!s.el().querySelector('.due.big'),
+      () => s.el(),
+    );
+    expect(s.el().querySelector('.due.big')!.classList.contains('late')).toBe(false);
+    at('2026-12-25T10:05:00Z');
+    expect(s.el().querySelector('.due.big')!.textContent).toContain('Overdue: SitRep 3 was due 5 min ago');
+  });
+
+  it('K2: "nino " finds the disaster named with Niño', async () => {
+    vi.setSystemTime(new Date('2026-12-25T02:00:00Z'));
+    const s = await setup({
+      list: [
+        item(disaster({ name: 'Flooding with Tropical Storm Niño' }), 1, null),
+        item(disaster({ id: 'd2', name: 'Sample fire' }), 1, null),
+      ],
+    });
+    const names = () => Array.from(s.el().querySelectorAll('.drow .dname')).map((h) => h.textContent!.trim());
+    expect(names()).toHaveLength(2);
+    type(s.el(), 'input[type="search"]', 'nino ');
+    expect(names()).toEqual(['Flooding with Tropical Storm Niño']);
   });
 });

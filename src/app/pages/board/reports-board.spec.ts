@@ -7,6 +7,7 @@ import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { Call, envelope, fakeBackend } from '../../../testing/fake-api';
 import { until } from '../../../testing/until';
+import { Clock } from '../../core/clock';
 import { manilaDay } from '../../core/dates';
 import { periodRange } from './reports-board';
 
@@ -270,6 +271,36 @@ describe('Reports & executive: Overview (API mode)', () => {
     expect(periodRange('quarter', '2027-02-10')).toEqual({ from: '2027-01-01', to: '2027-02-10' });
     expect(periodRange('7', '2026-12-24')).toEqual({ from: '2026-12-18', to: '2026-12-24' });
     expect(periodRange('custom', '2026-12-24')).toBeNull();
+  });
+
+  it('J36 (edge check, 25 Dec 2026): To stops at today, a later day is refused in words, and a page left open moves on', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-25T15:50:00Z')); // 25 Dec, 11:50 PM in Milagros
+      const t = await open(undefined, '/sakuna/reports-and-executive?period=custom&from=2026-12-01&to=2026-12-20');
+      await t.settle(() => asked.length > 0);
+      const day = (label: string) =>
+        Array.from(t.main().querySelectorAll('label.vfield.day'))
+          .find((l) => l.querySelector('span')!.textContent === label)!
+          .querySelector('input')!;
+      expect(day('To').max).toBe('2026-12-25');
+      expect(day('From').max).toBe('2026-12-20');
+      const before = asked.length;
+      day('To').value = '2027-01-31';
+      day('To').dispatchEvent(new Event('change'));
+      await t.settle(() => words(t.main()).includes('The last day can’t be after today.'));
+      expect(asked.length).toBe(before);
+      // The last 7 days, then midnight: the period ends on the new day by itself.
+      const period = t.main().querySelector<HTMLSelectElement>('select[aria-label="Period"]')!;
+      period.value = '7';
+      period.dispatchEvent(new Event('change'));
+      await t.settle(() => asked.at(-1)!.includes('from=2026-12-19&to=2026-12-25'));
+      vi.setSystemTime(new Date('2026-12-25T16:01:00Z'));
+      TestBed.inject(Clock).tick();
+      await t.settle(() => asked.at(-1)!.includes('from=2026-12-20&to=2026-12-26'));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('FI-56: "Print this page" prints every card, with the period and barangay', async () => {

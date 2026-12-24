@@ -243,6 +243,16 @@ describe('AC 1.3 office assignment hint on the advisory library', () => {
     const { fixture } = await render(0, [advisory]);
     expect(hintText(fixture)).toBe('');
   });
+  it('K2: the search finds Niño typed as nino, with a space after it', async () => {
+    const { fixture } = await render(1, [
+      advisory,
+      { ...advisory, id: 'a2', content: { ...advisory.content, title: 'Tropical Storm Niño' } },
+    ]);
+    fixture.componentInstance.search.set('nino ');
+    expect(fixture.componentInstance.filteredRows().map((a) => a.id)).toEqual(['a2']);
+    fixture.componentInstance.search.set('');
+    expect(fixture.componentInstance.filteredRows()).toHaveLength(2);
+  });
   it('Final-QA L-4: shows the stored stage In_review as plain words', async () => {
     const { fixture } = await render(1, [{ ...advisory, state: 'In_review' }]);
     const text = (fixture.nativeElement as HTMLElement).textContent!;
@@ -1158,6 +1168,13 @@ describe('Review & publication, flow 04 (10 Dec 2026)', () => {
     // Once published, nothing more is asked.
     page.bundle.set({ ...b, advisory: { ...b.advisory, published_at: new Date().toISOString() } } as AlertBundle);
     expect(page.followupNeedWords()).toBe('');
+  });
+  it('edge check R10 (25 Dec 2026): an open follow-up is late from the day after its due day, never a completed one', () => {
+    const { page } = setup();
+    page.now.set(Date.parse('2026-12-24T16:10:00Z')); // 25 Dec, 12:10 AM in Milagros
+    expect(page.taskLate({ state: 'open', due_on: '2026-12-24' })).toBe(true);
+    expect(page.taskLate({ state: 'open', due_on: '2026-12-25' })).toBe(false);
+    expect(page.taskLate({ state: 'completed', due_on: '2026-12-01' })).toBe(false);
   });
   it('says plainly when a published advisory reached no one', () => {
     const { page } = setup();

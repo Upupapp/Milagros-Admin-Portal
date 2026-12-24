@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub, visibleBarangays } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
+import { Clock } from '../../core/clock';
 import { dateTime, dayTime, manilaDay } from '../../core/dates';
 import { PinnedDisasters } from '../../core/disasters-api';
 import { exportFileName } from '../../core/file-names';
@@ -86,8 +87,8 @@ export function periodRange(v: string, today: string): { from: string; to: strin
           </select></label>
         }
         @if (period() === 'custom') {
-          <label class="vfield day"><span>From</span><input type="date" [value]="from()" [max]="to()" (change)="setDay('from', $any($event.target).value)" /></label>
-          <label class="vfield day"><span>To</span><input type="date" [value]="to()" [min]="from()" (change)="setDay('to', $any($event.target).value)" /></label>
+          <label class="vfield day"><span>From</span><input type="date" [value]="from()" [max]="to() < today() ? to() : today()" (change)="setDay('from', $any($event.target).value)" /></label>
+          <label class="vfield day"><span>To</span><input type="date" [value]="to()" [min]="from()" [max]="today()" (change)="setDay('to', $any($event.target).value)" /></label>
         }
         <label class="vfield"><span>Barangay</span><select aria-label="Barangay" (change)="barangay.set($any($event.target).value)">
           <option value="" [selected]="!barangay()">All {{ barangays().length || '' }}</option>
@@ -233,6 +234,9 @@ export class ReportsBoard {
   private readonly toasts = inject(Toasts);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly clock = inject(Clock);
+  /** Today in Manila, also past midnight on a page left open. */
+  protected readonly today = this.clock.today;
   /** The address the page was opened with: `?period=`, `?from=` and `?to=` (chosen dates), `?event=` and `?barangay=`. */
   private readonly asked = this.route.snapshot?.queryParamMap;
   protected readonly when = dateTime;
@@ -576,6 +580,11 @@ export class ReportsBoard {
         this.pop.set('');
       });
     });
+    // Edge matrix J36 (25 Dec 2026): "Last 7 days" on a page left open keeps ending today, past midnight too.
+    effect(() => {
+      this.today();
+      untracked(() => this.setPeriod(this.period()));
+    });
     effect(() => {
       this.access.current();
       this.query();
@@ -611,6 +620,11 @@ export class ReportsBoard {
     if (!this.canView()) return;
     if (this.from() > this.to()) {
       this.error.set('The first day must come before the last day.');
+      return;
+    }
+    // Days ahead have no figures; they would show as empty days and run on in the print.
+    if (this.to() > manilaDay()) {
+      this.error.set('The last day can’t be after today.');
       return;
     }
     this.busy.set(true);

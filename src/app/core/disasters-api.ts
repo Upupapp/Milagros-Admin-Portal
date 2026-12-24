@@ -51,6 +51,12 @@ export interface DisasterSitrep {
   overdue: boolean;
   reports: { id: string; number: number; created_at: string; kind: 'sitrep' | 'report' }[];
 }
+/**
+ * Edge check R2 (25 Dec 2026): whether a SitRep is overdue at `now`. The server's answer is as old as the page, so once
+ * the due time passes it is overdue without a reload.
+ */
+export const sitrepOverdue = (s: Pick<DisasterSitrep, 'next_due_at' | 'overdue'>, now = Date.now()) =>
+  s.overdue || (!!s.next_due_at && Date.parse(s.next_due_at) < now);
 export interface SitrepSchedule {
   highest_hours: number;
   middle_hours: number;

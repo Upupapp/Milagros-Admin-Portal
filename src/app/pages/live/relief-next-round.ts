@@ -8,7 +8,8 @@ import { ApiError, describeError } from '../../core/api-client';
 import { allDamageEvents, DamageApi, type DamageEvent } from '../../core/damage-api';
 import { DisastersApi, canReadDisasters, type Hazard } from '../../core/disasters-api';
 import { eventChoice, openFirst, readDisasterRegister, type DisasterStates } from '../../core/disaster-states';
-import { fmtDate, manilaDay } from '../../core/dates';
+import { Clock } from '../../core/clock';
+import { fmtDate } from '../../core/dates';
 import {
   DisasterStart,
   blankDisasterStart,
@@ -442,6 +443,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
 export class ReliefNextRoundPage {
   readonly access = inject(AccessService);
   private readonly config = inject(API_CONFIG);
+  private readonly clock = inject(Clock);
   readonly current = inject(CurrentRound);
   private readonly relief = inject(ReliefApi);
   private readonly operations = inject(ReliefOperationsApi);
@@ -463,7 +465,7 @@ export class ReliefNextRoundPage {
   protected readonly local = (v: string) => (v ? reliefLocalTime(v).slice(0, 16) : '');
   readonly kind = signal<Kind | ''>('');
   /** DR-1: the new disaster, asked with the shared "Start a disaster" fields; no kind is chosen until staff choose. */
-  readonly newEvent = signal<DisasterStart>(blankDisasterStart(manilaDay()));
+  readonly newEvent = signal<DisasterStart>(blankDisasterStart(this.clock.today()));
   /** The new disaster's name, for the operation's name and the Review step. */
   readonly event = computed(() => this.newEvent().name);
   /** Each missing field of the new disaster says what to fix once something was typed or Start was pressed. */
@@ -641,7 +643,7 @@ export class ReliefNextRoundPage {
         if (!this.disasters()?.some((e) => e.id === this.disaster())) return 'Choose which disaster the operation is for.';
       } else if (!this.canRecordDisaster()) return 'Choose which disaster the operation is for.';
       else {
-        const e = disasterStartErrors(this.newEvent(), manilaDay()),
+        const e = disasterStartErrors(this.newEvent(), this.clock.today()),
           first = firstDisasterStartError(e);
         if (first) return e[first];
       }
@@ -649,7 +651,7 @@ export class ReliefNextRoundPage {
     if (!this.name().trim()) return 'Give the operation a name.';
     if (!Number.isFinite(o)) return 'Choose when the operation opens.';
     if (!Number.isFinite(c) || c <= o) return 'The operation must close after it opens.';
-    if (c <= Date.now()) return 'The operation must close in the future.';
+    if (c <= this.clock.now()) return 'The operation must close in the future.';
     return '';
   });
   canOpen() {
@@ -895,7 +897,10 @@ export class ReliefNextRoundPage {
   }
   /** DR-1: the shared start fields changed. */
   setNewEvent(v: DisasterStart) {
+    // Edge check J1: the start day moved on with today by itself; nothing was typed.
+    const renewed = !v.day_set && v.started_on !== this.newEvent().started_on;
     this.newEvent.set(v);
+    if (renewed) return;
     this.eventTried.set(true);
     this.touched.set(true);
     this.fillName();
@@ -979,6 +984,7 @@ export class ReliefNextRoundPage {
    * finish is edited, not made again, and starting it moves the programs only after the server has started it.
    */
   async start(asDraft = false) {
+    this.clock.tick();
     const kind = this.kind();
     if (!kind || this.problem() || this.planProblem() || this.busy() || !this.mayStart()) return;
     const programs = asDraft ? [] : this.moving(),
