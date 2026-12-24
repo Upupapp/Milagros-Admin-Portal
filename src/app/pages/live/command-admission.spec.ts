@@ -445,12 +445,10 @@ describe('transport admission: choosing what you recorded', () => {
     const { p } = await setup({
       own: true,
       extra: {
-        sources: vi
-          .fn()
-          .mockResolvedValue({
-            ...sourcesOf([]),
-            transport: { history_id: 'transport-history', people: 3, occurred_at: '2026-10-22T08:00:00Z' },
-          }),
+        sources: vi.fn().mockResolvedValue({
+          ...sourcesOf([]),
+          transport: { history_id: 'transport-history', people: 3, occurred_at: '2026-10-22T08:00:00Z' },
+        }),
       },
     });
     await until(() => !!p.sources());
