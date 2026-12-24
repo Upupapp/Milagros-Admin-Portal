@@ -61,7 +61,7 @@ describe('signing in', () => {
     // FE-22: the two MDRRMO sample people with the MDRRMO role (approved by the owner, 19 Nov 2026).
     expect(accounts[6]).toContain('MDRRMO Head');
     expect(accounts[7]).toContain('MDRRMO Staff 1');
-    expect(accounts[1]).toContain('4 of 14 tabs');
+    expect(accounts[1]).toContain('3 of 14 tabs');
     click(q('.acct')[1]);
     await settle();
     expect(access.signedIn()!.id).toBe('mswdo2');

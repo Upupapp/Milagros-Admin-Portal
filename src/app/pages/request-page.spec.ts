@@ -132,6 +132,13 @@ describe('FE-15 request page, sample build', () => {
     );
 
     const box = rows[1].querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    // E2E 24 Dec 2026: off until the file was opened in Preview.
+    expect(box.disabled).toBe(true);
+    rows[1].querySelector<HTMLButtonElement>('button[aria-label="Preview Medical certificate"]')!.click();
+    t.harness.detectChanges();
+    t.one<HTMLButtonElement>('[role=dialog] button[aria-label=Close]')!.click();
+    t.harness.detectChanges();
+    expect(box.disabled).toBe(false);
     box.click();
     t.harness.detectChanges();
     expect(t.store().requirements[1]).toMatchObject({ label: 'Medical certificate', received: true });

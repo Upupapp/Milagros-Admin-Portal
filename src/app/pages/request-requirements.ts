@@ -83,7 +83,7 @@ interface FileState {
           <li class="req">
             <span class="box">
               @if (canTick() && q.state !== 'flagged') {
-                <input type="checkbox" [checked]="q.received" [disabled]="busy()" [attr.aria-label]="'Received: ' + q.label" (change)="tick.emit({ label: q.label, received: $any($event.target).checked })" />
+                <input type="checkbox" [checked]="q.received" [disabled]="busy() || !opened(q, ids)" [attr.title]="opened(q, ids) ? null : 'Open the file in Preview first'" [attr.aria-label]="'Received: ' + q.label" (change)="tick.emit({ label: q.label, received: $any($event.target).checked })" />
               } @else {
                 <span class="mark" [class.on]="q.received" role="img" [attr.aria-label]="q.received ? 'Received' : 'Not received'">@if (q.received) { <app-icon name="tick" [size]="12" /> }</span>
               }
@@ -117,7 +117,7 @@ interface FileState {
       @if (shownNote()) { <p class="muted">{{ shownNote() }}</p> }
     }
     @if (preview(); as id) {
-      <app-file-preview [items]="items()" [start]="id" [fallbackFocus]="fallbackFocus()" (closed)="preview.set(null)" />
+      <app-file-preview [items]="items()" [start]="id" [fallbackFocus]="fallbackFocus()" (viewed)="seen($event)" (closed)="preview.set(null)" />
     }
   `,
   styles: `
@@ -173,6 +173,8 @@ export class RequestRequirements {
   /** The file the preview opened on; null while it is closed. */
   readonly preview = signal<string | null>(null);
   private readonly states = signal<Record<string, FileState>>({});
+  /** The files opened in Preview on this page. */
+  private readonly viewedIds = signal<ReadonlySet<string>>(new Set());
   private readonly abort = new AbortController();
   private destroyed = false;
 
@@ -229,6 +231,17 @@ export class RequestRequirements {
   protected readonly shownNote = computed(() =>
     this.note() === TICK_NOTE && this.rows().some((q) => requirementKind(q.label) === 'details') ? TICK_NOTE_DETAILS : this.note(),
   );
+  /**
+   * A file requirement can be ticked once each of its files was opened in Preview (E2E 24 Dec 2026: uploads arrive
+   * unticked, and a tick should mean someone looked). One with nothing to open, or already ticked, is never held back.
+   */
+  protected opened(q: ReqRow, ids: string[]): boolean {
+    const seen = this.viewedIds();
+    return q.received || !ids.length || ids.every((id) => seen.has(id));
+  }
+  protected seen(id: string) {
+    if (!this.viewedIds().has(id)) this.viewedIds.update((s) => new Set([...s, id]));
+  }
   protected state(id: string | undefined): FileState | null {
     return id ? (this.states()[id] ?? null) : null;
   }

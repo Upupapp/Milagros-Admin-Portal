@@ -60,7 +60,7 @@ const KIND: Record<string, { label: string; icon: string }> = {
   command_incident: { label: 'Sakuna', icon: 'alert' },
   problem_report: { label: 'Support', icon: 'help' },
   privacy_request: { label: 'Privacy request', icon: 'lock' },
-  // Local mode only: Payments › Transactions and Reconciliation have open rows too.
+  // Payments › Transactions and Reconciliation rows in local mode; fees waiting at the counter from the server.
   payment: { label: 'Payments', icon: 'card' },
 };
 export const kindOf = (k: string) => KIND[k] ?? { label: 'Work', icon: 'bell' };
@@ -87,10 +87,17 @@ export const PHASES = [
   },
   { key: 'other', label: 'Other', none: 'Nothing else waiting', hint: 'Waiting on another kind of action.', edge: 'var(--slate)' },
 ];
-/** The next action decides the phase. */
-export function phaseOf(action: string): string {
+/** A new request, or one back from the resident: its next step (Start verification) is checking it. */
+const NEW_REQUEST = new Set(['Submitted', 'Pending Review', 'Resubmitted']);
+/**
+ * The next action decides the phase. A new request's next step needs the Process action, but it is still to be checked:
+ * with its status it goes to To check (E2E 24 Dec 2026: new requests sat under In progress while To check showed 0).
+ */
+export function phaseOf(action: string, status = ''): string {
   const a = action.toLowerCase();
-  if (a === 'verify') return 'check';
+  if (a === 'verify' || (a === 'process' && NEW_REQUEST.has(status))) return 'check';
+  // A fee waiting at the counter (server work queue, kind payment) is the cashier's work in hand.
+  if (a === 'mark paid') return 'work';
   if (a === 'approve') return 'decide';
   if (['process', 'dispatch', 'respond', 'reply', 'resolve'].includes(a)) return 'work';
   if (a === 'release') return 'release';
@@ -105,6 +112,8 @@ export function workDestination(item: StaffWorkItem): (WorkTarget & { commands: 
   if (item.kind === 'verification') return { commands: ['/residents/verification', item.id], exact: true };
   if (item.kind === 'dokyu' || item.kind === 'tulong') return { commands: ['/requests', item.kind, item.id], exact: true };
   if (item.kind === 'duplicate') return { commands: ['/residents/duplicate-accounts'], exact: true, query: { open: item.id } };
+  // A fee waiting at the counter (E2E 24 Dec 2026): Transactions, showing the pending payments, where Mark paid is.
+  if (item.kind === 'payment') return { commands: ['/payments/transactions'], exact: true, query: { status: 'pending' } };
   // An app or staff incident under Command & response opens its own case. The server's link is used only when it is
   // exactly that in-app address; anything else is rebuilt from the case id.
   if (item.kind === 'command_incident') {
@@ -222,7 +231,7 @@ export function filterWork(cards: readonly WorkCard[], f: WorkFilter, isFresh: (
   const out = cards.filter(
     (c) =>
       (!q || [c.title, c.who, c.ref, c.barangay].some((v) => (v ?? '').toLowerCase().includes(q))) &&
-      (!f.stage || phaseOf(c.action) === f.stage) &&
+      (!f.stage || phaseOf(c.action, c.status) === f.stage) &&
       (!f.kind || kindOf(c.kind).label === f.kind) &&
       (!f.days || (!!c.since && now - Date.parse(c.since) > f.days * 86_400_000)) &&
       (!f.fresh || isFresh(c)),

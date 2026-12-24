@@ -126,7 +126,7 @@ export class WorkBoard {
   protected readonly kinds = computed(() => kindCounts(this.cards()));
   /** The stages with how many records each has; Other only when something is in it. */
   protected readonly stages = computed(() =>
-    PHASES.map((p) => ({ ...p, n: this.cards().filter((c) => phaseOf(c.action) === p.key).length })).filter(
+    PHASES.map((p) => ({ ...p, n: this.cards().filter((c) => phaseOf(c.action, c.status) === p.key).length })).filter(
       (p) => p.key !== 'other' || p.n,
     ),
   );
@@ -134,7 +134,7 @@ export class WorkBoard {
   readonly lanes = computed(() => {
     const rows = this.rows();
     const stage = this.f().stage;
-    return PHASES.map((p) => ({ ...p, items: rows.filter((i) => phaseOf(i.action) === p.key) })).filter((l) =>
+    return PHASES.map((p) => ({ ...p, items: rows.filter((i) => phaseOf(i.action, i.status) === p.key) })).filter((l) =>
       stage ? l.key === stage : l.key !== 'other' || l.items.length,
     );
   });

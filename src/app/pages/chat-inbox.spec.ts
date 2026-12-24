@@ -75,11 +75,10 @@ describe('the request chat inbox (sample-data build)', () => {
 
   it('lists only the chats of requests the person can open: their barangays and items', async () => {
     const mswdo = await local('mswdo2');
-    // Tawad and Bacolod; Medical and Burial AICS, and the two Dokyu certified copies they process (FE-19). Not TUL-2026-0231 (Poblacion East).
-    await until(() => mswdo.rows().length === 5, mswdo.tick);
-    expect(mswdo.refs()).toEqual(['TUL-2026-0236', 'TUL-2026-0241', 'DOK-2026-1188', 'DOK-2026-1192', 'TUL-2026-0198']);
-    // The Dokyu chats keep the issuing office: the Civil Registrar's.
-    expect(text(mswdo.rows()[3])).toContain("Municipal Civil Registrar's Office");
+    // Tawad and Bacolod; Medical and Burial AICS. Not TUL-2026-0231 (Poblacion East), and no Dokyu certified copies since
+    // 25 Dec 2026 (they are the Civil Registrar's again).
+    await until(() => mswdo.rows().length === 3, mswdo.tick);
+    expect(mswdo.refs()).toEqual(['TUL-2026-0236', 'TUL-2026-0241', 'TUL-2026-0198']);
     // MSWDO Staff 2 works Burial and Medical AICS, so they set up the MSWDO's chat tools.
     expect(mswdo.body.querySelector('main a[href="/chats/settings"]')).not.toBeNull();
     const viewer = await local('viewer');

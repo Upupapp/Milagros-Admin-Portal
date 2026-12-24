@@ -144,6 +144,8 @@ export class FilePreview implements AfterViewInit {
   /** Where focus goes on close when the button that opened the dialog is gone (an element id). */
   readonly fallbackFocus = input('');
   readonly closed = output<void>();
+  /** Each file the dialog shows, as it shows it: the list enables that requirement's tick box (E2E 24 Dec 2026). */
+  readonly viewed = output<string>();
 
   protected readonly uid = 'file-preview-' + ++nextId;
   protected readonly copy = FILE_COPY;
@@ -189,7 +191,10 @@ export class FilePreview implements AfterViewInit {
     // Each file shown is read again: a new signed link every time, never a cached one.
     effect(() => {
       const it = this.item();
-      untracked(() => this.show(it));
+      untracked(() => {
+        if (it) this.viewed.emit(it.id);
+        this.show(it);
+      });
     });
     // The list can lose every file (the request was reloaded): there is nothing left to show.
     effect(() => {

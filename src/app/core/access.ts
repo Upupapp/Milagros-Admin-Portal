@@ -558,13 +558,8 @@ export const PEOPLE: Person[] = [
         ['Applications', 'Windows & eligibility'],
         each(['Medical AICS', 'Burial AICS'], ['View', 'Process', 'Approve']),
       ),
-      // Owner, 17 Nov 2026 (FE-19): MSWDO staff process the two certified copies. Owner, 18 Nov 2026 (FE-26): anyone in the
-      // MSWDO approves for now (head only later, PENDING.md).
-      dokyu: grant(
-        'dokyu',
-        ['Request queue', 'Release & pickup'],
-        each(['Live Birth copy', 'Death Certificate copy'], ['View', 'Process', 'Approve', 'Release']),
-      ),
+      // Kim, 25 Dec 2026: civil registry documents are the Civil Registrar's, not the MSWDO's (FE-19 of 17 Nov reversed), so
+      // MSWDO staff have no Dokyu work here.
       residents: grant('residents', ['Resident registry', 'Households'], each(['Resident registry', 'Households'], ['View'])),
       dashboard: grant('dashboard', ['My work queue'], each(['My work queue'], ['View'])),
     },
@@ -579,11 +574,7 @@ export const PEOPLE: Person[] = [
     tabs: {
       // Historical imports (20 Nov 2026): the head also brings in past Tulong records from a file (roles.ts).
       tulong: all(t('tulong'), ['View', 'Process', 'Approve', 'Release', 'Import past records']),
-      dokyu: grant(
-        'dokyu',
-        ['Request queue', 'Release & pickup'],
-        each(['Senior Citizen ID', 'Live Birth copy', 'Death Certificate copy'], ['View', 'Process', 'Approve', 'Release']),
-      ),
+      dokyu: grant('dokyu', ['Request queue', 'Release & pickup'], each(['Senior Citizen ID'], ['View', 'Process', 'Approve', 'Release'])),
       residents: grant('residents', ['Resident registry', 'Households'], each(['Resident registry', 'Households'], ['View'])),
       dashboard: grant('dashboard', ['My work queue'], each(['My work queue'], ['View'])),
     },
