@@ -42,6 +42,12 @@ describe('plain wording for server errors (owner, 20 Dec 2026)', () => {
     );
   });
 
+  it('says the server’s own limit for Share until when it gives one (25 Dec 2026)', () => {
+    const words = (days: number) => `Share until: ${days} days from now at most. Check the year. Nothing was saved.`;
+    expect(refused('CENTRE_SHARING_TOO_LONG', 'x', { field: 'expires_at', max_days: 180 })).toBe(words(180));
+    expect(refused('CENTRE_SHARING_TOO_LONG', 'x', { field: 'expires_at' })).toBe(words(366));
+  });
+
   it("keeps the server's message when the portal has no wording of its own for the code", () => {
     expect(serverCopy('SOMETHING_NEW', {})).toBeNull();
     expect(refused('SOMETHING_NEW', 'Server words')).toBe('Server words');

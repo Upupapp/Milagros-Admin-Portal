@@ -90,7 +90,10 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   CENTRE_SAMPLE_DEMO_ONLY: 'Sample evacuation centre profiles are only available in the sample version.',
   CENTRE_SHARING_CHECKED_IN_FUTURE: 'Details checked on: it can’t be later than now. Nothing was saved.',
   CENTRE_SHARING_ENDED: 'Share until: choose a time after now. Nothing was saved.',
-  CENTRE_SHARING_TOO_LONG: 'Share until: 366 days from now at most. Check the year. Nothing was saved.',
+  CENTRE_SHARING_TOO_LONG: {
+    template: 'Share until: {max_days} days from now at most. Check the year. Nothing was saved.',
+    else: 'Share until: 366 days from now at most. Check the year. Nothing was saved.',
+  },
   // An older server gives this one answer for all three.
   CENTRE_SHARING_WINDOW:
     'Check the two dates: Details checked on can’t be later than now, and Share until must be after now. Nothing was saved.',
