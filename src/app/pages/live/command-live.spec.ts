@@ -5,7 +5,16 @@ import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { CommandApi, CommandBundle, CommandCase, CommandOverview, CommandResourceBundle } from '../../core/command-api';
 import { ApiError } from '../../core/api-client';
-import { LiveCommandPage, TRIAGE_CHECKS, definiteRefusal, freshReadinessTimes, savedText, unitCount, virusScanText } from './command-live';
+import {
+  LiveCommandPage,
+  TRIAGE_CHECKS,
+  definiteRefusal,
+  freshReadinessTimes,
+  savedText,
+  suggestedNeeds,
+  unitCount,
+  virusScanText,
+} from './command-live';
 import { DispatchDrafts } from '../../core/dispatch-draft';
 import { commandPendingKey } from '../../core/command-pending';
 import { API_CONFIG } from '../../core/api-config';
@@ -716,6 +725,22 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
   const ticked = (page: LiveCommandPage) => {
     for (const [key] of TRIAGE_CHECKS) page.setTriage(key, true);
   };
+  it('S2.39: a report starts with the needs its type and the caller’s words point to', () => {
+    const at = (type: string, description = '', people: number | null = null) =>
+      suggestedNeeds({ type: type as never, title: 'Sample', description, people });
+    expect(at('road', 'Sample: the driver is injured.', 1)).toEqual(['medical', 'transport']);
+    expect(at('road', 'Sample: a fallen tree blocks the road.')).toEqual(['assessment']);
+    expect(at('flood', 'Sample: a family is trapped on the roof, one is bleeding.')).toEqual(['rescue', 'medical']);
+    expect(at('other', 'Sample: needs a ride to the hospital.')).toEqual(['transport']);
+    expect(at('other')).toEqual(['general']);
+    expect(suggestedNeeds(undefined)).toEqual(['general']);
+  });
+  it('S2.39: another need starts on one not listed yet', () => {
+    const { page } = setup('validate');
+    page.addNeed('triage');
+    page.addNeed('triage');
+    expect(page.triage().requirements.map((n) => n.capability)).toEqual(['rescue', 'medical']);
+  });
   it('keeps the four review boxes when a capability requirement is added, changed or removed, or a triage choice changes', () => {
     const { page } = setup('validate');
     ticked(page);
@@ -2038,6 +2063,52 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     // A reload of the team list keeps the team chosen from outside.
     await page.loadResources();
     expect(page.resources().map((r) => r.resource.id)).toEqual(['t9']);
+  });
+  it('S2.39: the needs change on Dispatch itself, keeping the rest of the validation', async () => {
+    const triage = {
+      decision: 'validate',
+      severity: 'high',
+      source: 'Hotline call',
+      notes: 'Sample',
+      location_reviewed: true,
+      source_checked: true,
+      needs_reviewed: true,
+      duplicates_checked: true,
+      duplicate_of: null,
+      requirements: [{ capability: 'assessment', quantity: 1, unit: 'persons' }],
+    };
+    const start = { ...caseAt('validated', null), triage } as unknown as CommandCase;
+    const verify = vi.fn(async (_id: string, body: { triage: object }) =>
+      bundleOf({ ...start, version: 2, triage: body.triage } as unknown as CommandCase),
+    );
+    const { fixture, el, page } = await render(['View', 'Dispatch', 'Verify'], start, 'dispatch', 'section.disp', {
+      verify,
+      resources: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    });
+    const card = () => el.querySelector('section.disp') as HTMLElement;
+    click(card(), 'Change the needs');
+    fixture.detectChanges();
+    expect(card().querySelector('fieldset.needsedit')).not.toBeNull();
+    expect(page.needsDraft()).toEqual(triage.requirements);
+    page.setDraftNeed(0, 'capability', 'medical');
+    page.addDraftNeed();
+    expect(page.needsDraft().map((n) => n.capability)).toEqual(['medical', 'rescue']);
+    page.setDraftNeed(1, 'capability', 'medical');
+    await page.saveNeeds();
+    expect(verify).not.toHaveBeenCalled();
+    expect(page.needsDraftProblems()).toEqual(['Each need once: two lines ask for the same thing.']);
+    page.setDraftNeed(1, 'capability', 'transport');
+    await page.saveNeeds();
+    expect(verify.mock.calls[0][1].triage).toEqual({
+      ...triage,
+      requirements: [
+        { capability: 'medical', quantity: 1, unit: 'persons' },
+        { capability: 'transport', quantity: 1, unit: 'persons' },
+      ],
+    });
+    fixture.detectChanges();
+    expect(page.needsEditing()).toBe(false);
+    expect(card().querySelector('.did-note')!.textContent).toBe('Needs of IR-2026-0010 changed: medical, 1 person; transport, 1 person.');
   });
   it('S2.39: someone who can’t edit teams is told who can, with no button', async () => {
     const other = team('t9', 'Rescue Team Alpha', true, 1);

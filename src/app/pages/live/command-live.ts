@@ -248,6 +248,31 @@ const NEED_FOR_TYPE: Record<string, CommandNeed['capability']> = {
   road: 'assessment',
   other: 'general',
 };
+const INJURED = /injur|hurt|wound|bleed|blood|unconscious|fractur|broken (arm|leg|bone)|sugat|dugo|nabali/,
+  TRAPPED = /trapped|pinned|stuck|stranded|can'?t get out|naipit|na-?trap/,
+  TO_HOSPITAL = /hospital|ambulance|ospital|bring (him|her|them) to|needs? a ride/,
+  ON_FIRE = /fire|burn|smoke|sunog/;
+/**
+ * Test matrix S2.39 (25 Dec 2026): "I confirmed it on the call" turned a road accident with an injured driver into
+ * "assessment, 1 person": no medical help, no transport. The needs a phoned-in report starts with now come from its type
+ * and what the caller said (injured, trapped, to the hospital, fire); the officer ticks or unticks them before saving.
+ */
+export function suggestedNeeds(
+  a: Partial<Pick<CommandFields, 'type' | 'title' | 'description' | 'people'>> | null | undefined,
+): CommandNeed['capability'][] {
+  const text = ((a?.title ?? '') + ' ' + (a?.description ?? '')).toLowerCase(),
+    out = new Set<CommandNeed['capability']>();
+  // A road accident with people in it needs someone to treat them and take them to hospital; without, a look at the road.
+  if (a?.type === 'road')
+    for (const c of (a.people ?? 0) > 0 || INJURED.test(text) ? (['medical', 'transport'] as const) : (['assessment'] as const)) out.add(c);
+  else out.add(NEED_FOR_TYPE[a?.type ?? ''] ?? 'general');
+  if (INJURED.test(text)) out.add('medical');
+  if (TRAPPED.test(text)) out.add('rescue');
+  if (TO_HOSPITAL.test(text)) out.add('transport');
+  if (ON_FIRE.test(text)) out.add('fire');
+  if (out.size > 1) out.delete('general');
+  return [...out];
+}
 /** One line of an incident's timeline (Timeline A, 16 Dec 2026). */
 export interface TimelineEvent {
   id: string;
@@ -2705,6 +2730,8 @@ export class LiveCommandPage {
     this.liveFailing.set(false);
     this.admissionReview.set(null);
     this.admissionAttested.set(false);
+    this.needsEditing.set(false);
+    this.needsTried.set(false);
     this.otherTeamsKey = '';
     this.otherTeams.set(null);
     this.otherTeamsLoading.set(false);
@@ -3417,6 +3444,7 @@ export class LiveCommandPage {
       ['description', 'What they said', !f.description?.trim()],
       ['reporter', 'Who reported it', !this.reporter().trim()],
       ['place', 'Place or landmark', !f.location?.description?.trim()],
+      ['call-needs', 'What they need', this.callConfirmed() && this.permission('Verify') && !this.callNeeds().length],
     ];
     return all.filter((m) => m[2]);
   });
@@ -3473,14 +3501,21 @@ export class LiveCommandPage {
   }
   /** FI-4: the intake's "I confirmed it on the call" tick; only someone who can validate sees it. */
   readonly callConfirmed = signal(false);
+  /** S2.39: the needs the officer ticked under it; null while they follow what the report suggests. */
+  readonly callNeedsPicked = signal<CommandNeed['capability'][] | null>(null);
+  readonly callNeeds = computed(() => this.callNeedsPicked() ?? suggestedNeeds(this.fields()));
+  toggleCallNeed(c: CommandNeed['capability'], on: boolean) {
+    const now = this.callNeeds().filter((x) => x !== c);
+    this.callNeedsPicked.set(on ? this.capabilities.filter((x) => x === c || now.includes(x)) : now);
+  }
   /** FI-4: the report was saved but validating it right after did not go through; the page links to Validate. */
   readonly callFollowUp = signal<{ id: string; ref: string } | null>(null);
   /** FI-4: one press for a phoned-in SOS: type SOS and urgency Critical. */
   markSos() {
     this.setFields({ ...this.fields(), type: 'sos', reported_urgency: 'critical' });
   }
-  /** What the officer confirmed on the call, as Validate would ask for it: needs from the type, the officer as the source. */
-  callTriage(i: CommandCase): CommandTriage {
+  /** What the officer confirmed on the call, as Validate would ask for it: the needs they ticked, the officer as the source. */
+  callTriage(i: CommandCase, needs: CommandNeed['capability'][] = this.callNeeds()): CommandTriage {
     const a = i.assessment,
       who = this.access.current().name;
     return {
@@ -3493,7 +3528,12 @@ export class LiveCommandPage {
       source_checked: true,
       needs_reviewed: true,
       duplicates_checked: true,
-      requirements: [{ capability: NEED_FOR_TYPE[a.type] ?? 'general', quantity: Math.max(1, a.people ?? 1), unit: 'persons' }],
+      // S2.39: one line per need ticked; how many people each is for is what the caller said (at least 1).
+      requirements: (needs.length ? needs : suggestedNeeds(a)).map((capability) => ({
+        capability,
+        quantity: Math.max(1, a.people ?? 1),
+        unit: 'persons' as const,
+      })),
     };
   }
   private async validateFromCall(r: CommandBundle) {
@@ -3530,6 +3570,7 @@ export class LiveCommandPage {
     this.reporter.set('');
     this.intakeTried.set(false);
     this.callConfirmed.set(false);
+    this.callNeedsPicked.set(null);
     this.callFollowUp.set(null);
     this.history.set([]);
     this.assignments.set([]);
@@ -3581,17 +3622,16 @@ export class LiveCommandPage {
     if (key === 'decision' && value !== 'duplicate') this.dupRef.set('');
     // Owner (16 Dec 2026): Validate needs at least one need; choosing it starts one from the report's type and people,
     // which staff can change, so the step does not stop on an empty list.
+    // S2.39: from what the report says too (injured, trapped, to the hospital), not only its type.
     const i = this.bundle()?.incident;
     if (key === 'decision' && value === 'validate' && i && !this.triage().requirements.length)
       this.triage.update((t) => ({
         ...t,
-        requirements: [
-          {
-            capability: NEED_FOR_TYPE[i.assessment?.type ?? ''] ?? 'general',
-            quantity: Math.max(1, i.assessment?.people ?? 1),
-            unit: 'persons',
-          },
-        ],
+        requirements: suggestedNeeds(i.assessment).map((capability) => ({
+          capability,
+          quantity: Math.max(1, i.assessment?.people ?? 1),
+          unit: 'persons' as const,
+        })),
       }));
   }
   /** The "Some details need fixing" message is already listed above the step's button, so the top of the page skips it. */
@@ -3613,7 +3653,9 @@ export class LiveCommandPage {
   }
   addNeed(target: 'triage' | 'resource') {
     this.invalidateChecks(target);
-    const need: CommandNeed = { capability: 'general', quantity: 1, unit: 'persons' };
+    // S2.39: a new line starts on a need not listed yet (it always started as General).
+    const listed = (target === 'triage' ? this.triage().requirements : this.resourceFields().capabilities).map((n) => n.capability),
+      need: CommandNeed = { capability: this.capabilities.find((c) => !listed.includes(c)) ?? 'general', quantity: 1, unit: 'persons' };
     if (target === 'triage') this.triage.update((t) => ({ ...t, requirements: [...t.requirements, need] }));
     else this.resourceFields.update((r) => ({ ...r, capabilities: [...r.capabilities, need] }));
   }
@@ -4058,6 +4100,81 @@ export class LiveCommandPage {
         if (now && !now.readiness_current) this.openCheck(now);
       },
     );
+  }
+  /**
+   * Test matrix S2.39 (25 Dec 2026): changing what a validated report needs took three pages and some twenty presses
+   * (open the report, Correct details, validate again). The server takes a new triage on a validated report as it is (it
+   * stays Validated), so Dispatch changes the needs in place: the validation's other answers stay as they were.
+   */
+  readonly needsEditing = signal(false);
+  readonly needsDraft = signal<CommandNeed[]>([]);
+  readonly needsTried = signal(false);
+  canChangeNeeds() {
+    const i = this.bundle()?.incident;
+    return (
+      this.view === 'dispatch' &&
+      i?.phase === 'validated' &&
+      i.triage?.decision === 'validate' &&
+      this.permission('Verify') &&
+      !this.dispatchNeedsValidation()
+    );
+  }
+  openNeedsEdit() {
+    const t = this.bundle()?.incident.triage;
+    if (!t || !this.canChangeNeeds()) return;
+    this.needsDraft.set(structuredClone(t.requirements));
+    this.needsTried.set(false);
+    this.needsEditing.set(true);
+  }
+  closeNeedsEdit() {
+    this.needsEditing.set(false);
+    this.needsTried.set(false);
+  }
+  addDraftNeed() {
+    const listed = this.needsDraft().map((n) => n.capability);
+    this.needsDraft.update((d) => [
+      ...d,
+      { capability: this.capabilities.find((c) => !listed.includes(c)) ?? 'general', quantity: 1, unit: 'persons' },
+    ]);
+  }
+  setDraftNeed(index: number, key: keyof CommandNeed, value: string | number) {
+    this.needsDraft.update((d) => d.map((n, i) => (i === index ? { ...n, [key]: key === 'quantity' ? Number(value) : value } : n)));
+  }
+  removeDraftNeed(index: number) {
+    this.needsDraft.update((d) => d.filter((_, i) => i !== index));
+  }
+  needsDraftProblems(): string[] {
+    const d = this.needsDraft(),
+      keys = d.map((n) => n.capability + ':' + n.unit),
+      out: string[] = [];
+    if (!d.length) out.push('Add at least one need.');
+    if (d.some((n) => !Number.isInteger(n.quantity) || n.quantity < 1)) out.push('How many: a whole number, 1 or more.');
+    if (new Set(keys).size !== keys.length) out.push('Each need once: two lines ask for the same thing.');
+    return out;
+  }
+  async saveNeeds() {
+    const b = this.bundle(),
+      t = b?.incident.triage;
+    if (!b || !t || !this.canChangeNeeds()) return;
+    this.needsTried.set(true);
+    if (this.needsDraftProblems().length) return;
+    const triage: CommandTriage = {
+      decision: t.decision,
+      severity: t.severity,
+      source: t.source,
+      notes: t.notes,
+      location_reviewed: t.location_reviewed,
+      source_checked: t.source_checked,
+      needs_reviewed: true,
+      duplicates_checked: t.duplicates_checked,
+      duplicate_of: t.duplicate_of ?? null,
+      requirements: structuredClone(this.needsDraft()),
+    };
+    await this.executeCase('verify', 'Verify', { triage }, (key) => this.api.verify(b.incident.id, { ...key, triage }));
+    const now = this.bundle();
+    if (now?.incident.id !== b.incident.id || now.incident.version === b.incident.version) return;
+    this.closeNeedsEdit();
+    this.saved.set({ view: this.view, kind: 'verify', text: 'Needs of ' + now.incident.ref + ' changed: ' + this.needsText() + '.' });
   }
   /** The incident's dispatch that is out now, if its teams are loaded. */
   readonly activeAssignment = computed(() => {

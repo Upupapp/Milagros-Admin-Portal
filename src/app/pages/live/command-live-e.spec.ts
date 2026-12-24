@@ -288,6 +288,43 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       });
       await until(() => s.navigate.mock.calls.some((c) => (c[0] as string[]).includes('dispatch')));
     });
+    it('S2.39: a road accident with an injured driver goes out with medical help and transport, as the officer ticked them', async () => {
+      const s = await loaded(setup('intake'));
+      vi.spyOn(s.page as unknown as { applyCase: (b: CommandBundle) => void }, 'applyCase').mockImplementation((b) => s.page.bundle.set(b));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      fill(s.page);
+      s.page.fields.update((f) => ({
+        ...f,
+        type: 'road',
+        title: 'Sample: motorcycle crash',
+        description: 'Sample: the driver is injured.',
+        people: 1,
+      }));
+      s.page.callConfirmed.set(true);
+      expect(s.page.callNeeds()).toEqual(['medical', 'transport']);
+      // The caller said he is pinned under the motorcycle: the officer adds rescue.
+      s.page.toggleCallNeed('rescue', true);
+      expect(s.page.callNeeds()).toEqual(['rescue', 'medical', 'transport']);
+      s.api.create.mockResolvedValue(bundle({ assessment: { ...s.page.fields() } }));
+      s.api.verify.mockResolvedValue(bundle({ version: 2, phase: 'validated', triage: { decision: 'validate' } }));
+      await s.page.create();
+      await until(() => s.api.verify.mock.calls.length === 1);
+      expect(s.api.verify.mock.calls[0][1].triage.requirements).toEqual([
+        { capability: 'rescue', quantity: 1, unit: 'persons' },
+        { capability: 'medical', quantity: 1, unit: 'persons' },
+        { capability: 'transport', quantity: 1, unit: 'persons' },
+      ]);
+    });
+    it('S2.39: with every need unticked, nothing is saved and the box is named', async () => {
+      const s = await loaded(setup('intake'));
+      fill(s.page);
+      s.page.callConfirmed.set(true);
+      for (const c of s.page.callNeeds()) s.page.toggleCallNeed(c, false);
+      await s.page.create();
+      expect(s.api.create).not.toHaveBeenCalled();
+      expect(s.page.error()).toBe('Fill in the boxes in red: What they need.');
+      expect(s.page.intakeBad().has('call-needs')).toBe(true);
+    });
     it('when validating right after fails, the report is kept and Validate is one press away', async () => {
       const s = await loaded(setup('intake'));
       vi.spyOn(s.page as unknown as { applyCase: (b: CommandBundle) => void }, 'applyCase').mockImplementation((b) => s.page.bundle.set(b));
