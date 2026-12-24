@@ -69,7 +69,7 @@ describe('A saved report as cards', () => {
     const v = reportView(report('damage', [...damage, ...needs]));
     expect(v.needs!.say).toBe('');
     expect(v.needs!.items).toEqual([
-      { label: 'Drinking water', value: '1,200 litres', where: '2 barangays' },
+      { label: 'Drinking water', value: '1,200 liters', where: '2 barangays' },
       { label: 'Medicine', value: 'Not recorded', where: '1 barangay' },
       { label: 'Tarpaulin', value: '1 household', where: '1 barangay' },
       { label: 'Food packs', value: '40 packs', where: '1 barangay · not validated yet' },

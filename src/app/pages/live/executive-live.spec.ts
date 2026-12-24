@@ -656,7 +656,7 @@ describe('Reports: six cards, one place to make a report', () => {
     ];
     const listed = await library([withNeeds], { snapshot: 'w' });
     const items = Array.from(listed.el.querySelectorAll('section[aria-labelledby="rp-n"] li')).map(words);
-    expect(items).toEqual(['Drinking water 1,200 litres 1 barangay']);
+    expect(items).toEqual(['Drinking water 1,200 liters 1 barangay']);
     // Other kinds have no Needs card.
     TestBed.resetTestingModule();
     const summary = await library([saved('s', 'executive', 1)], { snapshot: 's' });

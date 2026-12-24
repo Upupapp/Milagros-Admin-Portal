@@ -373,7 +373,7 @@ const NEED_UNITS: Record<string, [string, string]> = {
   households: ['household', 'households'],
   persons: ['person', 'people'],
   kg: ['kg', 'kg'],
-  litres: ['litre', 'litres'],
+  litres: ['liter', 'liters'],
   units: ['unit', 'units'],
   packs: ['pack', 'packs'],
 };
