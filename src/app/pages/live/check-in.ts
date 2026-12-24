@@ -55,13 +55,23 @@ interface RoomChoice {
    * "can't take them"; for the room with the most free places, "most space".
    */
   note: string;
+  /**
+   * Test matrix S6.10 (25 Dec 2026): what an open room lacks for the people ticked ("not accessible for Nestor"); the server
+   * takes them there, so the desk is warned rather than stopped. '' when it gives every help they need.
+   */
+  gap: string;
+  /** The help it gives that someone ticked needs ("accessible"), so the desk sees why it is on top. */
+  gives: string;
 }
 /** FI-6: another center that can take the people ticked, when no room here can. */
 interface OtherCentre {
   id: string;
   name: string;
   free: number | null;
+  /** S6.10: its rooms that give the help they need ("Classroom A"), when that is why it is listed. */
+  suits?: string;
 }
+const GIVES: Record<NeedKind, string> = { medical: 'medical support', mobility: 'accessible', assisted: 'assisted-evacuation support' };
 interface Done {
   family: string;
   who: string;
@@ -304,22 +314,70 @@ export class CheckInPage {
       needs: NEED_KINDS.filter((k) => (this.answers()[id]?.[k] ?? this.known(id, k))?.status === 'required'),
     })),
   );
+  /** The help the people ticked need, each once. */
+  private readonly neededHelp = computed(() => NEED_KINDS.filter((k) => this.tickedNeeds().some((p) => p.needs.includes(k))));
   readonly rooms = computed<RoomChoice[]>(() => {
     if (this.recording()) return this.held();
-    const people = this.tickedNeeds();
+    const people = this.tickedNeeds(),
+      needed = this.neededHelp();
     const list = (this.centreOption()?.rooms ?? []).map((r) => {
       const why = blockingReasons(r.reasons),
         support = why.includes('ARRIVAL_SUPPORT'),
-        gap = support ? supportGap(roomLacks(r.support_summary), people) : '',
+        lacks = roomLacks(r.support_summary),
+        gap = supportGap(lacks, people),
+        gives = needed
+          .filter((k) => !lacks.includes(k))
+          .map((k) => GIVES[k])
+          .join(', '),
         note = !why.length
-          ? ''
-          : gap || (support ? 'can’t give the help they need' : why.includes('ARRIVAL_CAPACITY') ? 'full' : 'can’t take them');
-      return { id: r.id, name: r.name, free: this.roomFree(r), why, off: why.length > 0, note };
+          ? gap
+          : (support ? gap : '') ||
+            (support ? 'can’t give the help they need' : why.includes('ARRIVAL_CAPACITY') ? 'full' : 'can’t take them');
+      return { id: r.id, name: r.name, free: this.roomFree(r), why, off: why.length > 0, note, gap: why.length ? '' : gap, gives };
     });
     // FI-6: the rooms that can take them come first, the most free places on top, so that one is picked unless staff choose.
-    const open = list.filter((r) => !r.off).sort((a, b) => (b.free ?? -1) - (a.free ?? -1));
-    if (open.length > 1 && open[0].free !== null && open[0].free > (open[1].free ?? -1)) open[0] = { ...open[0], note: 'most space' };
+    // S6.10: among those, the ones that give every help someone ticked needs come first.
+    const open = list.filter((r) => !r.off).sort((a, b) => Number(!!a.gap) - Number(!!b.gap) || (b.free ?? -1) - (a.free ?? -1));
+    if (open.length > 1 && !open[0].gap && open[0].free !== null && open[0].free > (open[1].free ?? -1) && !open[0].gives)
+      open[0] = { ...open[0], note: 'most space' };
     return [...open, ...list.filter((r) => r.off)];
+  });
+  /**
+   * S6.10: the room used lacks help someone ticked needs: say so beside it, with a room here that gives it, or the other
+   * centers listed under it.
+   */
+  readonly roomWarning = computed(() => {
+    const r = this.room();
+    if (!r?.gap) return '';
+    const better = this.rooms().find((x) => !x.off && !x.gap);
+    return (
+      r.name +
+      ' is ' +
+      r.gap +
+      '. ' +
+      (better
+        ? 'Choose ' + better.name + ' instead' + (better.gives ? ' (' + better.gives + ')' : '') + '.'
+        : 'No room here gives that help.')
+    );
+  });
+  /** S6.10: no room here gives the help someone ticked needs, but a room at another center does. */
+  readonly suitingCentres = computed<OtherCentre[]>(() => {
+    const people = this.tickedNeeds();
+    if (!this.room()?.gap || this.rooms().some((x) => !x.off && !x.gap)) return [];
+    return this.optionCentres()
+      .filter((c) => c.id !== this.centreId() && c.allowed)
+      .map((c) => {
+        const fit = c.rooms.filter((r) => r.allowed && !supportGap(roomLacks(r.support_summary), people));
+        return {
+          id: c.id,
+          name: c.name,
+          free: c.counts.available === null ? null : Math.max(0, c.counts.available),
+          suits: fit.map((r) => r.name).join(', '),
+        };
+      })
+      .filter((c) => !!c.suits)
+      .sort((a, b) => (b.free ?? -1) - (a.free ?? -1))
+      .slice(0, OTHERS_SHOWN);
   });
   /** The room used: the one chosen while it can take them, else the one with the most free places. */
   readonly room = computed(() => {
@@ -328,7 +386,12 @@ export class CheckInPage {
   });
   /** "Main room · 9 free · most space", "Annex · no medical support for Juan". */
   roomLabel(r: RoomChoice) {
-    return r.off ? r.name + ' · ' + r.note : r.name + (r.free === null ? '' : ' · ' + r.free + ' free') + (r.note ? ' · ' + r.note : '');
+    return r.off
+      ? r.name + ' · ' + r.note
+      : r.name +
+          (r.free === null ? '' : ' · ' + r.free + ' free') +
+          (r.gives && !r.gap ? ' · ' + r.gives : '') +
+          (r.note ? ' · ' + r.note : '');
   }
   /** Why no room of this center can take them, once the rooms are read. */
   readonly noRoom = computed(() => {

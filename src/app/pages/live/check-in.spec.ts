@@ -731,10 +731,74 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     tick();
     expect(page.centreId()).toBe('centre-2');
     expect(page.picked()).toEqual(['juan']);
-    expect(options()).toContain('Gym floor · 18 free');
+    // S6.10: the room gives what Juan needs, and says so.
+    expect(options()).toContain('Gym floor · 18 free · medical support');
     expect(text()).not.toContain('Other centers that can take them');
   });
 
+  it('S6.10: someone who needs help moving gets the accessible room first, marked, and a warning on another', async () => {
+    api.s.needs.set('juan', { medical: none, mobility: { status: 'required', help: 'Walks with a cane' }, assisted: none });
+    const real = api.arrivals.options.getMockImplementation()!;
+    api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
+      const o = await real(id, ids),
+        [hall] = o.items,
+        [room] = hall.rooms;
+      // The server takes them in either room; only the classroom is accessible, and the floor has more space.
+      return {
+        ...o,
+        items: [
+          {
+            ...hall,
+            rooms: [
+              { ...room, label: 'Court floor', accessible: 'unknown', person_limit: 30 },
+              { ...room, room_id: 'room-2', label: 'Classroom A', person_limit: 9 },
+            ],
+          },
+        ],
+      };
+    });
+    await openFamily();
+    page.tick('juan', true);
+    await until(() => !page.reading() && page.room()?.id === 'room-2', tick);
+    tick();
+    const options = [...el().querySelectorAll<HTMLOptionElement>('select[name=ci-room] option')].map((o) => o.text);
+    expect(options).toEqual(['Classroom A · 9 free · accessible', 'Court floor · 30 free · not accessible for Juan']);
+    expect(page.roomWarning()).toBe('');
+    page.chooseRoom('room-1');
+    tick();
+    expect(page.roomWarning()).toBe('Court floor is not accessible for Juan. Choose Classroom A instead (accessible).');
+    expect(text()).toContain('Court floor is not accessible for Juan.');
+  });
+  it('S6.10: when no room here is accessible, the centers with an accessible room are one click away', async () => {
+    api.s.needs.set('juan', { medical: none, mobility: { status: 'required', help: 'Walks with a cane' }, assisted: none });
+    const real = api.arrivals.options.getMockImplementation()!;
+    api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
+      const o = await real(id, ids),
+        [hall] = o.items,
+        [room] = hall.rooms;
+      return {
+        ...o,
+        items: [
+          { ...hall, rooms: [{ ...room, label: 'Court floor', accessible: 'no', person_limit: 30 }] },
+          {
+            ...hall,
+            centre_id: 'centre-2',
+            label: 'Sample day care',
+            rooms: [{ ...room, room_id: 'room-2', label: 'Classroom A', person_limit: 9 }],
+          },
+        ],
+      };
+    });
+    await openFamily();
+    page.tick('juan', true);
+    await shows('Court floor is not accessible for Juan. No room here gives that help.');
+    await shows('Other centers with a room that gives that help');
+    expect(page.suitingCentres().map((c) => [c.name, c.suits])).toEqual([['Sample day care', 'Classroom A']]);
+    button('Check in there')!.click();
+    await until(() => page.room()?.id === 'room-2', tick);
+    expect(page.centreId()).toBe('centre-2');
+    expect(page.roomWarning()).toBe('');
+  });
   it('FI-6: the room with the most free places is picked, and named so; another can still be chosen', async () => {
     const real = api.arrivals.options.getMockImplementation()!;
     api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
