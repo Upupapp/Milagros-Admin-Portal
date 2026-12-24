@@ -1315,6 +1315,7 @@ export class LiveCommandPage {
       disaster: 'Disaster link changed',
       handoff_requested: 'Hand over requested',
       handoff_acknowledged: 'Hand over confirmed',
+      'admission.confirm': 'Center admission confirmed',
     };
     if (action.startsWith('response:')) {
       const key = action.slice('response:'.length);
@@ -2445,7 +2446,7 @@ export class LiveCommandPage {
       );
     if (i.phase === 'closed' || i.phase === 'legacy_closed') return 'This incident is closed.';
     if (i.evacuees_transported && !this.admissionReview()?.ready)
-      return 'Proposing closure for a transport needs a current complete admission confirmation (read it above).';
+      return 'The team took people to a center: confirm the admission under this form first.';
     if (!this.closureOpen()) return RESPONSE_REQUIRED_TEXT;
     if (this.handoverBlocks()) return this.handoverLine();
     // E2E (11 Dec 2026): said before the press, so the server's refusal is not the first time staff hear of it.

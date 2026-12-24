@@ -7,6 +7,51 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.ahead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+}
+.ahead > div {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+/* The saved confirmation: one line while folded, the people on it side by side when open. */
+.adone > summary {
+  cursor: pointer;
+}
+.adone > summary h3 {
+  display: inline;
+}
+.adone > summary span {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--slate);
+}
+.adone > .stack {
+  margin-top: var(--s-3);
+}
+.apeople {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--s-2) var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.apeople b,
+.apeople span {
+  display: block;
+}
+.apeople b {
+  font-weight: 500;
+}
+.apeople span {
+  font-size: var(--fs-sm);
+  color: var(--slate);
+}
 .facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

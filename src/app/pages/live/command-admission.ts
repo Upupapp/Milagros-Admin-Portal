@@ -31,6 +31,8 @@ export class CommandAdmissionPanel {
   readonly when = dateTime;
   readonly bundle = input.required<CommandBundle>();
   readonly locked = input(false);
+  /** On Review closure the saved confirmation is open to read; on Response and Closure it folds once confirmed. */
+  readonly reviewing = input(false);
   readonly command = output<AdmissionCommand>();
   readonly denied = output<unknown>();
   readonly reviewState = output<AdmissionReviewState | null>();
@@ -329,11 +331,8 @@ export class CommandAdmissionPanel {
     };
     this.command.emit({ kind: 'admission', action: 'Respond', payload, submit: (key) => this.api.confirm(id, { ...key, ...payload }) });
   }
-  memberName(id: string) {
-    return (
-      this.context()?.link?.members.find((m) => m.member_id === id)?.display_name ??
-      this.preview()?.members.find((m) => m.member_id === id)?.display_name ??
-      'Selected person'
-    );
+  /** Where one of the people on the saved list is now, when that could be read. */
+  movementOf(id: string) {
+    return this.context()?.link?.current.members.find((m) => m.member_id === id) ?? null;
   }
 }

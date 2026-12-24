@@ -2343,6 +2343,10 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(form.textContent).toContain('rescue.jpg');
     expect(Array.from(form.querySelectorAll('button')).map((b) => b.textContent!.trim())).toEqual([]);
     expect(form.querySelector('label.filepick')).toBeNull();
+    // The step's own code never shows ("admission.confirm" in So far).
+    expect(page.historyWord('admission.confirm')).toBe('Center admission confirmed');
+    // Live run H1.6: the outcome and the people helped stand side by side.
+    expect(Array.from(form.querySelectorAll('.formgrid > label.field select, .formgrid > label.field input')).length).toBe(2);
   });
   it('E2E round 9: a readiness time is to the minute in its field', async () => {
     const changed = new Date(Date.now() - 2 * 3_600_000).toISOString();
