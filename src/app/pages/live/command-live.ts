@@ -3,7 +3,7 @@ import { DidNote } from '../../core/did-note';
 import { NO_STATES, eventChoice, onlyOpen, openFirst } from '../../core/disaster-states';
 import { CommandOverviewPanel } from './command-overview';
 import { AUTO_REFRESH, AutoRefresh, LiveUpdates } from './live-refresh';
-import { arrivalSoundOn, countedTitle, playChime, queueOrder, saveArrivalSound } from './arrival-alert';
+import { arrivalSoundOn, countedTitle, playChime, queueGroup, queueOrder, saveArrivalSound } from './arrival-alert';
 import { Title } from '@angular/platform-browser';
 import {
   Component,
@@ -1743,6 +1743,9 @@ export class LiveCommandPage {
       .filter((c) => `${c.ref} ${c.assessment.title} ${c.barangay}`.toLowerCase().includes(this.search().toLowerCase()))
       .sort(queueOrder),
   );
+  /** S2.33: the closed reports come last, under their own line, so the open work above them reads as the list. */
+  readonly firstClosedId = computed(() => this.filteredCases().find((c) => queueGroup(c) === 4)?.id ?? null);
+  readonly closedShown = computed(() => this.filteredCases().filter((c) => queueGroup(c) === 4).length);
   /** UI review FE-06: times as the rest of the portal writes them ("3 Dec 2026, 4:15 PM"), without the time zone. */
   readonly time = dateTime;
   /** Sakuna v2 §2: the reported intake as a readable summary; the exact stored intake stays one click away. */
@@ -2123,7 +2126,12 @@ export class LiveCommandPage {
     }
     return { rows, last: at, complete: false };
   }
-  /** After a look that did not reach the end: the rest of the queue then is not new; find where it ends. Supersedes any refresh in flight. */
+  /**
+   * After a look that did not reach the end: the rest of the queue then is not new; find where it ends. Supersedes any
+   * refresh in flight. Test matrix S2.33 (25 Dec 2026): the server sends the oldest first, 25 at a time, so on a long
+   * queue the first page is old (often closed) reports and an open one sits past it. The rest read here joins the list,
+   * which the page sorts open work first, instead of waiting behind "Load more incidents".
+   */
   private async baseline() {
     const epoch = this.epoch,
       seq = this.listSequence,
@@ -2135,9 +2143,12 @@ export class LiveCommandPage {
       const w = await this.walk(from, () => epoch === this.epoch && seq === this.listSequence);
       if (!w) return;
       for (const c of w.rows) this.seenCases.add(c.id);
+      const loaded = new Set(this.cases().map((c) => c.id));
+      this.cases.update((list) => [...list, ...w.rows.filter((c) => !loaded.has(c.id))]);
+      this.caseCursor.set(w.complete ? null : (w.last ?? null));
       this.tail = w.complete ? { cursor: w.last } : null;
       this.tailTooLong.set(!w.complete);
-      this.queueSize = w.complete ? this.cases().length + w.rows.length : null;
+      this.queueSize = w.complete ? this.cases().length : null;
     } catch (e) {
       if (epoch === this.epoch && e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
     } finally {

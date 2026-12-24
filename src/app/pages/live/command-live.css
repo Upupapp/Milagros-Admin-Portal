@@ -2370,3 +2370,8 @@ textarea.note {
   font-weight: 500;
   color: var(--gold-800);
 }
+/* Test matrix S2.33 (25 Dec 2026): closed reports come last, under their own line. */
+.blist tr.qsep th {
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}

@@ -1,5 +1,14 @@
 import type { CommandCase } from '../../core/command-api';
-import { ARRIVAL_SOUND_KEY, arrivalSoundOn, countedTitle, playChime, queueOrder, saveArrivalSound, urgentCase } from './arrival-alert';
+import {
+  ARRIVAL_SOUND_KEY,
+  arrivalSoundOn,
+  countedTitle,
+  playChime,
+  queueGroup,
+  queueOrder,
+  saveArrivalSound,
+  urgentCase,
+} from './arrival-alert';
 
 const row = (id: string, over: { type?: string; urgency?: string; severity?: string; phase?: string; at: string }) =>
   ({
@@ -30,6 +39,32 @@ describe('FI-5: new reports are heard, and the urgent ones are on top', () => {
       row('old-sos', { type: 'sos', at: '2026-12-24T02:00:00Z' }),
     ];
     expect([...rows].sort(queueOrder).map((r) => r.id)).toEqual(['old-sos', 'new-critical', 'old-moderate', 'new-moderate']);
+  });
+
+  it('S2.33: open work first (urgent, then waiting by urgency, then with a team, then closure review), closed last', () => {
+    const rows = [
+      row('closed-old', { phase: 'closed', at: '2026-12-24T01:00:00Z' }),
+      row('closed-new', { phase: 'closed', at: '2026-12-24T05:00:00Z' }),
+      row('validated-high', { phase: 'validated', severity: 'high', at: '2026-12-24T06:00:00Z' }),
+      row('received-moderate', { at: '2026-12-24T02:00:00Z' }),
+      row('sos', { type: 'sos', at: '2026-12-24T07:00:00Z' }),
+      row('dispatched', { phase: 'dispatched', at: '2026-12-24T03:00:00Z' }),
+      row('review', { phase: 'closure_review', at: '2026-12-24T00:30:00Z' }),
+      row('validated-low', { phase: 'validated', severity: 'low', at: '2026-12-24T00:10:00Z' }),
+      row('caller-high', { urgency: 'high', severity: 'unknown', at: '2026-12-24T08:00:00Z' }),
+    ];
+    expect([...rows].sort(queueOrder).map((r) => r.id)).toEqual([
+      'sos',
+      'validated-high',
+      'caller-high',
+      'received-moderate',
+      'validated-low',
+      'dispatched',
+      'review',
+      'closed-new',
+      'closed-old',
+    ]);
+    expect(rows.map(queueGroup)).toEqual([4, 4, 1, 1, 0, 2, 3, 1, 1]);
   });
 
   it('puts the count of new reports in front of the tab title, and takes it away again', () => {

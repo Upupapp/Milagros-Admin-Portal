@@ -29,7 +29,7 @@
     @if(tailTooLong()){<p class="note warn">This list is too long to watch for new incidents. Choose a phase, for example received, to keep watching it.</p>}
     @if(filteredCases().length){<div class="scroll-x"><table class="blist"><caption class="sr-only">Incident queue for your offices</caption>
       <thead><tr><th>Incident</th><th>Step</th><th class="r">Urgency</th></tr></thead>
-      <tbody>@for(c of filteredCases();track c.id){
+      <tbody>@for(c of filteredCases();track c.id;let first=$first){@if(c.id===firstClosedId()&&!first){<tr class="qsep"><th colspan="3" scope="colgroup">Closed reports · {{closedShown()}}</th></tr>}
         <tr [class.on]="picked()?.id===c.id" [class.fresh]="arrivalIds().has(c.id)" (click)="pickedId.set(c.id)" [appRowOpen]="link('incident',c.id)">
           <td><button type="button" class="rowpick" [attr.aria-pressed]="picked()?.id===c.id" (click)="pickedId.set(c.id);$event.stopPropagation()"><span class="t">{{c.assessment.title}}</span></button>
             <span class="s"><a class="ref" [routerLink]="link('incident',c.id)" (click)="$event.stopPropagation()">{{c.ref}}</a> · {{c.barangay}}@if(peopleOf(c);as p){ · {{p}}}@if(waitingOf(c);as wt){ · <span class="wait" [class.late]="wt.minutes>=30">{{wt.text}}</span>}@if(arrivalIds().has(c.id)){ · New since you looked}</span></td>

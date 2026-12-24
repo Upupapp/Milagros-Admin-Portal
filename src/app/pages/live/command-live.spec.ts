@@ -428,31 +428,33 @@ describe('P1-PRE-05 command queue and overview auto-refresh', () => {
     expect(page.freshText()).toBe('1 new incident since you looked');
     expect(list.mock.calls.at(-1)![0].phase).toBe('received');
   });
-  it('on a longer queue finds its end once, then shows new incidents past the loaded pages in their own block', async () => {
+  it('on a longer queue finds its end once and lists all of it, then marks new incidents in the list', async () => {
     const list = vi
       .fn()
-      .mockResolvedValueOnce({ items: [c('a'), c('b')], next_cursor: 'p2' })
-      .mockResolvedValueOnce({ items: [c('c')], next_cursor: null });
+      .mockResolvedValueOnce({ items: [c('a', 'closed'), c('b', 'closed')], next_cursor: 'p2' })
+      .mockResolvedValueOnce({ items: [c('c', 'validated')], next_cursor: null });
     const { page } = await open('queue', list);
     expect(list).toHaveBeenCalledTimes(2);
     expect(list.mock.calls[1][0].cursor).toBe('p2');
+    // Test matrix S2.33: the open report past the server's first page is in the list, on top; no "Load more" is left.
+    await vi.waitFor(() => expect(ids(page.cases())).toEqual(['a', 'b', 'c']));
+    expect(ids(page.filteredCases())[0]).toBe('c');
+    expect(page.firstClosedId()).not.toBe('c');
+    expect(page.closedShown()).toBe(2);
+    expect(page.caseCursor()).toBeNull();
+    expect(page.freshText()).toBe('');
     // Still short (3 rows): re-read whole, both pages.
     list
-      .mockResolvedValueOnce({ items: [c('a'), c('b')], next_cursor: 'p2' })
-      .mockResolvedValueOnce({ items: [c('c'), c('n')], next_cursor: null });
+      .mockResolvedValueOnce({ items: [c('a', 'closed'), c('b', 'closed')], next_cursor: 'p2' })
+      .mockResolvedValueOnce({ items: [c('c', 'validated'), c('n')], next_cursor: null });
     await tick(page);
     expect(list).toHaveBeenCalledTimes(4);
     expect(list.mock.calls[2][0].cursor).toBeUndefined();
     expect(list.mock.calls[3][0].cursor).toBe('p2');
-    expect(ids(page.cases())).toEqual(['a', 'b']);
-    expect(ids(page.arrivalsBeyond())).toEqual(['n']);
-    expect(page.freshText()).toBe('1 new incident since you looked');
-    // Loading more pulls it into the list, still marked; the block empties.
-    list.mockResolvedValueOnce({ items: [c('c'), c('n')], next_cursor: null });
-    await page.loadCases(true);
     expect(ids(page.cases())).toEqual(['a', 'b', 'c', 'n']);
     expect(page.arrivalsBeyond()).toEqual([]);
     expect(page.arrivalIds().has('n')).toBe(true);
+    expect(page.freshText()).toBe('1 new incident since you looked');
     // A filter change or Reload queue is a fresh look.
     list.mockResolvedValueOnce({ items: [c('a')], next_cursor: null });
     page.phase.set('received');
@@ -480,8 +482,21 @@ describe('P1-PRE-05 command queue and overview auto-refresh', () => {
     expect(list).toHaveBeenCalledTimes(5);
     expect(list.mock.calls[3][0].cursor).toBeUndefined();
     expect(page.cases()[3].phase).toBe('validated');
-    expect(page.cases()).toHaveLength(25);
+    // S2.33: the whole queue is listed (its first look read it to the end).
+    expect(page.cases()).toHaveLength(80);
     expect(page.freshText()).toBe('');
+  });
+  it('S2.33: a queue past the page cap lists what it read and keeps Load more for the rest', async () => {
+    const list = vi.fn().mockImplementation(async ({ cursor }: { cursor?: string }) => {
+      const n = cursor ? Number(cursor) : 0;
+      return { items: [c('x' + n)], next_cursor: String(n + 1) };
+    });
+    const { page } = await open('queue', list);
+    await vi.waitFor(() => expect(page.tailTooLong()).toBe(true));
+    // The first page and the ten pages the look walked, with no row twice; Load more goes on from the next page.
+    expect(page.cases()).toHaveLength(11);
+    expect(new Set(ids(page.cases())).size).toBe(11);
+    expect(page.caseCursor()).toBe('11');
   });
   it('runs one queue read at a time and does not read again straight after a look (QA item 2)', async () => {
     let release!: (v: unknown) => void;

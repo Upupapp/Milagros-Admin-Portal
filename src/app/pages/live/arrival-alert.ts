@@ -25,9 +25,45 @@ export function urgentCase(c: Ranked): boolean {
 
 const at = (s: string | undefined) => Date.parse(s ?? '') || 0;
 
-/** Urgent first; inside each group, the one waiting longest first. */
+/**
+ * Test matrix S2.33 (25 Dec 2026): the queue put 8 closed reports above a validated High report waiting for a team,
+ * because after the urgent ones everything went oldest first. The queue's groups, top to bottom: urgent and waiting (0);
+ * waiting for validation or a team (1); with a team (2); waiting for closure approval (3); closed (4).
+ */
+export function queueGroup(c: Ranked): number {
+  if (urgentCase(c)) return 0;
+  switch (c.phase) {
+    case 'received':
+    case 'validated':
+      return 1;
+    case 'dispatched':
+    case 'responding':
+      return 2;
+    case 'closure_review':
+      return 3;
+    default:
+      return 4;
+  }
+}
+const URGENCY_RANK: Record<string, number> = { critical: 0, high: 1, moderate: 2, low: 3 };
+/** How urgent it is: the staff rating once there is one, else what the caller said. */
+function urgencyRank(c: Ranked): number {
+  const rated = c.triage?.severity,
+    word = rated && rated !== 'unknown' ? rated : c.assessment.reported_urgency;
+  return URGENCY_RANK[word] ?? 4;
+}
+
+/**
+ * Open work first, closed last (S2.33). Inside the waiting group the most urgent first; inside every open group the one
+ * waiting longest first; closed reports newest first.
+ */
 export function queueOrder(a: Ranked, b: Ranked): number {
-  return Number(urgentCase(b)) - Number(urgentCase(a)) || at(a.created_at) - at(b.created_at);
+  const group = queueGroup(a);
+  return (
+    group - queueGroup(b) ||
+    (group === 1 ? urgencyRank(a) - urgencyRank(b) : 0) ||
+    (group === 4 ? at(b.created_at) - at(a.created_at) : at(a.created_at) - at(b.created_at))
+  );
 }
 
 /** The tab title with the count of new incidents in front, or without it when there are none. */
