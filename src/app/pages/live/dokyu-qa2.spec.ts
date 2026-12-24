@@ -135,6 +135,29 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
     );
   });
 
+  it('says how long the refund reason must be while Refund stays off (E2E 24 Dec 2026, bug 10)', async () => {
+    const owed = pay('2', { status: 'paid', paid_at: '2026-11-17T02:00:00Z', request_status: 'Rejected', refund_due: true });
+    const t = transactions(treasurer, [owed]);
+    await until(() => !!t.row('PAY-2026-0002'), t.tick);
+    t.button(t.row('PAY-2026-0002').lastElementChild!, 'Refund')!.click();
+    t.tick();
+    const dialog = document.querySelector('[role=alertdialog]')!;
+    const box = dialog.querySelector('textarea')!;
+    const hint = () => dialog.querySelector('#refund-reason-h')!.textContent!.trim();
+    expect(box.getAttribute('aria-describedby')).toBe('refund-reason-h');
+    expect(hint()).toBe('Required, at least 5 characters (now 0).');
+    box.value = 'Typo';
+    box.dispatchEvent(new Event('input'));
+    t.tick();
+    expect(hint()).toBe('Required, at least 5 characters (now 4).');
+    expect(t.button(dialog, 'Refund')!.disabled).toBe(true);
+    box.value = 'Typed on the wrong request.';
+    box.dispatchEvent(new Event('input'));
+    t.tick();
+    expect(hint()).toBe('Required, at least 5 characters.');
+    expect(t.button(dialog, 'Refund')!.disabled).toBe(false);
+  });
+
   it('asks before Mark paid, and only the confirmation sends it', async () => {
     const markPaid = vi.fn().mockResolvedValue(pay('3', { status: 'paid', paid_at: '2026-11-17T03:00:00Z' }));
     const t = transactions(treasurer, [pay('3', { request_status: 'Approved' })], { markPaid });

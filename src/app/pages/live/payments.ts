@@ -82,14 +82,17 @@ const PAGE = 50;
       <app-confirm-dialog [title]="'Refund ' + p.amount + '?'" confirmLabel="Refund" [danger]="true" [busy]="busy()" [disabled]="reason().trim().length < 5" (confirm)="refund(p)" (cancel)="refunding.set(null)">
         @if (p.refund_due) { <p>{{ p.ref }} for {{ p.request_reference }}. The request is {{ (p.request_status || 'closed').toLowerCase() }}, so the resident gets this money back.</p> }
         @else { <p>{{ p.ref }} for {{ p.request_reference }}. A full refund before release cancels the receipt, so the resident has to pay again before the document can be released.</p> }
-        <label class="field full">Why is it refunded?<span class="req-mark" aria-hidden="true">*</span><textarea rows="3" aria-required="true" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
+        <label class="field full">Why is it refunded?<span class="req-mark" aria-hidden="true">*</span><textarea rows="3" maxlength="500" aria-required="true" aria-describedby="refund-reason-h" [value]="reason()" (input)="reason.set($any($event.target).value)" placeholder="Recorded on the wrong request."></textarea></label>
+        <!-- E2E 24 Dec 2026, bug 10: say why Refund stays off. -->
+        <p class="hint" id="refund-reason-h" [class.short]="reason().trim().length < 5">{{ reasonHint() }}</p>
       </app-confirm-dialog>
     }
   `,
   styles:
     LIST_STYLES +
     `.notice.bad { background: var(--rose-50); color: var(--rose); } .who { white-space: normal; display: inline-block; max-width: 220px; text-align: right; } .due { margin-right: var(--s-1); } td.nw { white-space: nowrap; }
-    .field.full { display: flex; flex-direction: column; gap: var(--s-1); width: 100%; font-size: var(--fs-sm); color: var(--slate); } .field.full textarea { width: 100%; box-sizing: border-box; resize: vertical; }`,
+    .field.full { display: flex; flex-direction: column; gap: var(--s-1); width: 100%; font-size: var(--fs-sm); color: var(--slate); } .field.full textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+    .hint { margin: calc(-1 * var(--s-1)) 0 0; font-size: var(--fs-xs); color: var(--muted); } .hint.short { color: var(--slate); }`,
 })
 export class LivePayments {
   private readonly access = inject(AccessService);
@@ -121,6 +124,11 @@ export class LivePayments {
   /** The top bar's barangay, sent to the server (v1.1.2; outside the person's scope it answers 403). */
   protected readonly scope = computed(() => (this.access.scopeFilter() === 'ALL' ? '' : this.access.scopeFilter()));
   protected readonly reason = signal('');
+  /** Under the refund reason: the server needs 5 to 500 characters, and Refund stays off until then. */
+  protected readonly reasonHint = computed(() => {
+    const n = this.reason().trim().length;
+    return n < 5 ? `Required, at least 5 characters (now ${n}).` : 'Required, at least 5 characters.';
+  });
   protected readonly canRefund = computed(() => {
     const me = this.access.current();
     return !!me && can(me, 'payments', 'Transactions', 'Refund');
