@@ -2,6 +2,7 @@ import { Component, DestroyRef, ElementRef, OnInit, inject, signal } from '@angu
 import { Router } from '@angular/router';
 import { resetAll } from '../core/persist';
 import { AccessService } from '../core/access';
+import { pageAsked } from '../core/guards';
 import { ApiClient, ApiError, describeError } from '../core/api-client';
 import { TABS } from '../core/nav';
 import { initials } from '../core/ui';
@@ -44,6 +45,8 @@ export class SignIn implements OnInit {
   private readonly access = inject(AccessService);
   private readonly router = inject(Router);
   private readonly client = inject(ApiClient);
+  /** N31: the page asked for before signing in (`authGuard`, or where the session ended); '' after Sign out. */
+  private readonly next = pageAsked(this.router.currentNavigation()?.extras.state?.['next']);
   protected readonly api = this.access.mode === 'api';
   protected readonly busy = signal(false);
   /** Shows the password as text while on. */
@@ -120,7 +123,7 @@ export class SignIn implements OnInit {
     this.notice.set('');
     try {
       await this.access.signInWithPassword(identifier, password);
-      await this.router.navigateByUrl('/');
+      await this.openPortal();
     } catch (e) {
       this.error.set(describeError(e));
     } finally {
@@ -151,6 +154,14 @@ export class SignIn implements OnInit {
 
   protected enter(id: string) {
     this.access.signIn(id);
-    void this.router.navigateByUrl('/');
+    void this.openPortal();
+  }
+
+  /** The page they asked for, or their first page when there is none or they can't open it. */
+  private async openPortal() {
+    if (!this.next) return this.router.navigateByUrl('/');
+    const moved = await this.router.navigateByUrl(this.next);
+    if (moved && !/^\/(no-access|not-found)(?![\w-])/.test(this.router.url)) return true;
+    return this.router.navigateByUrl('/', { replaceUrl: true });
   }
 }

@@ -68,6 +68,18 @@ describe('signing in', () => {
     expect(router.url).toBe('/dashboard/my-work-queue');
   });
 
+  it('N31 (25 Dec 2026): opens the page they asked for before signing in, and their first page when they can’t open it', async () => {
+    const sa = await start(null, '/dokyu/request-queue');
+    expect(sa.router.url).toBe('/sign-in');
+    sa.click(sa.q('.acct')[0]);
+    await until(() => sa.router.url === '/dokyu/request-queue');
+    TestBed.resetTestingModule();
+    const staff = await start(null, '/access/permissions');
+    staff.click(staff.q('.acct')[1]);
+    await until(() => staff.router.url === '/dashboard/my-work-queue');
+    expect(staff.access.signedIn()!.id).toBe('mswdo2');
+  });
+
   it('signs out back to the sign-in screen', async () => {
     const { q, click, settle, router, access } = await start('sa');
     click(q('header.top .btn').find((b) => text(b) === 'Sign out')!);

@@ -1210,7 +1210,9 @@ export class AccessService {
     this.endedReason.set(err.code);
     if (!wasSignedIn) return;
     try {
-      void this.injector.get(Router).navigate(['/sign-in']);
+      // N31: the page they were on opens again after they sign in.
+      const router = this.injector.get(Router);
+      void router.navigate(['/sign-in'], { state: { next: router.url } });
     } catch {
       // No router (unit tests): the guards send the person to sign-in on the next navigation.
     }
