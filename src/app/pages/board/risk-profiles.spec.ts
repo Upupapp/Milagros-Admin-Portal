@@ -108,6 +108,12 @@ describe('Barangay risk profiles (A1)', () => {
     expect(el.querySelector('.cards .kb')?.getAttribute('aria-label')).toBe('High 3, Moderate 0, Low 1, Not assessed 0');
     // Readiness by check counts the three validated rows only.
     expect(el.querySelector('.bars')?.textContent).toContain('2 of 3 complete');
+    // Live run H1.6 (25 Dec 2026): the checks and the readiness are two cards that share a row, not one long card.
+    const side = Array.from(el.querySelectorAll('.rgrid > .rside > section.bcard'));
+    expect(side.map((c) => c.querySelector('h2')?.textContent?.trim())).toEqual(['Planning checks by area', 'Barangays by readiness']);
+    expect(side[1].textContent).toContain('Reviews ending in 30 days');
+    // Four barangays make a short table, so the cards go under it, never beside a tall blank.
+    expect(el.querySelector('.rgrid')?.classList.contains('few')).toBe(true);
     // No Edit: the review list offers Open, never Renew.
     expect(el.textContent).not.toContain('Renew');
     // Owner (12 Dec 2026): the search box keeps the barangays whose name holds the words.
