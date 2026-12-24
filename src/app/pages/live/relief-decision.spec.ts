@@ -128,9 +128,16 @@ describe('ReliefDecisionPage', () => {
   });
 
   describe('live test G1.7 (24 Dec 2026): take a request off the waiting list', () => {
-    const waiting = { intake: { id: 'intake-1', version: 4, stage: 'waiting' } } as never;
+    const closed = { allowed: false, reasons: [] },
+      /** A waiting request's decision context; `backToReview` is what the server says, left out as an older server does. */
+      waitingWith = (backToReview?: { allowed: boolean; reasons: { code: string; detail: string }[] }) =>
+        ({
+          intake: { id: 'intake-1', version: 4, stage: 'waiting' },
+          capabilities: { approve: closed, decline: closed, ...(backToReview ? { back_to_review: backToReview } : {}) },
+        }) as never,
+      waiting = waitingWith({ allowed: true, reasons: [] });
 
-    it('Approve relief takes a waiting request off the list: back to To review, read again, and said so', async () => {
+    it('the server says it is open: taken off the list, back to To review, read again, and said so', async () => {
       const backToReview = vi.fn().mockResolvedValue({
         contract: 'S07-RELIEF-DECISION-1',
         intake_id: 'intake-1',
@@ -139,12 +146,12 @@ describe('ReliefDecisionPage', () => {
         recorded_at: '2026-12-24T10:00:00Z',
       });
       const x = await setup({ who: person(['View', 'Approve relief']), api: { backToReview }, stub: true });
-      expect(x.page.canBackToReview()).toBe(true);
       const refresh = vi.spyOn(x.page.model, 'refresh').mockResolvedValue(undefined as never);
       const events: string[] = [];
       x.page.backInReview.subscribe(() => events.push('back in review'));
       x.page.changed.subscribe(() => events.push('changed'));
       x.page.model.context.set(waiting);
+      expect(x.page.canBackToReview()).toBe(true);
       await x.page.dispatch({ kind: 'back-to-review' });
       expect(backToReview).toHaveBeenCalledOnce();
       const [id, body] = backToReview.mock.calls[0];
@@ -162,18 +169,28 @@ describe('ReliefDecisionPage', () => {
       expect(x.page.model.error()).toBe('');
     });
 
-    it('sends nothing without Approve relief, or for a request that is not waiting', async () => {
+    it('not offered, and nothing sent, when the server leaves it out (an older server) or says it is closed', async () => {
       const backToReview = vi.fn();
-      const x = await setup({ who: person(['View']), api: { backToReview }, stub: true });
+      const x = await setup({ who: person(['View', 'Approve relief']), api: { backToReview }, stub: true });
       expect(x.page.canBackToReview()).toBe(false);
-      x.page.model.context.set(waiting);
-      await x.page.dispatch({ kind: 'back-to-review' });
-      vi.restoreAllMocks();
-      TestBed.resetTestingModule();
-      const y = await setup({ who: person(['View', 'Approve relief']), api: { backToReview }, stub: true });
-      y.page.model.context.set({ intake: { id: 'intake-1', version: 4, stage: 'under_review' } } as never);
-      await y.page.dispatch({ kind: 'back-to-review' });
+      for (const context of [
+        waitingWith(),
+        waitingWith({ allowed: false, reasons: [{ code: 'MISSING_ACTION', detail: 'Approve relief is needed' }] }),
+        {
+          intake: { id: 'intake-1', version: 4, stage: 'under_review' },
+          capabilities: {
+            approve: closed,
+            decline: closed,
+            back_to_review: { allowed: false, reasons: [{ code: 'DECISION_STAGE_REQUIRED', detail: 'Not on the waiting list' }] },
+          },
+        } as never,
+      ]) {
+        x.page.model.context.set(context);
+        expect(x.page.canBackToReview()).toBe(false);
+        await x.page.dispatch({ kind: 'back-to-review' });
+      }
       expect(backToReview).not.toHaveBeenCalled();
+      expect(x.page.model.error()).toBe('');
     });
 
     it('a refusal says what to do: not waiting any more, a changed request, or a server without the action yet', async () => {

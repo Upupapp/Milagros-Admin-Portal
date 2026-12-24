@@ -28,7 +28,8 @@ import { ReliefTabs } from './relief-kit';
 import { Icon } from '../../core/ui';
 /**
  * Live test G1.7 (24 Dec 2026): why taking a request off the waiting list didn't go through, with the next step. A server
- * without the route (staging before the 24 Dec backend) answers 404 NOT_FOUND.
+ * without the route (staging before the 24 Dec backend) answers 404 NOT_FOUND; the button shows only when the server
+ * offers the action, so that message is a safety net.
  */
 export function offListError(e: unknown): string {
   if (e instanceof ApiError) {
@@ -52,7 +53,7 @@ export function offListError(e: unknown): string {
 @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
 @if(model.blockingCoverage();as pending){<section class="card stack"><h2>Another step on this request is not confirmed yet</h2><p>Check it before you save anything else here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'coverage']">Open Past relief</a></section>}
 @if(model.pending();as pending){@if(pendingElsewhere()){<section class="card stack"><h2>Another decision is not confirmed yet</h2><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'decision']">Open that request</a></section>}@else if(!model.context()){<section class="card stack"><h2>We could not confirm your last decision</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></section>}}
-@if(model.context();as context){<app-relief-decision-editor [context]="context" [embedded]="embedded()" [noteAllowed]="canNote()" [busy]="model.busy() || acting()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingCoverage()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" [makeUpApprover]="canApproveMakeUp()" [backToReviewer]="canBackToReview()" (action)="dispatch($event)"/>}
+@if(model.context();as context){<app-relief-decision-editor [context]="context" [embedded]="embedded()" [noteAllowed]="canNote()" [busy]="model.busy() || acting()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingCoverage()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" [makeUpApprover]="canApproveMakeUp()" (action)="dispatch($event)"/>}
 
 }`,
   styleUrl: '../relief-rule-editor.css',
@@ -85,8 +86,12 @@ export class ReliefDecisionPage {
   readonly canApproveMakeUp = computed(
     () => this.canView() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Approve make-up packs'),
   );
-  /** Live test G1.7 (24 Dec 2026): Approve relief takes a waiting request off the list, back to To review. */
-  readonly canBackToReview = computed(() => this.canView() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Approve relief'));
+  /**
+   * Live test G1.7 (24 Dec 2026): a waiting request comes off the list, back to To review, only when the server says so
+   * (`capabilities.back_to_review.allowed`: on the waiting list, with Approve relief). An older server sends no such field:
+   * the action is not offered there.
+   */
+  readonly canBackToReview = computed(() => this.canView() && this.model.context()?.capabilities?.back_to_review?.allowed === true);
   readonly model = new ReliefDecisionModel(
     inject(ReliefCoverageApi),
     {

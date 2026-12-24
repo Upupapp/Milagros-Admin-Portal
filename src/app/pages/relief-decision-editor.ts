@@ -65,8 +65,6 @@ export class ReliefDecisionEditor {
   readonly savedRef = input<string | null>(null);
   /** FI-30: the signed-in person has Approve make-up packs (the server still refuses the one who asked). */
   readonly makeUpApprover = input(false);
-  /** Live test G1.7 (24 Dec 2026): the signed-in person has Approve relief, so a waiting request can be taken off the list. */
-  readonly backToReviewer = input(false);
   /** N25: the reviewer's entries came back from this tab's draft after a reload or a new sign-in. */
   readonly restored = signal(false);
   readonly action = output<DecisionEditorIntent>();
@@ -230,6 +228,12 @@ export class ReliefDecisionEditor {
     );
   });
   readonly mayDecline = computed(() => !!this.context().mapping && this.context().capabilities.decline.allowed);
+  /**
+   * Live test G1.7 (24 Dec 2026): "Take it off the waiting list" shows only when the server says it will take it
+   * (`capabilities.back_to_review.allowed`: on the waiting list, with Approve relief). An older server sends no such
+   * field, so the button stays hidden there instead of failing (no dead control).
+   */
+  readonly mayBackToReview = computed(() => this.context().capabilities.back_to_review?.allowed === true);
   readonly quantityValid = computed(() => {
     const m = this.context().mapping;
     return (

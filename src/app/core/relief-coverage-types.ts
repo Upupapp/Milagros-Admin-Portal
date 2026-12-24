@@ -235,7 +235,11 @@ export type DecisionDetail = {
   manual_decision: ManualDecision | null;
   /** Relief plan 4.8: the family's appeal of the decline in `manual_decision`. */
   appeal?: { reason: string; sent_at: string; declined_at: string } | null;
-  capabilities: { approve: Capability; decline: Capability };
+  /**
+   * Live test G1.7 (24 Dec 2026): `back_to_review` is allowed when the request is on the waiting list and the person has
+   * Approve relief, so POST .../waiting-list/back-to-review will take it. Absent on an older server: not offered there.
+   */
+  capabilities: { approve: Capability; decline: Capability; back_to_review?: Capability };
   stock_effect: 'none';
   server_time: string;
 };

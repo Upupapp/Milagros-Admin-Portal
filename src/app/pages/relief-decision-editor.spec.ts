@@ -665,16 +665,34 @@ describe('E2E 22 Dec 2026: no "could not confirm" box while a decision is being 
   });
 });
 describe('live test G1.7 (24 Dec 2026): take a request off the waiting list', () => {
-  const waiting = (): DecisionDetailR2 => ({ ...context(), intake: { ...context().intake, stage: 'waiting' as never } });
-  it('offers it only to someone with Approve relief, while the request waits, and sends the intent', async () => {
+  /** A waiting request; `back_to_review` is what the server says, left out as an older server does. */
+  const waiting = (backToReview?: { allowed: boolean; reasons: { code: string; detail: string }[] }): DecisionDetailR2 => ({
+    ...context(),
+    intake: { ...context().intake, stage: 'waiting' as never },
+    capabilities: { ...context().capabilities, ...(backToReview ? { back_to_review: backToReview } : {}) },
+  });
+  it('offers it only when the server says it is open, and sends the intent', async () => {
     const { fixture, page } = await setup();
-    fixture.componentRef.setInput('context', waiting());
-    fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     const off = () => [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Take it off the waiting list');
+    // An older server sends no back_to_review: not offered, so no button that can't work.
+    fixture.componentRef.setInput('context', waiting());
+    fixture.detectChanges();
     expect(el.textContent).toContain('On the waiting list');
     expect(off()).toBeUndefined();
-    fixture.componentRef.setInput('backToReviewer', true);
+    expect(el.querySelector('.offlist')).toBeNull();
+    // The server says it is closed (here, no Approve relief): not offered.
+    fixture.componentRef.setInput(
+      'context',
+      waiting({
+        allowed: false,
+        reasons: [{ code: 'MISSING_ACTION', detail: 'Approve relief is needed to take a request off the waiting list' }],
+      }),
+    );
+    fixture.detectChanges();
+    expect(off()).toBeUndefined();
+    // The server says it is open.
+    fixture.componentRef.setInput('context', waiting({ allowed: true, reasons: [] }));
     fixture.detectChanges();
     expect(el.querySelector('.offlist')!.textContent).toContain(
       "Take it off the waiting list: it goes back to To review now, and the family's app reads Under review again.",
@@ -686,9 +704,14 @@ describe('live test G1.7 (24 Dec 2026): take a request off the waiting list', ()
     fixture.componentRef.setInput('busy', true);
     fixture.detectChanges();
     expect(off()!.disabled).toBe(true);
-    // Under review there is nothing to take off.
+    // Under review there is nothing to take off, and the server says so.
     fixture.componentRef.setInput('busy', false);
-    fixture.componentRef.setInput('context', context());
+    const review = context();
+    review.capabilities.back_to_review = {
+      allowed: false,
+      reasons: [{ code: 'DECISION_STAGE_REQUIRED', detail: 'Only a request on the waiting list can be taken off it' }],
+    };
+    fixture.componentRef.setInput('context', review);
     fixture.detectChanges();
     expect(off()).toBeUndefined();
   });
