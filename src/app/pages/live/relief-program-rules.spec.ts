@@ -101,6 +101,17 @@ describe('ReliefProgramRulesPage', () => {
     expect(one.init).toHaveBeenCalledWith('staff-person', 'sample-program');
   });
 
+  it('matrix G: a program link that leads nowhere says so, with the way back to Operations instead of Try again', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/program-rules/bogus' });
+    x.page.model.error.set('This relief program is not published, or it was archived. Choose a current program.');
+    x.page.model.gone.set(true);
+    const text = x.render();
+    expect(text).toContain('That relief program is not here');
+    expect(text).not.toContain('Try again');
+    const back = [...x.el().querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.textContent!.trim() === 'Back to Operations')!;
+    expect(back.getAttribute('href')).toBe('/sakuna/relief-and-logistics/operations');
+  });
+
   it('reads nothing without relief View, while viewing as someone else, or without an API connection', async () => {
     for (const opts of [{ who: person([]) }, { viewingAs: 'other-person' }, { mode: 'local' as const }]) {
       const x = await setup(opts);

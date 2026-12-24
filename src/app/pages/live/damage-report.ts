@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { DAMAGE_KINDS, DAMAGE_LABELS, DamageAssessment, damageFilled, damageMoney, damageTotal, unitWord } from '../../core/damage-api';
+import { needOffice } from '../../core/damage-needs';
 import { dateTime } from '../../core/dates';
 import { num } from '../../core/money';
 import { DAMAGE_STATUS } from '../../core/status';
@@ -139,7 +140,9 @@ export class DamageReport {
   protected readonly needs = computed(() =>
     this.d().needs.map((x) => ({
       what: x.description || 'Not described',
+      // G-DATA-3: the office that hands it out first, then the person following up.
       who: [
+        needOffice(x.description) && 'Handed out by the ' + needOffice(x.description)!.short,
         (this.owner()(x.owner_person_id) || 'A staff member not in your list') + ' follows up',
         x.proposed_resource_ref && 'Reference ' + x.proposed_resource_ref,
       ]

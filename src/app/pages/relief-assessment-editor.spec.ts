@@ -85,6 +85,45 @@ describe('assessed mapping is distinct from eligibility and approval', () => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Write the quantity without commas, like 1000.');
   });
+  it('matrix G J28.3: names the program’s allowance before Save, and J28.2: says why Save is grey, the tick by name', async () => {
+    const { page, fixture } = await setup();
+    const c = context();
+    fixture.componentRef.setInput('context', {
+      ...c,
+      programs: [
+        {
+          ...c.programs[0],
+          items: [
+            {
+              ...c.programs[0].items[0],
+              unit: { unit_code: 'pack', precision: 0, item_version: 1 },
+              rule: { kind: 'maximum', amount: '1' },
+            },
+          ],
+        },
+      ],
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.chooseProgram('generated-program');
+    page.chooseItem('generated-item');
+    expect(page.quantity()).toBe('1');
+    expect(page.saveBlocker()).toBe('Tick “I checked what the family wrote, the item and the quantity”.');
+    page.setReviewed(true);
+    expect(page.saveBlocker()).toBe('');
+    page.changeQuantity('2');
+    expect(page.allowanceProblem()).toBe('This program gives at most 1 pack per family. Enter 1 or less.');
+    expect(page.valid()).toBe(false);
+    expect(page.saveBlocker()).toBe('Fix the quantity above.');
+    page.changeQuantity('');
+    expect(page.saveBlocker()).toBe('Enter the quantity.');
+    page.changeQuantity('1');
+    expect(page.saveBlocker()).toBe('Tick “I checked what the family wrote, the item and the quantity” again: a change clears it.');
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Not ready to save: Tick');
+    page.setReviewed(true);
+    expect(page.saveBlocker()).toBe('');
+  });
   it('cannot turn unknown shared coverage into a locally eligible result', async () => {
     const { fixture, page } = await setup();
     const emit = vi.spyOn(page.action, 'emit');

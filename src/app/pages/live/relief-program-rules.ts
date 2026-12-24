@@ -14,6 +14,7 @@ import { Icon } from '../../core/ui';
 import { SavedCard } from '../saved-card';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { BackLink } from '../back-link';
+import { NotHere } from '../not-here';
 /**
  * A relief program's allowance: how much each family gets, and how often (ReliefRuleEditor). Owner, 22 Dec 2026: the
  * Programs tab is gone; the allowances are seen on Operations and changed from an operation's page (What families get ›
@@ -22,10 +23,10 @@ import { BackLink } from '../back-link';
  */
 @Component({
   selector: 'app-live-relief-program-rules',
-  imports: [BackLink, ManilaPipe, RouterLink, ReliefRuleEditor, Icon, ReliefTabs, SavedCard],
+  imports: [BackLink, ManilaPipe, RouterLink, ReliefRuleEditor, Icon, ReliefTabs, SavedCard, NotHere],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="operations" desc="What each family gets from a program, and how often." />
+      <app-relief-tabs scope="none" active="operations" desc="What each family gets from a program, and how often." />
     }
     <header class="rhead">
       <a class="rlink" appBackLink="/sakuna/relief-and-logistics/operations" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Operations') }}</a>
@@ -36,7 +37,10 @@ import { BackLink } from '../back-link';
       @if (model.busy() && !view()) {
         <p class="rhint" role="status">Reading the allowance…</p>
       }
-      @if (model.error() && !view()) {
+      <!-- Matrix G (24 Dec 2026): a program link that leads nowhere gets the way back, not a Try again that can't help. -->
+      @if (model.gone() && !view()) {
+        <app-not-here what="relief program" why="It is not published, it was archived, or the link may be wrong." to="/sakuna/relief-and-logistics/operations" label="Back to Operations" />
+      } @else if (model.error() && !view()) {
         <div class="rnote bad racts" role="alert">
           <span>{{ model.error() }}</span><span class="sp"></span
           ><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>

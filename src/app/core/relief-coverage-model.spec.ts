@@ -150,6 +150,18 @@ function outcome(c: CoverageContextR3, b: AddCoverageEntryR2): CoverageOutcomeR3
   };
 }
 describe('coverage evidence and command boundaries', () => {
+  it('matrix G G2.9: past relief can be checked again while the family’s appeal waits', async () => {
+    const c = { ...context(), intake_stage: 'appeal_under_review' as const },
+      { m } = fixture(c);
+    await m.initialize(actor.person_id, c.intake_id);
+    expect(m.error()).toBe('');
+    expect(m.context()?.intake_stage).toBe('appeal_under_review');
+    const released = { ...context(), intake_stage: 'released' as const },
+      other = fixture(released);
+    await other.m.initialize(actor.person_id, released.intake_id);
+    // A request past its decision still may not be checked again: the read is refused as unverified.
+    expect(other.m.context()).toBeNull();
+  });
   it('records an explicit dated fact and preserves the server canonical key without stock authority', async () => {
     const c = context(),
       { m, api, rows } = fixture(c);

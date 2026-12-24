@@ -1,5 +1,5 @@
 @if (canView()) {
-  <app-relief-tabs active="inventory" sub="correction" desc="Fix a count when the shelf differs from the screen." />
+  <app-relief-tabs scope="none" active="inventory" sub="correction" desc="Fix a count when the shelf differs from the screen." />
 }
 <header class="rhead">
   <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>
@@ -209,14 +209,24 @@
                         (ngModelChange)="set('source', $event)"
                       ></textarea>
                     </label>
+                    <!-- Matrix G G-DATA-10: the reason from a list, then a note ("Other" needs one). -->
                     <label class="rfield"
-                      >Why the count is different<span class="req-mark" aria-hidden="true">*</span><textarea
+                      >Why the count is different<span class="req-mark" aria-hidden="true">*</span
+                      ><select name="count-why" required aria-required="true" [ngModel]="why().why" (ngModelChange)="setWhy($event)">
+                        <option value="">Choose a reason</option>
+                        @for (r of reasons; track r) {
+                          <option [value]="r">{{ r }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label class="rfield"
+                      >Note@if (why().why === 'Other') {<span class="req-mark" aria-hidden="true">*</span>} @else { (Optional)}<textarea
                         name="count-reason"
-                        maxlength="2000"
-                        required aria-required="true"
-                        placeholder="For example: 2 packs damaged by water"
-                        [ngModel]="input().reason"
-                        (ngModelChange)="set('reason', $event)"
+                        maxlength="1960"
+                        [attr.aria-required]="why().why === 'Other' ? 'true' : null"
+                        placeholder="For example: 2 packs torn open by rats"
+                        [ngModel]="why().note"
+                        (ngModelChange)="setNote($event)"
                       ></textarea>
                     </label>
                   </fieldset>

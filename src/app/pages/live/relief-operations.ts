@@ -73,6 +73,45 @@ export async function countHandedOut(
   }
   return { n: families.size, more: true };
 }
+/** A request still open in an operation: its family, and its stage in the Requests list's words. */
+export interface StuckRequest {
+  id: string;
+  family: string;
+  stage: string;
+}
+const OPEN_STAGES: Record<string, string> = {
+  appeal_under_review: 'Appeal waiting for a decision',
+  waiting: 'On the waiting list',
+  make_up_pending: 'Make-up pack waiting for a second approval',
+  under_review: 'Under review',
+  requested: 'Not started',
+};
+/** The requests matched to an operation that are not decided yet (appeals first), read up to five pages of 20. */
+export async function openRequests(api: Pick<ReliefIntakeApi, 'queue'>, cycleId: string, signal?: AbortSignal): Promise<StuckRequest[]> {
+  const out: StuckRequest[] = [];
+  let cursor: string | undefined;
+  for (let i = 0; i < 5; i++) {
+    const page = await api.queue({ contract: ASSESSMENT_CONTRACT, stage: 'all', cycle_id: cycleId, limit: 20, cursor }, signal);
+    for (const r of page.items) {
+      const words = OPEN_STAGES[r.intake.stage];
+      if (words && (r.operation === undefined || r.operation?.id === cycleId))
+        out.push({
+          id: r.intake.id,
+          family: r.family.family_name,
+          stage:
+            r.intake.stage === 'waiting' && r.intake.eligible_from
+              ? words + ' until ' + fmtDate(r.intake.eligible_from + 'T00:00:00+08:00')
+              : words,
+        });
+    }
+    cursor = page.next_cursor ?? undefined;
+    if (!cursor) break;
+  }
+  const first = Object.keys(OPEN_STAGES);
+  return out.sort(
+    (a, b) => first.findIndex((k) => a.stage.startsWith(OPEN_STAGES[k])) - first.findIndex((k) => b.stage.startsWith(OPEN_STAGES[k])),
+  );
+}
 export function handedOutText(h: HandedOut | undefined): string {
   return !h || h === 'reading' ? 'Counting…' : h === 'failed' ? 'Not counted' : h.n + (h.more ? '+' : '');
 }
@@ -97,7 +136,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
   template: `
     <app-relief-tabs active="operations" sub="operations">
       @if (mayStart()) {
-        <a inBanner class="btn light" routerLink="/sakuna/relief-and-logistics/next-round"><app-icon name="plus" [size]="16" />New operation</a>
+        <a inBanner class="btn light" routerLink="/sakuna/relief-and-logistics/next-round" [queryParams]="newQuery()"><app-icon name="plus" [size]="16" />New operation</a>
       }
     </app-relief-tabs>
     @if (!allowed()) {
@@ -193,7 +232,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
             <div class="racts">
               <p class="rhint">{{ eventId() ? 'No relief operation is linked to ' + eventName() + ' yet.' : 'No operation is open.' }} {{ mayStart() ? 'Start one to accept requests.' : startKnown() ? 'Ask the Super Admin to start one.' : '' }}</p>
               @if (mayStart()) {
-                <a class="btn small primary" routerLink="/sakuna/relief-and-logistics/next-round"><app-icon name="plus" [size]="14" />New operation</a>
+                <a class="btn small primary" routerLink="/sakuna/relief-and-logistics/next-round" [queryParams]="newQuery()"><app-icon name="plus" [size]="14" />New operation</a>
               }
             </div>
           }
@@ -218,11 +257,31 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                 <li><b>{{ n.under_review }}</b> under review and <b>{{ n.waiting }}</b> waiting: they need a program in another open operation.</li>
               }
               @if (n.programs.length) {
-                <li>Programs giving relief in it now: <b>{{ names(n) }}</b>. Start a new operation for them, or they stop taking requests.</li>
+                <li>Programs giving relief in it now: <b>{{ names(n) }}</b>. Start a new operation for them, or they stop taking requests.
+                  <!-- Matrix G G3.4: the next step is one click, on the same disaster. -->
+                  @if (mayStart()) { <a class="rlink" routerLink="/sakuna/relief-and-logistics/next-round" [queryParams]="newQuery(c)">Start a new operation</a> }</li>
               } @else {
                 <li>No program gives relief in it now.</li>
               }
             </ul>
+            <!-- Matrix G (24 Dec 2026): an appeal or a waiting request left in a closed operation can never be answered, and
+                 it blocks the family's next request (ac29321f). They are listed, to decide first. -->
+            @if (stuck(); as list) {
+              @if (list.length) {
+                <div class="rnote warn stuck" role="status">
+                  <p>Decide these first: once the operation is closed, nobody can answer them and the family can’t send a new request.</p>
+                  <ul>
+                    @for (r of list.slice(0, 5); track r.id) {
+                      <li><a class="rlink" [routerLink]="['/sakuna/relief-and-logistics/needs', r.id]">{{ r.family }}</a> · {{ r.stage }}</li>
+                    }
+                  </ul>
+                  @if (list.length > 5) { <p>And {{ list.length - 5 }} more in Requests.</p> }
+                  <label class="rcheck"><input type="checkbox" [checked]="closeAnyway()" (change)="closeAnyway.set($any($event.target).checked)" />Close it anyway: these requests stay unanswered</label>
+                </div>
+              }
+            } @else if (stuckFailed()) {
+              <p class="rhint" role="status">The open requests couldn’t be listed. Check Requests before you close it.</p>
+            }
           } @else if (impactFailed()) {
             <p class="rhint" role="status">The requests it affects couldn’t be counted, so it can’t be closed yet.
               <button type="button" class="rlink" (click)="startClose(c)">Try again</button></p>
@@ -234,7 +293,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
           </label>
           <div class="wrap">
             <!-- Review run 3 (19 Dec 2026): closing can't be undone, so it is the danger button, not the green one. -->
-            <button type="button" class="btn danger solid" [disabled]="busy() || !reason().trim() || !impact()" (click)="close()">Close operation</button>
+            <button type="button" class="btn danger solid" [disabled]="busy() || !reason().trim() || !impact() || mustDecide()" (click)="close()">Close operation</button>
             <button type="button" class="btn" [disabled]="busy()" (click)="cancel()">Keep it open</button>
           </div>
         </section>
@@ -257,7 +316,9 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
     .ops td.gets{min-width:9rem}.ops .g{display:block}.ops .g+.g{margin-top:var(--s-1)}.ops .none{color:var(--muted)}
     .ops .why{display:block;margin-top:var(--s-1);min-width:5rem;max-width:10rem;color:var(--muted);font-size:var(--fs-xs)}
     .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:500;color:var(--ink)}
-    .req{color:var(--rose);margin-left:var(--s-0)}`,
+    .req{color:var(--rose);margin-left:var(--s-0)}
+    .stuck{display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.stuck p,.stuck ul{margin:0}.stuck ul{padding-left:var(--s-4)}
+    .rcheck{display:flex;align-items:center;gap:var(--s-2)}`,
   ],
 })
 export class ReliefOperationsPage {
@@ -317,6 +378,18 @@ export class ReliefOperationsPage {
   readonly closing = signal<ReliefCycle | null>(null);
   readonly impact = signal<ReliefCloseImpact | null>(null);
   readonly reason = signal('');
+  /** The appeals, waiting and undecided requests matched to the operation being closed; null until read. */
+  readonly stuck = signal<StuckRequest[] | null>(null);
+  readonly stuckFailed = signal(false);
+  /** Ticked when the person closes it with requests still open, after seeing them. */
+  readonly closeAnyway = signal(false);
+  /** Close waits for the tick while requests that nobody could answer afterwards are listed. */
+  readonly mustDecide = computed(() => !!this.stuck()?.length && !this.closeAnyway());
+  /** New operation opens on the disaster this list is about, or the one being closed (FI-32, G3.4). */
+  newQuery(c?: ReliefCycle) {
+    const event = c?.event_id ?? this.eventId();
+    return event ? { kind: 'disaster', event } : {};
+  }
   protected readonly dates = operationDates;
   protected readonly statusOf = operationStatus;
   /** Leaves the disaster's view: every operation, and the address without `?event=`. */
@@ -431,11 +504,24 @@ export class ReliefOperationsPage {
     this.reason.set('');
     this.impact.set(null);
     this.impactFailed.set(false);
+    this.stuck.set(null);
+    this.stuckFailed.set(false);
+    this.closeAnyway.set(false);
     this.error.set('');
     try {
       const n = await this.api.closeImpact(c.id);
       // An older read for another operation never fills this one's counts (audit 21 Dec 2026).
-      if (this.closing()?.id === c.id) this.impact.set(n);
+      if (this.closing()?.id !== c.id) return;
+      this.impact.set(n);
+      // Requests that carry on in another open operation are answered there; the others are listed to decide first.
+      if ((n.under_review || n.waiting) && !this.carriesOn(n)) {
+        try {
+          const list = await openRequests(this.intakes, c.id);
+          if (this.closing()?.id === c.id) this.stuck.set(list);
+        } catch {
+          if (this.closing()?.id === c.id) this.stuckFailed.set(true);
+        }
+      } else this.stuck.set([]);
     } catch (e) {
       if (this.closing()?.id !== c.id) return;
       this.impactFailed.set(true);
@@ -452,7 +538,7 @@ export class ReliefOperationsPage {
     const c = this.closing();
     // End-to-end run (22 Dec 2026): a double click sent the close twice (the second got "Someone else changed this
     // record"); a close already on its way is not sent again.
-    if (!c || this.busy() || !this.reason().trim()) return;
+    if (!c || this.busy() || !this.reason().trim() || this.mustDecide()) return;
     this.busy.set(true);
     this.error.set('');
     try {

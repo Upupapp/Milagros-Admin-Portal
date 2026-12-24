@@ -247,6 +247,60 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     expect(text).not.toContain('No request is under review or waiting.');
   });
 
+  it('matrix G: closing with an appeal or a waiting request lists them to decide first, and asks before closing anyway', async () => {
+    const id = op(1).id;
+    const queue = vi.fn(async (q: StaffQueueQuery) => ({
+      items:
+        q.stage === 'all' && q.cycle_id === id
+          ? [
+              {
+                intake: { id: 'req-w', stage: 'waiting', eligible_from: '2026-12-30' },
+                family: { family_name: 'Sample family A' },
+                operation: { id },
+              },
+              { intake: { id: 'req-a', stage: 'appeal_under_review' }, family: { family_name: 'Sample family B' }, operation: { id } },
+              { intake: { id: 'req-g', stage: 'given_out' }, family: { family_name: 'Sample family C' }, operation: { id } },
+            ]
+          : [],
+      next_cursor: null,
+    }));
+    const x = await setup([op(1, { archived_at: null, status: 'open', event_id: 'ev-ben', kind: 'disaster' })], {
+      queue: queue as unknown as ReturnType<typeof given>,
+    });
+    const api = x.api as typeof x.api & { closeImpact: ReturnType<typeof vi.fn>; closeCycle: ReturnType<typeof vi.fn> };
+    api.closeImpact = vi.fn(async () => ({
+      cycle_id: id,
+      open: true,
+      programs: [],
+      approved: 0,
+      under_review: 1,
+      waiting: 1,
+      server_time: '',
+    }));
+    api.closeCycle = vi.fn(async () => ({ ...op(1), ...closed, version: 2 }));
+    await x.page.startClose(op(1, { event_id: 'ev-ben' }));
+    const text = x.render();
+    expect(text).toContain('Decide these first: once the operation is closed, nobody can answer them');
+    expect(x.page.stuck()!.map((r) => r.family)).toEqual(['Sample family B', 'Sample family A']);
+    expect(text).toContain('Sample family B · Appeal waiting for a decision');
+    expect(text).toContain('Sample family A · On the waiting list until 30 Dec 2026');
+    expect(text).not.toContain('Sample family C');
+    const link = [...x.el.querySelectorAll('.stuck a')].map((a) => a.getAttribute('href'));
+    expect(link).toEqual(['/sakuna/relief-and-logistics/needs/req-a', '/sakuna/relief-and-logistics/needs/req-w']);
+    x.page.reason.set('The response has ended.');
+    x.render();
+    const closeBtn = () =>
+      [...x.el.querySelectorAll<HTMLButtonElement>('button.danger')].find((b) => b.textContent!.trim() === 'Close operation')!;
+    expect(closeBtn().disabled).toBe(true);
+    await x.page.close();
+    expect(api.closeCycle).not.toHaveBeenCalled();
+    (x.el.querySelector('.stuck input[type=checkbox]') as HTMLInputElement).click();
+    x.render();
+    expect(closeBtn().disabled).toBe(false);
+    // G3.4 / FI-32: a new operation for the same disaster starts on it.
+    expect(x.page.newQuery(op(1, { event_id: 'ev-ben' }))).toEqual({ kind: 'disaster', event: 'ev-ben' });
+  });
+
   it('shows no Archived list or Archive button on an older server', async () => {
     const x = await setup([op(1), op(2, { ...closed })]);
     const text = x.render();

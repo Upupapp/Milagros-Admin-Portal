@@ -34,7 +34,7 @@ import { Icon } from '../../core/ui';
   host: { '[class.embedded]': 'embedded()' },
   imports: [RouterLink, ManilaPipe, ReliefPhysicalEditor, ReliefSteps, ReliefTabs, Icon],
   template: `
-@if(canView()&&enabled&&!lookupIntakeId()&&!embedded()){<app-relief-tabs active="requests" sub="needs" />}
+@if(canView()&&enabled&&!lookupIntakeId()&&!embedded()){<app-relief-tabs scope="none" active="requests" sub="needs" />}
 @if(!lookupIntakeId()&&!embedded()){<app-relief-steps [id]="id()" current="handout" [stage]="model.context()?.intake?.stage" [mapped]="model.context()?true:null">@if(model.context();as context){<a class="btn" routerLink="/sakuna/relief-and-logistics/distribution-lookup" [queryParams]="{program:context.current_claim.program_key}"><app-icon name="qr" [size]="16"/>Look up the family's relief QR</a><button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload</button>}</app-relief-steps>}
 @if(!canView()||!enabled){<p role="status">This page needs Relief &amp; logistics access. Ask the Super Admin for it.</p>}@else{
  @if(lookupError()){<p role="alert">{{lookupError()}}</p>}

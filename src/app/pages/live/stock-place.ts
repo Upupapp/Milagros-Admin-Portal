@@ -39,7 +39,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
   imports: [RouterLink, Icon, BackLink, NotHere, ReliefTabs, StockList, ConfirmDialog, DidNote],
   template: `
     @if (canView()) {
-      <app-relief-tabs active="stock" />
+      <app-relief-tabs scope="none" active="stock" />
     }
     <header class="rhead">
       <a class="rlink" [appBackLink]="[base, 'inventory']" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>

@@ -73,6 +73,8 @@ function context(): DecisionDetailR2 {
     server_time: time,
   };
 }
+// N25: decisions keep a draft in this tab's session storage; each test starts with none.
+beforeEach(() => sessionStorage.clear());
 async function setup(noteAllowed = false) {
   TestBed.configureTestingModule({ imports: [ReliefDecisionEditor] });
   const fixture = TestBed.createComponent(ReliefDecisionEditor);
@@ -466,11 +468,13 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
   it('a make-up pack waiting for its second approval can be approved or refused with a reason', async () => {
     const { fixture } = await setup();
     const c = context();
+    fixture.componentRef.setInput('makeUpApprover', true);
     fixture.componentRef.setInput('context', {
       ...c,
       intake: { ...c.intake, stage: 'make_up_pending' },
       manual_decision: {
         ...declined,
+        actor: { user_id: id(41), person_id: 'asker' },
         kind: 'approve',
         citizen_reason: null,
         line: { item_id: id(7), unit, quantity: '1.000' },
@@ -495,6 +499,136 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     await fixture.whenStable();
     button('Save refusal').click();
     expect(intents).toEqual([{ kind: 'make-up-refuse', reason: 'SYNTHETIC: given at the centre' }]);
+  });
+  it('FI-30: the person who asked, or someone without Approve make-up packs, sees who approves it, not the buttons', async () => {
+    const { fixture } = await setup();
+    const c = context(),
+      pending = (who: string) => ({
+        ...c,
+        intake: { ...c.intake, stage: 'make_up_pending' as const },
+        manual_decision: {
+          ...declined,
+          actor: { user_id: id(41), person_id: who },
+          kind: 'approve' as const,
+          citizen_reason: null,
+          line: { item_id: id(7), unit, quantity: '1.000' },
+          claim: null,
+          make_up: { reason_code: 'missed_handout', note: null, approval: null },
+        },
+      });
+    fixture.componentRef.setInput('makeUpApprover', true);
+    fixture.componentRef.setInput('context', pending('reviewer'));
+    fixture.detectChanges();
+    const box = () => (fixture.nativeElement as HTMLElement).querySelector('.makeup')!;
+    expect(box().textContent).toContain('You asked for this make-up pack');
+    expect(box().querySelectorAll('button').length).toBe(0);
+    fixture.componentRef.setInput('makeUpApprover', false);
+    fixture.componentRef.setInput('context', pending('asker'));
+    fixture.detectChanges();
+    expect(box().textContent).toContain('Waiting for a second approver');
+    expect(box().querySelectorAll('button').length).toBe(0);
+  });
+});
+
+describe('matrix G (24 Dec 2026): appeals say what to do, and typed words survive a reload', () => {
+  const declinedBy = {
+    id: id(40),
+    version: 1,
+    kind: 'decline' as const,
+    actor,
+    assignment_id: id(4),
+    assignment_version: 1,
+    mapping_version: 1,
+    publication: { id: id(11), revision: 1, material_hash: 'a'.repeat(64) },
+    identity_fingerprint: 'SYNTHETIC fingerprint',
+    coverage_generation: 'SYNTHETIC generation',
+    line: null,
+    claim: null,
+    citizen_reason: 'SYNTHETIC: not on the list',
+    note: null,
+    supporting_reference: null,
+    recorded_at: time,
+  };
+  const appeal = (over: Partial<DecisionDetailR2> = {}): DecisionDetailR2 => {
+    const c = context();
+    return {
+      ...c,
+      intake: { ...c.intake, stage: 'appeal_under_review' as never },
+      manual_decision: declinedBy,
+      appeal: { reason: 'SYNTHETIC: the water came again', sent_at: time, declined_at: time },
+      ...over,
+    };
+  };
+  it('G2.9: an appeal whose past-relief check went stale offers Check past relief again, and Approve names it', async () => {
+    const { fixture, page } = await setup();
+    fixture.componentRef.setInput(
+      'context',
+      appeal({
+        capabilities: {
+          approve: { allowed: false, reasons: [{ code: 'MANUAL_DECISION_UNAVAILABLE', detail: 'COVERAGE_REVIEW_REQUIRED' }] },
+          decline: { allowed: true, reasons: [] },
+        },
+      }),
+    );
+    const intents: unknown[] = [];
+    page.action.subscribe((i) => intents.push(i));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Check past relief again first');
+    expect(el.textContent).not.toContain('You can approve once the checks above are done');
+    [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Check past relief again')!.click();
+    expect(intents).toEqual([{ kind: 'coverage' }]);
+    page.update('decision', 'approve');
+    expect(page.decideBlocker()).toBe('Check past relief again first (the button above).');
+  });
+  it('G2.8: an appeal whose relief operation has ended says so, never the approve line under Decline', async () => {
+    const { fixture, page } = await setup();
+    fixture.componentRef.setInput(
+      'context',
+      appeal({
+        capabilities: {
+          approve: { allowed: false, reasons: [{ code: 'MANUAL_DECISION_UNAVAILABLE', detail: 'MAPPING_OR_PUBLICATION_CHANGED' }] },
+          decline: { allowed: false, reasons: [{ code: 'MANUAL_DECISION_UNAVAILABLE', detail: 'MAPPING_OR_PUBLICATION_CHANGED' }] },
+        },
+      }),
+    );
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent!;
+    expect(page.operationEnded()).toBe(true);
+    expect(text).toContain('Its relief operation has ended.');
+    expect(text).not.toContain('To decline: You can approve once');
+    page.update('decision', 'decline');
+    expect(page.decideBlocker()).toBe('Its relief operation has ended.');
+  });
+  it('N25: the choice and the reason come back after a reload, ask for the tick again, and go once saved', async () => {
+    const first = await setup();
+    first.page.update('decision', 'decline');
+    first.page.update('citizenReason', 'SYNTHETIC: we looked again');
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+    const { fixture, page } = await setup();
+    expect(page.form().decision).toBe('decline');
+    expect(page.form().citizenReason).toBe('SYNTHETIC: we looked again');
+    expect(page.reviewed()).toBe(false);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Your unsaved choice and words were kept.');
+    page.acknowledgeRecorded(context());
+    expect(page.form().citizenReason).toBe('');
+    TestBed.resetTestingModule();
+    const again = await setup();
+    expect(again.page.form().citizenReason).toBe('');
+  });
+  it('FI-12: a common decline reason fills the box, and it can still be changed', async () => {
+    const { fixture, page } = await setup();
+    page.update('decision', 'decline');
+    fixture.detectChanges();
+    const chip = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.reasons button')].find(
+      (b) => b.textContent!.trim() === 'Already got a pack',
+    ) as HTMLButtonElement;
+    chip.click();
+    expect(page.form().citizenReason).toBe('Your family already received relief in this relief operation.');
+    page.update('citizenReason', page.form().citizenReason + ' We gave you 1 pack on 23 Dec.');
+    expect(page.form().citizenReason).toContain('We gave you 1 pack');
   });
 });
 describe('E2E 22 Dec 2026: no "could not confirm" box while a decision is being saved', () => {

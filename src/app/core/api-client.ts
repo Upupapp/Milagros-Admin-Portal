@@ -190,6 +190,8 @@ const PLAIN: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Invalid ISO datetime\b/i, () => 'choose a date and time'],
   [/^Invalid ISO date\b/i, () => 'choose a date'],
   [/^Invalid input: expected \w+, received \w+$/i, () => 'check this value'],
+  // Matrix G J24 (24 Dec 2026): zod's regex check ("Invalid string: must match pattern /^…$/") never shows its pattern.
+  [/^Invalid string: must match pattern\b/i, () => 'check how it is written'],
   // Final run (11 Dec 2026): "Give the due date (due_on) as YYYY-MM-DD", for a date field left empty.
   [/^Give the .+ as YYYY-MM-DD$/i, () => 'choose a date'],
   // Live (20 Dec 2026): 'Unknown barangay "X"; use one of the 27 (GET /api/v1/barangays)'.

@@ -3,7 +3,7 @@ import { fmtDate, manilaDay } from './dates';
 import { fromUnits, toUnits } from './relief-plan';
 import { plainQty } from './relief-qty';
 import type { ItemSummary, LedgerEntry, ReliefStockApi, StockLot, WarehouseSummary } from './relief-stock-api';
-import { stockStatus, type StockStatus } from './relief-stock-status';
+import { stockStatus, useFirst, type StockStatus } from './relief-stock-status';
 import type { StockQuery } from './relief-stock-table';
 import { lotHoldsStock, warehouseInUse } from './relief-warehouse-remove';
 
@@ -113,7 +113,9 @@ export function tallyRows(warehouses: readonly WarehouseSummary[], lots: readonl
  */
 export function matchesTally(row: TallyRow, f: StockQuery, barangay: (id: string) => string = () => ''): boolean {
   if (f.warehouse && row.warehouse.id !== f.warehouse) return false;
-  if (f.status !== 'all' && (row.kind !== 'item' || row.status !== f.status)) return false;
+  if (f.status === 'use_first') {
+    if (row.kind !== 'item' || !row.lots.some((l) => useFirst(l))) return false;
+  } else if (f.status !== 'all' && (row.kind !== 'item' || row.status !== f.status)) return false;
   const q = f.q.trim().toLowerCase();
   if (!q) return true;
   const words = [row.warehouse.name, barangay(row.warehouse.barangay_id)];

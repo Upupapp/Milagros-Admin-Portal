@@ -20,6 +20,11 @@ export const reliefStages = [
   'make_up_pending',
   'appeal_under_review',
 ] as const;
+/**
+ * Matrix G G2.9 (24 Dec 2026): past relief can be checked while a request is under review, and again while the family's
+ * appeal waits (an appeal whose earlier check went stale is approved only after it is checked again).
+ */
+export const coverageOpenStage = (stage: string) => stage === 'under_review' || stage === 'appeal_under_review';
 const text = (v: unknown): v is string => typeof v === 'string' && !!v.trim();
 const actor = (v: CoverageContextR3['actor']) => !!v && operationUUID(v.user_id) && text(v.person_id);
 const cap = (v: { allowed: boolean; reasons: { code: string; detail: string }[] }) =>
@@ -158,7 +163,7 @@ export function verifyCoverageContext(c: CoverageContextR3, personId: string, id
       (c.sources.next_cursor !== null || c.sources.items.length === c.source_count) &&
       (c.entries.next_cursor !== null || c.entries.items.length === c.entry_count),
   );
-  if (c.intake_stage !== 'under_review')
+  if (!coverageOpenStage(c.intake_stage))
     requireOperation(!c.capabilities.add_entry.allowed && !c.capabilities.correct_entry.allowed && !c.capabilities.review.allowed);
   if (c.review)
     requireOperation(

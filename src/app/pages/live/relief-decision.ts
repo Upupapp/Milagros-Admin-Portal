@@ -30,7 +30,7 @@ import { Icon } from '../../core/ui';
   host: { '[class.embedded]': 'embedded()' },
   imports: [RouterLink, ReliefDecisionEditor, ReliefSteps, ReliefTabs, Icon],
   template: `
-@if(canView()&&enabled&&!embedded()){<app-relief-tabs active="requests" sub="needs" />}
+@if(canView()&&enabled&&!embedded()){<app-relief-tabs scope="none" active="requests" sub="needs" />}
 @if(!embedded()){<app-relief-steps [id]="id()" current="decision" [stage]="model.context()?.intake?.stage??(model.needsProgram()?'under_review':null)" [mapped]="model.context()?true:model.needsProgram()?false:null">@if(model.context()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps>}
 @if(!canView()||!enabled){<p role="status">Deciding on this request needs your own staff account with Relief &amp; logistics access.</p>}@else{
 @if(model.busy()&&!model.context()){<p role="status">Loading the request…</p>}
@@ -39,7 +39,7 @@ import { Icon } from '../../core/ui';
 @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
 @if(model.blockingCoverage();as pending){<section class="card stack"><h2>Another step on this request is not confirmed yet</h2><p>Check it before you save anything else here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'coverage']">Open Past relief</a></section>}
 @if(model.pending();as pending){@if(pendingElsewhere()){<section class="card stack"><h2>Another decision is not confirmed yet</h2><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'decision']">Open that request</a></section>}@else if(!model.context()){<section class="card stack"><h2>We could not confirm your last decision</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></section>}}
-@if(model.context();as context){<app-relief-decision-editor [context]="context" [embedded]="embedded()" [noteAllowed]="canNote()" [busy]="model.busy() || acting()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingCoverage()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" (action)="dispatch($event)"/>}
+@if(model.context();as context){<app-relief-decision-editor [context]="context" [embedded]="embedded()" [noteAllowed]="canNote()" [busy]="model.busy() || acting()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingCoverage()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" [makeUpApprover]="canApproveMakeUp()" (action)="dispatch($event)"/>}
 
 }`,
   styleUrl: '../relief-rule-editor.css',
@@ -66,6 +66,10 @@ export class ReliefDecisionPage {
       can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'),
   );
   readonly canNote = computed(() => this.canView() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'View relief notes'));
+  /** FI-30: only someone with Approve make-up packs sees that make-up pack's Approve and Refuse. */
+  readonly canApproveMakeUp = computed(
+    () => this.canView() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Approve make-up packs'),
+  );
   readonly model = new ReliefDecisionModel(
     inject(ReliefCoverageApi),
     {
@@ -156,13 +160,13 @@ export class ReliefDecisionPage {
         ok = await this.model.decide('decline', intent.fields);
         break;
       case 'coverage':
-        void this.router.navigate(['/sakuna/relief-and-logistics/needs', this.id(), 'coverage']);
+        void this.router.navigate(['/sakuna/relief-and-logistics/needs', this.id(), 'coverage'], { queryParamsHandling: 'preserve' });
         return;
       case 'mapping':
-        void this.router.navigate(['/sakuna/relief-and-logistics/needs', this.id(), 'assessment']);
+        void this.router.navigate(['/sakuna/relief-and-logistics/needs', this.id(), 'assessment'], { queryParamsHandling: 'preserve' });
         return;
       case 'physical':
-        void this.router.navigate(['/sakuna/relief-and-logistics/needs', this.id(), 'physical']);
+        void this.router.navigate(['/sakuna/relief-and-logistics/needs', this.id(), 'physical'], { queryParamsHandling: 'preserve' });
         return;
       case 'waiting':
         await this.waitingList();

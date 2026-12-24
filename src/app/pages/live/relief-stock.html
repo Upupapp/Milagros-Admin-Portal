@@ -1,7 +1,7 @@
 @if (canView()) {
 <!-- Owner's pick A (17 Dec 2026): under the shared relief banner. Master table (Ella, 22 Dec 2026): Receive stock is a page
      of its own with its boxes in order, Warehouse › Item › Batch, then what arrived. -->
-<app-relief-tabs active="stock" desc="Record goods that arrived in a warehouse." />
+<app-relief-tabs scope="none" active="stock" desc="Record goods that arrived in a warehouse." />
 }
 <header class="rhead">
   <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>
@@ -176,8 +176,14 @@
       @if (mode() === 'receive') {
       <label class="rfield"
         >Supplier or donor<span class="req-mark" aria-hidden="true">*</span
-        ><input name="provider" maxlength="1000" [ngModel]="input().provider" (ngModelChange)="set('provider', $event)" required aria-required="true"
+        ><input name="provider" maxlength="1000" list="stock-donors" autocomplete="off" placeholder="Choose one, or type the name" [ngModel]="input().provider" (ngModelChange)="set('provider', $event)" required aria-required="true"
       /></label>
+      <!-- Matrix G G-DATA-9: the usual sources as suggestions; the server keeps one line of text, so a name can follow. -->
+      <datalist id="stock-donors">
+        @for (d of donors; track d) {
+          <option [value]="d"></option>
+        }
+      </datalist>
       @if (stageB()) {
       <label class="rfield"
         >Receipt or PO number (Optional)<input

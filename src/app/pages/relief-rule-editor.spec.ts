@@ -218,6 +218,53 @@ describe('explicit program rule configuration', () => {
     expect(page.draft().seconds).toBe(String(72 * 3600));
     expect(box().value).toBe('72');
   });
+  it('matrix G J30.2: a wrong hold time has its line at the box and Save changes waits; an empty one can still be saved', async () => {
+    const { fixture, page } = await setup();
+    const emit = vi.spyOn(page.action, 'emit');
+    page.update('lifetime', 'duration');
+    page.part.set('handout');
+    const setHours = (v: string) => (page as unknown as { setHours: (v: string) => void }).setHours(v);
+    for (const bad of ['0', 'abc']) {
+      setHours(bad);
+      fixture.detectChanges();
+      const text = (fixture.nativeElement as HTMLElement).textContent!;
+      expect(text).toContain('Enter the hours to hold it: a number above 0');
+      expect(text).toContain('Not ready to save: Enter the hours to hold it');
+      page.save();
+      expect(emit).not.toHaveBeenCalled();
+    }
+    setHours('');
+    page.save();
+    expect(emit).toHaveBeenCalledOnce();
+  });
+  it('matrix G G3.3: says "already live" only when the saved draft is the published one', async () => {
+    const { fixture, page } = await setup('ready');
+    const base = page.context();
+    const published = (hash: string) => ({
+      ...base,
+      record: {
+        ...base.record!,
+        state: 'published' as const,
+        missing: [],
+        active: {
+          revision: 1,
+          material_hash: hash,
+          published_at: '2026-12-24T00:00:00Z',
+          item_label: null,
+          quantity: '1',
+          unit_code: 'pack',
+          quantity_kind: 'exact' as const,
+          cycle_open: true,
+        },
+      },
+    });
+    fixture.componentRef.setInput('context', published(base.record!.reviewed_material_hash ?? ''));
+    fixture.detectChanges();
+    expect(page.live()).toBe(!page.problems().length);
+    fixture.componentRef.setInput('context', published('f'.repeat(64)));
+    fixture.detectChanges();
+    expect(page.live()).toBe(false);
+  });
   it('edge matrix J30: hoursToSeconds takes hours with up to two decimals and nothing else', () => {
     expect(hoursToSeconds('72')).toBe('259200');
     expect(hoursToSeconds(' 1.5 ')).toBe('5400');

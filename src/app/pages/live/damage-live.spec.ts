@@ -7,6 +7,11 @@ import { AccessService, Person } from '../../core/access';
 import { DamageApi, DamageBundle, DamageEvent, DamageHistory, emptyDamageContent } from '../../core/damage-api';
 import { ApiError } from '../../core/api-client';
 import { LiveDamagePage } from './damage-live';
+import { DisastersApi } from '../../core/disasters-api';
+/** The disaster register (no states unless a test gives some). */
+const disasters = { provide: DisastersApi, useValue: { list: async () => ({ items: [] }) } };
+// A report's unsaved typing is kept for the tab (matrix G N26): each test starts with none.
+beforeEach(() => sessionStorage.clear());
 const person: Person = {
   id: 'synthetic-staff',
   name: 'Synthetic staff',
@@ -68,6 +73,7 @@ function setup(get: () => Promise<DamageBundle>, view = 'capture', rows: DamageH
       { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, paramMap: params } },
       { provide: AccessService, useValue: { current: actor, signedIn: () => person, viewingAs: () => false } },
       { provide: DamageApi, useValue: api },
+      disasters,
     ],
   });
   const fixture = TestBed.createComponent(LiveDamagePage);
@@ -400,6 +406,23 @@ describe('Review an assessment, as cards', () => {
     expect(text(card('Decision'))).toContain('Still a draft');
     expect(text(el.querySelector('.steps2 .next')!)).toBe('Not sent yet');
   });
+  it('matrix G C1.7.r: the person who sent it sees that another person validates it, with no decision to make', async () => {
+    const { el, card, text, settle } = await open(undefined, (b) => [{ ...entry(b, 1, 'submit'), acting_person_id: person.id }]);
+    await settle(() => text(card('Decision')).includes('Sent by you'));
+    expect(text(card('Decision'))).toContain('Another person validates it');
+    expect(el.querySelector('textarea')).toBeNull();
+    expect(Array.from(el.querySelectorAll('button')).some((x) => x.textContent!.trim() === 'Validate')).toBe(false);
+    expect(text(el.querySelector('.steps2 .next')!)).toBe('Waiting for another person to validate it');
+  });
+  it('matrix G G-DATA-5: Return needs only what is to be corrected, filled in from the counts that do not fit', async () => {
+    const { page, el, card, button, text, settle } = await open((b) => Object.assign(b.assessment.data, { families: 10, people: 5 }));
+    expect(text(card('Your decision'))).toContain('People affected (5) is fewer than families affected (10).');
+    button('Return').click();
+    await settle(() => !!el.querySelector('textarea[name="reason"]'));
+    expect(page.reason()).toContain('People affected (5) is fewer than families affected (10).');
+    expect(text(card('Your decision'))).toContain('Review note (Optional)');
+    await settle(() => !!button('Return for correction') && !button('Return for correction').disabled);
+  });
 });
 
 // E2E review (16 Dec 2026), section 08: one set of steps, saved on Next, names instead of IDs, no reload by hand.
@@ -462,6 +485,7 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
         },
         { provide: AccessService, useValue: { current: actor, signedIn: () => person, viewingAs: () => false } },
         { provide: DamageApi, useValue: api },
+        disasters,
       ],
     });
     const fixture = TestBed.createComponent(LiveDamagePage),
@@ -685,19 +709,28 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
   });
   it('keeps the Damage & needs banner: the figures of the event, read again after a save, hidden when they cannot be read', async () => {
     const { api, page, el, settle } = fresh({ id: true });
-    const report = (status: 'validated' | 'draft', families: number | null, houses: number) => {
+    const report = (status: 'validated' | 'submitted' | 'draft', families: number | null, houses: number) => {
       const a = structuredClone(bundle().assessment);
       return { ...a, status, data: { ...a.data, families, houses_total: houses } };
     };
-    api.list.mockResolvedValue({ items: [report('validated', 42, 3), report('draft', 7, 0)], next_cursor: null });
+    // Matrix G Q6: validated reports are the figures; a sent one waits apart; a draft or a returned one is in neither.
+    api.list.mockResolvedValue({
+      items: [report('validated', 42, 3), report('submitted', 7, 5), report('draft', 30, 9)],
+      next_cursor: null,
+    });
     const figures = () => Array.from(el.querySelectorAll('.bfig dd')).map((d) => d.textContent);
     await settle(() => !!page.bundle() && !page.busy() && figures()[0] === '42');
     expect(figures()).toEqual(['42', '7', '3']);
+    expect(Array.from(el.querySelectorAll('.bfig dt')).map((d) => d.textContent)).toEqual([
+      'families, validated',
+      'families, waiting for review',
+      'houses totally damaged, validated',
+    ]);
     expect(api.list.mock.calls[0][0]).toBe('event-id');
     expect(el.querySelector('.banner h1')!.textContent).toBe('Damage & needs');
     expect(el.querySelector('.banner .add a')!.textContent!.trim()).toBe('Assessment');
     expect(el.querySelector('.viewrow .pagename')!.textContent).toBe('Bacolod · Synthetic event');
-    api.list.mockResolvedValue({ items: [report('validated', 42, 3), report('draft', 9, 1)], next_cursor: null });
+    api.list.mockResolvedValue({ items: [report('validated', 42, 4), report('submitted', 9, 1)], next_cursor: null });
     page.set('families', 9);
     expect(await page.save()).toBe(true);
     await settle(() => figures().join() === '42,9,4');
@@ -804,6 +837,137 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     await page.reload();
     expect(page.requiresReload()).toBe(false);
   });
+  it('matrix G J22/J24: a wrong count, amount or date names its box and keeps the step, without asking the server', async () => {
+    const { api, page, el, settle, step } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy() && el.querySelectorAll('.steps a').length === 4);
+    const note = () => el.querySelector('.pager .redtext')?.textContent;
+    page.set('families', 3.5);
+    await settle(() => el.querySelector('input[name=families]')?.getAttribute('aria-invalid') === 'true');
+    expect(note()).toBe('Families affected: enter a whole number up to 10,000,000.');
+    page.set('families', 99_999_999);
+    expect(await page.save()).toBe(false);
+    page.set('families', 8);
+    page.set('observed_at', '2999-01-01T00:00:00.000Z');
+    await settle(() => note() === 'Date and time can’t be later than now.');
+    expect(el.querySelector('input[name=observed]')!.getAttribute('aria-invalid')).toBe('true');
+    page.set('observed_at', '2020-01-02T00:00:00.000Z');
+    page.addDamage('housing');
+    page.category(0, 'description', 'Two roofs');
+    page.category(0, 'source', 'Barangay captain');
+    for (const typed of ['₱500', '-1', '0.005', '1,500.50', ' ']) {
+      page.category(0, 'estimate_php', typed);
+      if (typed.trim()) expect(await page.save()).toBe(false);
+    }
+    expect(page.draft()!.categories[0].estimate_php).toBeNull();
+    page.category(0, 'estimate_php', '1,500.50');
+    expect(await page.save()).toBe(false);
+    expect(api.save).not.toHaveBeenCalled();
+    await settle(() => step() === 'Damage and needs' && !!note());
+    expect(note()).toBe('Housing estimate: pesos only, like 1500 or 1500.50, no ₱ or commas.');
+    expect(el.querySelector('input[name=estimate-0]')!.getAttribute('aria-invalid')).toBe('true');
+    expect(el.textContent).not.toContain('/^');
+    page.category(0, 'estimate_php', '1500.50');
+    expect(await page.save()).toBe(true);
+    expect(api.save.mock.calls[0][1].data.categories[0].estimate_php).toBe('1500.50');
+  });
+  it('matrix G J24: a value the server refuses names its box, never its pattern', async () => {
+    const { api, page, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy());
+    page.set('families', 4);
+    api.save.mockRejectedValueOnce(
+      new ApiError(422, 'VALIDATION_FAILED', 'Invalid', [
+        { path: '/data/categories/0/estimate_php', message: 'Invalid string: must match pattern /^(0|[1-9]\\d{0,11})(\\.\\d{1,2})?$/' },
+        { path: '/data/families', message: 'Too big: expected number to be <=10000000' },
+      ]),
+    );
+    expect(await page.save()).toBe(false);
+    expect(page.error()).toContain('Housing estimate: check how it is written.');
+    expect(page.error()).toContain('Families affected: enter 10000000 or less.');
+    expect(page.error()).not.toContain('/^');
+    expect(page.error()).not.toContain('Data families');
+  });
+  it('matrix G J23: counts that cannot both be right warn before sending, and never block', async () => {
+    const { page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy());
+    page.set('families', 10);
+    page.set('people', 5);
+    page.set('houses_total', 50);
+    await settle(() => el.querySelectorAll('.counts .warns li').length === 2);
+    const said = Array.from(el.querySelectorAll('.counts .warns li')).map((li) => li.textContent);
+    expect(said[0]).toContain('People affected (5) is fewer than families affected (10).');
+    expect(said[1]).toContain('Houses damaged (50) is more than families affected (10).');
+    expect(await page.save()).toBe(true);
+    page.showStep('Check and send');
+    await settle(() => !!el.querySelector('.note.warn .warns'));
+    expect(el.querySelector('.note.warn b')!.textContent).toBe('Check these counts before you send');
+  });
+  it('matrix G N26: what was typed on a saved report comes back after a reload, until it is saved', async () => {
+    const kept = () => Object.keys(sessionStorage).some((k) => k.includes('damage-draft'));
+    const first = fresh({ id: true });
+    await first.settle(() => !!first.page.bundle() && !first.page.busy());
+    first.page.addDamage('housing');
+    first.page.category(0, 'description', 'Roof of the day care centre');
+    await first.settle(() => kept());
+    TestBed.resetTestingModule();
+    const again = fresh({ id: true });
+    await again.settle(() => !!again.page.bundle() && !again.page.busy());
+    expect(again.page.draft()?.categories[0].description).toBe('Roof of the day care centre');
+    expect(again.page.savedLine()).toBe('Not saved yet');
+    expect(again.page.notice()).toContain('What you typed before the page reloaded is back.');
+    again.page.category(0, 'description', 'Roof of the day care centre, north side');
+    again.page.category(0, 'source', 'Barangay captain');
+    expect(await again.page.save()).toBe(true);
+    await again.settle(() => !kept());
+  });
+  it('FI-27: a new report starts at now, with the person filing it as Reported by', async () => {
+    const { page, settle } = fresh();
+    await settle(() => !!page.draft() && !page.busy());
+    expect(page.draft()!.source).toBe('Synthetic staff');
+    expect(Math.abs(Date.parse(page.draft()!.observed_at!) - Date.now())).toBeLessThan(120_000);
+  });
+  it('FI-27: once sent, it offers the next barangay to file for the same disaster, and the way back', async () => {
+    const { page, el, settle } = fresh({ id: true, barangays: 3 });
+    await settle(() => !!page.bundle() && !page.busy());
+    page.set('observed_at', '2020-01-02T00:00:00.000Z');
+    page.set('method', 'Site visit');
+    page.set('evidence_ids', ['synthetic-file']);
+    await page.command('submit');
+    await settle(() => el.querySelectorAll('.nexts a').length === 2);
+    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('.nexts a'));
+    expect(links.map((a) => a.textContent!.trim())).toEqual(['File Barangay Sample 1 next', 'Back to Damage & needs']);
+    expect(links[0].getAttribute('href')).toBe('/sakuna/damage-and-needs/capture?event=event-id&barangay=barangay-1');
+    expect(links[1].getAttribute('href')).toBe('/sakuna/damage-and-needs?event=event-id');
+  });
+  it('matrix G I45: a failed upload says why in plain words and offers Try again for that file', async () => {
+    const { api, page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy());
+    const file = new File(['synthetic-bytes'], 'synthetic-sketch.png', { type: 'image/png' });
+    const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    const upload = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'))
+      .mockResolvedValueOnce({ id: 'synthetic-file', mime: 'image/png', size: 15, sha256: sha, original_name: 'synthetic-sketch.png' });
+    Object.assign(api, { upload });
+    await page.dropFiles({ preventDefault: () => undefined, dataTransfer: { files: [file] } } as unknown as DragEvent);
+    await settle(() => el.textContent!.includes('synthetic-sketch.png · Couldn’t upload: no connection.'));
+    expect(el.textContent).not.toContain('Network error');
+    el.querySelector<HTMLButtonElement>('button[aria-label="Try synthetic-sketch.png again"]')!.click();
+    await settle(() => !!page.bundle()?.assessment.data.evidence_ids.includes('synthetic-file') && !page.writing());
+    expect(upload).toHaveBeenCalledTimes(2);
+  });
+  it('matrix G G-DATA-3: a listed need takes its one unit and names the office that hands it out', async () => {
+    const { page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy() && page.ownerChoices().length === 2);
+    page.addNeed();
+    page.pickNeed(0, 'Food packs');
+    expect(page.draft()!.needs[0].unit).toBe('packs');
+    const unit = () => el.querySelector<HTMLSelectElement>('select[name=need-unit-0]');
+    await settle(() => el.querySelector('.hand')?.textContent === 'Handed out by the MSWDO' && !!unit()?.disabled);
+    page.pickNeed(0, 'Others');
+    await settle(() => !!unit() && !unit()!.disabled && !el.querySelector('.hand'));
+  });
 });
 describe('Sakuna review (23 Dec 2026): the Barangay box', () => {
   it('lists the barangays A to Z, whatever order the server sends', () => {
@@ -822,7 +986,7 @@ describe('Sakuna review (23 Dec 2026): the Barangay box', () => {
   });
 });
 describe('Test matrix C1.2 (23 Dec 2026): + Assessment starts on the disaster chosen on Damage & needs', () => {
-  it('takes ?event when it is one of the disasters, else the first', async () => {
+  it('takes ?event when it is one of the disasters; a disaster that is not there is said, and none is picked for the person', async () => {
     const open = async (event: string) => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
@@ -840,6 +1004,7 @@ describe('Test matrix C1.2 (23 Dec 2026): + Assessment starts on the disaster ch
             provide: AccessService,
             useValue: { current: signal(structuredClone(person)), signedIn: () => person, viewingAs: () => false },
           },
+          disasters,
           {
             provide: DamageApi,
             useValue: {
@@ -864,14 +1029,95 @@ describe('Test matrix C1.2 (23 Dec 2026): + Assessment starts on the disaster ch
       });
       const fixture = TestBed.createComponent(LiveDamagePage);
       await until(
-        () => !!fixture.componentInstance.eventId(),
+        () => !!fixture.componentInstance.draft() && !fixture.componentInstance.busy(),
         () => fixture.detectChanges(),
       );
-      return fixture.componentInstance;
+      fixture.detectChanges();
+      return { page: fixture.componentInstance, el: fixture.nativeElement as HTMLElement };
     };
     const chosen = await open('carina');
-    expect(chosen.eventId()).toBe('carina');
-    expect(chosen.barangayId()).toBe('barangay-id');
-    expect((await open('gone')).eventId()).toBe('ada');
+    expect(chosen.page.eventId()).toBe('carina');
+    expect(chosen.page.barangayId()).toBe('barangay-id');
+    // Matrix G N20: never another disaster in its place.
+    const gone = await open('gone');
+    expect(gone.page.eventId()).toBe('');
+    expect(gone.el.querySelector('.endnote')!.textContent).toBe('The disaster in the link isn’t in the list. Choose one here.');
+  });
+});
+
+describe('Matrix G M7 (24 Dec 2026): a report outside the person’s barangays', () => {
+  it('is "not here", says who can file and open it, and leads back to Damage & needs', async () => {
+    const { fixture, page } = setup(async () => {
+      throw new ApiError(403, 'FORBIDDEN', 'This record belongs to a barangay outside your access.');
+    });
+    const el = fixture.nativeElement as HTMLElement;
+    await until(
+      () => page.notHere() === 'outside' && !page.busy() && !!el.querySelector('app-not-here h1'),
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector('app-not-here h1')!.textContent).toBe('That damage report is not here');
+    expect(el.textContent).toContain('The MDRRMO, or staff assigned to that barangay, can file and open its report.');
+    expect(el.querySelector('app-not-here a')!.getAttribute('href')).toBe('/sakuna/damage-and-needs');
+    expect(el.textContent).not.toContain('Damage & needs access unavailable');
+  });
+});
+describe('Matrix G (24 Dec 2026): the disaster box on a new report', () => {
+  it('lists the disasters still going on first, marks the ended ones, and starts on an open one', async () => {
+    TestBed.configureTestingModule({
+      imports: [LiveDamagePage],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { data: { view: 'capture' }, queryParamMap: convertToParamMap({}) },
+            paramMap: new BehaviorSubject(convertToParamMap({})),
+          },
+        },
+        { provide: AccessService, useValue: { current: signal(structuredClone(person)), signedIn: () => person, viewingAs: () => false } },
+        {
+          provide: DisastersApi,
+          useValue: {
+            list: async () => ({
+              items: [{ disaster: { id: 'carina', state: 'completed' } }, { disaster: { id: 'ben', state: 'active' } }],
+            }),
+          },
+        },
+        {
+          provide: DamageApi,
+          useValue: {
+            context: async () => ({
+              person_id: person.id,
+              office_ids: ['office-id'],
+              offices: [{ id: 'office-id', name: 'Synthetic office' }],
+              barangays: [{ id: 'barangay-id', name: 'Bacolod' }],
+            }),
+            events: async () => ({
+              items: [
+                { id: 'carina', name: 'Synthetic Carina', started_on: '2026-12-23' },
+                { id: 'ben', name: 'Synthetic Ben', started_on: '2026-12-22' },
+              ],
+              next_cursor: null,
+            }),
+            families: async () => ({ items: [], next_cursor: null }),
+            history: async () => ({ items: [], next_cursor: null }),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveDamagePage),
+      el = fixture.nativeElement as HTMLElement;
+    const options = () => Array.from(el.querySelectorAll('#da-event option')).map((o) => o.textContent!.split(' · ')[0]);
+    await until(
+      () => !!fixture.componentInstance.eventId() && options().length === 3,
+      () => fixture.detectChanges(),
+    );
+    expect(fixture.componentInstance.eventId()).toBe('ben');
+    expect(options()).toEqual(['Choose event', 'Synthetic Ben', 'Synthetic Carina (ended)']);
+    fixture.componentInstance.selectEvent('carina');
+    await until(
+      () => el.querySelector('.endnote')?.textContent === 'This disaster has ended. File new reports under one that is still going on.',
+      () => fixture.detectChanges(),
+    );
   });
 });

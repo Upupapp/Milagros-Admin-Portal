@@ -1,12 +1,13 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { DAMAGE_KINDS, DAMAGE_LABELS, DamageAggregate, DamageAssessment, damageMoney, damageTotal, unitWord } from '../../core/damage-api';
+import { DAMAGE_KINDS, DAMAGE_LABELS, DamageAggregate, DamageAssessment, damageMoney, damageTotal } from '../../core/damage-api';
+import { needGroups } from '../../core/damage-needs';
 import { num } from '../../core/money';
 import { DAMAGE_STATUS } from '../../core/status';
 import { Icon } from '../../core/ui';
 
 type State = 'validated' | 'waiting' | 'draft' | 'none';
-interface Place {
+export interface Place {
   id: string;
   name: string;
   state: State;
@@ -16,7 +17,38 @@ interface Place {
   say: string;
 }
 const ORDER: State[] = ['validated', 'waiting', 'draft', 'none'];
-const WORDS: Record<State, string> = { validated: 'Validated', waiting: 'Waiting', draft: 'Draft or returned', none: 'No report' };
+export const PLACE_WORDS: Record<State, string> = {
+  validated: 'Validated',
+  waiting: 'Waiting',
+  draft: 'Draft or returned',
+  none: 'No report',
+};
+const WORDS = PLACE_WORDS;
+
+/** Barangays with the most families first, then the ones whose report is not counted yet, then no report. */
+export function summaryPlaces(barangays: { id: string; name: string }[], rows: DamageAssessment[], agg: DamageAggregate): Place[] {
+  const counted = new Set(agg.sources.map((s) => s.id)),
+    by = new Map(rows.map((r) => [r.barangay_id, r]));
+  return barangays
+    .map(({ id, name }): Place => {
+      const r = by.get(id);
+      if (!r) return { id, name, state: 'none', families: null, say: 'No report' };
+      if (counted.has(r.id)) return { id, name, state: 'validated', families: r.data.families, say: 'Not recorded' };
+      // Validated once, but a family in it changed since: it waits to be checked again.
+      if (r.status === 'validated') return { id, name, state: 'waiting', families: null, say: 'To check again' };
+      if (r.status === 'submitted') return { id, name, state: 'waiting', families: null, say: 'Waiting' };
+      return { id, name, state: 'draft', families: null, say: DAMAGE_STATUS[r.status].label };
+    })
+    .sort(
+      (a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || (b.families ?? -1) - (a.families ?? -1) || a.name.localeCompare(b.name),
+    );
+}
+
+/** Matrix G G-DATA-3: the needs one line per need and unit, the barangays' quantities added up. */
+export function summaryNeeds(rows: DamageAssessment[], agg: DamageAggregate) {
+  const at = new Map(rows.map((r) => [r.id, r.barangay]));
+  return needGroups(agg.needs.map((n) => ({ ...n, id: n.assessment_id, barangay: at.get(n.assessment_id) ?? 'A barangay' })));
+}
 
 /**
  * Damage & needs › Summary (owner, 17 Dec 2026): the municipal totals as five cards on one screen. Totals come from the
@@ -71,8 +103,8 @@ const WORDS: Record<State, string> = { validated: 'Validated', waiting: 'Waiting
       <header><h2 id="su-n">Needs</h2><app-icon name="box" [size]="20" /></header>
       @if (needs().length) {
         <div class="scroll" tabindex="0" role="region" aria-label="Needs">
-          <ul class="needs">@for (x of needs(); track $index) {
-            <li><div><a [routerLink]="['/sakuna/damage-and-needs/capture', x.id]">{{ x.what }}</a><small>{{ x.who }}</small></div><b>{{ x.quantity }}</b><small>{{ x.unit }}</small></li>
+          <ul class="needs">@for (x of needs(); track x.what + x.unit) {
+            <li><div><span class="what">{{ x.what }}</span><small>@if (x.office) { Handed out by the {{ x.office }} · }@for (p of x.parts; track p.id; let last = $last) { <a [routerLink]="['/sakuna/damage-and-needs/capture', p.id]">{{ p.barangay }} {{ p.quantity ?? '–' }}</a>@if (!last) { · } }</small></div><b>{{ x.total }}</b><small>{{ x.unit }}</small></li>
           }</ul>
         </div>
       } @else {
@@ -99,7 +131,7 @@ const WORDS: Record<State, string> = { validated: 'Validated', waiting: 'Waiting
     .off > span { color: var(--slate); } .bars u, .needs u { flex: 0 1 86%; padding: var(--s-0) var(--s-2); background: var(--brand-50); border-radius: 0 var(--s-1) var(--s-1) 0; font-size: var(--fs-xs); }
 
     .needs li { display: grid; grid-template-columns: minmax(0, 1fr) auto 3.5rem; align-items: center; gap: var(--s-2); min-height: 3.6rem; padding: var(--s-1) 0; border-top: 1px solid var(--line); font-size: var(--fs-md); } .needs li:first-child { border-top: 0; }
-    .needs div { min-width: 0; overflow-wrap: anywhere; } .needs a { color: inherit; text-decoration: none; } .needs a:hover { color: var(--brand-700); text-decoration: underline; } .needs small { color: var(--slate); font-size: var(--fs-xs); } .needs div small { display: block; } .needs b { font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .needs div { min-width: 0; overflow-wrap: anywhere; } .needs .what { font-weight: 500; } .needs a { color: inherit; text-decoration: none; } .needs a:hover { color: var(--brand-700); text-decoration: underline; } .needs small { color: var(--slate); font-size: var(--fs-xs); } .needs div small { display: block; } .needs b { font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
     .needs .off { grid-template-columns: minmax(0, 1fr) 2rem; color: var(--slate); } .needs u { border-radius: var(--s-1); }
     @media (max-width: 1180px) { :host { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 22.5rem; } .fam { grid-row: auto; grid-column: 1 / -1; order: 1; } }
     @media (max-width: 700px) { :host { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; } .fam { order: 0; max-height: 34rem; } .squares { flex: none; grid-auto-rows: var(--s-6); } }
@@ -110,8 +142,6 @@ export class DamageSummary {
   readonly barangays = input.required<{ id: string; name: string }[]>();
   readonly rows = input.required<DamageAssessment[]>();
   readonly aggregate = input.required<DamageAggregate>();
-  /** The names of the people following up, by person id. */
-  readonly owners = input<Record<string, string>>({});
 
   protected readonly order = ORDER;
   protected readonly words = WORDS;
@@ -119,24 +149,7 @@ export class DamageSummary {
   protected readonly n = num;
 
   /** Barangays with the most families first, then the ones whose report is not counted yet, then no report. */
-  protected readonly places = computed<Place[]>(() => {
-    const counted = new Set(this.aggregate().sources.map((s) => s.id)),
-      by = new Map(this.rows().map((r) => [r.barangay_id, r]));
-    return this.barangays()
-      .map(({ id, name }): Place => {
-        const r = by.get(id);
-        if (!r) return { id, name, state: 'none', families: null, say: 'No report' };
-        if (counted.has(r.id)) return { id, name, state: 'validated', families: r.data.families, say: 'Not recorded' };
-        // Validated once, but a family in it changed since: it waits to be checked again.
-        if (r.status === 'validated') return { id, name, state: 'waiting', families: null, say: 'To check again' };
-        if (r.status === 'submitted') return { id, name, state: 'waiting', families: null, say: 'Waiting' };
-        return { id, name, state: 'draft', families: null, say: DAMAGE_STATUS[r.status].label };
-      })
-      .sort(
-        (a, b) =>
-          ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || (b.families ?? -1) - (a.families ?? -1) || a.name.localeCompare(b.name),
-      );
-  });
+  protected readonly places = computed<Place[]>(() => summaryPlaces(this.barangays(), this.rows(), this.aggregate()));
   protected count(s: State) {
     return this.places().filter((p) => p.state === s).length;
   }
@@ -170,19 +183,6 @@ export class DamageSummary {
       share: Number(sums[i] ?? 0) / most,
     }));
   });
-  protected readonly needs = computed(() =>
-    this.aggregate().needs.map((x) => ({
-      id: x.assessment_id,
-      what: x.description,
-      who: [
-        this.rows().find((r) => r.id === x.assessment_id)?.barangay,
-        this.owners()[x.owner_person_id],
-        x.proposed_resource_ref && 'Reference ' + x.proposed_resource_ref,
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      quantity: x.quantity === null ? '–' : num(Number(x.quantity), 2),
-      unit: x.quantity === null ? 'not set' : unitWord(x.unit),
-    })),
-  );
+  /** One line per need and unit, totalled across the barangays, each barangay's part opening its report (G-DATA-3). */
+  protected readonly needs = computed(() => summaryNeeds(this.rows(), this.aggregate()));
 }

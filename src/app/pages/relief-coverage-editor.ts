@@ -2,6 +2,7 @@ import { Component, computed, effect, input, output, signal, untracked } from '@
 import { ManilaPipe, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { coverageHasKnownRecords } from '../core/relief-coverage-records';
+import { coverageOpenStage } from '../core/relief-coverage-checks';
 import { exactDecimalValid } from '../core/relief-stock-api';
 import type * as T from '../core/relief-coverage-types';
 import type { AddCoverageEntryR2, CorrectCoverageEntryR2 } from '../core/relief-coverage-extension';
@@ -145,7 +146,7 @@ export class ReliefCoverageEditor {
       !!this.uncertain() ||
       this.changed() ||
       !this.context().applicable_assignment ||
-      this.context().intake_stage !== 'under_review',
+      !coverageOpenStage(this.context().intake_stage),
   );
   readonly source = computed(() => this.sources().find((x) => x.source_id === this.form().source) ?? null);
   readonly target = computed(() => this.entries().find((x) => x.id === this.targetId()) ?? null);

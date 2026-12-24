@@ -32,6 +32,12 @@ import { plainKey } from '../../core/plain-words';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
+import { load as loadSaved, save as keepSaved } from '../../core/persist';
+
+/** Where Receive stock remembers the warehouse a person last received into (FI-59), with their id after it. */
+const LAST_WAREHOUSE = 'relief-last-warehouse:';
+/** Matrix G G-DATA-9: the usual sources of relief goods, offered as suggestions in Supplier or donor. */
+export const DONOR_SUGGESTIONS = ['LGU fund (MDRRM Fund)', 'DSWD', 'Province of Masbate', 'NGO: ', 'Private donor: ', 'Other: '] as const;
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { BackLink } from '../back-link';
@@ -133,6 +139,7 @@ const blank = (): Input => ({ quantity: '', source: '', provider: '', reference:
 })
 export class ReliefStockPage {
   readonly api = inject(ReliefStockApi);
+  protected readonly donors = DONOR_SUGGESTIONS;
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
@@ -335,6 +342,9 @@ export class ReliefStockPage {
       const wantOffice = c.items.find((i) => i.id === wantItem)?.office_id;
       // An item's page names the item: its first warehouse of the same office is chosen with it.
       if (!this.warehouse() && wantOffice) this.warehouse.set(c.warehouses.find((w) => w.office_id === wantOffice)?.id ?? '');
+      // FI-59 (matrix G): otherwise the warehouse this person last received into, then the first one.
+      const last = loadSaved<string>(LAST_WAREHOUSE + this.access.current().id, '');
+      if (!this.warehouse() && last && c.warehouses.some((w) => w.id === last)) this.warehouse.set(last);
       if (!this.warehouse() && c.warehouses.length) this.warehouse.set(c.warehouses[0]!.id);
       if (!this.item() && wantItem && this.items().some((i) => i.id === wantItem)) this.item.set(wantItem);
       if (!this.item() && this.items().length === 1) this.item.set(this.items()[0]!.id);
@@ -601,6 +611,7 @@ export class ReliefStockPage {
       return;
     }
     this.warehouse.set(result.current.warehouse.id);
+    keepSaved(LAST_WAREHOUSE + this.access.current().id, result.current.warehouse.id);
     this.item.set(result.current.item.id);
     this.outcome.set(result);
     this.selected.set(result.current);

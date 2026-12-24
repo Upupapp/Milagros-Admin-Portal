@@ -22,9 +22,11 @@ export type StockRow =
  * The Status filter: All, then the statuses that need someone (plain tally, Ella, 22 Dec 2026: All / Low / Out / Expired /
  * Not counted). An older `?status=available` address opens All.
  */
-export type StockFilter = 'all' | Exclude<StockStatus, 'available'>;
+/** `use_first` (matrix G, DR-54): an item with a batch to give before newer stock, expiring within 3 months. */
+export type StockFilter = 'all' | Exclude<StockStatus, 'available'> | 'use_first';
 export const STOCK_FILTERS: readonly { key: StockFilter; label: string }[] = [
   { key: 'all', label: 'All' },
+  { key: 'use_first', label: 'Use first' },
   { key: 'low', label: 'Low' },
   { key: 'out', label: 'Out' },
   { key: 'expired', label: 'Expired' },
@@ -34,6 +36,8 @@ export const STOCK_FILTERS: readonly { key: StockFilter; label: string }[] = [
 export function stockFilterOf(value: string | null | undefined): StockFilter {
   return STOCK_FILTERS.some((f) => f.key === value) ? (value as StockFilter) : 'all';
 }
+/** True when an address asked for a Status filter that does not exist (`?status=xx`), so the page can say so. */
+export const unknownStockFilter = (value: string | null | undefined) => !!value && stockFilterOf(value) === 'all' && value !== 'all';
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
 

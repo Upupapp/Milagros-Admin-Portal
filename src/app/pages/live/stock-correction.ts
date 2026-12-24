@@ -37,6 +37,33 @@ type Pending = {
   binding: { item: string; warehouse: string; unit: string; precision: number; before: string; held: string; quarantined: string };
 };
 const blank = (): Input => ({ count: '', occurred: '', source: '', reason: '' });
+/**
+ * Matrix G G-DATA-10 (DR-53): why a count differs, chosen from a list, with a note. The server keeps one line of text, so
+ * the choice leads it ("Pests: torn open by rats"); "Other" needs the note.
+ */
+export const COUNT_REASONS = [
+  'Counting error',
+  'Expired',
+  'Damaged',
+  'Pests',
+  'Lost or missing',
+  'Found more than recorded',
+  'Other',
+] as const;
+/** The reason line the server keeps, from the choice and the note. */
+export function countReason(why: string, note: string): string {
+  const n = note.trim() ? note : '';
+  if (!why) return note;
+  return n ? why + ': ' + n : why === 'Other' ? 'Other: ' : why;
+}
+/** The choice and the note a reason line was made from; a line typed before the list keeps its words as the note. */
+export function readCountReason(reason: string): { why: string; note: string } {
+  for (const why of COUNT_REASONS) {
+    if (reason === why) return { why, note: '' };
+    if (reason.startsWith(why + ': ')) return { why, note: reason.slice(why.length + 2) };
+  }
+  return { why: '', note: reason };
+}
 const string = (v: unknown, max: number): v is string => typeof v === 'string' && !!v.trim() && v.length <= max;
 function validCorrectionPending(value: unknown, actor: string): value is Pending {
   if (!value || typeof value !== 'object') return false;
@@ -106,6 +133,9 @@ export class StockCorrectionPage {
   readonly selected = signal<StockLot | null>(null);
   readonly latest = signal<StockLot | null>(null);
   readonly input = signal(blank());
+  /** The reason's choice and note, read from the reason line (so a reset or a restored entry shows them too). */
+  readonly why = computed(() => readCountReason(this.input().reason));
+  protected readonly reasons = COUNT_REASONS;
   readonly review = signal(false);
   readonly pending = signal<Pending | null>(null);
   readonly outcome = signal<CorrectionOutcome | null>(null);
@@ -156,7 +186,8 @@ export class StockCorrectionPage {
     if (!Number.isFinite(Date.parse(d.occurred))) return 'Check when you counted';
     if (Date.parse(d.occurred) > Date.now()) return 'When you counted can’t be later than now';
     if (!d.source.trim()) return 'Enter who counted';
-    if (!d.reason.trim()) return 'Enter why it is different';
+    if (!d.reason.trim()) return 'Choose why the count is different';
+    if (this.why().why === 'Other' && !this.why().note.trim()) return 'Say what happened in the note';
     return '';
   });
   readonly valid = computed(() => {
@@ -167,6 +198,7 @@ export class StockCorrectionPage {
       !this.tooMany() &&
       string(d.source, 2000) &&
       string(d.reason, 2000) &&
+      !(this.why().why === 'Other' && !this.why().note.trim()) &&
       !!d.occurred &&
       Number.isFinite(Date.parse(d.occurred)) &&
       Date.parse(d.occurred) <= Date.now()
@@ -402,6 +434,12 @@ export class StockCorrectionPage {
   }
   setTime(value: string) {
     this.set('occurred', reliefTimeFromPHT(value));
+  }
+  setWhy(why: string) {
+    this.set('reason', countReason(why, this.why().note));
+  }
+  setNote(note: string) {
+    this.set('reason', countReason(this.why().why, note));
   }
   prepareReview() {
     if (this.valid() && this.canAdjust() && this.selected()?.adjust?.allowed && !this.locked()) this.review.set(true);

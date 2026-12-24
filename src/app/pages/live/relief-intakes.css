@@ -881,3 +881,13 @@ form > .btn {
 .reqtable td.act .btn {
   white-space: nowrap;
 }
+/* FI-32: the list opened from an operation says so, with the way back to every request. */
+.cyclenote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}

@@ -63,6 +63,8 @@ export class ReliefRuleModel {
   readonly conflict = signal(false);
   readonly storageError = signal(false);
   readonly error = signal('');
+  /** Matrix G (24 Dec 2026): the program in the link is not there (wrong, archived or unpublished): reading again can't help. */
+  readonly gone = signal(false);
   readonly locked = computed(() => this.busy() || !!this.pending() || this.conflict() || this.storageError());
   private actor: Actor | null = null;
   private personId = '';
@@ -83,6 +85,12 @@ export class ReliefRuleModel {
     this.original.set(null);
   }
   private fail(error: unknown) {
+    if (
+      !this.context() &&
+      error instanceof ApiError &&
+      (error.code === 'RULE_PROGRAM_UNAVAILABLE' || (error.status === 404 && error.code !== 'RULE_COMMAND_UNRESOLVED'))
+    )
+      this.gone.set(true);
     this.error.set(
       error instanceof ApiError && error.code === 'RULE_COMMAND_UNRESOLVED'
         ? 'The original result is not yet confirmed. Keep its reference; another write remains blocked.'
@@ -111,6 +119,7 @@ export class ReliefRuleModel {
     this.conflict.set(false);
     this.storageError.set(false);
     this.error.set('');
+    this.gone.set(false);
   }
   async initialize(personId: string, programKey?: string) {
     this.destroy();

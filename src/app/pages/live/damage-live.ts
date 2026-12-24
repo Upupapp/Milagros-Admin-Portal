@@ -34,6 +34,13 @@ import {
   emptyDamageContent,
 } from '../../core/damage-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
+import { damageCountWarnings, damageFieldLabels, damageValueProblems } from '../../core/damage-checks';
+import { NEED_NAMES, needOffice, needUnit } from '../../core/damage-needs';
+import { dropDamageDraft, keepDamageDraft, keptDamageDraft } from '../../core/damage-draft';
+import { DisasterStates, eventChoice, isEnded, openFirst, readDisasterStates } from '../../core/disaster-states';
+import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
+import { barangayName } from '../../core/barangays';
+import { NotHere } from '../not-here';
 import { DamageOriginal } from './damage-original';
 import { DamageReport } from './damage-report';
 import { DamageEventForm } from './damage-event-form';
@@ -54,6 +61,8 @@ import { dateTime, ManilaPipe, manilaDay, timeOfDay } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { InfoTip } from '../info-tip';
 import { DAMAGE_STATUS } from '../../core/status';
+/** What was just done on this page, so the next step can be offered beside the message (FI-27). */
+type Done = '' | 'submit' | 'validate' | 'correction';
 type DamageKind = keyof typeof DAMAGE_LABELS;
 /** How checked: the ticked answers are saved together as text ("Site visit; Others text"), as a typed answer always was. */
 export const WAYS = ['House-to-house visit', 'Site visit', 'Phone or radio call', 'Barangay report', 'Photos or video'];
@@ -73,18 +82,10 @@ const drrmOffice = (list: { id: string; name: string }[]) => list.find((o) => /d
 const FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 /** The last choice: what is needed is typed. */
 const OTHERS = 'Others';
-const COMMON_NEEDS = [
-  'Food packs',
-  'Drinking water',
-  'Hygiene kits',
-  'Sleeping mats',
-  'Blankets',
-  'Clothing',
-  'Medicines',
-  'Tarpaulins',
-  'House repair materials',
-  'Infant supplies',
-];
+/** The listed needs, each with its one unit and the office that hands it out (core/damage-needs.ts). */
+const COMMON_NEEDS = NEED_NAMES;
+/** Now, to the minute: a new report starts on it (FI-27). */
+const minuteNow = () => new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
 @Component({
   selector: 'app-live-damage',
   imports: [
@@ -101,12 +102,14 @@ const COMMON_NEEDS = [
     PageFrame,
     PageParts,
     InfoTip,
+    NotHere,
   ],
   templateUrl: './damage-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css', './damage-live.css'],
 })
 export class LiveDamagePage {
   readonly api = inject(DamageApi);
+  private readonly disasters = inject(DisastersApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
   private route = inject(ActivatedRoute);
@@ -122,6 +125,22 @@ export class LiveDamagePage {
     return !this.bundle() && !!offices && offices.length !== 1 && !drrmOffice(offices);
   });
   readonly events = signal<DamageEvent[]>([]);
+  /** Each disaster's state, so an ended one is marked and listed last (matrix G); empty when it can't be read. */
+  readonly states = signal<DisasterStates>(new Map());
+  /** The disasters to choose from: the ones still going on first, the ended ones last and marked "(ended)". */
+  readonly eventOptions = computed(() =>
+    openFirst(this.events(), this.states()).map((e) => ({ ...e, label: eventChoice(e, this.states()) })),
+  );
+  /** The chosen disaster has ended: said under the box. */
+  readonly eventEnded = computed(() => !!this.eventId() && isEnded(this.states(), this.eventId()));
+  /** N20: a link named a disaster that isn't in the list, so none is chosen for the person, and the page says so. */
+  readonly eventMissing = signal(false);
+  /** M7: the report in the address is outside the person's barangays, or not there. */
+  readonly notHere = signal<'' | 'outside' | 'gone'>('');
+  /** Every report of the chosen disaster (read with the banner's figures): the next barangay and the next report waiting. */
+  readonly eventRows = signal<DamageAssessment[]>([]);
+  /** What was just done here, for the next step beside the message (FI-27). */
+  readonly done = signal<Done>('');
   readonly tab = tabByKey('sakuna')!;
   /** The banner's figures, for the event of this assessment. */
   readonly figures = signal<BannerFigure[]>([]);
@@ -181,14 +200,84 @@ export class LiveDamagePage {
   readonly checks = signal([false, false, false]);
   /** The choice open in the decision card. A validated report has none until Return for correction is pressed. */
   readonly choice = signal<'' | 'validate' | 'correction'>('');
-  readonly canDecide = computed(() => this.municipal() && this.permission('Validate assessment'));
+  readonly canDecide = computed(() => this.municipal() && this.permission('Validate assessment') && !this.sentByMe());
+  /** The last time it was sent, from its history. */
+  private readonly lastSent = computed(() =>
+    this.history()
+      .filter((h) => h.action === 'submit')
+      .sort((a, b) => a.snapshot.version - b.snapshot.version)
+      .at(-1),
+  );
+  /** Matrix G C1.7.r (24 Dec 2026): the person who sent a report can't also validate or return it; someone else does. */
+  readonly sentByMe = computed(() => {
+    const b = this.bundle(),
+      h = this.lastSent(),
+      me = this.context()?.person_id,
+      user = this.access.signedIn()?.id;
+    return b?.assessment.status === 'submitted' && !!h && ((!!me && h.acting_person_id === me) || (!!user && h.actor_user_id === user));
+  });
+  /** Matrix G J22/J24: values the server would refuse, each named by its box. */
+  readonly valueProblems = computed(() => {
+    const d = this.draft();
+    return d && this.editable() ? damageValueProblems(d) : [];
+  });
+  /** The first wrong value on the step now open, said beside Next. */
+  readonly badHere = computed(() => {
+    const step = this.step() || PLACE;
+    return this.valueProblems().find((p) => (p.step === 'place' ? PLACE : DAMAGE) === step)?.message ?? '';
+  });
+  /** Matrix G J23: counts that can't both be right, while the report can still be changed. They warn, never block. */
+  readonly warnings = computed(() => {
+    const d = this.draft();
+    return d && this.editable() ? damageCountWarnings(d) : [];
+  });
+  /** The same checks on the report as it was sent, for the reviewer (G-DATA-5). */
+  readonly reviewWarnings = computed(() => {
+    const b = this.bundle();
+    return b ? damageCountWarnings(b.assessment.data) : [];
+  });
+  /** FI-27: after sending, the next barangay to file; after a decision, the next report waiting; and the way back. */
+  readonly nextSteps = computed<{ label: string; link: string[]; query?: Record<string, string>; primary: boolean }[]>(() => {
+    const done = this.done(),
+      b = this.bundle();
+    if (!done || !b) return [];
+    const event = b.assessment.event_id,
+      back = { label: 'Back to Damage & needs', link: ['/sakuna/damage-and-needs'], query: { event }, primary: false };
+    if (done === 'submit') {
+      const filed = new Set([...this.eventRows().map((r) => r.barangay_id), b.assessment.barangay_id]);
+      const next = this.barangayOptions().find((x) => !filed.has(x.id));
+      return [
+        ...(next && this.permission('Edit assessment')
+          ? [
+              {
+                label: 'File ' + barangayName(next.name) + ' next',
+                link: this.link('capture'),
+                query: { event, barangay: next.id },
+                primary: true,
+              },
+            ]
+          : []),
+        back,
+      ];
+    }
+    const waiting = this.eventRows()
+      .filter((r) => r.status === 'submitted' && r.id !== b.assessment.id)
+      .sort((x, y) => (y.data.families ?? -1) - (x.data.families ?? -1));
+    return [
+      ...(waiting[0] && this.municipal() && this.permission('Validate assessment')
+        ? [{ label: 'Review ' + barangayName(waiting[0].barangay) + ' next', link: this.link('review', waiting[0].id), primary: true }]
+        : []),
+      back,
+    ];
+  });
   /** The decision card shows its boxes, and then any message beside its button. */
   readonly deciding = computed(() => this.view === 'review' && !!this.bundle() && this.canDecide() && !!this.choice());
   /** Everything the choice asks for is there, so its button works. */
-  readonly decisionReady = computed(
-    () =>
-      !!this.commandSource().trim() &&
-      (this.choice() === 'validate' ? this.allInspected() && this.checks().every(Boolean) : !!this.reason().trim()),
+  /** G-DATA-5: Validate needs the review note; Return needs only what is to be corrected (the note is optional there). */
+  readonly decisionReady = computed(() =>
+    this.choice() === 'validate'
+      ? !!this.commandSource().trim() && this.allInspected() && this.checks().every(Boolean)
+      : !!this.reason().trim(),
   );
   /** Why the first tick is still locked. */
   readonly filesHint = computed(() => {
@@ -207,6 +296,7 @@ export class LiveDamagePage {
   /** The last line of the Review page's history: what happens next. */
   readonly nextUp = computed(() => {
     const s = this.bundle()?.assessment.status;
+    if (s === 'submitted' && this.sentByMe()) return 'Waiting for another person to validate it';
     if (s === 'submitted') return this.canDecide() ? 'Waiting for your decision' : 'Waiting for the decision';
     return s === 'correction' ? 'Waiting for the corrected report' : s === 'draft' ? 'Not sent yet' : '';
   });
@@ -353,6 +443,7 @@ export class LiveDamagePage {
       !this.permission('Edit assessment'),
   );
   readonly failedUploads = computed(() => this.uploads().some((u) => u.state === 'failed'));
+  readonly failedCount = computed(() => this.uploads().filter((u) => u.state === 'failed').length);
   readonly statuses: DamageAssessment['status'][] = ['draft', 'submitted', 'correction', 'validated'];
   readonly reviewChecks = ['I opened every file', 'I checked the families and the counts', 'I checked the damage and the needs'];
   isChoice(id: string) {
@@ -391,6 +482,18 @@ export class LiveDamagePage {
       this.figuresKey();
       untracked(() => void this.loadFigures(this.eventId()));
     });
+    // Matrix G N26: what is typed on a saved report and not saved yet is kept for this tab, until it is saved or sent.
+    effect(() => {
+      const b = this.bundle(),
+        d = this.draft(),
+        me = this.access.current().id;
+      if (!b) return;
+      untracked(() => {
+        if (d && this.editable() && this.permission('Edit assessment') && JSON.stringify(b.assessment.data) !== JSON.stringify(d))
+          keepDamageDraft(me, b.assessment.id, b.assessment.version, d);
+        else dropDamageDraft(me, b.assessment.id);
+      });
+    });
     inject(DestroyRef).onDestroy(() => {
       this.epoch++;
       this.figuresRun++;
@@ -419,6 +522,17 @@ export class LiveDamagePage {
   needKey(index: number) {
     return this.needKeys[index] ?? String(index);
   }
+  /** The box holds a value the server would refuse (J22/J24). */
+  badBox(box: string) {
+    return this.valueProblems().some((p) => p.box === box);
+  }
+  /** The office that hands a listed need out (G-DATA-3). */
+  readonly needOffice = needOffice;
+  /** A listed need is counted in one unit, so the unit box is fixed once it matches (G-DATA-3). */
+  fixedUnit(n: DamageNeed) {
+    const unit = needUnit(n.description);
+    return !!unit && unit === n.unit;
+  }
   private clear() {
     this.epoch++;
     this.refs++;
@@ -426,6 +540,11 @@ export class LiveDamagePage {
     this.controller = new AbortController();
     this.context.set(null);
     this.events.set([]);
+    this.states.set(new Map());
+    this.eventMissing.set(false);
+    this.notHere.set('');
+    this.eventRows.set([]);
+    this.done.set('');
     this.addingEvent.set(false);
     this.red.set(false);
     this.reached.set(false);
@@ -519,16 +638,23 @@ export class LiveDamagePage {
   /** A failed read only hides the figures: the form does not need them. */
   private async loadFigures(event: string) {
     const run = ++this.figuresRun;
-    if (event !== this.figuresFor) this.figures.set(event ? damageFigures([]).map((f) => ({ ...f, value: '–' })) : []);
+    if (event !== this.figuresFor) {
+      this.figures.set(event ? damageFigures([]).map((f) => ({ ...f, value: '–' })) : []);
+      this.eventRows.set([]);
+    }
     this.figuresFor = event;
     if (!event) return;
-    let figures: BannerFigure[] = [];
+    let figures: BannerFigure[] = [],
+      rows: DamageAssessment[] | null = null;
     try {
-      figures = damageFigures(await allDamageAssessments(this.api, event, this.controller?.signal));
+      rows = await allDamageAssessments(this.api, event, this.controller?.signal);
+      figures = damageFigures(rows);
     } catch {
       /* hidden */
     }
-    if (run === this.figuresRun) this.figures.set(figures);
+    if (run !== this.figuresRun) return;
+    this.figures.set(figures);
+    if (rows) this.eventRows.set(rows);
   }
   async load() {
     const epoch = this.epoch,
@@ -536,33 +662,61 @@ export class LiveDamagePage {
     this.busy.set(true);
     this.error.set('');
     try {
-      const [context, events] = await Promise.all([this.api.context(signal), allDamageEvents(this.api, signal)]);
+      const [context, events, states] = await Promise.all([
+        this.api.context(signal),
+        allDamageEvents(this.api, signal),
+        readDisasterStates(this.disasters, canReadDisasters(this.access.current()), signal),
+      ]);
       if (epoch !== this.epoch) return;
       this.context.set(context);
       this.events.set(events);
+      this.states.set(states);
       if (this.id()) {
         const b = await this.api.get(this.id()!, signal);
         if (epoch !== this.epoch) return;
         this.apply(b);
+        this.restoreKept(b);
         await Promise.all([this.loadReferences(), this.loadHistory()]);
       } else {
-        // Test matrix C1.2: + Assessment on Damage & needs passes the disaster chosen there.
-        const askedEvent = events.find((e) => e.id === this.route.snapshot.queryParamMap?.get('event'))?.id;
-        this.eventId.set(this.eventId() || askedEvent || events[0]?.id || '');
+        // Test matrix C1.2: + Assessment on Damage & needs passes the disaster chosen there. Matrix G N20: a disaster the
+        // link names that isn't in the list is said, and none is picked in its place; with none named, the first one still
+        // going on.
+        const asked = this.route.snapshot.queryParamMap?.get('event') ?? '',
+          askedEvent = events.find((e) => e.id === asked)?.id;
+        this.eventMissing.set(!!asked && !askedEvent);
+        const open = openFirst(events, states).find((e) => !isEnded(states, e.id))?.id ?? '';
+        this.eventId.set(this.eventId() || askedEvent || (asked ? '' : open));
         // Moving on saves a draft for this barangay, so it is picked by the person unless there is only one.
         const only = (list: { id: string }[]) => (list.length === 1 ? list[0].id : '');
         this.officeId.set(drrmOffice(context.offices)?.id ?? only(context.offices));
         // The + Assessment button in a barangay's panel names it.
         const asked = context.barangays.find((b) => b.id === this.route.snapshot.queryParamMap?.get('barangay'))?.id;
         this.barangayId.set(asked ?? only(context.barangays));
-        this.draft.set(emptyDamageContent());
+        // FI-27: a new report starts at now and with the person filing it as Reported by; both can be changed.
+        this.draft.set({ ...emptyDamageContent(), observed_at: minuteNow(), source: this.access.current().name ?? '' });
         await this.loadReferences();
       }
     } catch (error) {
-      if (epoch === this.epoch && (error as Error)?.name !== 'AbortError' && !this.denied(error)) this.error.set(damageError(error));
+      if (epoch !== this.epoch || (error as Error)?.name === 'AbortError') return;
+      // Matrix G M7: a report outside the person's barangays, or gone, is "not here" with the way back.
+      if (this.id() && error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+        this.clear();
+        this.busy.set(false);
+        this.notHere.set(error.status === 404 ? 'gone' : 'outside');
+      } else if (!this.denied(error)) this.error.set(damageError(error));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /** N26: the typing kept for this saved version comes back after a reload, and says it is not saved yet. */
+  private restoreKept(b: DamageBundle) {
+    if (!['draft', 'correction'].includes(b.assessment.status) || !this.permission('Edit assessment')) return;
+    const kept = keptDamageDraft(this.access.current().id, b.assessment.id, b.assessment.version);
+    if (!kept || JSON.stringify(kept) === JSON.stringify(b.assessment.data)) return;
+    this.draft.set(structuredClone(kept));
+    this.setWaysFrom(kept.method);
+    this.needKeys = kept.needs.map(() => crypto.randomUUID());
+    this.notice.set('What you typed before the page reloaded is back. It is not saved yet: press Next or Save draft to keep it.');
   }
   eventAdded(event: DamageEvent) {
     this.events.update((all) => (all.some((e) => e.id === event.id) ? all : [...all, event]));
@@ -722,7 +876,9 @@ export class LiveDamagePage {
     if (d)
       this.set(
         'categories',
-        d.categories.map((c, i) => (i === index ? { ...c, [key]: key === 'estimate_php' ? (value === '' ? null : value) : value } : c)),
+        d.categories.map((c, i) =>
+          i === index ? { ...c, [key]: key === 'estimate_php' ? (value.trim() === '' ? null : value) : value } : c,
+        ),
       );
   }
   addDamage(kind: DamageKind) {
@@ -769,6 +925,9 @@ export class LiveDamagePage {
     const key = this.needKey(index);
     this.otherNeeds.update((all) => [...all.filter((k) => k !== key), ...(value === OTHERS ? [key] : [])]);
     this.need(index, 'description', value === OTHERS ? '' : value);
+    // G-DATA-3: a listed need takes its one unit, so every barangay's figure adds up on the Summary.
+    const unit = needUnit(value);
+    if (unit) this.need(index, 'unit', unit);
   }
   typeNeed(index: number, value: string) {
     const key = this.needKey(index);
@@ -802,7 +961,11 @@ export class LiveDamagePage {
   /** The step whose required boxes stop a save, before the server is asked. Those boxes turn red. */
   private problem(d: DamageContent): string {
     if (!this.bundle() && (!this.eventId() || !this.officeId() || !this.barangayId())) return PLACE;
+    // Matrix G J22/J24: a value the server would refuse keeps the person on its step, said in words that name the box.
+    const bad = this.editable() ? damageValueProblems(d) : [];
+    if (bad.some((p) => p.step === 'place')) return PLACE;
     if (
+      bad.length ||
       d.categories.some((row) => row.estimate_php !== null && (!row.description.trim() || !row.source.trim())) ||
       d.needs.some((n) => !n.description.trim() || !this.hasOwner(n.owner_person_id))
     )
@@ -828,8 +991,10 @@ export class LiveDamagePage {
   /** Starts another assessment while one made on this page is still open (the address already says "capture"). */
   startNew() {
     if (this.view !== 'capture' || this.id() || !this.bundle()) return;
+    const keep = this.eventId();
     this.location.replaceState(this.link('capture').join('/'));
     this.clear();
+    this.eventId.set(keep);
     void this.load();
   }
   /** Reads the saved record again, so the next action works on what the server has now. False keeps the Reload button. */
@@ -857,6 +1022,8 @@ export class LiveDamagePage {
       return false;
     }
     const data = structuredClone(this.draft()!);
+    data.categories = data.categories.map((c) => ({ ...c, estimate_php: c.estimate_php?.trim() || null }));
+    data.needs = data.needs.map((n) => ({ ...n, quantity: n.quantity?.trim() || null }));
     const problem = this.problem(data);
     if (problem) {
       this.red.set(true);
@@ -899,7 +1066,7 @@ export class LiveDamagePage {
       return fresh;
     } catch (e) {
       if (epoch === this.epoch && !this.denied(e)) {
-        this.error.set(damageError(e));
+        this.error.set(damageError(e, damageFieldLabels(data)));
         if (e instanceof ApiError && e.code === 'ASSESSMENT_ALREADY_EXISTS') await this.findExisting(epoch, event, barangay);
         else if (damageVersionClash(e)) this.conflict.set(true);
       }
@@ -934,7 +1101,10 @@ export class LiveDamagePage {
       return;
     }
     // Sending carries the assessment's own source; a decision needs the reviewer's note.
-    const source = this.commandSource().trim() || (kind === 'submit' ? b.assessment.data.source.trim() : '');
+    // G-DATA-5: a return with no review note carries what is to be corrected as its note.
+    const source =
+      this.commandSource().trim() ||
+      (kind === 'submit' ? b.assessment.data.source.trim() : kind === 'correction' ? this.reason().trim() : '');
     if (!source) {
       this.error.set(kind === 'submit' ? 'Fill in Reported by before you send it.' : 'Write a review note first.');
       return;
@@ -956,7 +1126,10 @@ export class LiveDamagePage {
       actor = this.actor(),
       event = this.eventId(),
       office = this.officeId(),
-      barangay = this.barangayId();
+      barangay = this.barangayId(),
+      sender = this.lastSent(),
+      senderName = sender ? (this.knownOwner(sender.acting_person_id)?.name ?? '') : '',
+      place = barangayName(b.assessment.barangay);
     const dispatchGuard = () =>
       epoch === this.epoch &&
       actor === this.actor() &&
@@ -990,13 +1163,17 @@ export class LiveDamagePage {
       );
       await this.refresh(result.assessment.id, epoch);
       if (epoch !== this.epoch) return;
+      // G-DATA-1: barangay roles have no Damage access, so the message names who fixes a returned report.
       this.notice.set(
         kind === 'submit'
           ? 'Sent for municipal review. It is locked until the reviewer decides.'
           : kind === 'validate'
             ? 'Validated. It now counts in the municipal summary.'
-            : 'Returned for correction. The barangay can edit it again.',
+            : senderName
+              ? `Returned for correction. ${senderName}, who sent it, or other staff who edit damage reports for ${place} can fix it and send it again.`
+              : `Returned for correction. Staff who edit damage reports for ${place}, such as the one who sent it, can fix it and send it again.`,
       );
+      this.done.set(kind);
       await this.loadHistory();
     } catch (e) {
       if (epoch === this.epoch && !this.denied(e)) {
@@ -1085,6 +1262,11 @@ export class LiveDamagePage {
     this.reason.set(value);
     this.correctionKey = crypto.randomUUID();
   }
+  /** Return for correction, with what is to be corrected filled in from the counts that don't fit (G-DATA-5). */
+  chooseReturn() {
+    this.choice.set('correction');
+    if (!this.reason().trim() && this.reviewWarnings().length) this.setReason(this.reviewWarnings().join(' '));
+  }
   originalInspected(e: { id: string; sha256: string }) {
     this.error.set('');
     const current = this.bundle()?.evidence.find((file) => file.id === e.id);
@@ -1146,7 +1328,13 @@ export class LiveDamagePage {
     // A file belongs to the assessment once the draft is saved, so it is saved right away.
     if (epoch === this.epoch && this.dirty() && !this.formLocked()) await this.save(true);
   }
-  async uploadPending() {
+  /** I45: Try again for one failed file (or every failed one), then save it into the report as a new file is. */
+  async retryUpload(id?: string) {
+    const epoch = this.epoch;
+    await this.uploadPending(id);
+    if (epoch === this.epoch && this.dirty() && !this.formLocked()) await this.save(true);
+  }
+  async uploadPending(only?: string) {
     if (!this.actualWriter() || !this.canWrite('Edit assessment') || !this.editable() || !this.draft()) return;
     const epoch = this.epoch,
       actor = this.actor(),
@@ -1165,7 +1353,7 @@ export class LiveDamagePage {
       this.bundle() === b;
     this.uploading.set(true);
     try {
-      for (const job of this.uploads().filter((row) => row.state === 'pending' || row.state === 'failed')) {
+      for (const job of this.uploads().filter((row) => (row.state === 'pending' || row.state === 'failed') && (!only || row.id === only))) {
         try {
           if (this.draft()!.evidence_ids.length >= 10) throw new Error('An assessment can have 10 files at most.');
           const localHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await job.file.arrayBuffer())))
@@ -1211,11 +1399,16 @@ export class LiveDamagePage {
             this.denied(e);
             return;
           }
-          this.uploads.update((rows) =>
-            rows.map((row) =>
-              row.id === job.id ? { ...row, state: 'failed', message: e instanceof Error ? e.message : damageError(e) } : row,
-            ),
-          );
+          // I45: plain words, never "Network error"; the row offers Try again for that file.
+          const message =
+            e instanceof ApiError
+              ? e.code === 'NETWORK'
+                ? 'Couldn’t upload: no connection. Try again once you are back online.'
+                : damageError(e)
+              : e instanceof Error
+                ? e.message
+                : damageError(e);
+          this.uploads.update((rows) => rows.map((row) => (row.id === job.id ? { ...row, state: 'failed', message } : row)));
         }
       }
     } finally {

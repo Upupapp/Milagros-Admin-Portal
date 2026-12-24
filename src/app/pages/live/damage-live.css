@@ -726,6 +726,35 @@ app-page-frame {
   background: var(--rose-50);
   color: var(--rose);
 }
+/* Matrix G: the counts that don't fit (they warn, never block), the next step after a decision, and short notes under a box. */
+.warns {
+  margin: 0;
+  padding-left: var(--s-4);
+  display: grid;
+  gap: var(--s-1);
+  color: var(--gold-800);
+  font-size: var(--fs-sm);
+}
+.note.warn .warns {
+  margin-top: var(--s-1);
+  color: inherit;
+}
+.nexts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.endnote {
+  display: block;
+  margin-top: var(--s-1);
+  color: var(--gold-800);
+  font-size: var(--fs-xs);
+}
+.hand {
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--fs-xs);
+}
 section.note {
   display: flex;
   flex-direction: column;
@@ -734,7 +763,7 @@ section.note {
   padding: var(--s-4);
 }
 @media (min-width: 981px) {
-  .line + .line .field > span:first-child {
+  .line ~ .line .field > span:first-child {
     position: absolute;
     width: 1px;
     height: 1px;

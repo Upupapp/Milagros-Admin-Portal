@@ -7,7 +7,7 @@ import { ApiError } from '../../core/api-client';
 import { ReliefApi, ReliefLot, ReliefItem, ReliefWarehouse } from '../../core/relief-api';
 import { InventoryContext, ReliefStockApi, StockLot } from '../../core/relief-stock-api';
 import { CreateBatch, StockBatchApi } from '../../core/stock-batch-api';
-import { StockBatchCreatePage, batchDateValid, validBatchPending } from './stock-batch-create';
+import { StockBatchCreatePage, batchDateValid, joinedTail, validBatchPending } from './stock-batch-create';
 import { until } from '../../../testing/until';
 const actor: Person = {
   id: 'creator',
@@ -352,5 +352,44 @@ describe('empty batch creation and current identity safety', () => {
     expect(validBatchPending(p, 'a')).toBe(true);
     expect(validBatchPending({ ...p, body: { ...p.body, data: { ...p.body.data, quantity: '1' } } }, 'a')).toBe(false);
     expect(validBatchPending({ ...p, body: { ...p.body, data: { ...p.body.data, expiry_kind: 'unknown' } } }, 'a')).toBe(false);
+  });
+});
+describe('batch code and expiry as people read them (test matrix G, 24 Dec 2026)', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => sessionStorage.clear());
+  it('G4.2: writes a known expiry as "30 Jun 2027"', () => {
+    const s = setup();
+    expect(s.page.expiryText('known', '2027-06-30')).toBe('30 Jun 2027');
+    expect(s.page.expiryText('not_applicable', null)).toBe('Doesn’t expire');
+  });
+  it('G4.6: tells two codes run together from a code built on the suggestion', () => {
+    expect(joinedTail('FFP-2026-12-C', 'FFP-2026-12-CFFP-BEN-A')).toBe('FFP-BEN-A');
+    expect(joinedTail('FFP-2026-12-C', 'FFP-2026-12-C2')).toBe('');
+    expect(joinedTail('FFP-2026-12-C', 'FFP-2026-12-C')).toBe('');
+    expect(joinedTail('', 'FFP-BEN-A')).toBe('');
+  });
+  it('G4.6: a code typed after the suggested one is pointed out, and one click keeps only the typed code', async () => {
+    const s = setup();
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    await s.page.select('warehouse', 'item');
+    const suggested = s.page.suggestedCode();
+    expect(suggested).not.toBe('');
+    expect(s.page.form().code).toBe(suggested);
+    const el = () => {
+      s.fixture.detectChanges();
+      return s.fixture.nativeElement as HTMLElement;
+    };
+    expect(el().textContent).toContain('Type to replace it.');
+    s.page.set('code', suggested + 'FFP-BEN-A');
+    expect(el().textContent).toContain('This code reads as ' + suggested + ' and FFP-BEN-A run together.');
+    const use = [...el().querySelectorAll('button')].find((b) => b.textContent!.includes('Use FFP-BEN-A only'))!;
+    use.click();
+    expect(s.page.form().code).toBe('FFP-BEN-A');
+    expect(el().textContent).not.toContain('run together');
+    expect(el().textContent).not.toContain('Type to replace it.');
   });
 });

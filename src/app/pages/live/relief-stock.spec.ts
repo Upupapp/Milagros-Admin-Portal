@@ -5,7 +5,7 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { InventoryContext, ReliefStockApi, StockLot, StockOutcome } from '../../core/relief-stock-api';
-import { ReliefStockPage } from './relief-stock';
+import { DONOR_SUGGESTIONS, ReliefStockPage } from './relief-stock';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 import { until } from '../../../testing/until';
 
@@ -711,6 +711,29 @@ describe('relief plan (19 Dec 2026): Receive stock names only what the person ca
       'Warehouse',
       'Annex',
     ]);
+  });
+
+  it('FI-59 (matrix G): opens on the warehouse this person last received into', async () => {
+    localStorage.setItem('milagros-admin.relief-last-warehouse:staff-person', JSON.stringify('second'));
+    try {
+      const { page } = await receive(['View', 'Receive stock'], [{ ...lot().warehouse, id: 'second', name: 'Annex', active: true }]);
+      expect(page.warehouse()).toBe('second');
+    } finally {
+      localStorage.removeItem('milagros-admin.relief-last-warehouse:staff-person');
+    }
+  });
+
+  it('G-DATA-9 (matrix G): Supplier or donor suggests the usual sources; a name can still be typed after them', async () => {
+    const { el, page, fixture } = await receive(['View', 'Receive stock']);
+    await page.pickBatch('lot');
+    await until(
+      () => !!el.querySelector('input[name="provider"]'),
+      () => fixture.detectChanges(),
+    );
+    const box = el.querySelector('input[name="provider"]') as HTMLInputElement;
+    expect(box.getAttribute('list')).toBe('stock-donors');
+    expect(box.maxLength).toBe(1000);
+    expect([...el.querySelectorAll('#stock-donors option')].map((o) => o.getAttribute('value'))).toEqual([...DONOR_SUGGESTIONS]);
   });
 
   it('sends A new batch to New empty batch with the warehouse and item chosen', async () => {

@@ -8,7 +8,8 @@ import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
 import { MAKE_UP_REASONS, type Decide, type MakeUpReason } from '../core/relief-coverage-types';
 import { decisionBasis, decisionBasisChanges, decisionOpen, RELIEF_NOTE_MAX } from '../core/relief-decision-model';
-import { reasonText } from '../core/relief-reason-text';
+import { reasonDetailTexts, reasonText } from '../core/relief-reason-text';
+import { decisionDraftKey, dropDecisionDraft, readDecisionDraft, saveDecisionDraft } from '../core/relief-decision-draft';
 import { Icon } from '../core/ui';
 import { reliefStageTone } from './relief-steps';
 type Keys = 'contract' | 'client_uuid' | 'attempt_id';
@@ -28,6 +29,13 @@ type Form = {
   makeUpNote: string;
 };
 const blank = (): Form => ({ decision: '', quantity: '', citizenReason: '', note: '', reference: '', makeUpReason: '', makeUpNote: '' });
+/** FI-12 (24 Dec 2026): the reasons staff give most, as a start the reviewer can change before saving. */
+export const DECLINE_REASONS: readonly { label: string; text: string }[] = [
+  { label: 'Already got a pack', text: 'Your family already received relief in this relief operation.' },
+  { label: 'Outside the affected area', text: 'Your address is outside the areas this relief operation covers.' },
+  { label: 'Same as another request', text: 'Your family already has another request for this relief. We are reviewing that one.' },
+];
+const GENERIC_APPROVE = reasonText('MANUAL_DECISION_UNAVAILABLE');
 @Component({
   selector: 'app-relief-decision-editor',
   host: { '[class.embedded]': 'embedded()' },
@@ -55,6 +63,10 @@ export class ReliefDecisionEditor {
   readonly error = input('');
   /** The support reference of a decision saved in this visit (designer, 15 Dec 2026). */
   readonly savedRef = input<string | null>(null);
+  /** FI-30: the signed-in person has Approve make-up packs (the server still refuses the one who asked). */
+  readonly makeUpApprover = input(false);
+  /** N25: the reviewer's entries came back from this tab's draft after a reload or a new sign-in. */
+  readonly restored = signal(false);
   readonly action = output<DecisionEditorIntent>();
   readonly form = signal<Form>(blank());
   readonly reviewed = signal(false);
@@ -102,13 +114,81 @@ export class ReliefDecisionEditor {
           ? 'Program allowance not set up yet'
           : 'Needs checking first';
   }
-  /** Why Approve is not open, plainly; left out when the waiting list beside it already says "Not yet". */
-  protected approveNotes() {
-    return this.context()
-      .capabilities.approve.reasons.filter((r) => !(this.notYet() && r.code === 'MANUAL_DECISION_UNAVAILABLE'))
-      .map((r) => (r.code === 'MANUAL_DECISION_UNAVAILABLE' ? this.text(r.code) : `To approve: ${this.text(r.code)}`));
-  }
   protected readonly appealing = computed(() => this.context().intake.stage === 'appeal_under_review');
+  /** Every reason behind a refused Approve or Decline, with the codes its detail names (matrix G G2.8, G2.9). */
+  protected readonly blockCodes = computed(() => {
+    const caps = this.context().capabilities,
+      out = new Set<string>();
+    for (const r of [...caps.approve.reasons, ...caps.decline.reasons]) {
+      out.add(r.code);
+      for (const code of (r.detail ?? '').split(',')) if (code.trim()) out.add(code.trim());
+    }
+    return out;
+  });
+  /**
+   * G2.8: the request's relief operation has ended. An appeal then can't be approved or declined against it (its program
+   * choice can't be made again either); a request under review is matched to the operation now running in step 2.
+   */
+  readonly operationEnded = computed(() => {
+    const c = this.context(),
+      codes = this.blockCodes();
+    if (!decisionOpen(c)) return false;
+    const ends = Date.parse(c.coverage.scope.cycle.ends_at),
+      now = Date.parse(c.server_time);
+    return (
+      c.allowance?.reason_code === 'RELIEF_OPERATION_CLOSED' ||
+      codes.has('RELIEF_OPERATION_CLOSED') ||
+      (Number.isFinite(ends) && Number.isFinite(now) && ends <= now) ||
+      (this.appealing() && codes.has('MAPPING_OR_PUBLICATION_CHANGED') && !c.capabilities.decline.allowed)
+    );
+  });
+  /** G2.9: an appeal whose past-relief check went stale since the decline is approved only after it is checked again. */
+  readonly recheckCoverage = computed(() => {
+    const c = this.context();
+    return (
+      this.appealing() &&
+      decisionOpen(c) &&
+      !this.operationEnded() &&
+      (c.coverage.status !== 'current' || c.coverage.gaps.length > 0 || this.blockCodes().has('COVERAGE_REVIEW_REQUIRED'))
+    );
+  });
+  /**
+   * Why Approve is not open, plainly; the reason the server names rather than the general line where it names one. Left
+   * out when the waiting list beside it already says "Not yet", or a card above says what to do (operation ended, check
+   * past relief again).
+   */
+  protected approveNotes(): string[] {
+    if (this.operationEnded() || this.recheckCoverage()) return [];
+    const notes = this.context()
+      .capabilities.approve.reasons.filter((r) => !(this.notYet() && r.code === 'MANUAL_DECISION_UNAVAILABLE'))
+      .flatMap((r) => (r.code === 'MANUAL_DECISION_UNAVAILABLE' ? reasonDetailTexts(r) : [this.text(r.code)]))
+      .map((t) => (t === GENERIC_APPROVE ? t : `To approve: ${t}`));
+    return [...new Set(notes)];
+  }
+  /** Why Decline is not open, in the same way (never the approve line: matrix G G2.8). */
+  protected declineNotes(): string[] {
+    if (this.operationEnded()) return [];
+    const notes = this.context().capabilities.decline.reasons.flatMap((r) => {
+      const texts = r.code === 'MANUAL_DECISION_UNAVAILABLE' ? reasonDetailTexts(r) : [this.text(r.code)];
+      return texts.map((t) =>
+        t === GENERIC_APPROVE ? 'To decline: reload the request. If declining still isn’t open, ask your coordinator.' : `To decline: ${t}`,
+      );
+    });
+    return [...new Set(notes)];
+  }
+  /** FI-30: who asked for the make-up pack waiting for its second approval is the person signed in. */
+  protected readonly askedByMe = computed(() => {
+    const c = this.context(),
+      who = c.manual_decision?.actor?.person_id;
+    return !!who && who === c.actor.person_id;
+  });
+  /** FI-30: Approve the make-up pack and Refuse show only to someone who may press them. */
+  protected readonly maySecondApprove = computed(() => this.makeUpApprover() && !this.askedByMe());
+  protected readonly declineReasons = DECLINE_REASONS;
+  /** FI-12: a common reason fills the box; the reviewer can still change it. */
+  useReason(text: string) {
+    this.update('citizenReason', text);
+  }
   protected readonly makeUpReasons = MAKE_UP_REASONS;
   /** Relief plan 4.6: the reason's words for a saved make-up pack. */
   protected makeUpLabel(code: string) {
@@ -177,7 +257,12 @@ export class ReliefDecisionEditor {
     const f = this.form();
     if (this.locked()) return '';
     if (!f.decision) return 'Choose Approve or Decline.';
-    if (f.decision === 'approve' && !this.mayApprove()) return 'You can approve once the checks above are done.';
+    if (f.decision === 'approve' && !this.mayApprove())
+      return this.operationEnded()
+        ? 'Its relief operation has ended.'
+        : this.recheckCoverage()
+          ? 'Check past relief again first (the button above).'
+          : (this.approveNotes()[0] ?? 'You can approve once the checks above are done.');
     if (f.decision === 'approve' && !this.quantityValid()) {
       const m = this.context().mapping;
       return m
@@ -187,7 +272,10 @@ export class ReliefDecisionEditor {
     if (f.decision === 'make_up' && !this.mayMakeUp()) return 'A make-up pack is not open for this request.';
     if (f.decision === 'make_up' && !f.makeUpReason) return 'Choose why the family needs a make-up pack.';
     if (f.decision === 'make_up' && f.makeUpReason === 'other' && !f.makeUpNote.trim()) return 'Say why the family needs a make-up pack.';
-    if (f.decision === 'decline' && !this.mayDecline()) return 'Declining is not open for this request.';
+    if (f.decision === 'decline' && !this.mayDecline())
+      return this.operationEnded()
+        ? 'Its relief operation has ended.'
+        : (this.declineNotes()[0] ?? 'Declining is not open for this request.');
     if (f.decision === 'decline' && !f.citizenReason.trim()) return 'Write the reason the resident will see.';
     if (f.note && !this.noteAllowed()) return 'Remove the staff note: your role can’t add one.';
     if (f.note.length > RELIEF_NOTE_MAX) return 'Keep the staff note to 4,000 characters.';
@@ -223,6 +311,7 @@ export class ReliefDecisionEditor {
         this.baseline = stamp;
         this.reviewedContext.set(c);
         this.clear();
+        this.restoreDraft(c);
       });
     });
     effect(() => {
@@ -236,6 +325,44 @@ export class ReliefDecisionEditor {
     this.reviewed.set(false);
     this.dirty.set(false);
     this.changed.set(false);
+    this.restored.set(false);
+  }
+  private draftKey(c: DecisionDetailR2) {
+    return decisionDraftKey(c.actor.person_id, c.intake.id, c.intake.version);
+  }
+  /**
+   * N25: brings back what this person chose and typed on this request before a reload or a new sign-in; a choice the
+   * request no longer allows is dropped, the texts stay. FI-12: with nothing kept, Approve is chosen when it is the only
+   * outcome open.
+   */
+  private restoreDraft(c: DecisionDetailR2) {
+    if (!this.open(c)) {
+      dropDecisionDraft(this.draftKey(c));
+      return;
+    }
+    const d = readDecisionDraft(this.draftKey(c));
+    if (!d) {
+      if (this.mayApprove() && !this.mayDecline() && !this.mayMakeUp() && c.mapping)
+        this.form.update((f) => ({ ...f, decision: 'approve', quantity: c.mapping!.line.quantity }));
+      return;
+    }
+    const allowed =
+      (d.decision === 'approve' && this.mayApprove()) ||
+      (d.decision === 'make_up' && this.mayMakeUp()) ||
+      (d.decision === 'decline' && this.mayDecline());
+    const decision = allowed ? d.decision : '';
+    this.form.set({
+      ...blank(),
+      decision,
+      quantity: (decision === 'approve' || decision === 'make_up') && c.mapping ? c.mapping.line.quantity : '',
+      citizenReason: d.citizenReason,
+      note: this.noteAllowed() ? d.note : '',
+      reference: d.reference,
+      makeUpReason: MAKE_UP_REASONS.some((r) => r.code === d.makeUpReason) ? (d.makeUpReason as MakeUpReason) : '',
+      makeUpNote: d.makeUpNote,
+    });
+    this.dirty.set(true);
+    this.restored.set(true);
   }
   update(key: keyof Form, value: string) {
     if (this.locked() || (key === 'note' && !this.noteAllowed())) return;
@@ -247,6 +374,8 @@ export class ReliefDecisionEditor {
     this.form.update((f) => ({ ...f, [key]: value }));
     this.dirty.set(true);
     this.reviewed.set(false);
+    const f = this.form();
+    saveDecisionDraft(this.draftKey(this.context()), { ...f, note: this.noteAllowed() ? f.note : '' });
   }
   /** Take the current basis for review and keep the entries; the review box must be ticked again (F-3). */
   adopt() {
@@ -267,6 +396,8 @@ export class ReliefDecisionEditor {
   }
   acknowledgeRecorded(c: DecisionDetailR2) {
     if (c.intake.id !== this.context().intake.id) return;
+    dropDecisionDraft(this.draftKey(this.context()));
+    dropDecisionDraft(this.draftKey(c));
     this.baseline = this.stamp(c);
     this.reviewedContext.set(c);
     this.clear();

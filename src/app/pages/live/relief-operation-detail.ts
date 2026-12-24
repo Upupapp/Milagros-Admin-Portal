@@ -16,6 +16,7 @@ import {
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { CurrentRound, canStartRound, getsByOperation } from '../../core/relief-current-round';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
@@ -37,7 +38,7 @@ import { printSheet } from '../../core/print';
   selector: 'app-relief-operation-detail',
   imports: [RouterLink, ReliefTabs, ReliefRulePending, Icon, BackLink, Pager, NotHere],
   template: `
-    <app-relief-tabs active="operations" />
+    <app-relief-tabs scope="none" active="operations" />
     @if (!allowed()) {
       <p class="rnote" role="status">Sign in with your own staff account to see relief operations.</p>
     } @else {
@@ -92,7 +93,8 @@ import { printSheet } from '../../core/print';
         <section class="rcard about" aria-labelledby="op-about">
           <h3 id="op-about">Details</h3>
           <dl class="rrows">
-            <div><dt>Kind</dt><dd>{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }}</dd></div>
+            <!-- FI-32 (matrix G): the disaster it serves, by name, opening its page for someone who can open it. -->
+            <div><dt>Kind</dt><dd>{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }}@if (disaster(); as d) { · <a class="rlink" [routerLink]="['/sakuna/disasters', d.id]">{{ d.name }}</a> }</dd></div>
             <div><dt>Dates</dt><dd>{{ dates(c) }}</dd></div>
             <div><dt>Code</dt><dd class="rmono">{{ c.code }}</dd></div>
             @if (served(c); as where) {
@@ -179,7 +181,7 @@ import { printSheet } from '../../core/print';
               <p class="rhint" role="status">Counting its requests…</p>
             }
             <div class="racts rfoot">
-              <a class="btn small" routerLink="/sakuna/relief-and-logistics/needs">Requests</a>
+              <a class="btn small" routerLink="/sakuna/relief-and-logistics/needs" [queryParams]="{ cycle_id: id, stage: 'all' }">Requests</a>
               <a class="btn small" routerLink="/sakuna/relief-and-logistics/distribution-lookup">Hand out</a>
             </div>
           </section>
@@ -303,6 +305,9 @@ export class ReliefOperationDetailPage {
   private readonly api = inject(ReliefApi);
   private readonly current = inject(CurrentRound);
   private readonly intakes = inject(ReliefIntakeApi);
+  private readonly disasters = inject(DisastersApi);
+  /** The disaster it serves, once read (FI-32); null for a regular operation or someone who can't open disasters. */
+  readonly disaster = signal<{ id: string; name: string } | null>(null);
   readonly id: string = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
   /** DR-48: reached from Close operation (`#op-report`): the closing report is brought into view once it shows. */
   private readonly toReport = inject(ActivatedRoute).snapshot.fragment === 'op-report';
@@ -514,6 +519,11 @@ export class ReliefOperationDetailPage {
       const c = await this.api.cycle(this.id, controller.signal);
       if (epoch !== this.epoch) return;
       this.op.set(c);
+      if (c.event_id && canReadDisasters(this.access.current()))
+        void this.disasters.get(c.event_id, controller.signal).then(
+          (d) => epoch === this.epoch && d.disaster.id === c.event_id && this.disaster.set({ id: d.disaster.id, name: d.disaster.name }),
+          () => undefined,
+        );
       if (c.sites?.length) void this.readPlan(epoch, controller.signal);
       if (c.archived_at !== undefined) void this.countHanded(c, epoch, controller.signal);
       if (c.barangay_ids?.length || c.sites?.length)

@@ -6,6 +6,8 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { allDamageEvents, DamageApi, type DamageEvent } from '../../core/damage-api';
+import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
+import { eventChoice, openFirst, readDisasterStates, type DisasterStates } from '../../core/disaster-states';
 import { fmtDate, manilaDay } from '../../core/dates';
 import {
   DisasterStart,
@@ -48,11 +50,13 @@ export function regularRoundName(opens: number, closes: number | null) {
   return `Regular relief, ${MONTH[a.getUTCMonth()]}${y ? '' : ' ' + a.getUTCFullYear()}–${MONTH[b.getUTCMonth()]}${y || ' ' + b.getUTCFullYear()}`;
 }
 /** "Typhoon Kristine relief, Dec 2026" (relief plan 5.10: one word, operation, and no "round" in its name). */
-export function disasterRoundName(event: string, current: string, opens = Date.now()) {
+export function disasterRoundName(event: string, current: string, opens = Date.now(), earlier = 0) {
   const a = manila(opens),
     tail = ` relief, ${MONTH[a.getUTCMonth()]} ${a.getUTCFullYear()}`,
     // DR-1: a disaster's name may be 200 characters; the operation's name is kept within its own 200.
-    name = (event.trim() ? event.trim().replace(/\s+relief$/i, '') : 'Typhoon').slice(0, 200 - tail.length - 4) + tail;
+    name = (event.trim() ? event.trim().replace(/\s+relief$/i, '') : 'Typhoon').slice(0, 200 - tail.length - 5) + tail;
+  // Matrix G G-DATA-12: a disaster's second operation is told apart from its first by its number, not "round" (plan 5.10).
+  if (earlier > 0) return name + ' (' + (earlier + 1) + ')';
   return name === current ? name + ' (2)' : name;
 }
 
@@ -82,7 +86,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
   ],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="operations" sub="operations" desc="Start a relief operation in three steps." />
+      <app-relief-tabs scope="none" active="operations" sub="operations" desc="Start a relief operation in three steps." />
     }
     <header class="rhead">
       <a class="rlink" appBackLink="/sakuna/relief-and-logistics/operations" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Operations') }}</a>
@@ -127,7 +131,9 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         "
       >
         @if (d.programs) {
-          <a class="btn primary" routerLink="/sakuna/relief-and-logistics/operations">Go to Operations</a>
+          <!-- FI-32 (matrix G): the operation just started is one click away. -->
+          <a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/operations', d.id]">Open it</a>
+          <a class="btn" routerLink="/sakuna/relief-and-logistics/operations">Go to Operations</a>
           <a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Go to Requests</a>
         } @else {
           <!-- 19 Dec 2026: the first operation on a new system; a program's allowance is set next, from the operation's own
@@ -137,6 +143,17 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         }
       </app-saved-card>
       }
+    } @else if (draftError()) {
+      <!-- Matrix G N23.b: a draft link that can't be read says so, with the way back, never a blank form. -->
+      <div class="rnote bad" role="alert">
+        <p>{{ draftError() }}</p>
+        <div class="racts">
+          <a class="btn small primary" routerLink="/sakuna/relief-and-logistics/operations">Back to Operations</a>
+          @if (draftRetry()) {
+            <button class="btn small" type="button" (click)="retryDraft()">Try again</button>
+          }
+        </div>
+      </div>
     } @else {
       @if (current.rows() === null) {
         <p class="rhint" role="status">Reading the current relief operation…</p>
@@ -199,7 +216,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                   >Which disaster?<span class="req-mark" aria-hidden="true">*</span><select name="round-disaster" aria-required="true" [ngModel]="disaster()" (ngModelChange)="setDisaster($event)" [disabled]="busy()">
                     <option value="">Choose the disaster</option>
                     @for (e of list; track e.id) {
-                      <option [value]="e.id">{{ e.name }} · {{ day(e.started_on) }}</option>
+                      <option [value]="e.id">{{ choiceOf(e) }} · {{ day(e.started_on) }}</option>
                     }
                     @if (canRecordDisaster()) {
                       <option value="new">A new disaster</option>
@@ -248,7 +265,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                      closed, as a disaster's does. The choice sits on the label's line, so both fields stay one height. -->
                 <div class="rfield">
                   <div class="ends">
-                    <span id="closes-label">Closes@if (!endless()) {<span class="req-mark" aria-hidden="true">*</span>}</span>
+                    <label id="closes-label" for="round-closes">Closes@if (!endless()) {<span class="req-mark" aria-hidden="true">*</span>}</label>
                     <span class="sp"></span>
                     <span class="endpick" role="radiogroup" aria-labelledby="closes-label">
                       <label><input type="radio" name="round-ends" value="date" [checked]="!endless()" [disabled]="busy()" (change)="setEndless(false)" />On a date</label>
@@ -256,7 +273,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                     </span>
                   </div>
                   @if (!endless()) {
-                    <input name="round-closes" type="datetime-local" step="60" required aria-required="true" aria-labelledby="closes-label" [ngModel]="local(closes())" (ngModelChange)="setTime('closes', $event)" />
+                    <input id="round-closes" name="round-closes" type="datetime-local" step="60" required aria-required="true" aria-labelledby="closes-label" [ngModel]="local(closes())" (ngModelChange)="setTime('closes', $event)" />
                   } @else {
                     <p class="endless">Stays open until you close it.</p>
                   }
@@ -311,7 +328,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
               <ng-container *ngTemplateOutlet="outcome" />
               <div class="racts rfoot">
                 <span class="sp"></span>
-                <button class="btn primary" type="button" [disabled]="!!problem() || busy()" (click)="start()">Start the operation</button>
+                <button class="btn primary" type="button" [disabled]="!!problem() || busy()" (click)="askStart()">Start the operation</button>
               </div>
             }
           }
@@ -346,7 +363,8 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
             </dl>
             <p class="rhint">A draft takes no requests until you start it.</p>
             @if (problem() || planProblem()) {
-              <p class="rnote warn" role="status">{{ problem() || planProblem() }}</p>
+              <!-- Matrix G J31: Details' own line is not said a second time here; this one names its step. -->
+              <p class="rnote warn" role="status">{{ problem() ? 'In Details: ' + problem() : planProblem() }}</p>
             }
             <ng-container *ngTemplateOutlet="outcome" />
           </section>
@@ -355,13 +373,29 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         @if (stageC() && kind()) {
           <span pagerLast class="racts">
             <button class="btn" type="button" [disabled]="!!problem() || !!planProblem() || busy()" (click)="start(true)">Save as a draft</button>
-            <button class="btn primary" type="button" [disabled]="!!problem() || !!planProblem() || busy()" (click)="start()">Start the operation</button>
+            <button class="btn primary" type="button" [disabled]="!!problem() || !!planProblem() || busy()" (click)="askStart()">Start the operation</button>
           </span>
         }
         </app-page-parts>
       }
     }
     <ng-template #outcome>
+      <!-- Matrix G G3.6: starting it moves programs out of the operation giving them now, so it asks first, naming it. -->
+      @if (confirming() && !busy()) {
+        <div class="rnote warn" role="alert">
+          <p><b>Start {{ name().trim() || 'the new operation' }}?</b></p>
+          <ul class="plines">
+            @for (m of moveWords(); track m) {
+              <li>{{ m }}</li>
+            }
+          </ul>
+          <p>Families approved there can still collect their packs.</p>
+          <div class="racts">
+            <button class="btn primary" type="button" (click)="confirmStart()">Start it and move them</button>
+            <button class="btn" type="button" (click)="confirming.set(false)">Not yet</button>
+          </div>
+        </div>
+      }
       @if (error()) {
         <div class="rnote bad" role="alert">
           <p>{{ error() }}</p>
@@ -404,6 +438,7 @@ export class ReliefNextRoundPage {
   private readonly operations = inject(ReliefOperationsApi);
   private readonly intakes = inject(ReliefIntakeApi);
   private readonly damage = inject(DamageApi);
+  private readonly register = inject(DisastersApi);
   /** Families approved (or with stock reserved) and not yet collected; null while counting, -1 when it can't be read. */
   readonly waitingPacks = signal<number | null>(null);
   readonly waitingMore = signal(false);
@@ -451,6 +486,27 @@ export class ReliefNextRoundPage {
   readonly plan = new PlanStock(inject(ReliefStockApi), inject(ReliefApi));
   /** A draft opened to finish (Operations › Finish and start: `?draft=<id>`); null for a new operation. */
   readonly draftOf = signal<ReliefCycle | null>(null);
+  /** Why the draft named in the address could not be opened (matrix G N23.b); '' when it opened or none was named. */
+  readonly draftError = signal('');
+  /** The read failed for a reason a second try may fix (not a wrong or used link). */
+  readonly draftRetry = signal(false);
+  /** Each disaster's state, for marking ended ones in Which disaster? (empty when the register can't be read). */
+  readonly disasterStates = signal<DisasterStates>(new Map());
+  /** Earlier operations per disaster, so a second operation's name is told apart from the first. */
+  private readonly opsPerEvent = signal<ReadonlyMap<string, number>>(new Map());
+  /** The disaster the address asked for (`?event=`, FI-32), chosen once the disasters are read. */
+  private wantEvent = '';
+  /** True while Start waits for the person to confirm the programs that move (G3.6). */
+  readonly confirming = signal(false);
+  /** What Start moves, by the operation each program leaves: "Typhoon Ben Relief stops taking requests for Food". */
+  readonly moveWords = computed(() => {
+    const by = new Map<string, string[]>();
+    for (const p of this.moving()) {
+      if (p.cycleId === this.draftOf()?.id) continue;
+      by.set(p.label, [...(by.get(p.label) ?? []), p.program.label]);
+    }
+    return [...by].map(([op, names]) => `${op} stops taking new requests for ${names.join(', ')}: they go into the new operation.`);
+  });
   /**
    * End-to-end run (22 Dec 2026): a reload mid-step lost the name and plan with no word. Once a kind, name or plan row is
    * in, a reload or closing the tab asks first (as Add resident does); after the operation is made nothing is lost.
@@ -561,8 +617,14 @@ export class ReliefNextRoundPage {
     effect(() => {
       if (!this.allowed()) return;
       untracked(() => {
-        const draft = this.route?.snapshot.queryParamMap.get('draft');
+        const q = this.route?.snapshot.queryParamMap,
+          draft = q?.get('draft');
         void (draft ? this.openDraft(draft) : this.detectStageC());
+        // FI-32 (matrix G): from a disaster's operations or its damage summary, the new operation starts on that disaster.
+        if (!draft && !this.kind() && (q?.get('kind') === 'disaster' || q?.get('event'))) {
+          this.wantEvent = q?.get('event') ?? '';
+          this.choose('disaster');
+        }
       });
     });
     effect(() => {
@@ -600,9 +662,11 @@ export class ReliefNextRoundPage {
   /** Finish a draft: its details and plan fill the steps; Save or Start edits it rather than making a new one. */
   private async openDraft(id: string) {
     try {
+      this.draftError.set('');
+      this.draftRetry.set(false);
       const c = await this.relief.cycle(id);
       if (!c.draft || c.closed_at) {
-        this.error.set('This operation is no longer a draft. Open it from Operations.');
+        this.draftError.set('This operation is no longer a draft: it was started or closed. Open it from Operations.');
         return void this.detectStageC();
       }
       this.draftOf.set(c);
@@ -620,8 +684,32 @@ export class ReliefNextRoundPage {
         void this.readDisasters();
       }
     } catch (e) {
-      this.error.set('The draft could not be read. ' + describeError(e));
+      const gone = e instanceof ApiError && [400, 403, 404, 422].includes(e.status);
+      this.draftRetry.set(!gone);
+      this.draftError.set(
+        gone
+          ? 'That draft isn’t here. It may have been started or removed, or the link may be wrong.'
+          : 'The draft could not be read. ' + describeError(e),
+      );
     }
+  }
+  retryDraft() {
+    const id = this.route?.snapshot.queryParamMap.get('draft');
+    if (id) void this.openDraft(id);
+  }
+  /** "Typhoon Carina (ended)" in Which disaster? (matrix G). */
+  choiceOf(e: DamageEvent) {
+    return eventChoice(e, this.disasterStates());
+  }
+  /** Start the operation: when it moves programs out of another operation, it asks first (G3.6). */
+  askStart() {
+    if (this.busy() || this.problem() || this.planProblem()) return;
+    if (this.moveWords().length) this.confirming.set(true);
+    else void this.start();
+  }
+  confirmStart() {
+    this.confirming.set(false);
+    void this.start();
   }
   /** The offices the first operation can belong to; the only one is chosen already. */
   private async readOffices() {
@@ -698,9 +786,18 @@ export class ReliefNextRoundPage {
     }
     this.readingDisasters = true;
     try {
-      const list = await allDamageEvents(this.damage);
-      this.disasters.set([...list].sort((a, b) => b.started_on.localeCompare(a.started_on) || b.created_at.localeCompare(a.created_at)));
+      const [list, states] = await Promise.all([
+        allDamageEvents(this.damage),
+        readDisasterStates(this.register, canReadDisasters(this.access.current())),
+        this.countOpsPerEvent(),
+      ]);
+      this.disasterStates.set(states);
+      // Matrix G: the disasters still going on first, newest first; the ended ones after, marked.
+      const newest = [...list].sort((a, b) => b.started_on.localeCompare(a.started_on) || b.created_at.localeCompare(a.created_at));
+      this.disasters.set(openFirst(newest, states));
       if (this.disaster() && this.disaster() !== 'new' && !list.some((e) => e.id === this.disaster())) this.disaster.set('');
+      if (this.wantEvent && !this.disaster() && list.some((e) => e.id === this.wantEvent)) this.disaster.set(this.wantEvent);
+      this.wantEvent = '';
     } catch (e) {
       this.disastersError.set(
         e instanceof ApiError && e.status === 403
@@ -711,6 +808,22 @@ export class ReliefNextRoundPage {
       this.readingDisasters = false;
     }
     this.fillName();
+  }
+  /** Counts the operations already made for each disaster (a failed read leaves the names as they are). */
+  private async countOpsPerEvent() {
+    try {
+      const by = new Map<string, number>();
+      let cursor: string | undefined;
+      for (let i = 0; i < 4; i++) {
+        const page = await this.relief.cycles({ cursor, limit: 50 });
+        for (const c of page.items) if (c.event_id && c.id !== this.draftOf()?.id) by.set(c.event_id, (by.get(c.event_id) ?? 0) + 1);
+        cursor = page.next_cursor ?? undefined;
+        if (!cursor) break;
+      }
+      this.opsPerEvent.set(by);
+    } catch {
+      this.opsPerEvent.set(new Map());
+    }
   }
   setDisaster(v: string) {
     this.disaster.set(v);
@@ -747,7 +860,15 @@ export class ReliefNextRoundPage {
       n =
         k === 'regular'
           ? regularRoundName(Date.parse(this.opens()), this.endless() ? null : Date.parse(this.closes()))
-          : disasterRoundName(this.disasterName(), (this.moving()[0] ?? this.programs()[0])?.label ?? '');
+          : // G-DATA-12 (matrix G): named from the chosen disaster, never a generic "Typhoon relief" before one is chosen.
+            this.disasterName()
+            ? disasterRoundName(
+                this.disasterName(),
+                (this.moving()[0] ?? this.programs()[0])?.label ?? '',
+                Date.now(),
+                this.newDisaster() ? 0 : (this.opsPerEvent().get(this.disaster()) ?? 0),
+              )
+            : '';
     if (!this.name().trim() || this.name() === this.autoName) this.name.set(n);
     this.autoName = n;
   }

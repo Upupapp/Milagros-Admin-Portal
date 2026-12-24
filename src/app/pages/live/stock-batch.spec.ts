@@ -216,4 +216,17 @@ describe('a batch’s own page (master table, Ella, 22 Dec 2026)', () => {
     expect(x.el.querySelector('app-not-here')).not.toBeNull();
     expect(x.el.querySelector('.bgrid')).toBeNull();
   });
+
+  it('says a link with a batch id the server cannot read is not here, with the way back and no Try again (matrix G N22.b)', async () => {
+    const x = await render(['View'], {}, async () => {
+      throw new ApiError(422, 'VALIDATION_FAILED', 'Invalid', [{ path: '/id', message: 'Invalid uuid' }]);
+    });
+    expect(x.page.notHere()).toBe(true);
+    expect(x.page.error()).toBe('');
+    expect(x.text()).toContain('That batch is not here');
+    expect(x.text()).not.toMatch(/enter a valid ID|Try again/);
+    const back = x.el.querySelector('app-not-here a') as HTMLAnchorElement;
+    expect(back.textContent!.trim()).toBe('Back to Inventory');
+    expect(back.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory');
+  });
 });

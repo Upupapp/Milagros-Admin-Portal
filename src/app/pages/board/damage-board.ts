@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import {
@@ -23,10 +23,15 @@ import { OfficeAssignmentHint } from '../live/office-access';
 import { InfoTip } from '../info-tip';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
-import { DamageSummary } from './damage-summary';
+import { DamageSummary, PLACE_WORDS, summaryNeeds, summaryPlaces } from './damage-summary';
 import { dateTime, timeOfDay } from '../../core/dates';
 import { DAMAGE_STATUS } from '../../core/status';
-import { canManageDisasters } from '../../core/disasters-api';
+import { DisastersApi, canManageDisasters, canReadDisasters } from '../../core/disasters-api';
+import { DisasterStates, eventChoice, isEnded, openFirst, readDisasterStates } from '../../core/disaster-states';
+import { aggregateFor, inScope } from '../../core/damage-scope';
+import { barangayName } from '../../core/barangays';
+import { printSheet } from '../../core/print';
+import { ScopeNote } from '../scope-note';
 
 const BASE = '/sakuna/damage-and-needs';
 /** How many rows of the list show before "Show all". */
@@ -51,9 +56,11 @@ interface Tile {
  */
 @Component({
   selector: 'app-damage-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, DamageSummary, DamageEventForm, OfficeAssignmentHint, InfoTip],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, DamageSummary, DamageEventForm, OfficeAssignmentHint, InfoTip, ScopeNote],
   template: `
     <app-page-frame [tab]="tab" active="damage-and-needs" title="Damage & needs" [board]="true" [live]="true" icon="home" [figures]="figures()" [desc]="desc">
+      <!-- Matrix G M11: the board and the Summary follow the barangay chosen at the top, and say so beside the title. -->
+      <app-scope-note inBanner mode="applied" />
       <div bannerAside class="add">
         <!-- Test matrix A (23 Dec 2026): who may do both gets both, so a new disaster is never hidden behind Assessment. -->
         @if (canCapture() && events().length) { <a class="btn light" [routerLink]="[base, 'capture']" [queryParams]="eventId() ? { event: eventId() } : {}"><app-icon name="plus" [size]="16" />Assessment</a> }
@@ -67,14 +74,19 @@ interface Tile {
       @if (canView() && events().length) {
         <div class="vfields">
           @if (view() === 'summary' && aggregate()) {
+            <!-- FI-33: validated needs lead to a relief operation for this disaster, and the summary prints for the briefing. -->
+            @if (canPlanRelief()) { <a class="btn small" routerLink="/sakuna/relief-and-logistics/next-round" [queryParams]="{ kind: 'disaster', event: eventId() }">Plan relief for these needs</a> }
+            <button type="button" class="btn small" (click)="print()"><app-icon name="print" [size]="16" />Print</button>
             <span class="asof"><app-info about="the summary"><p>Only validated reports count. Totals are what each barangay reported, so a family may be counted twice. Kinds of damage can overlap, so use the total cost as a guide.@if (noAmount(); as n) { No amount given: {{ n }}. }</p></app-info><span [title]="when(aggregate()!.cutoff)">As of {{ clock(aggregate()!.cutoff) }}</span>
               <button type="button" class="again" aria-label="Refresh the summary" [disabled]="busy()" (click)="refresh()"><app-icon name="rotate" [size]="16" /></button></span>
           }
-          <label class="vfield"><span>Disaster</span><select aria-label="Disaster event" (change)="pickEvent($any($event.target).value)">@for (e of events(); track e.id) { <option [value]="e.id" [selected]="e.id === eventId()">{{ e.name }}</option> }</select></label>
+          <label class="vfield"><span>Disaster</span><select aria-label="Disaster event" (change)="pickEvent($any($event.target).value)">@for (e of eventOptions(); track e.id) { <option [value]="e.id" [selected]="e.id === eventId()">{{ e.label }}</option> }</select></label>
           @if (view() === 'board' && tiles().length) { <app-board-tabs field="Status" label="Filter by status" [tabs]="statusChips()" [(selected)]="status" /> }
         </div>
       }
     </div>
+    <!-- Matrix G N20: an address naming a disaster or a view that isn't there says what is shown instead. -->
+    @if (linkNote()) { <p class="linknote" role="status">{{ linkNote() }}</p> }
     @if (adding() && canAddEvent()) { <app-damage-event-form (closed)="adding.set(false)" (added)="eventAdded($event)" /> }
     @if (canView() && !busy() && !error() && !events().length) {
       @if (!adding()) {
@@ -90,7 +102,7 @@ interface Tile {
       }
     } @else if (canView() && view() === 'summary') {
       @if (aggregate(); as s) {
-        <app-damage-summary [barangays]="context()?.barangays ?? []" [rows]="rows()" [aggregate]="s" [owners]="owners()" />
+        <app-damage-summary [barangays]="places()" [rows]="scopedRows()" [aggregate]="scoped(s)" />
       } @else {
         <section class="bcard"><app-list-state [loading]="busy()" [error]="error() || sumError()" [count]="0" what="totals" empty="The totals did not load." (retry)="load()" /></section>
       }
@@ -158,7 +170,7 @@ interface Tile {
       @if (!busy() && !error()) {
         <section class="bcard rise d3" aria-labelledby="dl-h">
           <div class="bhead"><h2 id="dl-h">Assessments</h2>
-            @if (rows().length) { <div class="bsearch find"><app-icon name="search" [size]="16" /><input type="search" placeholder="Search barangay" aria-label="Search barangay" [value]="query()" (input)="query.set($any($event.target).value)" /></div> }
+            @if (scopedRows().length) { <div class="bsearch find"><app-icon name="search" [size]="16" /><input type="search" placeholder="Search barangay" aria-label="Search barangay" [value]="query()" (input)="query.set($any($event.target).value)" /></div> }
           </div>
           @if (listed().length) {
             <table class="list">
@@ -175,8 +187,10 @@ interface Tile {
               </tbody>
             </table>
             @if (listed().length > shortList().length) { <button type="button" class="btn small all" (click)="showAll.set(true)">Show all {{ listed().length }}</button> }
-          } @else if (rows().length) {
+          } @else if (scopedRows().length) {
             <p class="bempty" role="status">No assessment matches.</p>
+          } @else if (rows().length) {
+            <p class="bempty" role="status">No report from {{ scopeName() }} for this disaster yet.</p>
           } @else {
             <p class="bempty" role="status">No assessments for this disaster yet.</p><app-office-assignment-hint domain="damage" />
           }
@@ -212,6 +226,7 @@ interface Tile {
     .legend span { display: inline-flex; align-items: center; gap: var(--s-1); }
     .legend i { width: 12px; height: 12px; border-radius: var(--r-sm); display: inline-block; }
     .legend .l1 { background: var(--brand-100); } .legend .l2 { background: var(--brand-200); } .legend .l3 { background: var(--brand-300); } .legend .l4 { background: var(--brand); } .legend .l0 { border: 1px dashed var(--muted); }
+    .linknote { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); font-size: var(--fs-sm); }
     app-page-frame { --btext: 13rem; } .add { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--s-2); } .add .btn { font-weight: 600; }
     .asof { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .again { display: inline-grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--brand-700); cursor: pointer; } .again:hover { background: var(--brand-50); } .again:disabled { opacity: .5; cursor: default; }
@@ -239,6 +254,9 @@ interface Tile {
 export class DamageBoard {
   private readonly access = inject(AccessService);
   private readonly api = inject(DamageApi);
+  private readonly disasters = inject(DisastersApi);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
   protected readonly when = dateTime;
@@ -256,6 +274,11 @@ export class DamageBoard {
   protected readonly canSummary = computed(() => this.municipal() && this.permission('Consolidate assessments'));
   protected readonly canAddEvent = this.canSummary;
   protected readonly canStartDisaster = computed(() => canManageDisasters(this.access.current()));
+  /** FI-33: someone who can start a relief operation is offered one for this disaster's needs. */
+  protected readonly canPlanRelief = computed(() => {
+    const p = this.access.current();
+    return canOpenSub(p, 'sakuna', 'relief-and-logistics') && can(p, 'sakuna', 'Relief & logistics', 'Manage relief catalogue');
+  });
 
   private readonly asked = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((q) => q.get('view'))));
   /** Sakuna review (23 Dec 2026): a disaster page's Damage & needs tab opens on that disaster (`?event=`). */
@@ -264,7 +287,36 @@ export class DamageBoard {
   protected readonly view = computed(() => (this.asked() === 'summary' && this.canSummary() ? 'summary' : 'board'));
   protected readonly context = signal<DamageContext | null>(null);
   protected readonly events = signal<DamageEvent[]>([]);
+  /** Each disaster's state (matrix G): the ones still going on first, the ended ones last and marked "(ended)". */
+  protected readonly states = signal<DisasterStates>(new Map());
+  protected readonly eventOptions = computed(() =>
+    openFirst(this.events(), this.states()).map((e) => ({ ...e, label: eventChoice(e, this.states()) })),
+  );
   protected readonly eventId = signal('');
+  /** The address named a disaster that isn't in the list: said above the board (N20). */
+  private readonly eventGone = signal(false);
+  /** The barangay chosen at the top ('ALL': every barangay the person has). */
+  private readonly scope = computed(() => this.access.scopeFilter?.() ?? 'ALL');
+  protected readonly scopeName = computed(() => barangayName(this.scope()));
+  /** Matrix G M11: the reports and barangays of the barangay chosen at the top. */
+  protected readonly scopedRows = computed(() => this.rows().filter((r) => inScope(r.barangay, this.scope())));
+  protected readonly places = computed(() => (this.context()?.barangays ?? []).filter((b) => inScope(b.name, this.scope())));
+  /** The Summary's totals for those barangays; the whole town's as the server gives them when every barangay is shown. */
+  protected scoped(agg: DamageAggregate) {
+    return this.scope() === 'ALL' ? agg : aggregateFor(agg, this.rows(), (r) => inScope(r.barangay, this.scope()));
+  }
+  protected readonly linkNote = computed(() => {
+    const asked = this.asked();
+    const view =
+      asked && asked !== 'summary' && asked !== 'board'
+        ? 'There is no such view of Damage & needs, so the Overview is shown.'
+        : asked === 'summary' && !this.canSummary() && this.canView()
+          ? 'The Summary is for staff who put the reports together, so the Overview is shown.'
+          : '';
+    const event =
+      this.eventGone() && this.event() ? 'The disaster in the link isn’t in the list, so ' + this.event()!.name + ' is shown.' : '';
+    return [event, view].filter(Boolean).join(' ');
+  });
   protected readonly rows = signal<DamageAssessment[]>([]);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -283,17 +335,16 @@ export class DamageBoard {
   protected readonly adding = signal(false);
   readonly aggregate = signal<DamageAggregate | null>(null);
   protected readonly sumError = signal('');
-  protected readonly owners = signal<Record<string, string>>({});
   private epoch = 0;
 
   protected readonly event = computed(() => this.events().find((e) => e.id === this.eventId()) ?? null);
   protected readonly tiles = computed<Tile[]>(() => {
-    const by = new Map(this.rows().map((r) => [r.barangay_id, r]));
-    return (this.context()?.barangays ?? []).map((b) => ({ id: b.id, name: b.name, row: by.get(b.id) ?? null }));
+    const by = new Map(this.scopedRows().map((r) => [r.barangay_id, r]));
+    return this.places().map((b) => ({ id: b.id, name: b.name, row: by.get(b.id) ?? null }));
   });
   protected readonly picked = computed(() => (this.events().length ? (this.tiles().find((t) => t.id === this.pickedId()) ?? null) : null));
   protected readonly waiting = computed(() =>
-    this.rows()
+    this.scopedRows()
       .filter((r) => r.status === 'submitted')
       .sort((a, b) => (b.data.families ?? -1) - (a.data.families ?? -1)),
   );
@@ -302,20 +353,20 @@ export class DamageBoard {
     ...(this.canSummary() ? [{ label: 'Summary', link: BASE, query: { view: 'summary' }, value: 'summary' }] : []),
   ]);
   protected readonly statusChips = computed<BoardTab[]>(() => [
-    { label: 'All reports', value: 'all', count: this.rows().length },
-    ...STATUSES.map((s) => ({ label: DAMAGE_STATUS[s].label, value: s, count: this.rows().filter((r) => r.status === s).length })),
+    { label: 'All reports', value: 'all', count: this.scopedRows().length },
+    ...STATUSES.map((s) => ({ label: DAMAGE_STATUS[s].label, value: s, count: this.scopedRows().filter((r) => r.status === s).length })),
   ]);
   /** The list: waiting for review first, then to correct, drafts and validated; the most families first in each. */
   protected readonly listed = computed(() => {
     const order = ['submitted', 'correction', 'draft', 'validated'],
       q = this.query().trim().toLowerCase();
-    return this.rows()
+    return this.scopedRows()
       .filter((r) => (this.status() === 'all' || r.status === this.status()) && r.barangay.toLowerCase().includes(q))
       .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || (b.data.families ?? -1) - (a.data.families ?? -1));
   });
   protected readonly shortList = computed(() => (this.showAll() ? this.listed() : this.listed().slice(0, SHORT_LIST)));
   /** No figures until there is an event to count for. */
-  protected readonly figures = computed<BannerFigure[]>(() => (this.events().length ? damageFigures(this.rows()) : []));
+  protected readonly figures = computed<BannerFigure[]>(() => (this.events().length ? damageFigures(this.scopedRows()) : []));
   protected readonly desc = 'Barangay damage and needs reports.';
 
   constructor() {
@@ -358,16 +409,24 @@ export class DamageBoard {
     this.rows.set([]);
     this.aggregate.set(null);
     this.sumError.set('');
-    this.owners.set({});
     this.error.set('');
     if (!this.canView()) return;
     this.busy.set(true);
     try {
-      const [context, events] = await Promise.all([this.api.context(), allDamageEvents(this.api)]);
+      const [context, events, states] = await Promise.all([
+        this.api.context(),
+        allDamageEvents(this.api),
+        readDisasterStates(this.disasters, canReadDisasters(this.access.current())),
+      ]);
       if (epoch !== this.epoch) return;
       this.context.set(context);
       this.events.set(events);
-      this.eventId.set(events.some((e) => e.id === keep) ? keep : (events[0]?.id ?? ''));
+      this.states.set(states);
+      // With none named (or one that isn't there, which is then said), the first disaster still going on.
+      const open = openFirst(events, states),
+        first = open.find((e) => !isEnded(states, e.id)) ?? open[0];
+      this.eventGone.set(!!keep && !events.some((e) => e.id === keep));
+      this.eventId.set(events.some((e) => e.id === keep) ? keep : (first?.id ?? ''));
       if (this.eventId()) await this.loadRows(epoch);
     } catch (e) {
       if (epoch === this.epoch) this.error.set(damageError(e));
@@ -384,8 +443,13 @@ export class DamageBoard {
 
   async pickEvent(id: string) {
     this.eventId.set(id);
+    this.eventGone.set(false);
     this.pickedId.set('');
     this.showAll.set(false);
+    // Matrix G O13: the address keeps the chosen disaster, so a reload or a shared link opens on it.
+    void this.router
+      .navigate([], { relativeTo: this.route, queryParams: { event: id || null }, queryParamsHandling: 'merge', replaceUrl: true })
+      .catch(() => undefined);
     await this.refresh();
   }
 
@@ -416,7 +480,6 @@ export class DamageBoard {
       const sum = await this.api.aggregate(event);
       if (!current()) return;
       this.aggregate.set(sum);
-      void this.nameOwners(sum, current);
     } catch (e) {
       if (current()) this.sumError.set(damageError(e));
     } finally {
@@ -424,19 +487,44 @@ export class DamageBoard {
     }
   }
 
-  /** Who follows up each need, by name. The totals stand without the names, so a failed lookup is left out. */
-  private async nameOwners(sum: DamageAggregate, current: () => boolean) {
-    for (const n of sum.needs) {
-      const row = this.rows().find((r) => r.id === n.assessment_id);
-      if (!row || this.owners()[n.owner_person_id]) continue;
-      try {
-        const o = await this.api.owner(n.owner_person_id, row.office_id, row.barangay_id);
-        if (!current()) return;
-        this.owners.update((all) => ({ ...all, [o.person_id]: o.name }));
-      } catch {
-        /* shown without a name */
-      }
-    }
+  /** FI-33: the Summary on paper for the briefing: each barangay's report, then the needs totalled by unit. */
+  protected print() {
+    const agg = this.aggregate();
+    if (!agg) return;
+    const s = this.scoped(agg),
+      rows = this.scopedRows();
+    printSheet({
+      title: 'Damage & needs summary: ' + (this.event()?.name ?? 'Disaster'),
+      lines: [
+        'As of ' + this.when(agg.cutoff),
+        ...(this.scope() === 'ALL' ? [] : [this.scopeName() + ' only']),
+        'Only validated reports are counted in the totals.',
+      ],
+      heads: [],
+      rows: [],
+      empty: '',
+      by: this.access.current().role,
+      sections: [
+        {
+          title: 'Reports',
+          heads: ['Barangay', 'Report', 'Families affected'],
+          rows: summaryPlaces(this.places(), rows, s).map((p) => [p.name, PLACE_WORDS[p.state], p.families ?? p.say]),
+          empty: 'No barangay in this list.',
+        },
+        {
+          title: 'Needs',
+          heads: ['Need', 'Total', 'Unit', 'Barangays', 'Handed out by'],
+          rows: summaryNeeds(rows, s).map((n) => [
+            n.what,
+            n.total,
+            n.unit,
+            n.parts.map((p) => p.barangay + ' ' + (p.quantity ?? '–')).join(', '),
+            n.office || '–',
+          ]),
+          empty: 'No needs reported.',
+        },
+      ],
+    });
   }
 
   /** "Housing 2, Livelihood 1": counted barangays that gave no amount, by kind (in the "i"). */

@@ -31,6 +31,7 @@ import { ReliefDecisionPage } from './relief-decision';
 import { ReliefPhysicalPage } from './relief-physical';
 import { dateTime, fmtDate } from '../../core/dates';
 import { CursorPager } from './live-bits';
+import { NotHere } from '../not-here';
 
 const BASE = '/sakuna/relief-and-logistics/needs';
 /** The five steps of a family's relief request, shown one under the other on the request's own page. */
@@ -64,6 +65,8 @@ export interface StepView {
   line: string;
   /** Edge matrix L21 (24 Dec 2026): the step is due, but someone other than this person does it (a make-up pack they asked for). */
   others?: boolean;
+  /** Matrix G G1.7: the request waits on the waiting list until its date; nobody acts on it until then. */
+  waiting?: boolean;
 }
 
 /**
@@ -93,13 +96,16 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     mapping = decision?.mapping ?? null,
     made = decision?.manual_decision ?? null,
     // L21: a make-up pack is approved by a second person, never by the one who asked for it.
-    askedByMe = stage === 'make_up_pending' && !!made?.actor?.person_id && made.actor.person_id === decision?.actor?.person_id;
+    askedByMe = stage === 'make_up_pending' && !!made?.actor?.person_id && made.actor.person_id === decision?.actor?.person_id,
+    // Matrix G G2.9: an appeal whose past-relief check went stale since the decline.
+    staleAppeal = stage === 'appeal_under_review' && checked === false,
+    nextPack = decision?.allowance?.next_pack_date ? fmtDate(decision.allowance.next_pack_date + 'T00:00:00+08:00') : '';
   const done: Record<RequestStep, string> = {
     request: started ? 'Review started ' + dateTime(started.recorded_at) : 'Review started',
     program: mapping
       ? `${mapping.program.label} · ${mapping.line.item.label}: ${qtyUnit(mapping.line.quantity, mapping.line.item.unit.unit_code)}`
       : 'Program chosen',
-    coverage: 'Checked.',
+    coverage: staleAppeal ? 'Checked before the decline. Check it again to approve on appeal.' : 'Checked.',
     decision:
       stage === 'declined' || made?.kind === 'decline'
         ? 'Declined' + (made?.citizen_reason ? ': ' + made.citizen_reason : '')
@@ -120,10 +126,15 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
           : stage === 'make_up_pending'
             ? 'A make-up pack waits for a second approval. Approve or refuse it; the person who asked for it can’t.'
             : stage === 'appeal_under_review'
-              ? 'The family appealed the decline. Look at the request again, then approve or decline it.'
-              : decision?.evaluation?.status === 'ineligible'
-                ? 'Not eligible in this operation. Decline it, or choose another operation in step 2.'
-                : 'Everything is checked. Approve or decline the request.',
+              ? staleAppeal
+                ? 'The family appealed the decline. To approve on appeal, check past relief again first; to keep the decline, give the reason.'
+                : 'The family appealed the decline. Look at the request again, then approve or decline it.'
+              : // Matrix G G1.5n: one instruction. The next pack date alone stops the pack: the waiting list, not "not eligible".
+                decision?.allowance?.reason_code === 'RELIEF_NOT_YET_ELIGIBLE'
+                ? `Not yet: the family's next pack date${nextPack ? ' (' + nextPack + ')' : ''} hasn't come. Put it on the waiting list${decision.make_up_evaluation?.status === 'eligible' ? ', give a make-up pack' : ''}, or decline it.`
+                : decision?.evaluation?.status === 'ineligible'
+                  ? 'Not eligible in this operation. Decline it, or choose another operation in step 2.'
+                  : 'Everything is checked. Approve or decline the request.',
     handout:
       stage === 'reserved'
         ? 'Stock is held. Next: release it from the warehouse.'
@@ -160,6 +171,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
                 : 'Not needed: the request was declined.'
               : wait[key],
       ...(state === 'now' && key === 'decision' && askedByMe ? { others: true } : {}),
+      ...(state === 'now' && key === 'decision' && stage === 'waiting' ? { waiting: true } : {}),
     };
   });
 }
@@ -184,6 +196,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     ReliefPhysicalPage,
     RowOpen,
     CursorPager,
+    NotHere,
   ],
   templateUrl: './relief-intakes.html',
   styleUrl: './relief-intakes.css',
@@ -213,6 +226,8 @@ export class ReliefIntakesPage {
   readonly id = computed(() => this.params()?.get('id') ?? '');
   /** The step named in the address, if any. */
   readonly stepParam = computed<RequestStep | null>(() => STEP_BY_PATH[this.params()?.get('step') ?? ''] ?? null);
+  /** Matrix G (24 Dec 2026): a step address this page doesn't know (`needs/:id/bogus`): "That step is not here". */
+  readonly badStep = computed(() => !!this.params()?.get('step') && !this.stepParam());
   readonly actual = computed(
     () => !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs(),
   );
@@ -326,6 +341,37 @@ export class ReliefIntakesPage {
     return steps.find((s) => s.state === 'now')?.key ?? null;
   });
   readonly finished = computed(() => this.steps().length > 0 && !this.steps().some((s) => s.state === 'now'));
+  /**
+   * FI-11 (24 Dec 2026): once the reviewer's part is done (approved, on the waiting list, or a make-up pack waiting for a
+   * second person) the page says so and offers the next request, so a long queue never stops on a finished family.
+   */
+  readonly decidedCard = computed<{ title: string; line: string } | null>(() => {
+    const d = this.detail();
+    if (!d || !this.ready() || this.finished() || !this.model.detail()) return null;
+    const stage: string = d.intake.stage;
+    if (stage === 'approved')
+      return { title: 'Approved', line: "The family's app shows Approved. On hand-out day, scan their relief QR on Hand out." };
+    if (stage === 'waiting') {
+      const on = d.intake.eligible_from ? fmtDate(d.intake.eligible_from + 'T00:00:00+08:00') : 'its next pack date';
+      return { title: 'On the waiting list', line: `It comes back to To review on ${on}. The family's app shows Waiting.` };
+    }
+    if (stage === 'make_up_pending')
+      return {
+        title: 'Waiting for a second approval',
+        line: 'Someone with Approve make-up packs approves it. The family sees Under review.',
+      };
+    return null;
+  });
+  /** FI-11: the list's filter in the address (?stage=, ?program=, ?q=), so a reload or a shared link keeps the queue's place. */
+  readonly listQuery = computed(() => {
+    const f = this.list.applied();
+    return {
+      ...(f.stage ? { stage: f.stage } : {}),
+      ...(f.program ? { program: f.program } : {}),
+      ...(f.query.trim() ? { q: f.query.trim() } : {}),
+      ...(f.cycle ? { cycle_id: f.cycle } : {}),
+    };
+  });
   private decisionEpoch = 0;
   constructor() {
     effect(() => {
@@ -335,11 +381,9 @@ export class ReliefIntakesPage {
         void binding;
         this.list.destroy();
         this.lastPage.set(null);
-        // Relief plan 5.2: an Overview card opens the list on its chip (?stage=approved).
-        const stage = this.route.snapshot.queryParamMap.get('stage');
-        if (stage && this.stageChips.some((c) => c.key === stage))
-          this.list.filter.update((f) => ({ ...f, stage: stage as AssessmentFilter['stage'] }));
-        if (allowed && this.enabled) void this.list.initialize(this.access.current().id, undefined);
+        // Relief plan 5.2: an Overview card opens the list on its chip (?stage=approved, ?stage=given_out). Matrix G Q9:
+        // the filter goes in with the first read (the read used to reset it, so every link opened on To review).
+        if (allowed && this.enabled) void this.list.initialize(this.access.current().id, undefined, this.urlFilter());
       });
     });
     effect(() => {
@@ -421,6 +465,31 @@ export class ReliefIntakesPage {
       if (epoch === this.decisionEpoch) this.decisionFor.set(id);
     }
   }
+  /** The list's filter named in the address; a stage the list has no chip for is left out. */
+  private urlFilter(): Partial<AssessmentFilter> {
+    const q = this.route.snapshot.queryParamMap,
+      stage = q.get('stage') ?? '',
+      program = q.get('program') ?? '',
+      query = (q.get('q') ?? '').slice(0, 100),
+      cycle = q.get('cycle_id') ?? '';
+    return {
+      ...(this.stageChips.some((c) => c.key === stage) ? { stage: stage as AssessmentFilter['stage'] } : {}),
+      ...(program ? { program } : {}),
+      ...(query ? { query } : {}),
+      // FI-32: an operation's Requests button opens its own requests.
+      ...(/^[0-9a-f-]{36}$/i.test(cycle) ? { cycle } : {}),
+    };
+  }
+  /** FI-11: writes the list's filter into the address without a new history entry. */
+  private syncUrl() {
+    const f = this.list.filter();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { stage: f.stage || null, program: f.program || null, q: f.query.trim() || null, cycle_id: f.cycle || null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
   /** To review is the work queue; the others are the records of every submitted request (owner, 17 Dec 2026). */
   readonly stageChips: { key: AssessmentFilter['stage']; label: string }[] = [
     { key: '', label: 'To review' },
@@ -434,10 +503,18 @@ export class ReliefIntakesPage {
   setFilter(key: keyof AssessmentFilter, value: string) {
     if (this.list.busy()) return;
     this.list.filter.update((filter) => ({ ...filter, [key]: value }));
-    if (key !== 'query') void this.firstPage();
+    if (key !== 'query') {
+      this.syncUrl();
+      void this.firstPage();
+    }
   }
   search() {
+    this.syncUrl();
     void this.firstPage();
+  }
+  /** FI-11: after a save the list is read again at the page the reviewer was on, not from page 1. */
+  private samePage() {
+    return this.list.loadQueue(this.cursors[this.pageNo()]);
   }
   /** The list's Refresh button: reads it again from its first page, keeping the filter. */
   refreshList() {
@@ -464,8 +541,9 @@ export class ReliefIntakesPage {
   refresh() {
     if (!this.canView() || !this.enabled) return;
     this.reviewed.set(false);
+    if (this.id()) this.decisionFor.set('');
     if (this.id()) void this.model.initialize(this.access.current().id, this.id());
-    else void this.list.initialize(this.access.current().id, undefined);
+    else void this.list.initialize(this.access.current().id, undefined, this.list.filter());
   }
   /**
    * A step was saved: read the request again and open the step to do next. The list is read again too, since an
@@ -474,10 +552,13 @@ export class ReliefIntakesPage {
   async moved() {
     if (!this.canView() || !this.enabled || !this.id()) return;
     const id = this.id();
+    // Matrix G G2.5 / G1.3: the steps wait for the fresh request and its decision, so a saved step never reads as still
+    // to do (the old copy said "Your turn" for a few seconds after Keep the decline or Save what to give).
+    this.decisionFor.set('');
     await this.model.initialize(this.access.current().id, id);
     if (this.id() !== id) return;
-    if (this.stepParam()) void this.router.navigate([BASE, id], { replaceUrl: true });
-    void this.firstPage();
+    if (this.stepParam() || this.badStep()) void this.router.navigate([BASE, id], { replaceUrl: true, queryParams: this.listQuery() });
+    void this.samePage();
   }
   start() {
     if (this.canReview() && this.reviewed() && this.model.canStart()) void this.model.start().then(() => this.afterStart());

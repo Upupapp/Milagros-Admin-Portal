@@ -1,6 +1,6 @@
 import type { Hazard, Level } from './disasters-api';
 import { Injectable, inject } from '@angular/core';
-import { ApiClient, ApiError, describeError } from './api-client';
+import { ApiClient, ApiError, describeError, type FieldLabels } from './api-client';
 import { dateTime } from './dates';
 import { pesoText } from './money';
 export const DAMAGE_KINDS = ['housing', 'infrastructure', 'agriculture', 'livelihood'] as const;
@@ -211,8 +211,14 @@ export function damageFacts(
 }
 /** A category with anything written in it; the server always keeps all four. */
 export const damageFilled = (c: DamageContent['categories'][number]) => c.estimate_php !== null || !!c.description || !!c.source;
-export function damageError(error: unknown) {
+/**
+ * A damage refusal in plain words. With the report's box names (damage-checks.ts `damageFieldLabels`), a refused value
+ * names its box; a date in the future names Date and time (matrix G J24).
+ */
+export function damageError(error: unknown, labels?: FieldLabels) {
   if (error instanceof ApiError) {
+    if (error.code === 'INVALID_DAMAGE_CONTENT' && /observed/i.test(JSON.stringify(error.details ?? '')))
+      return 'Date and time can’t be later than now. Change it, then save again.';
     const copy: Record<string, string> = {
       VERSION_CONFLICT:
         'Someone else saved this assessment while you were working. Your changes are still here. Compare the two before you save.',
@@ -234,7 +240,7 @@ export function damageError(error: unknown) {
     };
     if (Object.hasOwn(copy, error.code)) return copy[error.code];
   }
-  return describeError(error);
+  return describeError(error, labels);
 }
 /**
  * Edge matrix I31 (24 Dec 2026): only a version clash (someone saved this assessment first) opens the "Someone saved a
@@ -267,7 +273,11 @@ export async function allDamageAssessments(api: Pick<DamageApi, 'list'>, event: 
   }
   return out;
 }
-/** The three figures in the Damage & needs banner, the same on every page of it. */
+/**
+ * The three figures in the Damage & needs banner, the same on every page of it. Matrix G Q6/G5.4 (24 Dec 2026): like the
+ * Summary, only validated reports are counted as figures; a report sent and not yet checked is counted apart as waiting,
+ * and a draft or a returned report is in neither.
+ */
 export function damageFigures(rows: DamageAssessment[]): { value: string; label: string }[] {
   const sum = (list: DamageAssessment[], key: 'families' | 'houses_total') => {
     const known = list.map((r) => r.data[key]).filter((v): v is number => typeof v === 'number');
@@ -275,11 +285,11 @@ export function damageFigures(rows: DamageAssessment[]): { value: string; label:
     return known.length ? String(known.reduce((a, b) => a + b, 0)) : list.length ? '–' : '0';
   };
   const valid = rows.filter((r) => r.status === 'validated'),
-    pre = rows.filter((r) => r.status !== 'validated');
+    waiting = rows.filter((r) => r.status === 'submitted');
   return [
     { value: sum(valid, 'families'), label: 'families, validated' },
-    { value: sum(pre, 'families'), label: 'families, preliminary' },
-    { value: sum(rows, 'houses_total'), label: 'houses totally damaged' },
+    { value: sum(waiting, 'families'), label: 'families, waiting for review' },
+    { value: sum(valid, 'houses_total'), label: 'houses totally damaged, validated' },
   ];
 }
 @Injectable({ providedIn: 'root' })

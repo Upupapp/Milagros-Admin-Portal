@@ -6,6 +6,7 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { DamageApi, type DamageEvent } from '../../core/damage-api';
+import { DisastersApi } from '../../core/disasters-api';
 import { manilaDay } from '../../core/dates';
 import type { ReliefContext, ReliefCycle } from '../../core/relief-api';
 import { ReliefStockApi, type StockLot } from '../../core/relief-stock-api';
@@ -119,6 +120,14 @@ async function setup(
     free?: string;
     /** The person's relief program assignments (GET /staff/relief-intake-context); left out, that read fails. */
     assignments?: unknown[];
+    /** The disaster register's states by disaster id (matrix G: ended ones are marked). */
+    states?: Record<string, 'active' | 'monitoring' | 'completed'>;
+    /** The address's query (`?kind=disaster&event=…`, `?draft=…`). */
+    query?: Record<string, string>;
+    /** Operations already made, for the cycles list. */
+    cycles?: object[];
+    /** What reading the draft does instead of returning it. */
+    draftFails?: Error;
   } = {},
 ) {
   const who = opts.who ?? person();
@@ -129,12 +138,15 @@ async function setup(
     offices: vi.fn().mockResolvedValue([]),
     officeChoices: vi.fn(),
     cycles: vi.fn().mockResolvedValue({
-      items: opts.stageC
-        ? [{ id: 'old', draft: false, code: 'SAMPLE-2026-1', name: 'Sample earlier operation', opens_at: '2026-01-01T00:00:00Z' }]
-        : [],
+      items: [
+        ...(opts.stageC
+          ? [{ id: 'old', draft: false, code: 'SAMPLE-2026-1', name: 'Sample earlier operation', opens_at: '2026-01-01T00:00:00Z' }]
+          : []),
+        ...(opts.cycles ?? []),
+      ],
       next_cursor: null,
     }),
-    cycle: vi.fn().mockResolvedValue(opts.draft),
+    cycle: opts.draftFails ? vi.fn().mockRejectedValue(opts.draftFails) : vi.fn().mockResolvedValue(opts.draft),
     editCycle: vi.fn(async (id: string, b: { data: Record<string, unknown> }) => ({ id, version: 2, ...b.data })),
     barangays: vi.fn().mockResolvedValue([
       { id: TAWAD, name: 'Tawad' },
@@ -175,8 +187,21 @@ async function setup(
       { provide: ReliefOperationsApi, useValue: {} },
       { provide: DamageApi, useValue: damage },
       { provide: ReliefStockApi, useValue: stock },
-      ...(opts.draft
-        ? [{ provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ draft: opts.draft.id }) } } }]
+      {
+        provide: DisastersApi,
+        useValue: {
+          list: vi.fn().mockResolvedValue({ items: Object.entries(opts.states ?? {}).map(([id, state]) => ({ disaster: { id, state } })) }),
+        },
+      },
+      ...(opts.draft || opts.query
+        ? [
+            {
+              provide: ActivatedRoute,
+              useValue: {
+                snapshot: { queryParamMap: convertToParamMap({ ...(opts.draft ? { draft: opts.draft.id } : {}), ...opts.query }) },
+              },
+            },
+          ]
         : []),
     ],
   });
@@ -381,6 +406,49 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
     expect(api.createCycle.mock.calls[0]![0].data).toMatchObject({ kind: 'disaster', event_id: older.id });
   });
 
+  it('matrix G: lists the disasters still going on first and marks the ended ones, naming the operation from the chosen one', async () => {
+    const carina = damageEvent('00000000-0000-4000-8000-0000000000e3', 'Typhoon Carina', '2026-12-01'),
+      ben = damageEvent('00000000-0000-4000-8000-0000000000e4', 'Typhoon Ben', '2026-11-20');
+    const { page, render, el } = await setup({
+      who: recorder(),
+      events: [carina, ben],
+      states: { [carina.id]: 'completed', [ben.id]: 'active' },
+    });
+    await vi.waitFor(() => expect(page.office()).toBe(office));
+    page.choose('disaster');
+    await vi.waitFor(() => expect(page.disasters()?.map((e) => e.name)).toEqual(['Typhoon Ben', 'Typhoon Carina']));
+    render();
+    const options = [...el.querySelectorAll<HTMLOptionElement>('select[name="round-disaster"] option')].map((o) => o.textContent!.trim());
+    expect(options).toEqual(['Choose the disaster', 'Typhoon Ben · 20 Nov 2026', 'Typhoon Carina (ended) · 1 Dec 2026', 'A new disaster']);
+    // G-DATA-12: no generic "Typhoon relief" before a disaster is chosen.
+    expect(page.name()).toBe('');
+    page.setDisaster(ben.id);
+    expect(page.name()).toMatch(/^Typhoon Ben relief, /);
+  });
+
+  it('FI-32: from a disaster’s link, starts on that disaster; a second operation for it is numbered (matrix G)', async () => {
+    const ben = damageEvent('00000000-0000-4000-8000-0000000000e4', 'Typhoon Ben', '2026-11-20');
+    const { page } = await setup({
+      who: recorder(),
+      events: [ben],
+      query: { kind: 'disaster', event: ben.id },
+      cycles: [{ id: 'ben-1', event_id: ben.id, draft: false, code: 'X', name: 'Typhoon Ben Relief', opens_at: '2026-11-21T00:00:00Z' }],
+    });
+    await vi.waitFor(() => expect(page.disaster()).toBe(ben.id));
+    expect(page.kind()).toBe('disaster');
+    expect(page.name()).toMatch(/^Typhoon Ben relief, .* \(2\)$/);
+  });
+
+  it('matrix G N23.b: a draft link that can’t be read says so with the way back, not a blank form', async () => {
+    const { page, render } = await setup({ query: { draft: 'bogus' }, draftFails: new ApiError(400, 'VALIDATION_FAILED', 'x') });
+    await vi.waitFor(() => expect(page.draftError()).not.toBe(''));
+    const text = render();
+    expect(text).toContain('That draft isn’t here. It may have been started or removed, or the link may be wrong.');
+    expect(text).toContain('Back to Operations');
+    expect(text).not.toContain('What is the new operation for?');
+    expect(text).not.toContain('Try again');
+  });
+
   it('keeps a regular operation as before: kind regular, no disaster, nothing read from Damage & needs', async () => {
     const { page, api, damage } = await setup({ who: recorder() });
     await vi.waitFor(() => expect(page.office()).toBe(office));
@@ -491,6 +559,25 @@ describe('Choosing the programs that move (Ella, 22 Dec 2026)', () => {
     const init = vi.spyOn(ReliefRuleModel.prototype, 'initialize').mockRejectedValue(new Error('stop here'));
     await page.start();
     expect(init.mock.calls.map((c) => c[1])).toEqual(['tulong_food']);
+  });
+
+  it('matrix G G3.6: Start asks first when it moves a program out of the operation giving it, naming that operation', async () => {
+    const { page, render, api } = await setup({ rows: [row('tulong_food', 'Food / Relief Assistance')] });
+    await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
+    page.choose('regular');
+    page.askStart();
+    const text = render();
+    expect(page.confirming()).toBe(true);
+    expect(text).toContain('Regular relief, Dec 2026–Mar 2027 stops taking new requests for Food / Relief Assistance');
+    expect(api.createCycle).not.toHaveBeenCalled();
+    page.confirming.set(false);
+    // Nothing moves: no question.
+    page.toggleProgram('tulong_food', false);
+    const init = vi.spyOn(ReliefRuleModel.prototype, 'initialize');
+    page.askStart();
+    expect(page.confirming()).toBe(false);
+    await vi.waitFor(() => expect(api.createCycle).toHaveBeenCalled());
+    expect(init).not.toHaveBeenCalled();
   });
 
   it('says so in Review when no program is ticked', async () => {

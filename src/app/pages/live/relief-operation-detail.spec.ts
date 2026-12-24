@@ -7,6 +7,7 @@ import { ApiError } from '../../core/api-client';
 import { ReliefApi, type ReliefCloseImpact, type ReliefCycle, type ReliefPlanRead } from '../../core/relief-api';
 import { CurrentRound, type CurrentRoundRow } from '../../core/relief-current-round';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { DisastersApi } from '../../core/disasters-api';
 import type { ProgramRuleSummary } from '../../core/relief-program-summary';
 import { until } from '../../../testing/until';
 import { ReliefOperationDetailPage } from './relief-operation-detail';
@@ -123,9 +124,12 @@ async function setup(
     tulong?: boolean;
     handedFails?: boolean;
     cycleFails?: ApiError;
+    disasters?: boolean;
   } = {},
 ) {
   const who = person(opts.actions ?? ['View', 'Manage relief catalogue']);
+  if (opts.disasters) who.tabs['sakuna']!.subs.push('reports-and-executive');
+  const disasters = { get: vi.fn().mockResolvedValue({ disaster: { id: 'ev-ben', name: 'Typhoon Ben' } }) };
   if (opts.tulong) who.tabs['tulong'] = { subs: ['programs'], items: {} };
   const queue = opts.handedFails
     ? vi.fn().mockRejectedValue(new ApiError(500, 'INTERNAL', 'x'))
@@ -160,6 +164,7 @@ async function setup(
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
       { provide: ReliefApi, useValue: api },
       { provide: ReliefIntakeApi, useValue: { queue } },
+      { provide: DisastersApi, useValue: disasters },
       {
         provide: CurrentRound,
         useValue: { rows, summaries: signal(opts.summaries ?? []), complete: signal(true), load: vi.fn().mockResolvedValue(undefined) },
@@ -177,7 +182,7 @@ async function setup(
     () => render(),
   );
   render();
-  return { fixture, el, api, render, queue };
+  return { fixture, el, api, render, queue, disasters };
 }
 
 describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => {
@@ -190,6 +195,22 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     TestBed.resetTestingModule();
     const down = await setup({ cycleFails: new ApiError(500, 'INTERNAL', 'x') });
     expect(down.render()).toContain('Try again');
+  });
+  it('FI-32 (matrix G): names its disaster with a link for someone who can open disasters, and opens its own requests', async () => {
+    const x = await setup({ op: cycle({ event_id: 'ev-ben', kind: 'disaster' }), disasters: true });
+    await until(
+      () => !!x.el.querySelector('a[href="/sakuna/disasters/ev-ben"]'),
+      () => x.render(),
+    );
+    expect(x.disasters.get).toHaveBeenCalledWith('ev-ben', expect.anything());
+    expect(x.el.querySelector('a[href="/sakuna/disasters/ev-ben"]')!.textContent!.trim()).toBe('Typhoon Ben');
+    const requests = [...x.el.querySelectorAll('a')].find((a) => a.textContent!.trim() === 'Requests')!;
+    expect(requests.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs?cycle_id=' + id + '&stage=all');
+    TestBed.resetTestingModule();
+    // Without a disaster page to open, the kind stays plain words.
+    const plain = await setup({ op: cycle({ event_id: 'ev-ben', kind: 'disaster' }) });
+    expect(plain.disasters.get).not.toHaveBeenCalled();
+    expect(plain.el.querySelector('a[href="/sakuna/disasters/ev-ben"]')).toBeNull();
   });
   it('shows what it is, the programs giving relief in it, and its requests by stage', async () => {
     const x = await setup();

@@ -44,7 +44,8 @@ describe('consolidated connected navigation boundaries', () => {
     expect(at('i1')?.posParams?.['id'].path).toBe('i1');
     for (const step of ['request', 'assessment', 'coverage', 'decision', 'physical'])
       expect(at('i1', step)?.posParams?.['step'].path).toBe(step);
-    expect(at('i1', 'other')).toBeNull();
+    // Matrix G: an unknown step still opens the request's page, which says the step is not here and leads back.
+    expect(at('i1', 'other')?.posParams?.['step'].path).toBe('other');
     expect(at('i1', 'physical', 'more')).toBeNull();
     expect(reliefNeedsMatcher(seg('sakuna', 'relief-and-logistics', 'inventory'))).toBeNull();
   });

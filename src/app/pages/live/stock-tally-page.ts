@@ -39,7 +39,7 @@ import { STOCK_BASE } from './stock-list';
   imports: [RouterLink, Icon, BackLink, NotHere, Pager, ReliefTabs],
   template: `
     @if (canView()) {
-      <app-relief-tabs active="stock" />
+      <app-relief-tabs scope="none" active="stock" />
     }
     <header class="rhead">
       <a class="rlink" [appBackLink]="[base, 'inventory']" #bk="back"><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a>

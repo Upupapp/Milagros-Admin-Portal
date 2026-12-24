@@ -2,14 +2,15 @@ import { batchName } from '../../core/relief-batch-name';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { describeError } from '../../core/api-client';
+import { ApiError, describeError } from '../../core/api-client';
+import { BarangayIds } from '../../core/incident-register-api';
 import { tabByKey } from '../../core/nav';
 import { ReliefStockApi, InventoryContext, StockLot } from '../../core/relief-stock-api';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { ReliefIntakeApi, ASSESSMENT_CONTRACT } from '../../core/relief-intake-api';
 import { plainQty, unitFor } from '../../core/relief-qty';
 import { ReliefByBarangay, ReliefByItem, SakunaOverviewApi, SakunaSummary, newField, usable } from '../../core/sakuna-analytics-api';
-import { BARANGAYS } from '../../core/barangays';
+import { BARANGAYS, bareBarangay } from '../../core/barangays';
 import { PinnedDisasters } from '../../core/disasters-api';
 import { BOARD_STYLES } from './board-kit';
 import { KpiCard } from '../kpi-card';
@@ -47,7 +48,7 @@ const day = (d: Date) => manilaDay(d);
   template: `
     <!-- Owner's pick A (17 Dec 2026): the same banner and tabs as every relief page; the period sits at the tabs' right.
          Relief plan B13 (18 Dec 2026): the Stock tab follows the same rule here as on every relief page. -->
-    <app-relief-tabs active="overview" [counts]="tabCounts()" [nowGiving]="false">
+    <app-relief-tabs active="overview" [counts]="tabCounts()" [nowGiving]="false" scopePartial="hand-outs only; requests and stock are for the whole town">
       <!-- Beginner-clear pass (22 Dec 2026): no banner buttons here; How relief works and Needs you now lead to each
            tab, so the page's one main button is the first thing that needs the person. -->
       @if (canView()) {
@@ -114,7 +115,7 @@ const day = (d: Date) => manilaDay(d);
           </app-kpi-card>
         }
         <app-kpi-card class="rise d1" [label]="'Handed out ' + periodWords()" icon="box" tone="tone-green" [value]="releasedValue()"
-          [note]="releasedNote()" [chart]="false" [link]="needsOpen() ? [base, 'needs'] : null" [query]="{ stage: 'given_out' }" linkWords="See the handed-out requests" [side]="!!byBrgy()">
+          [note]="releasedNote()" [chart]="false" [link]="releasedLink()?.link ?? null" [query]="releasedLink()?.query ?? null" [linkWords]="releasedLink()?.words ?? ''" [side]="!!byBrgy()">
           <span kpiSide class="kb">
             <span class="kr"><i class="d gr"></i><span class="kl">Families</span><b>{{ familiesReleased() }}</b></span>
             <span class="kr"><i class="d b"></i><span class="kl">Barangays</span><b>{{ byBrgy()?.length ?? 0 }}</b></span>
@@ -141,7 +142,7 @@ const day = (d: Date) => manilaDay(d);
           } @else if (pBusy() || busy()) { <p class="loadline" role="status">Loading…</p> }
           @else { <app-list-state empty="Relief figures are not available to you." icon="lock" /> }
           <!-- Relief plan 4.10 (18 Dec 2026): the releases list is Reports & executive's relief report, filtered by period. -->
-          @if (reportsOpen()) { <a class="bfoot rlink" routerLink="/sakuna/reports-and-executive">See all in Reports</a> }
+          @if (reportsOpen()) { <a class="bfoot rlink" routerLink="/sakuna/reports-and-executive" [queryParams]="reportsQuery()">See all in Reports</a> }
           @else { <p class="bfoot">All hand-outs are in Reports &amp; executive.</p> }
         </section>
         <!-- Review run 3 (19 Dec 2026): laid out as the barangay card beside it (a note, a header, a share bar per item), so
@@ -162,7 +163,7 @@ const day = (d: Date) => manilaDay(d);
           } @else if (pBusy() || busy()) { <p class="loadline" role="status">Loading…</p> }
           @else { <app-list-state empty="Relief figures are not available to you." icon="lock" /> }
           <!-- Relief plan 4.10 (18 Dec 2026): the releases list is Reports & executive's relief report, filtered by period. -->
-          @if (reportsOpen()) { <a class="bfoot rlink" routerLink="/sakuna/reports-and-executive">See all in Reports</a> }
+          @if (reportsOpen()) { <a class="bfoot rlink" routerLink="/sakuna/reports-and-executive" [queryParams]="reportsQuery()">See all in Reports</a> }
           @else { <p class="bfoot">All hand-outs are in Reports &amp; executive.</p> }
         </section>
       </div>
@@ -288,6 +289,7 @@ export class ReliefBoard {
   );
   private readonly summaryApi = inject(SakunaOverviewApi);
   private readonly pinned = inject(PinnedDisasters);
+  private readonly ids = inject(BarangayIds);
   private readonly stockApi = inject(ReliefStockApi);
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
@@ -383,12 +385,46 @@ export class ReliefBoard {
   /** Releases in the chosen period: the barangay rows' total when they are read, else the summary's count. */
   protected releasedValue() {
     const rows = this.byBrgy();
-    return rows ? String(rows.reduce((a, r) => a + r.releases, 0)) : this.num(this.relief()?.releases_in_range);
+    if (rows) return String(rows.reduce((a, r) => a + r.releases, 0));
+    const r = usable(this.periodSummary()?.relief);
+    return r ? this.num(r.releases_in_range) : this.pBusy() || this.busy() ? '…' : '–';
   }
-  protected readonly reportsOpen = computed(() => canOpenSub(this.access.current(), 'sakuna', 'reports-and-executive'));
+  /** Reports' own page opens only with its View (as Reports checks it). */
+  protected readonly reportsOpen = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'reports-and-executive') &&
+      can(this.access.current(), 'sakuna', 'Reports & executive', 'View'),
+  );
+  /**
+   * Matrix G Q9 (24 Dec 2026): the figure counts the times relief was given in the period, so it opens the list that
+   * counts the same: Reports' Relief given, on the same dates, disaster and barangay. Without Reports, it opens the
+   * Handed out requests, and the note says that list has one row per family's request, on every date.
+   */
+  protected readonly releasedLink = computed<{ link: string[]; query: Record<string, string> | null; words: string } | null>(() => {
+    if (this.reportsOpen())
+      return { link: ['/sakuna/reports-and-executive'], query: this.reportsQuery(), words: 'See these hand-outs in Reports' };
+    return this.needsOpen() ? { link: [this.base, 'needs'], query: { stage: 'given_out' }, words: 'See the handed-out requests' } : null;
+  });
   protected releasedNote() {
-    return 'Times relief was given';
+    return this.reportsOpen() || !this.needsOpen()
+      ? 'Times relief was given'
+      : 'Times relief was given. The list shows each family’s request, all dates';
   }
+  /** Reports on the board's period: the same days, the disaster when one is chosen, and the barangay chosen at the top. */
+  protected readonly reportsQuery = computed<Record<string, string>>(() => {
+    const today = day(new Date()),
+      e = this.eventOf(),
+      p = this.periods.find((x) => x.key === this.period()),
+      b = this.barangay();
+    const when: Record<string, string> = e
+      ? { period: 'custom', from: e.started_on, to: e.ended_on ?? today, event: e.id }
+      : p?.key === 'week'
+        ? { period: '7' }
+        : p?.key === 'month'
+          ? { period: '30' }
+          : { period: 'custom', from: today, to: today };
+    return b ? { ...when, barangay: bareBarangay(b) } : when;
+  });
   protected lowNote() {
     const s = this.stock();
     if (!s) return 'Not counted';
@@ -653,6 +689,16 @@ export class ReliefBoard {
       this.access.current();
       untracked(() => void this.load());
     });
+    // Matrix G M11: another barangay at the top reads the hand-outs again (requests and stock stay the whole town).
+    let first = true;
+    effect(() => {
+      this.barangay();
+      if (first) {
+        first = false;
+        return;
+      }
+      untracked(() => void this.loadPeriod());
+    });
   }
 
   async load() {
@@ -702,7 +748,8 @@ export class ReliefBoard {
     { key: 'month', label: 'Last 30 days', words: 'in the last 30 days', days: 29 },
   ] as const;
   /** Relief releases carry their disaster: an open disaster (as the sidebar pins them) is a period of its own. */
-  protected readonly disasters = computed(() => this.pinned.items());
+  /** Open disasters only (the pinned list leaves out ended ones), active first, then monitoring (matrix G). */
+  protected readonly disasters = computed(() => this.pinned.ordered());
   protected readonly period = signal<string>('week');
   private readonly eventOf = computed(() => {
     const p = this.period();
@@ -717,13 +764,21 @@ export class ReliefBoard {
   protected readonly pBusy = signal(false);
   protected readonly pError = signal('');
   private pEpoch = 0;
-  private readonly periodSummary = computed(() => (this.period() === 'week' ? this.summary() : this.other()));
+  /** Matrix G M11: the barangay chosen at the top, or '' for every barangay; the hand-out figures follow it. */
+  protected readonly barangay = computed(() => {
+    const f = this.access.scopeFilter();
+    return f && f !== 'ALL' ? f : '';
+  });
+  private readonly periodSummary = computed(() => (this.period() === 'week' && !this.barangay() ? this.summary() : this.other()));
   protected readonly byBrgySrc = computed(() => newField<ReliefByBarangay[]>(this.periodSummary(), 'relief_by_barangay', ['relief']));
   protected readonly byItemSrc = computed(() => newField<ReliefByItem[]>(this.periodSummary(), 'relief_by_item', ['relief']));
   protected readonly byBrgy = computed(() => {
     const d = usable(this.byBrgySrc());
     if (!d) return null;
-    const rows = d.filter((r) => r.releases > 0).sort((a, b) => b.releases - a.releases || a.barangay.localeCompare(b.barangay));
+    const only = this.barangay() ? bareBarangay(this.barangay()).toLowerCase() : '';
+    const rows = d
+      .filter((r) => r.releases > 0 && (!only || bareBarangay(r.barangay).toLowerCase() === only))
+      .sort((a, b) => b.releases - a.releases || a.barangay.localeCompare(b.barangay));
     const max = Math.max(1, ...rows.map((r) => r.releases));
     return rows.map((r) => ({ ...r, pct: Math.max(3, (r.releases / max) * 100) }));
   });
@@ -750,7 +805,7 @@ export class ReliefBoard {
   /** The barangays in the person's scope with no release, as one line (never drawn as rows of zeros). */
   protected readonly noRelease = computed(() => {
     const me = this.access.current();
-    const all = me.superAdmin || me.scope === 'lgu' ? BARANGAYS.length : me.scope.length;
+    const all = this.barangay() ? 1 : me.superAdmin || me.scope === 'lgu' ? BARANGAYS.length : me.scope.length;
     const n = Math.max(0, all - (this.byBrgy()?.length ?? 0));
     return n ? n + (n === 1 ? ' barangay: none handed out ' : ' barangays: none handed out ') + this.periodWords() : '';
   });
@@ -772,16 +827,20 @@ export class ReliefBoard {
     // Back to This week (the page's own read) while another period was still reading: that read no longer counts.
     this.pBusy.set(false);
     const e = this.eventOf(),
-      p = this.periods.find((x) => x.key === this.period());
-    if ((!e && (!p || p.key === 'week')) || !this.canView()) return;
+      p = this.periods.find((x) => x.key === this.period()),
+      b = this.barangay();
+    if ((!e && !b && (!p || p.key === 'week')) || !this.canView()) return;
     this.pBusy.set(true);
     const now = new Date();
     try {
-      const s = await this.summaryApi.summary(
-        e
+      const barangay_id = b ? (await this.ids.byName()).get(bareBarangay(b)) : undefined;
+      if (b && !barangay_id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');
+      const s = await this.summaryApi.summary({
+        ...(e
           ? { from: e.started_on, to: e.ended_on ?? day(now), event_id: e.id }
-          : { from: day(new Date(now.getTime() - p!.days * 86400_000)), to: day(now) },
-      );
+          : { from: day(new Date(now.getTime() - (p?.days ?? 6) * 86400_000)), to: day(now) }),
+        ...(barangay_id ? { barangay_id } : {}),
+      });
       if (epoch === this.pEpoch) this.other.set(s);
     } catch (e) {
       if (epoch === this.pEpoch) this.pError.set(describeError(e));

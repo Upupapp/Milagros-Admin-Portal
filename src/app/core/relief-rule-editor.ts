@@ -96,6 +96,13 @@ export const blankRuleDraft = (): RuleEditorDraft => ({
  * null when it is not a number of hours above 0 with at most two decimals (then the box keeps the typed text and the
  * rule's line asks for hours).
  */
+export const HOLD_HOURS = 'Enter the hours to hold it: a number above 0, such as 72 for three days or 1.5 for an hour and a half.';
+/** Matrix G J30.2: the hold time's own line, at its box and before Save ('' when it is fine or not asked). */
+export function holdHoursProblem(draft: Pick<RuleEditorDraft, 'lifetime' | 'seconds'>): string {
+  return draft.lifetime === 'duration' && (!/^[1-9]\d*$/.test(draft.seconds) || !Number.isSafeInteger(Number(draft.seconds)))
+    ? HOLD_HOURS
+    : '';
+}
 export function hoursToSeconds(typed: string): string | null {
   const h = typed.trim();
   if (!/^\d+(\.\d{1,2})?$/.test(h)) return null;
@@ -148,7 +155,7 @@ export function ruleDraftProblems(draft: RuleEditorDraft, context: RuleEditorCon
   if (!draft.lifetime) problems.push('Choose reservation expiry behavior.');
   // Edge matrix J30 (24 Dec 2026): the box asks for hours, so its line does too; the draft holds the seconds sent.
   if (draft.lifetime === 'duration' && (!/^[1-9]\d*$/.test(draft.seconds) || !Number.isSafeInteger(Number(draft.seconds))))
-    problems.push('Enter the hours to hold it: a number above 0, such as 72 for three days or 1.5 for an hour and a half.');
+    problems.push(HOLD_HOURS);
   if (!draft.separateApproverIssuer || !draft.separateIssuerReceiver) problems.push('Explicitly choose both staff separation rules.');
   if (!draft.receipt) problems.push('Choose receipt and variance handling.');
   if (!draft.delivery) problems.push('Choose whether a separate delivery event is required.');

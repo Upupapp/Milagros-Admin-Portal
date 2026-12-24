@@ -25,7 +25,7 @@ const LIST_PAGES = 5;
   imports: [FormsModule, RouterLink, ReliefQrCapture, ReliefQrResult, ReliefPhysicalPage, Icon, ReliefTabs, ReliefHandoutWaiting],
   template: `
     @if (canOpen()) {
-      <app-relief-tabs active="handoff" sub="lookup" />
+      <app-relief-tabs scope="none" active="handoff" sub="lookup" />
     }
     @if (!allowed() || !enabled) {
       <p class="rnote" role="status">Sign in with your own relief staff account to look up relief QRs.</p>

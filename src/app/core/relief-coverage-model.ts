@@ -15,7 +15,7 @@ import {
   sameOperationValue,
 } from './relief-operation-checks';
 import { exactDecimalEquivalent, exactDecimalValid } from './relief-stock-api';
-import { verifyCoverageContext, verifyEntryPage, verifySourcePage } from './relief-coverage-checks';
+import { coverageOpenStage, verifyCoverageContext, verifyEntryPage, verifySourcePage } from './relief-coverage-checks';
 import { readCoveragePending, readDecisionPending, readMappingPending, reliefBPendingKey } from './relief-b-pending';
 import type { BActor, CoveragePending, DecisionPending } from './relief-b-pending';
 import type * as T from './relief-coverage-types';
@@ -253,7 +253,7 @@ export class ReliefCoverageModel {
   private allowed(kind: Kind) {
     this.checkOther();
     const c = this.context();
-    return !this.locked() && !!c?.applicable_assignment && c.intake_stage === 'under_review' && c.capabilities[kind].allowed;
+    return !this.locked() && !!c?.applicable_assignment && coverageOpenStage(c.intake_stage) && c.capabilities[kind].allowed;
   }
   private expected(f: Fields, c: CoverageContextR3) {
     const valid =
@@ -465,7 +465,7 @@ export class ReliefCoverageModel {
           c.intake_version === before.expected_intake_version &&
           c.operation_version === r.operation_version &&
           c.generation === r.generation &&
-          c.intake_stage === 'under_review',
+          coverageOpenStage(c.intake_stage),
       );
       const row = c.entries.items.find((e) => e.id === r.entry_id),
         fact =

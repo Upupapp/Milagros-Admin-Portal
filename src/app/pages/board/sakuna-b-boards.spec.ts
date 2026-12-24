@@ -6,6 +6,7 @@ import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { DamageAggregate, DamageApi, DamageAssessment, emptyDamageContent } from '../../core/damage-api';
+import { DisastersApi } from '../../core/disasters-api';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 import { DamageBoard } from './damage-board';
 
@@ -17,6 +18,8 @@ const person = (items: Record<string, string[]>, subs: string[]): Person => ({
   scope: 'lgu',
   tabs: { sakuna: { subs, items } },
 });
+/** The disaster register, with no states unless a test gives some (then ended disasters are marked and listed last). */
+const disasters = { provide: DisastersApi, useValue: { list: async () => ({ items: [] }) } };
 const access = (p: Person) => ({ current: signal(p), scopeFilter: signal('ALL'), signedIn: () => p, viewingAs: () => false, mode: 'api' });
 
 function assessment(id: string, barangay: string, status: DamageAssessment['status'], families: number | null): DamageAssessment {
@@ -62,7 +65,7 @@ describe('FE-01 Damage & needs board', () => {
   };
   async function open(p: Person) {
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: AccessService, useValue: access(p) }, { provide: DamageApi, useValue: api }],
+      providers: [disasters, provideRouter([]), { provide: AccessService, useValue: access(p) }, { provide: DamageApi, useValue: api }],
     });
     const f = TestBed.createComponent(DamageBoard);
     f.detectChanges();
@@ -77,6 +80,7 @@ describe('FE-01 Damage & needs board', () => {
     const asked: string[] = [];
     TestBed.configureTestingModule({
       providers: [
+        disasters,
         provideRouter([{ path: '**', component: DamageBoard }]),
         { provide: AccessService, useValue: access(person({ 'Damage & needs': ['View'] }, ['damage-and-needs'])) },
         {
@@ -112,6 +116,7 @@ describe('FE-01 Damage & needs board', () => {
   it('FI-19 (24 Dec 2026): a figure link opens the validated reports, and a barangay link opens that barangay', async () => {
     TestBed.configureTestingModule({
       providers: [
+        disasters,
         provideRouter([{ path: '**', component: DamageBoard }]),
         { provide: AccessService, useValue: access(person({ 'Damage & needs': ['View'] }, ['damage-and-needs'])) },
         { provide: DamageApi, useValue: api },
@@ -155,6 +160,7 @@ describe('FE-01 Damage & needs board', () => {
   it('says once, in one card with one button, that there is no disaster event yet', async () => {
     TestBed.configureTestingModule({
       providers: [
+        disasters,
         provideRouter([]),
         {
           provide: AccessService,
@@ -205,19 +211,16 @@ describe('FE-01 Damage & needs board', () => {
       ...over,
     };
   };
-  async function summary(aggregate: () => Promise<DamageAggregate>, items: DamageAssessment[]) {
+  const consolidator = person({ 'Damage & needs': ['View', 'Edit assessment', 'Validate assessment', 'Consolidate assessments'] }, [
+    'damage-and-needs',
+  ]);
+  async function summary(aggregate: () => Promise<DamageAggregate>, items: DamageAssessment[], who: Person = consolidator) {
     const hint = officeHint({ offices: 0, extra: null });
     TestBed.configureTestingModule({
       providers: [
+        disasters,
         provideRouter([{ path: '**', component: DamageBoard }]),
-        {
-          provide: AccessService,
-          useValue: access(
-            person({ 'Damage & needs': ['View', 'Edit assessment', 'Validate assessment', 'Consolidate assessments'] }, [
-              'damage-and-needs',
-            ]),
-          ),
-        },
+        { provide: AccessService, useValue: access(who) },
         {
           provide: DamageApi,
           useValue: {
@@ -324,5 +327,122 @@ describe('FE-01 Damage & needs board', () => {
     await settleHint(harness.fixture, hint.asked);
     expect(hint.asked).toEqual(['damage']);
     expect(hintText(harness.fixture)).toContain('Why is this queue empty?');
+  });
+  it('matrix G M11: follows the barangay chosen at the top, and says so beside the title', async () => {
+    const a = access(person({ 'Damage & needs': ['View'] }, ['damage-and-needs']));
+    a.scopeFilter.set('Synthetic A');
+    TestBed.configureTestingModule({
+      providers: [disasters, provideRouter([]), { provide: AccessService, useValue: a }, { provide: DamageApi, useValue: api }],
+    });
+    const f = TestBed.createComponent(DamageBoard),
+      el = f.nativeElement as HTMLElement;
+    await until(
+      () => el.querySelectorAll('.tile').length === 1 && !!el.querySelector('.list'),
+      () => f.detectChanges(),
+    );
+    expect(el.querySelector('.tile .tn')!.textContent).toBe('Synthetic A');
+    expect(Array.from(el.querySelectorAll('.list tbody th')).map((x) => x.textContent)).toEqual(['Synthetic A']);
+    expect(el.querySelector('.banner .snote')!.textContent!.trim()).toBe('Barangay Synthetic A only');
+    expect(Array.from(el.querySelectorAll('.bfig dd')).map((d) => d.textContent)).toEqual(['12', '0', '3']);
+    a.scopeFilter.set('ALL');
+    await until(
+      () => el.querySelectorAll('.tile').length === 4,
+      () => f.detectChanges(),
+    );
+    expect(el.querySelector('.banner .snote')).toBeNull();
+  });
+
+  it('matrix G O13/N20: keeps the chosen disaster in the address, says when a linked one is not there, and marks ended ones', async () => {
+    const event = (id: string, name: string) => ({
+      id,
+      version: 1,
+      name,
+      started_on: '2026-12-21',
+      source: 's',
+      created_at: '',
+      updated_at: '',
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: DisastersApi,
+          useValue: {
+            list: async () => ({ items: [{ disaster: { id: 'ada', state: 'completed' } }, { disaster: { id: 'ben', state: 'active' } }] }),
+          },
+        },
+        provideRouter([{ path: '**', component: DamageBoard }]),
+        { provide: AccessService, useValue: access(person({ 'Damage & needs': ['View'] }, ['damage-and-needs'])) },
+        {
+          provide: DamageApi,
+          useValue: {
+            ...api,
+            events: async () => ({ items: [event('ada', 'Typhoon Ada'), event('ben', 'Typhoon Ben')], next_cursor: null }),
+            list: async () => ({ items: [], next_cursor: null }),
+          },
+        },
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/sakuna/damage-and-needs?event=gone', DamageBoard);
+    const el = harness.routeNativeElement as HTMLElement;
+    const select = () => el.querySelector<HTMLSelectElement>('select[aria-label="Disaster event"]');
+    await until(
+      () => !!select() && select()!.options.length === 2 && !!el.querySelector('.linknote'),
+      () => harness.detectChanges(),
+    );
+    expect(Array.from(select()!.options).map((o) => o.textContent)).toEqual(['Typhoon Ben', 'Typhoon Ada (ended)']);
+    expect(select()!.value).toBe('ben');
+    expect(el.querySelector('.linknote')!.textContent).toBe('The disaster in the link isn’t in the list, so Typhoon Ben is shown.');
+    select()!.value = 'ada';
+    select()!.dispatchEvent(new Event('change'));
+    await until(
+      () => TestBed.inject(Router).url.includes('event=ada') && !el.querySelector('.linknote'),
+      () => harness.detectChanges(),
+    );
+  });
+
+  const need = (description: string, quantity: string, unit: 'packs' | 'litres', assessment_id: string) => ({
+    description,
+    quantity,
+    unit,
+    owner_person_id: 'x',
+    proposed_resource_ref: null,
+    assessment_id,
+    verified: false as const,
+  });
+  const withNeeds = () =>
+    sums({
+      needs: [need('Food packs', '6', 'packs', 'a'), need('Food packs', '8', 'packs', 'b'), need('Drinking water', '60', 'litres', 'b')],
+    });
+
+  it('matrix G G-DATA-3: the Summary totals each need in its one unit, with the office that hands it out', async () => {
+    const { el, settle } = await summary(async () => withNeeds(), rows);
+    await settle(() => el.querySelectorAll('app-damage-summary .needs li:not(.off)').length === 2);
+    const lines = Array.from(el.querySelectorAll('app-damage-summary .needs li')),
+      text = (li: Element, at: string) => li.querySelector(at)!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(lines.map((li) => text(li, '.what'))).toEqual(['Drinking water', 'Food packs']);
+    expect(lines.map((li) => text(li, 'b'))).toEqual(['60', '14']);
+    expect(lines.map((li) => text(li, 'b + small'))).toEqual(['liters', 'packs']);
+    expect(text(lines[1], 'div small')).toBe('Handed out by the MSWDO · Synthetic A 6 · Synthetic B 8');
+    expect(el.querySelector('app-damage-summary .needs a')!.getAttribute('href')).toBe('/sakuna/damage-and-needs/capture/b');
+    // Someone who can't start a relief operation is not offered one; everyone can print.
+    expect(el.querySelector('a[href*="next-round"]')).toBeNull();
+    expect(Array.from(el.querySelectorAll('.viewrow button')).some((b) => b.textContent!.includes('Print'))).toBe(true);
+  });
+
+  it('FI-33: the Summary leads to a relief operation for the disaster, for someone who can start one', async () => {
+    const both = person(
+      {
+        'Damage & needs': ['View', 'Validate assessment', 'Consolidate assessments'],
+        'Relief & logistics': ['View', 'Manage relief catalogue'],
+      },
+      ['damage-and-needs', 'relief-and-logistics'],
+    );
+    const { el, settle } = await summary(async () => withNeeds(), rows, both);
+    await settle(() => !!el.querySelector('a[href*="next-round"]'));
+    expect(el.querySelector('a[href*="next-round"]')!.getAttribute('href')).toBe(
+      '/sakuna/relief-and-logistics/next-round?kind=disaster&event=ev',
+    );
+    expect(el.querySelector('a[href*="next-round"]')!.textContent!.trim()).toBe('Plan relief for these needs');
   });
 });

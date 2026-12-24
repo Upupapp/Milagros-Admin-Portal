@@ -15,7 +15,7 @@ import { Toasts } from '../../core/toast';
 import { BackLink } from '../back-link';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
-import { manilaDay } from '../../core/dates';
+import { fmtDate, manilaDay } from '../../core/dates';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 
 type UnitPreview = { unit_code: string; precision: number; item_version: number; warehouse_version: number };
@@ -29,6 +29,17 @@ export function batchDateValid(value: unknown): value is string {
     Number.isFinite(Date.parse(value + 'T00:00:00Z')) &&
     new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value
   );
+}
+/**
+ * What was typed after the suggested code, when it reads as a code of its own (letters and a dash, like
+ * "FFP-BEN-A"): "FFP-2026-12-C2" is a code built on the suggestion, "FFP-2026-12-CFFP-BEN-A" is two run together.
+ */
+export function joinedTail(suggested: string, code: string): string {
+  const s = suggested.trim(),
+    c = code.trim();
+  if (!s || c.length <= s.length || !c.startsWith(s)) return '';
+  const tail = c.slice(s.length);
+  return tail.length >= 3 && /[A-Za-z]/.test(tail) && /[A-Za-z0-9]-[A-Za-z0-9]/.test(tail) ? tail : '';
 }
 export function validBatchPending(value: unknown, actor: string): value is Pending {
   if (!value || typeof value !== 'object') return false;
@@ -169,8 +180,19 @@ export class StockBatchCreatePage {
     const f = this.form();
     return f.expiry === 'known' && batchDateValid(f.date) && f.date < manilaDay();
   });
+  /** Test matrix G4.2 (24 Dec 2026): the expiry reads "30 Jun 2027", as on every other page. */
   expiryText(kind: string, on: string | null) {
-    return kind === 'known' ? (on ?? '') : kind === 'unknown' ? 'Not known yet' : 'Doesn’t expire';
+    return kind === 'known' ? (on ? fmtDate(on + 'T00:00:00+08:00') : '') : kind === 'unknown' ? 'Not known yet' : 'Doesn’t expire';
+  }
+  /**
+   * Test matrix G4.6 (24 Dec 2026): a code typed after the suggested one ran together ("FFP-2026-12-CFFP-BEN-A").
+   * The part typed after the suggestion, when it reads as a whole code of its own.
+   */
+  readonly joinedCode = computed(() => joinedTail(this.suggestedCode(), this.form().code));
+  /** Clicking into the suggested code selects it, so typing replaces it instead of adding to it. */
+  selectSuggested(e: Event) {
+    const input = e.target as HTMLInputElement | null;
+    if (input && this.suggestedCode() && input.value === this.suggestedCode()) input.select();
   }
   private epoch = 0;
   private controller: AbortController | null = null;
@@ -274,7 +296,7 @@ export class StockBatchCreatePage {
     this.error.set('');
   }
   /** The batch code last filled in, so a code the person typed is never replaced. */
-  private autoCode = '';
+  readonly suggestedCode = signal('');
   async select(warehouse: string, item: string) {
     if (this.pending() || this.busy() || this.writing()) return;
     this.form.update((f) => ({ ...f, warehouse, item }));
@@ -296,7 +318,7 @@ export class StockBatchCreatePage {
       this.warehouse.set(w);
       this.item.set(i);
       // The batch code follows this item's newest batch in this warehouse (owner, 17 Dec 2026: fill in what can be).
-      const prev = this.autoCode;
+      const prev = this.suggestedCode();
       if (!this.form().code.trim() || this.form().code === prev) {
         let codes: string[] = [];
         try {
@@ -305,8 +327,9 @@ export class StockBatchCreatePage {
           // No list: the code starts from the item's initials.
         }
         if (epoch !== this.epoch) return;
-        this.autoCode = nextBatchCode(codes, i.name);
-        if (!this.form().code.trim() || this.form().code === prev) this.form.update((f) => ({ ...f, code: this.autoCode }));
+        const next = nextBatchCode(codes, i.name);
+        this.suggestedCode.set(next);
+        if (!this.form().code.trim() || this.form().code === prev) this.form.update((f) => ({ ...f, code: next }));
       }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);

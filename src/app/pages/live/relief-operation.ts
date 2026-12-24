@@ -18,7 +18,7 @@ export { capabilityReasons } from '../../core/relief-operation-projections';
   host: { '[class.embedded]': 'embedded()' },
   imports: [RouterLink, ReliefAssessmentEditor, ReliefSteps, ReliefTabs, Icon],
   template: `
- @if(canView()&&enabled&&!embedded()){<app-relief-tabs active="requests" sub="needs" />}
+ @if(canView()&&enabled&&!embedded()){<app-relief-tabs scope="none" active="requests" sub="needs" />}
 @if(!embedded()){<app-relief-steps [id]="id()" current="program" [stage]="view()?.request?.stage" [mapped]="view()?(!!view()!.mapped):null">@if(view()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps>}
  @if(!canView()||!enabled){<p role="status">Choosing what to give needs your own staff account with Relief &amp; logistics access.</p>}
  @else{

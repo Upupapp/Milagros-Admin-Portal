@@ -37,6 +37,16 @@ export function moveProblem(lot: StockLot | null, d: Draft): string {
   return '';
 }
 
+/** True when a batch read again differs from the one the form was filled from: its record or its stock. */
+export function changedSince(was: StockLot, now: StockLot): boolean {
+  return (
+    now.lot_version !== was.lot_version ||
+    now.balance.on_hand !== was.balance.on_hand ||
+    now.balance.available !== was.balance.available ||
+    now.balance.reserved !== was.balance.reserved
+  );
+}
+
 /**
  * Inventory › Move stock (relief stage B, 21 Dec 2026): move part of a batch to another warehouse of the same office. One
  * request per save; the same request is resent unchanged after an unclear answer, so it is never done twice. Ella (22 Dec
@@ -46,7 +56,7 @@ export function moveProblem(lot: StockLot | null, d: Draft): string {
   selector: 'app-stock-move',
   imports: [FormsModule, RouterLink, ReliefTabs, Icon, BackLink],
   template: `
-    <app-relief-tabs active="inventory" desc="Move stock to another warehouse." />
+    <app-relief-tabs scope="none" active="inventory" desc="Move stock to another warehouse." />
     <header class="rhead">
       <a class="rlink" appBackLink="/sakuna/relief-and-logistics/inventory" #bk="back"
         ><app-icon name="back" [size]="14" />{{ bk.label('Inventory') }}</a
@@ -68,6 +78,7 @@ export function moveProblem(lot: StockLot | null, d: Draft): string {
       <section class="rcard" aria-labelledby="move-done">
         <h3 id="move-done">{{ doneTitle() }}</h3>
         <p>{{ doneLine() }}</p>
+        @if (leftLine()) { <p class="rhint">{{ leftLine() }}</p> }
         <div class="racts">
           <a class="btn primary" routerLink="/sakuna/relief-and-logistics/inventory" [queryParams]="{ warehouse: warehouse() }">Back to Inventory</a>
           <button type="button" class="btn" (click)="again()">Do another</button>
@@ -281,6 +292,15 @@ export class StockMovePage {
     const amount = qtyUnit(d.quantity, d.lot.unit.unit_code);
     return 'Moved ' + amount;
   }
+  /** After a move: what the batch still has free here, from the server's answer, so the next move starts from it. */
+  leftLine() {
+    const d = this.done(),
+      now = d?.outcome.current;
+    if (!d || !now || now.lot_id !== d.lot.lot_id || now.balance.available === null) return '';
+    return (
+      batchName(now.lot_code) + ' now has ' + qtyUnit(now.balance.available, now.unit.unit_code) + ' free in ' + now.warehouse.name + '.'
+    );
+  }
   doneLine() {
     const d = this.done();
     if (!d) return '';
@@ -308,12 +328,32 @@ export class StockMovePage {
       d = this.draft();
     if (!l || this.sending() || this.problem()) return;
     const key = JSON.stringify([l.lot_id, l.lot_version, d.quantity.trim(), d.to, d.reference.trim(), d.reason.trim()]);
-    if (this.uuid?.key !== key) this.uuid = { key, id: crypto.randomUUID() };
-    const client_uuid = this.uuid.id,
+    // The same request again after an unclear answer: resent as it was, so the server answers its first outcome.
+    const resend = this.uuid?.key === key;
+    if (!resend) this.uuid = { key, id: crypto.randomUUID() };
+    const client_uuid = this.uuid!.id,
       quantity = d.quantity.trim();
     this.sending.set(true);
     this.error.set('');
     try {
+      // Matrix G I35: a page left open while the same batch moved in another tab or on another computer moved a second
+      // pack without a word. Before a new move, the batch is read again; if its stock changed since the page read it,
+      // nothing is sent, the new figures are shown, and the person checks and presses again.
+      if (!resend) {
+        const fresh = await this.stock.balance(l.lot_id).catch(() => null);
+        if (fresh && changedSince(l, fresh)) {
+          this.lots.update((all) => all.map((x) => (x.lot_id === fresh.lot_id ? fresh : x)));
+          this.uuid = null;
+          this.error.set(
+            'This batch changed since you opened this page: it now has ' +
+              this.qty(fresh.balance.available, fresh) +
+              ' free (it had ' +
+              this.qty(l.balance.available, l) +
+              '). Nothing was moved. Check the amount, then press Move the stock again.',
+          );
+          return;
+        }
+      }
       const outcome = await this.api.transfer(l.lot_id, {
         client_uuid,
         expected_version: l.lot_version,

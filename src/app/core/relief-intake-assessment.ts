@@ -40,6 +40,8 @@ export interface AssessmentFilter {
   stage: '' | 'requested' | 'under_review' | 'waiting' | 'approved' | 'given_out' | 'closed' | 'all';
   program: string;
   query: string;
+  /** FI-32: only the requests matched to one relief operation (an operation's Requests button), when set. */
+  cycle?: string;
 }
 export const canonicalAssessmentJSON = (value: unknown): string => JSON.stringify(canonical(value));
 function canonical(value: unknown): unknown {
@@ -181,8 +183,13 @@ export class ReliefIntakeAssessmentModel {
     this.gone.set(false);
     this.actor = null;
   }
-  async initialize(personId: string, id?: string) {
+  /**
+   * Reads the person's review context, then the request (`id`) or the list. `filter` is the list's filter to read it with
+   * (matrix G Q9, 24 Dec 2026: a link's ?stage=given_out, or the chips chosen before a refresh, are not lost to the reset).
+   */
+  async initialize(personId: string, id?: string, filter?: Partial<AssessmentFilter>) {
     this.destroy();
+    if (filter) this.filter.set({ ...emptyFilter(), ...filter });
     const epoch = this.epoch;
     this.busy.set(true);
     try {
@@ -389,6 +396,7 @@ export class ReliefIntakeAssessmentModel {
               ? { program_key: filters.program }
               : {}),
           ...(filters.query ? { q: filters.query } : {}),
+          ...(filters.cycle ? { cycle_id: filters.cycle } : {}),
           ...(cursor ? { cursor } : {}),
         },
         page = await this.api.queue(query, this.controller.signal);

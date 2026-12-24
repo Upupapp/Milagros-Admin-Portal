@@ -56,7 +56,7 @@ describe('ReliefIntakesPage', () => {
 
   it('loads the list, and the open request beside it, for the actual staff member', async () => {
     const queue = await setup();
-    expect(queue.init).toHaveBeenCalledWith('staff-person', undefined);
+    expect(queue.init).toHaveBeenCalledWith('staff-person', undefined, {});
     expect(queue.init).toHaveBeenCalledTimes(1);
     queue.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
     expect(queue.render()).toContain('Relief requests');
@@ -64,7 +64,7 @@ describe('ReliefIntakesPage', () => {
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     const one = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3/coverage' });
-    expect(one.init).toHaveBeenCalledWith('staff-person', undefined);
+    expect(one.init).toHaveBeenCalledWith('staff-person', undefined, {});
     expect(one.init).toHaveBeenCalledWith('staff-person', 'intake-3');
     expect(one.page.id()).toBe('intake-3');
     expect(one.page.stepParam()).toBe('coverage');
@@ -223,6 +223,77 @@ describe('ReliefIntakesPage', () => {
     expect(mid.page.nextRequest()).toBe('i4');
   });
 
+  it('matrix G Q9 / FI-11: the list opens on the filter in the address, and keeps it in every request link', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs?stage=given_out&q=Cruz' });
+    expect(x.init).toHaveBeenCalledWith('staff-person', undefined, { stage: 'given_out', query: 'Cruz' });
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const odd = await setup({ url: '/sakuna/relief-and-logistics/needs?stage=bogus' });
+    expect(odd.init).toHaveBeenCalledWith('staff-person', undefined, {});
+    odd.page.list.applied.set({ stage: 'waiting', program: '', query: '' });
+    expect(odd.page.listQuery()).toEqual({ stage: 'waiting' });
+  });
+
+  it('FI-32: an operation’s Requests button opens its own requests, says so, and Show all requests lists every one', async () => {
+    const cycle = '576a1a92-0000-4000-8000-000000000001';
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs?cycle_id=' + cycle });
+    expect(x.init).toHaveBeenCalledWith('staff-person', undefined, { cycle });
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    x.page.list.filter.set({ stage: '', program: '', query: '', cycle });
+    x.page.list.applied.set({ stage: '', program: '', query: '', cycle });
+    expect(x.page.listQuery()).toEqual({ cycle_id: cycle });
+    expect(x.render()).toContain('Only the requests of one relief operation.');
+    const load = vi.spyOn(x.page.list, 'loadQueue').mockResolvedValue(undefined as never);
+    const all = Array.from((x.harness.routeNativeElement as HTMLElement).querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Show all requests',
+    )!;
+    all.click();
+    expect(x.page.list.filter().cycle).toBe('');
+    expect(load).toHaveBeenCalledOnce();
+    expect(x.render()).not.toContain('Only the requests of one relief operation.');
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const odd = await setup({ url: '/sakuna/relief-and-logistics/needs?cycle_id=not-an-id' });
+    expect(odd.init).toHaveBeenCalledWith('staff-person', undefined, {});
+  });
+
+  it('matrix G: an unknown step address says the step is not here and leads back to the request', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3/bogus-step' });
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    expect(x.page.badStep()).toBe(true);
+    const text = x.render();
+    expect(text).toContain('That step is not here');
+    const back = [...(x.harness.routeNativeElement as HTMLElement).querySelectorAll('a')].find(
+      (a) => a.textContent!.trim() === 'Back to the request',
+    )!;
+    expect(back.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs/intake-3');
+  });
+
+  it('FI-11: once approved or on the waiting list, the page says so and offers the next request', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i2' });
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    x.page.list.page.set({ items: [{ intake: { id: 'i2' } }, { intake: { id: 'i3' } }], next_cursor: null } as never);
+    x.page.model.detail.set({
+      intake: { id: 'i2', stage: 'approved', history: [], need: 'Sample need', dependency: { reasons: [], status: 'available' } },
+      family: { family_name: 'Sample family', members: [] },
+      assessment: null,
+      capabilities: { start_assessment: { allowed: false, reasons: [] } },
+    } as never);
+    // The decision read has finished (no program read in this test); the steps follow the stage.
+    x.page.decisionFor.set('i2');
+    expect(x.page.ready()).toBe(true);
+    expect(x.page.decidedCard()?.title).toBe('Approved');
+    expect(x.page.nextRequest()).toBe('i3');
+    x.page.model.detail.update((d) => ({ ...d!, intake: { ...d!.intake, stage: 'waiting', eligible_from: '2026-12-30' } }) as never);
+    expect(x.page.decidedCard()).toEqual({
+      title: 'On the waiting list',
+      line: "It comes back to To review on 30 Dec 2026. The family's app shows Waiting.",
+    });
+    // While a fresh copy loads after a save, the steps wait rather than show the old state.
+    x.page.decisionFor.set('');
+    expect(x.page.steps()).toEqual([]);
+  });
+
   it('Redesign A: the step to do follows the status, the program and the past relief check', () => {
     expect(requestNow('requested', false, null)).toBe('request');
     expect(requestNow('under_review', false, null)).toBe('program');
@@ -288,5 +359,26 @@ describe('ReliefIntakesPage', () => {
     const theirs = makeUp('someone else');
     expect(theirs[3].others).toBeUndefined();
     expect(theirs[3].line).toContain('A make-up pack waits for a second approval.');
+    // Matrix G G1.7: a waiting request is not "Your turn": it says until when, and comes back by itself.
+    const waiting = requestSteps(
+      { ...(detail('waiting') as object), intake: { ...(detail('waiting').intake as object), eligible_from: '2026-12-30' } } as never,
+      decision(true),
+    );
+    expect(waiting[3].waiting).toBe(true);
+    expect(waiting[3].line).toBe('On the waiting list until 30 Dec 2026. It comes back to To review by itself.');
+    // G1.5n: only the next pack date stops the pack: one instruction, never "not eligible" as well.
+    const notYet = requestSteps(detail('under_review'), {
+      ...(decision(true) as object),
+      evaluation: { status: 'ineligible' },
+      allowance: { reason_code: 'RELIEF_NOT_YET_ELIGIBLE', next_pack_date: '2026-12-30' },
+    } as never);
+    expect(notYet[3].line).toBe(
+      "Not yet: the family's next pack date (30 Dec 2026) hasn't come. Put it on the waiting list, or decline it.",
+    );
+    // G2.9: an appeal whose past-relief check went stale says so on step 3 and step 4.
+    const appeal = requestSteps(detail('appeal_under_review'), decision(false, { kind: 'decline' }));
+    expect(states(appeal)).toBe('done done done now later');
+    expect(appeal[2].line).toBe('Checked before the decline. Check it again to approve on appeal.');
+    expect(appeal[3].line).toContain('check past relief again first');
   });
 });

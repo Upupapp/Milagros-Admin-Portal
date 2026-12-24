@@ -1,5 +1,5 @@
 import type * as T from './relief-operations-types';
-import type { RuleEditorContext } from './relief-rule-editor';
+import { HOLD_HOURS, type RuleEditorContext } from './relief-rule-editor';
 import type { ReliefAssessmentContext } from '../pages/relief-assessment-editor';
 import { ruleFormToDraft } from './relief-rule-form';
 import { reasonTexts } from './relief-reason-text';
@@ -38,6 +38,8 @@ const PLAIN_RULE_WORDS: Record<string, string> = {
   'Choice exceeds the published quantity': 'An amount residents can choose is more than the maximum.',
   'Choice must equal the exact quantity': 'With a fixed amount, residents can only choose that amount.',
   'No rule draft has been saved.': 'Nothing is saved yet.',
+  // Matrix G J30.2 (24 Dec 2026): never the developer words; the box asks for hours.
+  'Enter positive safe-integer seconds': HOLD_HOURS,
 };
 export const plainRuleWords = (detail: string) => PLAIN_RULE_WORDS[detail] ?? detail;
 export function projectRules(c: T.RuleContext, actorLabel: string): RuleEditorContext {

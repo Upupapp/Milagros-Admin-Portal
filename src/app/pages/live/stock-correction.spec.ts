@@ -6,7 +6,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { ReliefStockApi, StockLot, InventoryContext, LedgerEntry } from '../../core/relief-stock-api';
 import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText } from '../../core/stock-correction-api';
-import { StockCorrectionPage } from './stock-correction';
+import { COUNT_REASONS, StockCorrectionPage, countReason, readCountReason } from './stock-correction';
 import { until } from '../../../testing/until';
 const actor: Person = {
   id: 'viewer',
@@ -467,5 +467,45 @@ describe('Correct a count after saving: end-to-end run (22 Dec 2026)', () => {
     expect(el.textContent).toContain('The last 5 of 8 entries.');
     const whole = [...el.querySelectorAll('a')].find((a) => a.textContent?.includes('See the batch’s whole history'));
     expect(whole?.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory/lot');
+  });
+});
+
+describe('why a count differs, from a list with a note (matrix G G-DATA-10)', () => {
+  it('leads the reason line with the choice, and reads it back', () => {
+    expect(COUNT_REASONS).toEqual([
+      'Counting error',
+      'Expired',
+      'Damaged',
+      'Pests',
+      'Lost or missing',
+      'Found more than recorded',
+      'Other',
+    ]);
+    expect(countReason('Pests', 'torn open by rats')).toBe('Pests: torn open by rats');
+    expect(countReason('Expired', '')).toBe('Expired');
+    expect(countReason('Other', '')).toBe('Other: ');
+    expect(countReason('', 'Typed before the list')).toBe('Typed before the list');
+    expect(readCountReason('Pests: torn open by rats')).toEqual({ why: 'Pests', note: 'torn open by rats' });
+    expect(readCountReason('Expired')).toEqual({ why: 'Expired', note: '' });
+    expect(readCountReason('Counted after the flood')).toEqual({ why: '', note: 'Counted after the flood' });
+    expect(readCountReason('')).toEqual({ why: '', note: '' });
+  });
+
+  it('on the page, a choice fills the reason, and Other waits for its note', async () => {
+    const s = setup();
+    await ready(s);
+    s.page.setNote('');
+    s.page.setWhy('Pests');
+    s.page.setNote('2 packs torn open by rats');
+    expect(s.page.input().reason).toBe('Pests: 2 packs torn open by rats');
+    expect(s.page.missing()).toBe('');
+    s.page.setWhy('Other');
+    expect(s.page.input().reason).toBe('Other: 2 packs torn open by rats');
+    s.page.setNote('');
+    expect(s.page.missing()).toBe('Say what happened in the note');
+    expect(s.page.valid()).toBe(false);
+    s.fixture.detectChanges();
+    const select = s.fixture.nativeElement.querySelector('select[name="count-why"]') as HTMLSelectElement | null;
+    if (select) expect([...select.options].map((o) => o.textContent!.trim())).toEqual(['Choose a reason', ...COUNT_REASONS]);
   });
 });

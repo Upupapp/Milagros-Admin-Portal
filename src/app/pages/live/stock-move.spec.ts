@@ -50,7 +50,7 @@ describe('what is wrong with a move before it is sent (relief stage B, 21 Dec 20
   });
 });
 
-async function setup(opts: { caps?: object; transfer?: () => Promise<unknown> } = {}) {
+async function setup(opts: { caps?: object; transfer?: () => Promise<unknown>; balance?: () => Promise<StockLot> } = {}) {
   const stock = {
     context: vi.fn().mockResolvedValue({
       contract: 'S07-STOCK-1',
@@ -59,6 +59,7 @@ async function setup(opts: { caps?: object; transfer?: () => Promise<unknown> } 
       warehouses: [wA, wB, wOther],
     }),
     inventory: vi.fn().mockResolvedValue({ items: [lot()], next_cursor: null }),
+    balance: vi.fn(opts.balance ?? (() => Promise.resolve(lot()))),
   };
   const move = {
     transfer: vi.fn(opts.transfer ?? (() => Promise.resolve({ original: { to: { lot_id: 'lot-2', lot_created: true } }, current: lot() }))),
@@ -85,7 +86,7 @@ async function setup(opts: { caps?: object; transfer?: () => Promise<unknown> } 
     () => render(),
   );
   render();
-  return { fixture, el, page: fixture.componentInstance, move, render };
+  return { fixture, el, page: fixture.componentInstance, move, render, stock };
 }
 
 describe('Move stock (relief stage B, 21 Dec 2026)', () => {
@@ -108,6 +109,24 @@ describe('Move stock (relief stage B, 21 Dec 2026)', () => {
     expect(text).toContain('Moved 50 packs');
     expect(text).toContain('from Sample warehouse A (synthetic) to Sample warehouse B (synthetic)');
     expect(text).toContain('A batch with the same name was made there.');
+    // Matrix G I35: what the batch still has free here, from the server's answer.
+    expect(text).toContain('SAMPLE-1 now has 185 packs free in Sample warehouse A (synthetic).');
+  });
+
+  it('reads the batch again before a new move, and sends nothing when it changed since the page read it (matrix G I35)', async () => {
+    // Another tab moved one pack after this page read the batch.
+    const x = await setup({ balance: () => Promise.resolve(lot({ on_hand: '199', available: '184' })) });
+    x.page.set('to', 'wb');
+    x.page.set('quantity', '1');
+    await x.page.save();
+    expect(x.move.transfer).not.toHaveBeenCalled();
+    expect(x.render()).toContain(
+      'This batch changed since you opened this page: it now has 184 packs free (it had 185 packs). Nothing was moved.',
+    );
+    // The page now holds the new figures: pressing again, after checking, moves it once.
+    expect(x.page.lot()!.balance.available).toBe('184');
+    await x.page.save();
+    expect(x.move.transfer).toHaveBeenCalledTimes(1);
   });
 
   it('offers only batches with stock free to move, and says how much (walkthrough, 22 Dec 2026)', async () => {
@@ -135,6 +154,8 @@ describe('Move stock (relief stage B, 21 Dec 2026)', () => {
     await x.page.save();
     const [first, second] = x.move.transfer.mock.calls.map((c) => ((c as unknown[])[1] as { client_uuid: string }).client_uuid);
     expect(second).toBe(first);
+    // The resend is not checked against a fresh read: the first try may have moved it already.
+    expect(x.stock.balance).toHaveBeenCalledTimes(1);
   });
 
   it('names a refusal by its code in plain words', async () => {

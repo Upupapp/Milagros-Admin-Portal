@@ -225,7 +225,9 @@ export class ReliefOperationModel {
         if (epoch !== this.epoch) return false;
         if (this.proof(error, p, hash)) {
           this.remove(p);
-          this.conflict.set(true);
+          // Matrix G J28.3 (24 Dec 2026): a refused value (400, 422: the quantity breaks the allowance) is not a changed
+          // request. Nothing was recorded, so the boxes stay open to correct it; only a real change locks them.
+          if (!(error instanceof ApiError && (error.status === 400 || error.status === 422))) this.conflict.set(true);
         }
         throw error;
       }

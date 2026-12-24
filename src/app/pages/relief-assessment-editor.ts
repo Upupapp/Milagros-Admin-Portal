@@ -4,7 +4,7 @@ import { AccessService } from '../core/access';
 import { Icon } from '../core/ui';
 import { ManilaPipe, daysAgo, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
-import { exactDecimalValid } from '../core/relief-stock-api';
+import { exactDecimalEquivalent, exactDecimalValid } from '../core/relief-stock-api';
 import type { Unit } from '../core/relief-stock-api';
 import type { EligibilityResult, MapIntakeForAssessment } from '../core/relief-program-proposal';
 import { reasonText } from '../core/relief-reason-text';
@@ -122,6 +122,8 @@ export class ReliefAssessmentEditor {
   readonly itemId = signal('');
   readonly quantity = signal('');
   readonly reviewed = signal(false);
+  /** Matrix G J28.2: the tick was cleared by a change, so the line under Save asks for it again by name. */
+  readonly untickedByChange = signal(false);
   readonly dirty = signal(false);
   readonly changed = signal(false);
   private baseline = '';
@@ -156,8 +158,53 @@ export class ReliefAssessmentEditor {
   });
   readonly locked = computed(() => this.busy() || !!this.uncertain() || this.conflict() || this.changed() || !this.context().assignment);
   readonly valid = computed(
-    () => !!this.program() && !!this.operation() && !!this.item() && exactDecimalValid(this.quantity(), this.item()!.unit.precision),
+    () =>
+      !!this.program() &&
+      !!this.operation() &&
+      !!this.item() &&
+      exactDecimalValid(this.quantity(), this.item()!.unit.precision) &&
+      !this.allowanceProblem(),
   );
+  /**
+   * Matrix G J28.3 (24 Dec 2026): the program's allowance for the item, checked before Save, so a quantity the server
+   * would refuse is named here instead (it gives exactly N, or at most N, per family).
+   */
+  readonly allowanceProblem = computed(() => {
+    const item = this.item(),
+      q = this.quantity(),
+      rule = item?.rule;
+    if (!item || !rule || !exactDecimalValid(q, item.unit.precision) || !exactDecimalValid(rule.amount, item.unit.precision)) return '';
+    const amount = qtyUnit(rule.amount, item.unit.unit_code);
+    if (rule.kind === 'exact')
+      return exactDecimalEquivalent(q, rule.amount, item.unit.precision)
+        ? ''
+        : `This program gives exactly ${amount} per family. Enter ${rule.amount}.`;
+    return Number(q) > Number(rule.amount) ? `This program gives at most ${amount} per family. Enter ${rule.amount} or less.` : '';
+  });
+  /** Matrix G J28.2: what still stops Save, in words, so the button is never grey without a reason ('' when ready). */
+  readonly saveBlocker = computed(() => {
+    if (this.locked() || !this.context().capabilities.map) return '';
+    if (!this.program()) return 'Choose a program.';
+    if (!this.operation()) return 'Choose the relief operation.';
+    if (!this.item()) return 'Choose an item.';
+    if (!this.quantity().trim()) return 'Enter the quantity.';
+    if (this.quantityProblem() || this.allowanceProblem()) return 'Fix the quantity above.';
+    if (!this.reviewed())
+      return this.untickedByChange()
+        ? 'Tick “I checked what the family wrote, the item and the quantity” again: a change clears it.'
+        : 'Tick “I checked what the family wrote, the item and the quantity”.';
+    return '';
+  });
+  /** Ticks or clears "I checked…"; a tick ends the "tick it again" line. */
+  setReviewed(on: boolean) {
+    this.reviewed.set(on);
+    if (on) this.untickedByChange.set(false);
+  }
+  /** A choice changed: the tick is cleared, and the line under Save says so when it had been ticked. */
+  private untick() {
+    if (this.reviewed()) this.untickedByChange.set(true);
+    this.reviewed.set(false);
+  }
   /** Edge matrix J28 (24 Dec 2026): why the quantity typed can't be saved, in words ('' while empty or when it can). */
   readonly quantityProblem = computed(() => {
     const item = this.item(),
@@ -219,6 +266,7 @@ export class ReliefAssessmentEditor {
     this.itemId.set('');
     this.quantity.set('');
     this.reviewed.set(false);
+    this.untickedByChange.set(false);
     this.dirty.set(false);
     this.changed.set(false);
     // Flow 3 walk (17 Dec 2026): with one program open, it is chosen already, and so is its item when it has one.
@@ -271,7 +319,7 @@ export class ReliefAssessmentEditor {
     this.pickNewest();
     this.quantity.set(this.ruleQuantity());
     this.dirty.set(true);
-    this.reviewed.set(false);
+    this.untick();
   }
   chooseOperation(value: string) {
     if (this.locked()) return;
@@ -280,20 +328,20 @@ export class ReliefAssessmentEditor {
     this.itemId.set(items.length === 1 ? items[0].id : items.some((i) => i.id === this.itemId()) ? this.itemId() : '');
     this.quantity.set(this.ruleQuantity());
     this.dirty.set(true);
-    this.reviewed.set(false);
+    this.untick();
   }
   chooseItem(value: string) {
     if (this.locked()) return;
     this.itemId.set(value);
     this.quantity.set(this.ruleQuantity());
     this.dirty.set(true);
-    this.reviewed.set(false);
+    this.untick();
   }
   changeQuantity(value: string) {
     if (this.locked()) return;
     this.quantity.set(value);
     this.dirty.set(true);
-    this.reviewed.set(false);
+    this.untick();
   }
   map() {
     const c = this.context(),

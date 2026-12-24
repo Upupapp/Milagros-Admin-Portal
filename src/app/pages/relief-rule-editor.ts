@@ -5,7 +5,7 @@ import { reliefCatalogueShown } from '../core/relief-catalogue-access';
 import { ManilaPipe } from '../core/dates';
 import { Icon } from '../core/ui';
 import { FormsModule } from '@angular/forms';
-import { blankRuleDraft, completeRuleMaterial, hoursToSeconds, ruleDraftProblems } from '../core/relief-rule-editor';
+import { blankRuleDraft, completeRuleMaterial, holdHoursProblem, hoursToSeconds, ruleDraftProblems } from '../core/relief-rule-editor';
 import type { RuleEditorContext, RuleEditorDraft } from '../core/relief-rule-editor';
 import { ruleDraftToForm, ruleFormToDraft } from '../core/relief-rule-form';
 import { qtyUnit, unitFor } from '../core/relief-qty';
@@ -103,6 +103,27 @@ export class ReliefRuleEditor {
     return unit ? ', in ' + unitFor(2, unit) : '';
   });
   readonly problems = computed(() => ruleDraftProblems(this.draft(), this.context()));
+  /**
+   * Matrix G J30.2 (24 Dec 2026): a hold time typed that is not hours above 0 ("0", "abc") gets its line at the box, and
+   * Save changes waits for it. A box left empty is an unfinished part: it can be saved, and step 4 lists it.
+   */
+  readonly hoursProblem = computed(() => (this.draft().seconds.trim() ? holdHoursProblem(this.draft()) : ''));
+  /** The server's "still to fix" lines that the list above doesn't already say. */
+  readonly serverMissing = computed(() => (this.context().record?.missing ?? []).filter((m) => !this.problems().includes(m)));
+  /**
+   * G3.3: "already live" only when the saved draft is the published one; a saved change waits to be published.
+   */
+  readonly live = computed(() => {
+    const r = this.context().record;
+    return (
+      r?.state === 'published' &&
+      !!r.active &&
+      r.active.material_hash === r.reviewed_material_hash &&
+      !this.problems().length &&
+      !r.missing.length &&
+      r.active.cycle_open !== false
+    );
+  });
   readonly material = computed(() => completeRuleMaterial(this.draft(), this.context()));
   readonly locked = computed(() => this.busy() || !!this.uncertain() || this.conflict() || this.changed() || !this.context().assignment);
   readonly canPublish = computed(
@@ -173,7 +194,7 @@ export class ReliefRuleEditor {
     this.reviewed.set(false);
   }
   save() {
-    if (this.locked() || !this.context().capabilities.save || !this.dirty()) return;
+    if (this.locked() || !this.context().capabilities.save || !this.dirty() || this.hoursProblem()) return;
     this.action.emit({
       kind: 'save',
       draft: structuredClone(this.draft()),

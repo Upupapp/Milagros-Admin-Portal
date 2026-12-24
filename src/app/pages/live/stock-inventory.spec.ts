@@ -56,7 +56,7 @@ async function render(
   actions: string[],
   query: Record<string, string> = {},
   caps: Partial<InventoryContext['capabilities']> = {},
-  more: { warehouses?: WarehouseSummary[]; lots?: Record<string, StockLot[]>; unassigned?: boolean; wait?: boolean } = {},
+  more: { warehouses?: WarehouseSummary[]; lots?: Record<string, StockLot[]>; unassigned?: boolean; wait?: boolean; scope?: string } = {},
 ) {
   const current = signal(person(actions)),
     signedIn = signal({ id: 'staff-person' }),
@@ -111,7 +111,7 @@ async function render(
     imports: [ReliefInventoryPage],
     providers: [
       provideRouter([]),
-      { provide: AccessService, useValue: { current, signedIn, viewingAs } },
+      { provide: AccessService, useValue: { current, signedIn, viewingAs, scopeFilter: signal(more.scope ?? 'ALL') } },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
       { provide: ReliefStockApi, useValue: stock },
       { provide: ReliefApi, useValue: { barangays: vi.fn().mockResolvedValue([{ id: 'b-w1', name: 'Tawad' }]) } },
@@ -367,5 +367,40 @@ describe('Inventory after Remove warehouse (Ella, 22 Dec 2026)', () => {
     x.page.setQuery({ warehouse: 'w3' });
     await x.counted();
     expect(x.rows()).toEqual([['Rice Counted in packs', 'Old store Removed', '7', '0', '7', '31 Mar 2027', 'In stock']]);
+  });
+
+  it('with one barangay chosen at the top, shows only the warehouses there and says so beside the title (matrix G M11)', async () => {
+    const annexStock = { ...lot('n1', 'Blankets'), warehouse: annex };
+    const x = await render(['View'], {}, {}, { lots: { w2: [annexStock] }, scope: 'Tawad' });
+    // North warehouse is in Barangay Tawad (b-w1); the Annex (b-w2) is not.
+    expect(x.page.rows().every((r) => r.warehouse.id === 'w1')).toBe(true);
+    expect(x.text()).toContain('Barangay Tawad only');
+    expect(x.text()).not.toContain('Blankets');
+    const options = [...x.el.querySelectorAll<HTMLSelectElement>('.filters select')[0]!.options].map((o) => o.textContent!.trim());
+    expect(options).toEqual(['All warehouses', 'North warehouse']);
+  });
+
+  it('lists the items with a batch to give first when Use first is chosen (matrix G, DR-54)', async () => {
+    const soon = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const biscuits = { ...lot('u1', 'Biscuits', { reserved: '0', available: '120' }), warehouse: annex, expires_on: soon };
+    const x = await render(['View'], { status: 'use_first' }, {}, { lots: { w2: [biscuits] } });
+    expect(x.page.query().status).toBe('use_first');
+    expect(x.page.shown().map((r) => (r.kind === 'item' ? r.item.name : ''))).toEqual(['Biscuits']);
+    const status = [...x.el.querySelectorAll<HTMLSelectElement>('.filters select')[1]!.options].map((o) => o.textContent!.trim());
+    expect(status).toContain('Use first');
+  });
+
+  it('says when an address names a filter that does not exist, instead of showing everything silently (matrix G N23.c)', async () => {
+    const x = await render(['View'], { status: 'xx' });
+    expect(x.page.query().status).toBe('all');
+    expect(x.text()).toContain('That filter isn’t available, so every status is shown.');
+    x.page.setQuery({ q: 'Rice' });
+    expect(x.text()).not.toContain('That filter isn’t available');
+  });
+
+  it('says so too when the address names a warehouse the person doesn’t have (matrix G N23.c)', async () => {
+    const y = await render(['View'], { warehouse: 'bogus' });
+    expect(y.page.query().warehouse).toBe('');
+    expect(y.text()).toContain('That filter isn’t available, so every warehouse is shown.');
   });
 });

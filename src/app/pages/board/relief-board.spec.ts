@@ -6,6 +6,7 @@ import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import { Disaster, PinnedDisasters } from '../../core/disasters-api';
 import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
+import { BarangayIds } from '../../core/incident-register-api';
 import { until } from '../../../testing/until';
 import { manilaDay } from '../../core/dates';
 import { ReliefBoard } from './relief-board';
@@ -57,14 +58,26 @@ async function render(
   open: Disaster[] = [],
   lots: object[] = [],
   warehouses?: { id: string; name: string }[],
+  opts: { person?: Person; scope?: string } = {},
 ) {
   const api = { summary: vi.fn((q: Record<string, string>) => Promise.resolve(summary(q))) };
+  const me = opts.person ?? who;
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: AccessService, useValue: { current: signal(who), signedIn: signal(who), viewingAs: signal(null), mode: 'api' } },
+      {
+        provide: AccessService,
+        useValue: {
+          current: signal(me),
+          signedIn: signal(me),
+          viewingAs: signal(null),
+          mode: 'api',
+          scopeFilter: signal(opts.scope ?? 'ALL'),
+        },
+      },
       { provide: SakunaOverviewApi, useValue: api },
-      { provide: PinnedDisasters, useValue: { items: signal(open) } },
+      { provide: PinnedDisasters, useValue: { items: signal(open), ordered: signal(open) } },
+      { provide: BarangayIds, useValue: { byName: async () => new Map([['Tawad', 'b1']]) } },
       {
         provide: ReliefStockApi,
         useValue: lots.length
@@ -281,6 +294,35 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     // 19 Dec 2026: the Released card opens Requests › Collected, the requests whose relief was released or received.
     const released = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('Handed out this week'))!;
     expect(released.querySelector('a')?.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs?stage=given_out');
+    // Matrix G Q9: without Reports, the note says the list counts each family's request, on every date.
+    expect(released.textContent).toContain('The list shows each family’s request, all dates');
+  });
+  it('with Reports, the handed-out figure opens Reports’ relief on the same days, which counts the same thing (matrix G Q9)', async () => {
+    const reader: Person = {
+      ...who,
+      tabs: {
+        sakuna: {
+          subs: ['relief-and-logistics', 'reports-and-executive'],
+          items: { 'Relief & logistics': ['View'], 'Reports & executive': ['View'] },
+        },
+      },
+    };
+    const { el } = await render(undefined, [], [], undefined, { person: reader });
+    const released = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('Handed out this week'))!;
+    expect(released.querySelector('a')?.getAttribute('href')).toBe('/sakuna/reports-and-executive?period=7');
+    expect(released.textContent).toContain('Times relief was given');
+    expect(released.textContent).not.toContain('all dates');
+  });
+  it('with one barangay chosen at the top, the hand-outs follow it and the banner says what does (matrix G M11)', async () => {
+    const { el, api, f } = await render(undefined, [], [], undefined, { scope: 'Tawad' });
+    await until(
+      () => api.summary.mock.calls.some(([q]) => q['barangay_id'] === 'b1') && !!el.querySelector('table.rb'),
+      () => f.detectChanges(),
+    );
+    const rows = Array.from(el.querySelectorAll('table.rb tbody tr')).map((r) => r.querySelector('td')!.textContent!.trim());
+    expect(rows).toEqual(['Tawad']);
+    expect(el.textContent).toContain('Barangay Tawad: hand-outs only; requests and stock are for the whole town');
+    expect(el.textContent).toContain('Handed out this week3');
   });
   it('the Low stock card says no stock is recorded yet when there is no batch at all (19 Dec 2026)', async () => {
     const empty = { ...SUMMARY, stock: ok({ authority: 'test_only', lots: 0, low_stock_lots: 0, unknown_lots: 0, items_low: [] }) };
