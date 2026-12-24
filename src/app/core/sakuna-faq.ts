@@ -362,7 +362,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         a: [
           'Operation: one period of giving relief. Program: the kind of relief. Allowance: what each family gets, and how often.',
           'Batch: goods of one item received together. Held: kept for an approved family. Free to give: on hand, minus held.',
-          'A request reads To review, Waiting, Approved, Ready to hand out, Handed out or Declined, on every tab.',
+          'A request reads To review, Waiting, Approved, Ready to hand out, Being handed out, Handed out or Declined, on every tab.',
         ],
         where: 'Every Relief & logistics tab',
       },

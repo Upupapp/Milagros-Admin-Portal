@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import { ReliefSteps, reliefAppWord, reliefGuide, reliefNow, reliefProgress, reliefStageTone } from './relief-steps';
 
 describe('Flow 3: the relief request stepper', () => {
@@ -51,6 +52,13 @@ describe('Flow 3: the relief request stepper', () => {
     expect(reliefStageTone('reserved')).toBe('tone-brand');
     expect(reliefStageTone('received')).toBe('tone-green');
     expect(reliefStageTone('declined')).toBe('tone-rose');
+  });
+
+  it('Edge matrix U11 (25 Dec 2026): a released pack not yet recorded as received reads Being handed out, as the app has moved on too', () => {
+    expect(distributionPhaseLabel('reserved')).toBe('Ready to hand out');
+    for (const stage of ['released', 'in_transit', 'delivery_recorded'] as const)
+      expect(distributionPhaseLabel(stage)).toBe('Being handed out');
+    expect(distributionPhaseLabel('received')).toBe('Handed out');
   });
 });
 
