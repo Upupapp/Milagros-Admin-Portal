@@ -672,6 +672,23 @@ describe('Sakuna step 2: Disasters', () => {
     );
   });
 
+  it('Edge cases L9: a report already found a duplicate is not counted as awaiting validation', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      linked: [LINKED[0], LINKED[1], linkedRow('c4', 'received', { decision: 'duplicate' })],
+      who: person({ 'Reports & executive': ['View'], 'Incident reports': ['View'], 'Command & response': ['View'] }),
+    });
+    await until(() => s.text().includes('IR-2026-0433'));
+    const card = Array.from(s.el().querySelectorAll('.cards4 app-kpi-card'))
+      .map((c) => c.textContent!.replace(/\s+/g, ' ').trim())
+      .find((c) => c.includes('Awaiting validation'))!;
+    expect(card).toContain('Awaiting validation1');
+    expect(card).toContain('1 reviewed, to be closed');
+    // The linked list names what the review found.
+    const row = Array.from(s.el().querySelectorAll('table.q tbody tr')).find((r) => r.textContent!.includes('IR-2026-0436'))!;
+    expect(row.textContent).toContain('Duplicate');
+  });
+
   it('board 6: once advisories carry their disaster, only this disaster’s are counted and listed', async () => {
     const linked = { ...ADVISORIES, in_effect_items: ADVISORIES.in_effect_items.map((a, i) => ({ ...a, event_id: i ? 'd2' : 'd1' })) };
     const s = await setup({

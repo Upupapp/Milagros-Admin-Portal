@@ -52,7 +52,15 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { ListState } from './live-bits';
 import { dayTime, manilaDay, fmtDate } from '../../core/dates';
 import { Toasts } from '../../core/toast';
-import { IncidentRegisterApi, RegisterItem, recordRoute, typeLabel } from '../../core/incident-register-api';
+import {
+  IncidentRegisterApi,
+  RegisterItem,
+  recordRoute,
+  reviewedNoTeam,
+  statusLabel,
+  statusTone,
+  typeLabel,
+} from '../../core/incident-register-api';
 import {
   AdvisoryInEffect,
   CentreAnalytics,
@@ -66,7 +74,7 @@ import { KpiCard } from '../kpi-card';
 import { waited } from '../board/board-kit';
 import { IncidentMap, MapPin, isClosed } from './incident-map';
 import { num } from '../../core/money';
-import { DISASTER_STATE_LABEL, DISASTER_STATE_TONE, phaseLabel, phaseTone } from '../../core/status';
+import { DISASTER_STATE_LABEL, DISASTER_STATE_TONE } from '../../core/status';
 import { printSheet } from '../../core/print';
 import { ReliefApi, type ReliefCycle } from '../../core/relief-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
@@ -1009,10 +1017,10 @@ export class Disasters {
     return typeLabel(t);
   }
   protected phaseOf(x: RegisterItem) {
-    return phaseLabel(x.kind === 'command' ? x.phase : x.legacy_status);
+    return statusLabel(x);
   }
   protected phasePill(x: RegisterItem) {
-    return 'tone-' + phaseTone(x.kind === 'command' ? x.phase : x.legacy_status);
+    return 'tone-' + statusTone(x);
   }
   private phaseKey(x: RegisterItem) {
     return (x.kind === 'command' ? x.phase : x.legacy_status) ?? '';
@@ -1098,7 +1106,10 @@ export class Disasters {
       rows = this.incRows(),
       inc = it?.figures.incidents;
     const list = this.canIncidents() ? '/sakuna/incident-reports' : null;
-    const count = (k: string) => (rows ? String(rows.filter((x) => this.phaseKey(x) === k).length) + (this.incMore() ? '+' : '') : '');
+    // Edge cases (25 Dec 2026): a report already found a duplicate or not actionable waits for closing, not for validation.
+    const reviewed = (rows ?? []).filter(reviewedNoTeam).length;
+    const count = (k: string) =>
+      rows ? String(rows.filter((x) => this.phaseKey(x) === k && !reviewedNoTeam(x)).length) + (this.incMore() ? '+' : '') : '';
     const wait = !this.canIncidents() ? 'Not in your access' : this.incError() ? 'Could not load' : rows ? '' : 'Loading…';
     const adv = this.advState();
     const q = (extra: Record<string, string> = {}): Record<string, string> => ({ event: id, ...extra });
@@ -1119,7 +1130,7 @@ export class Disasters {
         tone: 'tone-gold',
         value: count('received'),
         say: wait,
-        note: 'Received, not yet validated',
+        note: 'Received, not yet validated' + (reviewed ? ' · ' + reviewed + ' reviewed, to be closed' : ''),
         link: list,
         query: q({ phase: 'received' }),
       },

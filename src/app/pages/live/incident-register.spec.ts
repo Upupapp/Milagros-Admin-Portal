@@ -207,6 +207,35 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(link.textContent!.trim()).toBe('2 files · View');
   });
 
+  it('Edge cases L9: a report already found a duplicate says so and is offered for closing, not for validating again', async () => {
+    const decided = row({ decision: 'duplicate' });
+    register = () => ({
+      status: 200,
+      body: { items: [decided, STAFF], next_cursor: null, sources: { command: ok(2), legacy: ok(0) } } satisfies RegisterPage,
+    });
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0002'));
+    t.button('List only')!.click();
+    const panel = () => t.body.querySelector('aside[aria-label="Selected report"]');
+    const pick = (ref: string) =>
+      Array.from(t.body.querySelectorAll<HTMLTableRowElement>('tbody tr'))
+        .find((r) => r.textContent!.includes(ref))!
+        .querySelector<HTMLButtonElement>('button.rowpick')!
+        .click();
+    await t.settle(() => !!panel());
+    pick('IR-2026-0002');
+    await t.settle(() => !!panel()!.textContent!.includes('IR-2026-0002'));
+    const link = (words: string) => Array.from(panel()!.querySelectorAll('a')).find((a) => a.textContent!.trim().startsWith(words));
+    expect(link('Validate report')).toBeUndefined();
+    expect(link('Close the incident')!.getAttribute('href')).toBe('/sakuna/command-and-response/closure/' + CMD_ID);
+    expect(panel()!.textContent).toContain('Duplicate');
+    // A report nobody reviewed yet, or a server that doesn't send the decision, still offers validating.
+    pick('IR-2026-0003');
+    await t.settle(() => !!panel()!.textContent!.includes('IR-2026-0003'));
+    expect(link('Validate report')).toBeDefined();
+    expect(link('Close the incident')).toBeUndefined();
+  });
+
   it('sends the filters and the top-bar barangay (as its server id) to the server', async () => {
     const t = await open('sa', '/sakuna/incident-reports');
     await t.settle(() => t.text().includes('IR-2026-0001'));
@@ -837,6 +866,9 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(residentStatus(row('resident_app', 'responding'))).toBe('Processing');
     expect(residentStatus(row('resident_app', 'closure_review'))).toBe('Under Verification');
     expect(residentStatus(row('resident_app', 'closed'))).toBe('Completed');
+    // Edge cases L9: a report found a duplicate reads Under Review in the app until it is closed.
+    expect(residentStatus({ ...row('resident_app', 'received'), decision: 'duplicate' })).toBe('Under Review');
+    expect(residentStatus({ ...row('resident_app', 'received'), decision: 'validate' })).toBe('Submitted');
     expect(residentStatus(row('staff_intake', 'responding'))).toBeNull();
     expect(residentStatus(row('legacy_resident', null, 'legacy'))).toBeNull();
     expect(PHASE_CHOICES.find(([k]) => k === 'responding')![1]).toBe('Responding');

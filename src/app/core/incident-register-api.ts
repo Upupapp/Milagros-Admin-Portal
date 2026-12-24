@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
-import { PHASE_LABELS, RESIDENT_PHASE, phaseTone } from './status';
+import { PHASE_LABELS, incidentState, noTeamOutcome, phaseTone, residentView } from './status';
 
 /**
  * Sakuna v2 §2: the Incident reports register (`GET /staff/incident-register`, API-CONTRACT §1). One read-only list
@@ -31,6 +31,8 @@ export interface RegisterItem {
   reported_urgency: string | null;
   reviewed_severity: string | null;
   phase: string | null;
+  /** The review's decision ("duplicate", "not_actionable"), once the server sends it with the row; an older one leaves it out. */
+  decision?: string | null;
   legacy_status: string | null;
   resolution: string | null;
   source: { channel: RegisterChannel; staff_channel: string | null };
@@ -140,8 +142,12 @@ export function sourceLabel(x: Pick<RegisterItem, 'source'>): string {
 export function sourceTone(x: Pick<RegisterItem, 'source'>): string {
   return x.source.channel === 'resident_app' ? 'brand-soft' : x.source.channel === 'staff_intake' ? 'slate' : 'gold';
 }
-export function statusLabel(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status'>): string {
-  if (x.kind === 'command') return x.phase ? (PHASE_LABELS[x.phase] ?? x.phase) : 'Not recorded';
+/** Edge cases (25 Dec 2026): a received report already reviewed as a duplicate or not actionable: nothing is left to validate. */
+export function reviewedNoTeam(x: Pick<RegisterItem, 'kind' | 'phase' | 'decision'>): boolean {
+  return x.kind === 'command' && x.phase === 'received' && !!noTeamOutcome(x.decision);
+}
+export function statusLabel(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status' | 'decision'>): string {
+  if (x.kind === 'command') return x.phase ? incidentState(x.phase, x.decision).label : 'Not recorded';
   return x.legacy_status ?? 'Not recorded';
 }
 /**
@@ -149,9 +155,9 @@ export function statusLabel(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_sta
  * "mine says Processing" find it under Responding. Null for staff-entered, imported and older-app rows, which no
  * resident follows in the app.
  */
-export function residentStatus(x: Pick<RegisterItem, 'kind' | 'phase' | 'source'>): string | null {
+export function residentStatus(x: Pick<RegisterItem, 'kind' | 'phase' | 'source' | 'decision'>): string | null {
   if (x.kind !== 'command' || x.source.channel !== 'resident_app' || !x.phase) return null;
-  return RESIDENT_PHASE[x.phase]?.status ?? null;
+  return residentView(x.phase, x.decision)?.status ?? null;
 }
 /**
  * The phase filter's choices, in the staff words only (owner, 16 Dec 2026: the "(app: …)" words made the dropdown hard
@@ -159,8 +165,9 @@ export function residentStatus(x: Pick<RegisterItem, 'kind' | 'phase' | 'source'
  */
 export const PHASE_CHOICES: [string, string][] = Object.entries(PHASE_LABELS).filter(([k]) => k !== 'legacy_closed');
 /** A row's tone: its phase, or its older-app status, in that phase's colour (`phaseTone`, core/status.ts). */
-export function statusTone(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status'>): string {
-  return phaseTone(x.kind === 'command' ? x.phase : x.legacy_status);
+export function statusTone(x: Pick<RegisterItem, 'kind' | 'phase' | 'legacy_status' | 'decision'>): string {
+  if (x.kind === 'command') return x.phase ? incidentState(x.phase, x.decision).tone : 'slate';
+  return phaseTone(x.legacy_status);
 }
 
 /**
