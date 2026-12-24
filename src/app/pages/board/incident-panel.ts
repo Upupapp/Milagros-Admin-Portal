@@ -98,7 +98,8 @@ export function incidentSeverity(reviewed?: string | null, reported?: string | n
     .tag.dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
     h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.3px; color: var(--ink); overflow-wrap: anywhere; }
     .line { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
-    .kvs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); margin: 0; }
+    /* Two beside each other in a side panel; all in a row when the panel has a page's width. */
+    .kvs { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--s-2); margin: 0; }
     .kvs > div { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; }
     .kvs dt { font-size: var(--fs-xs); color: var(--muted); }
     .kvs dd { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }

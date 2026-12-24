@@ -1,4 +1,5 @@
 import { NEEDS_PROGRAM, needsProgram } from './relief-needs-program';
+import { isRefused } from './refused-read';
 import { coverageHasKnownRecords } from './relief-coverage-records';
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
@@ -44,6 +45,8 @@ export class ReliefCoverageModel {
   readonly error = signal('');
   /** The request has no program yet, so this step cannot open: the page points back to step 2. */
   readonly needsProgram = signal(false);
+  /** The code of a read the server refused because of the person's access; '' otherwise. Trying again can't help then. */
+  readonly refused = signal('');
   readonly sourcesComplete = computed(
     () => !!this.context() && this.sourceCursor() === null && this.sources().length === this.context()!.source_count,
   );
@@ -79,6 +82,7 @@ export class ReliefCoverageModel {
   }
   private fail(error: unknown) {
     this.needsProgram.set(needsProgram(error));
+    this.refused.set(error instanceof ApiError && isRefused(error) ? error.code : '');
     this.error.set(
       error instanceof ApiError && error.code === 'COVERAGE_COMMAND_UNRESOLVED'
         ? 'The original coverage result is not yet confirmed. Keep its reference; another write remains blocked.'

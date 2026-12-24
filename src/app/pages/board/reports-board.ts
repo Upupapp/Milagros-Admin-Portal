@@ -23,8 +23,10 @@ import {
   NotAvailable,
   SakunaOverviewApi,
   SakunaSummary,
+  askFigures,
   blockState,
   duration,
+  openReportsLine,
   usable,
 } from '../../core/sakuna-analytics-api';
 import { Toasts } from '../../core/toast';
@@ -221,6 +223,7 @@ export function periodRange(v: string, today: string): { from: string; to: strin
   styleUrls: ['../live/reports.css', '../live/report-forms.css'],
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-4); }
+    .vfield select { max-width: 16rem; text-overflow: ellipsis; }
     .day { border-color: var(--muted); }
     .day input { min-height: calc(var(--ctl-sm) - var(--s-1)); padding: 0 var(--s-2) 0 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-sm); box-shadow: none; }
   `,
@@ -335,10 +338,7 @@ export class ReportsBoard {
   }));
   protected readonly rangeWords = computed(() => rangeText(this.from(), this.to()));
 
-  protected readonly eventChip = computed(() => {
-    const ev = usable(this.inc()?.command)?.active_events ?? [];
-    return ev.length ? 'Event with active cases now: ' + ev[0].name + (ev.length > 1 ? ' and ' + (ev.length - 1) + ' more' : '') : '';
-  });
+  protected readonly eventChip = computed(() => openReportsLine(usable(this.inc()?.command)?.active_events));
   protected open(sub: string) {
     return canOpenSub(this.access.current(), 'sakuna', sub) ? '/sakuna/' + sub : null;
   }
@@ -653,13 +653,23 @@ export class ReportsBoard {
     this.reliefSay.set('');
     this.refused.set(new Set());
     const refuse = (part: 'inc' | 'cen' | 'sum') => () => this.refused.update((r) => new Set([...r, part]));
+    // Figures the person's access doesn't cover are not asked for (live run H2.TGT.4); their cards say so.
+    const who = this.access.current();
     await Promise.all([
-      take(this.api.incidents(q), (v) => this.inc.set(v), refuse('inc')),
-      take(this.api.centres(q), (v) => this.cen.set(v), refuse('cen')),
+      take(
+        askFigures(who, 'incidents', () => this.api.incidents(q)),
+        (v) => this.inc.set(v),
+        refuse('inc'),
+      ),
+      take(
+        askFigures(who, 'centres', () => this.api.centres(q)),
+        (v) => this.cen.set(v),
+        refuse('cen'),
+      ),
       take(this.api.summary(q), (v) => this.sum.set(v), refuse('sum')),
       // Refused (no View, no relief office, a barangay outside the person's access): the reason, never 0.
       take(
-        this.reliefApi.get(this.reliefQuery()),
+        askFigures(who, 'relief', () => this.reliefApi.get(this.reliefQuery())),
         (v) => this.relief.set(v),
         (e) =>
           this.reliefSay.set(

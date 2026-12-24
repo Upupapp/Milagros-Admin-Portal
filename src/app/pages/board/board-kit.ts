@@ -86,7 +86,7 @@ export class BoardTabs {
 
 /**
  * FE-01 board layout, shared by the Sakuna and Dokyu sub-tab boards (add to a page's `styles`):
- * - `.bsplit`: the list card and the detail panel side by side; one column under 1100px.
+ * - `.bsplit`: the list card and the detail panel side by side; one column under 1100px, and with `.few` (a short list).
  * - `.blist` table rows: `.on` marks the selected row (a brand edge and wash), `.t` and `.s` a title over a sub line.
  * - `.bpanel`: the detail panel; `.kvs` its two-column grey tiles; `.bfoot` its action row at the bottom.
  * - `.bnote`: the footnote under the board.
@@ -96,6 +96,8 @@ export const BOARD_STYLES = `
   /* No dead space (owner, 11 Dec 2026): a list shorter than its panel grows to the panel's height, with its buttons at the bottom; the panel keeps its own height and stays in view beside a long list. */
   .bsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); gap: var(--s-4); align-items: stretch; }
   .bsplit > .bcard > .bfoot { margin-top: auto; }
+  /* A list too short to stand beside its panel without a blank inside its card (.few): the panel goes under it, at the page's width. */
+  .bsplit.few { grid-template-columns: minmax(0, 1fr); } .bsplit.few > .bpanel { position: static; align-self: stretch; }
   @media (max-width: 1100px) { .bsplit { grid-template-columns: minmax(0, 1fr); } }
   .bcard { padding: var(--s-4); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
   .bcard h2 { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }

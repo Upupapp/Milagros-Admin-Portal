@@ -425,7 +425,8 @@ app-page-frame {
   quotes: none;
 }
 /* Review (owner, 18 Dec 2026): the report's cards (damage-report.ts) at the left, the files and the decision beside them,
-   the history as steps. The charts, the note box and the steps take up any height left, so no card ends early. */
+   the history as steps in a row under both. The charts and the note box take up any height left, so no card ends early.
+   Live run H1.16 (25 Dec 2026): beside the needs, a long history stretched that card and left it mostly empty. */
 .review {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 21.5rem;
@@ -501,6 +502,9 @@ app-page-frame {
 }
 .review .decision {
   flex: 1;
+}
+.review .past {
+  grid-column: 1 / -1;
 }
 .decision fieldset {
   flex: 1;
@@ -631,32 +635,28 @@ app-page-frame {
   color: var(--brand-700);
 }
 .steps2 {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--s-4) var(--s-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .steps2 li {
   position: relative;
-  flex: 1;
   display: flex;
-  gap: var(--s-3);
-  padding-bottom: var(--s-3);
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
   overflow-wrap: anywhere;
-}
-.steps2 li:last-child {
-  flex: none;
-  padding-bottom: 0;
 }
 .steps2 li:not(:last-child)::before {
   content: '';
   position: absolute;
-  top: var(--s-8);
-  bottom: 0;
-  left: calc(var(--s-8) / 2 - 1px);
-  width: 2px;
+  top: calc(var(--s-8) / 2 - 1px);
+  left: calc(var(--s-8) + var(--s-2));
+  right: 0;
+  height: 2px;
   background: var(--brand-200);
 }
 .steps2 .dot {
@@ -672,9 +672,7 @@ app-page-frame {
 .steps2 .returned .dot {
   background: var(--gold-800);
 }
-.steps2 .next {
-  align-items: center;
-}
+
 .steps2 .next .dot {
   border: 2px dashed var(--brand-300);
   background: var(--white);
@@ -700,15 +698,27 @@ app-page-frame {
   }
   .side {
     grid-area: auto / 1 / auto / -1;
-    order: 1;
   }
 }
 @media (max-width: 700px) {
   .review {
     grid-template-columns: minmax(0, 1fr);
   }
-  .side {
-    order: 0;
+  /* On a phone the steps go down the page: the dot and its line at the left. */
+  .steps2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .steps2 li {
+    flex-direction: row;
+    gap: var(--s-3);
+  }
+  .steps2 li:not(:last-child)::before {
+    top: var(--s-8);
+    bottom: calc(-1 * var(--s-4));
+    left: calc(var(--s-8) / 2 - 1px);
+    right: auto;
+    width: 2px;
+    height: auto;
   }
 }
 .note {

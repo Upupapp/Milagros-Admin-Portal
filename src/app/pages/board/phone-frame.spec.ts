@@ -5,11 +5,12 @@ import { PhoneFrame } from './phone-frame';
 /** The shared phone frame: the app's bar is one line (a long title ends in "…"), with the round refresh button when asked. */
 @Component({
   imports: [PhoneFrame],
-  template: `<app-phone-frame [title]="title()" [refresh]="refresh()"><p>Screen</p></app-phone-frame>`,
+  template: `<app-phone-frame [title]="title()" [refresh]="refresh()" [fit]="fit()"><p>Screen</p></app-phone-frame>`,
 })
 class Host {
   readonly title = signal('Public contact');
   readonly refresh = signal(false);
+  readonly fit = signal(false);
 }
 
 describe('PhoneFrame', () => {
@@ -30,6 +31,16 @@ describe('PhoneFrame', () => {
     expect(css.textOverflow).toBe('ellipsis');
     expect(css.overflow).toBe('hidden');
     el.remove();
+  });
+
+  it('ends where a short screen does when asked (live run H1.16), and is one size otherwise', () => {
+    const f = TestBed.createComponent(Host);
+    f.detectChanges();
+    const phone = (f.nativeElement as HTMLElement).querySelector('.phone')!;
+    expect(phone.classList.contains('fit')).toBe(false);
+    f.componentInstance.fit.set(true);
+    f.detectChanges();
+    expect(phone.classList.contains('fit')).toBe(true);
   });
 
   it('draws the round refresh button at the right only when asked', () => {

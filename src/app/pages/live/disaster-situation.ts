@@ -17,6 +17,7 @@ import type { ReliefCycle } from '../../core/relief-api';
 import { noAdvisoryLine } from '../../core/advisory-scope';
 import { DISASTER_STATE_LABEL, phaseLabel } from '../../core/status';
 import { isClosed } from './incident-map';
+import { NOT_IN_ACCESS } from '../../core/refused-read';
 import { operationStatus } from './relief-operations';
 
 /** Centers now, for the person's barangays (the server does not split them by disaster). */
@@ -84,7 +85,7 @@ export function outdatedSignal(a: { title: string }, d: { name: string; hazard: 
 /** The order phases are read in, so the sheet lists them as the work moves. */
 const PHASE_ORDER = ['received', 'validated', 'dispatched', 'responding', 'closure_review'].map((k) => phaseLabel(k));
 const phaseKey = (x: RegisterItem) => (x.kind === 'command' ? x.phase : x.legacy_status) ?? '';
-const NOT_IN_ACCESS = 'Not in your access.';
+const NOT_MINE = NOT_IN_ACCESS + '.';
 
 /** A relief operation is open until it is closed (the Relief operations page's own rule). */
 export const reliefOpen = (c: Pick<ReliefCycle, 'active' | 'closed_at'>) => c.active && !c.closed_at;
@@ -105,7 +106,7 @@ function incidentParts(s: Situation, now: number): PrintSection[] {
   const inc = s.item.figures.incidents,
     rows = s.incidents;
   if (!inc && !rows) {
-    return [{ title: 'Incidents', heads: ['Phase', 'Reports'], rows: [], empty: NOT_IN_ACCESS }];
+    return [{ title: 'Incidents', heads: ['Phase', 'Reports'], rows: [], empty: NOT_MINE }];
   }
   const all = rows ?? [],
     open = all.filter((x) => !isClosed(phaseKey(x))),
@@ -168,11 +169,7 @@ function centresPart(s: Situation): PrintSection {
       x.present === null ? 'Not counted' : num(x.present),
       x.capacity === null ? 'Not set' : num(x.capacity),
     ]),
-    empty: c
-      ? s.ownArea
-        ? 'No one is in a center in ' + s.ownArea + ' now.'
-        : 'No one is in a center now.'
-      : s.centresSay || NOT_IN_ACCESS,
+    empty: c ? (s.ownArea ? 'No one is in a center in ' + s.ownArea + ' now.' : 'No one is in a center now.') : s.centresSay || NOT_MINE,
   };
 }
 
@@ -197,7 +194,7 @@ function damagePart(s: Situation): PrintSection {
       : [],
     heads: ['Barangay', 'Families', 'People'],
     rows: (d?.by_barangay ?? []).map((b) => [b.barangay, known(b.families), known(b.people)]),
-    empty: d ? 'No damage report is validated yet.' : NOT_IN_ACCESS,
+    empty: d ? 'No damage report is validated yet.' : NOT_MINE,
   };
 }
 
@@ -212,7 +209,7 @@ function reliefPart(s: Situation): PrintSection {
       operationStatus(x.op).label,
       x.served ? num(x.served.n) + (x.served.more ? '+' : '') : 'Not counted',
     ]),
-    empty: r ? 'No relief operation is recorded for this disaster.' : s.reliefSay || NOT_IN_ACCESS,
+    empty: r ? 'No relief operation is recorded for this disaster.' : s.reliefSay || NOT_MINE,
   };
 }
 
@@ -236,7 +233,7 @@ function advisoryPart(s: Situation, now: number): PrintSection {
       x.area || 'Not recorded',
       dayTime(x.published_at, now),
     ]),
-    empty: a ? noAdvisoryLine(s.ownArea ?? '') : s.advSay || NOT_IN_ACCESS,
+    empty: a ? noAdvisoryLine(s.ownArea ?? '') : s.advSay || NOT_MINE,
   };
 }
 

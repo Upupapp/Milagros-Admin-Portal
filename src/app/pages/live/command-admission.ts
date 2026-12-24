@@ -31,6 +31,8 @@ export class CommandAdmissionPanel {
   readonly when = dateTime;
   readonly bundle = input.required<CommandBundle>();
   readonly locked = input(false);
+  /** On Review closure the saved confirmation is open to read; on Response and Closure it folds once confirmed. */
+  readonly reviewing = input(false);
   readonly command = output<AdmissionCommand>();
   readonly denied = output<unknown>();
   readonly reviewState = output<AdmissionReviewState | null>();
@@ -61,7 +63,7 @@ export class CommandAdmissionPanel {
     not_transported: 'No transport recorded',
     pending: 'Admission confirmation pending',
     partial: 'Selection not fully covered',
-    confirmed: 'Recorder confirmed · MDRRMO closure review still required',
+    confirmed: 'Admission confirmed · closure review still needed',
     review_needed: 'Correction or reconfirmation required',
     unavailable: 'Admission evidence unavailable',
   };
@@ -80,7 +82,7 @@ export class CommandAdmissionPanel {
     );
   });
   readonly statusLabel = computed(() =>
-    this.reviewRecorded() ? 'Recorder confirmed · MDRRMO closure review recorded' : this.stateLabel[this.context()?.state ?? 'unavailable'],
+    this.reviewRecorded() ? 'Admission confirmed · closure review done' : this.stateLabel[this.context()?.state ?? 'unavailable'],
   );
   readonly movementLabel = {
     present: 'Recorded present',
@@ -329,11 +331,8 @@ export class CommandAdmissionPanel {
     };
     this.command.emit({ kind: 'admission', action: 'Respond', payload, submit: (key) => this.api.confirm(id, { ...key, ...payload }) });
   }
-  memberName(id: string) {
-    return (
-      this.context()?.link?.members.find((m) => m.member_id === id)?.display_name ??
-      this.preview()?.members.find((m) => m.member_id === id)?.display_name ??
-      'Selected person'
-    );
+  /** Where one of the people on the saved list is now, when that could be read. */
+  movementOf(id: string) {
+    return this.context()?.link?.current.members.find((m) => m.member_id === id) ?? null;
   }
 }

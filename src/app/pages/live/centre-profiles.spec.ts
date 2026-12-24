@@ -609,7 +609,31 @@ describe('center status in one click (Kim, 16 Dec 2026)', () => {
     vi.spyOn(p as any, 'insideNow').mockReturnValue({ present: 3, present_families: 1 });
     p.pickStatus('Closed');
     expect(p.dialog()).toBe('close');
+    expect(p.dialogTitle()).toBe('Close with people inside?');
     expect(setStatus).not.toHaveBeenCalled();
+  });
+  it('live run H1.9: opening or closing a center asks first, and saves only from the question', async () => {
+    const { page: p, api, setStatus, fixture } = await page();
+    const el = fixture.nativeElement as HTMLElement;
+    const press = (label: string) =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((b) => b.textContent!.trim() === label)!;
+    p.pickStatus('Closed');
+    fixture.detectChanges();
+    expect(p.dialogTitle()).toBe('Close this center?');
+    expect(setStatus).not.toHaveBeenCalled();
+    press('Cancel').click();
+    expect(p.dialog()).toBe('');
+    p.record.set(marked('Closed'));
+    p.pickStatus('Open');
+    fixture.detectChanges();
+    expect(p.dialogTitle()).toBe('Open this center?');
+    expect(el.querySelector('[role="dialog"]')!.textContent).toContain('Residents see it as Open right away and may go there.');
+    expect(setStatus).not.toHaveBeenCalled();
+    api.get.mockResolvedValue(marked('Open', 2));
+    press('Mark Open').click();
+    await until(() => !p.busy() && setStatus.mock.calls.length === 1);
+    expect(setStatus.mock.calls[0].slice(0, 2)).toEqual(['centre', 'Open']);
+    await until(() => p.dialog() === '');
   });
   it('keeps a status someone else just set', async () => {
     const { page: p, api, setStatus, toasts } = await page();

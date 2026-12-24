@@ -140,11 +140,12 @@ const TYPE_ICON: Record<string, string> = {
       @if (addressNote()) { <p class="notice warn" role="status">{{ addressNote() }}</p> }
       @for (n of sourceNotes(); track n) { <p class="notice warn" role="status">{{ n }}</p> }
       @if (layout() === 'map') {
-        <!-- With no report to map (15 Dec 2026), the empty tall map is dropped and the list takes the row: no empty card. -->
-        <!-- Edge matrix O5 (25 Dec 2026): nor a tall empty map for a page of reports with no location; one line says so. -->
-        <div class="mapsplit" [class.solo]="!mapShown()">
-          @if (mapShown()) {
-          <section class="bcard" aria-labelledby="ir-map-h">
+        <!-- With no report to map (15 Dec 2026), the empty tall map is dropped and the list takes the row: no empty card.
+             The same when no report on the page has a location (edge matrix O5), where one line says so; and a short list goes
+             under the map, not beside it. -->
+        <div class="mapsplit" [class.solo]="!mapped()" [class.few]="few()">
+          @if (mapped()) {
+          <section class="bcard mapcard" aria-labelledby="ir-map-h">
             <h2 id="ir-map-h" class="sr-only">Map of the reports on this page</h2>
             <app-incident-map name="Map of the reports on this page" shape="tall" [pins]="pins()" [(selected)]="pickedKey" emptyText="No report on this page has a location.">
               <span>{{ locatedLine() }}</span>
@@ -154,7 +155,7 @@ const TYPE_ICON: Record<string, string> = {
           <section class="bcard" aria-labelledby="ir-h2" [attr.aria-busy]="loading()">
             <div class="bhead"><h2 id="ir-h2">Reports @if (!paged()) { <span class="bnote">{{ countText() }}</span> }</h2><ng-container [ngTemplateOutlet]="views" /><app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" /></div>
             @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
-            @if (rows().length && !mapShown()) { <p class="bnote" role="status">{{ locatedLine() }}, so there is no map.</p> }
+            @if (rows().length && !mapped()) { <p class="bnote" role="status">{{ locatedLine() }}, so there is no map to show.</p> }
             @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. @if (canBulkLink()) { Tick the ones that belong to {{ linkName() }}, then link them all at once; older-app reports are linked on their own pages. } @else { To link one, open it, choose the disaster in its Disaster box, then press Save. }</p> }
             <ng-container [ngTemplateOutlet]="linkbar" />
             @if (chosenDisaster(); as dn) { <p class="bnote dfor" role="status">Reports linked to {{ dn }}. <button type="button" class="btn small" (click)="setDisaster('')">Show all reports</button></p> }
@@ -187,7 +188,8 @@ const TYPE_ICON: Record<string, string> = {
           </section>
         </div>
       } @else {
-      <div class="bsplit">
+      <!-- With no report the list takes the row; a short list has the report's panel under it: no blank beside or inside a card. -->
+      <div class="bsplit" [class.few]="few() || (!loading() && !rows().length)">
         <section class="bcard" aria-labelledby="ir-h" [attr.aria-busy]="loading()">
           <div class="bhead"><h2 id="ir-h">Reports @if (!paged()) { <span class="bnote">{{ countText() }}</span> }</h2><ng-container [ngTemplateOutlet]="views" /><app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" /></div>
           @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
@@ -218,6 +220,7 @@ const TYPE_ICON: Record<string, string> = {
             </table></div>
           }
         </section>
+        @if (loading() || rows().length) {
         <aside class="bcard bpanel" aria-label="Selected report">
           @if (panel(); as v) {
             <!-- One incident panel everywhere (owner, 16 Dec 2026): the same one the Command & response queue shows. -->
@@ -226,6 +229,7 @@ const TYPE_ICON: Record<string, string> = {
             <p class="bempty">Select a report to see its steps, reporter and location.</p>
           }
         </aside>
+        }
       </div>
       }
     }
@@ -264,8 +268,11 @@ const TYPE_ICON: Record<string, string> = {
       .toolbar .fp select { min-width: 0; }
       .toolbar .layout { flex: 1 1 100%; margin-left: 0; } .toolbar .layout button { flex: 1 1 0; justify-content: center; }
     }
-    .mapsplit { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s-4); align-items: stretch; } .mapsplit.solo { grid-template-columns: minmax(0, 1fr); }
-    @media (max-width: 1100px) { .mapsplit { grid-template-columns: minmax(0, 1fr); } }
+    .mapsplit { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s-4); align-items: stretch; } .mapsplit.solo, .mapsplit.few { grid-template-columns: minmax(0, 1fr); }
+    /* The map is as tall as the list beside it, up to the window's height, and stays in view while a longer list scrolls. */
+    .mapcard { position: sticky; top: var(--s-4); max-height: calc(100vh - 2 * var(--s-4)); }
+    .few > .mapcard { position: static; max-height: none; }
+    @media (max-width: 1100px) { .mapsplit { grid-template-columns: minmax(0, 1fr); } .mapcard { position: static; max-height: none; } }
     .blist.compact td { padding: var(--s-2); } .blist.compact .t { font-size: var(--fs-sm); white-space: nowrap; } .t2 { display: block; color: var(--ink); }
     .blist.compact td.r a { color: var(--muted); font-size: var(--fs-xs); }
     .bsearch { flex: 1 1 220px; }
@@ -344,13 +351,15 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
       link: this.route(x),
     })),
   );
+  /** The map is drawn while the reports are read and when one of them has a place to show. */
+  protected readonly mapped = computed(() => (this.rows().length ? this.rows().some((x) => this.hasPlace(x)) : this.loading()));
+  /** A list too short to stand beside the map or the report's panel without leaving a blank: they are stacked. */
+  protected readonly few = computed(() => this.rows().length > 0 && this.rows().length < 5);
   protected readonly locatedLine = computed(() => {
     const n = this.rows().length,
       w = this.rows().filter((x) => this.hasPlace(x)).length;
     return n ? w + ' of ' + n + (n === 1 ? ' report on this page has' : ' reports on this page have') + ' a location' : '';
   });
-  /** The map has a pin to show, or the first reports are still on their way. */
-  protected readonly mapShown = computed(() => (this.rows().length ? this.rows().some((x) => this.hasPlace(x)) : this.loading()));
   protected readonly picked = computed(() => this.rows().find((r) => r.kind + r.id === this.pickedKey()) ?? null);
 
   constructor() {

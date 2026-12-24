@@ -35,10 +35,12 @@ import {
   StepTiming,
   SupportNeeds,
   Timing,
+  askFigures,
   awaitingValidation,
   duration,
   needsLatest,
   newField,
+  openReportsLine,
 } from '../../core/sakuna-analytics-api';
 import { Icon } from '../../core/ui';
 import { IncidentMap, MapPin } from '../live/incident-map';
@@ -47,7 +49,6 @@ import { CHARTS, ChartHover, ChartTip, Column, Layer, LegendItem, Part, dayShort
 import { readableKeys, seriesOf, weekAgoChange, withSpark } from '../../core/board-series';
 import { OCCUPANCY_NOTE, occupancyBand } from './bands';
 import { SectionCard } from './section-cards';
-import { ApiError } from '../../core/api-client';
 import { Clock } from '../../core/clock';
 import { CoordinationApi } from '../../core/coordination-api';
 import { LEVEL_LABEL, PinnedDisasters } from '../../core/disasters-api';
@@ -380,7 +381,8 @@ export class SakunaOverview {
   protected readonly plural = plural;
   readonly ctl = new OverviewController('sakuna', { apiSectionKey: 'type', sectionValues: () => Object.keys(INCIDENT_TYPE_LABELS) });
   // QA2-04: each reply is checked for the figures the page reads; anything else is the blocks' error state.
-  readonly inc = this.ctl.reader((q, s) => this.api.incidents(q, s), {
+  // A figures route the person's sub functions don't cover is not asked: its blocks read as not in access.
+  readonly inc = this.ctl.reader((q, s) => askFigures(this.access.current(), 'incidents', () => this.api.incidents(q, s)), {
     command: {
       total: 'number',
       by_phase: 'object',
@@ -393,32 +395,20 @@ export class SakunaOverview {
     },
     legacy: { total: 'number', by_status: 'object', by_type: 'object', by_barangay: 'array', 'trend.points': 'array', open_now: 'number' },
   });
-  readonly cen = this.ctl.reader((q, s) => this.api.centres(q, s), {
+  readonly cen = this.ctl.reader((q, s) => askFigures(this.access.current(), 'centres', () => this.api.centres(q, s)), {
     listing: { 'manual_occupancy.items': 'array' },
     roster: { present_people: 'number', by_centre: 'array' },
     managed: { by_centre: 'array', excluded: 'array' },
     flows: { points: 'array' },
   });
-  readonly adv = this.ctl.reader((q, s) => this.api.advisories(q, s), {
+  readonly adv = this.ctl.reader((q, s) => askFigures(this.access.current(), 'advisories', () => this.api.advisories(q, s)), {
     managed: { in_effect_now: 'number', created_in_range: 'number', by_state: 'object', 'published_trend.points': 'array' },
     legacy: { in_effect_now: 'number', created_in_range: 'number' },
   });
-  /**
-   * QA-04 L1: the summary answers only for someone with Damage & needs, Relief & logistics, Barangay preparedness or
-   * Reports & executive (403 NO_ACCESS otherwise), so without them it is not asked; its blocks read as not in access.
-   */
-  private readonly maySummary = computed(() =>
-    ['damage-and-needs', 'relief-and-logistics', 'barangay-preparedness', 'reports-and-executive'].some((s) =>
-      canOpenSub(this.access.current(), 'sakuna', s),
-    ),
-  );
-  readonly sum = this.ctl.reader(
-    (q, s) => (this.maySummary() ? this.api.summary(q, s) : Promise.reject(new ApiError(403, 'NO_ACCESS', 'Not in your access'))),
-    {
-      stock: { lots: 'number', low_stock_lots: 'number', items_low: 'array' },
-      relief: { releases_in_range: 'number' },
-    },
-  );
+  readonly sum = this.ctl.reader((q, s) => askFigures(this.access.current(), 'summary', () => this.api.summary(q, s)), {
+    stock: { lots: 'number', low_stock_lots: 'number', items_low: 'array' },
+    relief: { releases_in_range: 'number' },
+  });
   private readonly phone = phoneWidth();
   protected readonly listMax = computed(() => (this.phone() ? 5 : 10));
   protected readonly typeFilter: SectionFilter = {
@@ -533,7 +523,8 @@ export class SakunaOverview {
           : null,
       evacuees: open('evacuee-monitoring') ? { path: '/sakuna/evacuee-monitoring' } : null,
       // FI-19 (24 Dec 2026): "Centers in use" opens the centers with people inside (the board's `?status=in-use`).
-      centres: open('evacuation-centres')
+      // Live run H2.ADM.2 (25 Dec 2026): in an API build that page is the center directory, which needs Center profiles.
+      centres: open(this.access.mode === 'local' ? 'evacuation-centres' : 'centre-profiles')
         ? { path: '/sakuna/evacuation-centres', query: { status: 'in-use' } }
         : open('evacuee-monitoring')
           ? { path: '/sakuna/evacuee-monitoring' }
@@ -1608,17 +1599,8 @@ export class SakunaOverview {
   protected day(d: string) {
     return rangeText(d, d);
   }
-  /** v0.7: events have no "active" state of their own; the chip names the events with active cases in scope. */
-  protected readonly eventChip = computed(() => {
-    const ev = this.c()?.active_events ?? [];
-    if (!ev.length) return '';
-    const names =
-      ev
-        .slice(0, 2)
-        .map((e) => e.name)
-        .join(', ') + (ev.length > 2 ? ' and ' + (ev.length - 2) + ' more' : '');
-    return (ev.length === 1 ? 'Event with active cases now: ' : 'Events with active cases now: ') + names;
-  });
+  /** v0.7: events have no "active" state of their own; the chip names the disasters with reports still open in scope. */
+  protected readonly eventChip = computed(() => openReportsLine(this.c()?.active_events));
   protected pendingReview(r: { pending_review?: number | null; pending_review_reason?: string | null }) {
     if (typeof r.pending_review === 'number') return formatCount(r.pending_review);
     return r.pending_review_reason === 'NOT_BY_BARANGAY'

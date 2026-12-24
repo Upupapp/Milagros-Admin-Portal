@@ -414,6 +414,9 @@ describe('Review an assessment, as cards', () => {
     const { actor, page, el, card, text, settle } = await open(undefined, (b) => [entry(b, 1, 'submit')]);
     await settle(() => el.querySelectorAll('.steps2 li').length === 2);
     expect(text(el.querySelector('.steps2 .next')!)).toBe('Waiting for your decision');
+    // Live run H1.16: the needs take the row's width and the history sits under the decision, so neither card is stretched.
+    expect(el.querySelector('section.c.wide h2')!.textContent).toBe('Needs');
+    expect(el.querySelector('.review > .side + .past')).not.toBeNull();
     const staff = structuredClone(person);
     staff.tabs['sakuna']!.items['Damage & needs'] = ['View'];
     actor.set(staff);

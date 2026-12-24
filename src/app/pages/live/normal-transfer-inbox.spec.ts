@@ -166,7 +166,7 @@ describe('receiving inbox assignment and completeness', () => {
 });
 
 describe('a receiving inbox with nothing in it (Kim, 16 Dec 2026)', () => {
-  async function render(assign: boolean, access?: Person['tabs'][string]) {
+  async function render(assign: boolean, access?: Person['tabs'][string], refused?: ApiError) {
     const p: Person = {
       id: actor.person_id,
       name: 'Generated staff',
@@ -181,6 +181,7 @@ describe('a receiving inbox with nothing in it (Kim, 16 Dec 2026)', () => {
         .mockResolvedValue(assign ? structuredClone(context) : { ...context, receiving_centre_ids: [], receiving_centres: [] }),
       inbox: vi.fn().mockResolvedValue(structuredClone(empty)),
     };
+    if (refused) api.context.mockRejectedValue(refused);
     TestBed.configureTestingModule({
       imports: [NormalTransferInbox],
       providers: [
@@ -212,9 +213,18 @@ describe('a receiving inbox with nothing in it (Kim, 16 Dec 2026)', () => {
     const { el } = await render(false);
     expect(el.querySelector('.empty .ring svg')).not.toBeNull();
     expect(el.querySelector('.empty p')!.textContent).toBe(
-      'Family transfers show here once Office assignments names you for a receiving center; being a center’s manager doesn’t add it. Ask an administrator to assign you.',
+      'Family transfers show here once Office assignments names you for a receiving center; being a center’s manager doesn’t add it. Ask the Super Admin to assign you.',
     );
     expect(el.querySelector('.empty a')).toBeNull();
+  });
+  it('an assigned center that is no longer on record reads as no receiving center, never "that record no longer exists"', async () => {
+    // Live run H2.DRRM.2 (25 Dec 2026): the server answered 404 to the MDRRMO and MSWDO accounts.
+    const { el } = await render(false, undefined, new ApiError(404, 'NOT_FOUND', 'Not found'));
+    expect(el.querySelector('.empty h2')!.textContent).toBe('No receiving center yet');
+    expect(el.querySelector('.empty p')!.textContent).toContain('is no longer on record. Family transfers show here once');
+    expect(el.querySelector('.empty p')!.textContent).toContain('Ask the Super Admin to assign you.');
+    expect(el.textContent).not.toContain('no longer exists');
+    expect(el.textContent).not.toContain('Refresh receiving access');
   });
   it('someone who gives office assignments goes straight there', async () => {
     const { el } = await render(false, {
@@ -222,7 +232,7 @@ describe('a receiving inbox with nothing in it (Kim, 16 Dec 2026)', () => {
       items: { Permissions: ['View', 'Grant', 'Revoke'], 'Admin users': ['View'] },
     });
     expect(el.querySelector('.empty a')!.getAttribute('href')).toBe('/access/permissions/office-access?domain=evacuation');
-    expect(el.querySelector('.empty p')!.textContent).not.toContain('Ask an administrator');
+    expect(el.querySelector('.empty p')!.textContent).not.toContain('Ask the Super Admin');
   });
   it('no transfers: says so, and with a stage chosen says the others may be elsewhere', async () => {
     const { el, fixture } = await render(true);

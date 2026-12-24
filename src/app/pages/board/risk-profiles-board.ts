@@ -64,7 +64,7 @@ const DAY_MS = 86_400_000;
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(stateMix())"><span class="kseg">@for (m of stateMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of stateMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
       </section>
-      <div class="rgrid">
+      <div class="rgrid" [class.few]="!busy() && shown().length < 6">
         <section class="bcard tcard rise d2 span2" aria-labelledby="rp-h" [attr.aria-busy]="busy()">
           <div class="bhead"><h2 id="rp-h">Barangays</h2><span class="tcount">{{ rows().length }}</span><span class="bnote">As of {{ asOf() }}</span></div>
           <div class="ttools">
@@ -122,6 +122,8 @@ const DAY_MS = 86_400_000;
             <app-table-foot [total]="shown().length" [size]="10" label="Pages of barangays" [(page)]="page" />
           }
         </section>
+        <!-- Live run H1.6 (25 Dec 2026): two cards side by side under the table, not one long card down the page. -->
+        <div class="rside">
         <section class="bcard rise d3" aria-labelledby="rc-h">
           <h2 id="rc-h">Planning checks by area</h2>
           <p class="bnote">Counted from the {{ count('validated') }} validated, current assessments.</p>
@@ -132,7 +134,9 @@ const DAY_MS = 86_400_000;
           <div class="legend"><span><i class="c"></i>Complete</span><span><i class="o"></i>Open</span><span><i class="u"></i>Not reviewed</span></div>
           <!-- Test matrix B7.2: offered only while a check is open; with none, the line says so. -->
           @if (openChecks()) { <button type="button" class="btn small self" (click)="showOpen()">Show barangays with open checks</button> } @else { <p class="bnote">No planning check is open.</p> }
-          <h3 class="bsub">Barangays by readiness</h3>
+        </section>
+        <section class="bcard rise d3" aria-labelledby="rr-h">
+          <h2 id="rr-h">Barangays by readiness</h2>
           <dl class="kvs four">@for (m of words(); track m.label) { <div><dt>{{ m.label }}</dt><dd>{{ m.n }}</dd></div> }</dl>
           <h3 class="bsub">Reviews ending in 30 days</h3>
           @if (ending().length) {
@@ -142,6 +146,7 @@ const DAY_MS = 86_400_000;
             }</ul>
           } @else { <p class="bnote">None in the next 30 days.</p> }
         </section>
+        </div>
       </div>
     } @else {
       <p class="bempty">Needs Barangay preparedness access.</p>
@@ -159,14 +164,24 @@ const DAY_MS = 86_400_000;
     .slegend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); color: var(--brand-100); }
     .slegend a { color: inherit; text-decoration: underline; text-underline-offset: var(--s-0); }
     .cards { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-4); }
-    .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); align-items: start; }
+    .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); }
+    /* Beside the table the two cards stand one above the other and end where it does; under it they share a row.
+       The readiness figures take the height that is left, so neither card has an empty foot. */
+    .rside { display: grid; gap: var(--s-4); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+    .rside > * { min-width: 0; }
+    .rgrid.few { grid-template-columns: minmax(0, 1fr); }
+    .rgrid.few .rside { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
     /* Test matrix F7.1 (24 Dec 2026): at 800 px the page was 902 px wide; a grid item's content may not widen its column. */
     .rgrid > *, .cards > * { min-width: 0; }
     .tlist.minw { min-width: 760px; }
     .span2 { grid-column: auto; }
     /* Sakuna review (23 Dec 2026): on a laptop (1366) the table needs the full width, or its last columns are cut;
        the chart goes under it. */
-    @media (max-width: 1500px) { .rgrid { grid-template-columns: minmax(0, 1fr); } .span2 { grid-column: auto; } }
+    @media (max-width: 1500px) {
+      .rgrid { grid-template-columns: minmax(0, 1fr); } .span2 { grid-column: auto; }
+      .rside { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
+    }
+    @media (max-width: 640px) { .rside, .rgrid.few .rside { grid-template-columns: minmax(0, 1fr); } }
     .num { font-weight: 500; color: var(--ink); }
     .cards { --kpi-h: 124px; }
     .kb { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-2xs); color: var(--muted); }
@@ -176,7 +191,9 @@ const DAY_MS = 86_400_000;
     .kseg { display: flex; gap: var(--s-0); height: 6px; border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); margin-bottom: var(--s-0); }
     .kb .r { background: var(--rose); } .kb .g { background: var(--gold); } .kb .gr { background: var(--green); } .kb .s { background: var(--muted); } .kb .b { background: var(--brand); }
     .kr b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
-    .kvs.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kvs.four { grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1 1 auto; }
+    .kvs.four > div { justify-content: center; }
+    .kvs.four dd { font-size: var(--fs-xl); font-weight: 600; }
     .kvs.four dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nowrap, .blist .s { white-space: nowrap; }
     .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }

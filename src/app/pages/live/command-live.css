@@ -670,6 +670,22 @@ textarea.short {
   display: grid;
   gap: var(--s-3);
 }
+/* Live run H1.6 (25 Dec 2026): a closure that was sent is only read, so its answers sit side by side, each as tall as its text. */
+fieldset.sent textarea {
+  min-height: var(--ctl);
+  field-sizing: content;
+  resize: none;
+}
+@media (min-width: 701px) {
+  fieldset.sent {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  fieldset.sent > .formgrid {
+    grid-column: 1 / -1;
+  }
+}
 textarea.note {
   min-height: calc(var(--ctl) * 2);
   resize: vertical;

@@ -1,5 +1,16 @@
 import { RowOpen } from '../row-open';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { ManilaPipe } from '../../core/dates';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -25,7 +36,10 @@ import { needsProgram } from '../../core/relief-needs-program';
 import { Icon } from '../../core/ui';
 import { reliefAppWord, reliefStageTone } from '../relief-steps';
 import { ReliefTabs } from './relief-kit';
-import { describeError } from '../../core/api-client';
+import { ApiError, describeError } from '../../core/api-client';
+import { isRefused } from '../../core/refused-read';
+import { ReliefRefused, ReliefStepRecord } from './relief-step-record';
+import type { RecordStep } from './relief-step-record';
 import { ReliefIntakeAssignmentApi } from '../../core/relief-intake-assignment-api';
 import { startReviewing } from '../../core/relief-review-start';
 import { ReliefOperationPage } from './relief-operation';
@@ -106,6 +120,10 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     started = detail.intake.history.find((e) => e.kind === 'under_review'),
     mapping = decision?.mapping ?? null,
     made = decision?.manual_decision ?? null,
+    // Live run H1.3 (25 Dec 2026): without the decision read, what the request itself says was given and decided.
+    own = detail.intake.decision ?? null,
+    given = [detail.program?.label, detail.intake.item?.label].filter(Boolean).join(' · '),
+    reason = made?.citizen_reason ?? own?.citizen_reason,
     // L21: a make-up pack is approved by a second person, never by the one who asked for it.
     askedByMe = stage === 'make_up_pending' && !!made?.actor?.person_id && made.actor.person_id === decision?.actor?.person_id,
     // Matrix G G2.9: an appeal whose past-relief check went stale since the decline.
@@ -117,14 +135,16 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     request: started ? 'Review started ' + dateTime(started.recorded_at) : 'Review started',
     program: mapping
       ? `${mapping.program.label} · ${mapping.line.item.label}: ${qtyUnit(mapping.line.quantity, mapping.line.item.unit.unit_code)}`
-      : 'Program chosen',
+      : given || 'Program chosen',
     coverage: staleAppeal ? 'Checked before the decline. Check it again to approve on appeal.' : 'Checked.',
     decision:
       stage === 'declined' || made?.kind === 'decline'
-        ? withEnded('Declined' + (made?.citizen_reason ? ': ' + made.citizen_reason : ''), stage === 'declined' && ended)
+        ? withEnded('Declined' + (reason ? ': ' + reason : ''), stage === 'declined' && ended)
         : made?.line
           ? `Approved · ${qtyUnit(made.line.quantity, made.line.unit.unit_code)}`
-          : 'Approved',
+          : detail.intake.approved_quantity && detail.intake.item
+            ? `Approved · ${qtyUnit(detail.intake.approved_quantity, detail.intake.item.unit_code)}`
+            : 'Approved',
     handout: stage === 'cancelled' ? 'Cancelled: the approved relief was not handed out.' : 'The family received the relief.',
   };
   const todo: Record<RequestStep, string> = {
@@ -212,6 +232,8 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     RowOpen,
     CursorPager,
     NotHere,
+    ReliefRefused,
+    ReliefStepRecord,
   ],
   templateUrl: './relief-intakes.html',
   styleUrl: './relief-intakes.css',
@@ -297,6 +319,7 @@ export class ReliefIntakesPage {
   private readonly lastPage = signal<StaffQueue | null>(null);
   private readonly lastDetail = signal<StaffDetail | null>(null);
   readonly rows = computed(() => (this.list.page() ?? this.lastPage())?.items ?? []);
+  private readonly sideRows = viewChild<ElementRef<HTMLElement>>('sideRows');
   /** Requests by operation (22 Dec 2026): the Operation column shows when the server names each request's operation. */
   readonly opOn = computed(() => this.rows().some((r) => r.operation !== undefined));
   /** Live test M11 (24 Dec 2026): the barangay chosen at the top, by name; '' for every barangay. */
@@ -375,6 +398,8 @@ export class ReliefIntakesPage {
   readonly decisionFor = signal('');
   /** The decision read failed for another reason than a missing program: the steps may be behind. */
   readonly decisionError = signal(false);
+  /** The server refused the decision read because of the person's access: its code and words (null when it didn't). */
+  readonly decisionRefused = signal<{ code: string; message: string } | null>(null);
   readonly ready = computed(() => {
     const d = this.detail();
     return !!d && (d.intake.stage === 'requested' || this.decisionFor() === d.intake.id);
@@ -391,6 +416,24 @@ export class ReliefIntakesPage {
       asked = steps.find((s) => s.key === this.stepParam());
     if (asked && (asked.state === 'done' || asked.state === 'now')) return asked.key;
     return steps.find((s) => s.state === 'now')?.key ?? null;
+  });
+  /**
+   * Live run H1.3 and H1.4 (25 Dec 2026): a finished step that its own page can't open reads as a record of what was
+   * chosen or decided. The server opens What to give only while the request is under review, and past relief and the
+   * decision only when it sent the decision read.
+   */
+  readonly record = computed<RecordStep | null>(() => {
+    const d = this.detail(),
+      step = this.open();
+    if (!d || this.steps().find((s) => s.key === step)?.state !== 'done') return null;
+    if (step === 'program') return d.intake.stage === 'under_review' ? null : step;
+    if (step !== 'coverage' && step !== 'decision') return null;
+    return this.decision()?.intake.id === d.intake.id ? null : step;
+  });
+  /** The refusal is said once: above the steps, unless the open step's own page is saying it. */
+  readonly refusedAbove = computed(() => {
+    const step = this.open();
+    return !!this.decisionRefused() && (!!this.record() || (step !== 'coverage' && step !== 'decision'));
   });
   readonly finished = computed(() => this.steps().length > 0 && !this.steps().some((s) => s.state === 'now'));
   /**
@@ -463,6 +506,16 @@ export class ReliefIntakesPage {
       const page = this.list.page();
       if (page) untracked(() => this.lastPage.set(page));
     });
+    // The list beside an open request scrolls inside its card (live run H1.15): the open request's row is brought into it.
+    afterRenderEffect(() => {
+      const box = this.sideRows()?.nativeElement;
+      if (!box || !this.id() || !this.rows().length) return;
+      const on = box.querySelector('.row.on');
+      if (!on) return;
+      const b = box.getBoundingClientRect(),
+        r = on.getBoundingClientRect();
+      if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - (b.height - r.height) / 2;
+    });
     effect(() => {
       const detail = this.model.detail();
       if (!detail) return;
@@ -502,6 +555,7 @@ export class ReliefIntakesPage {
     const epoch = ++this.decisionEpoch,
       id = detail.intake.id;
     this.decisionError.set(false);
+    this.decisionRefused.set(null);
     if (detail.intake.stage === 'requested') {
       this.decision.set(null);
       this.decisionFor.set(id);
@@ -518,7 +572,8 @@ export class ReliefIntakesPage {
     } catch (error) {
       if (epoch === this.decisionEpoch) {
         this.decision.set(null);
-        if (!needsProgram(error)) this.decisionError.set(true);
+        if (error instanceof ApiError && isRefused(error)) this.decisionRefused.set({ code: error.code, message: describeError(error) });
+        else if (!needsProgram(error)) this.decisionError.set(true);
       }
     } finally {
       if (epoch === this.decisionEpoch) this.decisionFor.set(id);

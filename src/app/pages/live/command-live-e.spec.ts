@@ -1014,6 +1014,19 @@ describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before
     expect(s.page.typed.leave()).toBe(true);
     expect(ask).toHaveBeenCalledTimes(1);
   });
+  it('Closure: what is written in the center admission’s own form asks too, and nothing once that form is put away', async () => {
+    const s = await loaded(setup('closure'));
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    s.page['applyCase'](bundle({ phase: 'responding', evacuees_transported: true }));
+    const association = signal('');
+    Object.assign(s.page, { admissionForm: () => ({ association, correction: signal('') }) });
+    expect(s.page.typed.leave()).toBe(true);
+    typing(s, () => association.set('The driver’s trip sheet'));
+    expect(s.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(1);
+    association.set('');
+    expect(s.page.typed.leave()).toBe(true);
+  });
   it('a choice made with a button is kept when someone else changes the incident', async () => {
     const s = await loaded(setup('response'));
     s.page['applyCase'](bundle());

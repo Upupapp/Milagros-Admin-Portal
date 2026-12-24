@@ -503,3 +503,58 @@ describe('transport admission: who may approve the closure', () => {
     expect(p.reviewWhy()).toBe('You don’t have a current MDRRMO review assignment for this incident.');
   });
 });
+
+describe('transport admission: the saved confirmation (live run H1.6, 25 Dec 2026)', () => {
+  it('folds to one line once confirmed, and is open for the reviewer or when it no longer matches', async () => {
+    const c = context(),
+      v = preview();
+    const link = {
+      id: 'link',
+      revision: 1,
+      transport_history_id: 'transport-history',
+      selected_count: 2,
+      family_reference: 'Synthetic family',
+      members: v.members,
+      source: v.source,
+      event: null,
+      event_association_source: 'Synthetic source',
+      confirmed_by_label: 'Recorder',
+      confirmed_at: c.checked_at,
+      supersedes_revision: null,
+      correction_reason: null,
+      current: {
+        availability: 'available' as const,
+        as_of: c.checked_at,
+        members: [{ member_id: 'one', state: 'departed' as const, centre_label: null, room_label: null }],
+      },
+      mdrrmo_review: null,
+    };
+    const confirmed: AdmissionContext = { ...c, state: 'confirmed', link_revision: 1, link };
+    const { fixture, p } = await setup({ rendered: true, extra: { get: vi.fn().mockResolvedValue(confirmed) } });
+    const el = fixture.nativeElement as HTMLElement,
+      saved = () => el.querySelector<HTMLDetailsElement>('details.adone')!;
+    await until(
+      () => !!saved(),
+      () => fixture.detectChanges(),
+    );
+    expect(saved().open).toBe(false);
+    expect(saved().querySelector('summary')!.textContent).toContain('Synthetic family · 2 people · Synthetic center / Synthetic room');
+    // Each person once, with where they are now beside the name.
+    expect(Array.from(saved().querySelectorAll('.apeople li b')).map((x) => x.textContent)).toEqual([
+      'Selected person',
+      'Other admitted person',
+    ]);
+    expect(saved().querySelector('.apeople li span')!.textContent).toBe('Recorded departed');
+    expect(el.textContent).toContain('The closure is approved by a different person');
+    fixture.componentRef.setInput('reviewing', true);
+    fixture.detectChanges();
+    expect(saved().open).toBe(true);
+    // The review panel beside it says who approves, so it is not said twice.
+    expect(el.textContent).not.toContain('The closure is approved by a different person');
+    fixture.componentRef.setInput('reviewing', false);
+    p.context.set({ ...confirmed, state: 'review_needed' });
+    fixture.detectChanges();
+    expect(saved().open).toBe(true);
+    expect(saved().textContent).toContain('no longer matches');
+  });
+});

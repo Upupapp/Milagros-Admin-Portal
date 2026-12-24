@@ -5,7 +5,7 @@ import { ActivatedRoute, ParamMap, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { keepInAddress } from '../../core/address-filters';
 import { API_CONFIG } from '../../core/api-config';
-import { describeError } from '../../core/api-client';
+import { ApiError, describeError } from '../../core/api-client';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NORMAL_TRANSFER_CONTRACT as C } from '../../core/normal-transfer-types';
 import type { Context, Inbox } from '../../core/normal-transfer-types';
@@ -45,6 +45,12 @@ export class NormalTransferInbox {
   readonly state = signal<'' | 'reserved' | 'in_transit'>('');
   readonly busy = signal(false);
   readonly error = signal('');
+  /**
+   * Live run H2.DRRM.2 (25 Dec 2026): the server answers "not found" when the receiving center an Office assignment names
+   * is no longer on record. Nothing the person opened was deleted: they have no receiving center, and the page says so.
+   */
+  readonly centreGone = signal(false);
+  readonly noCentre = computed(() => this.centreGone() || this.context()?.receiving_centres.length === 0);
   readonly stateText = transferStateText;
   readonly reasonText = transferReasonText;
   /** Office assignments opens only for someone who may give them. */
@@ -95,6 +101,7 @@ export class NormalTransferInbox {
     this.page.set(null);
     this.centre.set('');
     this.error.set('');
+    this.centreGone.set(false);
     this.busy.set(false);
     if (!allowed || !this.enabled) return;
     this.busy.set(true);
@@ -122,7 +129,9 @@ export class NormalTransferInbox {
         await this.loadPage(null, epoch);
       }
     } catch (error) {
-      if (epoch === this.epoch) this.error.set(this.message(error));
+      if (epoch !== this.epoch) return;
+      if (!this.context() && error instanceof ApiError && error.status === 404) this.centreGone.set(true);
+      else this.error.set(this.message(error));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

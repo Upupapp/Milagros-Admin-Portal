@@ -25,6 +25,7 @@ import type { DecisionEditorIntent } from '../relief-decision-editor';
 import { revealAlert } from '../reveal-alert';
 import { ReliefSteps } from '../relief-steps';
 import { ReliefTabs } from './relief-kit';
+import { ReliefRefused } from './relief-step-record';
 import { Icon } from '../../core/ui';
 /**
  * Live test G1.7 (24 Dec 2026): why taking a request off the waiting list didn't go through, with the next step. A server
@@ -42,13 +43,13 @@ export function offListError(e: unknown): string {
 @Component({
   selector: 'app-live-relief-decision',
   host: { '[class.embedded]': 'embedded()' },
-  imports: [RouterLink, ReliefDecisionEditor, ReliefSteps, ReliefTabs, Icon],
+  imports: [RouterLink, ReliefDecisionEditor, ReliefSteps, ReliefTabs, Icon, ReliefRefused],
   template: `
 @if(canView()&&enabled&&!embedded()){<app-relief-tabs scope="none" active="requests" sub="needs" />}
 @if(!embedded()){<app-relief-steps [id]="id()" current="decision" [stage]="model.context()?.intake?.stage??(model.needsProgram()?'under_review':null)" [mapped]="model.context()?true:model.needsProgram()?false:null">@if(model.context()){<button type="button" class="btn" [disabled]="model.busy()||!!model.pending()" (click)="dispatch({kind:'refresh'})"><app-icon name="rotate" [size]="16"/>Reload request</button>}</app-relief-steps>}
 @if(!canView()||!enabled){<p role="status">Deciding on this request needs your own staff account with Relief &amp; logistics access.</p>}@else{
 @if(model.busy()&&!model.context()){<p role="status">Loading the request…</p>}
-@if(model.error()&&!model.context()){@if(model.needsProgram()){<section class="card nextcard"><div><h2>Choose a program first</h2><p>Past relief and the decision are checked against the program, item and amount you choose in step 2.</p></div><a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'assessment']">Go to step 2: Choose what to give<app-icon name="arrow" [size]="16"/></a></section>}@else{<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}}
+@if(model.error()&&!model.context()){@if(model.needsProgram()){<section class="card nextcard"><div><h2>Choose a program first</h2><p>Past relief and the decision are checked against the program, item and amount you choose in step 2.</p></div><a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',id(),'assessment']">Go to step 2: Choose what to give<app-icon name="arrow" [size]="16"/></a></section>}@else if(model.refused()){<app-relief-refused [code]="model.refused()" [message]="model.error()" />}@else{<p role="alert">{{model.error()}}</p><button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}}
 @if(model.blockingMapping();as mapping){<section class="card stack"><h2>An earlier program choice is not confirmed yet</h2><p>Check it before you save anything on this page.</p><a routerLink="/sakuna/relief-and-logistics/mapping-recovery">Check the earlier program choice</a></section>}
 @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
 @if(model.blockingCoverage();as pending){<section class="card stack"><h2>Another step on this request is not confirmed yet</h2><p>Check it before you save anything else here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'coverage']">Open Past relief</a></section>}

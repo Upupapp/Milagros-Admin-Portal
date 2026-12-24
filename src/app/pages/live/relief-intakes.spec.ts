@@ -9,11 +9,13 @@ import { ReliefCoverageApi } from '../../core/relief-coverage-api';
 import { ReliefIntakeAssessmentModel } from '../../core/relief-intake-assessment';
 import type { StaffDetail } from '../../core/relief-intake-types';
 import { ReliefIntakesPage, requestNow, requestSteps } from './relief-intakes';
+import { stepRecord } from './relief-step-record';
+import { ApiError } from '../../core/api-client';
+import { until } from '../../../testing/until';
 import { reliefNeedsMatcher } from '../../core/relief-needs-route';
 import { CurrentRound } from '../../core/relief-current-round';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { NavHistory } from '../../core/nav-history';
-import { until } from '../../../testing/until';
 
 @Component({ template: '' })
 class Elsewhere {}
@@ -84,6 +86,19 @@ describe('ReliefIntakesPage', () => {
     expect(one.init).toHaveBeenCalledWith('staff-person', 'intake-3');
     expect(one.page.id()).toBe('intake-3');
     expect(one.page.stepParam()).toBe('coverage');
+  });
+
+  it('live run H1.15: the open request is scrolled into the list beside it, inside the list, not the page', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i9' });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('ul.rows')) return { top: 100, bottom: 500, height: 400 } as DOMRect;
+      if (this.matches('.row.on')) return { top: 900, bottom: 960, height: 60 } as DOMRect;
+      return { top: 0, bottom: 0, height: 0 } as DOMRect;
+    });
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    x.page.list.page.set({ items: [listRow('i2'), listRow('i9')], next_cursor: null } as never);
+    x.render();
+    await until(() => ((x.harness.routeNativeElement as HTMLElement).querySelector('ul.rows')?.scrollTop ?? 0) > 0);
   });
 
   it('says why nothing loads without an API connection or without the actual authorized account', async () => {
@@ -479,6 +494,94 @@ describe('ReliefIntakesPage', () => {
     const text = x.render();
     expect(text).toContain('Open the next request');
     expect(text).not.toContain('Back to Hand out');
+  });
+
+  describe('live run H1.3 and H1.4 (25 Dec 2026): a finished step reads as a record', () => {
+    const handedOut = {
+      intake: {
+        id: 'i2',
+        stage: 'received',
+        history: [],
+        need: 'Sample need',
+        item: { label: 'Family food pack', unit_code: 'pack', precision: 0 },
+        requested_quantity: null,
+        approved_quantity: '1.000',
+        decision: { kind: 'approve', recorded_at: '2026-12-13T03:20:00Z', citizen_reason: 'Sample reason' },
+        dependency: { reasons: [], status: 'available' },
+      },
+      family: { family_name: 'Sample family', members: [] },
+      program: { key: 'food', label: 'Food / Relief Assistance', label_source: 'current_lookup' },
+      operation: { id: 'o1', code: 'S-1', name: 'Sample relief operation' },
+      assessment: null,
+      capabilities: { start_assessment: { allowed: false, reasons: [] } },
+    } as unknown as StaffDetail;
+    const open = async (step: string, who = person()) => {
+      const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i2/' + step, who });
+      // The server refuses the decision read: the family's evacuation record is another office's.
+      (TestBed.inject(ReliefCoverageApi) as unknown as { decision: ReturnType<typeof vi.fn> }).decision.mockRejectedValue(
+        new ApiError(403, 'COVERAGE_EVAC_OFFICE_SCOPE', 'Current explicit evacuation office scope required'),
+      );
+      x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+      x.page.model.detail.set(handedOut as never);
+      await until(
+        () => x.page.decisionFor() === 'i2',
+        () => x.harness.fixture.detectChanges(),
+      );
+      const text = x.render().replace(/\s+/g, ' ');
+      const facts = Array.from((x.harness.routeNativeElement as HTMLElement).querySelectorAll('.sbody dl > div')).map(
+        (d) => d.querySelector('dt')!.textContent + ': ' + d.querySelector('dd')!.textContent,
+      );
+      return { ...x, text, facts };
+    };
+
+    it('Approve or decline shows what was decided, with no error and no Try again', async () => {
+      const { text, facts } = await open('decision');
+      expect(facts).toEqual([
+        'Decision: Approved',
+        'Decided on: 13 Dec 2026, 11:20 AM',
+        'Approved amount: 1 pack',
+        'Reason the family was given: Sample reason',
+      ]);
+      expect(text).toContain('Approved · 1 pack');
+      expect(text).not.toContain('Try again');
+      expect(text).not.toContain("You don't have access to the evacuation office of this record");
+      // Why the rest isn't shown is said once, with who can change it.
+      expect(text.split('kept by an office you aren’t assigned to').length).toBe(2);
+      expect(text).toContain('Ask the Super Admin to assign it to you.');
+      expect(text).not.toContain('Select Reload');
+    });
+
+    it('What to give shows the program, the item and the operation, never "Start the assessment"', async () => {
+      const { facts, text } = await open('assessment');
+      expect(facts).toEqual([
+        'Program: Food / Relief Assistance',
+        'What to give: Family food pack: 1 pack',
+        'Relief operation: Sample relief operation',
+      ]);
+      expect(text).not.toContain('Start the assessment');
+    });
+
+    it('someone who gives office assignments gets the link, not "ask the Super Admin"', async () => {
+      const { text, facts, harness } = await open('coverage', { ...person(), superAdmin: true });
+      expect(facts).toEqual(['Past relief: Checked before the decision']);
+      expect(text).not.toContain('Ask the Super Admin');
+      const link = Array.from((harness.routeNativeElement as HTMLElement).querySelectorAll('a')).find(
+        (a) => a.textContent!.trim() === 'Open Office assignments',
+      );
+      expect(link!.getAttribute('href')).toBe('/access/permissions/office-access?domain=evacuation');
+    });
+
+    it('uses the decision read when the server sent it', () => {
+      const facts = stepRecord('decision', handedOut, {
+        manual_decision: {
+          kind: 'decline',
+          line: null,
+          recorded_at: '2026-12-13T03:20:00Z',
+          citizen_reason: 'Not in this operation',
+        },
+      } as never);
+      expect(facts.map((f) => f.value)).toEqual(['Declined', '13 Dec 2026, 11:20 AM', 'Not in this operation']);
+    });
   });
 
   it('Redesign A: the step to do follows the status, the program and the past relief check', () => {

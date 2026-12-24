@@ -398,7 +398,46 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     // The phase the list is narrowed to is said beside a way back to every report (test matrix E5.3).
     expect(t.text()).toContain('Only reports in the Responding phase.');
     expect(t.text()).not.toContain('No incident reports yet');
+    // "List only" with no report: no panel asking to select one (live run H1.14, 25 Dec 2026).
+    t.button('List only')!.click();
+    await t.settle(() => !!t.body.querySelector('.bsplit.few'));
+    expect(t.body.querySelector('aside[aria-label="Selected report"]')).toBeNull();
   });
+
+  it('live run H1.13: with no location on the page the map is left out and the list says so', async () => {
+    register = () => ({
+      status: 200,
+      body: { items: [APP, STAFF, LEGACY], next_cursor: null, sources: { command: ok(2), legacy: ok(1) } } satisfies RegisterPage,
+    });
+    const t = await open('sa', '/sakuna/incident-reports');
+    if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
+    await t.settle(() => t.text().includes('0 of 3 reports on this page have a location, so there is no map to show.'));
+    expect(t.body.querySelector('app-incident-map')).toBeNull();
+    expect(t.body.querySelectorAll('.mapsplit.solo tbody tr').length).toBe(3);
+  });
+
+  for (const [n, few] of [
+    [2, true],
+    [5, false],
+  ] as const) {
+    it(`live run H1.13 and H1.14: ${n} reports ${few ? 'have the map above and the panel under them' : 'stand beside the map and the panel'}`, async () => {
+      const location = { description: 'Sample place (test only)', lat: 0.01, lng: 0.02, mode: 'manual' };
+      const items = Array.from({ length: n }, (_, i) => ({ ...STAFF, id: STAFF.id.slice(0, -1) + i, ref: 'IR-2026-001' + i, location }));
+      register = () => ({
+        status: 200,
+        body: { items, next_cursor: null, sources: { command: ok(n), legacy: ok(0) } } satisfies RegisterPage,
+      });
+      const t = await open('sa', '/sakuna/incident-reports');
+      if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
+      await t.settle(() => t.body.querySelectorAll('.mapsplit tbody tr').length === n);
+      expect(t.body.querySelector('.mapsplit app-incident-map')).not.toBeNull();
+      expect(!!t.body.querySelector('.mapsplit.few')).toBe(few);
+      t.button('List only')!.click();
+      await t.settle(() => t.body.querySelectorAll('.bsplit tbody tr').length === n);
+      expect(t.body.querySelector('aside[aria-label="Selected report"] .ref')).not.toBeNull();
+      expect(!!t.body.querySelector('.bsplit.few')).toBe(few);
+    });
+  }
 
   it('test matrix E5.3: with none open, `?status=open` says no report is open (not "none yet") and "Show all reports" brings them back', async () => {
     register = (c) => {
@@ -733,7 +772,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
     await t.settle(() => t.text().includes('IR-2026-0002'));
     expect(t.body.querySelector('app-incident-map')).toBeNull();
-    expect(t.text()).toContain('0 of 3 reports on this page have a location, so there is no map.');
+    expect(t.text()).toContain('0 of 3 reports on this page have a location, so there is no map to show.');
   });
 
   it('opens an older-app report on its own page, with its photo, and acknowledges then closes it with the version', async () => {

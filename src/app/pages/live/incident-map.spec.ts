@@ -146,6 +146,39 @@ describe('Incident map', () => {
   });
 });
 
+describe('Incident map, tall (live run H1.13)', () => {
+  const was = globalThis.ResizeObserver;
+  afterEach(() => (globalThis.ResizeObserver = was));
+
+  it('has no fixed shape and is redrawn to the room its card gives it', async () => {
+    let measure: ResizeObserverCallback = () => undefined;
+    globalThis.ResizeObserver = class {
+      constructor(cb: ResizeObserverCallback) {
+        measure = cb;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AccessService, useValue: { current: signal({ id: 'p1' }) } }],
+    });
+    const f = TestBed.createComponent(IncidentMap);
+    f.componentRef.setInput('shape', 'tall');
+    f.componentRef.setInput('pins', [pin('a', 'received', 0.01, 0.02)]);
+    f.detectChanges();
+    await f.whenStable();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.classList.contains('tall')).toBe(true);
+    expect(el.querySelector<HTMLElement>('.map')!.style.aspectRatio).toBe('');
+    expect(el.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 768 600');
+    // 384 wide and 500 tall on the screen: the drawing takes the same shape, so nothing is stretched.
+    measure([{ contentRect: { width: 384, height: 500 } } as ResizeObserverEntry], {} as ResizeObserver);
+    f.detectChanges();
+    expect(el.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 768 1000');
+  });
+});
+
 describe('Incident map framing (core/centre-map.ts)', () => {
   it('unprojects what it projects', () => {
     const p = projectPoint(12.3, 123.5, 12),

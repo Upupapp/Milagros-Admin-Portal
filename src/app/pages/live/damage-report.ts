@@ -50,7 +50,7 @@ import { Icon } from '../../core/ui';
       </ul>
     </section>
 
-    <section class="c" aria-labelledby="re-n">
+    <section class="c wide" aria-labelledby="re-n">
       <header><h2 id="re-n">Needs</h2><app-icon name="box" [size]="20" /></header>
       <ul class="needs">
         @for (x of needs(); track $index) {
@@ -64,7 +64,7 @@ import { Icon } from '../../core/ui';
     :host { display: contents; }
     .c { overflow-wrap: anywhere; } small { display: block; color: var(--slate); font-size: var(--fs-xs); font-weight: 400; }
 
-    .green { grid-column: span 2; gap: var(--s-4); }
+    .green { grid-column: span 2; gap: var(--s-4); } .wide { grid-column: span 2; }
     .top { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-4); }
     .where { flex: 1 1 12rem; min-width: 0; } .where h2 { font-size: var(--fs-3xl); line-height: 1.15; } .where p { margin: var(--s-0) 0 var(--s-2); }
     .nums { display: flex; gap: var(--s-3); } .nums > div { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: var(--s-3); padding: var(--s-3) var(--s-5) var(--s-3) var(--s-3); border-radius: var(--r-lg); background: var(--on-brand-soft); }
@@ -75,15 +75,16 @@ import { Icon } from '../../core/ui';
 
     .costs { font-size: var(--fs-sm); gap: var(--s-2); } .costs div { height: var(--s-2); } .costs small { margin-top: var(--s-1); } .split { min-height: var(--s-8); }
 
-    .needs { flex: 1; display: flex; flex-direction: column; gap: var(--s-2); }
-    .needs li { flex: 1; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-50); }
+    /* Across the page, two or three needs to a row. */
+    .needs { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-2); }
+    .needs li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-50); }
     .needs app-icon { flex: none; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); border-radius: var(--r-pill); background: var(--white); color: var(--brand); }
     .needs p { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-md); font-weight: 500; } .needs b { text-align: right; font-size: var(--fs-2xl); line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; } .needs b small { margin-top: var(--s-0); }
     .needs .none { justify-content: center; min-height: 6rem; color: var(--slate); font-size: var(--fs-md); }
     /* One need fills the card: its number first, then what it is. */
     .needs li:only-child:not(.none) { flex-direction: column; justify-content: center; gap: var(--s-2); text-align: center; } .needs li:only-child app-icon { width: var(--s-8); height: var(--s-8); } .needs li:only-child p { flex: none; order: 1; }
     .needs li:only-child b { display: flex; align-items: baseline; gap: var(--s-2); font-size: var(--fs-4xl); }
-    @media (max-width: 700px) { .green { grid-column: auto; } .nums { flex: 1 1 100%; } .nums > div { flex: 1; grid-template-columns: auto minmax(0, 1fr); padding: var(--s-2) var(--s-3); column-gap: var(--s-2); } .nums app-icon { width: var(--ctl); height: var(--ctl); } .nums dd { font-size: var(--fs-3xl); } .from { flex-direction: column; } }
+    @media (max-width: 700px) { .green, .wide { grid-column: auto; } .nums { flex: 1 1 100%; } .nums > div { flex: 1; grid-template-columns: auto minmax(0, 1fr); padding: var(--s-2) var(--s-3); column-gap: var(--s-2); } .nums app-icon { width: var(--ctl); height: var(--ctl); } .nums dd { font-size: var(--fs-3xl); } .from { flex-direction: column; } }
   `,
 })
 export class DamageReport {

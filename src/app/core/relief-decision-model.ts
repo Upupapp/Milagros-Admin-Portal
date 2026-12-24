@@ -1,4 +1,5 @@
 import { NEEDS_PROGRAM, needsProgram } from './relief-needs-program';
+import { isRefused } from './refused-read';
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
 import { assessmentBodyHash, canonicalAssessmentJSON } from './relief-intake-assessment';
@@ -78,6 +79,8 @@ export class ReliefDecisionModel {
   readonly error = signal('');
   /** The request has no program yet, so this step cannot open: the page points back to step 2. */
   readonly needsProgram = signal(false);
+  /** The code of a read the server refused because of the person's access; '' otherwise. Trying again can't help then. */
+  readonly refused = signal('');
   readonly locked = computed(
     () =>
       this.busy() || this.conflict() || this.storageError() || !!this.pending() || !!this.blockingCoverage() || !!this.blockingMapping(),
@@ -97,6 +100,7 @@ export class ReliefDecisionModel {
   }
   private fail(error: unknown) {
     this.needsProgram.set(needsProgram(error));
+    this.refused.set(error instanceof ApiError && isRefused(error) ? error.code : '');
     this.error.set(
       error instanceof ApiError && error.code === 'DECISION_COMMAND_UNRESOLVED'
         ? 'The original decision result is not yet confirmed. Keep its reference; another decision remains blocked.'

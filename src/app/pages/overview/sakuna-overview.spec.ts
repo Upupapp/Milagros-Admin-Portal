@@ -6,7 +6,7 @@ import { AccessService, Person } from '../../core/access';
 import { CoordinationApi } from '../../core/coordination-api';
 import { ApiError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
-import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
+import { SakunaOverviewApi, openReportsLine } from '../../core/sakuna-analytics-api';
 import { until } from '../../../testing/until';
 import { SakunaOverview } from './sakuna-overview';
 import { PinnedDisasters } from '../../core/disasters-api';
@@ -856,7 +856,16 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Response times')).toContain('Report to dispatch, median Too few cases');
   });
 
-  it('v0.7: names the events with active cases (events store no active state) and counts relief waiting for review', async () => {
+  it('live run H3.4: the banner names the reports still open and their disasters, never an "active" event', () => {
+    const e = (name: string, active_cases: number) => ({ name, active_cases });
+    expect(openReportsLine([])).toBe('');
+    expect(openReportsLine([e('Sample flood', 1)])).toBe('1 report still open: Sample flood');
+    expect(openReportsLine([e('Sample typhoon', 3), e('Sample flood', 1), e('Sample landslide', 2)])).toBe(
+      'Reports still open: Sample typhoon (3), Sample flood (1) and 1 more',
+    );
+  });
+
+  it('v0.7: names the disasters with reports still open (events store no active state) and counts relief waiting for review', async () => {
     const cmd = {
       ...INCIDENTS.command,
       data: {
@@ -874,7 +883,7 @@ describe('DB-13 Sakuna overview', () => {
       'evacuation',
     );
     expect(Array.from(el.querySelectorAll('.banner .pill')).map((p) => p.textContent?.trim())).toContain(
-      'Event with active cases now: Sample typhoon (test only)',
+      '4 reports still open: Sample typhoon (test only)',
     );
     expect(block('Relief and stock')).toContain('Waiting for review 7');
   });
@@ -932,7 +941,17 @@ describe('DB-13 Sakuna overview', () => {
     );
     expect(api.summary).not.toHaveBeenCalled();
     expect(api.incidents).toHaveBeenCalled();
+    // Live run H2.TGT.4: nor for the center figures; the advisories are theirs, so they are asked for.
+    expect(api.centres).not.toHaveBeenCalled();
+    expect(api.advisories).toHaveBeenCalled();
     expect(block('Incident trend')).not.toContain('Try again');
+  });
+
+  it('live run H2.TGT.4: without incidents, centers or advisories in their access none is asked for, and nothing reads as an error', async () => {
+    const { api, el } = await render({}, { superAdmin: false, tabs: { sakuna: { subs: ['relief-and-logistics'], items: {} } } });
+    expect(api.summary).toHaveBeenCalled();
+    for (const ask of [api.incidents, api.centres, api.advisories]) expect(ask).not.toHaveBeenCalled();
+    expect(el.textContent).not.toContain('Try again');
   });
 
   it('QA-04 H5: the Hotlines card counts the contacts live in the app, from the list the app reads', async () => {

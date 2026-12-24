@@ -81,7 +81,7 @@ const who = (vulnerability = true): Person => ({
   superAdmin: false,
   scope: 'lgu',
   tabs: {
-    sakuna: { subs: ['evacuee-monitoring', 'evacuation-centres'], items: {} },
+    sakuna: { subs: ['evacuee-monitoring', 'evacuation-centres', 'centre-profiles'], items: {} },
     ...(vulnerability ? { residents: { subs: ['household-vulnerability'], items: {} } } : {}),
   },
 });

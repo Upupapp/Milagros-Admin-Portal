@@ -47,7 +47,7 @@ function setup(view = 'intake') {
   TestBed.configureTestingModule({
     imports: [LiveCommandPage],
     providers: [
-      { provide: AccessService, useValue: { current } },
+      { provide: AccessService, useValue: { current, viewingAs: () => false } },
       { provide: CommandApi, useValue: api },
       { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap({})) } },
     ],
@@ -339,6 +339,8 @@ describe('S03 protected command state', () => {
       evidence_digest: 'digest',
     } as unknown as CommandBundle);
     expect(page.transportReviewBlock()).toBeNull();
+    expect(page.approverIsSomeoneElse()).toBe(false);
+    expect(page.stepLine('closure-review')).toBe('Open the proof, then approve or send it back.');
     page.admissionReview.set({
       revision: 2,
       ready: true,
@@ -350,6 +352,9 @@ describe('S03 protected command state', () => {
       },
     });
     const block = page.transportReviewBlock()!;
+    // Live run R-A7.5 (25 Dec 2026): the step above agrees with the review: it waits for another officer, not "Your turn".
+    expect(page.approverIsSomeoneElse()).toBe(true);
+    expect(page.stepLine('closure-review')).toContain('Another MDRRMO officer approves it.');
     expect(block.why).toEqual(['A Super Admin can’t hold the MDRRMO assignment, so an MDRRMO officer approves it.']);
     expect(block.assignment).toBe(true);
     // Sending it back needs no MDRRMO assignment (the server's rule), and sends no admission fields.
@@ -1568,6 +1573,100 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(page.readiness().source).toBe('Sample roll call');
     expect(page.readiness().roster_checked).toBe(true);
   });
+  it('live run H1.6: every open report is listed; the closed ones are folded under their line, and a search finds them', async () => {
+    const c = (n: number, phase: string) => ({ ...caseAt(phase, null), id: 'q' + n, ref: 'IR-2026-00' + n }) as unknown as CommandCase;
+    const closed = Array.from({ length: 12 }, (_, i) => c(50 + i, 'closed'));
+    const list = vi.fn().mockResolvedValue({ items: [...closed, c(10, 'received'), c(11, 'validated')], next_cursor: null });
+    const { page, fixture, el } = await render(['View'], caseAt('received', null), 'queue', '.blist', { list });
+    const shown = () => el.querySelectorAll('.blist tbody button.rowpick').length;
+    const line = () => el.querySelector('.blist tr.qsep th')!;
+    const press = (within: Element, label: string) => {
+      Array.from(within.querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent!.trim() === label)!
+        .click();
+      fixture.detectChanges();
+    };
+    expect(shown()).toBe(2);
+    expect(el.querySelector('#cq-h .bnote')!.textContent).toBe('2 open · 12 closed');
+    expect(line().textContent).toContain('Closed reports · 12');
+    // A short list has the panel under it, not beside it.
+    expect(el.querySelector('.bsplit.few > .bpanel')).not.toBeNull();
+    press(line(), 'Show');
+    expect(shown()).toBe(12);
+    press(el.querySelector('section[aria-labelledby="cq-h"] .bfoot')!, 'Show more closed reports');
+    expect(shown()).toBe(14);
+    press(line(), 'Hide');
+    expect(shown()).toBe(2);
+    page.search.set('IR-2026-0050');
+    fixture.detectChanges();
+    expect(shown()).toBe(1);
+  });
+  it('H1.10 (25 Dec 2026): a team in use links the incident that holds it, and See its history goes to the history, newest first', async () => {
+    const event = (id: string, action: string, incident?: [string, string]) => ({
+      id,
+      action,
+      recorded_at: '2026-12-24T14:0' + id + ':00Z',
+      snapshot: { readiness: null },
+      incident_id: incident?.[0] ?? null,
+      incident_ref: incident?.[1] ?? null,
+    });
+    const resource = {
+      id: 'a',
+      version: 3,
+      name: 'Sample water rescue team',
+      kind: 'team',
+      office_id: 'office',
+      barangay_ids: ['b1'],
+      lead_person_id: 'p1',
+      member_person_ids: ['p1'],
+      quantity: 1,
+      reserved_quantity: 1,
+      capabilities: [],
+      notes: '',
+      readiness: null,
+      readiness_fingerprint: null,
+    };
+    // The server pages from the oldest event: the incident the team is on is on the second page.
+    const resourceHistory = vi.fn(async (_id: string, cursor?: string) =>
+      cursor
+        ? { items: [event('4', 'allocated:x2', ['case-18', 'IR-2026-0018'])], next_cursor: null }
+        : {
+            items: [
+              event('1', 'create'),
+              event('2', 'allocated:x1', ['case-13', 'IR-2026-0013']),
+              event('3', 'released:x1', ['case-13', 'IR-2026-0013']),
+            ],
+            next_cursor: 'next',
+          },
+    );
+    const { fixture, el, page } = await render(['View', 'Edit', 'Verify'], caseAt('validated', null), 'resource-edit', '.tside', {
+      getResource: vi.fn().mockResolvedValue({ resource, readiness_current: false, reason: null, available_quantity: 0 }),
+      resourceHistory,
+    });
+    await until(
+      () => page.holding().length > 0,
+      () => fixture.detectChanges(),
+    );
+    const bar = el.querySelector('.lockbar[role="status"]')!;
+    const links = Array.from(bar.querySelectorAll('a')).map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+    expect(links).toEqual([['Open IR-2026-0018', '/sakuna/command-and-response/incident/case-18']]);
+    expect(Array.from(el.querySelectorAll('.thist .thline b')).map((b) => b.textContent)).toEqual([
+      'Sent to incident IR-2026-0018',
+      'Back from incident IR-2026-0013 · readiness to be checked again',
+      'Sent to incident IR-2026-0013',
+      'Added',
+    ]);
+    page.historyOpen.set(false);
+    fixture.detectChanges();
+    Array.from(bar.querySelectorAll('button'))
+      .find((b) => b.textContent!.includes('See its history'))!
+      .click();
+    await until(
+      () => document.activeElement?.id === 'cl-thist-h',
+      () => fixture.detectChanges(),
+    );
+    expect(page.historyOpen()).toBe(true);
+  });
   // E2E (11 Dec 2026): the last fixes from the final run.
   it('E2E (11 Dec 2026): a saved action’s note stays on the screen the page opens next, until the next action', async () => {
     const validated = { ...caseAt('validated', null, 2), triage: { decision: 'validate', requirements: [] } } as unknown as CommandCase;
@@ -2312,6 +2411,10 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(form.textContent).toContain('rescue.jpg');
     expect(Array.from(form.querySelectorAll('button')).map((b) => b.textContent!.trim())).toEqual([]);
     expect(form.querySelector('label.filepick')).toBeNull();
+    // The step's own code never shows ("admission.confirm" in So far).
+    expect(page.historyWord('admission.confirm')).toBe('Center admission confirmed');
+    // Live run H1.6: the outcome and the people helped stand side by side.
+    expect(Array.from(form.querySelectorAll('.formgrid > label.field select, .formgrid > label.field input')).length).toBe(2);
   });
   it('E2E round 9: a readiness time is to the minute in its field', async () => {
     const changed = new Date(Date.now() - 2 * 3_600_000).toISOString();
