@@ -9,6 +9,7 @@ import { plainKey } from '../../core/plain-words';
 import { preparednessError } from '../../core/preparedness-api';
 import { CHECKS, GROUP_WORDS, RiskGroup, RiskProfileApi, RiskRow, small } from '../../core/risk-profile-api';
 import { Icon } from '../../core/ui';
+import { textHas } from '../../core/text-match';
 import { KpiCard } from '../kpi-card';
 import { ListState } from '../live/live-bits';
 import { PageFrame } from '../page-frame';
@@ -234,14 +235,13 @@ export class RiskProfilesBoard {
   protected readonly shown = computed(() => {
     const k = this.risk(),
       g = this.group(),
-      c = this.checks(),
-      q = this.find().trim().toLowerCase();
+      c = this.checks();
     const list = this.rows().filter(
       (r) =>
         (k === 'all' || r.risk === k) &&
         (g === 'all' || r.group === g) &&
         (c === 'all' || (r.group !== 'unassessed' && (c === 'complete') === (r.readiness.complete === 5))) &&
-        (!q || [r.barangay, r.hazard].some((v) => v.toLowerCase().includes(q))),
+        [r.barangay, r.hazard].some((v) => textHas(v, this.find())),
     );
     return [...list].sort(this.sort() === 'name' ? (a, b) => a.barangay.localeCompare(b.barangay) : attention);
   });

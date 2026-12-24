@@ -24,6 +24,7 @@ import {
 import { exactDateTime } from '../core/dates';
 import { Toasts } from '../core/toast';
 import { peso } from '../core/money';
+import { textHas } from '../core/text-match';
 @Component({
   selector: 'app-assessments',
   imports: [FormsModule, RouterLink, AssessmentEvidenceView],
@@ -66,7 +67,7 @@ export class AssessmentsPage {
         (r) =>
           r.data.event === this.event() &&
           (this.status() === 'All' || r.status === this.status()) &&
-          `${r.id} ${r.data.barangay} ${r.data.source}`.toLowerCase().includes(this.query().toLowerCase()),
+          textHas(`${r.id} ${r.data.barangay} ${r.data.source}`, this.query()),
       ),
   );
   readonly summary = computed(() => consolidateAssessments(this.store.scoped(this.access.current()), this.event()));

@@ -12,7 +12,7 @@ import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { BarangayIds } from '../../core/incident-register-api';
-import { searchWords } from '../../core/text-match';
+import { textHas } from '../../core/text-match';
 import { ApiError, FieldLabels, describeError, isStaleWrite } from '../../core/api-client';
 import { plural } from '../../core/overview';
 import { familyNeeds } from '../../core/family-needs';
@@ -413,11 +413,9 @@ export class LiveEvacuees {
   }
   readonly shownRows = computed(() => {
     // Edge matrix K5 (24 Dec 2026): accents and case don't matter ("nino" finds "Niño"), as on Check in a family.
-    const q = searchWords(this.query());
-    if (!q) return this.narrowed();
-    return this.narrowed().filter(
-      (c) => searchWords(c.display.family_name).includes(q) || c.display.members.some((m) => searchWords(m.name).includes(q)),
-    );
+    const q = this.query();
+    if (!q.trim()) return this.narrowed();
+    return this.narrowed().filter((c) => textHas(c.display.family_name, q) || c.display.members.some((m) => textHas(m.name, q)));
   });
   /** The registry's selected row (the first shown until one is picked). */
   readonly pickedId = signal('');

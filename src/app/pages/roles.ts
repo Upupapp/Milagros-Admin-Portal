@@ -4,6 +4,7 @@ import { AccessService } from '../core/access';
 import { tabByKey } from '../core/nav';
 import { ROLES, ROLE_GROUPS, RoleGroup } from '../core/roles';
 import { Icon } from '../core/ui';
+import { textHas } from '../core/text-match';
 import { PageFrame } from './page-frame';
 import { Pager, pageOf } from './pager';
 
@@ -70,13 +71,11 @@ export class Roles {
   protected readonly rows = computed(() => {
     const q = this.query().trim().toLowerCase();
     const people = this.access.all();
-    return ROLES.filter((r) => (q ? (r.title + ' ' + r.office + ' ' + r.basis).toLowerCase().includes(q) : r.group === this.group())).map(
-      (r) => ({
-        ...r,
-        where: r.office + (r.listed ? '' : " · not on the LGU's list of offices"),
-        people: people.filter((p) => p.roleKey === r.key).length,
-      }),
-    );
+    return ROLES.filter((r) => (q ? textHas(r.title + ' ' + r.office + ' ' + r.basis, q) : r.group === this.group())).map((r) => ({
+      ...r,
+      where: r.office + (r.listed ? '' : " · not on the LGU's list of offices"),
+      people: people.filter((p) => p.roleKey === r.key).length,
+    }));
   });
   protected readonly shown = computed(() => pageOf(this.rows(), this.page(), 8).rows);
   protected readonly stats = computed(() => {

@@ -20,6 +20,7 @@ import { ConfirmDialog } from './live-bits';
 import { RoleContactsEditor, RoleDetails, RoleOfficesEditor, roleOfficesReady, roleOfficesText } from './role-parts';
 import { OfficeAccessApi } from '../../core/office-access-api';
 import { setUpFromRole } from '../../core/office-fill';
+import { textHas } from '../../core/text-match';
 
 type RoleTab = 'details' | 'access' | 'offices' | 'contacts' | 'people';
 const TABS: { key: RoleTab; label: string }[] = [
@@ -310,10 +311,7 @@ export class RolesLive {
     return this.roles().filter(
       (r) =>
         (l === 'All' || r.level === l) &&
-        (!q ||
-          r.title.toLowerCase().includes(q) ||
-          (r.office ?? '').toLowerCase().includes(q) ||
-          (q.length > 2 && initials(r.office ?? '') === q)),
+        (!q || textHas(r.title, q) || textHas(r.office, q) || (q.length > 2 && initials(r.office ?? '') === q)),
     );
   });
   readonly shown = computed(() => this.filtered().slice(this.page() * this.pageSize, (this.page() + 1) * this.pageSize));

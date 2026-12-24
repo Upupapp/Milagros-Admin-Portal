@@ -1,4 +1,5 @@
 import { Component, ElementRef, Injectable, computed, inject, input, signal } from '@angular/core';
+import { textHas } from '../../core/text-match';
 
 /** One barangay a filter can choose, with how many centers are listed in it. */
 export interface BarangayOption {
@@ -95,10 +96,7 @@ export class BarangayFilter {
     return n === 1 ? (this.options().find((o) => this.state.has(o.id))?.name ?? '1') : n + ' of ' + all;
   });
   readonly withCount = computed(() => this.options().filter((o) => o.count > 0).length);
-  readonly matches = computed(() => {
-    const q = this.query().trim().toLowerCase();
-    return this.options().filter((o) => !q || o.name.toLowerCase().includes(q));
-  });
+  readonly matches = computed(() => this.options().filter((o) => textHas(o.name, this.query())));
 
   toggle() {
     if (this.open()) return this.close(false);

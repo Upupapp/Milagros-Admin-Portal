@@ -20,7 +20,7 @@ import { Toasts } from '../../core/toast';
 import { fmtDate } from '../../core/dates';
 import { phaseTone, toneOf } from '../../core/status';
 import { searchAsYouType } from '../../core/search-as-you-type';
-import { holdsAll, holdsAny, lineAround, markWords, queryWords } from '../../core/text-match';
+import { holdsAll, holdsAny, lineAround, markWords, queryWords, textHas } from '../../core/text-match';
 
 /**
  * One A4 content page in API mode (Balita, app content, Sakuna, Resident IDs), driven by its {@link Area}.
@@ -422,11 +422,8 @@ export class LiveContentBoard {
   protected readonly levelRows = computed(() => {
     const m = this.area.master;
     if (!m) return this.items();
-    const q = this.q().trim().toLocaleLowerCase();
     return this.items().filter(
-      (x) =>
-        (this.level() === 'All' || m.filter.of(x) === this.level()) &&
-        (!q || `${this.area.name(x)} ${m.sub(x)}`.toLocaleLowerCase().includes(q)),
+      (x) => (this.level() === 'All' || m.filter.of(x) === this.level()) && textHas(`${this.area.name(x)} ${m.sub(x)}`, this.q()),
     );
   });
   protected readonly masterPage = computed(() => pageOf(this.levelRows(), this.mpage(), this.area.master?.pageSize ?? 10).rows);

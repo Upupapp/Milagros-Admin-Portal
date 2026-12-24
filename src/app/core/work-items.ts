@@ -1,5 +1,6 @@
 import type { Work } from './page-data';
 import { PHASE_LABELS } from './status';
+import { textHas } from './text-match';
 
 /**
  * My notifications › Waiting for action, and the bell (owner, 27 Nov 2026): one shape for a record waiting for an
@@ -218,10 +219,9 @@ export const NO_WORK_FILTER: WorkFilter = { q: '', stage: '', kind: '', days: 0,
 
 /** Narrows and sorts the records. `isFresh` says whether a record is new since the person's last visit. */
 export function filterWork(cards: readonly WorkCard[], f: WorkFilter, isFresh: (c: WorkCard) => boolean, now = Date.now()): WorkCard[] {
-  const q = f.q.trim().toLowerCase();
   const out = cards.filter(
     (c) =>
-      (!q || [c.title, c.who, c.ref, c.barangay].some((v) => (v ?? '').toLowerCase().includes(q))) &&
+      [c.title, c.who, c.ref, c.barangay].some((v) => textHas(v, f.q)) &&
       (!f.stage || phaseOf(c.action) === f.stage) &&
       (!f.kind || kindOf(c.kind).label === f.kind) &&
       (!f.days || (!!c.since && now - Date.parse(c.since) > f.days * 86_400_000)) &&

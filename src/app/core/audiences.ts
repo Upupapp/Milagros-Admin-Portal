@@ -17,6 +17,7 @@ import { ApiError, FieldLabels } from './api-client';
 import { BARANGAYS } from './barangays';
 import { load, save } from './persist';
 import { ResidentStore } from './resident-store';
+import { textHas } from './text-match';
 
 /**
  * FE-24 (owner, 18 Nov 2026): Sakuna › Advisories & alerts › Audiences. An audience is the backend's advisory
@@ -261,9 +262,7 @@ export class SampleAudiences implements AudienceSource {
     const s = this.state();
     const items = this.residents
       .everyone()
-      .filter(
-        (r) => r.barangay === c.barangay_id && !r.blocked && (r.name.toLowerCase().includes(needle) || r.id.toLowerCase().includes(needle)),
-      )
+      .filter((r) => r.barangay === c.barangay_id && !r.blocked && (textHas(r.name, needle) || textHas(r.id, needle)))
       .sort((a, b) => a.name.localeCompare(b.name))
       .slice(0, 20)
       .map((r): AlertCandidate => {
