@@ -70,12 +70,15 @@ import { manilaDay } from '../../core/dates';
         [max]="today"
         [disabled]="disabled()"
         [attr.aria-invalid]="!!errors().start || null"
-        [attr.aria-describedby]="errors().start ? prefix() + '-start-e' : null"
+        [attr.aria-describedby]="prefix() + '-start-h' + (errors().start ? ' ' + prefix() + '-start-e' : '')"
         [value]="value().started_on"
         (input)="set('started_on', $any($event.target).value)"
       />@if (errors().start) {
         <span [id]="prefix() + '-start-e'" class="ferr">{{ errors().start }}</span>
-      }</label
+      }
+      <!-- Matrix S S7.5 (25 Dec 2026): a damage report can't be dated before this day, and it can't be changed later; a
+           drought is often declared weeks after it began. -->
+      <span [id]="prefix() + '-start-h'" class="hint">The day it began, even if it is declared later. Damage reports can’t be dated before it.</span></label
     >
   `,
   styles: `
@@ -85,6 +88,7 @@ import { manilaDay } from '../../core/dates';
     .field input,
     .field select { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); font: inherit; font-weight: 400; color: var(--ink); width: 100%; }
     .field [aria-invalid='true'] { border-color: var(--rose); }
+    .field .hint { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
   `,
 })
 export class DisasterStartFields {

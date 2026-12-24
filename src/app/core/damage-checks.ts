@@ -1,4 +1,5 @@
 import { DAMAGE_LABELS, type DamageContent } from './damage-api';
+import { fmtDate, manilaDay } from './dates';
 import { num } from './money';
 
 /** The server's limit for every count on a damage report. */
@@ -28,7 +29,12 @@ export interface DamageValueProblem {
  * anything is sent, in words that name the box ("Families affected: enter a whole number up to 10,000,000."). The page
  * does not move on while one is wrong, so the server's own wording (a pattern, "Data families") never reaches the screen.
  */
-export function damageValueProblems(d: DamageContent, now = Date.now()): DamageValueProblem[] {
+export function damageValueProblems(
+  d: DamageContent,
+  now = Date.now(),
+  /** Matrix S S7.5 (25 Dec 2026): the disaster's first day and name, so a date before it is named here. */
+  event: { started_on: string; name: string } | null = null,
+): DamageValueProblem[] {
   const out: DamageValueProblem[] = [];
   for (const key of Object.keys(COUNT_LABELS) as CountKey[]) {
     const v = d[key];
@@ -43,6 +49,13 @@ export function damageValueProblems(d: DamageContent, now = Date.now()): DamageV
   // A minute of leeway for a clock that runs a little fast.
   if (d.observed_at && Date.parse(d.observed_at) > now + 60_000)
     out.push({ box: 'observed', step: 'place', message: 'Date and time can’t be later than now.' });
+  // The server compares the day in Philippine time with the disaster's first day, and said only "need fixing" (S7.5).
+  else if (d.observed_at && event?.started_on && manilaDay(d.observed_at) < event.started_on)
+    out.push({
+      box: 'observed',
+      step: 'place',
+      message: `Date and time is before ${event.name || 'the disaster'} started (${fmtDate(event.started_on)}). Choose a time on or after that day.`,
+    });
   d.categories.forEach((c, i) => {
     const v = c.estimate_php?.trim();
     if (!v || PESOS.test(v)) return;

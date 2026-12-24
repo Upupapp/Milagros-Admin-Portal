@@ -871,6 +871,11 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     page.set('observed_at', '2999-01-01T00:00:00.000Z');
     await settle(() => note() === 'Date and time can’t be later than now.');
     expect(el.querySelector('input[name=observed]')!.getAttribute('aria-invalid')).toBe('true');
+    // Matrix S S7.5 (25 Dec 2026): before the disaster's first day names that day, without asking the server.
+    page.set('observed_at', '2019-12-31T00:00:00.000Z');
+    await settle(() => note() === 'Date and time is before Synthetic event started (1 Jan 2020). Choose a time on or after that day.');
+    expect(await page.save()).toBe(false);
+    expect(el.querySelector('input[name=observed]')!.getAttribute('min')).toBe('2020-01-01T00:00');
     page.set('observed_at', '2020-01-02T00:00:00.000Z');
     page.addDamage('housing');
     page.category(0, 'description', 'Two roofs');

@@ -220,10 +220,17 @@ export class LiveDamagePage {
       user = this.access.signedIn()?.id;
     return b?.assessment.status === 'submitted' && !!h && ((!!me && h.acting_person_id === me) || (!!user && h.actor_user_id === user));
   });
+  /** Matrix S S7.5 (25 Dec 2026): the report's disaster, so a date before its first day is named before saving. */
+  private readonly eventOfReport = computed(() => this.events().find((e) => e.id === this.eventId()) ?? null);
+  /** The date picker starts at the disaster's first day. */
+  protected readonly observedMin = computed(() => {
+    const day = this.eventOfReport()?.started_on;
+    return day ? day + 'T00:00' : null;
+  });
   /** Matrix G J22/J24: values the server would refuse, each named by its box. */
   readonly valueProblems = computed(() => {
     const d = this.draft();
-    return d && this.editable() ? damageValueProblems(d) : [];
+    return d && this.editable() ? damageValueProblems(d, Date.now(), this.eventOfReport()) : [];
   });
   /** The first wrong value on the step now open, said beside Next. */
   readonly badHere = computed(() => {
@@ -966,7 +973,7 @@ export class LiveDamagePage {
   private problem(d: DamageContent): string {
     if (!this.bundle() && (!this.eventId() || !this.officeId() || !this.barangayId())) return PLACE;
     // Matrix G J22/J24: a value the server would refuse keeps the person on its step, said in words that name the box.
-    const bad = this.editable() ? damageValueProblems(d) : [];
+    const bad = this.editable() ? damageValueProblems(d, Date.now(), this.eventOfReport()) : [];
     if (bad.some((p) => p.step === 'place')) return PLACE;
     if (
       bad.length ||

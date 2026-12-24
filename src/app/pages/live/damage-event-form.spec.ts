@@ -46,6 +46,11 @@ describe('DR-1: Damage & needs starts a disaster with the shared fields', () => 
     expect(text).toContain('Start a disaster record');
     expect(s.el().querySelector<HTMLSelectElement>('#ev-hazard')!.value).toBe('');
     expect(s.el().querySelector<HTMLInputElement>('#ev-start')!.value).toBe(manilaDay());
+    // Matrix S S7.5 (25 Dec 2026): the first day is the day it began; damage reports can't be dated before it.
+    expect(s.el().querySelector('#ev-start-h')!.textContent).toBe(
+      'The day it began, even if it is declared later. Damage reports can’t be dated before it.',
+    );
+    expect(s.el().querySelector('#ev-start')!.getAttribute('aria-describedby')).toBe('ev-start-h');
     expect(s.el().querySelector('#ev-level')).toBeNull();
     s.set('ev-name', 'Sample flood');
     s.submit();

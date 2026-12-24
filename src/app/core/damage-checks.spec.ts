@@ -19,6 +19,27 @@ describe('Matrix G damage report checks', () => {
     expect(damageValueProblems(report({ families: 3, people: 12 }))).toEqual([]);
   });
 
+  it('matrix S S7.5 (25 Dec 2026): a date before the disaster began names that day, in Philippine time', () => {
+    const now = Date.parse('2026-12-25T12:00:00.000Z'),
+      event = { started_on: '2026-12-25', name: 'Sample dry spell' };
+    // 24 Dec, 5 PM in Manila: the day before.
+    expect(damageValueProblems(report({ observed_at: '2026-12-24T09:00:00.000Z' }), now, event)).toEqual([
+      {
+        box: 'observed',
+        step: 'place',
+        message: 'Date and time is before Sample dry spell started (25 Dec 2026). Choose a time on or after that day.',
+      },
+    ]);
+    // 25 Dec, 12:20 AM in Manila is already that day (24 Dec in UTC).
+    expect(damageValueProblems(report({ observed_at: '2026-12-24T16:20:00.000Z' }), now, event)).toEqual([]);
+    // Without the disaster's first day, nothing is guessed.
+    expect(damageValueProblems(report({ observed_at: '2026-12-24T09:00:00.000Z' }), now)).toEqual([]);
+    // A later-than-now time says that, not both.
+    expect(damageValueProblems(report({ observed_at: '2026-12-26T09:00:00.000Z' }), now, event).map((p) => p.message)).toEqual([
+      'Date and time can’t be later than now.',
+    ]);
+  });
+
   it('J23: counts that disagree warn, and the ones that agree say nothing', () => {
     expect(damageCountWarnings(report({ families: 10, people: 5 }))).toEqual([
       'People affected (5) is fewer than families affected (10). Every family has at least one person, so check both counts.',
