@@ -1788,6 +1788,20 @@ export class LiveCommandPage {
   /** S2.33: the closed reports come last, under their own line, so the open work above them reads as the list. */
   readonly firstClosedId = computed(() => this.filteredCases().find((c) => queueGroup(c) === 4)?.id ?? null);
   readonly closedShown = computed(() => this.filteredCases().filter((c) => queueGroup(c) === 4).length);
+  /**
+   * Live run H1.6 (25 Dec 2026): the queue was over two screens, most of it finished. Every open report is always listed;
+   * the closed ones are folded under their line, ten at a time. A search, or a list of closed reports only, shows them.
+   */
+  readonly closedFold = computed(() => this.closedShown() < this.filteredCases().length && !this.search().trim());
+  private readonly closedMore = signal(0);
+  readonly closedOpen = computed(() => Math.min(this.closedShown(), (this.closedFold() ? 0 : 10) + this.closedMore()));
+  readonly queueRows = computed(() => {
+    const rows = this.filteredCases();
+    return rows.slice(0, rows.length - this.closedShown() + this.closedOpen());
+  });
+  showClosed(on: boolean) {
+    this.closedMore.set(on ? this.closedMore() + 10 : 0);
+  }
   /** UI review FE-06: times as the rest of the portal writes them ("3 Dec 2026, 4:15 PM"), without the time zone. */
   readonly time = dateTime;
   /** Sakuna v2 §2: the reported intake as a readable summary; the exact stored intake stays one click away. */

@@ -1505,6 +1505,34 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(page.readiness().source).toBe('Sample roll call');
     expect(page.readiness().roster_checked).toBe(true);
   });
+  it('live run H1.6: every open report is listed; the closed ones are folded under their line, and a search finds them', async () => {
+    const c = (n: number, phase: string) => ({ ...caseAt(phase, null), id: 'q' + n, ref: 'IR-2026-00' + n }) as unknown as CommandCase;
+    const closed = Array.from({ length: 12 }, (_, i) => c(50 + i, 'closed'));
+    const list = vi.fn().mockResolvedValue({ items: [...closed, c(10, 'received'), c(11, 'validated')], next_cursor: null });
+    const { page, fixture, el } = await render(['View'], caseAt('received', null), 'queue', '.blist', { list });
+    const shown = () => el.querySelectorAll('.blist tbody button.rowpick').length;
+    const line = () => el.querySelector('.blist tr.qsep th')!;
+    const press = (within: Element, label: string) => {
+      Array.from(within.querySelectorAll<HTMLButtonElement>('button'))
+        .find((b) => b.textContent!.trim() === label)!
+        .click();
+      fixture.detectChanges();
+    };
+    expect(shown()).toBe(2);
+    expect(el.querySelector('#cq-h .bnote')!.textContent).toBe('2 open · 12 closed');
+    expect(line().textContent).toContain('Closed reports · 12');
+    // A short list has the panel under it, not beside it.
+    expect(el.querySelector('.bsplit.few > .bpanel')).not.toBeNull();
+    press(line(), 'Show');
+    expect(shown()).toBe(12);
+    press(el.querySelector('section[aria-labelledby="cq-h"] .bfoot')!, 'Show more closed reports');
+    expect(shown()).toBe(14);
+    press(line(), 'Hide');
+    expect(shown()).toBe(2);
+    page.search.set('IR-2026-0050');
+    fixture.detectChanges();
+    expect(shown()).toBe(1);
+  });
   it('H1.10 (25 Dec 2026): a team in use links the incident that holds it, and See its history goes to the history, newest first', async () => {
     const event = (id: string, action: string, incident?: [string, string]) => ({
       id,
