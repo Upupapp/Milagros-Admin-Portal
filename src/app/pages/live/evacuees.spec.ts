@@ -1012,15 +1012,13 @@ describe('FI-51 (24 Dec 2026): the families list narrows by center, barangay, gr
         {
           provide: EvacuationApi,
           useValue: {
-            context: vi
-              .fn()
-              .mockResolvedValue({
-                office_ids: ['office-a'],
-                receiving_centre_ids: [],
-                admission: 'unavailable',
-                relief: 'unavailable',
-                server_time: 'now',
-              }),
+            context: vi.fn().mockResolvedValue({
+              office_ids: ['office-a'],
+              receiving_centre_ids: [],
+              admission: 'unavailable',
+              relief: 'unavailable',
+              server_time: 'now',
+            }),
             list: vi.fn().mockResolvedValue({ items: [inside, left, never, moving], next_cursor: null }),
           },
         },
