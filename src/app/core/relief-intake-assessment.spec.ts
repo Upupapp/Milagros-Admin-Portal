@@ -355,6 +355,28 @@ describe('Edge cases L23 (25 Dec 2026): handed out means the family received it'
     expect(stagesOf(model)).toEqual(['received']);
     expect(model.error()).toBe('');
   });
+  it('an older server: a Handed out page of packs not received yet reads on to the ones that were, at most ten pages', async () => {
+    const { api, model } = fixture();
+    const pages: Record<string, T.StaffQueue> = {
+      first: reply([at(1, 'released')], { next_cursor: 'p2' }),
+      p2: reply([at(2, 'delivery_recorded')], { next_cursor: 'p3' }),
+      p3: reply([at(3, 'released'), at(4, 'received')], { next_cursor: 'p4' }),
+    };
+    api.queue.mockImplementation(async (q: T.StaffQueueQuery) => pages[q.cursor ?? 'first']);
+    await model.initialize('reviewer', undefined, { stage: 'given_out' });
+    expect(stagesOf(model)).toEqual(['received']);
+    // Next goes on after the last page read.
+    expect(model.page()!.next_cursor).toBe('p4');
+    expect(model.error()).toBe('');
+    // Nothing to show for a long way: it stops, and the page still offers Next.
+    api.queue.mockClear();
+    api.queue.mockImplementation(async () => reply([at(1, 'released')], { next_cursor: 'more' }));
+    await model.loadQueue();
+    expect(api.queue).toHaveBeenCalledTimes(11);
+    expect(stagesOf(model)).toEqual([]);
+    expect(model.page()!.next_cursor).toBe('more');
+    expect(model.busy()).toBe(false);
+  });
   it('a server that lists them under Approved is taken as it is, and nothing more is read', async () => {
     const { api, model } = fixture();
     api.queue.mockResolvedValue(reply([at(1, 'approved'), at(3, 'released')]));

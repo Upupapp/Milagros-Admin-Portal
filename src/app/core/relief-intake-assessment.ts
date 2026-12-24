@@ -103,6 +103,8 @@ export const STAGE_GROUPS: Record<Exclude<AssessmentFilter['stage'], ''>, string
  * received yet is still to hand out, so it belongs to Approved. An older server lists it under Handed out.
  */
 export const notReceivedYet = (stage: string | undefined) => stage === 'released' || stage === 'delivery_recorded';
+/** How many further pages are read when one has nothing to show; after that the page says there is more. */
+const EMPTY_PAGES = 10;
 const OLD_SERVER_STAGES: AssessmentFilter['stage'][] = ['waiting', 'approved', 'given_out', 'closed', 'all'];
 /**
  * Live test M11 (24 Dec 2026): the list's read was refused for the barangay it sent: 403 OUT_OF_SCOPE, or a
@@ -418,48 +420,28 @@ export class ReliefIntakeAssessmentModel {
     this.releasedUnread.set(false);
     try {
       const query: T.StaffQueueQuery = {
-          contract: C,
-          limit: 20,
-          ...(filters.stage ? { stage: filters.stage } : {}),
-          ...(filters.program === 'unassigned'
-            ? { unassigned_only: true as const }
-            : filters.program
-              ? { program_key: filters.program }
-              : {}),
-          ...(filters.query ? { q: filters.query } : {}),
-          ...(filters.cycle ? { cycle_id: filters.cycle } : {}),
-          ...(barangay ? { barangay } : {}),
-          ...(cursor ? { cursor } : {}),
-        },
-        page = await this.api.queue(query, this.controller.signal);
-      if (epoch !== this.epoch) return;
-      if (
-        page?.contract !== C ||
-        !same(page.actor, this.actor) ||
-        page.complete_page !== true ||
-        !Array.isArray(page.items) ||
-        page.items.length > 20 ||
-        new Set(page.items.map((item) => item.intake.id)).size !== page.items.length ||
-        !date(page.server_time) ||
-        (page.next_cursor !== null && typeof page.next_cursor !== 'string')
-      )
-        throw failure();
-      for (const item of page.items) {
-        this.checkEntry(item);
-        if (
-          (filters.stage &&
-            !STAGE_GROUPS[filters.stage].includes(item.intake.stage) &&
-            !(filters.stage === 'given_out' && notReceivedYet(item.intake.stage))) ||
-          (filters.program === 'unassigned' && item.program !== null) ||
-          (filters.program && filters.program !== 'unassigned' && item.program?.key !== filters.program)
-        )
-          throw failure();
-      }
-      if (page.items.some((item) => typeof item.family.barangay === 'string')) this.familiesNamed.set(true);
-      const shown = filters.stage === 'given_out' ? { ...page, items: page.items.filter((i) => !notReceivedYet(i.intake.stage)) } : page;
+        contract: C,
+        limit: 20,
+        ...(filters.stage ? { stage: filters.stage } : {}),
+        ...(filters.program === 'unassigned'
+          ? { unassigned_only: true as const }
+          : filters.program
+            ? { program_key: filters.program }
+            : {}),
+        ...(filters.query ? { q: filters.query } : {}),
+        ...(filters.cycle ? { cycle_id: filters.cycle } : {}),
+        ...(barangay ? { barangay } : {}),
+        ...(cursor ? { cursor } : {}),
+      };
+      let shown = await this.readPage(query, filters, epoch);
+      // L23: on an older server a whole page of Handed out can be packs not received yet, shown under Approved instead.
+      // The page then looked empty though more followed, so the next ones are read until something shows.
+      for (let i = 0; shown && !shown.items.length && shown.next_cursor && i < EMPTY_PAGES; i++)
+        shown = await this.readPage({ ...query, cursor: shown.next_cursor }, filters, epoch);
+      if (!shown) return;
       this.page.set(shown);
       this.applied.set(filters);
-      if (filters.stage === 'approved' && !cursor && !page.stages?.includes('released')) void this.addReleased(shown, query);
+      if (filters.stage === 'approved' && !cursor && !shown.stages?.includes('released')) void this.addReleased(shown, query);
     } catch (error) {
       // Live test M11: a server that refuses the barangay (an older one, or one outside the person's barangays) lists
       // without it, and the page says the list is the whole town.
@@ -486,6 +468,35 @@ export class ReliefIntakeAssessmentModel {
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /** One page of the list, checked, without what the chosen stage doesn't show. Null when the page has moved on. */
+  private async readPage(query: T.StaffQueueQuery, filters: AssessmentFilter, epoch: number): Promise<T.StaffQueue | null> {
+    const page = await this.api.queue(query, this.controller.signal);
+    if (epoch !== this.epoch) return null;
+    if (
+      page?.contract !== C ||
+      !same(page.actor, this.actor) ||
+      page.complete_page !== true ||
+      !Array.isArray(page.items) ||
+      page.items.length > 20 ||
+      new Set(page.items.map((item) => item.intake.id)).size !== page.items.length ||
+      !date(page.server_time) ||
+      (page.next_cursor !== null && typeof page.next_cursor !== 'string')
+    )
+      throw failure();
+    for (const item of page.items) {
+      this.checkEntry(item);
+      if (
+        (filters.stage &&
+          !STAGE_GROUPS[filters.stage].includes(item.intake.stage) &&
+          !(filters.stage === 'given_out' && notReceivedYet(item.intake.stage))) ||
+        (filters.program === 'unassigned' && item.program !== null) ||
+        (filters.program && filters.program !== 'unassigned' && item.program?.key !== filters.program)
+      )
+        throw failure();
+    }
+    if (page.items.some((item) => typeof item.family.barangay === 'string')) this.familiesNamed.set(true);
+    return filters.stage === 'given_out' ? { ...page, items: page.items.filter((i) => !notReceivedYet(i.intake.stage)) } : page;
   }
   /**
    * Edge cases L23: an older server lists the packs released and not received yet under Handed out. Approved's first page
