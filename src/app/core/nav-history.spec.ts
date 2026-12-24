@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Router, RoutesRecognized, provideRouter } from '@angular/router';
 import { NavHistory } from './nav-history';
 import { until } from '../../testing/until';
 
@@ -109,6 +109,28 @@ describe('NavHistory', () => {
       await again.router.navigateByUrl('/advisory');
       expect(again.history.previous()?.url).toBe(kept);
     }
+  });
+
+  it('tells a page being opened whether the person goes back to it, so a list knows when to bring its search back (25 Dec 2026)', async () => {
+    const { history, router } = setup();
+    const seen: [string, boolean][] = [];
+    router.events.subscribe((e) => {
+      if (e instanceof RoutesRecognized) seen.push([e.url, history.returning()]);
+    });
+    await router.navigateByUrl('/list?status=open');
+    await router.navigateByUrl('/advisory');
+    history.back();
+    await until(() => router.url === '/list?status=open');
+    await router.navigateByUrl('/advisory');
+    await router.navigateByUrl('/list?status=open');
+    expect(seen).toEqual([
+      ['/list?status=open', false],
+      ['/advisory', false],
+      ['/list?status=open', true],
+      ['/advisory', false],
+      ['/list?status=open', false],
+    ]);
+    expect(history.returning()).toBe(false);
   });
 
   it('another address opened in the same tab starts fresh', async () => {

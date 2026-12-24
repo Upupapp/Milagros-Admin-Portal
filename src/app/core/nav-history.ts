@@ -13,9 +13,9 @@ const SKIPPED = /^\/(sign-in)(\/|$)/;
 /** This tab's trail, so a reload keeps it. Addresses and page names only. */
 const KEY = 'milagros-admin.nav-trail.v1';
 /**
- * The address as the browser keeps it: a list's own search (`?q=`) is often a person's name, so it stays in memory and a
- * back link opens the list without it after a reload, on its first page. The search page is nothing without its words, so
- * it keeps them.
+ * The address as the browser keeps it: without a list's own search (`?q=`) and the page of it. An older link can still
+ * carry a person's name there until its page takes it out (`core/list-search.ts`). The search page is nothing without its
+ * words, so it keeps them.
  */
 function storable(url: string): string {
   const page = path(url),
@@ -61,6 +61,12 @@ export class NavHistory {
   previous(): VisitedPage | null {
     const t = this.trail();
     return t.length > 1 ? t[t.length - 2] : null;
+  }
+
+  /** The page now being opened is one the person goes back to: the browser's Back, or a back link. */
+  returning(): boolean {
+    const nav = this.router.currentNavigation();
+    return !!nav && (nav.trigger === 'popstate' || this.goingBackTo === this.router.serializeUrl(nav.extractedUrl));
   }
 
   /** Opens the previous page and drops the current one from the trail. False when there is none. */

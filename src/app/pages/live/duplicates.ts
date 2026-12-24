@@ -2,6 +2,7 @@ import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, un
 import { DidNote } from '../../core/did-note';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
+import { keepSearch } from '../../core/list-search';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { ResidentsApi, DuplicatePair as StaffDuplicate, fieldLabel, humanDates } from '../../core/residents-api';
@@ -203,6 +204,7 @@ export class LiveDuplicates {
   private abort: AbortController | null = null;
   private storageKey = '';
   constructor() {
+    keepSearch('duplicates', this.query, (words) => this.find(words));
     effect(() => {
       const actor = this.access.signedIn(),
         person = this.access.current();
@@ -212,11 +214,10 @@ export class LiveDuplicates {
       const allowed = this.allowed();
       untracked(() => {
         if (this.previousPerson !== person || this.previousActor !== actor) {
+          // The page's first person keeps the search they came back to.
+          if (this.previousPerson) this.find('');
           this.previousPerson = person;
           this.previousActor = actor;
-          clearTimeout(this.timer);
-          this.typed.set('');
-          this.query.set('');
         }
         this.reset();
         this.storageKey =
@@ -319,6 +320,11 @@ export class LiveDuplicates {
     this.typed.set(value);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.query.set(value.trim()), 300);
+  }
+  private find(words: string) {
+    clearTimeout(this.timer);
+    this.typed.set(words);
+    this.query.set(words);
   }
   async loadList(more = false, previous = false) {
     if (!this.allowed() || this.writing()) return;

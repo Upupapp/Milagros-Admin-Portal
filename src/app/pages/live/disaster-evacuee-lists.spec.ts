@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { API_CONFIG } from '../../core/api-config';
+import { NavHistory } from '../../core/nav-history';
 import { DisastersApi, EvacueeRecord, EvacueeRecords } from '../../core/disasters-api';
 import { DisasterEvacueeListsPage } from './disaster-evacuee-lists';
 import { until } from '../../../testing/until';
@@ -115,12 +116,18 @@ const empty = (): EvacueeRecords => ({
   },
 });
 
+@Component({ template: '' })
+class Elsewhere {}
+
 async function open(opts: { who?: Person; reply?: () => Promise<EvacueeRecords>; query?: string } = {}) {
   const who = opts.who ?? person({ 'Evacuee monitoring': ['View'] });
   const api = { evacueeRecords: vi.fn().mockImplementation(opts.reply ?? (async () => page())) };
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([{ path: 'sakuna/disasters/:id/evacuee-lists', component: DisasterEvacueeListsPage }]),
+      provideRouter([
+        { path: 'sakuna/disasters/:id/evacuee-lists', component: DisasterEvacueeListsPage },
+        { path: 'elsewhere', component: Elsewhere },
+      ]),
       {
         provide: AccessService,
         useValue: { current: signal(who), signedIn: signal({ id: 'p' }), viewingAs: signal(null), scopeFilter: signal(null), mode: 'api' },
@@ -200,19 +207,38 @@ describe('Sakuna history imports: a disaster’s evacuee lists', () => {
     expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: undefined, q: 'Mother', cursor: null, limit: 50 });
   });
 
-  it('Edge matrix O7 (25 Dec 2026): the center and the search stay in the address, “No center named” too', async () => {
+  it('Edge matrix O7 (25 Dec 2026): the center stays in the address, “No center named” too; a name searched for never does', async () => {
     const s = await open({ query: '?center=&q=Mother' });
     expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: '', q: 'Mother', cursor: null, limit: 50 });
     const select = s.el().querySelector<HTMLSelectElement>('#ev-centre')!;
     expect(select.selectedOptions[0].textContent!.trim()).toBe('No center named');
-    expect(s.el().querySelector<HTMLInputElement>('input[type=search]')!.value).toBe('Mother');
+    const box = () => s.el().querySelector<HTMLInputElement>('input[type=search]')!;
+    expect(box().value).toBe('Mother');
+    const router = TestBed.inject(Router),
+      at = '/sakuna/disasters/d1/evacuee-lists';
+    // An older link's name works once, then it is taken out of the address.
+    await until(
+      () => router.url === at + '?center=',
+      () => s.el(),
+    );
     select.value = 'all';
     select.dispatchEvent(new Event('change'));
     await until(
-      () => TestBed.inject(Router).url === '/sakuna/disasters/d1/evacuee-lists?q=Mother',
+      () => router.url === at,
       () => s.el(),
     );
     expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: undefined, q: 'Mother', cursor: null, limit: 50 });
+    // Back brings it back, from memory; another disaster's lists start with none.
+    await s.harness.navigateByUrl('/elsewhere');
+    expect(JSON.stringify(Object.entries(sessionStorage))).not.toContain('Mother');
+    expect(TestBed.inject(NavHistory).back()).toBe(true);
+    await until(
+      () => router.url === at && box()?.value === 'Mother',
+      () => s.el(),
+    );
+    expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: undefined, q: 'Mother', cursor: null, limit: 50 });
+    await s.harness.navigateByUrl('/sakuna/disasters/d2/evacuee-lists');
+    expect(box().value).toBe('');
   });
 
   it('says when no list is imported, with the import link only for people who import Sakuna records', async () => {

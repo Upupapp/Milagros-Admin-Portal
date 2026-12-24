@@ -94,6 +94,9 @@ describe('Record history page', () => {
     expect(gone.el.querySelector('a[href^="/access/roles"]')).toBeNull();
     TestBed.resetTestingModule();
     const here = await open(['tourism', 'qa-test-role-1604']);
+    // An older link's name leaves the address; the page still says whose history it is.
+    await here.settle(() => TestBed.inject(Router).url === '/access/audit-log/history?entity=role&id=qa-test-role-1604');
+    expect(here.el.querySelector('h2')!.textContent).toContain('QA Test Role 1604');
     await here.settle(() => !!here.el.querySelector('a[href="/access/roles?id=qa-test-role-1604"]'));
     expect(here.text()).toContain('Open the role');
   });

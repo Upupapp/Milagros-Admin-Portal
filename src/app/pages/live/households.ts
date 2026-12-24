@@ -1,6 +1,7 @@
 import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AccessService } from '../../core/access';
+import { keepSearch } from '../../core/list-search';
 import { sectorFromLink } from '../../core/sectors';
 import { SectorClear } from '../sector-chips';
 import { tabByKey } from '../../core/nav';
@@ -155,6 +156,7 @@ export class LiveHouseholds {
   protected readonly maxDots = 6;
 
   constructor() {
+    keepSearch('households', this.query, (words) => this.find(words));
     effect(() => {
       this.query();
       this.sector();
@@ -188,6 +190,11 @@ export class LiveHouseholds {
     this.typed.set(v);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.query.set(v.trim()), 300);
+  }
+  private find(words: string) {
+    clearTimeout(this.timer);
+    this.typed.set(words);
+    this.query.set(words);
   }
   protected readonly emptyText = computed(() =>
     this.query() || this.sector() || this.access.scopeFilter() !== 'ALL'

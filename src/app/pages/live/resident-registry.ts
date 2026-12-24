@@ -1,6 +1,7 @@
 import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub, canOpenTab } from '../../core/access';
+import { keepSearch } from '../../core/list-search';
 import { describeError } from '../../core/api-client';
 import { canImportResidents } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
@@ -355,6 +356,7 @@ export class LiveResidentRegistry {
   private actor: ReturnType<AccessService['signedIn']> | null = null;
 
   constructor() {
+    keepSearch('residents', this.query, (words) => this.find(words));
     effect(() => {
       this.query();
       this.kind();
@@ -369,11 +371,10 @@ export class LiveResidentRegistry {
         actor = this.access.signedIn();
       untracked(() => {
         if (this.owner !== person || this.actor !== actor) {
+          // The page's first person keeps the search they came back to.
+          if (this.owner) this.find('');
           this.owner = person;
           this.actor = actor;
-          clearTimeout(this.timer);
-          this.typed.set('');
-          this.query.set('');
           this.list.items.set([]);
           this.list.total.set(null);
           this.list.error.set('');
@@ -397,6 +398,11 @@ export class LiveResidentRegistry {
     this.typed.set(v);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.query.set(v.trim()), 300);
+  }
+  private find(words: string) {
+    clearTimeout(this.timer);
+    this.typed.set(words);
+    this.query.set(words);
   }
 
   /** The record kinds with the server's counts for these filters; a count not read for them yet is left out. */

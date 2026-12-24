@@ -12,6 +12,7 @@ import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { keepInAddress } from '../../core/address-filters';
+import { keepSearch } from '../../core/list-search';
 import { BarangayIds } from '../../core/incident-register-api';
 import { textHas } from '../../core/text-match';
 import { ApiError, FieldLabels, describeError, isStaleWrite, noSuchRecord } from '../../core/api-client';
@@ -372,6 +373,7 @@ export class LiveEvacuees {
       queryParams: { [key]: value || null },
       queryParamsHandling: 'merge',
       replaceUrl: true,
+      info: 'filter',
     });
   }
   clearFilters() {
@@ -380,6 +382,7 @@ export class LiveEvacuees {
       queryParams: { center: null, barangay: null, group: null, status: null },
       queryParamsHandling: 'merge',
       replaceUrl: true,
+      info: 'filter',
     });
   }
   /** The names the filters show: barangays for everyone, centers through the centers list the person can open. */
@@ -576,12 +579,22 @@ export class LiveEvacuees {
   /** What the assistance form says under its fields: what is missing, or why the server refused it (nothing was saved). */
   readonly aidProblem = signal('');
   constructor() {
-    // Edge matrix O10 (25 Dec 2026): the name search stays in the address beside the filters.
-    if (this.view === 'registry')
-      keepInAddress(
-        () => ({ q: this.query().trim() || null }),
-        (q) => this.query.set(q.get('q') ?? ''),
+    // Edge matrix O10 (25 Dec 2026): Back from a family brings the name search back. A name never stays in the address:
+    // an older link's search works once and is taken out of it.
+    if (this.view === 'registry') {
+      keepSearch(
+        'families',
+        () => this.query(),
+        (words) => this.query.set(words),
       );
+      keepInAddress(
+        () => ({ q: null }),
+        (q) => {
+          // The page's own filter boxes change the address too, and leave the search as it is.
+          if (q.has('q') || this.router.currentNavigation()?.extras.info !== 'filter') this.query.set(q.get('q') ?? '');
+        },
+      );
+    }
     // M5: the barangays this list may show follow the person's access and the header's choice.
     effect(() => {
       const names = this.access.barangaysFor(this.tab);

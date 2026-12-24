@@ -114,7 +114,8 @@ export class LiveAuditLog {
     // Only someone who may read the contact's own audit gets its page; anyone else gets this log's history of it.
     if (x.entity === 'coordination_contact' && this.canOpen('/access/audit-log/operational'))
       return { link: ['/access/audit-log/operational'], query: { contact: x.entity_id } };
-    return { link: ['/access/audit-log/history'], query: { entity: x.entity, id: x.entity_id, name: this.record(x).text } };
+    // Not whose record it is: a name never goes into an address. The history reads it itself.
+    return { link: ['/access/audit-log/history'], query: { entity: x.entity, id: x.entity_id } };
   }
   readonly rows = signal<AuditEntry[]>([]);
   readonly next = signal<string | null>(null);

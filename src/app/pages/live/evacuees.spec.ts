@@ -979,17 +979,33 @@ describe('FI-51 (24 Dec 2026): the families list narrows by center, barangay, gr
     });
   });
 
-  it('Edge matrix O10 (25 Dec 2026): the name search stays in the address beside the filters', async () => {
+  it('Edge matrix O10 (25 Dec 2026): an older link’s name search works once and leaves the address; what is typed never goes there', async () => {
+    const go = vi.spyOn(Router.prototype, 'navigate').mockResolvedValue(true);
     const x = await mount({ q: 'f2' });
     expect(x.el.querySelector<HTMLInputElement>('.bhead input[type="search"]')!.value).toBe('f2');
     expect(x.page.shownRows().map((r) => r.aggregate.id)).toEqual(['f2']);
-    const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    x.page.query.set('f4 ');
     await until(
       () => go.mock.calls.length > 0,
       () => x.fixture.detectChanges(),
     );
-    expect(go.mock.lastCall![1]).toMatchObject({ queryParams: { q: 'f4' }, queryParamsHandling: 'merge', replaceUrl: true });
+    expect(go.mock.lastCall![1]).toMatchObject({ queryParams: { q: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    x.page.query.set('f4 ');
+    await until(
+      () => x.page.shownRows()[0]?.aggregate.id === 'f4',
+      () => x.fixture.detectChanges(),
+    );
+    expect(go).toHaveBeenCalledOnce();
+    // The page's own filter boxes change the address and leave the search; a link to the list clears it.
+    const opening = (info?: string) =>
+      Object.defineProperty(TestBed.inject(Router), 'currentNavigation', { configurable: true, value: () => ({ extras: { info } }) });
+    opening('filter');
+    x.qp.next(convertToParamMap({ status: 'inside' }));
+    expect(x.page.query()).toBe('f4 ');
+    opening();
+    x.qp.next(convertToParamMap({}));
+    expect(x.page.query()).toBe('');
+    x.page.query.set('f4');
+    x.fixture.detectChanges();
     // Another person's list starts with no search.
     const access = TestBed.inject(AccessService) as unknown as { current: WritableSignal<Person> };
     access.current.update((p) => ({ ...p, id: 'someone-else' }));

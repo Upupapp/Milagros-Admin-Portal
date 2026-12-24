@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
+import { num } from './money';
 import { PHASE_LABELS, incidentState, noTeamOutcome, phaseTone, residentView } from './status';
 
 /**
@@ -58,6 +59,28 @@ export interface RegisterPage {
   /** v1.1: the range applied. With no dates the server uses the last 90 Manila days and says so (`defaulted`). */
   range?: { from: string | null; to: string | null; defaulted: boolean };
   sources: { command: RegisterSource<StoreMatch>; legacy: RegisterSource<StoreMatch> };
+}
+
+/**
+ * Counts for the register's filters (`GET /staff/incident-register/summary`). `received_decided` (25 Dec 2026): the received
+ * reports already reviewed as a duplicate or not actionable, which `by_phase.received` then leaves out; an older server
+ * sends no such part and counts them with the others.
+ */
+export interface RegisterCounts {
+  sources: {
+    command: RegisterSource<{ by_phase: Record<string, number>; received_decided?: { duplicate: number; not_actionable: number } }>;
+  };
+}
+/**
+ * "5 received: 3 awaiting validation, 2 reviewed and ready to close." The Awaiting validation tile counts the first part and
+ * its list shows them all, so the list says how they add up. '' when nothing is reviewed yet, or on an older server.
+ */
+export function receivedSplit(c: RegisterCounts | null | undefined): string {
+  const d = c?.sources?.command?.data,
+    done = d?.received_decided ? d.received_decided.duplicate + d.received_decided.not_actionable : 0;
+  if (!d || !done) return '';
+  const waiting = d.by_phase['received'] ?? 0;
+  return `${num(waiting + done)} received: ${waiting ? num(waiting) : 'none'} awaiting validation, ${num(done)} reviewed and ready to close.`;
 }
 
 /** The filters the page, its summary and its exports share. Blank values are left out of the query. */
@@ -214,6 +237,9 @@ export class IncidentRegisterApi {
       query: { ...filterQuery(filters), limit, cursor: cursor ?? undefined },
       signal,
     });
+  }
+  counts(filters: RegisterFilters, signal?: AbortSignal) {
+    return this.api.get<RegisterCounts>('/staff/incident-register/summary', { query: filterQuery(filters), signal });
   }
   legacy(idOrRef: string, signal?: AbortSignal) {
     return this.api.get<LegacyIncident>('/staff/incidents/' + encodeURIComponent(idOrRef), { signal });

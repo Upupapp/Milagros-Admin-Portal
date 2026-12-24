@@ -5,6 +5,8 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
+import { keepSearch } from '../../core/list-search';
 import { API_CONFIG } from '../../core/api-config';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { ReliefCoverageApi } from '../../core/relief-coverage-api';
@@ -412,19 +414,25 @@ export class ReliefIntakesPage {
       };
     return null;
   });
-  /** FI-11: the list's filter in the address (?stage=, ?program=, ?q=), so a reload or a shared link keeps the queue's place. */
+  /**
+   * FI-11: the list's filter in the address (?stage=, ?program=), so a reload or a shared link keeps the queue's place. The
+   * family searched for is a name, so it stays out of the address (`core/list-search.ts`).
+   */
   readonly listQuery = computed(() => {
     const f = this.list.applied();
     return {
       ...(f.stage ? { stage: f.stage } : {}),
       ...(f.program ? { program: f.program } : {}),
-      ...(f.query.trim() ? { q: f.query.trim() } : {}),
       ...(f.cycle ? { cycle_id: f.cycle } : {}),
       ...(this.fromHandout() ? { from: 'handout' } : {}),
     };
   });
   private decisionEpoch = 0;
+  /** The family search in use: from an older link once, then what was typed. Back brings it back, from memory. */
+  private readonly searched = signal((this.route.snapshot.queryParamMap.get('q') ?? '').trim().slice(0, 100));
   constructor() {
+    keepSearch('relief-requests', this.searched, (words) => this.searched.set(words));
+    keepInAddress(() => ({ q: null }));
     effect(() => {
       const allowed = this.canView(),
         binding = JSON.stringify([this.access.signedIn(), this.access.current(), this.access.viewingAs(), this.access.scopeFilter()]);
@@ -524,7 +532,7 @@ export class ReliefIntakesPage {
     const q = this.route.snapshot.queryParamMap,
       stage = q.get('stage') ?? '',
       program = q.get('program') ?? '',
-      query = (q.get('q') ?? '').slice(0, 100),
+      query = this.searched(),
       cycle = q.get('cycle_id') ?? '';
     return {
       ...(stage && this.stageChips.some((c) => c.key === stage) ? { stage: stage as AssessmentFilter['stage'] } : {}),
@@ -534,12 +542,13 @@ export class ReliefIntakesPage {
       ...(/^[0-9a-f-]{36}$/i.test(cycle) ? { cycle } : {}),
     };
   }
-  /** FI-11: writes the list's filter into the address without a new history entry. */
+  /** FI-11: writes the list's filter into the address without a new history entry; the search is kept in memory. */
   private syncUrl() {
     const f = this.list.filter();
+    this.searched.set(f.query.trim());
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { stage: f.stage || null, program: f.program || null, q: f.query.trim() || null, cycle_id: f.cycle || null },
+      queryParams: { stage: f.stage || null, program: f.program || null, q: null, cycle_id: f.cycle || null },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });

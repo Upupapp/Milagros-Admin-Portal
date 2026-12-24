@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Component, signal } from '@angular/core';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -12,6 +12,11 @@ import { ReliefIntakesPage, requestNow, requestSteps } from './relief-intakes';
 import { reliefNeedsMatcher } from '../../core/relief-needs-route';
 import { CurrentRound } from '../../core/relief-current-round';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
+import { NavHistory } from '../../core/nav-history';
+import { until } from '../../../testing/until';
+
+@Component({ template: '' })
+class Elsewhere {}
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
   id,
@@ -36,7 +41,10 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
   const init = vi.spyOn(ReliefIntakeAssessmentModel.prototype, 'initialize').mockResolvedValue(undefined as never);
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([{ matcher: reliefNeedsMatcher, component: ReliefIntakesPage }]),
+      provideRouter([
+        { matcher: reliefNeedsMatcher, component: ReliefIntakesPage },
+        { path: 'elsewhere', component: Elsewhere },
+      ]),
       { provide: AccessService, useValue: { current, signedIn, viewingAs, scopeFilter } },
       {
         provide: API_CONFIG,
@@ -52,7 +60,7 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
     harness.fixture.detectChanges();
     return (harness.routeNativeElement as HTMLElement).textContent ?? '';
   };
-  return { harness, page, init, current, render };
+  return { harness, page, init, current, signedIn, render };
 }
 
 describe('ReliefIntakesPage', () => {
@@ -317,12 +325,49 @@ describe('ReliefIntakesPage', () => {
   it('matrix G Q9 / FI-11: the list opens on the filter in the address, and keeps it in every request link', async () => {
     const x = await setup({ url: '/sakuna/relief-and-logistics/needs?stage=given_out&q=Cruz' });
     expect(x.init).toHaveBeenCalledWith('staff-person', undefined, { stage: 'given_out', query: 'Cruz' });
+    // A family's name works once from an older link, then it is taken out of the address (25 Dec 2026).
+    const router = TestBed.inject(Router);
+    await until(
+      () => router.url === '/sakuna/relief-and-logistics/needs?stage=given_out',
+      () => x.render(),
+    );
+    x.page.list.applied.set({ stage: 'given_out', program: '', query: 'Cruz' });
+    expect(x.page.listQuery()).toEqual({ stage: 'given_out' });
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     const odd = await setup({ url: '/sakuna/relief-and-logistics/needs?stage=bogus' });
     expect(odd.init).toHaveBeenCalledWith('staff-person', undefined, {});
     odd.page.list.applied.set({ stage: 'waiting', program: '', query: '' });
     expect(odd.page.listQuery()).toEqual({ stage: 'waiting' });
+  });
+
+  it('a family searched for is never in the address or the browser’s storage; Back brings it back, another person gets none (25 Dec 2026)', async () => {
+    const base = '/sakuna/relief-and-logistics/needs',
+      x = await setup({ url: base });
+    const router = TestBed.inject(Router);
+    vi.spyOn(x.page.list, 'loadQueue').mockResolvedValue(undefined as never);
+    x.page.setFilter('query', ' Samplename ');
+    x.page.setFilter('stage', 'approved');
+    await until(
+      () => router.url === base + '?stage=approved',
+      () => x.render(),
+    );
+    await x.harness.navigateByUrl('/elsewhere');
+    expect(JSON.stringify(Object.entries(sessionStorage))).not.toContain('Samplename');
+    x.init.mockClear();
+    expect(TestBed.inject(NavHistory).back()).toBe(true);
+    await until(
+      () => x.init.mock.calls.length > 0,
+      () => x.render(),
+    );
+    expect(x.init).toHaveBeenLastCalledWith('staff-person', undefined, { stage: 'approved', query: 'Samplename' });
+    x.current.set(person(['View'], 'someone-else'));
+    x.signedIn.set({ id: 'someone-else' });
+    await until(
+      () => x.init.mock.calls.length > 1,
+      () => x.render(),
+    );
+    expect(x.init).toHaveBeenLastCalledWith('someone-else', undefined, { stage: 'approved' });
   });
 
   it('FI-32: an operation’s Requests button opens its own requests, says so, and Show all requests lists every one', async () => {

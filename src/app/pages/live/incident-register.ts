@@ -13,6 +13,7 @@ import {
   RegisterPage,
   RegisterSource,
   StoreMatch,
+  receivedSplit,
   recordRoute,
   residentStatus,
   sourceLabel,
@@ -30,6 +31,7 @@ import { IncidentAnalytics, SakunaAnalyticsApi, blockState, last90, usable } fro
 import { IncidentSummary } from './incident-summary';
 import { ExportButtons } from './export-buttons';
 import { keepInAddress, recallPages, rememberPages } from '../../core/address-filters';
+import { ListSearches, keepSearch } from '../../core/list-search';
 import { readOverviewQuery } from '../../core/list-filters';
 import { fmtDate, realDate } from '../../core/dates';
 import { importedIncidentRange } from './import-kinds';
@@ -322,7 +324,10 @@ export class LiveIncidentRegister {
       ...(words ? { q: words } : {}),
     };
   }
-  /** The same filters as an address keeps them; null leaves one out. */
+  /**
+   * The same filters as an address keeps them; null leaves one out. The search is always left out: staff look for a
+   * reporter by name (`core/list-search.ts`).
+   */
   private asAddress(f: RegisterFilters): Record<string, string | null> {
     return {
       source: f.source || null,
@@ -333,8 +338,12 @@ export class LiveIncidentRegister {
       from: f.from || null,
       to: f.to || null,
       event: f.event_id || null,
-      q: f.q?.trim() || null,
+      q: null,
     };
+  }
+  /** Everything the list is narrowed by, the search too. */
+  private whole(f: RegisterFilters): string {
+    return JSON.stringify([this.asAddress(f), f.q?.trim() || null]);
   }
   /** N11 (25 Dec 2026): the parts of a link's own filter that can't be used, said until the person changes the filters; else ''. */
   readonly addressNote = signal(this.linkProblem(this.routeNow.snapshot?.queryParamMap));
@@ -369,14 +378,18 @@ export class LiveIncidentRegister {
   /** More than one page: the pager shows the range ("1–20 of 45"), so the count beside it is not repeated. */
   readonly paged = computed(() => this.page() > 0 || !!this.next());
   private cursor: string | null = null;
-  /** Whose list this is: the person, the barangay chosen at the top and the filters. The page number belongs to it. */
+  private readonly searches = inject(ListSearches);
+  /**
+   * Whose list this is: the person, the barangay chosen at the top, the filters and the search. The page number belongs to
+   * it. With a search it is held in memory only.
+   */
   private listKey() {
     return JSON.stringify([
       'incident-reports',
       this.access.current().id,
       this.access.signedIn()?.id ?? '',
       this.access.scopeFilter(),
-      this.asAddress(this.filters()),
+      this.whole(this.filters()),
     ]);
   }
   private firstPage() {
@@ -409,6 +422,22 @@ export class LiveIncidentRegister {
       ? 'No open reports match these filters.'
       : 'No open reports right now.';
   });
+  /**
+   * On the list of received reports (the Awaiting validation tile opens it): how many wait for validation and how many are
+   * reviewed and only need closing, so the list and the tile agree. '' when there is nothing to explain.
+   */
+  readonly receivedNote = signal('');
+  private async readReceived(filters: RegisterFilters, page: RegisterPage, epoch: number, signal: AbortSignal) {
+    // A server that sends no decision with its rows can't split them either: it isn't asked.
+    if (filters.phase !== 'received' || !page.items.some((x) => x.decision !== undefined)) return this.receivedNote.set('');
+    try {
+      const counts = await this.api.counts(filters, signal);
+      if (epoch === this.epoch) this.receivedNote.set(receivedSplit(counts));
+    } catch {
+      // The list is shown all the same; only the line is left out.
+      if (epoch === this.epoch) this.receivedNote.set('');
+    }
+  }
   /** "Show all reports" beside the phase line: drops the phase (or open-only) filter and keeps the others. */
   clearStatus() {
     this.setStatus('');
@@ -585,9 +614,15 @@ export class LiveIncidentRegister {
     if (open && /^[A-Za-z0-9-]+$/.test(open)) void this.router.navigate(['/sakuna/incident-reports', open], { replaceUrl: true });
     // §9: the barangay from an overview tile's link; `readAddress` reads the rest of the address.
     readOverviewQuery(this.routeNow, this.access, 'sakuna');
+    keepSearch(
+      'incident-reports',
+      () => this.filters().q ?? '',
+      (words) => this.set({ q: words || undefined }),
+    );
     // O2: Back or a reload opens the page of the list the address names, when this tab has been on it.
     let list = untracked(() => this.listKey());
-    const pages = recallPages(list, Number(this.routeNow.snapshot?.queryParamMap?.get('page')));
+    const at = Number(this.routeNow.snapshot?.queryParamMap?.get('page'));
+    const pages = untracked(this.filters).q ? this.searches.recallPages(list, at) : recallPages(list, at);
     if (pages) {
       this.trail.set(pages.slice(0, -1));
       this.cursor = pages[pages.length - 1];
@@ -617,7 +652,7 @@ export class LiveIncidentRegister {
         // A link to this list while it is open (the side menu, an overview tile): the list it asks for.
         const asked = this.readAddress(q);
         this.addressNote.set(this.linkProblem(q));
-        if (JSON.stringify(this.asAddress(asked)) !== JSON.stringify(this.asAddress(this.filters()))) this.filters.set(asked);
+        if (this.whole(asked) !== this.whole(this.filters())) this.filters.set(asked);
         else if (this.page() && !q.get('page')) {
           this.firstPage();
           void this.load();
@@ -676,7 +711,9 @@ export class LiveIncidentRegister {
     if (!n) return;
     this.trail.update((t) => [...t, this.cursor]);
     this.cursor = n;
-    rememberPages(this.listKey(), [...this.trail(), n]);
+    const opened = [...this.trail(), n];
+    if (this.filters().q?.trim()) this.searches.keepPages(this.listKey(), opened);
+    else rememberPages(this.listKey(), opened);
     void this.load();
   }
   prev() {
@@ -740,6 +777,7 @@ export class LiveIncidentRegister {
     this.abort?.abort();
     this.error.set('');
     this.denied.set('');
+    if (this.filters().phase !== 'received') this.receivedNote.set('');
     if (!this.allowed()) {
       this.result.set(null);
       this.loading.set(false);
@@ -768,10 +806,14 @@ export class LiveIncidentRegister {
         this.firstPage();
         return void (await this.load());
       }
-      if (current()) this.result.set(page);
+      if (current()) {
+        this.result.set(page);
+        void this.readReceived(filters, page, epoch, abort.signal);
+      }
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
       this.result.set(null);
+      this.receivedNote.set('');
       if (e instanceof ApiError && e.code === 'OUT_OF_SCOPE') this.denied.set(noAccessText(scope, 'incident reports'));
       else if (e instanceof ApiError && e.status === 403)
         this.denied.set('Your access does not include incident reports. No records are shown.');

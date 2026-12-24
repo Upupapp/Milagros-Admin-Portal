@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
 import { ApiClient, describeError } from '../../core/api-client';
 import {
   AuditEntry,
@@ -218,9 +219,16 @@ export class RecordHistoryPage {
   private readonly names = signal<AuditNames>({ people: new Map(), contacts: new Map() });
   private readonly abort = new AbortController();
 
+  /** From the newest change that names it: a change to a person's sections doesn't carry their name. */
   readonly name = computed(() => {
-    const first = this.entries()[0];
-    return this.given || (first ? auditRecord(first, this.names()).text : recordLabel(this.entity));
+    const kind = recordLabel(this.entity);
+    return (
+      this.given ||
+      (this.entries()
+        .map((e) => auditRecord(e, this.names()).text)
+        .find((text) => text !== kind) ??
+        kind)
+    );
   });
   /** The record itself, where this person can open it. */
   readonly open = computed(() => {
@@ -273,6 +281,8 @@ export class RecordHistoryPage {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.abort.abort());
+    // An older link named the record in its address: a name doesn't stay there.
+    keepInAddress(() => ({ name: null }));
     void this.readNames();
     void this.load();
   }

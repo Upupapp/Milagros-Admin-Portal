@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { readOverviewQuery, undatedNote } from '../../core/list-filters';
 import { AccessService, can } from '../../core/access';
+import { keepSearch } from '../../core/list-search';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
 import { RemoteList } from '../../core/remote-list';
@@ -178,6 +179,7 @@ export class LiveVerificationQueue {
   );
 
   constructor() {
+    keepSearch('verification-queue', this.query, (words) => this.find(words));
     effect(() => {
       this.query();
       this.status();
@@ -192,6 +194,11 @@ export class LiveVerificationQueue {
     this.typed.set(v);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.query.set(v.trim()), 300);
+  }
+  private find(words: string) {
+    clearTimeout(this.timer);
+    this.typed.set(words);
+    this.query.set(words);
   }
   protected readonly heading = computed(() => (this.status() === 'Open' ? 'Waiting for review' : this.status() + ' verifications'));
   protected readonly emptyText = computed(() =>

@@ -1,11 +1,12 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, ParamMap, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { keepInAddress } from '../../core/address-filters';
 import { ApiError, noSuchRecord } from '../../core/api-client';
 import { DisastersApi, EvacueeRecord, EvacueeTotals } from '../../core/disasters-api';
 import { canImportSakuna } from '../../core/imports-api';
+import { keepSearch } from '../../core/list-search';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
 import { Icon } from '../../core/ui';
@@ -190,6 +191,18 @@ export class DisasterEvacueeListsPage {
     const destroy = inject(DestroyRef),
       route = inject(ActivatedRoute);
     destroy.onDestroy(() => clearTimeout(this.timer));
+    // Edge matrix O7 (25 Dec 2026): the center stays in the address, on reload and on Back (`?center=` alone: no center
+    // named). The search is a person's name: Back brings it back from memory, and an older link's works once.
+    this.find(route.snapshot.queryParamMap.get('q') ?? '');
+    keepSearch(
+      'evacuee-lists:' + (route.snapshot.paramMap.get('id') ?? ''),
+      () => this.query(),
+      (words) => {
+        this.find(words);
+        if (this.id()) void this.list.reload();
+      },
+    );
+    let opened = false;
     route.paramMap.pipe(takeUntilDestroyed(destroy)).subscribe((p) => {
       this.id.set(p.get('id') ?? '');
       this.name.set('');
@@ -204,23 +217,25 @@ export class DisasterEvacueeListsPage {
       this.totals.set(null);
       this.denied.set(false);
       this.missing.set(false);
-      // Edge matrix O7 (25 Dec 2026): the center and the search stay on reload and on Back (`?center=` alone: no center named).
-      this.readAddress(route.snapshot.queryParamMap);
+      this.centre.set(route.snapshot.queryParamMap.get('center'));
+      // Another disaster's lists start with no search.
+      if (opened) this.find('');
+      opened = true;
       if (this.id()) void this.list.reload();
     });
     keepInAddress(
-      () => ({ center: this.centre(), q: this.query() || null }),
+      () => ({ center: this.centre(), q: null }),
       (q) => {
-        this.readAddress(q);
+        this.centre.set(q.get('center'));
+        this.find(q.get('q') ?? '');
         void this.list.reload();
       },
     );
   }
-  private readAddress(q: ParamMap) {
+  private find(words: string) {
     clearTimeout(this.timer);
-    this.centre.set(q.get('center'));
-    this.typed.set(q.get('q') ?? '');
-    this.query.set(this.typed().trim());
+    this.typed.set(words);
+    this.query.set(words.trim());
   }
   protected type(v: string) {
     this.typed.set(v);

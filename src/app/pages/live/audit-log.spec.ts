@@ -330,7 +330,8 @@ describe('Audit log page', () => {
     const page = s.fixture.componentInstance;
     expect(page.history(edit)).toEqual({
       link: ['/access/audit-log/history'],
-      query: { entity: 'coordination_contact', id: 'c-1', name: 'Emergency contact' },
+      // Never a name: it would stay in the browser's history (25 Dec 2026).
+      query: { entity: 'coordination_contact', id: 'c-1' },
     });
   });
 
