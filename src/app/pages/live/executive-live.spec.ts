@@ -721,6 +721,27 @@ describe('Reports: six cards, one place to make a report', () => {
     expect(page.pop()).toBe('');
     expect(went.mock.calls.at(-1)![1]).toEqual({ queryParams: {}, replaceUrl: true });
   });
+  it('N6 (25 Dec 2026): a link to an unknown disaster or kind says so and leaves the choice empty, never another disaster', async () => {
+    const { page, el, api, fixture, settle } = await library([], { make: 'bogus', event: 'not-there' });
+    expect(page.pop()).toBe('make');
+    expect(page.params().event_id).toBe('');
+    const pop = () => el.querySelector('app-report-pop');
+    expect(words(pop())).toContain('The link names a disaster that isn’t in your list. Choose the disaster.');
+    expect(words(pop())).toContain('The link names a kind of report that doesn’t exist.');
+    expect(api.list).not.toHaveBeenCalled();
+    page.closePop();
+    await settle();
+    // On the page the box is empty too, until one is chosen.
+    const box = el.querySelector<HTMLSelectElement>('select[aria-label="Disaster"]')!;
+    expect(box.selectedOptions[0].textContent).toBe('Choose the disaster');
+    expect(words(el)).toContain('The link names a disaster that isn’t in your list.');
+    box.value = context.events[0].id;
+    box.dispatchEvent(new Event('change'));
+    await settle();
+    fixture.detectChanges();
+    expect(words(el)).not.toContain('isn’t in your list');
+    expect(api.list).toHaveBeenCalled();
+  });
   it('says a future end time beside the dates and sends nothing', async () => {
     const { fixture, page, el } = await library([], { make: 'situation' });
     const generate = vi.fn(async () => report());

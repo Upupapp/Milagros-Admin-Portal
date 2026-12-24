@@ -103,8 +103,8 @@ describe('ReliefQrLookupPage', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('prefills the program from the request link and asks for no relief operation', async () => {
-    const x = await setup({ query: '?program=sample-program&cycle=' + cycle });
-    expect(x.page.model.program()).toBe('sample-program');
+    const x = await setup({ query: '?program=tulong_medical&cycle=' + cycle });
+    expect(x.page.model.program()).toBe('tulong_medical');
     expect(x.render()).toContain('Look up a relief QR');
     await listed(x);
     const text = x.render();
@@ -114,15 +114,34 @@ describe('ReliefQrLookupPage', () => {
   });
 
   it('offers the programs that can be handed out as a picker when there are several, keeping a linked one', async () => {
-    const x = await setup({ query: '?program=sample-program' });
+    // The linked program is in the staff list but can't be handed out here now: it stays, under its own name.
+    const x = await setup({
+      query: '?program=tulong_pension',
+      page: {
+        ...programPage,
+        items: [...programPage.items, { ...row('tulong_pension', 'Social Pension'), can_open: { allowed: false, reasons: [] } }],
+      },
+    });
     await listed(x);
     const text = x.render();
     const program = x.el().querySelector('select[name=program]') as HTMLSelectElement;
     expect(program).not.toBeNull();
     expect(text).toContain('Program you are handing out');
     expect(text).toContain('Medical Assistance (AICS)');
-    expect(text).toContain('The program of the request you opened');
-    expect(text).not.toContain('sample-program');
+    expect(text).toContain('Social Pension');
+    expect(x.page.model.program()).toBe('tulong_pension');
+    expect(text).not.toContain('isn’t in your list');
+  });
+
+  it('N23 (25 Dec 2026): a link to an unknown program is dropped and said, never shown as the program of a request', async () => {
+    const x = await setup({ query: '?program=bogus', page: twoPrograms });
+    await listed(x);
+    const text = x.render();
+    expect(x.page.model.program()).toBe('');
+    expect(text).toContain('The link names a relief program that isn’t in your list.');
+    expect(text).not.toContain('The program of the request you opened');
+    x.page.setProgram('tulong_food');
+    expect(x.render()).not.toContain('isn’t in your list');
   });
 
   it('never asks for a typed program key when the list cannot be read, and reads it again on Try again', async () => {
@@ -142,7 +161,7 @@ describe('ReliefQrLookupPage', () => {
   });
 
   it('caps the prefilled program at its field length', async () => {
-    const x = await setup({ query: '?program=' + 'p'.repeat(250) });
+    const x = await setup({ query: '?program=' + 'p'.repeat(250), listsFail: true });
     expect(x.page.model.program()).toHaveLength(200);
   });
 
@@ -161,14 +180,14 @@ describe('ReliefQrLookupPage', () => {
   });
 
   it('looks up only for an allowed account, and the next family clears only the code and result', async () => {
-    const x = await setup({ query: '?program=sample-program' });
+    const x = await setup({ query: '?program=tulong_medical' });
     x.page.model.update('reference', 'MLG-RD1.' + cycle);
     x.page.lookup();
     expect(x.lookup).toHaveBeenCalledOnce();
     x.page.next();
     expect(x.page.model.reference()).toBe('');
     expect(x.page.model.result()).toBeNull();
-    expect(x.page.model.program()).toBe('sample-program');
+    expect(x.page.model.program()).toBe('tulong_medical');
   });
 
   it('chooses the only program for staff and goes straight to the scan (relief plan 5.5)', async () => {
@@ -322,13 +341,13 @@ describe('ReliefQrLookupPage', () => {
   });
 
   it('drops the typed reference when the signed-in account changes', async () => {
-    const x = await setup({ query: '?program=sample-program' });
+    const x = await setup({ query: '?program=tulong_medical' });
     x.page.model.update('reference', 'MLG-RD1.' + cycle);
     x.current.set(person(['View'], 'second-person'));
     x.signedIn.set({ id: 'second-person' });
     x.render();
     expect(x.page.model.reference()).toBe('');
-    expect(x.page.model.program()).toBe('sample-program');
+    expect(x.page.model.program()).toBe('tulong_medical');
   });
 
   it('lists the approved families still waiting, each opening its hand-out step (redesign brief, 21 Dec 2026)', async () => {

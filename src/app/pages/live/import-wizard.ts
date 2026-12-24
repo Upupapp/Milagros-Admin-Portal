@@ -1,4 +1,17 @@
-import { Component, HostListener, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { describeError } from '../../core/api-client';
@@ -80,7 +93,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
     @switch (step()) {
       @case (1) {
         <section class="card stack" aria-labelledby="iw-1">
-          <h2 id="iw-1">Choose the file</h2>
+          <h2 id="iw-1" tabindex="-1">Choose the file</h2>
           @if (kinds().length > 1) {
             <fieldset class="field kinds"><legend>What are you importing?</legend>
               @for (k of kindConfigs(); track k.kind) {
@@ -103,11 +116,12 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
               }
               <label class="field">Which disaster is this list for?<span class="req-mark" aria-hidden="true">*</span>
                 <select id="iw-disaster" aria-required="true" (change)="disaster.set($any($event.target).value)">
-                  <option value="" [selected]="!disaster()">Choose the disaster</option>
+                  <option value="" [selected]="!chosen()">Choose the disaster</option>
                   @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="disaster() === d.id">{{ d.name }} · started {{ date(d.started_on) }}</option> }
                 </select>
               </label>
               @if (disasterError()) { <p class="note bad" role="alert">{{ disasterError() }}</p> }
+              @if (unknownDisaster()) { <p class="note warn" role="status">The link names a disaster that isn’t in your list. Choose the disaster.</p> }
             }
             @for (n of [fileKey()]; track n) {
               <label class="field">Excel or CSV file (5 MB and 5,000 rows at most)<span class="req-mark" aria-hidden="true">*</span>
@@ -116,13 +130,13 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
             }
           }
           @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
-          <div class="foot">@if (readWhy()) { <span class="muted" id="iw-why">{{ readWhy() }}</span> }<button type="button" class="btn primary" [disabled]="busy() || !file() || !cfg() || (cfg()!.needsDisaster && !disaster())" [attr.aria-describedby]="readWhy() ? 'iw-why' : null" (click)="read()">{{ busy() ? 'Reading the file…' : 'Read the file' }}</button></div>
+          <div class="foot">@if (readWhy()) { <span class="muted" id="iw-why">{{ readWhy() }}</span> }<button type="button" class="btn primary" [disabled]="busy() || !file() || !cfg() || (cfg()!.needsDisaster && !chosen())" [attr.aria-describedby]="readWhy() ? 'iw-why' : null" (click)="read()">{{ busy() ? 'Reading the file…' : 'Read the file' }}</button></div>
         </section>
       }
       @case (2) {
         @if (parsed(); as p) {
           <section class="card stack" aria-labelledby="iw-2">
-            <h2 id="iw-2">Match the columns</h2>
+            <h2 id="iw-2" tabindex="-1">Match the columns</h2>
             <p class="muted">{{ file()?.name }}: the column names are in row {{ p.header_row }}, and {{ p.rows.length }} {{ p.rows.length === 1 ? 'row is' : 'rows are' }} under it. Choose the column of the file for each item. Items marked Required need one.</p>
             <div class="scroll-x"><table class="preview" aria-label="First rows of the file">
               <thead><tr>@for (c of p.columns; track $index) { <th>{{ c }}</th> }</tr></thead>
@@ -165,7 +179,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
       }
       @case (3) {
         <section class="card stack" aria-labelledby="iw-3">
-          <h2 id="iw-3">Check the rows</h2>
+          <h2 id="iw-3" tabindex="-1">Check the rows</h2>
           <p class="muted">Nothing is saved yet. Rows already in the system are skipped when you import, and rows that need fixing are listed afterwards so you can correct them and import them again.</p>
           @if (blankLines()) { <p class="muted" role="status">{{ blankLines() }} blank {{ blankLines() === 1 ? 'line' : 'lines' }} skipped.</p> }
           @if (kind() === 'residents') {
@@ -224,7 +238,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
       }
       @case (4) {
         <section class="card stack" aria-labelledby="iw-4" aria-live="polite">
-          <h2 id="iw-4">Import</h2>
+          <h2 id="iw-4" tabindex="-1">Import</h2>
           <p role="status">{{ progressText() }}</p>
           <progress [max]="total()" [value]="sent()" aria-label="Rows saved"></progress>
           @if (error()) {
@@ -236,7 +250,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
       @case (5) {
         @if (thenEvacuees() && kind() === 'disasters' && imp()?.status !== 'undone') {
           <section class="card stack" aria-labelledby="iw-then">
-            <h2 id="iw-then">Now the evacuee list</h2>
+            <h2 id="iw-then" tabindex="-1">Now the evacuee list</h2>
             <p class="muted">The past disasters are in the system. Choose one of them for the evacuee list.</p>
             <div class="foot"><button type="button" class="btn primary" (click)="backToEvacuees()">Continue with the evacuee list</button></div>
           </section>
@@ -299,7 +313,7 @@ export class ImportWizard {
     const c = this.cfg();
     if (this.busy()) return '';
     if (!c) return 'Choose what you are importing first.';
-    const noDisaster = c.needsDisaster && !this.disaster();
+    const noDisaster = c.needsDisaster && !this.chosen();
     if (!this.file()) return noDisaster ? 'Choose the disaster and the file first.' : 'Choose the file first.';
     return noDisaster ? 'Choose the disaster first.' : '';
   });
@@ -331,6 +345,10 @@ export class ImportWizard {
 
   protected readonly disasters = signal<{ id: string; name: string; started_on: string }[]>([]);
   protected readonly disaster = signal('');
+  private readonly disastersRead = signal(false);
+  /** N9 (25 Dec 2026): the disaster chosen. One from the address counts only once the list has it. */
+  protected readonly chosen = computed(() => (this.disasters().some((d) => d.id === this.disaster()) ? this.disaster() : ''));
+  protected readonly unknownDisaster = computed(() => this.disastersRead() && !!this.disaster() && !this.chosen());
   protected readonly disasterError = signal('');
   protected readonly file = signal<File | null>(null);
   protected readonly parsed = signal<ParsedFile | null>(null);
@@ -356,6 +374,9 @@ export class ImportWizard {
     const p = this.access.current();
     return canManageDisasters(p) && canReadDisasters(p);
   });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private shownStep = 1;
   /** The person went to Import past disasters from the evacuee list; the summary offers the way back. */
   protected readonly thenEvacuees = signal(false);
 
@@ -367,6 +388,13 @@ export class ImportWizard {
     effect(() => {
       const e = this.event();
       if (e) untracked(() => this.disaster.set(e));
+    });
+    // S7 (25 Dec 2026): a new step takes the focus to its heading, so a screen reader reads it and Tab goes on from there.
+    effect(() => {
+      const s = this.step();
+      if (s === this.shownStep) return;
+      this.shownStep = s;
+      afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('h2[tabindex]')?.focus(), { injector: this.injector });
     });
   }
 
@@ -398,6 +426,7 @@ export class ImportWizard {
     this.disasterError.set('');
     try {
       this.disasters.set((await this.disastersApi.list()).items.map((i) => i.disaster));
+      this.disastersRead.set(true);
     } catch (e) {
       this.disastersAsked = false;
       this.disasterError.set(describeError(e));
@@ -511,7 +540,7 @@ export class ImportWizard {
   /** Residents: Esperanza's choice for people already in the registry (Kim, 24 Nov 2026). Leave as they are by default. */
   protected readonly onMatch = signal<'skip' | 'fill'>('skip');
   private context(): ImportContext | undefined {
-    if (this.cfg()?.needsDisaster) return { event_id: this.disaster() };
+    if (this.cfg()?.needsDisaster) return { event_id: this.chosen() };
     return this.kind() === 'residents' && this.onMatch() === 'fill' ? { on_match: 'fill' } : undefined;
   }
   private rowsIn(): RowIn[] {

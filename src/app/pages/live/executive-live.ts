@@ -489,9 +489,11 @@ export class LiveExecutivePage {
         NO_STATES,
       );
       this.context.set({ ...context, events, barangays: [...context.barangays].sort((a, b) => a.name.localeCompare(b.name)) });
+      // N6 (25 Dec 2026): a link to a disaster that isn't in the list leaves the box empty and says so, never another one.
       const asked = this.query().get('event');
+      this.unknownEvent.set(!!asked && !events.some((e) => e.id === asked));
       this.scope.set({
-        event_id: events.find((e) => e.id === asked)?.id ?? events[0]?.id ?? '',
+        event_id: this.unknownEvent() ? '' : asked || events[0]?.id || '',
         office_ids: context.offices.map((o) => o.id),
         barangay_ids: context.barangays.map((b) => b.id),
       });
@@ -505,6 +507,25 @@ export class LiveExecutivePage {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
+  /** The address named a disaster that is not in the person's list. */
+  private readonly unknownEvent = signal(false);
+  /** N6: what in the address could not be used, said on the page or in the New report pop-up until it is chosen. */
+  readonly linkNote = computed(() => {
+    const make = this.query().get('make'),
+      making = this.pop() === 'make';
+    const noEvent = this.unknownEvent() && !(making ? this.params().event_id : this.scope()?.event_id) && !this.report();
+    return [
+      make !== null && this.canView() && !!this.context() && !this.permission('Generate reports')
+        ? 'Your access lets you read reports but not make them. Ask the person who manages Access control for “Generate reports”.'
+        : '',
+      noEvent ? 'The link names a disaster that isn’t in your list. Choose the disaster.' : '',
+      making && make && !this.kinds.some((k) => k.id === make)
+        ? 'The link names a kind of report that doesn’t exist. Choose the kind you need.'
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  });
   /** Shows what the address asks for: a saved report, the New report pop-up, or the latest report of a kind. */
   private follow() {
     const q = this.query(),

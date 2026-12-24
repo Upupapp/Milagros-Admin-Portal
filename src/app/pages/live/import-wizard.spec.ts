@@ -543,6 +543,42 @@ describe('Import wizard (historical imports)', () => {
     );
   });
 
+  it('N9 (25 Dec 2026): a link to an unknown disaster says so and keeps Read the file off until one is chosen', async () => {
+    const { f, el } = await setup(['disasters', 'incidents', 'evacuees'], mockApi(), mdrrmo);
+    f.componentRef.setInput('start', 'evacuees');
+    f.componentRef.setInput('event', 'not-there');
+    await until(
+      () => text(el).includes('The link names a disaster that isn’t in your list. Choose the disaster.'),
+      () => f.detectChanges(),
+    );
+    const box = () => el.querySelector<HTMLSelectElement>('#iw-disaster')!;
+    expect(box().value).toBe('');
+    await pickFile(f, el);
+    expect(button(el, 'Read the file')!.disabled).toBe(true);
+    expect(el.querySelector('#iw-why')?.textContent).toBe('Choose the disaster first.');
+    choose(box(), 'd-1');
+    f.detectChanges();
+    expect(button(el, 'Read the file')!.disabled).toBe(false);
+    expect(text(el)).not.toContain('isn’t in your list');
+  });
+
+  it('S7 (25 Dec 2026): each new step takes the focus to its heading', async () => {
+    const { f, el } = await setup(['tulong_history']);
+    expect(document.activeElement?.id).not.toBe('iw-1');
+    await pickFile(f, el);
+    const reaches = (id: string) =>
+      until(
+        () => document.activeElement?.id === id,
+        () => f.detectChanges(),
+      );
+    button(el, 'Read the file')!.click();
+    await reaches('iw-2');
+    button(el, 'Check the rows')!.click();
+    await reaches('iw-3');
+    button(el, 'Back to the columns')!.click();
+    await reaches('iw-2');
+  });
+
   it('ends an evacuee list import with a button to the disaster’s Evacuee lists tab', async () => {
     const api = mockApi();
     api.get.mockResolvedValue({

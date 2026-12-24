@@ -70,6 +70,11 @@ const LIST_PAGES = 5;
           <!-- Relief plan 5.5 (19 Dec 2026): no operation is chosen before a scan. With one relief program it is chosen
                for staff; only with several do they pick the one they are handing out. -->
           @if (programs()) {
+            @if (unknownProgram()) {
+              <p class="rnote warn" role="status">
+                The link names a relief program that isn’t in your list. Check the program you are handing out before you scan.
+              </p>
+            }
             @if (programOptions().length > 1) {
               <label class="rfield"
                 >Program you are handing out<span class="req-mark" aria-hidden="true">*</span><select
@@ -215,8 +220,14 @@ export class ReliefQrLookupPage {
   readonly programOptions = computed(() => {
     const list = this.programs() ?? [],
       v = this.model.program();
-    return v && !list.some((o) => o.key === v) ? [...list, { key: v, label: 'The program of the request you opened' }] : list;
+    return v && !list.some((o) => o.key === v)
+      ? [...list, { key: v, label: this.linkedLabel() || 'The program of the request you opened' }]
+      : list;
   });
+  /** The name of a request link's program that can't be handed out now, from the list it was read in. */
+  private readonly linkedLabel = signal('');
+  /** N23 (25 Dec 2026): the link named a program that isn't in the list at all; it was dropped, and the page says so. */
+  readonly unknownProgram = signal(false);
   readonly programLabel = computed(() => {
     const v = this.model.program();
     return this.programOptions().find((o) => o.key === v)?.label ?? '';
@@ -274,22 +285,36 @@ export class ReliefQrLookupPage {
     this.lists?.abort();
     this.programs.set(null);
     this.listsRead.set(false);
+    this.linkedLabel.set('');
+    this.unknownProgram.set(false);
     if (!this.allowed() || !this.enabled) return;
     const controller = (this.lists = new AbortController()),
       signal = controller.signal;
     try {
-      const out: { key: string; label: string }[] = [];
-      let cursor: string | undefined;
+      const out: { key: string; label: string }[] = [],
+        names = new Map<string, string>();
+      let cursor: string | undefined,
+        whole = false;
       for (let i = 0; i < LIST_PAGES; i++) {
         const page = await this.operations.programs(cursor, signal);
         // A program the server lists but won't open (its office is not in the office directory) can't hand anything out.
-        for (const row of page.items) if (row.can_open.allowed) out.push({ key: row.program.key, label: row.program.label });
+        for (const row of page.items) {
+          names.set(row.program.key, row.program.label);
+          if (row.can_open.allowed) out.push({ key: row.program.key, label: row.program.label });
+        }
+        whole = !page.next_cursor;
         if (!page.next_cursor) break;
         cursor = page.next_cursor;
       }
       // Only programs with a published relief rule give relief, so only they are offered here (owner, 17 Dec 2026).
       const rules = handOutPrograms(await readProgramRules(this.operations, out, signal));
       if (signal.aborted || controller !== this.lists) return;
+      const linked = this.model.program();
+      this.linkedLabel.set(names.get(linked) ?? '');
+      if (linked && whole && !names.has(linked)) {
+        this.model.update('program', '');
+        this.unknownProgram.set(true);
+      }
       this.programs.set(rules.map(({ key, label }) => ({ key, label })));
     } catch {
       if (signal.aborted || controller !== this.lists) return;
@@ -330,6 +355,7 @@ export class ReliefQrLookupPage {
     save(HANDOUT_KEY, { ...all, [id]: { program: this.model.program().trim() } });
   }
   setProgram(value: string) {
+    this.unknownProgram.set(false);
     this.model.update('program', value);
     this.remember();
     this.auto();
