@@ -313,6 +313,71 @@ describe('intake assessment command boundaries', () => {
     ).toBe('e483a1384860c83c28a1f527be0656fe84fa51b0d613abf2279e8fc6f7d01ea0');
   });
 });
+describe('Edge cases L23 (25 Dec 2026): handed out means the family received it', () => {
+  const uid = (n: number) => '88888888-8888-4888-8888-' + String(n).padStart(12, '0');
+  const at = (n: number, stage: T.StaffDetail['intake']['stage']): T.StaffQueue['items'][number] => {
+    const d = detail();
+    return {
+      intake: { ...d.intake, id: uid(n), version: 5, stage, decision: { kind: 'approve', recorded_at: time, citizen_reason: null } },
+      family: { ...d.family, family_id: uid(100 + n) },
+      program: null,
+      applicable_assignment: assignment,
+      assessment: null,
+      capabilities: { start_assessment: { allowed: false, reasons: [] } },
+    };
+  };
+  const reply = (items: T.StaffQueue['items'], more: Partial<T.StaffQueue> = {}): T.StaffQueue => ({
+    contract: C,
+    actor,
+    items,
+    next_cursor: null,
+    complete_page: true,
+    server_time: time,
+    ...more,
+  });
+  const stagesOf = (model: ReliefIntakeAssessmentModel) => model.page()?.items.map((i) => i.intake.stage);
+
+  it('an older server: Approved also shows the packs that left the warehouse, first, and Handed out leaves them out', async () => {
+    const { api, model } = fixture();
+    api.queue.mockImplementation(async (q: T.StaffQueueQuery) =>
+      q.stage === 'approved'
+        ? reply([at(1, 'approved'), at(2, 'reserved')])
+        : q.cursor
+          ? reply([at(5, 'delivery_recorded')])
+          : reply([at(3, 'released'), at(4, 'received')], { next_cursor: 'p2' }),
+    );
+    await model.initialize('reviewer', undefined, { stage: 'approved' });
+    await until(() => stagesOf(model)?.length === 4);
+    expect(stagesOf(model)).toEqual(['released', 'delivery_recorded', 'approved', 'reserved']);
+    expect(model.releasedUnread()).toBe(false);
+    model.filter.update((f) => ({ ...f, stage: 'given_out' }));
+    await model.loadQueue();
+    expect(stagesOf(model)).toEqual(['received']);
+    expect(model.error()).toBe('');
+  });
+  it('a server that lists them under Approved is taken as it is, and nothing more is read', async () => {
+    const { api, model } = fixture();
+    api.queue.mockResolvedValue(reply([at(1, 'approved'), at(3, 'released')]));
+    await model.initialize('reviewer', undefined, { stage: 'approved' });
+    expect(stagesOf(model)).toEqual(['approved', 'released']);
+    expect(api.queue).toHaveBeenCalledTimes(1);
+    // With none released on the page, the stages the server names say the same.
+    api.queue.mockResolvedValue(reply([at(1, 'approved')], { stages: ['approved', 'reserved', 'released', 'delivery_recorded'] }));
+    await model.loadQueue();
+    expect(api.queue).toHaveBeenCalledTimes(2);
+  });
+  it('says so when those packs could not be read, and keeps the list', async () => {
+    const { api, model } = fixture();
+    api.queue.mockImplementation(async (q: T.StaffQueueQuery) => {
+      if (q.stage === 'given_out') throw new Error('lost');
+      return reply([at(1, 'approved')]);
+    });
+    await model.initialize('reviewer', undefined, { stage: 'approved' });
+    await until(() => model.releasedUnread());
+    expect(stagesOf(model)).toEqual(['approved']);
+    expect(model.error()).toBe('');
+  });
+});
 describe('live test M11 (24 Dec 2026): the relief requests list by barangay', () => {
   const page = (family: Partial<T.CanonicalFamilyDisplay> = {}): T.StaffQueue => ({
     contract: C,

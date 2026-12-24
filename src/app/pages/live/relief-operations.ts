@@ -10,6 +10,7 @@ import { ReliefApi, reliefArchive, type ReliefCloseImpact, type ReliefCycle } fr
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { CurrentRound, canStartRound, getsByOperation, type CurrentRoundRow } from '../../core/relief-current-round';
 import { ASSESSMENT_CONTRACT, ReliefIntakeApi } from '../../core/relief-intake-api';
+import { notReceivedYet } from '../../core/relief-intake-assessment';
 import { Pager, pageOf } from '../pager';
 import { RELIEF_STYLES, ReliefRulePending, ReliefTabs } from './relief-kit';
 import { ReliefUnfinished, unfinishedRows } from './relief-unfinished-note';
@@ -54,9 +55,10 @@ export function archiveError(e: unknown): string | null {
 }
 /**
  * Handed out (owner, 22 Dec 2026: "show how many reliefs are handed out in each operation"): the families whose request
- * in the operation was handed out. The server's "given out" requests are the released, delivery recorded and received
- * ones; its "closed" ones are only declined and cancelled, so nothing handed out is missed or counted twice. Read 20 a
- * page (the most the server lists), at most ten pages: past that the count ends in "+".
+ * in the operation was handed out, so the family received it (edge cases L23, 25 Dec 2026: an older server's "given out"
+ * requests also hold the ones released from the warehouse and not received yet, which are left out). Its "closed" ones are
+ * only declined and cancelled, so nothing handed out is missed or counted twice. Read 20 a page (the most the server
+ * lists), at most ten pages: past that the count ends in "+".
  */
 export type HandedOut = 'reading' | 'failed' | { n: number; more: boolean };
 export async function countHandedOut(
@@ -68,7 +70,7 @@ export async function countHandedOut(
   let cursor: string | undefined;
   for (let i = 0; i < 10; i++) {
     const page = await api.queue({ contract: ASSESSMENT_CONTRACT, stage: 'given_out', cycle_id: cycleId, limit: 20, cursor }, signal);
-    for (const r of page.items) if (r.operation?.id === cycleId) families.add(r.family.family_id);
+    for (const r of page.items) if (r.operation?.id === cycleId && !notReceivedYet(r.intake?.stage)) families.add(r.family.family_id);
     cursor = page.next_cursor ?? undefined;
     if (!cursor) return { n: families.size, more: false };
   }

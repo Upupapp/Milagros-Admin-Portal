@@ -80,8 +80,8 @@ export const STAGE_GROUPS: Record<Exclude<AssessmentFilter['stage'], ''>, string
   requested: ['requested'],
   under_review: ['under_review'],
   waiting: ['waiting'],
-  approved: ['approved', 'reserved'],
-  given_out: ['released', 'delivery_recorded', 'received'],
+  approved: ['approved', 'reserved', 'released', 'delivery_recorded'],
+  given_out: ['received'],
   closed: ['declined', 'cancelled'],
   all: [
     'requested',
@@ -98,6 +98,11 @@ export const STAGE_GROUPS: Record<Exclude<AssessmentFilter['stage'], ''>, string
     'cancelled',
   ],
 };
+/**
+ * Edge cases L23 (25 Dec 2026): a pack is handed out once the family received it. One released from the warehouse and not
+ * received yet is still to hand out, so it belongs to Approved. An older server lists it under Handed out.
+ */
+export const notReceivedYet = (stage: string | undefined) => stage === 'released' || stage === 'delivery_recorded';
 const OLD_SERVER_STAGES: AssessmentFilter['stage'][] = ['waiting', 'approved', 'given_out', 'closed', 'all'];
 /**
  * Live test M11 (24 Dec 2026): the list's read was refused for the barangay it sent: 403 OUT_OF_SCOPE, or a
@@ -125,6 +130,8 @@ export class ReliefIntakeAssessmentModel {
   readonly filter = signal<AssessmentFilter>(emptyFilter());
   /** True once the server refused the Approved, Given out, Closed or All filter: it doesn't list past requests yet. */
   readonly historyUnavailable = signal(false);
+  /** Edge cases L23: on Approved, the packs an older server lists under Handed out (released, not received) couldn't be read. */
+  readonly releasedUnread = signal(false);
   readonly applied = signal<AssessmentFilter>(emptyFilter());
   /**
    * Live test M11 (24 Dec 2026): the barangay chosen at the top (by name), sent as `?barangay=`; '' for every barangay.
@@ -407,6 +414,7 @@ export class ReliefIntakeAssessmentModel {
     this.busy.set(true);
     this.error.set('');
     this.page.set(null);
+    this.releasedUnread.set(false);
     try {
       const query: T.StaffQueueQuery = {
           contract: C,
@@ -438,15 +446,19 @@ export class ReliefIntakeAssessmentModel {
       for (const item of page.items) {
         this.checkEntry(item);
         if (
-          (filters.stage && !STAGE_GROUPS[filters.stage].includes(item.intake.stage)) ||
+          (filters.stage &&
+            !STAGE_GROUPS[filters.stage].includes(item.intake.stage) &&
+            !(filters.stage === 'given_out' && notReceivedYet(item.intake.stage))) ||
           (filters.program === 'unassigned' && item.program !== null) ||
           (filters.program && filters.program !== 'unassigned' && item.program?.key !== filters.program)
         )
           throw failure();
       }
       if (page.items.some((item) => typeof item.family.barangay === 'string')) this.familiesNamed.set(true);
-      this.page.set(page);
+      const shown = filters.stage === 'given_out' ? { ...page, items: page.items.filter((i) => !notReceivedYet(i.intake.stage)) } : page;
+      this.page.set(shown);
       this.applied.set(filters);
+      if (filters.stage === 'approved' && !cursor && !page.stages?.includes('released')) void this.addReleased(shown, query);
     } catch (error) {
       // Live test M11: a server that refuses the barangay (an older one, or one outside the person's barangays) lists
       // without it, and the page says the list is the whole town.
@@ -473,6 +485,33 @@ export class ReliefIntakeAssessmentModel {
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /**
+   * Edge cases L23: an older server lists the packs released and not received yet under Handed out. Approved's first page
+   * reads that list too (at most ten pages) and shows them first. A server that lists them under Approved names the
+   * stages it covers (`stages`) or already lists one, and nothing more is read.
+   */
+  private async addReleased(page: T.StaffQueue, query: T.StaffQueueQuery) {
+    if (page.items.some((item) => notReceivedYet(item.intake.stage))) return;
+    const found: T.StaffQueue['items'] = [];
+    let cursor: string | undefined;
+    try {
+      for (let i = 0; i < 10; i++) {
+        const more = await this.api.queue({ ...query, stage: 'given_out', ...(cursor ? { cursor } : {}) }, this.controller.signal);
+        // Another list is on screen by now: these packs are not for it.
+        if (this.page() !== page) return;
+        for (const item of more.items) {
+          if (!notReceivedYet(item.intake.stage)) continue;
+          this.checkEntry(item);
+          found.push(item);
+        }
+        cursor = more.next_cursor ?? undefined;
+        if (!cursor) break;
+      }
+    } catch {
+      if (this.page() === page) this.releasedUnread.set(true);
+    }
+    if (found.length && this.page() === page) this.page.set({ ...page, items: [...found, ...page.items] });
   }
   async open(id: string) {
     if (this.busy() || !this.context()?.capabilities.view_queue.allowed) return;
