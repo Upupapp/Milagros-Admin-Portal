@@ -25,9 +25,8 @@ import {
   canManageDisasters,
   canReadDisasters,
   canSetSitrepSchedule,
-  endBefore,
+  DisasterEnds,
   opensReports,
-  rememberEnd,
   untilText,
   lateText,
   showsLevel,
@@ -350,7 +349,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                 <h2 id="dz-state-h">{{ showsLevel(it.disaster) ? 'Signal level and state' : 'Kind and state' }}</h2>
                 <p class="tags">@if (showsLevel(it.disaster)) { <span [class]="'tag ' + levelTone(it.disaster.level)">{{ levelLabel[it.disaster.level] }}</span> }<span [class]="'tag tone-' + stateTone[it.disaster.state]">{{ stateLabel[it.disaster.state] }}</span></p>
                 <p class="bnote">{{ hazardLabel[it.disaster.hazard] }} · started {{ day(it.disaster.started_on) }}@if (it.disaster.ended_on) { · ended {{ day(it.disaster.ended_on) }}}@if (it.disaster.source) { · source: {{ it.disaster.source }}}</p>
-                @if (endBefore(it.disaster); as was) { <p class="bnote">It had ended on {{ day(was) }} before it was opened again.</p> }
+                @if (ends.before(it.disaster); as was) { <p class="bnote">It had ended on {{ day(was) }} before it was opened again.</p> }
                 @if (canManage()) {
                   <!-- L2 (25 Dec 2026): a finished record keeps its kind and signal level; they could be changed at once, without asking. -->
                   @if (it.disaster.state === 'completed') { <p class="bnote kept">{{ showsLevel(it.disaster) ? 'Its kind and signal level stay as they were when it was completed. Mark it as active to change them.' : 'Its kind stays as it was when it was completed. Mark it as active to change it.' }}</p> } @else {
@@ -745,7 +744,7 @@ export class Disasters {
   /** The day it ended, asked when it is completed: today, or the end date it had before it was opened again. */
   protected readonly endDraft = signal('');
   protected readonly endError = signal('');
-  protected readonly endBefore = endBefore;
+  protected readonly ends = inject(DisasterEnds);
   protected setEnd(v: string) {
     this.endDraft.set(v);
     this.endError.set('');
@@ -1272,7 +1271,7 @@ export class Disasters {
   protected readonly checking = signal(false);
   protected async ask() {
     const d = this.item()?.disaster;
-    this.endDraft.set((d && endBefore(d)) ?? manilaToday());
+    this.endDraft.set((d && this.ends.before(d)) ?? manilaToday());
     this.endError.set('');
     this.askDone.set(true);
     this.checking.set(true);
@@ -1472,7 +1471,7 @@ export class Disasters {
     try {
       if (id) {
         const it = await this.api.get(id);
-        rememberEnd(it.disaster);
+        this.ends.remember(it.disaster);
         if (epoch === this.epoch) this.item.set(it);
       } else {
         const me = this.access.current();
@@ -1557,7 +1556,7 @@ export class Disasters {
     this.formError.set('');
     try {
       const saved: Disaster = await this.api.update(it.disaster.id, { expected_version: it.disaster.version, ...body });
-      rememberEnd(saved);
+      this.ends.remember(saved);
       void this.pinned.refresh(true);
       if (this.id() !== it.disaster.id) return;
       this.item.set({ ...it, disaster: saved });

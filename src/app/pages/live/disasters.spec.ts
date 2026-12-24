@@ -5,7 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
-import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, PinnedDisasters, endBefore, rememberEnd } from '../../core/disasters-api';
+import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, DisasterEnds, PinnedDisasters } from '../../core/disasters-api';
 import { Disasters, day, disasterViews, endRefusal } from './disasters';
 import { IncidentRegisterApi, RegisterItem } from '../../core/incident-register-api';
 import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
@@ -1031,11 +1031,12 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
   });
 
   it('L3: the earlier end date comes from the server when it keeps one', () => {
-    expect(endBefore(disaster({ id: 'x1', previous_ended_on: '2026-10-02' }))).toBe('2026-10-02');
-    rememberEnd(disaster({ id: 'x2', state: 'completed', ended_on: '2026-10-03' }));
-    expect(endBefore(disaster({ id: 'x2' }))).toBe('2026-10-03');
-    expect(endBefore(disaster({ id: 'x2', previous_ended_on: null }))).toBeNull();
-    expect(endBefore(disaster({ id: 'x2', state: 'completed', ended_on: '2026-10-03' }))).toBeNull();
+    const ends = TestBed.inject(DisasterEnds);
+    expect(ends.before(disaster({ id: 'x1', previous_ended_on: '2026-10-02' }))).toBe('2026-10-02');
+    ends.remember(disaster({ id: 'x2', state: 'completed', ended_on: '2026-10-03' }));
+    expect(ends.before(disaster({ id: 'x2' }))).toBe('2026-10-03');
+    expect(ends.before(disaster({ id: 'x2', previous_ended_on: null }))).toBeNull();
+    expect(ends.before(disaster({ id: 'x2', state: 'completed', ended_on: '2026-10-03' }))).toBeNull();
   });
 
   it('L3: an end date that can’t be right is said under its box, and the question stays open', async () => {

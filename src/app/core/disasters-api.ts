@@ -17,7 +17,7 @@ export interface Disaster {
   name: string;
   started_on: string;
   ended_on: string | null;
-  /** The end date it had before it was opened again (server of 25 Dec 2026; absent on an older one, see `endBefore`). */
+  /** The end date it had before it was opened again (server of 25 Dec 2026; absent on an older one, see `DisasterEnds`). */
   previous_ended_on?: string | null;
   /** When it was marked completed; a later correction doesn't move it. Null when not known, absent on an older server. */
   completed_at?: string | null;
@@ -289,18 +289,21 @@ export const canManageDisasters = (p: Person) =>
   (p.scope === 'lgu' &&
     (can(p, 'sakuna', 'Reports & executive', 'Manage disasters') || can(p, 'sakuna', 'Damage & needs', 'Consolidate assessments')));
 
-const endsSeen = new Map<string, string>();
-/** L3 (25 Dec 2026): the end date of a completed disaster this browser has shown, kept while the portal is open. */
-export function rememberEnd(d: Disaster) {
-  if (d.state === 'completed' && d.ended_on) endsSeen.set(d.id, d.ended_on);
-}
-/**
- * The end date an open disaster had before it was opened again, or null. The server keeps it (`previous_ended_on`); an
- * older one erases it, so the date this browser showed is used.
- */
-export function endBefore(d: Disaster): string | null {
-  if (d.state === 'completed') return null;
-  return d.previous_ended_on !== undefined ? d.previous_ended_on : (endsSeen.get(d.id) ?? null);
+/** L3 (25 Dec 2026): the end dates of the completed disasters this browser has shown, kept while the portal is open. */
+@Injectable({ providedIn: 'root' })
+export class DisasterEnds {
+  private readonly seen = new Map<string, string>();
+  remember(d: Disaster) {
+    if (d.state === 'completed' && d.ended_on) this.seen.set(d.id, d.ended_on);
+  }
+  /**
+   * The end date an open disaster had before it was opened again, or null. The server keeps it (`previous_ended_on`); an
+   * older one erases it, so the date this browser showed is used.
+   */
+  before(d: Disaster): string | null {
+    if (d.state === 'completed') return null;
+    return d.previous_ended_on !== undefined ? d.previous_ended_on : (this.seen.get(d.id) ?? null);
+  }
 }
 
 @Injectable({ providedIn: 'root' })
