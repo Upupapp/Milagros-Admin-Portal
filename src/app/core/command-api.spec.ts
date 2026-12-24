@@ -49,6 +49,10 @@ describe('S03 canonical transport', () => {
     const query = new URL(requests[0]).searchParams;
     expect(query.get('barangay_id')).toBe('barangay');
     expect(query.get('cursor')).toBe('next');
+    expect(query.has('area')).toBe(false);
+    // S2.39: the teams outside that barangay.
+    await api.resources('barangay', undefined, undefined, 'other');
+    expect(new URL(requests[1]).searchParams.get('area')).toBe('other');
     const r = await api.readiness('resource', {
       client_uuid: 'key',
       expected_version: 1,

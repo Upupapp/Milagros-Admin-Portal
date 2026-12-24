@@ -2398,3 +2398,6 @@ textarea.note {
 .othert .oname small {
   color: var(--muted);
 }
+.team .tinfo .outside {
+  color: var(--gold-800);
+}

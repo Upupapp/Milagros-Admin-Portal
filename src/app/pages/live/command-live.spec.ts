@@ -316,6 +316,48 @@ describe('S03 protected command state', () => {
     page.reviewDecision.set('approve');
     expect(page.reviewEligible()).toBe(false);
   });
+  it('S3.19: says before anything is filled in why approving a transport’s closure is not theirs, and still lets it go back', () => {
+    const { page } = setup();
+    page.bundle.set({
+      incident: {
+        id: 'case',
+        version: 5,
+        phase: 'closure_review',
+        evacuees_transported: true,
+        closure: { exception: 'Synthetic fixture exception', evidence_ids: [], admission_revision: 2 },
+      },
+      evidence: [],
+      evidence_digest: 'digest',
+    } as unknown as CommandBundle);
+    expect(page.transportReviewBlock()).toBeNull();
+    page.admissionReview.set({
+      revision: 2,
+      ready: true,
+      can_review: false,
+      review: {
+        allowed: false,
+        reasons: ['MDRRMO_ASSIGNMENT_SUPER_ADMIN'],
+        mdrrmo_assignment: { held: false, office_id: 'mdrrmo', can_assign: true },
+      },
+    });
+    const block = page.transportReviewBlock()!;
+    expect(block.why).toEqual(['A Super Admin can’t hold the MDRRMO assignment, so an MDRRMO officer approves it.']);
+    expect(block.assignment).toBe(true);
+    // Sending it back needs no MDRRMO assignment (the server's rule), and sends no admission fields.
+    page.reviewDecision.set('return');
+    page.reviewReason.set('Sample: add the photo of the drop-off.');
+    expect(page.reviewEligible()).toBe(true);
+    expect(page.reviewWait()).toBe('');
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    page.review();
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls[0][2]).not.toHaveProperty('expected_admission_revision');
+    page.reviewDecision.set('approve');
+    expect(page.reviewEligible()).toBe(false);
+    // An older server sends no reasons: the review says it in general words.
+    page.admissionReview.set({ revision: 2, ready: true, can_review: false });
+    expect(page.transportReviewBlock()!.why).toEqual(['You don’t have a current MDRRMO review assignment for this incident.']);
+  });
 
   it('keeps the last overview totals (greyed) while a refresh is in flight, and clears them on a failed read', async () => {
     const { page, fixture, current, api } = setup('command');
@@ -1946,6 +1988,56 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     // It serves Tawad now: it is listed with the teams here, its readiness check open, and no longer as from elsewhere.
     expect(page.resources().map((r) => r.resource.id)).toEqual(['t9']);
     expect(page.otherTeamsShown()).toEqual([]);
+  });
+  it('S2.39: on a server that sends teams outside their barangays, a ready one is sent here as it is, with why', async () => {
+    const t = team('t9', 'Rescue Team Alpha', true, 1);
+    const alpha = { ...t, resource: { ...t.resource, barangay_ids: ['b2'], notes: 'Sample' } };
+    const resources = vi.fn(async (_b: string, _c?: string, _s?: AbortSignal, area?: string) => ({
+      items: area === 'other' ? [alpha] : [],
+      next_cursor: null,
+    }));
+    const needs = {
+      ...caseAt('validated', null),
+      triage: { decision: 'validate', requirements: [{ capability: 'medical', quantity: 1, unit: 'persons' }] },
+    } as unknown as CommandCase;
+    const { fixture, el, page } = await render(['View', 'Dispatch'], needs, 'dispatch', 'section.disp', {
+      context: vi.fn().mockResolvedValue({
+        ...context,
+        barangays: [
+          { id: 'b1', name: 'Tawad' },
+          { id: 'b2', name: 'Bara' },
+        ],
+      }),
+      resources,
+      person: vi.fn().mockResolvedValue({ name: 'Sample lead', person_id: 'p1' }),
+    });
+    const send = () => el.querySelector<HTMLButtonElement>('.othert button[aria-label="Send Rescue Team Alpha here"]');
+    await until(
+      () => !!send(),
+      () => fixture.detectChanges(),
+    );
+    expect(page.outsideDispatch()).toBe(true);
+    // The server listed them itself: no read barangay by barangay.
+    expect(resources).not.toHaveBeenCalledWith('b2', undefined, expect.anything());
+    expect(el.querySelector('.othert')!.textContent).toContain('Send a ready one here as it is');
+    send()!.click();
+    fixture.detectChanges();
+    expect(page.selectedResources().map((s) => s.resource_id)).toEqual(['t9']);
+    expect(el.querySelector('section.disp .team .outside')!.textContent).toBe('Outside its barangays · usually serves Bara');
+    expect(el.querySelector('.othert')).toBeNull();
+    page.setDispatch('instructions', 'Sample: go to the crash site.');
+    page.suitability.set(true);
+    expect(page.dispatchProblems()).toEqual(['Why send Rescue Team Alpha outside its barangays: fill this in.']);
+    page.outsideReason.set('Sample: no team serves Brgy. Tawad.');
+    expect(page.dispatchProblems()).toEqual([]);
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    page.dispatch();
+    expect(execute.mock.calls[0][2]).toMatchObject({
+      resources: [{ resource_id: 't9', expected_version: 1, quantity: 1, outside_area_reason: 'Sample: no team serves Brgy. Tawad.' }],
+    });
+    // A reload of the team list keeps the team chosen from outside.
+    await page.loadResources();
+    expect(page.resources().map((r) => r.resource.id)).toEqual(['t9']);
   });
   it('S2.39: someone who can’t edit teams is told who can, with no button', async () => {
     const other = team('t9', 'Rescue Team Alpha', true, 1);

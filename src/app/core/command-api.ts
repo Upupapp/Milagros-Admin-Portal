@@ -146,6 +146,8 @@ export interface CommandAssignment extends CommandRow {
   incident_id: string;
   office_id: string;
   resources: { resource_id: string; quantity: number; snapshot: CommandResource }[];
+  /** Teams sent outside their usual barangays, with why (S2.39; absent on an older server). */
+  outside_area?: { resource_id: string; reason: string }[];
   person_ids: string[];
   lead_person_id: string;
   instructions: string;
@@ -344,7 +346,8 @@ export class CommandApi {
   dispatch(
     id: string,
     body: CommandKey & {
-      resources: { resource_id: string; expected_version: number; quantity: number }[];
+      /** `outside_area_reason`: why a team that doesn't serve the incident's barangay is sent there (S2.39). */
+      resources: { resource_id: string; expected_version: number; quantity: number; outside_area_reason?: string }[];
       lead_person_id: string;
       instructions: string;
       suitability_attested: true;
@@ -406,9 +409,14 @@ export class CommandApi {
       verification: 'not_established';
     }>(this.incident(id) + '/relation', { signal });
   }
-  resources(barangay_id: string, cursor?: string, signal?: AbortSignal) {
+  /**
+   * The resources serving a barangay. `area: 'other'` (Sakuna live test S2.39, 25 Dec 2026): those in the person's offices
+   * that do not serve it, for a dispatch outside their barangays. An older server ignores `area` and lists the serving
+   * ones, so a caller tells the two apart by the rows' barangays.
+   */
+  resources(barangay_id: string, cursor?: string, signal?: AbortSignal, area?: 'other') {
     return this.api.get<CommandPage<CommandResourceBundle>>('/staff/command-resources', {
-      query: { barangay_id, cursor, limit: 25 },
+      query: { barangay_id, cursor, limit: 25, ...(area ? { area } : {}) },
       signal,
     });
   }

@@ -57,15 +57,15 @@ import {
 import { IncidentRegisterApi, typeLabel } from '../../core/incident-register-api';
 import { canReadDisasters as readsDisasters } from '../../core/disasters-api';
 import { AdminPermissionsApi } from '../../core/admin-permissions-api';
-import { OfficeAccessApi, domainSpec, readsOfficeLists } from '../../core/office-access-api';
+import { OfficeAccessApi, domainSpec, officeAccessGate, readsOfficeLists } from '../../core/office-access-api';
 import { PersonChoice, PersonPick } from '../person-pick';
 import { plainKey } from '../../core/plain-words';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { CommandFieldsEditor } from './command-fields';
 import { CommandOriginal } from './command-original';
 import { CommandAdmissionPanel } from './command-admission';
-import { AdmissionCommand, AdmissionReviewState } from '../../core/command-admission-api';
-import { OfficeAssignmentHint } from './office-access';
+import { ASSIGNMENT_REASONS, AdmissionCommand, AdmissionReviewState, reviewReasonWords } from '../../core/command-admission-api';
+import { OFFICE_ACCESS_PATH, OfficeAssignmentHint } from './office-access';
 import { PageParts } from '../page-parts';
 import { CommandFieldsSummary, filesCount, outcomeWord, queuePeople, queueWaiting, urgencyWord } from './command-fields';
 import { revealAlert } from '../reveal-alert';
@@ -2483,9 +2483,9 @@ export class LiveCommandPage {
   reviewWait() {
     const i = this.bundle()?.incident;
     if (!i || this.reviewEligible()) return '';
-    const a = this.admissionReview();
-    if (i.evacuees_transported && !a?.can_review)
-      return 'Reviewing the closure of a transport needs a current MDRRMO review assignment for this incident.';
+    // S3.19: who can approve a transport's closure is said above the form (transportReviewBlock); sending back stays open.
+    if (i.evacuees_transported && this.reviewDecision() === 'approve' && !this.admissionReview())
+      return 'The admission check must load before you can approve.';
     // Round 6: "No closure has been proposed." above already says why; the form needs no second sentence.
     if (!['closure_review'].includes(i.phase)) return '';
     // Flow 2 review (16 Dec 2026): until a decision is chosen the button says "Choose a decision first"; the transport
@@ -2511,18 +2511,47 @@ export class LiveCommandPage {
     );
   }
   reviewEligible() {
+    // S3.19: only approving a transport's closure needs the MDRRMO review and a current admission; sending it back
+    // doesn't (the server's rule), so a reviewer without the assignment can still return it.
     if (
       this.bundle()?.incident.evacuees_transported &&
+      this.reviewDecision() === 'approve' &&
       (!this.admissionReview()?.can_review ||
-        (this.reviewDecision() === 'approve' &&
-          (!this.admissionReview()?.ready ||
-            this.bundle()?.incident.closure?.admission_revision !== this.admissionReview()?.revision ||
-            !this.admissionAttested())))
+        !this.admissionReview()?.ready ||
+        this.bundle()?.incident.closure?.admission_revision !== this.admissionReview()?.revision ||
+        !this.admissionAttested())
     )
       return false;
     // Flow 2 review (16 Dec 2026): a decision is chosen first (the button says so).
     return this.casePhase('closure_review') && !!this.reviewDecision();
   }
+  /**
+   * Sakuna live test S3.19 (25 Dec 2026): a Super Admin filled in the review of a transported closure and only then read
+   * "needs a current MDRRMO review assignment". Before any input the review now says that this person can't approve it,
+   * why (the server's reasons, when it sends them), who can, and where the assignment is given, with a link for someone
+   * who can open Office access. Approve is off; Send back stays.
+   */
+  readonly officeAccessPath = OFFICE_ACCESS_PATH;
+  readonly transportReviewBlock = computed(() => {
+    const i = this.bundle()?.incident,
+      a = this.admissionReview();
+    if (!i?.evacuees_transported || i.phase !== 'closure_review' || !a || a.can_review) return null;
+    const reasons = a.review?.reasons;
+    // "You proposed this closure" already has its own note.
+    const why = reasons
+      ? reasons.filter((r) => r !== 'INDEPENDENT_CLOSURE_REVIEW_REQUIRED' || !this.closureByMe()).map(reviewReasonWords)
+      : ['You don’t have a current MDRRMO review assignment for this incident.'];
+    if (!why.length) return null;
+    const assignment = !reasons || reasons.some((r) => ASSIGNMENT_REASONS.includes(r)),
+      me = this.access.current();
+    return {
+      why,
+      assignment,
+      canAssign:
+        assignment && !this.access.viewingAs?.() && officeAccessGate(me) === 'ok' && (a.review?.mdrrmo_assignment.can_assign ?? true),
+      sendBack: this.permission('Close') && !this.access.viewingAs?.(),
+    };
+  });
   /** The closure is waiting for its decision (the review form is open only then). */
   reviewOpen() {
     return this.casePhase('closure_review');
@@ -2679,6 +2708,9 @@ export class LiveCommandPage {
     this.otherTeamsKey = '';
     this.otherTeams.set(null);
     this.otherTeamsLoading.set(false);
+    this.outsideDispatch.set(false);
+    this.outsideChosen.set([]);
+    this.outsideReason.set('');
     this.retryTask = null;
     this.retryAvailable.set(false);
     this.readPending();
@@ -3135,7 +3167,9 @@ export class LiveCommandPage {
         this.controller?.signal,
       );
       if (epoch === this.epoch && sequence === this.resourceSequence) {
-        this.resources.set(more ? [...this.resources(), ...r.items] : r.items);
+        // S2.39: teams chosen from outside this barangay stay on the list.
+        const kept = more ? [] : this.outsideChosen().filter((o) => !r.items.some((x) => x.resource.id === o.resource.id));
+        this.resources.set(more ? [...this.resources(), ...r.items] : [...r.items, ...kept]);
         this.resourceCursor.set(r.next_cursor);
         if (!more) this.applyKeptSelection();
       }
@@ -3833,6 +3867,14 @@ export class LiveCommandPage {
             : 'Team lead: tick a team too; a vehicle or equipment has no team lead.',
       );
     if (!this.dispatchInstructions().trim()) out.push('Instructions: fill this in.');
+    if (this.outsideTicked().length && !this.outsideReason().trim())
+      out.push(
+        'Why send ' +
+          this.outsideNames() +
+          ' outside ' +
+          (this.outsideTicked().length === 1 ? 'its' : 'their') +
+          ' barangays: fill this in.',
+      );
     // Test matrix E2.5 (24 Dec 2026): a team stays ticked when a skill is added to it; until its readiness is checked
     // again, the list says so instead of the server refusing the send.
     for (const s of this.selectedResources()) {
@@ -3885,10 +3927,37 @@ export class LiveCommandPage {
    * and stopped there at night, while the municipal rescue team served Tawad only. The server sends a team only to the
    * barangays it serves, so Dispatch lists the teams of the person's other barangays (those that can do what is still
    * needed first) with a one-press "Add Brgy. Bara to Rescue Team Alpha" and a link to the team's page that comes back
-   * here. Read once per incident, when no team here can go or none covers a need.
+   * here. Read once per incident, when no team here can go or none covers a need. A newer server also sends a team
+   * outside its barangays with a reason (`outside_area_reason`) and lists those teams itself (`area=other`); when it
+   * does, a ready team can be sent here as it is, with "Why send it outside its barangays" filled in.
    */
   readonly otherTeams = signal<CommandResourceBundle[] | null>(null);
   readonly otherTeamsLoading = signal(false);
+  /** The server lists teams outside the barangay, so it takes them on a dispatch with a reason. */
+  readonly outsideDispatch = signal(false);
+  /** Outside teams chosen for this dispatch: kept in the team list across a reload of it. */
+  private readonly outsideChosen = signal<CommandResourceBundle[]>([]);
+  readonly outsideReason = signal('');
+  /** A team that doesn't serve the incident's barangay. */
+  isOutside(r: CommandResourceBundle) {
+    return !!this.barangayId() && !r.resource.barangay_ids.includes(this.barangayId());
+  }
+  /** The ticked teams that don't serve this barangay, by name. */
+  readonly outsideTicked = computed(() =>
+    this.selectedResources()
+      .map((s) => this.resources().find((r) => r.resource.id === s.resource_id))
+      .filter((r): r is CommandResourceBundle => !!r && this.isOutside(r)),
+  );
+  outsideNames(): string {
+    return listWords(this.outsideTicked().map((r) => r.resource.name));
+  }
+  /** "Send it here": a ready, free team from elsewhere joins this dispatch's list, ticked. */
+  sendOutside(r: CommandResourceBundle) {
+    if (!this.outsideDispatch() || !this.permission('Dispatch') || !r.readiness_current || r.available_quantity < 1) return;
+    this.outsideChosen.update((list) => [...list.filter((x) => x.resource.id !== r.resource.id), r]);
+    if (!this.resources().some((x) => x.resource.id === r.resource.id)) this.resources.update((list) => [...list, r]);
+    this.selectResource(r, true);
+  }
   private otherTeamsKey = '';
   readonly otherTeamsWanted = computed(() => {
     const b = this.bundle();
@@ -3934,9 +4003,19 @@ export class LiveCommandPage {
       found = new Map<string, CommandResourceBundle>();
     const live = () => epoch === this.epoch && this.otherTeamsKey === key;
     this.otherTeams.set(null);
-    if (!all.length) return;
     this.otherTeamsLoading.set(true);
     try {
+      // A newer server lists them in one read; an older one ignores `area` and sends this barangay's own teams again.
+      const listed = await Promise.resolve()
+        .then(() => this.api.resources(here, undefined, this.controller?.signal, 'other'))
+        .catch(() => null);
+      if (!live()) return;
+      const outside = (listed?.items ?? []).filter((r) => !r.resource.barangay_ids.includes(here));
+      if (outside.length) {
+        this.outsideDispatch.set(true);
+        this.otherTeams.set(outside);
+        return;
+      }
       for (let i = 0; i < all.length; i += 6) {
         const pages = await Promise.all(
           all.slice(i, i + 6).map((b) =>
@@ -4076,9 +4155,10 @@ export class LiveCommandPage {
   /** Dispatch was pressed with something missing: the fields it names are marked until they are filled in. */
   readonly dispatchTried = signal(false);
   /** E2E round 9 (11 Dec 2026): a field the "Some details need fixing" message names, marked invalid while it still lacks it. */
-  dispatchInvalid(key: 'teams' | 'lead' | 'instructions' | 'suitability') {
+  dispatchInvalid(key: 'teams' | 'lead' | 'instructions' | 'suitability' | 'outside') {
     if (!this.dispatchTried()) return false;
     if (key === 'teams') return !this.selectedResources().length;
+    if (key === 'outside') return !!this.outsideTicked().length && !this.outsideReason().trim();
     if (key === 'lead') return !this.leadToSend();
     if (key === 'instructions') return !this.dispatchInstructions().trim();
     return !this.suitability();
@@ -4093,8 +4173,10 @@ export class LiveCommandPage {
       this.error.set(['Some details need fixing. Nothing was sent; your entries are kept.', ...problems].join(' '));
       return;
     }
+    const outside = new Set(this.outsideTicked().map((r) => r.resource.id)),
+      reason = this.outsideReason().trim();
     const payload = {
-      resources: structuredClone(this.selectedResources()),
+      resources: this.selectedResources().map((s) => (outside.has(s.resource_id) ? { ...s, outside_area_reason: reason } : { ...s })),
       lead_person_id: this.leadToSend(),
       instructions: this.dispatchInstructions(),
       proposed_destination: this.destination(),
@@ -4103,7 +4185,7 @@ export class LiveCommandPage {
     void this.executeCase('dispatch', 'Dispatch', payload, (key) => this.api.dispatch(b.incident.id, { ...key, ...payload }));
   }
   readonly cancelTried = signal(false);
-  cancel() {
+  async cancel() {
     const b = this.bundle();
     if (!b) return;
     if (this.supportingLoading()) {
@@ -4119,6 +4201,22 @@ export class LiveCommandPage {
     }
     const a = this.assignments().find((a) => a.id === b.incident.active_assignment_id),
       versions: Record<string, number> = {};
+    // S2.39: a team sent from outside this barangay isn't on its team list; it is read on its own.
+    const missing = (a?.resources ?? []).filter((r) => !this.resources().some((x) => x.resource.id === r.resource_id));
+    if (a && missing.length) {
+      const epoch = this.epoch,
+        got = await Promise.all(
+          missing.map((m) =>
+            Promise.resolve()
+              .then(() => this.api.getResource(m.resource_id, this.controller?.signal))
+              .catch(() => null),
+          ),
+        );
+      if (epoch !== this.epoch) return;
+      const found = got.filter((r): r is CommandResourceBundle => !!r);
+      this.outsideChosen.update((list) => [...list, ...found]);
+      this.resources.update((list) => [...list, ...found.filter((r) => !list.some((x) => x.resource.id === r.resource.id))]);
+    }
     if (!a || a.resources.some((r) => !this.resources().some((x) => x.resource.id === r.resource_id))) {
       this.error.set('The teams that are out are still loading, so nothing was cancelled. Press Reload on the team list, then try again.');
       return;
@@ -4398,11 +4496,11 @@ export class LiveCommandPage {
   review() {
     const b = this.bundle();
     if (!b) return;
-    if (b.incident.evacuees_transported && !this.reviewEligible()) {
-      this.error.set('Only MDRRMO reviewers can do this, and every admission must be confirmed first.');
+    const decision = this.reviewDecision();
+    if (b.incident.evacuees_transported && decision === 'approve' && !this.reviewEligible()) {
+      this.error.set('Only an MDRRMO reviewer can approve this, and every admission must be confirmed first.');
       return;
     }
-    const decision = this.reviewDecision();
     if (!decision) {
       this.error.set('Decision: choose Approve or Return. Nothing was sent.');
       this.reveal();
@@ -4430,7 +4528,7 @@ export class LiveCommandPage {
       evidence_attested: this.reviewAttested(),
       evidence_digest: b.evidence_digest,
       public_message: this.publicMessage(),
-      ...(b.incident.evacuees_transported
+      ...(b.incident.evacuees_transported && decision === 'approve'
         ? { expected_admission_revision: this.admissionReview()!.revision, admission_review_attested: this.admissionAttested() }
         : {}),
     };
