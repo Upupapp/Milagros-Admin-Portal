@@ -36,6 +36,9 @@ export const REPORTS_LIBRARY = REPORTS_BASE + '/library';
     :host { display: flex; flex-direction: column; gap: var(--s-4); }
     .add { position: relative; z-index: 1; margin-left: auto; } .add:empty { display: none; }
     .vfields:empty { display: none; }
+    /* One line while it fits; a disaster's name makes it longer than a tablet's width (live run H1.7), so it wraps, never scrolls the page. */
+    .viewrow > .vfields { flex-wrap: wrap; justify-content: flex-end; }
+    @media (max-width: 700px) { .viewrow > .vfields { justify-content: flex-start; } }
   `,
 })
 export class ReportsHead {

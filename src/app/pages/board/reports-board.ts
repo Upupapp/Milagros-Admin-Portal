@@ -222,6 +222,7 @@ export function periodRange(v: string, today: string): { from: string; to: strin
   styleUrls: ['../live/reports.css', '../live/report-forms.css'],
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-4); }
+    .vfield select { max-width: 16rem; text-overflow: ellipsis; }
     .day { border-color: var(--muted); }
     .day input { min-height: calc(var(--ctl-sm) - var(--s-1)); padding: 0 var(--s-2) 0 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-sm); box-shadow: none; }
   `,
