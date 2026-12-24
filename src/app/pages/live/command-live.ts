@@ -28,6 +28,7 @@ import { AccessService, can, canOpenSub, canReadIncidentChat } from '../../core/
 import { API_CONFIG } from '../../core/api-config';
 import { CommandPendingReference, commandActionWords, commandPendingKey, readCommandPending } from '../../core/command-pending';
 import { ApiError, FieldLabels, describeError, isStaleWrite } from '../../core/api-client';
+import { keepTyped } from '../../core/keep-typed';
 import {
   CommandSeverity,
   CommandApi,
@@ -192,7 +193,7 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
     '/closure/summary': 'What was done',
     '/closure/people': 'People helped',
     '/closure/exception': 'Why some proof is missing',
-    '/closure/no_handoff_reason': 'Why no other office took in people',
+    '/closure/no_handoff_reason': 'Why not',
     '/closure/followup_owner_person_id': 'Follow-up owner',
     '/closure/followup': 'Accountable follow-up action',
     '/public_message': 'Closing message for the resident',
@@ -1181,6 +1182,8 @@ export class LiveCommandPage {
   private suggestResponse() {
     const r = this.response(),
       phase = this.bundle()?.incident.phase;
+    // I2: an update already being written keeps the choice made in it.
+    if (this.formTouched) return;
     if (r.notes || r.public_message || r.evidence_ids.length || r.people !== null || r.occurred_at) return;
     if (phase !== 'dispatched' && phase !== 'responding') return;
     this.response.update((d) => ({ ...d, action: this.nextResponseAction() }));
@@ -1507,7 +1510,7 @@ export class LiveCommandPage {
     client_uuid: string,
     task: () => Promise<T>,
     apply: (result: T) => void | Promise<void>,
-    conflict?: () => void,
+    conflict?: (e: unknown) => void,
   ) {
     this.readPending();
     if (this.pendingAll().some((p) => this.pendingScope(p) === (target ?? '')) || this.pendingStorageError()) {
@@ -1586,7 +1589,7 @@ export class LiveCommandPage {
             this.pendingStorageError.set(true);
           }
           this.handle(e);
-          if (isStaleWrite(e)) conflict?.();
+          if (isStaleWrite(e)) conflict?.(e);
         } else {
           uncertain = true;
           this.retryTask = run;
@@ -2092,7 +2095,7 @@ export class LiveCommandPage {
   }
   /**
    * FI-7: re-reads the incident. Unchanged: nothing happens. Changed and nothing typed: the page shows it, with a note.
-   * Changed while something is typed: the typing stays, and a note offers the saved incident instead.
+   * Changed while something is typed: the typing stays, and a note offers to compare the two (I2, 25 Dec 2026).
    */
   private async pollCase() {
     const b = this.bundle(),
@@ -2105,9 +2108,7 @@ export class LiveCommandPage {
       if (fresh.incident.version === b.incident.version) return this.liveOk();
       const when = timeOfDay(fresh.incident.updated_at);
       if (this.formTouched) {
-        this.caseMoved.set(
-          `Someone changed this incident at ${when}. What you typed is kept here; Show the latest replaces it with the saved incident.`,
-        );
+        this.caseMoved.set(`Someone changed this incident at ${when}. What you typed is kept here. Compare the two before you save.`);
         return this.liveOk();
       }
       this.applyCase(fresh);
@@ -3039,6 +3040,38 @@ export class LiveCommandPage {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
+  /** The review form as it opens on this incident. */
+  private triageOf(b: CommandBundle): CommandTriage {
+    const t = b.incident.triage;
+    // Flow 2 review (16 Dec 2026): a report not yet reviewed starts with no decision chosen ("Needs more info" was
+    // preselected, so an SOS opened on the wrong answer).
+    if (!t) return { ...emptyCommandTriage(), decision: '' as CommandTriage['decision'] };
+    const form = Object.fromEntries(
+      Object.keys(emptyCommandTriage()).map((k) => [k, structuredClone(t[k as keyof CommandTriage])]),
+    ) as unknown as CommandTriage;
+    // Owner (16 Dec 2026): a report waiting for more information opens with no decision picked, so staff choose again
+    // (Validate to move on) instead of saving "needs more info" a second time. The rest of the saved review stays.
+    return t.decision === 'needs_information' ? { ...form, decision: '' as CommandTriage['decision'] } : form;
+  }
+  /** The closure form as it opens on this incident. */
+  private closureOf(b: CommandBundle): ClosureDraft {
+    const c = b.incident.closure;
+    if (c)
+      return {
+        outcome: c.outcome,
+        summary: c.summary,
+        people: c.people,
+        evidence_ids: [...c.evidence_ids],
+        exception: c.exception,
+        handoff_required: c.handoff_required,
+        no_handoff_reason: c.no_handoff_reason,
+        followup_owner_person_id: c.followup_owner_person_id,
+        followup: c.followup,
+      };
+    // Test matrix E2.40, E2.42 / FI-16 (24 Dec 2026): a report handed over to another office starts on "Yes": the
+    // server refuses "No" once a handover was asked for, and it said to wait although the office had confirmed.
+    return handedOver(b.incident) ? { ...closureDraft(), handoff_required: true, no_handoff_reason: '' } : closureDraft();
+  }
   private applyCase(b: CommandBundle) {
     this.formTouched = false;
     this.caseMoved.set('');
@@ -3057,45 +3090,14 @@ export class LiveCommandPage {
     this.linkTo.set(b.incident.event_id);
     this.disasterNote.set('');
     this.editReason.set('');
-    this.triage.set(
-      b.incident.triage
-        ? (Object.fromEntries(
-            Object.keys(emptyCommandTriage()).map((k) => [k, structuredClone(b.incident.triage![k as keyof CommandTriage])]),
-          ) as unknown as CommandTriage)
-        : // Flow 2 review (16 Dec 2026): a report not yet reviewed starts with no decision chosen ("Needs more info" was
-          // preselected, so an SOS opened on the wrong answer).
-          { ...emptyCommandTriage(), decision: '' as CommandTriage['decision'] },
-    );
-    // Owner (16 Dec 2026): a report waiting for more information opens with no decision picked, so staff choose again
-    // (Validate to move on) instead of saving "needs more info" a second time. The rest of the saved review stays.
-    if (b.incident.triage?.decision === 'needs_information')
-      this.triage.update((t) => ({ ...t, decision: '' as CommandTriage['decision'] }));
+    this.triage.set(this.triageOf(b));
     this.verifyTried.set(false);
     this.dupRef.set(this.triage().duplicate_of ?? '');
     this.response.set(responseDraft());
     this.responseTried.set(false);
     // QA (10 Dec 2026): the dispatch's "Going to" starts from where the report says it is; staff can change it.
     if (!this.destination()) this.destination.set(b.incident.assessment.location?.description ?? '');
-    const c = b.incident.closure;
-    this.closure.set(
-      c
-        ? {
-            outcome: c.outcome,
-            summary: c.summary,
-            people: c.people,
-            evidence_ids: [...c.evidence_ids],
-            exception: c.exception,
-            handoff_required: c.handoff_required,
-            no_handoff_reason: c.no_handoff_reason,
-            followup_owner_person_id: c.followup_owner_person_id,
-            followup: c.followup,
-          }
-        : // Test matrix E2.40, E2.42 / FI-16 (24 Dec 2026): a report handed over to another office starts on "Yes": the
-          // server refuses "No" once a handover was asked for, and it said to wait although the office had confirmed.
-          handedOver(b.incident)
-          ? { ...closureDraft(), handoff_required: true, no_handoff_reason: '' }
-          : closureDraft(),
-    );
+    this.closure.set(this.closureOf(b));
     this.metadataCache.update((all) => ({ ...all, ...Object.fromEntries(b.evidence.map((e) => [e.id, e])) }));
     this.inspected.set([]);
     this.originalFailures.set([]);
@@ -3442,8 +3444,105 @@ export class LiveCommandPage {
         await this.supporting();
         if (next) void this.router.navigate(this.link(next, result.incident.id)).catch(() => {});
       },
-      () => this.conflict.set(true),
+      (e) => this.clash(kind, b, e),
     );
+  }
+  /**
+   * A save made on an older copy (I2, I3, 25 Dec 2026): said once, in the card with both ways on, not in a line that says
+   * to reload. A dispatch, or a cancelled one, can also be refused over a team; then the incident never changed.
+   */
+  private clash(kind: string, b: CommandBundle, e: unknown) {
+    if (!(e instanceof ApiError) || e.code !== 'VERSION_CONFLICT') {
+      this.conflict.set(true);
+      return;
+    }
+    this.error.set('');
+    if (kind === 'dispatch' || kind === 'cancel') void this.teamClash(kind, b);
+    else this.conflict.set(true);
+  }
+  /**
+   * I3: reads the incident again. Changed: the usual card. Unchanged: a team is what changed, so those teams are read
+   * again, the ones still free stay ticked, and the line names the team. Nothing was sent, and nothing typed is lost.
+   */
+  private async teamClash(kind: 'dispatch' | 'cancel', b: CommandBundle) {
+    const epoch = this.epoch,
+      moved = () => epoch !== this.epoch || this.bundle() !== b;
+    this.busy.set(true);
+    try {
+      const fresh = await this.api.get(b.incident.id, this.controller?.signal);
+      if (moved()) return;
+      if (fresh.incident.version !== b.incident.version) {
+        this.latest.set(fresh);
+        this.conflict.set(true);
+        return;
+      }
+      const picked = this.selectedResources(),
+        out = this.assignments().find((a) => a.id === b.incident.active_assignment_id)?.resources ?? [],
+        ids = (kind === 'dispatch' ? picked : out).map((r) => r.resource_id),
+        read = await Promise.all(
+          ids.map((id) =>
+            Promise.resolve()
+              .then(() => this.api.getResource(id, this.controller?.signal))
+              .catch(() => null),
+          ),
+        );
+      if (moved()) return;
+      const got = read.filter((r): r is CommandResourceBundle => !!r),
+        swap = (list: CommandResourceBundle[]) => list.map((x) => got.find((r) => r.resource.id === x.resource.id) ?? x);
+      this.resources.update(swap);
+      this.outsideChosen.update(swap);
+      if (kind === 'cancel') {
+        this.error.set(
+          'A team on this dispatch was changed by someone else, so nothing was cancelled. Your reason is kept. Press Cancel the dispatch again.',
+        );
+        return;
+      }
+      const free = (r: CommandResourceBundle) => r.readiness_current && r.available_quantity >= 1,
+        gone = got.filter((r) => !free(r)),
+        changed = got.filter(
+          (r) => free(r) && picked.find((s) => s.resource_id === r.resource.id)?.expected_version !== r.resource.version,
+        );
+      this.selectedResources.set(
+        picked.flatMap((s) => {
+          const r = got.find((x) => x.resource.id === s.resource_id);
+          if (!r) return [s];
+          return free(r) ? [{ ...s, expected_version: r.resource.version, quantity: Math.min(s.quantity, r.available_quantity) }] : [];
+        }),
+      );
+      for (const r of changed) void this.resolveRoster(r);
+      if (!this.dispatchLeads().includes(this.dispatchLead())) this.dispatchLead.set('');
+      this.defaultLead();
+      // The person confirmed these teams as they were; a changed one is confirmed again.
+      this.suitability.set(false);
+      this.resetChecks('dispatch-');
+      const names = (rows: CommandResourceBundle[]) => listWords(rows.map((r) => r.resource.name));
+      this.error.set(
+        [
+          changed.length
+            ? names(changed) + ' changed since you picked ' + (changed.length === 1 ? 'it.' : 'them.')
+            : gone.length
+              ? ''
+              : 'A team you picked changed.',
+          gone.length
+            ? names(gone) +
+              (gone.length === 1
+                ? ' can’t be sent now, so it is no longer ticked: it is out or needs a new check.'
+                : ' can’t be sent now, so they are no longer ticked: they are out or need a new check.')
+            : '',
+          'Nothing was sent, and your instructions are kept. Check the teams and press Send again.',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      );
+    } catch {
+      // The incident could not be read: the card's own button tries again.
+      if (!moved()) this.conflict.set(true);
+    } finally {
+      if (epoch === this.epoch) {
+        this.busy.set(false);
+        this.reveal();
+      }
+    }
   }
   /** Add the report pressed with boxes empty: those boxes turn red and one line names them (test matrix A8). */
   readonly intakeTried = signal(false);
@@ -3720,7 +3819,8 @@ export class LiveCommandPage {
   /** IR-2026-0010 → that report's id, found in the incident register; null when no report has that number. */
   private async dupId(ref: string): Promise<string | null> {
     if (!/^ir-\d{4}-\d+$/i.test(ref)) return ref;
-    const page = await this.registerApi.list({ q: ref }, null, 10);
+    // I10 (25 Dec 2026): with no dates the register looks at the last 90 days only, so an older report read as "not found".
+    const page = await this.registerApi.list({ q: ref, from: Number(ref.slice(3, 7)) - 1 + '-12-31' }, null, 10);
     return page.items.find((r) => r.kind === 'command' && r.ref.toUpperCase() === ref.toUpperCase())?.id ?? null;
   }
   async verify() {
@@ -4594,6 +4694,10 @@ export class LiveCommandPage {
     const n = this.closure().people;
     return typeof n === 'number' && Number.isInteger(n) && n >= 0;
   }
+  /** I14 (25 Dec 2026): "No" to another office taking in people needs its reason (the server's NO_HANDOFF_REASON_REQUIRED). */
+  whyNotMissing() {
+    return !this.closure().handoff_required && !this.closure().no_handoff_reason.trim();
+  }
   proposeClosure() {
     const b = this.bundle();
     if (!b) return;
@@ -4601,6 +4705,7 @@ export class LiveCommandPage {
       ...(!this.closure().summary.trim() ? ['What was done: say what the team did.'] : []),
       ...(!this.closurePeopleOk() ? ['People helped: enter how many, or 0 if none.'] : []),
       ...(this.exceptionMissing() ? ['Why some proof is missing: ' + this.exceptionNeed()] : []),
+      ...(this.whyNotMissing() ? ['Why not: say why no other office took in people.'] : []),
     ];
     if (missing.length) {
       this.closureTried.set(true);
@@ -4741,6 +4846,96 @@ export class LiveCommandPage {
     this.keys.clear();
     this.error.set('');
     this.notice.set('Latest saved case loaded without saving yours. Your kept input was replaced.');
+    await this.supporting();
+  }
+  /** What this person typed on the step they are on, for the comparison. */
+  typedHere(): Record<string, unknown> {
+    switch (this.view) {
+      case 'validate':
+        return { triage: this.triage() };
+      case 'dispatch':
+        return { instructions: this.dispatchInstructions(), destination: this.destination(), handover: this.handoffDraft().summary };
+      case 'response':
+        return { response: this.response(), handover: this.handoffDraft().summary };
+      case 'closure':
+        return { closure: this.closure(), public_message: this.publicMessage() };
+      case 'closure-review':
+        return { decision: this.reviewDecision(), reason: this.reviewReason(), public_message: this.publicMessage() };
+      default:
+        return { assessment: this.fields(), reason: this.editReason() };
+    }
+  }
+  /** The step this person is on is still open on the newer version, so what they typed can still be saved. */
+  keepable(now: CommandBundle): boolean {
+    const was = this.bundle()?.incident.phase,
+      p = now.incident.phase;
+    if (was === p) return true;
+    if (this.view === 'incident') return p === 'received' || p === 'validated';
+    if (this.view === 'validate') return p === 'received';
+    return ['dispatch', 'response', 'closure'].includes(this.view) && !['closure_review', 'closed', 'legacy_closed'].includes(p);
+  }
+  /**
+   * I2 (25 Dec 2026): what this person typed, put on the incident as it is saved now. Boxes they left alone take the
+   * other desk's values. The checks they ticked are asked again when the report itself changed. Nothing is saved until
+   * they press the step's button again.
+   */
+  async keepMine() {
+    this.readPending();
+    if (this.pendingHere() || this.pendingStorageError() || this.busy() || this.writing() || this.uploading()) return;
+    const was = this.bundle(),
+      now = this.latest();
+    if (!was || !now || !this.keepable(now)) return;
+    const mine = {
+        fields: this.fields(),
+        eventId: this.eventId(),
+        linkTo: this.linkTo(),
+        editReason: this.editReason(),
+        triage: this.triage(),
+        response: this.response(),
+        closure: this.closure(),
+        publicMessage: this.publicMessage(),
+        decision: this.reviewDecision(),
+        reason: this.reviewReason(),
+        uploads: this.uploads(),
+        teams: this.selectedResources().map((s) => ({ resource_id: s.resource_id, quantity: s.quantity })),
+      },
+      triageWas = this.triageOf(was),
+      closureWas = this.closureOf(was),
+      reportChanged = was.incident.content_revision !== now.incident.content_revision,
+      closureSame = JSON.stringify(was.incident.closure) === JSON.stringify(now.incident.closure);
+    this.applyCase(now);
+    this.formTouched = true;
+    this.fields.set(keepTyped(was.incident.assessment, mine.fields, now.incident.assessment));
+    if (mine.eventId !== was.incident.event_id) this.eventId.set(mine.eventId);
+    if (mine.linkTo !== was.incident.event_id) this.linkTo.set(mine.linkTo);
+    this.editReason.set(mine.editReason);
+    this.triage.set(keepTyped(triageWas, mine.triage, this.triageOf(now)));
+    this.dupRef.set(this.triage().duplicate_of ?? '');
+    if (reportChanged) {
+      this.triage.update((t) => ({
+        ...t,
+        location_reviewed: false,
+        source_checked: false,
+        needs_reviewed: false,
+        duplicates_checked: false,
+      }));
+      this.resetChecks('triage-');
+    }
+    this.response.set(mine.response);
+    this.closure.set(keepTyped(closureWas, mine.closure, this.closureOf(now)));
+    this.publicMessage.set(mine.publicMessage);
+    this.reviewReason.set(mine.reason);
+    if (closureSame) this.reviewDecision.set(mine.decision);
+    this.uploads.set(mine.uploads);
+    // The teams are ticked again once the list has loaded, each one at its version now and only while it is free.
+    if (this.view === 'dispatch' && mine.teams.length) this.restoreSelection = mine.teams;
+    this.requiresReload.set(false);
+    this.keys.clear();
+    this.error.set('');
+    this.notice.set(
+      'What you typed is kept on the latest saved incident. Check it, then save it again.' +
+        (reportChanged && this.view === 'validate' ? ' The report itself changed, so tick the checks again.' : ''),
+    );
     await this.supporting();
   }
   async resolveRelation() {
@@ -5546,7 +5741,16 @@ export class LiveCommandPage {
           else if (ready?.readiness_current && ready.available_quantity > 0) this.selectResource(ready, true);
         }
       },
-      () => this.resourceConflict.set(true),
+      (e) => {
+        // I2 (25 Dec 2026): said once, in the card with both ways on, not in a line that says to reload.
+        if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') this.error.set('');
+        this.resourceConflict.set(true);
+        // A check made in the team's card on Dispatch has no such card: the team is read again under what was typed.
+        if (this.view === 'dispatch')
+          void Promise.resolve()
+            .then(() => this.reloadResource(true))
+            .then(() => this.keepResource());
+      },
     );
   }
   async reloadResource(compare = false) {
@@ -5587,6 +5791,64 @@ export class LiveCommandPage {
       this.error.set('');
       await this.loadResourceHistory();
     }
+  }
+  /** What this person's team form and the saved team say differently, box by box and in words (nothing was shown before). */
+  resourceCompare(): { label: string; mine: string; theirs: string }[] {
+    const now = this.latestResource();
+    if (!now) return [];
+    const a = this.resourceFields(),
+      b = resourceFields(now.resource),
+      row = (label: string, words: (f: CommandResourceFields) => string) => ({
+        label,
+        mine: words(a) || 'Nothing',
+        theirs: words(b) || 'Nothing',
+      });
+    return [
+      row('What it can do', (f) => f.capabilities.map((n) => this.w(n.capability) + ', ' + unitCount(n.quantity, n.unit)).join('; ')),
+      row(this.leadLabel(), (f) => (f.lead_person_id ? this.personShort(f.lead_person_id) : '')),
+      row('Members', (f) => listWords(f.member_person_ids.map((id) => this.personShort(id)))),
+      row('Barangays it serves', (f) => listWords(f.barangay_ids.map((id) => this.barangayName(id)))),
+      row('Name', (f) => f.name),
+      row('How many', (f) => String(f.quantity)),
+      row('About it', (f) => f.notes),
+    ].filter((r) => r.mine !== r.theirs);
+  }
+  /**
+   * I2 (25 Dec 2026): what was typed, put on the team as it is saved now. Boxes left alone take the other person's
+   * values. A readiness check is ticked again when the team itself changed. Nothing is saved until the button is pressed.
+   */
+  async keepResource() {
+    this.readPending();
+    if (this.pendingHere() || this.pendingStorageError() || this.busy() || this.writing()) return;
+    const was = this.resource(),
+      now = this.latestResource();
+    if (!was || !now) return;
+    const before = resourceFields(was),
+      after = resourceFields(now.resource),
+      mine = this.resourceFields(),
+      check = this.readiness(),
+      timed = this.readinessTimesEdited(),
+      checking = this.checkOpen() || !!this.checkingTeam(),
+      teamChanged = JSON.stringify(before) !== JSON.stringify(after),
+      swap = (list: CommandResourceBundle[]) => list.map((x) => (x.resource.id === now.resource.id ? now : x));
+    this.applyResource(now.resource, now);
+    this.resourceFields.set(keepTyped(before, mine, after));
+    this.resources.update(swap);
+    this.outsideChosen.update(swap);
+    if (this.resourceSelected(now.resource.id)) this.keepSelectedVersion(now.resource.id, now.resource.version);
+    if (checking) {
+      this.readiness.set(teamChanged ? { ...check, roster_checked: false, equipment_checked: false, comms_checked: false } : check);
+      this.readinessTimesEdited.set(timed);
+      if (teamChanged) this.resetChecks('resource-check-');
+    }
+    this.resourceRequiresReload.set(false);
+    this.keys.clear();
+    this.error.set('');
+    this.notice.set(
+      'What you typed is kept on the latest saved team. Check it, then save it again.' +
+        (checking && teamChanged ? ' The team itself changed, so tick the checks again.' : ''),
+    );
+    await this.loadResourceHistory();
   }
   async loadResourceHistory(more = false) {
     const id = this.resource()?.id,
