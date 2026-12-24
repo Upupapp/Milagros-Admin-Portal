@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
-import { fitPoints, mapPoint, relativePoint, viewportTiles } from '../../core/centre-map';
+import { fitPoints, mapPoint, nearMilagros, relativePoint, viewportTiles } from '../../core/centre-map';
 import { load, save } from '../../core/persist';
 import { waited } from '../board/board-kit';
 import { TONE_FILL, Tone, phaseLabel, phaseTone } from '../../core/status';
@@ -106,11 +106,16 @@ const PAD = 28;
           }
         </span>
       </div>
+      <!-- Edge check J5 (25 Dec 2026): the map stays on Milagros; a report from elsewhere is counted here and opens on it. -->
+      @if (outside().length; as n) {
+        <p class="far" role="status">{{ n === 1 ? '1 report is' : n + ' reports are' }} outside Milagros{{ showAll() ? '.' : ', so not on this map.' }}
+          @if (near().length) { <button type="button" class="linkish" [attr.aria-pressed]="showAll()" (click)="showOutside(!showAll())">{{ showAll() ? 'Show Milagros only' : n === 1 ? 'Show it' : 'Show them' }}</button> }</p>
+      }
       @if (listOpen()) {
         <ul class="plist" aria-label="Incidents on the map">
-          @for (p of placed(); track p.pin.id) {
-            <li><button type="button" class="linkish" [attr.aria-pressed]="p.pin.id === selected()" (click)="toggle(p.pin.id)">{{ p.pin.ref }}</button>
-              <span>{{ p.pin.type }} · {{ p.pin.barangay || 'Barangay not recorded' }}</span><span [class]="'pill ' + tone(p.pin.phase)">{{ phase(p.pin.phase) }}</span></li>
+          @for (p of located(); track p.id) {
+            <li><button type="button" class="linkish" [attr.aria-pressed]="p.id === selected()" (click)="toggle(p.id)">{{ p.ref }}</button>
+              <span>{{ p.type }} · {{ p.barangay || 'Barangay not recorded' }}{{ near().length && outside().includes(p) ? ' · outside Milagros' : '' }}</span><span [class]="'pill ' + tone(p.phase)">{{ phase(p.phase) }}</span></li>
           } @empty { <li>No incident on the map.</li> }
         </ul>
       }
@@ -137,6 +142,7 @@ const PAD = 28;
     .card .x { position: absolute; top: var(--s-1); right: var(--s-1); width: var(--ctl-sm); height: var(--ctl-sm); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); font-size: var(--fs-lg); cursor: pointer; }
     .attr { position: absolute; right: 0; bottom: 0; z-index: 1; padding: var(--s-0) var(--s-1); background: var(--white); font-size: var(--fs-2xs); color: var(--text); }
     .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-3); font-size: var(--fs-sm); color: var(--text); }
+    .far { margin: 0; font-size: var(--fs-sm); color: var(--text); }
     .tools { display: inline-flex; flex-wrap: wrap; gap: var(--s-3); margin-left: auto; }
     .linkish { background: none; border: 0; padding: 0; min-height: var(--ctl-sm); color: var(--brand-700); font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
     .plist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; font-size: var(--fs-sm); }
@@ -165,10 +171,18 @@ export class IncidentMap {
   private readonly streetKey = computed(() => 'incident-map.street.' + this.access.current().id);
   protected readonly street = signal(false);
 
-  private readonly located = computed(() => this.pins().filter((p) => mapPoint(p.lat, p.lng)));
+  protected readonly located = computed(() => this.pins().filter((p) => mapPoint(p.lat, p.lng)));
+  protected readonly near = computed(() => this.located().filter((p) => nearMilagros(p.lat!, p.lng!)));
+  protected readonly outside = computed(() => this.located().filter((p) => !nearMilagros(p.lat!, p.lng!)));
+  private readonly withOutside = signal(false);
+  /** Every pin is framed: when asked, when the one chosen (here or in the page's list) is outside, or when none is near. */
+  protected readonly showAll = computed(
+    () => this.withOutside() || !this.near().length || this.outside().some((p) => p.id === this.selected()),
+  );
+  private readonly framed = computed(() => (this.showAll() ? this.located() : this.near()));
   private readonly view = computed(() =>
     fitPoints(
-      this.located().map((p) => ({ lat: p.lat!, lng: p.lng! })),
+      this.framed().map((p) => ({ lat: p.lat!, lng: p.lng! })),
       { w: W, h: this.h() },
       PAD,
     ),
@@ -178,7 +192,7 @@ export class IncidentMap {
     const v = this.view(),
       size = { w: W, h: this.h() };
     if (!v) return [];
-    return this.located().map((pin) => {
+    return this.framed().map((pin) => {
       const r = relativePoint(pin.lat!, pin.lng!, v.centre, v.zoom, size);
       return { pin, x: (r.x / W) * 100, y: (r.y / this.h()) * 100, tone: TONE_FILL[phaseTone(pin.phase)] };
     });
@@ -210,6 +224,11 @@ export class IncidentMap {
   protected setStreet(on: boolean) {
     this.street.set(on);
     save(this.streetKey(), on);
+  }
+  protected showOutside(on: boolean) {
+    this.withOutside.set(on);
+    // Back to Milagros only: a chosen pin that is outside it is let go, or it would keep the map wide.
+    if (!on && this.outside().some((p) => p.id === this.selected())) this.selected.set('');
   }
   protected toggle(id: string) {
     this.selected.set(this.selected() === id ? '' : id);

@@ -4,6 +4,17 @@ export const MAP_WIDTH = 768,
 export function completePoint(lat: number | null, lng: number | null): lat is number {
   return lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 }
+/** Milagros on the map: the view of the Google Maps link for "Milagros, Masbate" (15 Dec 2026). */
+export const MILAGROS = { lat: 12.1967816, lng: 123.4875206 };
+/** Every barangay of Milagros is well inside this, so a point past it is a slip or a report from another place. */
+const MILAGROS_KM = 40;
+/** Edge check J5 (25 Dec 2026): whether a point is in or around Milagros. One pin in Manila shrank everyone's shared map. */
+export function nearMilagros(lat: number, lng: number): boolean {
+  const km = 111.2,
+    dy = (lat - MILAGROS.lat) * km,
+    dx = (lng - MILAGROS.lng) * km * Math.cos((MILAGROS.lat * Math.PI) / 180);
+  return Math.hypot(dx, dy) <= MILAGROS_KM;
+}
 export function projectPoint(lat: number, lng: number, zoom: number) {
   const n = 256 * 2 ** zoom,
     r = (lat * Math.PI) / 180;
