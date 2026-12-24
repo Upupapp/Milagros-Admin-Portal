@@ -367,6 +367,21 @@ describe('E2E 10 Dec 2026 bug 3: a refused validation keeps the page and the ste
     expect(page.bundle()).not.toBeNull();
     expect(page.noteFor('validate')?.bad).toBe(true);
   });
+  it('Use their version takes all of it: a validation source being typed goes with the rest', async () => {
+    const theirs = recorded('someone-else', 8);
+    theirs.assessment.validation.source = 'Their desk check';
+    const { page } = await setup({
+      get: vi.fn().mockResolvedValue(recorded('someone-else')),
+      history: noHistory(),
+      identity: signedInAs('validator-user'),
+    });
+    page.source = 'Mine, half typed';
+    page.typed.touch();
+    page.latest.set(theirs);
+    page.discard();
+    expect(page.source).toBe('Their desk check');
+    expect(page.typed.dirty()).toBe(false);
+  });
   it('tells the person who recorded the evidence that someone else must validate it', async () => {
     const api = {
       get: vi.fn().mockResolvedValue(recorded('recorder-user')),

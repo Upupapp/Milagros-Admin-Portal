@@ -680,6 +680,8 @@ export class LivePreparednessPage {
   discard() {
     const b = this.latest();
     if (b) {
+      // Theirs, all of it: apply() keeps a source being typed.
+      this.source = '';
       this.apply(b);
       this.error.set('');
       this.notice.set('Latest assessment loaded; previous draft discarded. Re-enter reviewed changes deliberately.');
