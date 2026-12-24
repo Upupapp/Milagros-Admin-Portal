@@ -180,7 +180,7 @@
       @if (needsProblem()) { <p class="note bad" role="alert">{{ needsProblem() }}</p> }
       @for (k of kinds; track k) {
         <div class="two"><label class="field">{{ needLabels[k] }}<select [name]="'ci-n-' + k" [ngModel]="f[k].status" (ngModelChange)="setNeed(k, { status: $event })"><option value="none">No help needed</option><option value="required">Needs help</option></select></label>
-        @if (f[k].status === 'required') { <label class="field">What help?<span class="req-mark" aria-hidden="true">*</span><input [name]="'ci-h-' + k" aria-required="true" maxlength="500" autocomplete="off" placeholder="e.g. wheelchair, someone to assist" [ngModel]="f[k].help" (ngModelChange)="setNeed(k, { help: $event })" /></label> }</div>
+        @if (f[k].status === 'required') { <label class="field">What help?<span class="req-mark" aria-hidden="true">*</span><input [name]="'ci-h-' + k" aria-required="true" maxlength="1000" autocomplete="off" placeholder="e.g. wheelchair, someone to assist" [ngModel]="f[k].help" (ngModelChange)="setNeed(k, { help: $event })" /></label> }</div>
       }
       <div class="foot"><button type="button" class="btn" (click)="closeNeeds()">Cancel</button><button type="submit" class="btn primary">Save</button></div>
     </form>

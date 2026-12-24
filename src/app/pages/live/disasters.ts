@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -28,8 +28,18 @@ import {
   untilText,
   lateText,
   showsLevel,
-  usesSignal,
 } from '../../core/disasters-api';
+import {
+  DISASTER_START_LABELS,
+  DisasterStart,
+  blankDisasterStart,
+  disasterStartBody,
+  disasterStartErrors,
+  disasterStartReady,
+  firstDisasterStartError,
+} from '../../core/disaster-start';
+import { DisasterStartFields } from './disaster-start-fields';
+import { FinalReport, finalReports } from '../../core/final-reports';
 import { canImportSakuna } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -114,15 +124,11 @@ export function disasterViews(
   return v;
 }
 /** The start form's fields, for a VALIDATION_FAILED that names one. */
-const FORM_LABELS = {
-  '/name': 'Name',
-  '/hazard': 'Kind',
-  '/level': 'Signal level',
-  '/state': 'State',
-  '/started_on': 'Started on',
-} as const;
+const FORM_LABELS = { ...DISASTER_START_LABELS, '/state': 'State' } as const;
 export const shown = (v: number | null | undefined) => (v === null || v === undefined ? '–' : num(v));
 const manilaToday = () => manilaDay(Date.now());
+/** DR-1: an empty start form: no kind chosen, Active, started today. */
+const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'monitoring', ...blankDisasterStart(manilaToday()) });
 
 /**
  * Sakuna step 2 (Kim, 19 Nov 2026; Sakuna restructure Option A, mockups A1 and A2):
@@ -134,7 +140,7 @@ const manilaToday = () => manilaDay(Date.now());
  */
 @Component({
   selector: 'app-disasters',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, KpiCard, IncidentMap, Pager],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, KpiCard, IncidentMap, Pager, DisasterStartFields],
   template: `
     @if (!id()) {
       <app-page-frame [tab]="tab" active="disasters" title="Disasters" [board]="true" [live]="true" icon="alert" [figures]="dashFigures()" [desc]="dashDesc">
@@ -146,11 +152,8 @@ const manilaToday = () => manilaDay(Date.now());
         <form id="dz-form" class="bcard form rise" novalidate (submit)="$event.preventDefault(); create()" aria-labelledby="dz-form-h">
           <div class="bhead"><h2 id="dz-form-h">Start a disaster record</h2></div>
           <div class="fgrid">
-            <label class="field wide">Name<span class="req-mark" aria-hidden="true">*</span><input id="dz-name" type="text" maxlength="200" required aria-required="true" [attr.aria-invalid]="!!startErr().name || null" [attr.aria-describedby]="startErr().name ? 'dz-name-e' : null" [value]="draft().name" (input)="set('name', $any($event.target).value)" placeholder="For example, Bagyong Opong" />@if (startErr().name) { <span id="dz-name-e" class="ferr">{{ startErr().name }}</span> }</label>
-            <label class="field">Kind<select id="dz-hazard" (change)="set('hazard', $any($event.target).value)">@for (h of hazards; track h) { <option [value]="h" [selected]="h === draft().hazard">{{ hazardLabel[h] }}</option> }</select></label>
-            <!-- FI-41: PAGASA signals are for typhoons and their storm surge; other kinds are saved with no signal. -->
-            @if (usesSignal(draft().hazard)) { <label class="field">Signal level<select id="dz-level" (change)="set('level', $any($event.target).value)">@for (l of levels; track l) { <option [value]="l" [selected]="l === draft().level">{{ levelLabel[l] }}</option> }</select></label> }
-            <label class="field">Started on<span class="req-mark" aria-hidden="true">*</span><input id="dz-start" type="date" required aria-required="true" [max]="today" [attr.aria-invalid]="!!startErr().start || null" [attr.aria-describedby]="startErr().start ? 'dz-start-e' : null" [value]="draft().started_on" (input)="set('started_on', $any($event.target).value)" />@if (startErr().start) { <span id="dz-start-e" class="ferr">{{ startErr().start }}</span> }</label>
+            <!-- DR-1: the same Name, Kind (required, nothing chosen first), Signal level and Started on as Damage & needs and Relief. -->
+            <app-disaster-start-fields prefix="dz" [value]="draft()" (valueChange)="setStart($event)" [tried]="tried()" [disabled]="saving()" />
             <div class="field states" role="radiogroup" aria-labelledby="dz-state-l"><span id="dz-state-l">State</span>
               <span class="opts">
                 <label class="check"><input type="radio" name="dz-state" value="active" [checked]="draft().state === 'active'" (change)="set('state', 'active')" />Active</label>
@@ -347,6 +350,20 @@ const manilaToday = () => manilaDay(Date.now());
                   @if (formError()) { <p class="note bad" role="alert">{{ formError() }}</p> }
                 }
               </section>
+              <!-- DR-74 (24 Dec 2026): a completed disaster lists the reports still to file, each with its due date and the
+                   way to make it for those who can. The dates count from the day it was completed (core/final-reports.ts). -->
+              @if (it.disaster.state === 'completed' && it.disaster.ended_on) {
+                <section class="bcard finals rise d3" id="dz-finals" tabindex="-1" aria-labelledby="dz-finals-h">
+                  <h2 id="dz-finals-h">Final reports to file</h2>
+                  <ul class="flist">@for (f of finals(it.disaster.ended_on); track f.key) {
+                    <li>
+                      <div class="fh"><b>{{ f.title }}</b><span [class]="'tag ' + (f.due && f.due < today ? 'tone-rose' : 'tone-gold')">{{ f.due ? (f.due < today ? 'Was due ' : 'Due ') + day(f.due) : 'Make it now' }}</span></div>
+                      <span class="bnote">To {{ f.to }}. {{ f.basis }}</span>
+                      @if (finalLink(f.key, it); as l) { <a class="btn small" [routerLink]="l.link" [queryParams]="l.query">{{ l.label }}</a> }
+                    </li>
+                  }</ul>
+                </section>
+              }
           }
           @case ('sitreps') {
             <div class="col">
@@ -448,6 +465,11 @@ const manilaToday = () => manilaDay(Date.now());
     @media (max-width: 1000px) { .rgrid { grid-template-columns: minmax(0, 1fr); } }
     .chk { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); font-size: var(--fs-sm); color: var(--text); cursor: pointer; } .chk input { margin: 0; accent-color: var(--brand); }
     .state { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2) var(--s-4); align-items: start; }
+    .finals h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
+    .flist { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-3); }
+    .flist li { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); }
+    .flist .fh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-2); }
+    .flist .btn { margin-top: auto; align-self: flex-start; }
     .state > h2, .state > .tags, .state > .bnote { grid-column: 1; } .state > .kl, .state > .acts, .state > .note { grid-column: 2; }
     .state > .kl { grid-row: 1 / 3; align-self: end; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); } .state > .acts { grid-row: 3; }
     .bcard > .btn.small { align-self: flex-start; }
@@ -497,7 +519,6 @@ export class Disasters {
   protected readonly stateLabel = DISASTER_STATE_LABEL;
   protected readonly stateTone = DISASTER_STATE_TONE;
   protected readonly levelTone = LEVEL_TONE;
-  protected readonly usesSignal = usesSignal;
   protected readonly showsLevel = showsLevel;
 
   protected readonly id = signal<string | null>(null);
@@ -508,14 +529,8 @@ export class Disasters {
   protected readonly saving = signal(false);
   protected readonly formOpen = signal(false);
   protected readonly formError = signal('');
-  protected readonly draft = signal({
-    client_uuid: '',
-    name: '',
-    hazard: 'typhoon' as Hazard,
-    level: 'none' as Level,
-    state: 'active' as 'active' | 'monitoring',
-    started_on: manilaToday(),
-  });
+  /** DR-1: the shared start fields plus this page's own two: the key that keeps a resend from adding twice, and the state. */
+  protected readonly draft = signal<DisasterStart & { client_uuid: string; state: 'active' | 'monitoring' }>(blankDraft());
   private epoch = 0;
 
   protected readonly canManage = computed(() => canManageDisasters(this.access.current()));
@@ -600,19 +615,12 @@ export class Disasters {
       this.saving.set(false);
     }
   }
-  protected readonly ready = computed(() => !this.errorsOf().name && !this.errorsOf().start);
+  protected readonly ready = computed(() => disasterStartReady(this.errorsOf()));
   /** Start pressed with something missing: each field says what to fix (red box and a line under it). */
   protected readonly tried = signal(false);
   /** "Mark as completed" asks once before it ends the disaster. */
   protected readonly askDone = signal(false);
-  private readonly errorsOf = computed(() => {
-    const d = this.draft();
-    return {
-      name: d.name.trim() ? '' : 'Enter the disaster’s name.',
-      start: !d.started_on ? 'Choose the day it started.' : d.started_on > this.today ? 'The start day can’t be after today.' : '',
-    };
-  });
-  protected readonly startErr = computed(() => (this.tried() ? this.errorsOf() : { name: '', start: '' }));
+  private readonly errorsOf = computed(() => disasterStartErrors(this.draft(), this.today));
   protected readonly current = computed(() => this.items().filter((i) => i.disaster.state !== 'completed'));
   protected readonly activeCount = computed(() => this.current().filter((i) => i.disaster.state === 'active').length);
   protected readonly done = computed(() =>
@@ -681,6 +689,28 @@ export class Disasters {
           ? 'No disaster has been completed yet.'
           : '';
   });
+  /** DR-74: the reports a completed disaster still needs, with their due dates. */
+  protected readonly finals = finalReports;
+  private readonly injector = inject(Injector);
+  /** DR-74: where each final report is made, only for someone who can make it there. */
+  protected finalLink(
+    key: FinalReport['key'],
+    it: DisasterItem,
+  ): { link: unknown[] | string; query: Record<string, string>; label: string } | null {
+    if (key === 'sitrep') return it.sitrep ? { link: [BASE, it.disaster.id], query: { tab: 'sitreps' }, label: 'Open SitReps' } : null;
+    if (!this.canGenerate()) return null;
+    return key === 'dromic'
+      ? {
+          link: '/sakuna/reports-and-executive/library',
+          query: { make: 'evacuation', event: it.disaster.id },
+          label: 'Make the evacuation & relief report',
+        }
+      : {
+          link: '/sakuna/reports-and-executive/library',
+          query: { make: 'afteraction', event: it.disaster.id },
+          label: 'Make the after-action report',
+        };
+  }
   protected opens(slug: string) {
     return canOpenSub(this.access.current(), 'sakuna', slug);
   }
@@ -1247,9 +1277,12 @@ export class Disasters {
     if (!this.formOpen()) this.draft.update((d) => ({ ...d, client_uuid: crypto.randomUUID() }));
     this.formOpen.set(!this.formOpen());
   }
-  protected set<K extends 'name' | 'hazard' | 'level' | 'state' | 'started_on'>(k: K, v: string) {
-    // FI-41: a kind with no PAGASA signal drops a level picked for a typhoon before it.
-    this.draft.update((d) => ({ ...d, [k]: v, ...(k === 'hazard' && !usesSignal(v as Hazard) ? { level: 'none' as Level } : {}) }));
+  protected set(k: 'state', v: 'active' | 'monitoring') {
+    this.draft.update((d) => ({ ...d, [k]: v }));
+  }
+  /** DR-1: the shared fields changed (FI-41's dropped signal level is done there). */
+  protected setStart(v: DisasterStart) {
+    this.draft.update((d) => ({ ...d, name: v.name, hazard: v.hazard, level: v.level, started_on: v.started_on }));
   }
   /** Cancel goes back to the page that asked for a new disaster (Damage & needs, the evacuee list import). */
   protected cancelForm() {
@@ -1263,7 +1296,7 @@ export class Disasters {
     if (this.saving()) return;
     if (!this.ready()) {
       this.tried.set(true);
-      document.getElementById(this.errorsOf().name ? 'dz-name' : 'dz-start')?.focus();
+      document.getElementById('dz-' + firstDisasterStartError(this.errorsOf()))?.focus();
       return;
     }
     this.saving.set(true);
@@ -1272,15 +1305,12 @@ export class Disasters {
     try {
       const saved = await this.api.create({
         client_uuid: d.client_uuid,
-        name: d.name.trim(),
-        hazard: d.hazard,
-        level: usesSignal(d.hazard) ? d.level : 'none',
+        ...disasterStartBody(d),
         state: d.state,
-        started_on: d.started_on,
       });
       this.formOpen.set(false);
       this.tried.set(false);
-      this.draft.set({ client_uuid: '', name: '', hazard: 'typhoon', level: 'none', state: 'active', started_on: manilaToday() });
+      this.draft.set(blankDraft());
       void this.pinned.refresh(true);
       this.toasts.success('Disaster record started: ' + saved.name + '.');
       // Started from the evacuee list import ("Start a disaster record" there): back to that import, with this disaster chosen.
@@ -1305,7 +1335,14 @@ export class Disasters {
       const saved: Disaster = await this.api.update(it.disaster.id, { expected_version: it.disaster.version, ...body });
       this.item.set({ ...it, disaster: saved });
       void this.pinned.refresh(true);
-      this.toasts.success(saved.name + ' updated.');
+      // DR-74: completing says where the final reports are, and brings them into view.
+      this.toasts.success(
+        saved.state === 'completed' && body.state
+          ? saved.name + ' completed. The final reports to file are listed below.'
+          : saved.name + ' updated.',
+      );
+      if (saved.state === 'completed' && body.state)
+        afterNextRender(() => document.getElementById('dz-finals')?.focus(), { injector: this.injector });
       // FE-40: the signal level and state set how often a SitRep is due, so read the disaster again; keeping the old
       // SitRep line showed "Every 6 hours at Signal no. 3" until the page was reloaded.
       try {

@@ -1,0 +1,90 @@
+import { PrintSheet } from './print';
+import { qtyUnit } from './relief-qty';
+
+/**
+ * DR-48 (Sakuna data review, 24 Dec 2026): closing a relief operation gives its report, the assistance part of the
+ * DROMIC terminal report (due within 14 working days, DSWD MC 05 s.2024 pp. 11-12). It is built from what the operation's
+ * page already reads: the families handed out to, the plan's rows (what each barangay was given, and to how many
+ * families), and the requests still open when it closed. Nothing is counted from sample rows and nothing is stored.
+ */
+export interface CloseReportSite {
+  barangay: string;
+  item: string;
+  unit_code: string;
+  /** Families handed out to at this site. */
+  families: number;
+  /** The quantity handed out, as the server gives it ("12" packs); null on an older server. */
+  quantity: string | null;
+}
+export interface CloseReportInput {
+  name: string;
+  code: string;
+  dates: string;
+  reason: string | null;
+  /** Families handed out to in the whole operation: a count (more: past what could be read), 'reading', or null. */
+  families: { n: number; more: boolean } | 'reading' | null;
+  open: { approved: number; under_review: number; waiting: number } | null;
+  sites: CloseReportSite[];
+}
+export interface CloseReport {
+  families: string;
+  given: string;
+  approved: string;
+  pending: string;
+  rows: { barangay: string; item: string; given: string; families: string }[];
+}
+
+const fam = (n: number) => (n === 1 ? '1 family' : n.toLocaleString('en-PH') + ' families');
+
+export function closeReport(i: CloseReportInput): CloseReport {
+  // Quantities by item across barangays, in whole units as the server gives them.
+  const byItem = new Map<string, { unit: string; total: number }>();
+  for (const s of i.sites) {
+    const q = s.quantity === null ? NaN : Number(s.quantity);
+    if (!Number.isFinite(q) || q <= 0) continue;
+    const k = s.item + '|' + s.unit_code,
+      was = byItem.get(k);
+    byItem.set(k, { unit: s.unit_code, total: (was?.total ?? 0) + q });
+  }
+  const given = [...byItem.entries()].map(([k, v]) => qtyUnit(String(v.total), v.unit) + ' of ' + k.split('|')[0]).join('; ');
+  return {
+    families: i.families === 'reading' ? 'Counting…' : i.families ? fam(i.families.n) + (i.families.more ? ' or more' : '') : 'Not counted',
+    given: given || (i.sites.length ? 'Nothing yet' : 'Not by item: no plan'),
+    approved: i.open ? fam(i.open.approved) : 'Not counted',
+    pending: i.open ? fam(i.open.under_review + i.open.waiting) : 'Not counted',
+    rows: i.sites.map((s) => ({
+      barangay: s.barangay,
+      item: s.item,
+      given: s.quantity && Number(s.quantity) > 0 ? qtyUnit(s.quantity, s.unit_code) : 'None',
+      families: fam(s.families),
+    })),
+  };
+}
+
+/** The same report on A4, for the MSWDO's file and the terminal report. */
+export function closeReportSheet(i: CloseReportInput, by: string): PrintSheet {
+  const r = closeReport(i);
+  return {
+    title: 'Closing report: ' + i.name,
+    lines: [
+      i.code + ' · ' + i.dates,
+      ...(i.reason ? ['Why it closed: ' + i.reason] : []),
+      'Families handed out to: ' + r.families,
+      'Handed out: ' + r.given,
+      'Approved, not collected when it closed: ' + r.approved,
+      'Under review or waiting when it closed: ' + r.pending,
+    ],
+    heads: [],
+    rows: [],
+    empty: '',
+    by,
+    sections: [
+      {
+        title: 'By barangay',
+        heads: ['Barangay', 'Item', 'Handed out', 'Families'],
+        rows: r.rows.map((x) => [x.barangay, x.item, x.given, x.families]),
+        empty: 'This operation had no plan by barangay.',
+      },
+    ],
+  };
+}

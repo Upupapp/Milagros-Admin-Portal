@@ -1,3 +1,4 @@
+import { ADVISORY_DRAFTS } from '../../core/advisory-drafts';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
@@ -466,6 +467,42 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     page.setField('body', 'Sample river level still rising.');
     expect([page.draft().push_text, page.draft().sms_text]).toEqual(['Sample river level still rising.', 'Sample short SMS']);
     fixture.detectChanges();
+  });
+  it('DR-57: a ready-made draft for each hazard and level fills an empty message, editable; it never replaces typed text', async () => {
+    const { el, page, fixture } = await render();
+    const pick = el.querySelector<HTMLSelectElement>('.starter select')!;
+    expect(pick.closest('label')!.textContent).toContain('Start from a ready-made draft');
+    const groups = Array.from(pick.querySelectorAll('optgroup')).map((g) => g.getAttribute('label'));
+    expect(groups).toContain('Typhoon');
+    expect(groups).toContain('Heavy rain and flooding');
+    expect(groups).toContain('Earthquake');
+    expect(Array.from(pick.querySelectorAll('option')).some((o) => o.textContent === 'Safe to return')).toBe(true);
+    pick.value = 'typhoon-2';
+    pick.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const d = page.draft();
+    expect(d.level).toBe('warning');
+    expect(d.title).toBe('Signal No. 2 over Milagros: prepare to evacuate');
+    expect(d.body).toContain('62 to 88 km/h');
+    expect(d.protective_action).toContain('go-bag');
+    // The push and SMS follow the message, as when it is typed.
+    expect(d.sms_text).toBe(d.title + ': ' + d.body);
+    expect(el.querySelector('.starter .why')!.textContent).toContain('Started from: Typhoon, Signal no. 2');
+    // Every draft is plain and within the boxes' limits.
+    for (const x of ADVISORY_DRAFTS) {
+      expect(x.title.length).toBeLessThanOrEqual(140);
+      expect(x.body.length).toBeLessThanOrEqual(1000);
+      expect(x.protective_action.length).toBeLessThanOrEqual(2000);
+      expect(x.assistance.length).toBeLessThanOrEqual(1000);
+    }
+    TestBed.resetTestingModule();
+    const typed = await render();
+    typed.page.setField('title', 'Sample flood watch');
+    typed.fixture.detectChanges();
+    expect(typed.el.querySelector<HTMLSelectElement>('.starter select')!.disabled).toBe(true);
+    expect(typed.el.querySelector('.starter .why')!.textContent).toContain('Only for an empty title and message');
+    typed.page.useStarter('rain-red');
+    expect(typed.page.draft().title).toBe('Sample flood watch');
   });
   it('owner, 14 Dec 2026: What to do is optional, so it carries no asterisk; the form lists no save checklist', async () => {
     const { el } = await render();

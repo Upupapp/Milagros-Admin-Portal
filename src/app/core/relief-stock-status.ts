@@ -33,3 +33,16 @@ export function stockStatus(
   if (zero(b.available)) return 'out';
   return b.low_stock === true ? 'low' : 'available';
 }
+
+/**
+ * DR-54 (Sakuna data review, 24 Dec 2026): "Use first" for goods that expire within 3 months and can still be given, so
+ * they go out before newer stock (DSWD AO 02 s.2021, pp. 7, 14, 18: first expiry, first out; the review's [S4]). It is a
+ * marker beside the status, not a status of its own: the batch is still In stock or Low. The hand-out counter already
+ * starts on the batch that expires first (`firstExpiryFirst`, 19 Dec 2026).
+ */
+export const USE_FIRST_DAYS = 90;
+export function useFirst(l: Pick<StockLot, 'balance' | 'opening' | 'expiry_kind' | 'expires_on'>, now: number = Date.now()): boolean {
+  const status = stockStatus(l, now);
+  if ((status !== 'available' && status !== 'low') || l.expiry_kind !== 'known' || !l.expires_on) return false;
+  return l.expires_on <= manilaDay(now + USE_FIRST_DAYS * 86_400_000);
+}

@@ -176,7 +176,7 @@
       @if (mode() === 'receive') {
       <label class="rfield"
         >Supplier or donor<span class="req-mark" aria-hidden="true">*</span
-        ><input name="provider" maxlength="500" [ngModel]="input().provider" (ngModelChange)="set('provider', $event)" required aria-required="true"
+        ><input name="provider" maxlength="1000" [ngModel]="input().provider" (ngModelChange)="set('provider', $event)" required aria-required="true"
       /></label>
       @if (stageB()) {
       <label class="rfield"

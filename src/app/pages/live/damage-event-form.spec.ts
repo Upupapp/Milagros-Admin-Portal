@@ -1,0 +1,77 @@
+import { TestBed } from '@angular/core/testing';
+import { DamageApi } from '../../core/damage-api';
+import { API_CONFIG } from '../../core/api-config';
+import { manilaDay } from '../../core/dates';
+import { DamageEventForm } from './damage-event-form';
+import { until } from '../../../testing/until';
+
+// DR-1 (Sakuna data review, 24 Dec 2026): Damage & needs' New disaster asks what the Disasters page asks. Sample data only.
+describe('DR-1: Damage & needs starts a disaster with the shared fields', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function setup() {
+    const api = {
+      createEvent: vi.fn(async (b: { name: string; started_on: string }) => ({
+        id: '00000000-0000-4000-8000-0000000000e9',
+        name: b.name,
+        started_on: b.started_on,
+      })),
+    };
+    TestBed.configureTestingModule({
+      imports: [DamageEventForm],
+      providers: [
+        { provide: DamageApi, useValue: api },
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
+      ],
+    });
+    const fixture = TestBed.createComponent(DamageEventForm);
+    const added = vi.fn();
+    fixture.componentInstance.added.subscribe(added);
+    const el = () => {
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    };
+    const set = (id: string, v: string, ev = 'input') => {
+      const i = el().querySelector<HTMLInputElement | HTMLSelectElement>('#' + id)!;
+      i.value = v;
+      i.dispatchEvent(new Event(ev));
+    };
+    const submit = () => el().querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    return { api, el, set, submit, added };
+  }
+
+  it('asks Name, Kind (nothing chosen) and Started on, and sends nothing until the kind is chosen', async () => {
+    const s = await setup();
+    const text = s.el().textContent!;
+    expect(text).toContain('Start a disaster record');
+    expect(s.el().querySelector<HTMLSelectElement>('#ev-hazard')!.value).toBe('');
+    expect(s.el().querySelector<HTMLInputElement>('#ev-start')!.value).toBe(manilaDay());
+    expect(s.el().querySelector('#ev-level')).toBeNull();
+    s.set('ev-name', 'Sample flood');
+    s.submit();
+    await until(() => s.el().textContent!.includes('Choose what kind of disaster it is.'));
+    expect(s.api.createEvent).not.toHaveBeenCalled();
+    expect(s.el().querySelector('#ev-hazard')!.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('sends the kind and the signal level of a typhoon, and none for a flood', async () => {
+    const s = await setup();
+    s.set('ev-name', '  Bagyong Sample  ');
+    s.set('ev-hazard', 'typhoon', 'change');
+    s.set('ev-level', 'signal_2', 'change');
+    s.submit();
+    await until(() => s.added.mock.calls.length > 0);
+    expect(s.api.createEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Bagyong Sample', hazard: 'typhoon', level: 'signal_2', started_on: manilaDay() }),
+    );
+    const first = s.api.createEvent.mock.calls[0]![0] as { client_uuid: string };
+    s.set('ev-hazard', 'flood', 'change');
+    expect(s.el().querySelector('#ev-level')).toBeNull();
+    s.submit();
+    await until(() => s.api.createEvent.mock.calls.length === 2);
+    const second = s.api.createEvent.mock.calls[1]![0] as { client_uuid: string; level: string };
+    expect(second.level).toBe('none');
+    // Changed details are a new record, not a resend of the first.
+    expect(second.client_uuid).not.toBe(first.client_uuid);
+  });
+});

@@ -220,6 +220,17 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     expect(api.closeCycle).toHaveBeenCalledTimes(1);
   });
 
+  it('DR-48: closing opens the operation’s own page on its closing report', async () => {
+    const x = await setup([op(1, { archived_at: null, status: 'open' })]);
+    const api = x.api as typeof x.api & { closeCycle: ReturnType<typeof vi.fn> };
+    api.closeCycle = vi.fn(async () => ({ ...op(1), ...closed, version: 2 }));
+    const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    x.page.closing.set(op(1));
+    x.page.reason.set('The hand-out is done.');
+    await x.page.close();
+    expect(go).toHaveBeenCalledWith(['/sakuna/relief-and-logistics/operations', op(1).id], { fragment: 'op-report' });
+  });
+
   it('Walkthrough (23 Dec 2026): the close panel says plainly when nobody is waiting, and counts them when some are', async () => {
     const x = await setup([op(1, { archived_at: null, status: 'open' })]);
     const impact = { cycle_id: op(1).id, open: true, programs: [], server_time: '2026-12-23T00:00:00Z' };

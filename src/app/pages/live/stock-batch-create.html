@@ -59,14 +59,15 @@
           <div class="rgrid2">
             <label class="rfield">Batch code<span class="req-mark" aria-hidden="true">*</span><input name="batch-code" placeholder="For example FFP-2026-12-B" maxlength="2000" required aria-required="true" [ngModel]="form().code" (ngModelChange)="set('code', $event)" /></label>
             <label class="rfield"
-              >Expiry<span class="req-mark" aria-hidden="true">*</span><select name="batch-expiry" required aria-required="true" [ngModel]="form().expiry" (ngModelChange)="set('expiry', $event)">
+              >Expiry<span class="req-mark" aria-hidden="true">*</span><select name="batch-expiry" required aria-required="true" aria-describedby="batch-expiry-why" [ngModel]="form().expiry" (ngModelChange)="set('expiry', $event)">
                 <option value="">Choose expiry</option>
                 <option value="known">Has an expiry date</option>
                 <option value="not_applicable">Doesn't expire</option>
-                <option value="unknown">Not known yet</option>
               </select></label
             >
           </div>
+          <!-- Bug seen in passing (24 Dec 2026): "Not known yet" was offered, but the server refuses to receive or move stock in a batch with no expiry, skips it at hand-out, and the expiry can't be added later. -->
+          <p class="rhint" id="batch-expiry-why">No date on the pack? Find it out before you make the batch: stock with no expiry date can’t be received, moved or handed out, and the date can’t be added later.</p>
           @if (form().expiry === 'known') {
             <label class="rfield"
               >Expiry date<span class="req-mark" aria-hidden="true">*</span><input name="batch-date" type="date" required aria-required="true" [ngModel]="form().date" (ngModelChange)="set('date', $event)"

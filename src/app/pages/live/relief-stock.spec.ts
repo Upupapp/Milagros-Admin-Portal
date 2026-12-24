@@ -199,6 +199,22 @@ describe('normal stock command safety', () => {
     reloaded.destroy();
   });
 
+  it('keeps an unconfirmed receipt with a long supplier or donor (up to 1,000, as the server takes) across a reload', async () => {
+    const { page, fixture, api } = await setup();
+    enter(page);
+    page.set('provider', 'd'.repeat(1000));
+    page.set('confirmed', true);
+    api.receive.mockRejectedValue(new ApiError(0, 'NETWORK', 'Unavailable'));
+    await page.submit();
+    expect(page.pending()?.body.fields).toMatchObject({ provider: 'd'.repeat(1000) });
+    fixture.destroy();
+    const reloaded = TestBed.createComponent(ReliefStockPage);
+    reloaded.detectChanges();
+    await reloaded.whenStable();
+    await vi.waitFor(() => expect(reloaded.componentInstance.busy()).toBe(false));
+    expect(reloaded.componentInstance.pending()?.body.fields).toMatchObject({ provider: 'd'.repeat(1000) });
+    reloaded.destroy();
+  });
   it('treats own404 as unresolved, retains the marker and sends no automatic second command', async () => {
     const { page, api } = await setup();
     enter(page);

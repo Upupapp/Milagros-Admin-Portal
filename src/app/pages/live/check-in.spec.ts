@@ -437,6 +437,9 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(api.arrivals.draft).not.toHaveBeenCalled();
     page.openNeeds('juan');
     page.setNeed('medical', { status: 'required' });
+    tick();
+    // Bug seen in passing (24 Dec 2026): the help text takes what the server takes (1,000 characters).
+    expect(el().querySelector('input[name="ci-h-medical"]')!.getAttribute('maxlength')).toBe('1000');
     page.saveNeeds();
     expect(page.needsProblem()).toBe('Medical support: say what help is needed.');
     page.setNeed('medical', { help: 'Daily medicine' });

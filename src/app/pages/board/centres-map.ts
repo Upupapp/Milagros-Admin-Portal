@@ -17,7 +17,7 @@ export interface MapCentre {
   lng: number | null;
   /** "412" or "–" when not counted. */
   inside: string;
-  /** "/ 600" or "/ capacity unknown". */
+  /** "/ 600" or "/ capacity not recorded". */
   ofShort: string;
   /** Used share, 0–100, for the bar. */
   usedPct: number;

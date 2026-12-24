@@ -88,7 +88,8 @@ function validStockPending(value: unknown, actor: string): value is Pending {
   return (
     receive.damaged === '0' &&
     receive.condition === 'usable' &&
-    text(receive.provider, 500) &&
+    // The server takes a supplier or donor of up to 1,000 characters (relief ReceiveBody, 24 Dec 2026).
+    text(receive.provider, 1000) &&
     !!receive.provider.trim() &&
     receive.follow_up === '' &&
     (receive.reference === undefined || text(receive.reference, 120)) &&

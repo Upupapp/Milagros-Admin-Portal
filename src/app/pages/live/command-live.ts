@@ -64,7 +64,7 @@ import { CommandAdmissionPanel } from './command-admission';
 import { AdmissionCommand, AdmissionReviewState } from '../../core/command-admission-api';
 import { OfficeAssignmentHint } from './office-access';
 import { PageParts } from '../page-parts';
-import { CommandFieldsSummary, filesCount, outcomeWord, urgencyWord } from './command-fields';
+import { CommandFieldsSummary, filesCount, outcomeWord, queuePeople, queueWaiting, urgencyWord } from './command-fields';
 import { revealAlert } from '../reveal-alert';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -1294,6 +1294,15 @@ export class LiveCommandPage {
   }
   readonly at = phaseAt;
   readonly sevTone = severityTone;
+  /** DR-17 (24 Dec 2026): people and households on each queue row, from the report as assessed. */
+  peopleOf(c: CommandCase) {
+    return queuePeople(c.assessment);
+  }
+  /** DR-17: how long a report has waited for staff; read again with each live check, so it moves without a reload. */
+  waitingOf(c: CommandCase) {
+    const checked = this.liveCheckedAt();
+    return queueWaiting(c, Math.max(Date.now(), checked ? Date.parse(checked) : 0));
+  }
   bar(phase: string) {
     return phaseBar(phaseAt(phase));
   }
@@ -3145,15 +3154,16 @@ export class LiveCommandPage {
       rows.map(({ r, quantity }) => ({ resource_id: r.resource.id, expected_version: r.resource.version, quantity })),
     );
     for (const { r } of rows) void this.resolveRoster(r);
-    if (this.dispatchLead() && !this.dispatchPeople().includes(this.dispatchLead())) this.dispatchLead.set('');
+    if (this.dispatchLead() && !this.dispatchLeads().includes(this.dispatchLead())) this.dispatchLead.set('');
     this.defaultLead();
   }
   /** Owner (17 Dec 2026): the team lead starts as the lead of the first team ticked (every team has one), not picked by hand. */
   private defaultLead() {
     if (this.dispatchLead()) return;
-    const first = this.selectedResources()[0],
-      lead = first && this.resources().find((x) => x.resource.id === first.resource_id)?.resource.lead_person_id;
-    if (lead && this.dispatchPeople().includes(lead)) this.dispatchLead.set(lead);
+    // DR-11: the first ticked team's lead who is free, else the first one (a vehicle or equipment has no lead).
+    const leads = this.dispatchLeads(),
+      lead = leads.find((id) => !this.busyWith(id)) ?? leads[0];
+    if (lead) this.dispatchLead.set(lead);
   }
   /**
    * QA (1 Dec 2026): the resources screen opens on the first barangay (A to Z) that has resources, not on an empty one.
@@ -3681,7 +3691,7 @@ export class LiveCommandPage {
   }
   /** Every person who could lead the chosen teams is out with another team. */
   readonly allLeadsBusy = computed(() => {
-    const people = this.dispatchPeople();
+    const people = this.dispatchLeads();
     return people.length > 0 && people.every((id) => !!this.busyWith(id));
   });
   dispatchPersonLabel(id: string, index: number) {
@@ -3748,6 +3758,25 @@ export class LiveCommandPage {
     this.suitability.set(false);
     this.resetChecks('dispatch-');
   }
+  /**
+   * DR-11 (Sakuna data review, 24 Dec 2026): the server takes only the registered lead of a ticked team as the dispatch's
+   * team lead (B `command/resources.ts`, DISPATCH_TEAM_LEAD_REQUIRED); a vehicle or equipment has none. So these are the
+   * only people offered, and one ticked team's lead is shown as text, not picked.
+   */
+  dispatchLeads() {
+    return [
+      ...new Set(
+        this.resources()
+          .filter((r) => this.resourceSelected(r.resource.id) && r.resource.kind === 'team' && !!r.resource.lead_person_id)
+          .map((r) => r.resource.lead_person_id),
+      ),
+    ];
+  }
+  /** The lead sent: the one ticked team's lead, or the one chosen among several teams' leads. */
+  leadToSend() {
+    const leads = this.dispatchLeads();
+    return leads.length === 1 ? leads[0]! : leads.includes(this.dispatchLead()) ? this.dispatchLead() : '';
+  }
   dispatchPeople() {
     return [
       ...new Set(
@@ -3765,8 +3794,14 @@ export class LiveCommandPage {
     const out: string[] = [];
     // E2E (11 Dec 2026): the team lead is named too when no team is chosen yet, so one message lists everything missing.
     if (!this.selectedResources().length) out.push('Choose teams: tick at least one team to send.');
-    if (!this.dispatchLead())
-      out.push(this.selectedResources().length ? 'Team lead: choose the team lead.' : 'Team lead: choose one from the teams you tick.');
+    if (!this.leadToSend())
+      out.push(
+        !this.selectedResources().length
+          ? 'Team lead: choose one from the teams you tick.'
+          : this.dispatchLeads().length
+            ? 'Team lead: choose the team lead.'
+            : 'Team lead: tick a team too; a vehicle or equipment has no team lead.',
+      );
     if (!this.dispatchInstructions().trim()) out.push('Instructions: fill this in.');
     // Test matrix E2.5 (24 Dec 2026): a team stays ticked when a skill is added to it; until its readiness is checked
     // again, the list says so instead of the server refusing the send.
@@ -3914,7 +3949,7 @@ export class LiveCommandPage {
   dispatchInvalid(key: 'teams' | 'lead' | 'instructions' | 'suitability') {
     if (!this.dispatchTried()) return false;
     if (key === 'teams') return !this.selectedResources().length;
-    if (key === 'lead') return !this.dispatchLead();
+    if (key === 'lead') return !this.leadToSend();
     if (key === 'instructions') return !this.dispatchInstructions().trim();
     return !this.suitability();
   }
@@ -3930,7 +3965,7 @@ export class LiveCommandPage {
     }
     const payload = {
       resources: structuredClone(this.selectedResources()),
-      lead_person_id: this.dispatchLead(),
+      lead_person_id: this.leadToSend(),
       instructions: this.dispatchInstructions(),
       proposed_destination: this.destination(),
       suitability_attested: true as const,
@@ -4183,11 +4218,17 @@ export class LiveCommandPage {
   }
   /** Send for approval pressed with boxes empty: they turn red and one line names them (test matrix A6). */
   readonly closureTried = signal(false);
+  /** The server needs how many people were helped, 0 included (CLOSURE_COUNT_REQUIRED): a whole number from 0. */
+  closurePeopleOk() {
+    const n = this.closure().people;
+    return typeof n === 'number' && Number.isInteger(n) && n >= 0;
+  }
   proposeClosure() {
     const b = this.bundle();
     if (!b) return;
     const missing = [
       ...(!this.closure().summary.trim() ? ['What was done: say what the team did.'] : []),
+      ...(!this.closurePeopleOk() ? ['People helped: enter how many, or 0 if none.'] : []),
       ...(this.exceptionMissing() ? ['Why some proof is missing: ' + this.exceptionNeed()] : []),
     ];
     if (missing.length) {

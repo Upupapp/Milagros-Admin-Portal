@@ -127,7 +127,7 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
     ]);
     expect(cells()).toEqual([
       ['TEST Center One', 'Tawad', 'Open', '200', '190 people, 50 families', 'Sample manager role · 0917 000 0001'],
-      ['TEST Center Two', 'Tawad', 'Standby', 'Unknown', 'Not counted', 'Not recorded'],
+      ['TEST Center Two', 'Tawad', 'Standby', 'Not recorded', 'Not counted', 'Not recorded'],
     ]);
     expect(sheet()!.querySelector('tfoot td')!.textContent).toMatch(/^Printed .+ by Super Admin$/);
   });

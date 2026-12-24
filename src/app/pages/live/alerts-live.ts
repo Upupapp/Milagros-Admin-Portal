@@ -1,3 +1,4 @@
+import { ADVISORY_DRAFTS, advisoryDraftGroups } from '../../core/advisory-drafts';
 import { PlainRecord } from '../plain-record';
 import { DidNote } from '../../core/did-note';
 import { AdvisorySummary } from './advisory-summary';
@@ -681,6 +682,7 @@ export class LiveAlertsPage {
     this.communityCursor.set(null);
     this.bundle.set(null);
     this.draft.set(emptyAlertContent());
+    this.starter.set('');
     this.reason.set('');
     this.reviewSource.set('');
     this.latest.set(null);
@@ -964,6 +966,29 @@ export class LiveAlertsPage {
     } finally {
       if (epoch === this.epoch && sequence === this.listSequence) this.busy.set(false);
     }
+  }
+  /** DR-57: the ready-made drafts, grouped by hazard, and the one this draft started from. */
+  protected readonly draftGroups = advisoryDraftGroups();
+  readonly starter = signal('');
+  protected readonly starterName = computed(() => {
+    const s = ADVISORY_DRAFTS.find((x) => x.key === this.starter());
+    return s ? s.hazard + ', ' + s.name : '';
+  });
+  /** A ready-made draft fills an empty title and message only, so nothing typed is lost. */
+  readonly starterBlocked = computed(() => {
+    const d = this.draft();
+    return !!(d.title.trim() || d.body.trim() || (d.protective_action ?? '').trim());
+  });
+  /** DR-57: fills the title, severity, message, what to do and assistance; the push and text follow the message. */
+  useStarter(key: string) {
+    const s = ADVISORY_DRAFTS.find((x) => x.key === key);
+    if (!s || this.starterBlocked()) return;
+    this.setField('level', s.level);
+    this.setField('title', s.title);
+    this.setField('body', s.body);
+    this.setField('protective_action', s.protective_action);
+    this.setField('assistance', s.assistance);
+    this.starter.set(key);
   }
   setField<K extends keyof AlertContent>(key: K, value: AlertContent[K]) {
     this.draft.update((d) => {

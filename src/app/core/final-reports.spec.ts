@@ -1,0 +1,21 @@
+import { addDays, addWorkingDays, finalReports } from './final-reports';
+
+// DR-74 (Sakuna data review, 24 Dec 2026): completing a disaster lists the final reports and their due dates.
+describe('DR-74: the final reports of a completed disaster', () => {
+  it('counts working days Monday to Friday, and calendar days', () => {
+    // Thursday 24 Dec 2026: 14 working days later skips four weekends' days.
+    expect(addWorkingDays('2026-12-24', 1)).toBe('2026-12-25');
+    expect(addWorkingDays('2026-12-25', 1)).toBe('2026-12-28');
+    expect(addWorkingDays('2026-12-24', 14)).toBe('2027-01-13');
+    expect(addDays('2026-12-24', 14)).toBe('2027-01-07');
+  });
+
+  it('lists the final SitRep now, the DROMIC terminal report in 14 working days and the OCD report in 2 weeks', () => {
+    const f = finalReports('2026-09-30');
+    expect(f.map((x) => [x.key, x.title, x.to, x.due])).toEqual([
+      ['sitrep', 'Final SitRep', 'NDRRMC, through the provincial DRRM office', null],
+      ['dromic', 'DROMIC terminal report', 'DSWD', '2026-10-20'],
+      ['ocd', 'Final report with lessons learned', 'OCD', '2026-10-14'],
+    ]);
+  });
+});

@@ -417,7 +417,7 @@ export class SakunaCentresBoard {
       lat: c.lat,
       lng: c.lng,
       inside: c.counts ? this.inside(c) : '',
-      ofShort: c.counts ? '/ ' + (c.capacity ? this.fmt(c.capacity) : 'capacity unknown') : 'Not counted',
+      ofShort: c.counts ? '/ ' + (c.capacity ? this.fmt(c.capacity) : 'capacity not recorded') : 'Not counted',
       usedPct: this.usedPct(c),
       heldPct: this.heldPct(c),
       band: this.bandTone(c),
@@ -651,7 +651,8 @@ export class SakunaCentresBoard {
         c.name + (c.sample ? ' (sample record)' : ''),
         c.barangay || 'Not recorded',
         c.status,
-        c.capacity ? this.fmt(c.capacity) : 'Unknown',
+        // Portal/app mismatch (24 Dec 2026): the resident app says a capacity is "Not recorded" (preparedness_cards.dart).
+        c.capacity ? this.fmt(c.capacity) : 'Not recorded',
         c.counts
           ? this.fmt(c.counts.present) +
             ' people, ' +
@@ -697,10 +698,10 @@ export class SakunaCentresBoard {
   protected inside(c: Card) {
     return c.counts ? this.fmt(c.counts.present) : '–';
   }
-  /** "of 600 · 69%", "· capacity unknown", or why there is no count. */
+  /** "of 600 · 69%", "· capacity not recorded", or why there is no count. */
   protected ofText(c: Card) {
     if (!c.counts) return c.capacity ? 'Not counted · ' + this.fmt(c.capacity) + ' places' : 'Not counted';
-    return c.capacity ? 'of ' + this.fmt(c.capacity) + ' · ' + this.pct(c) + '%' : '· capacity unknown';
+    return c.capacity ? 'of ' + this.fmt(c.capacity) + ' · ' + this.pct(c) + '%' : '· capacity not recorded';
   }
   protected sub(c: Card) {
     if (!c.counts) return c.capacity ? 'No one checked in on record' : 'No capacity on record';

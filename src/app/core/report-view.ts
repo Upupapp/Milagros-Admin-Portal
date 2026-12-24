@@ -7,13 +7,19 @@ import { plainKey } from './plain-words';
  * frozen figures. A figure nobody recorded reads "–" or "Not recorded", never 0; a barangay with no report is one of the
  * empty squares. The full list of figures stays in the report's Details.
  */
-export const REPORT_KINDS: { id: ExecutiveKind; label: string; icon: string }[] = [
-  { id: 'executive', label: 'Executive', icon: 'dash' },
-  { id: 'situation', label: 'Situation', icon: 'alert' },
-  { id: 'damage', label: 'Damage & needs', icon: 'home' },
-  { id: 'evacuation', label: 'Evacuation & relief', icon: 'building' },
-  { id: 'vulnerability', label: 'Vulnerability & preparedness', icon: 'shield' },
-  { id: 'afteraction', label: 'After-action', icon: 'rotate' },
+/**
+ * DR-72 (Sakuna data review, 24 Dec 2026): each kind is named for what it holds and says what the LGU files it for.
+ * "Executive" held damage only and "Situation" held incidents only, so they read "Damage summary" and "Incidents"; the
+ * SitRep itself is made on the disaster's page. Merging the kinds into SitRep, DROMIC, RDANA, the evacuee masterlist, the
+ * final report and personnel needs new report kinds on the server.
+ */
+export const REPORT_KINDS: { id: ExecutiveKind; label: string; icon: string; files: string }[] = [
+  { id: 'executive', label: 'Damage summary', icon: 'dash', files: 'Damage at a glance, for the Mayor' },
+  { id: 'situation', label: 'Incidents', icon: 'alert', files: 'The incidents part of the SitRep (NDRRMC)' },
+  { id: 'damage', label: 'Damage & needs', icon: 'home', files: 'For the RDANA (OCD)' },
+  { id: 'evacuation', label: 'Evacuation & relief', icon: 'building', files: 'For the DROMIC report (DSWD)' },
+  { id: 'vulnerability', label: 'Vulnerability & preparedness', icon: 'shield', files: 'Who is at risk, for preparedness planning' },
+  { id: 'afteraction', label: 'After-action', icon: 'rotate', files: 'Lessons learned, for the final report' },
 ];
 
 /** The five steps of an incident, in order. */

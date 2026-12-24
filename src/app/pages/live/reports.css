@@ -648,6 +648,12 @@ h2 small {
 .kt h2 {
   flex: 1;
 }
+/* DR-72 (24 Dec 2026): what the LGU files each kind for, under its name. */
+.kt .kfor {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
 .kt .foot {
   margin-top: auto;
   display: flex;

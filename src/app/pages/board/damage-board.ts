@@ -58,7 +58,7 @@ interface Tile {
         <!-- Test matrix A (23 Dec 2026): who may do both gets both, so a new disaster is never hidden behind Assessment. -->
         @if (canCapture() && events().length) { <a class="btn light" [routerLink]="[base, 'capture']" [queryParams]="eventId() ? { event: eventId() } : {}"><app-icon name="plus" [size]="16" />Assessment</a> }
         @if (canStartDisaster() && events().length) { <a class="btn light" routerLink="/sakuna/disasters" [queryParams]="{ start: 1, then: 'damage' }"><app-icon name="plus" [size]="16" />New disaster</a> }
-        @else if (!canCapture() && canAddEvent() && events().length) { <button type="button" class="btn light" [attr.aria-expanded]="adding()" (click)="adding.set(!adding())"><app-icon name="plus" [size]="16" />New event</button> }
+        @else if (!canCapture() && canAddEvent() && events().length) { <button type="button" class="btn light" [attr.aria-expanded]="adding()" (click)="adding.set(!adding())"><app-icon name="plus" [size]="16" />New disaster</button> }
       </div>
     </app-page-frame>
     <!-- One bar per page (owner, 11 Dec 2026): the two tabs are the bar; the dropdowns sit at the end of its row. -->
@@ -85,7 +85,7 @@ interface Tile {
         <!-- Connected modules (23 Dec 2026): someone who can start a disaster record does it on Disasters (with its kind
              and signal level) and comes back here with it chosen; the short form stays for the others. -->
         @if (canStartDisaster()) { <a class="btn primary" routerLink="/sakuna/disasters" [queryParams]="{ start: 1, then: 'damage' }">Start a disaster record</a> }
-        @else if (canAddEvent()) { <button type="button" class="btn primary" (click)="adding.set(true)">Add a disaster event</button> }
+        @else if (canAddEvent()) { <button type="button" class="btn primary" (click)="adding.set(true)">Start a disaster record</button> }
       </section>
       }
     } @else if (canView() && view() === 'summary') {

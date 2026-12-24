@@ -325,15 +325,21 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
     await vi.waitFor(() => expect(page.office()).toBe(office));
     page.choose('disaster');
     await vi.waitFor(() => expect(page.disasters()).toEqual([]));
-    expect(render()).toContain('Name of the typhoon or disaster*');
-    expect(page.problem()).toBe('Give the name of the typhoon or disaster.');
+    // DR-1: the shared "Start a disaster" fields; the kind is required and nothing is chosen first.
+    const first = render();
+    expect(first).toContain('Name*');
+    expect(first).toContain('Kind*');
+    expect(first).toContain('Started on*');
+    expect(page.problem()).toBe('Enter the disaster’s name.');
     page.setEvent('Typhoon Kristine');
     expect(page.name()).toContain('Typhoon Kristine relief');
+    expect(page.problem()).toBe('Choose what kind of disaster it is.');
+    page.setNewEvent({ ...page.newEvent(), hazard: 'typhoon' });
     expect(page.problem()).toBe('');
     await page.start();
     expect(page.error()).toBe('');
     expect(damage.createEvent).toHaveBeenCalledTimes(1);
-    expect(damage.createEvent.mock.calls[0]![0]).toMatchObject({ name: 'Typhoon Kristine', started_on: manilaDay(page.opens()) });
+    expect(damage.createEvent.mock.calls[0]![0]).toMatchObject({ name: 'Typhoon Kristine', hazard: 'typhoon', started_on: manilaDay() });
     expect(api.createCycle).toHaveBeenCalledTimes(1);
     expect(api.createCycle.mock.calls[0]![0].data).toMatchObject({ kind: 'disaster', event_id: newEvent });
     expect(damage.createEvent.mock.invocationCallOrder[0]).toBeLessThan(api.createCycle.mock.invocationCallOrder[0]!);
@@ -344,9 +350,11 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
     await vi.waitFor(() => expect(page.office()).toBe(office));
     page.choose('disaster');
     await vi.waitFor(() => expect(page.disasters()).toEqual([]));
+    expect(render()).not.toContain('Signal level');
+    page.setNewEvent({ ...page.newEvent(), hazard: 'typhoon', level: 'signal_3' });
     expect(render()).toContain('Signal level');
-    page.eventLevel.set('signal_3');
-    page.eventHazard.set('earthquake');
+    const quake = page.newEvent();
+    page.setNewEvent({ ...quake, hazard: 'earthquake', level: 'none' });
     expect(render()).not.toContain('Signal level');
     page.setEvent('Sample earthquake');
     await page.start();
@@ -389,7 +397,7 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
     await vi.waitFor(() => expect(page.office()).toBe(office));
     page.choose('disaster');
     await vi.waitFor(() => expect(page.disasters()).toEqual([]));
-    page.setEvent('Typhoon Kristine');
+    page.setNewEvent({ ...page.newEvent(), name: 'Typhoon Kristine', hazard: 'typhoon' });
     await page.start();
     expect(page.error()).toContain('You cannot record a new disaster');
     expect(api.createCycle).not.toHaveBeenCalled();

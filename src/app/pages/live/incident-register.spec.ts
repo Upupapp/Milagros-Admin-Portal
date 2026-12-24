@@ -732,10 +732,14 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       expect(Array.from(t.body.querySelectorAll('.mapsplit thead th')).map((h) => h.textContent!.trim())).toEqual([
         'Reference',
         'Type · barangay',
+        'Urgency',
         'Disaster',
         'Step',
         'Updated',
       ]);
+      // DR-17: each report's urgency shows here too, as in "List only".
+      expect(t.body.querySelectorAll('.mapsplit tbody td.sev').length).toBe(3);
+      expect(t.body.querySelector('.mapsplit tbody td.sev .tag')?.textContent?.trim()).toBeTruthy();
       // A known disaster by name, one not among the names read as "Linked" (never its id), an older-app report as "Not linked".
       expect(Array.from(t.body.querySelectorAll('.mapsplit tbody td.disaster')).map((d) => d.textContent!.trim())).toEqual([
         'Sample typhoon (test)',

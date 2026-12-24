@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, afterRenderEffect, computed, inject, signal } from '@angular/core';
 import { Pager, pageOf } from '../pager';
 import { fromUnits, planKey, toUnits } from '../../core/relief-plan';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -23,6 +23,8 @@ import { RELIEF_STYLES, ReliefRulePending, ReliefTabs } from './relief-kit';
 import { archiveError, countHandedOut, handedOutText, operationDates, operationStatus, type HandedOut } from './relief-operations';
 import { barangaysText } from '../../core/barangays';
 import { qtyUnit } from '../../core/relief-qty';
+import { CloseReportInput, closeReport, closeReportSheet } from '../../core/relief-close-report';
+import { printSheet } from '../../core/print';
 
 /**
  * One relief operation on a page of its own (redesign brief, 21 Dec 2026), from today's data: what it is, what families
@@ -182,6 +184,32 @@ import { qtyUnit } from '../../core/relief-qty';
             </div>
           </section>
         </div>
+        @if (report(); as r) {
+          <!-- DR-48 (24 Dec 2026): a closed operation gives its closing report, the assistance part of the DROMIC terminal
+               report: who was served, what was given by barangay, and what was still open when it closed. -->
+          <section class="rcard report" id="op-report" tabindex="-1" aria-labelledby="op-report-h">
+            <div class="rtitle"><h2 id="op-report-h">Closing report</h2><span class="sp"></span><button type="button" class="btn small" (click)="printReport()"><app-icon name="print" [size]="14" />Print</button></div>
+            <dl class="figs rfigs">
+              <div><dt>Families handed out to</dt><dd>{{ r.families }}</dd></div>
+              <div><dt>Handed out</dt><dd class="txt">{{ r.given }}</dd></div>
+              <div><dt>Approved, not collected</dt><dd>{{ r.approved }}</dd></div>
+              <div><dt>Under review or waiting</dt><dd>{{ r.pending }}</dd></div>
+            </dl>
+            @if (r.rows.length) {
+              <div class="scroll-x">
+                <table class="ptable as-cards wide">
+                  <caption class="sr-only">Handed out by barangay</caption>
+                  <thead><tr><th scope="col">Barangay</th><th scope="col">Item</th><th scope="col" class="num">Handed out</th><th scope="col" class="num">Families</th></tr></thead>
+                  <tbody>
+                    @for (x of r.rows; track $index) {
+                      <tr><td data-label="Barangay">{{ x.barangay }}</td><td data-label="Item">{{ x.item }}</td><td class="num" data-label="Handed out">{{ x.given }}</td><td class="num" data-label="Families">{{ x.families }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </section>
+        }
         @if (c.sites?.length) {
           <section class="rcard" aria-labelledby="op-plan">
             <div class="rtitle"><h2 id="op-plan">Where goods come from</h2><span class="sp"></span><span class="rhint">{{ c.sites!.length }} {{ c.sites!.length === 1 ? 'barangay row' : 'barangay rows' }}</span></div>
@@ -258,6 +286,8 @@ import { qtyUnit } from '../../core/relief-qty';
       /* Two by two where the card is narrow; on one line where it is wide enough (above). */
       .figs { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
       .ptable { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+      .report .rfigs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+      .report .figs dd.txt { font-size: var(--fs-sm); font-weight: 500; }
       .ptable th { text-align: left; font-weight: 500; color: var(--muted); padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
       .ptable td { padding: var(--s-2); border-bottom: 1px solid var(--line); color: var(--ink); }
       .ptable .num { white-space: nowrap; } .ptable td.short { color: var(--rose); font-weight: 500; }
@@ -274,6 +304,8 @@ export class ReliefOperationDetailPage {
   private readonly current = inject(CurrentRound);
   private readonly intakes = inject(ReliefIntakeApi);
   readonly id: string = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
+  /** DR-48: reached from Close operation (`#op-report`): the closing report is brought into view once it shows. */
+  private readonly toReport = inject(ActivatedRoute).snapshot.fragment === 'op-report';
   readonly allowed = computed(
     () =>
       this.config.mode === 'api' &&
@@ -368,6 +400,37 @@ export class ReliefOperationDetailPage {
   readonly canMakeProgram = computed(() => canOpenSub(this.access.current(), 'tulong', 'programs'));
   /** Handed out: shown on a server that names each request's operation (its operations carry archived_at). */
   readonly handed = signal<HandedOut | null>(null);
+  /** DR-48: what the closing report is built from, as this page has read it. */
+  private reportInput(c: ReliefCycle): CloseReportInput {
+    const h = this.handed(),
+      n = this.impact(),
+      inv = this.stockNames(),
+      names = this.barangayNames();
+    return {
+      name: c.name,
+      code: c.code,
+      dates: operationDates(c),
+      reason: c.close_reason ?? null,
+      families: h === 'reading' ? 'reading' : h && h !== 'failed' ? h : null,
+      open: n ? { approved: n.approved, under_review: n.under_review, waiting: n.waiting } : null,
+      sites: (this.plan()?.sites ?? []).map((s) => ({
+        barangay: names.get(s.barangay_id) ?? 'A barangay',
+        item: inv?.items.find((i) => i.id === s.item_id)?.name ?? 'An item',
+        unit_code: s.unit_code,
+        families: s.handed_out,
+        quantity: s.handed_out_quantity ?? null,
+      })),
+    };
+  }
+  /** DR-48: a closed operation's closing report (none while it is open or a draft). */
+  readonly report = computed(() => {
+    const c = this.op();
+    return c && !c.draft && !this.open() ? closeReport(this.reportInput(c)) : null;
+  });
+  printReport() {
+    const c = this.op();
+    if (c) printSheet(closeReportSheet(this.reportInput(c), this.access.current().role));
+  }
   protected readonly handedText = handedOutText;
   protected readonly dates = operationDates;
   protected readonly statusOf = operationStatus;
@@ -380,6 +443,12 @@ export class ReliefOperationDetailPage {
 
   constructor() {
     if (this.allowed()) void this.load();
+    let shown = false;
+    afterRenderEffect(() => {
+      if (!this.toReport || shown || !this.report()) return;
+      shown = true;
+      document.getElementById('op-report')?.focus();
+    });
     inject(DestroyRef).onDestroy(() => {
       this.epoch++;
       this.controller?.abort();

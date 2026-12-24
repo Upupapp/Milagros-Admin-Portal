@@ -8,7 +8,7 @@ import { ReliefApi, type ReliefItem, type ReliefWarehouse } from '../../core/rel
 import { batchName } from '../../core/relief-batch-name';
 import { qtyUnit } from '../../core/relief-qty';
 import { ReliefStockApi, type InventoryContext, type LedgerEntry, type StockLot } from '../../core/relief-stock-api';
-import { STOCK_STATUS, stockStatus } from '../../core/relief-stock-status';
+import { STOCK_STATUS, stockStatus, useFirst } from '../../core/relief-stock-status';
 import { categoryText, expiryText, unitText } from '../../core/relief-stock-table';
 import { warehouseInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
@@ -37,6 +37,10 @@ import { STOCK_BASE } from './stock-list';
       @if (lot(); as l) {
         <h2>{{ l.item.name }} · {{ batchName(l.lot_code) }}</h2>
         <span class="pill plain {{ status()!.tone }}" [attr.title]="status()!.title">{{ status()!.label }}</span>
+        @if (soon()) {
+          <!-- DR-54: expires within 3 months, so it goes out before newer stock. -->
+          <span class="pill plain tone-gold" title="Expires within 3 months: give it before newer stock.">Use first</span>
+        }
         <span class="lead">{{ l.warehouse.name }}{{ barangay() ? ' · ' + barangay() : '' }}</span>
         <span class="sp"></span>
         <button type="button" class="ibtn" aria-label="Refresh this batch" title="Refresh this batch" [disabled]="busy()" (click)="load()">
@@ -238,6 +242,8 @@ export class StockBatchPage {
       can(this.access.current(), 'sakuna', 'Relief & logistics', 'View'),
   );
   readonly status = computed(() => (this.lot() ? STOCK_STATUS[stockStatus(this.lot()!)] : null));
+  /** DR-54: "Use first" when it expires within 3 months and can still be given. */
+  readonly soon = computed(() => !!this.lot() && useFirst(this.lot()!));
   readonly barangay = computed(() => (this.barangayRaw() ? barangayShort(this.barangayRaw()) : ''));
   readonly barangayLong = computed(() => (this.barangayRaw() ? barangayName(this.barangayRaw()) : ''));
   readonly category = computed(() => categoryText(this.item()?.category));

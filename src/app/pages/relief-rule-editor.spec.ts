@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ReliefRuleEditor } from './relief-rule-editor';
+import { RELIEF_DEFAULTS, ReliefRuleEditor } from './relief-rule-editor';
 import { ruleEditorFixture } from './relief-rule-preview';
 import { blankRuleDraft, completeRuleMaterial, hoursToSeconds, ruleDraftProblems } from '../core/relief-rule-editor';
 describe('explicit program rule configuration', () => {
@@ -38,6 +38,25 @@ describe('explicit program rule configuration', () => {
     await fixture.whenStable();
     return { fixture, page: fixture.componentInstance };
   }
+  it('DR-46: every few days starts on the DSWD basis: 2 days in a centre, and 1 extra from 6 members; typed values stay', async () => {
+    const { page } = await setup();
+    const setPeriod = (v: string) => (page as unknown as { setPeriod: (v: string) => void }).setPeriod(v);
+    setPeriod('rolling_days');
+    expect(page.draft()).toMatchObject({
+      allowancePeriod: 'rolling_days',
+      allowanceDays: String(RELIEF_DEFAULTS.days),
+      allowanceEvacDays: '2',
+      allowanceCountFrom: 'received',
+      largeMin: '6',
+      largeExtra: '1',
+    });
+    TestBed.resetTestingModule();
+    const typed = await setup();
+    typed.page.update('allowanceEvacDays', '4');
+    typed.page.update('largeMin', '8');
+    (typed.page as unknown as { setPeriod: (v: string) => void }).setPeriod('rolling_days');
+    expect(typed.page.draft()).toMatchObject({ allowanceEvacDays: '4', largeMin: '8', largeExtra: '' });
+  });
   it('says where to add an operation or item when the program office has none (19 Dec 2026)', async () => {
     TestBed.configureTestingModule({ imports: [ReliefRuleEditor] });
     const fixture = TestBed.createComponent(ReliefRuleEditor);

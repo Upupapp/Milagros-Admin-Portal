@@ -163,6 +163,21 @@ describe('empty batch creation and current identity safety', () => {
     expect(text()).not.toContain('Choose the expiry date');
     expect(create().disabled).toBe(false);
   });
+  it('does not offer "Not known yet" for expiry, and says why: such a batch could never take stock (bug seen 24 Dec 2026)', async () => {
+    const s = setup();
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    await s.page.select('warehouse', 'item');
+    s.fixture.detectChanges();
+    const root = s.fixture.nativeElement as HTMLElement;
+    const sel = root.querySelector<HTMLSelectElement>('select[name="batch-expiry"]')!;
+    expect([...sel.options].map((o) => o.value)).toEqual(['', 'known', 'not_applicable']);
+    expect(sel.getAttribute('aria-describedby')).toBe('batch-expiry-why');
+    expect(root.querySelector('#batch-expiry-why')!.textContent).toContain('can’t be received, moved or handed out');
+  });
   it('creates metadata once then reads canonical current and unknown opening, never physical stock', async () => {
     const s = setup();
     await ready(s);

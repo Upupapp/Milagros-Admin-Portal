@@ -1215,6 +1215,14 @@ textarea.note {
   font-weight: 400;
   color: var(--gold-800);
 }
+/* DR-11 (24 Dec 2026): one ticked team's lead, shown as text where the list was. */
+.leadname {
+  display: flex;
+  align-items: center;
+  min-height: var(--ctl);
+  font-weight: 500;
+  color: var(--ink);
+}
 
 /* Inc-A (owner's pick, 10 Dec 2026): "Saved. Reload to continue." as one bar with its Reload. */
 .savebar {
@@ -2356,4 +2364,9 @@ textarea.note {
 }
 .shiftlist tr.bad td {
   background: var(--rose-50);
+}
+/* DR-17 (24 Dec 2026): how long a queue row has waited; half an hour or more reads in gold. */
+.blist .wait.late {
+  font-weight: 500;
+  color: var(--gold-800);
 }

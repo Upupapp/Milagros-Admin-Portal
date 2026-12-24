@@ -78,6 +78,31 @@ const OUTCOME: Record<string, string> = {
 };
 /** A proposed closure's outcome in words. */
 export const outcomeWord = (o: string) => OUTCOME[o] ?? o;
+
+/** DR-17 (Sakuna data review, 24 Dec 2026): "4 people · 1 household" on a queue row; '' when the report gives neither. */
+export function queuePeople(f: Pick<CommandFields, 'people' | 'households'>): string {
+  const n = (v: number | null, one: string, many: string) =>
+    v === null || v === undefined ? '' : v.toLocaleString('en-PH') + ' ' + (v === 1 ? one : many);
+  return [n(f.people, 'person', 'people'), n(f.households, 'household', 'households')].filter(Boolean).join(' · ');
+}
+/**
+ * DR-17: how long a report has waited for staff: since it came in while it waits for review, and since it was validated
+ * while it waits for a team. '' once a team is on it. "waiting 23 min", "waiting 1 h 20 min", "waiting 5 h", "waiting 2 days".
+ */
+export function queueWaiting(
+  c: { phase: string; created_at: string; triage?: { recorded_at?: string | null } | null },
+  now: number = Date.now(),
+): { text: string; minutes: number } | null {
+  const from = c.phase === 'received' ? c.created_at : c.phase === 'validated' ? (c.triage?.recorded_at ?? c.created_at) : null;
+  const t = from ? Date.parse(from) : NaN;
+  if (!Number.isFinite(t)) return null;
+  const min = Math.max(0, Math.floor((now - t) / 60_000)),
+    h = Math.floor(min / 60),
+    d = Math.floor(h / 24);
+  const text =
+    min < 1 ? 'under a minute' : min < 60 ? min + ' min' : h < 3 && min % 60 ? `${h} h ${min % 60} min` : h < 48 ? h + ' h' : d + ' days';
+  return { text: 'waiting ' + text, minutes: min };
+}
 const RELATION: Record<string, string> = { family: 'A family', household: 'A household' };
 /** "1 photo or file", "3 photos or files", "None". */
 export function filesCount(n: number): string {

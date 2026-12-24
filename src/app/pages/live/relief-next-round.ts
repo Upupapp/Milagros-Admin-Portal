@@ -7,7 +7,14 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { allDamageEvents, DamageApi, type DamageEvent } from '../../core/damage-api';
 import { fmtDate, manilaDay } from '../../core/dates';
-import { HAZARDS, HAZARD_LABEL, LEVELS, LEVEL_LABEL, usesSignal, type Hazard, type Level } from '../../core/disasters-api';
+import {
+  DisasterStart,
+  blankDisasterStart,
+  disasterStartBody,
+  disasterStartErrors,
+  firstDisasterStartError,
+} from '../../core/disaster-start';
+import { DisasterStartFields } from './disaster-start-fields';
 import { ReliefApi, reliefStageC, type ReliefCycle, type ReliefCycleData, type ReliefOfficeOption } from '../../core/relief-api';
 import { PlanStock, fromSites, fromUnits, planError, planProblem, toSites, toUnits, type PlanRow } from '../../core/relief-plan';
 import { unitFor } from '../../core/relief-qty';
@@ -43,8 +50,9 @@ export function regularRoundName(opens: number, closes: number | null) {
 /** "Typhoon Kristine relief, Dec 2026" (relief plan 5.10: one word, operation, and no "round" in its name). */
 export function disasterRoundName(event: string, current: string, opens = Date.now()) {
   const a = manila(opens),
-    name =
-      (event.trim() ? event.trim().replace(/\s+relief$/i, '') : 'Typhoon') + ` relief, ${MONTH[a.getUTCMonth()]} ${a.getUTCFullYear()}`;
+    tail = ` relief, ${MONTH[a.getUTCMonth()]} ${a.getUTCFullYear()}`,
+    // DR-1: a disaster's name may be 200 characters; the operation's name is kept within its own 200.
+    name = (event.trim() ? event.trim().replace(/\s+relief$/i, '') : 'Typhoon').slice(0, 200 - tail.length - 4) + tail;
   return name === current ? name + ' (2)' : name;
 }
 
@@ -60,7 +68,18 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
  */
 @Component({
   selector: 'app-relief-next-round',
-  imports: [FormsModule, RouterLink, NgTemplateOutlet, Icon, SavedCard, ReliefTabs, BackLink, PageParts, ReliefPlanEditor],
+  imports: [
+    FormsModule,
+    RouterLink,
+    NgTemplateOutlet,
+    Icon,
+    SavedCard,
+    ReliefTabs,
+    BackLink,
+    PageParts,
+    ReliefPlanEditor,
+    DisasterStartFields,
+  ],
   template: `
     @if (canOpen()) {
       <app-relief-tabs active="operations" sub="operations" desc="Start a relief operation in three steps." />
@@ -190,21 +209,10 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
               }
               @if (newDisaster()) {
                 @if (canRecordDisaster()) {
-                  <label class="rfield"
-                    >Name of the typhoon or disaster<span class="req-mark" aria-hidden="true">*</span><input
-                      name="event"
-                      maxlength="80"
-                      required
-                      aria-required="true"
-                      placeholder="For example Typhoon Kristine"
-                      [ngModel]="event()"
-                      (ngModelChange)="setEvent($event)"
-                  /></label>
-                  <!-- Sakuna review (23 Dec 2026): a disaster recorded here keeps its kind and signal level, not "Other". -->
+                  <!-- DR-1 (24 Dec 2026): the same "Start a disaster" fields as the Disasters page and Damage & needs: Name,
+                       Kind (required, nothing chosen first), Signal level for a typhoon or storm surge, and Started on. -->
                   <div class="rkl">
-                    <label class="rfield">Kind<select name="event-hazard" [ngModel]="eventHazard()" (ngModelChange)="eventHazard.set($event)">@for (h of hazards; track h) { <option [value]="h">{{ hazardLabel[h] }}</option> }</select></label>
-                    <!-- FI-41: the signal level only for a typhoon or its storm surge; other kinds are saved with no signal. -->
-                    @if (usesSignal(eventHazard())) { <label class="rfield">Signal level<select name="event-level" [ngModel]="eventLevel()" (ngModelChange)="eventLevel.set($event)">@for (l of levels; track l) { <option [value]="l">{{ levelLabel[l] }}</option> }</select></label> }
+                    <app-disaster-start-fields prefix="rn" [value]="newEvent()" (valueChange)="setNewEvent($event)" [tried]="eventTried()" [disabled]="busy()" />
                   </div>
                 } @else {
                   <p class="rnote warn" role="status">
@@ -410,14 +418,12 @@ export class ReliefNextRoundPage {
   /** Review run 3 (19 Dec 2026): to the minute, as the field steps; never seconds. */
   protected readonly local = (v: string) => (v ? reliefLocalTime(v).slice(0, 16) : '');
   readonly kind = signal<Kind | ''>('');
-  readonly event = signal('');
-  readonly eventHazard = signal<Hazard>('typhoon');
-  readonly eventLevel = signal<Level>('none');
-  protected readonly hazards = HAZARDS;
-  protected readonly levels = LEVELS;
-  protected readonly hazardLabel = HAZARD_LABEL;
-  protected readonly levelLabel = LEVEL_LABEL;
-  protected readonly usesSignal = usesSignal;
+  /** DR-1: the new disaster, asked with the shared "Start a disaster" fields; no kind is chosen until staff choose. */
+  readonly newEvent = signal<DisasterStart>(blankDisasterStart(manilaDay()));
+  /** The new disaster's name, for the operation's name and the Review step. */
+  readonly event = computed(() => this.newEvent().name);
+  /** Each missing field of the new disaster says what to fix once something was typed or Start was pressed. */
+  readonly eventTried = signal(false);
   readonly name = signal('');
   readonly opens = signal('');
   readonly closes = signal('');
@@ -525,7 +531,11 @@ export class ReliefNextRoundPage {
       if (!this.newDisaster()) {
         if (!this.disasters()?.some((e) => e.id === this.disaster())) return 'Choose which disaster the operation is for.';
       } else if (!this.canRecordDisaster()) return 'Choose which disaster the operation is for.';
-      else if (!this.event().trim()) return 'Give the name of the typhoon or disaster.';
+      else {
+        const e = disasterStartErrors(this.newEvent(), manilaDay()),
+          first = firstDisasterStartError(e);
+        if (first) return e[first];
+      }
     }
     if (!this.name().trim()) return 'Give the operation a name.';
     if (!Number.isFinite(o)) return 'Choose when the operation opens.';
@@ -706,8 +716,14 @@ export class ReliefNextRoundPage {
     this.disaster.set(v);
     this.fillName();
   }
+  /** The new disaster's name changed (the operation's name follows it). */
   setEvent(v: string) {
-    this.event.set(v);
+    this.setNewEvent({ ...this.newEvent(), name: v });
+  }
+  /** DR-1: the shared start fields changed. */
+  setNewEvent(v: DisasterStart) {
+    this.newEvent.set(v);
+    this.eventTried.set(true);
     this.fillName();
   }
   setTime(which: 'opens' | 'closes', v: string) {
@@ -745,15 +761,10 @@ export class ReliefNextRoundPage {
    * after a later step fails does not record it twice.
    */
   private async recordDisaster(me: string): Promise<string> {
-    const today = manilaDay(),
-      opens = manilaDay(this.opens()) || today;
     try {
       const saved = await this.damage.createEvent({
         client_uuid: crypto.randomUUID(),
-        name: this.event().trim(),
-        hazard: this.eventHazard(),
-        level: usesSignal(this.eventHazard()) ? this.eventLevel() : 'none',
-        started_on: opens < today ? opens : today,
+        ...disasterStartBody(this.newEvent()),
         source: 'Recorded in the admin portal by ' + me,
       });
       this.disasters.update((list) => [saved, ...(list ?? [])]);

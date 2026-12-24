@@ -34,8 +34,10 @@ export type ApproveFields = Omit<Extract<T.Decide, { decision: 'approve' }>, Key
 export type DeclineFields = Omit<Extract<T.Decide, { decision: 'decline' }>, Keys>;
 type Fields = ApproveFields | DeclineFields;
 type Transport = Pick<ReliefCoverageApi, 'decision' | 'decide' | 'decisionOriginal'>;
-const validText = (v: unknown): v is string => typeof v === 'string' && !!v.trim() && v.length <= 2000;
-const optionalText = (v: unknown) => v === null || validText(v);
+const validText = (v: unknown, max = 2000): v is string => typeof v === 'string' && !!v.trim() && v.length <= max;
+const optionalText = (v: unknown, max = 2000) => v === null || validText(v, max);
+/** The staff note on a relief decision: the server takes up to 4,000 characters (relief-coverage `Decide`, 24 Dec 2026). */
+export const RELIEF_NOTE_MAX = 4000;
 /**
  * The parts of a decision basis the reviewer reads, named as the page names them. Left out: the evaluation binding (only
  * whether there is one), its validity window and the read times. The server renews those about once a minute, and a
@@ -226,7 +228,8 @@ export class ReliefDecisionModel {
       this.error.set('The displayed decision no longer matches these sources. Refresh and review.');
       return false;
     }
-    if (!optionalText(fields.note) || !optionalText(fields.supporting_reference) || !optionalText(fields.citizen_reason)) return false;
+    if (!optionalText(fields.note, RELIEF_NOTE_MAX) || !optionalText(fields.supporting_reference) || !optionalText(fields.citizen_reason))
+      return false;
     if (fields.decision === 'approve') {
       const line = fields.lines?.[0],
         e = c.evaluation;

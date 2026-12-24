@@ -1274,7 +1274,7 @@ export class LiveCentreProfiles {
       k = this.readyCounts();
     if (!k) return '';
     const places = this.readiness()?.declaration?.state === 'approved' ? ' approved places · ' : ' places · ';
-    return cap ? 'of ' + cap + places + Math.round((k.present / cap) * 100) + '% used' : 'inside · capacity unknown';
+    return cap ? 'of ' + cap + places + Math.round((k.present / cap) * 100) + '% used' : 'inside · capacity not recorded';
   }
   freeOf(cap: number, k: RTotals) {
     return Math.max(0, cap - k.present - k.reserved);

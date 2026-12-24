@@ -165,12 +165,14 @@ const TYPE_ICON: Record<string, string> = {
                    Test matrix E5.4: the disaster each report is linked to shows here too, not only in "List only". -->
               <!-- FI-57 (24 Dec 2026): below 60rem each report is a short card (styles.css, table.as-cards.wide). -->
               <div class="table-wrap"><table class="blist compact as-cards wide"><caption class="sr-only">Reports</caption>
-                <thead><tr>@if (canBulkLink()) { <th><span class="sr-only">Tick</span></th> }<th>Reference</th><th>Type · barangay</th><th>Disaster</th><th>Step</th><th class="r">Updated</th></tr></thead>
+                <thead><tr>@if (canBulkLink()) { <th><span class="sr-only">Tick</span></th> }<th>Reference</th><th>Type · barangay</th><th>Urgency</th><th>Disaster</th><th>Step</th><th class="r">Updated</th></tr></thead>
                 <tbody>@for (x of rows(); track x.kind + x.id) {
                   <tr [class.on]="isPicked(x)" (click)="pick(x)" [appRowOpen]="route(x)">
                     @if (canBulkLink()) { <td class="tk"><ng-container [ngTemplateOutlet]="tickbox" [ngTemplateOutletContext]="{ $implicit: x }" /></td> }
                     <td data-label="Reference"><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.ref }}</span></button></td>
                     <td data-label="Type · barangay"><span class="t2">{{ typeLabel(x.type) }}</span><span class="s">{{ x.barangay ? 'Brgy. ' + x.barangay : 'Barangay not recorded' }}@if (!hasPlace(x)) { · no location }</span></td>
+                    <!-- DR-17 (24 Dec 2026): the urgency beside each report here too (the staff rating once reviewed, else as reported), as "List only" shows it. -->
+                    <td class="sev" data-label="Urgency">@if (severity(x)) { <span [class]="'tag tone-' + sevTone(x)">{{ severity(x) }}</span> } @else { <span class="s">Not given</span> }</td>
                     <td class="disaster" data-label="Disaster">{{ disasterLabel(x) }}</td>
                     <td data-label="Step">@if (x.kind === 'command') { <app-incident-progress compact [phase]="x.phase" [app]="residentStatus(x)" /> } @else { <app-step-progress compact label="Status of this older-app report" [steps]="legacyStatuses" [states]="legacyStates(x)" doneLabel="Closed" /> }</td>
                     <td class="r" data-label="Updated"><a [routerLink]="route(x)" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + x.ref">{{ waited(x.updated_at) }} ago</a></td>

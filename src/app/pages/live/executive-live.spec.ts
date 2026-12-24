@@ -529,13 +529,22 @@ describe('Reports: six cards, one place to make a report', () => {
       saved('new', 'damage', 3),
       saved('incidents', 'situation', 2),
     ]);
+    // DR-72: each kind is named for what it holds, with what the LGU files it for under it.
     expect(Array.from(el.querySelectorAll('.kt h2')).map(words)).toEqual([
-      'Executive',
-      'Situation',
+      'Damage summary',
+      'Incidents',
       'Damage & needs',
       'Evacuation & relief',
       'Vulnerability & preparedness',
       'After-action',
+    ]);
+    expect(Array.from(el.querySelectorAll('.kt .kfor')).map(words)).toEqual([
+      'Damage at a glance, for the Mayor',
+      'The incidents part of the SitRep (NDRRMC)',
+      'For the RDANA (OCD)',
+      'For the DROMIC report (DSWD)',
+      'Who is at risk, for preparedness planning',
+      'Lessons learned, for the final report',
     ]);
     const cards = el.querySelectorAll('.kt');
     expect(words(cards[0])).toContain('No report yet');

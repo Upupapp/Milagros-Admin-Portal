@@ -48,6 +48,12 @@ const disaster = (over: Partial<Disaster> = {}): Disaster => ({
   ...over,
 });
 const due = (ms: number) => new Date(Date.now() + ms).toISOString();
+/** DR-1: Kind has no default, so each start picks one. */
+const pickKind = (root: HTMLElement, v: string) => {
+  const k = root.querySelector<HTMLSelectElement>('#dz-hazard')!;
+  k.value = v;
+  k.dispatchEvent(new Event('change'));
+};
 const sitrep = (over: Partial<DisasterSitrep> = {}): DisasterSitrep => ({
   tier: 'highest',
   every_hours: 1,
@@ -282,6 +288,12 @@ describe('Sakuna step 2: Disasters', () => {
       i.dispatchEvent(new Event('input'));
     };
     type('dz-name', '  Bagyong Sample  ');
+    // DR-1: no kind is chosen first; Start says so and sends nothing until one is.
+    expect(s.el().querySelector<HTMLSelectElement>('#dz-hazard')!.value).toBe('');
+    s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
+    await until(() => s.text().includes('Choose what kind of disaster it is.'));
+    expect(s.api.create).not.toHaveBeenCalled();
+    pickKind(s.el(), 'typhoon');
     s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
     await vi.waitFor(() => expect(s.api.create).toHaveBeenCalled());
     expect(s.api.create).toHaveBeenCalledWith(
@@ -724,6 +736,7 @@ describe('Sakuna step 2: Disasters', () => {
     const i = s.el().querySelector<HTMLInputElement>('#dz-name')!;
     i.value = 'Bagyong Sample';
     i.dispatchEvent(new Event('input'));
+    pickKind(s.el(), 'typhoon');
     s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
     await vi.waitFor(() =>
       expect(go).toHaveBeenCalledWith(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees', event: 'new-one' } }),
@@ -744,6 +757,7 @@ describe('Sakuna step 2: Disasters', () => {
     const i = s.el().querySelector<HTMLInputElement>('#dz-name')!;
     i.value = 'Bagyong Sample';
     i.dispatchEvent(new Event('input'));
+    pickKind(s.el(), 'typhoon');
     s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
     await vi.waitFor(() => expect(go).toHaveBeenCalledWith(['/sakuna/damage-and-needs'], { queryParams: { event: 'new-one' } }));
   });
@@ -763,6 +777,8 @@ describe('Sakuna step 2: Disasters', () => {
     expect(s.api.create).not.toHaveBeenCalled();
     expect(name().getAttribute('aria-invalid')).toBe('true');
     expect(s.text()).toContain('Enter the disaster’s name.');
+    expect(s.text()).toContain('Choose what kind of disaster it is.');
+    expect(s.el().querySelector('#dz-hazard')!.getAttribute('aria-invalid')).toBe('true');
     name().value = 'Bagyong Sample';
     name().dispatchEvent(new Event('input'));
     day().value = '2999-01-01';
@@ -876,6 +892,10 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     const s = await setup();
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     button(s, 'Start a disaster record')!.click();
+    // DR-1: nothing is chosen first, so no signal level is asked until the kind is a typhoon.
+    expect(s.el().querySelector('#dz-level')).toBeNull();
+    pickKind(s.el(), 'typhoon');
+    s.harness.fixture.detectChanges();
     const level = s.el().querySelector<HTMLSelectElement>('#dz-level')!;
     level.value = 'signal_2';
     level.dispatchEvent(new Event('change'));
@@ -992,6 +1012,46 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     const relief = sheet.querySelectorAll('.ps-section')[4];
     expect(Array.from(relief.querySelectorAll('tbody td')).map((d) => d.textContent)).toEqual(['Sample relief o1', 'Open', '2']);
     expect(s.intake.queue).toHaveBeenCalledWith(expect.objectContaining({ cycle_id: 'o1', stage: 'given_out' }), undefined);
+  });
+
+  it('DR-74: a completed disaster lists the final reports with their due dates, each linked for whoever can make it', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      who: person({ 'Reports & executive': ['View', 'Generate reports', 'Manage disasters'] }),
+      one: item(
+        disaster({ state: 'completed', ended_on: '2026-09-30' }),
+        120,
+        sitrep({ tier: null, every_hours: null, next_due_at: null }),
+      ),
+    });
+    const card = s.el().querySelector('#dz-finals')!;
+    expect(card.querySelector('h2')!.textContent).toBe('Final reports to file');
+    const rows = Array.from(card.querySelectorAll('li')).map((l) => l.textContent!.replace(/\s+/g, ' '));
+    expect(rows[0]).toContain('Final SitRep');
+    expect(rows[0]).toContain('Make it now');
+    expect(rows[1]).toContain('DROMIC terminal report');
+    expect(rows[1]).toContain('Was due 20 Oct 2026');
+    expect(rows[2]).toContain('Final report with lessons learned');
+    expect(rows[2]).toContain('14 Oct 2026');
+    const links = Array.from(card.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+    expect(links[0]).toBe('/sakuna/disasters/d1?tab=sitreps');
+    expect(links[1]).toBe('/sakuna/reports-and-executive/library?make=evacuation&event=d1');
+    expect(links[2]).toBe('/sakuna/reports-and-executive/library?make=afteraction&event=d1');
+    TestBed.resetTestingModule();
+    // Without Generate reports, the dates show and only the SitReps they can open is linked.
+    const reader = await setup({
+      url: '/sakuna/disasters/d1',
+      who: person({ 'Reports & executive': ['View'] }),
+      one: item(
+        disaster({ state: 'completed', ended_on: '2026-09-30' }),
+        120,
+        sitrep({ tier: null, every_hours: null, next_due_at: null }),
+      ),
+    });
+    expect(Array.from(reader.el().querySelectorAll('#dz-finals a')).map((a) => a.textContent)).toEqual(['Open SitReps']);
+    TestBed.resetTestingModule();
+    const open = await setup({ url: '/sakuna/disasters/d1' });
+    expect(open.el().querySelector('#dz-finals')).toBeNull();
   });
 
   it('L1: a completed disaster offers a final SitRep and says what it is', async () => {

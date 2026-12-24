@@ -7,7 +7,7 @@ import { exactDecimalEquivalent, exactDecimalValid } from '../core/relief-stock-
 import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
 import { MAKE_UP_REASONS, type Decide, type MakeUpReason } from '../core/relief-coverage-types';
-import { decisionBasis, decisionBasisChanges, decisionOpen } from '../core/relief-decision-model';
+import { decisionBasis, decisionBasisChanges, decisionOpen, RELIEF_NOTE_MAX } from '../core/relief-decision-model';
 import { reasonText } from '../core/relief-reason-text';
 import { Icon } from '../core/ui';
 import { reliefStageTone } from './relief-steps';
@@ -158,7 +158,7 @@ export class ReliefDecisionEditor {
     return (
       !this.locked() &&
       this.reviewed() &&
-      f.note.length <= 2000 &&
+      f.note.length <= RELIEF_NOTE_MAX &&
       (!f.note || this.noteAllowed()) &&
       f.reference.length <= 2000 &&
       f.citizenReason.length <= 2000 &&
@@ -190,7 +190,8 @@ export class ReliefDecisionEditor {
     if (f.decision === 'decline' && !this.mayDecline()) return 'Declining is not open for this request.';
     if (f.decision === 'decline' && !f.citizenReason.trim()) return 'Write the reason the resident will see.';
     if (f.note && !this.noteAllowed()) return 'Remove the staff note: your role can’t add one.';
-    if (f.note.length > 2000 || f.reference.length > 2000 || f.citizenReason.length > 2000) return 'Keep each text under 2,000 characters.';
+    if (f.note.length > RELIEF_NOTE_MAX) return 'Keep the staff note to 4,000 characters.';
+    if (f.reference.length > 2000 || f.citizenReason.length > 2000) return 'Keep each text under 2,000 characters.';
     if (!this.reviewed()) return 'Tick the box to say you checked the request.';
     return '';
   });

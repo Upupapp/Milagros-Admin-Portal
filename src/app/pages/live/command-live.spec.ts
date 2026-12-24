@@ -109,6 +109,7 @@ describe('S03 protected command state', () => {
     // The response has a photo, so the closure needs no reason for missing proof (E2E 11 Dec 2026).
     page.bundle.set({ incident: { id: 'case', version: 3, response_evidence_ids: ['r1'] } } as unknown as CommandBundle);
     page.setClosure('summary', 'Sample: family moved to higher ground.');
+    page.setClosure('people', 4);
     const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
     page.proposeClosure();
     expect(execute.mock.calls[0][1]).toBe('Respond');
@@ -291,6 +292,7 @@ describe('S03 protected command state', () => {
       incident: { id: 'case', version: 6, phase: 'responding', evacuees_transported: true, response_evidence_ids: ['r1'] },
     } as unknown as CommandBundle);
     page.setClosure('summary', 'Sample: family moved to higher ground.');
+    page.setClosure('people', 4);
     const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
     page.proposeClosure();
     expect(execute).not.toHaveBeenCalled();
@@ -780,6 +782,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
       resource: {
         id: 'res',
         version: 1,
+        kind: 'team',
         office_id: 'office',
         lead_person_id: 'invited-lead',
         member_person_ids: ['invited-lead', 'invited-member'],
@@ -793,8 +796,45 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     await vi.waitFor(() =>
       expect(page.dispatchPeople().map((id, i) => page.dispatchPersonLabel(id, i))).toEqual(['Sample Responder 1', 'Sample Responder 2']),
     );
+    // DR-11: only the team's registered lead may lead it, so the member is never offered and the lead is set.
+    expect(page.dispatchLeads()).toEqual(['invited-lead']);
+    expect(page.leadToSend()).toBe('invited-lead');
     page.people.set({});
     expect(page.dispatchPersonLabel('invited-member', 1)).toBe('Roster person 2 (name unavailable)');
+  });
+  it('DR-11: several ticked teams offer only their leads; a vehicle alone has no team lead to send', () => {
+    const { page } = setup('dispatch');
+    const res = (id: string, kind: string, lead: string, members: string[]) =>
+      ({
+        resource: {
+          id,
+          name: 'Sample ' + id,
+          version: 1,
+          kind,
+          office_id: 'office',
+          lead_person_id: lead,
+          member_person_ids: members,
+          reserved_quantity: 0,
+        },
+        readiness_current: true,
+        reason: null,
+        available_quantity: 1,
+      }) as unknown as Parameters<LiveCommandPage['selectResource']>[0];
+    const a = res('a', 'team', 'lead-a', ['lead-a', 'member-a']),
+      b = res('b', 'team', 'lead-b', ['lead-b', 'member-b']),
+      boat = res('boat', 'vehicle', 'driver', []);
+    page.resources.set([a, b, boat]);
+    page.selectResource(boat, true);
+    expect(page.dispatchLeads()).toEqual([]);
+    expect(page.dispatchProblems()).toContain('Team lead: tick a team too; a vehicle or equipment has no team lead.');
+    page.selectResource(a, true);
+    page.selectResource(b, true);
+    expect(page.dispatchLeads()).toEqual(['lead-a', 'lead-b']);
+    expect(page.leadToSend()).toBe('lead-a');
+    page.setDispatch('lead', 'member-b');
+    expect(page.leadToSend()).toBe('');
+    page.setDispatch('lead', 'lead-b');
+    expect(page.leadToSend()).toBe('lead-b');
   });
   it('marks a lead who is out with another team, and says when every lead is (QA, 10 Dec 2026)', () => {
     const { page } = setup('dispatch');
@@ -804,6 +844,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
           id,
           name: 'Team ' + id,
           version: 1,
+          kind: 'team',
           office_id: 'office',
           lead_person_id: 'lead',
           member_person_ids: ['lead'],
@@ -2628,7 +2669,8 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
     page.dispatch();
     expect(execute).not.toHaveBeenCalled();
-    expect(page.error()).toContain('Team lead: choose the team lead.');
+    // DR-11: one ticked team's lead is that team's lead, so the lead is never named as missing.
+    expect(page.error()).not.toContain('Team lead');
     expect(page.error()).toContain('Not covered: rescue (needs 1 unit, chosen 0).');
     expect(page.error()).toContain('This need counts rescue in units, but the teams you chose give it in persons');
     // The server's refusal says the same.
@@ -2904,9 +2946,10 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     page.proposeClosure();
     expect(execute).not.toHaveBeenCalled();
     expect(page.error()).toBe(
-      'Some details need fixing. Nothing was sent; your entries are kept. What was done: say what the team did. Why some proof is missing: No team was sent, so say why there is no proof of a response.',
+      'Some details need fixing. Nothing was sent; your entries are kept. What was done: say what the team did. People helped: enter how many, or 0 if none. Why some proof is missing: No team was sent, so say why there is no proof of a response.',
     );
     page.setClosure('summary', 'Sample: checked; nothing to act on.');
+    page.setClosure('people', 0);
     page.setClosure('exception', 'Synthetic: nothing a response team could act on.');
     expect(page.closureEligible()).toBe(true);
     page.proposeClosure();
@@ -2921,6 +2964,29 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     expect(page.exceptionNeed()).toBe('');
     page.removeEvidence('closure', 'up1');
     expect(page.exceptionNeed()).toBe('There are no photos or files from the response or for this closure, so say why there is no proof.');
+  });
+});
+describe('Bug seen in passing (24 Dec 2026): People helped is checked before a closure is sent', () => {
+  it('names the missing count, marks the box, and sends once a number (0 included) is entered', () => {
+    const { page } = setup();
+    page.bundle.set({
+      incident: { id: 'case', version: 3, phase: 'responding', evacuees_transported: false, response_evidence_ids: ['r1'] },
+    } as unknown as CommandBundle);
+    page.setClosure('summary', 'Sample: family moved to higher ground.');
+    const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
+    page.proposeClosure();
+    expect(execute).not.toHaveBeenCalled();
+    expect(page.error()).toBe(
+      'Some details need fixing. Nothing was sent; your entries are kept. People helped: enter how many, or 0 if none.',
+    );
+    expect(page.closureTried()).toBe(true);
+    expect(page.closurePeopleOk()).toBe(false);
+    page.setClosure('people', 1.5);
+    expect(page.closurePeopleOk()).toBe(false);
+    page.setClosure('people', 0);
+    expect(page.closurePeopleOk()).toBe(true);
+    page.proposeClosure();
+    expect(execute.mock.calls[0][2]).toMatchObject({ closure: { people: 0 } });
   });
 });
 describe('Sakuna review (23 Dec 2026): a step the incident passed reads as done', () => {

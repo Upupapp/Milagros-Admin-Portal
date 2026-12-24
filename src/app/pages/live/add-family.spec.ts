@@ -89,6 +89,23 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     expect(done).toEqual(['family']);
   });
 
+  it('DR-40: asks the purok or sitio they came from, optional, and keeps it on the new household', async () => {
+    const { page, registry, el } = open();
+    const box = el.querySelector<HTMLInputElement>('input[name="af-purok"]')!;
+    expect(box.closest('label')!.textContent).toContain('Purok or sitio');
+    expect(box.getAttribute('aria-required')).toBeNull();
+    expect(box.maxLength).toBe(100);
+    page.setHead({ first: 'Juan', born: '1980-01-02', sex: 'Male' });
+    page.purok.set('  Purok 3  ');
+    await page.save();
+    expect(registry.addResident.mock.calls[0][0]).toMatchObject({ barangay: 'Bacolod', purok: 'Purok 3' });
+    TestBed.resetTestingModule();
+    const none = open();
+    none.page.setHead({ first: 'Ana', born: '1980-01-02', sex: 'Female' });
+    await none.page.save();
+    expect(none.registry.addResident.mock.calls[0][0]).toMatchObject({ purok: null });
+  });
+
   it('when the head’s save gets no answer, says to search before adding again', async () => {
     const { page, registry } = open();
     page.setHead({ first: 'Juan', born: '1990-01-02', sex: 'Male' });

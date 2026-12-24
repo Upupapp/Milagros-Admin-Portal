@@ -54,9 +54,12 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
           <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input name="af-born" type="date" aria-required="true" [max]="today" [ngModel]="head().born" (ngModelChange)="setHead({ born: $event })" /></label>
           <label class="field">Sex<span class="req-mark" aria-hidden="true">*</span><select name="af-sex" aria-required="true" [ngModel]="head().sex" (ngModelChange)="setHead({ sex: $event })"><option value="">Choose</option>@for (x of sexes; track x) { <option [value]="x">{{ x }}</option> }</select></label>
         </div>
-        <div class="g2">
+        <!-- DR-40 (24 Dec 2026): the purok they came from, kept on their household as Add resident keeps it; DROMIC asks
+             where displaced families come from, and an evacuation order goes by purok. -->
+        <div class="g2 g2p">
           <label class="field">Barangay<span class="req-mark" aria-hidden="true">*</span>
             <select name="af-brgy" aria-required="true" [ngModel]="barangay()" (ngModelChange)="barangay.set($event)"><option value="">Choose barangay</option>@for (b of barangays; track b) { <option [value]="b">{{ short(b) }}</option> }</select></label>
+          <label class="field">Purok or sitio<input name="af-purok" maxlength="100" placeholder="Optional" autocomplete="off" [ngModel]="purok()" (ngModelChange)="purok.set($event)" /></label>
           <label class="field">Mobile number<input name="af-mobile" inputmode="tel" maxlength="20" placeholder="Optional" autocomplete="off" [ngModel]="mobile()" (ngModelChange)="mobile.set($event)" /></label>
         </div>
       </fieldset>
@@ -99,6 +102,7 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
     .field input:focus-visible { border-color: var(--brand); }
     .field input:disabled { background: var(--slate-50); color: var(--muted); }
     .g2 { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .g2p { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .g3 { display: grid; gap: var(--s-3); grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(9rem, 11rem) minmax(6.5rem, 8rem); }
     .g4 { display: grid; gap: var(--s-2); align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(8.5rem, 10rem) minmax(6.5rem, 7.5rem) minmax(7rem, 9rem) auto; }
     .nk { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
@@ -146,6 +150,8 @@ export class AddFamily {
         : (this.barangays.find((b) => b.toLowerCase() === centre.trim().toLowerCase()) ?? '')),
   });
   readonly mobile = signal('');
+  /** DR-40: the purok or sitio the family came from (optional); saved on the new household. */
+  readonly purok = signal('');
   readonly others = signal<Other[]>([]);
   readonly problem = signal('');
   readonly saving = signal(false);
@@ -213,6 +219,7 @@ export class AddFamily {
           birthdate: h.born,
           sex: h.sex,
           barangay: this.barangay(),
+          purok: this.purok().trim() || null,
           mobile: this.mobile().trim() || null,
           classes: senior(h.born) ? ['Senior Citizen'] : [],
         });

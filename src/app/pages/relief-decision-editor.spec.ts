@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ReliefDecisionEditor } from './relief-decision-editor';
+import { RELIEF_NOTE_MAX } from '../core/relief-decision-model';
 import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
 const id = (n: number) => '00000000-0000-4000-8000-' + n.toString(16).padStart(12, '0'),
   time = '2026-10-18T10:00:00Z',
@@ -267,6 +268,27 @@ describe('Final-QA F-3: entries survive a renewed evaluation', () => {
     expect(text).toContain('Approved quantity');
     expect(text).toContain('Go to the hand-out');
     expect(text).not.toContain('Your earlier decision was recorded');
+  });
+});
+
+describe('Bug seen in passing (24 Dec 2026): the staff note takes what the server takes', () => {
+  it('allows a staff note up to 4,000 characters and names the limit past it', async () => {
+    const { fixture, page } = await setup(true);
+    const box = [...(fixture.nativeElement as HTMLElement).querySelectorAll('textarea')].find((t) =>
+      t.closest('label')?.textContent?.includes('Staff note, private'),
+    )!;
+    expect(box.getAttribute('maxlength')).toBe(String(RELIEF_NOTE_MAX));
+    expect(RELIEF_NOTE_MAX).toBe(4000);
+    page.update('decision', 'decline');
+    page.update('citizenReason', 'SYNTHETIC reason');
+    page.update('note', 'n'.repeat(3000));
+    page.reviewed.set(true);
+    expect(page.decideBlocker()).toBe('');
+    expect(page.canDecide()).toBe(true);
+    page.update('note', 'n'.repeat(4001));
+    page.reviewed.set(true);
+    expect(page.decideBlocker()).toBe('Keep the staff note to 4,000 characters.');
+    expect(page.canDecide()).toBe(false);
   });
 });
 

@@ -458,7 +458,11 @@ export class ReliefOperationsPage {
     try {
       await this.api.closeCycle(c.id, { client_uuid: crypto.randomUUID(), expected_version: c.version, reason: this.reason().trim() });
       this.closing.set(null);
-      await this.load();
+      // DR-48 (24 Dec 2026): closing gives the operation's closing report, on its own page.
+      const opened = await this.router
+        .navigate(['/sakuna/relief-and-logistics/operations', c.id], { fragment: 'op-report' })
+        .catch(() => false);
+      if (!opened) await this.load();
     } catch (e) {
       this.error.set(describeError(e));
     } finally {

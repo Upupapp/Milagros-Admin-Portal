@@ -4,7 +4,7 @@ import { AccessService } from '../../core/access';
 import { CommandApi } from '../../core/command-api';
 import { OriginalViewer } from '../../core/original-viewer';
 import { CommandClosure, CommandFields } from '../../core/command-api';
-import { CommandClosureSummary, CommandFieldsSummary } from './command-fields';
+import { CommandClosureSummary, CommandFieldsSummary, queuePeople, queueWaiting } from './command-fields';
 
 /** QA-04 M7: the Validate and closure review screens show a report as fields staff read, never as stored data. */
 describe('command report summaries', () => {
@@ -82,5 +82,27 @@ describe('command report summaries', () => {
     expect(t).toContain('Files attached to the closure None');
     expect(t).toContain('Handed to another office No · Handled by the team on site.');
     expect(t).not.toMatch(/[{}"]|handoff_required/);
+  });
+});
+
+// DR-17 (Sakuna data review, 24 Dec 2026): queue rows show people and how long each report has waited. Sample data only.
+describe('DR-17: people and waiting time on a queue row', () => {
+  it('names people and households, and nothing when the report gives neither', () => {
+    expect(queuePeople({ people: 4, households: 1 })).toBe('4 people · 1 household');
+    expect(queuePeople({ people: 1, households: null })).toBe('1 person');
+    expect(queuePeople({ people: null, households: 2 })).toBe('2 households');
+    expect(queuePeople({ people: null, households: null })).toBe('');
+  });
+
+  it('counts the wait from arrival while it waits for review, from validation while it waits for a team, and stops once a team is on it', () => {
+    const now = Date.parse('2026-12-24T10:00:00Z');
+    const at = (min: number) => new Date(now - min * 60_000).toISOString();
+    expect(queueWaiting({ phase: 'received', created_at: at(23) }, now)).toEqual({ text: 'waiting 23 min', minutes: 23 });
+    expect(queueWaiting({ phase: 'received', created_at: at(0) }, now)!.text).toBe('waiting under a minute');
+    expect(queueWaiting({ phase: 'received', created_at: at(80) }, now)!.text).toBe('waiting 1 h 20 min');
+    expect(queueWaiting({ phase: 'received', created_at: at(5 * 60 + 10) }, now)!.text).toBe('waiting 5 h');
+    expect(queueWaiting({ phase: 'received', created_at: at(3 * 24 * 60) }, now)!.text).toBe('waiting 3 days');
+    expect(queueWaiting({ phase: 'validated', created_at: at(120), triage: { recorded_at: at(15) } }, now)!.text).toBe('waiting 15 min');
+    expect(queueWaiting({ phase: 'dispatched', created_at: at(120) }, now)).toBeNull();
   });
 });

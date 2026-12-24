@@ -2,8 +2,9 @@ import { Component, computed, inject, input, model } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { batchName } from '../../core/relief-batch-name';
 import { qtyUnit } from '../../core/relief-qty';
-import { STOCK_STATUS } from '../../core/relief-stock-status';
+import { STOCK_STATUS, useFirst } from '../../core/relief-stock-status';
 import { expiryText, heldNote, type StockRow } from '../../core/relief-stock-table';
+import type { StockLot } from '../../core/relief-stock-api';
 import { Pager, pageOf } from '../pager';
 
 export const STOCK_BASE = '/sakuna/relief-and-logistics';
@@ -85,7 +86,15 @@ export const STOCK_BASE = '/sakuna/relief-and-logistics';
                     }
                   </span>
                 </td>
-                <td data-label="Expires" class="fit">{{ expires(l) }}</td>
+                <!-- DR-54 (24 Dec 2026): goods that expire within 3 months say "Use first" under their date. -->
+                <td data-label="Expires" class="fit">
+                  <span class="two"
+                    >{{ expires(l) }}
+                    @if (useFirst(l)) {
+                      <small class="usefirst" title="Expires within 3 months: give it before newer stock.">Use first</small>
+                    }
+                  </span>
+                </td>
                 <td data-label="Status" class="fit">
                   <span class="pill plain {{ st.tone }}" [attr.title]="st.title">{{ st.label }}</span>
                 </td>
@@ -143,6 +152,7 @@ export const STOCK_BASE = '/sakuna/relief-and-logistics';
     .num { font-variant-numeric: tabular-nums; color: var(--ink); }
     .two { display: flex; flex-direction: column; gap: var(--s-0); min-width: 0; overflow-wrap: anywhere; }
     .two small { font-size: var(--fs-xs); color: var(--muted); font-weight: 400; }
+    .two small.usefirst { color: var(--gold-800); font-weight: 500; }
     tr.go { cursor: pointer; }
     tr.go:hover { background: var(--paper); }
     td a { color: var(--ink); font-weight: 500; text-decoration: none; }
@@ -166,6 +176,7 @@ export class StockList {
   protected readonly base = STOCK_BASE;
   protected readonly batchName = batchName;
   protected readonly expires = expiryText;
+  protected readonly useFirst = (l: StockLot) => useFirst(l);
   protected readonly held = heldNote;
   protected readonly shown = computed(() => pageOf([...this.rows()], this.page()).rows);
   private readonly router = inject(Router);

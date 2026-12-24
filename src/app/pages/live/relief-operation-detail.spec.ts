@@ -297,6 +297,39 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     expect(text).not.toContain('Close operation');
   });
 
+  it('DR-48: a closed operation gives its closing report: families, what each barangay got, what was still open, and Print', async () => {
+    const x = await setup({
+      op: cycle({
+        active: false,
+        closed_at: '2026-12-18T05:00:00Z',
+        close_reason: 'Done',
+        archived_at: null,
+        sites: [site(TAWAD, '150'), site(BARA, '50')],
+      }),
+    });
+    await until(
+      () =>
+        x.el.querySelectorAll('#op-report tbody tr').length === 2 && !x.el.querySelector('#op-report')!.textContent!.includes('Counting'),
+      () => x.render(),
+    );
+    const report = x.el.querySelector('#op-report')!;
+    expect(report.querySelector('h2')!.textContent).toBe('Closing report');
+    const figs = [...report.querySelectorAll('.figs div')].map((d) => [
+      d.querySelector('dt')!.textContent,
+      d.querySelector('dd')!.textContent,
+    ]);
+    expect(figs[0]).toEqual(['Families handed out to', '2 families']);
+    expect(figs[1]).toEqual(['Handed out', '2 packs of Family food pack']);
+    const rows = [...report.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('td')].map((d) => d.textContent!.trim()));
+    expect(rows[0]).toEqual(['Tawad', 'Family food pack', '2 packs', '2 families']);
+    expect(rows[1]).toEqual(['Bara', 'Family food pack', 'None', '0 families']);
+    expect([...report.querySelectorAll('button')].some((b) => b.textContent!.includes('Print'))).toBe(true);
+    TestBed.resetTestingModule();
+    // An open operation has no closing report yet.
+    const open = await setup({ op: cycle({ archived_at: null, status: 'open' }) });
+    expect(open.el.querySelector('#op-report')).toBeNull();
+  });
+
   it('keeps the page when its requests cannot be counted, and says so', async () => {
     const x = await setup({ impactFails: true });
     expect(x.render()).toContain('Its requests could not be counted.');

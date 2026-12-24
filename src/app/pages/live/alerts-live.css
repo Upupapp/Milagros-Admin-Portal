@@ -1504,3 +1504,20 @@ input.switch:disabled {
   flex-direction: column;
   gap: var(--s-2);
 }
+/* DR-57 (24 Dec 2026): the ready-made draft picker at the top of the message, with its one line beside it. */
+.starter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-2) var(--s-3);
+  padding-bottom: var(--s-2);
+  border-bottom: 1px solid var(--line);
+}
+.starter .field {
+  flex: 1 1 18rem;
+}
+.starter .why {
+  flex: 1 1 14rem;
+  min-height: var(--ctl);
+  color: var(--muted);
+}
