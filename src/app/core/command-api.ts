@@ -93,7 +93,10 @@ export interface CommandCase extends CommandRow {
   closure: CommandClosure | null;
   retained_evidence_ids: string[];
   public_updates: { phase: CommandPhase; message: string; occurred_at: string; recorded_at: string }[];
-  /** When staff first opened the report while it was Submitted. The resident's app gets it; the staff reply doesn't yet. */
+  /**
+   * When staff first opened the report while it was Submitted, as the resident's app shows it; null when nobody has. Left
+   * out for a report no resident has in the app, and by an older server.
+   */
   seen_at?: string | null;
 }
 export interface CommandEvidence {

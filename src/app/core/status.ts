@@ -232,7 +232,7 @@ export interface ResidentReport {
 function submittedStep(more: ResidentReport): string {
   if (more.updates?.some((p) => p !== 'received')) return SENT_BACK;
   if (more.seenAt) return `Seen by the MDRRMO on ${dateTime(more.seenAt)}. Staff have not checked it yet.`;
-  // The staff reply has no time on today's servers (edge check U4, 25 Dec 2026): the same words, without one.
+  // An older server gives staff no time (edge check U4, 25 Dec 2026): the same words, without one.
   if (more.seenAt === undefined && more.opened) return 'Seen by the MDRRMO. Staff have not checked it yet.';
   return RESIDENT_PHASE['received'].step;
 }

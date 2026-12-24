@@ -1586,7 +1586,13 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
   describe('the incident page says what the resident’s app shows (edge check U4, 25 Dec 2026)', () => {
     const update = (phase: string) => ({ phase, message: '', occurred_at: '2026-11-09T00:00:00Z', recorded_at: '2026-11-09T00:00:00Z' });
     const fromApp = (phase: string, more: object = {}) =>
-      ({ ...caseAt(phase, null), intake_source: 'citizen', public_updates: [update('received')], ...more }) as unknown as CommandCase;
+      ({
+        ...caseAt(phase, null),
+        owner_user_id: 'resident',
+        intake_source: 'citizen',
+        public_updates: [update('received')],
+        ...more,
+      }) as unknown as CommandCase;
     const shown = (el: HTMLElement) => {
       const row = Array.from(el.querySelectorAll('#cl-rail dl > div')).find(
         (d) => d.querySelector('dt')!.textContent!.trim() === 'Resident’s app shows',
@@ -1599,6 +1605,10 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       TestBed.resetTestingModule();
       const older = await render(['View'], fromApp('received'));
       expect(shown(older.el)).toBe('SubmittedSeen by the MDRRMO. Staff have not checked it yet.');
+      TestBed.resetTestingModule();
+      // The server says nobody has opened it yet (as when viewing the portal as someone else).
+      const unseen = await render(['View'], fromApp('received', { seen_at: null }));
+      expect(shown(unseen.el)).toBe('SubmittedReport received. Staff have not checked it yet.');
     });
     it('a reopened report is back in the queue', async () => {
       const { el } = await render(
