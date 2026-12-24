@@ -108,6 +108,8 @@ export class NormalTransferModel {
   readonly outcomes = signal<T.Outcome[]>([]);
   readonly busy = signal(false);
   readonly error = signal('');
+  /** N14: the address leads to no family (an id that can't be one, or nothing there): the page shows `app-not-here`. */
+  readonly missing = signal(false);
   readonly conflict = signal(false);
   readonly storageError = signal(false);
   readonly comparison = signal<T.Current | null>(null);

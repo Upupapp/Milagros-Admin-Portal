@@ -2,6 +2,7 @@ import type { StockOptions } from './relief-operations-types';
 import type { Capability } from './relief-intake-types';
 import type { Unit } from './relief-program-proposal';
 import { exactDecimalValid } from './relief-stock-api';
+import { realDate } from './dates';
 /** Presentation projection only; normal B2 wire contract is still being aligned. */
 export type PhysicalStockChoice = StockOptions['items'][number] & {
   warehouse: { id: string; label: string; version?: number };

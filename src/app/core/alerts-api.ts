@@ -284,11 +284,11 @@ export const emptyAlertContent = (): AlertContent => ({
   push_text: '',
   sms_text: '',
 });
-export interface AdvisoryQuery {
+export type AdvisoryQuery = {
   state?: AlertStage;
   office_id?: string;
   level?: string;
-}
+};
 /** The most advisories the server gives in one page. */
 const ADVISORY_PAGE = 50;
 /**
