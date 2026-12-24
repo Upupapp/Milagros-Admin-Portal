@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
@@ -223,6 +223,9 @@ export class StockBatchPage {
   private readonly stock = inject(ReliefStockApi);
   private readonly relief = inject(ReliefApi);
   private readonly route = inject(ActivatedRoute);
+  private readonly expiry = viewChild(BatchExpiry);
+  /** Leaving asks first when the expiry was filled in and not saved (`leaveTyped`). */
+  readonly typed = { leave: () => this.expiry()?.typed.leave() ?? true, keep: () => this.expiry()?.typed.keep() };
   protected readonly base = STOCK_BASE;
   protected readonly batchName = batchName;
   protected readonly expires = expiryText;

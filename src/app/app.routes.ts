@@ -463,6 +463,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Stock batch · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/stock-batch').then((m) => m.StockBatchPage),
       },
       {
@@ -1221,6 +1222,7 @@ export const routes: Routes = [
         canActivate: [anySubGuard],
         data: { tab: 'sakuna', sub: 'reports-and-executive', subs: DISASTER_SUBS, board: true },
         title: 'Disasters · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/disasters').then((m) => m.Disasters),
       },
       // Sakuna step 5b (Kim, 19 Nov 2026): who a disaster affected, by sector (Damage & needs), and one of its own SitReps.
@@ -1280,6 +1282,7 @@ export const routes: Routes = [
         canActivate: [anySubGuard],
         data: { tab: 'sakuna', sub: 'reports-and-executive', subs: DISASTER_SUBS, board: true },
         title: 'Disaster · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/disasters').then((m) => m.Disasters),
       },
       {

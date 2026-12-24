@@ -5,6 +5,7 @@ import { manilaDay, realDate } from '../../core/dates';
 import { noAnswer } from '../../core/lost-answer';
 import { ReliefStockApi, type RecordExpiry, type StockLot } from '../../core/relief-stock-api';
 import { Toasts } from '../../core/toast';
+import { typedWork } from '../../core/typed-work';
 import { RELIEF_STYLES } from './relief-kit';
 
 /** The form's labels by the server's field path, so a refused save names the field. */
@@ -102,6 +103,11 @@ export class BatchExpiry {
   });
   readonly past = computed(() => this.kind() === 'known' && realDate(this.date()) && this.date() < manilaDay());
   private sent: RecordExpiry | null = null;
+  /** What was filled in asks once before it is lost; the batch's page hands the question to the router. */
+  readonly typed = typedWork({
+    read: () => ({ kind: this.kind(), date: this.date(), reason: this.reason() }),
+    ask: 'This batch’s expiry isn’t saved. Leave this page and discard what you entered?',
+  });
 
   async save() {
     const kind = this.kind();
@@ -120,6 +126,7 @@ export class BatchExpiry {
       await this.api.recordExpiry(lot.lot_id, body);
       this.sent = null;
       this.unsure.set(false);
+      this.typed.settled();
       this.toasts.success('Expiry saved.');
       this.changed.emit();
     } catch (e) {
@@ -133,6 +140,7 @@ export class BatchExpiry {
       this.sent = null;
       this.unsure.set(false);
       if (e instanceof ApiError && e.code === 'RELIEF_EXPIRY_ALREADY_RECORDED') {
+        this.typed.settled();
         this.toasts.info('Someone already recorded this batch’s expiry. It is shown under Stock now.');
         this.changed.emit();
       } else if (isStaleWrite(e)) {

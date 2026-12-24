@@ -229,6 +229,30 @@ describe('a batch received before its expiry was known (25 Dec 2026)', () => {
     expect(recordExpiry.mock.calls[1]![1]).toMatchObject({ expected_version: 4, expiry_kind: 'not_applicable', expires_on: null });
   });
 
+  it('asks before the page is left with the expiry filled in and not saved, and never after it is saved (25 Dec 2026)', async () => {
+    let read: StockLot = later();
+    const { fixture, page, el, stock } = await render(['View', 'Adjust stock'], {}, async () => read);
+    Object.assign(stock, { recordExpiry: vi.fn().mockResolvedValue({ current: lot }) });
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    type(box(el, 'Expiry'), 'not_applicable');
+    type(box(el, 'How you know'), 'Water container');
+    fixture.detectChanges();
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledExactlyOnceWith('This batch’s expiry isn’t saved. Leave this page and discard what you entered?');
+    expect((box(el, 'How you know') as HTMLInputElement).value).toBe('Water container');
+    read = structuredClone(lot);
+    save(el).click();
+    await until(
+      () => !el.querySelector('app-batch-expiry'),
+      () => fixture.detectChanges(),
+    );
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).toHaveBeenCalledOnce();
+    vi.restoreAllMocks();
+  });
+
   it('says who can record it to someone who can’t, and nothing on a server that can’t record it later', async () => {
     const { el } = await render(['View'], {}, async () => later(false));
     expect(el.querySelector('app-batch-expiry form')).toBeNull();

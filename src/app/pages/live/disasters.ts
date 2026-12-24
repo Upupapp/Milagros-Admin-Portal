@@ -58,6 +58,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { ListState } from './live-bits';
 import { dayTime, manilaDay, fmtDate } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { typedWork } from '../../core/typed-work';
 import {
   IncidentRegisterApi,
   RegisterItem,
@@ -766,6 +767,20 @@ export class Disasters {
   protected readonly endDraft = signal('');
   protected readonly endError = signal('');
   protected readonly ends = inject(DisasterEnds);
+  /**
+   * Leaving asks first when the disaster being started, or the day it ended, was filled in and not saved. Opening or closing
+   * either form is where the next change starts, so what the page fills in itself never asks.
+   */
+  readonly typed = typedWork({
+    read: () => {
+      const { name, hazard, level, started_on, state } = this.draft();
+      return { start: { name, hazard, level, started_on, state }, ended: this.endDraft() };
+    },
+    ask: () =>
+      this.formOpen()
+        ? 'This disaster isn’t started yet. Leave this page and discard what you entered?'
+        : 'This disaster isn’t marked as completed yet. Leave this page and discard the end date you chose?',
+  });
   protected setEnd(v: string) {
     this.endDraft.set(v);
     this.endError.set('');
@@ -1329,6 +1344,7 @@ export class Disasters {
     this.endDraft.set((d && this.ends.before(d)) ?? this.clock.tick());
     this.endError.set('');
     this.askDone.set(true);
+    this.typed.settled();
     // S1 (25 Dec 2026): the pressed button makes way for the question, so focus moves to the question, and back on Keep it open.
     this.focusOn('dz-done-q');
     this.checking.set(true);
@@ -1341,6 +1357,7 @@ export class Disasters {
   protected keepOpen() {
     if (this.saving()) return;
     this.askDone.set(false);
+    this.typed.settled();
     this.focusOn('dz-done-btn');
   }
   private focusOn(id: string) {
@@ -1531,6 +1548,7 @@ export class Disasters {
   private forget() {
     this.askDone.set(false);
     this.askBack.set(null);
+    this.typed.settled();
     this.endError.set('');
     this.formError.set('');
     this.sitrepTry = null;
@@ -1587,6 +1605,7 @@ export class Disasters {
       this.draft.update((d) => ({ ...d, ...freshDisasterStart(d, today, true), client_uuid: crypto.randomUUID() }));
     }
     this.formOpen.set(!this.formOpen());
+    this.typed.settled();
   }
   protected set(k: 'state', v: 'active' | 'monitoring') {
     this.draft.update((d) => ({ ...d, [k]: v }));
@@ -1600,6 +1619,7 @@ export class Disasters {
   protected cancelForm() {
     this.formOpen.set(false);
     this.tried.set(false);
+    this.typed.settled();
     if (this.then === 'damage' && this.opens('damage-and-needs')) void this.router.navigate(['/sakuna/damage-and-needs']);
     else if (this.then === 'evacuees' && this.canImport())
       void this.router.navigate(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees' } });
@@ -1632,6 +1652,7 @@ export class Disasters {
       this.formOpen.set(false);
       this.tried.set(false);
       this.draft.set(blankDraft());
+      this.typed.settled();
       void this.pinned.refresh(true);
       this.toasts.success('Disaster record started: ' + saved.name + '.');
       // Started from the evacuee list import ("Start a disaster record" there): back to that import, with this disaster chosen.
@@ -1660,6 +1681,7 @@ export class Disasters {
       this.item.set({ ...it, disaster: saved });
       this.askDone.set(false);
       this.askBack.set(null);
+      this.typed.settled();
       // DR-74: completing says where the final reports are, and brings them into view.
       // Matrix S S2.69: raising or lifting the signal leaves the advisories in effect as they were; one naming the old
       // signal is said here (and marked in Advisories on this page).

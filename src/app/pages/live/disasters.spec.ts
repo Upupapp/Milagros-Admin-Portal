@@ -920,6 +920,47 @@ describe('Sakuna step 2: Disasters', () => {
     );
   });
 
+  it('leaving asks first when the end date or a disaster being started was filled in, and not when nothing was (25 Dec 2026)', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const s = await setup({ url: '/sakuna/disasters/d1' });
+    const button = (t: string) =>
+      Array.from(s.el().querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === t)!;
+    const type = (id: string, value: string) => {
+      const box = s.el().querySelector<HTMLInputElement>('#' + id)!;
+      box.value = value;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      s.harness.fixture.detectChanges();
+    };
+    button('Mark as completed').click();
+    await until(() => !!s.el().querySelector('#dz-ended'));
+    // The day the page filled in is nobody's work.
+    expect(s.page.typed.leave()).toBe(true);
+    type('dz-ended', '2026-09-26');
+    expect(s.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenLastCalledWith(
+      'This disaster isn’t marked as completed yet. Leave this page and discard the end date you chose?',
+    );
+    button('Keep it open').click();
+    s.harness.fixture.detectChanges();
+    expect(s.page.typed.leave()).toBe(true);
+    expect(ask).toHaveBeenCalledOnce();
+    TestBed.resetTestingModule();
+    const list = await setup({ url: '/sakuna/disasters?start=1' });
+    expect(list.page.typed.leave()).toBe(true);
+    const name = list.el().querySelector<HTMLInputElement>('#dz-name')!;
+    name.value = 'Sample typhoon';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    list.harness.fixture.detectChanges();
+    expect(list.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenLastCalledWith('This disaster isn’t started yet. Leave this page and discard what you entered?');
+    Array.from(list.el().querySelectorAll<HTMLButtonElement>('#dz-form button'))
+      .find((b) => b.textContent!.trim() === 'Cancel')!
+      .click();
+    list.harness.fixture.detectChanges();
+    expect(list.page.typed.leave()).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
   it('S2, N5 (25 Dec 2026): Cancel returns focus to the button and drops ?start=1; someone who can’t start one is told who can', async () => {
     const s = await setup({ url: '/sakuna/disasters?start=1' });
     expect(s.el().querySelector('#dz-form')).not.toBeNull();
