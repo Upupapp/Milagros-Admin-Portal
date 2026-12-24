@@ -12,6 +12,7 @@ import { API_SESSION_KEY } from '../../core/session';
 import { LiveCommandPage } from '../live/command-live';
 import { LiveEvacuees } from '../live/evacuees';
 import { until } from '../../../testing/until';
+import { IncidentPanel } from './incident-panel';
 
 /** FE-06: Command & response and Evacuee monitoring on the board kit, in both builds. */
 
@@ -148,6 +149,9 @@ describe('FE-06 Command & response board (API builds)', () => {
     expect(panel.querySelector('a.btn.primary')?.getAttribute('href')).toBe('/sakuna/command-and-response/validate/a');
     // Edge check K3 (25 Dec 2026): what was reported is in the panel, so the report need not be opened to read it.
     expect(panel.querySelector('.said')!.textContent).toBe('What was reportedSample');
+    // It is for the screen only: the browser's own Print leaves it out.
+    const css = ((IncidentPanel as unknown as { ɵcmp: { styles: string[] } }).ɵcmp.styles ?? []).join('\n');
+    expect(css).toMatch(/@media print\s*\{\s*\.said\[[^\]]+\]\s*\{\s*display:\s*none/);
     // Test matrix C5.2: View and Verify only, so no "Add a report" (the intake needs Edit).
     expect(Array.from(el.querySelectorAll('app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim())).toEqual([
       'Reports',
