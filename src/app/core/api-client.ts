@@ -40,6 +40,8 @@ export function fieldProblems(err: ApiError): FieldProblem[] {
 
 /** What a person reads for an error code. Copy is the portal's own; the server's message is only a last resort. */
 const COPY: Record<string, string> = {
+  // Matrix G M11 (24 Dec 2026): the barangay chosen at the top isn't one this page can find (the page sets this code).
+  BARANGAY_UNKNOWN: 'That barangay isn’t in the list here. Choose another barangay at the top, or all of them.',
   // Relief plan 4.12 (18 Dec 2026): the allowance, waiting list and one-open-request codes, in staff words.
   RELIEF_NOT_YET_ELIGIBLE: 'This family can’t get its next pack yet. Put the request on the waiting list.',
   RELIEF_PENDING_PACK: 'This family has a pack waiting to be collected. Hand that one out first.',

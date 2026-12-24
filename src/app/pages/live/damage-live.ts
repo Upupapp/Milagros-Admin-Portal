@@ -690,8 +690,8 @@ export class LiveDamagePage {
         const only = (list: { id: string }[]) => (list.length === 1 ? list[0].id : '');
         this.officeId.set(drrmOffice(context.offices)?.id ?? only(context.offices));
         // The + Assessment button in a barangay's panel names it.
-        const asked = context.barangays.find((b) => b.id === this.route.snapshot.queryParamMap?.get('barangay'))?.id;
-        this.barangayId.set(asked ?? only(context.barangays));
+        const askedBarangay = context.barangays.find((b) => b.id === this.route.snapshot.queryParamMap?.get('barangay'))?.id;
+        this.barangayId.set(askedBarangay ?? only(context.barangays));
         // FI-27: a new report starts at now and with the person filing it as Reported by; both can be changed.
         this.draft.set({ ...emptyDamageContent(), observed_at: minuteNow(), source: this.access.current().name ?? '' });
         await this.loadReferences();

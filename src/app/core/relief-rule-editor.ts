@@ -91,11 +91,6 @@ export const blankRuleDraft = (): RuleEditorDraft => ({
   largeMin: '',
   largeExtra: '',
 });
-/**
- * Edge matrix J30 (24 Dec 2026): "Hours to hold it" as typed ("72", "1.5", " 2 ") in whole seconds for the server, or
- * null when it is not a number of hours above 0 with at most two decimals (then the box keeps the typed text and the
- * rule's line asks for hours).
- */
 export const HOLD_HOURS = 'Enter the hours to hold it: a number above 0, such as 72 for three days or 1.5 for an hour and a half.';
 /** Matrix G J30.2: the hold time's own line, at its box and before Save ('' when it is fine or not asked). */
 export function holdHoursProblem(draft: Pick<RuleEditorDraft, 'lifetime' | 'seconds'>): string {
@@ -103,6 +98,11 @@ export function holdHoursProblem(draft: Pick<RuleEditorDraft, 'lifetime' | 'seco
     ? HOLD_HOURS
     : '';
 }
+/**
+ * Edge matrix J30 (24 Dec 2026): "Hours to hold it" as typed ("72", "1.5", " 2 ") in whole seconds for the server, or
+ * null when it is not a number of hours above 0 with at most two decimals (then the box keeps the typed text and the
+ * rule's line asks for hours).
+ */
 export function hoursToSeconds(typed: string): string | null {
   const h = typed.trim();
   if (!/^\d+(\.\d{1,2})?$/.test(h)) return null;

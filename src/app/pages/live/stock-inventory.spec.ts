@@ -222,7 +222,7 @@ describe('Inventory as a plain stock tally (Ella, 22 Dec 2026)', () => {
     x.page.setQuery({ warehouse: '', status: 'low' });
     expect(x.rows().map((r) => r[0])).toEqual(['Water Counted in packs']);
     const status = [...x.el.querySelectorAll<HTMLSelectElement>('.filters select')].at(-1)!;
-    expect([...status.options].map((o) => o.textContent!.trim())).toEqual(['All', 'Low', 'Out', 'Expired', 'Not counted']);
+    expect([...status.options].map((o) => o.textContent!.trim())).toEqual(['All', 'Use first', 'Low', 'Out', 'Expired', 'Not counted']);
     expect(x.el.querySelector<HTMLInputElement>('.srch input')!.placeholder).toBe('Item or warehouse');
     x.page.setQuery({ status: 'all', q: 'nothing like it' });
     expect(x.rows()).toEqual([['Nothing matches these filters.']]);
@@ -383,7 +383,10 @@ describe('Inventory after Remove warehouse (Ella, 22 Dec 2026)', () => {
   it('lists the items with a batch to give first when Use first is chosen (matrix G, DR-54)', async () => {
     const soon = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
     const biscuits = { ...lot('u1', 'Biscuits', { reserved: '0', available: '120' }), warehouse: annex, expires_on: soon };
-    const x = await render(['View'], { status: 'use_first' }, {}, { lots: { w2: [biscuits] } });
+    // The North warehouse's batches expire on 31 Mar 2027, within 3 months from 31 Dec 2026: the Annex alone keeps this
+    // test from depending on the day it runs, with a batch far from expiry beside the one to give first.
+    const blankets = { ...lot('u2', 'Blankets', { reserved: '0', available: '120' }), warehouse: annex, expires_on: '2099-12-31' };
+    const x = await render(['View'], { status: 'use_first', warehouse: 'w2' }, {}, { lots: { w2: [biscuits, blankets] } });
     expect(x.page.query().status).toBe('use_first');
     expect(x.page.shown().map((r) => (r.kind === 'item' ? r.item.name : ''))).toEqual(['Biscuits']);
     const status = [...x.el.querySelectorAll<HTMLSelectElement>('.filters select')[1]!.options].map((o) => o.textContent!.trim());

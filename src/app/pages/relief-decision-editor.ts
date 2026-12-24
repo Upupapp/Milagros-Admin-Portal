@@ -182,8 +182,7 @@ export class ReliefDecisionEditor {
       who = c.manual_decision?.actor?.person_id;
     return !!who && who === c.actor.person_id;
   });
-  /** FI-30: Approve the make-up pack and Refuse show only to someone who may press them. */
-  protected readonly maySecondApprove = computed(() => this.makeUpApprover() && !this.askedByMe());
+  /** FI-12: the common decline reasons offered as choices. */
   protected readonly declineReasons = DECLINE_REASONS;
   /** FI-12: a common reason fills the box; the reviewer can still change it. */
   useReason(text: string) {

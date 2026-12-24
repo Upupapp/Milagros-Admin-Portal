@@ -18,7 +18,7 @@ describe('Matrix G G-DATA-3 damage needs', () => {
       { id: 'c', barangay: 'Synthetic C', description: 'Blankets', quantity: null, unit: 'units' },
     ]);
     expect(groups.map((g) => [g.what, g.total, g.unit, g.office])).toEqual([
-      ['Drinking water', '60.50', 'liters', 'MSWDO'],
+      ['Drinking water', '60.5', 'liters', 'MSWDO'],
       ['Food packs', '14', 'packs', 'MSWDO'],
       ['Blankets', '–', 'units', 'MSWDO'],
     ]);

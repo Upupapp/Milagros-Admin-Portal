@@ -91,7 +91,9 @@ describe('ReliefDecisionPage', () => {
       ['physical', 'physical'],
     ] as const) {
       await x.page.dispatch({ kind } as DecisionEditorIntent);
-      expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/needs', 'intake-1', page]);
+      expect(x.navigate).toHaveBeenLastCalledWith(['/sakuna/relief-and-logistics/needs', 'intake-1', page], {
+        queryParamsHandling: 'preserve',
+      });
     }
     await x.page.dispatch({ kind: 'recover' } as DecisionEditorIntent);
     expect(recover).toHaveBeenCalledOnce();
