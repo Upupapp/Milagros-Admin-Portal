@@ -64,11 +64,12 @@
           <div class="g2">
             <label class="field"
               >Name<span class="req-mark" aria-hidden="true">*</span
-              ><input name="name" aria-required="true" [attr.aria-invalid]="bad().has('name')||null" [ngModel]="draft().name" (ngModelChange)="setField('name',$event)"
+              ><input name="name" [attr.maxlength]="max.name" aria-required="true" [attr.aria-invalid]="bad().has('name')||null" [ngModel]="draft().name" (ngModelChange)="setField('name',$event)"
             /></label>
             <label class="field"
               >Phone@if(!draft().website){<span class="req-mark" aria-hidden="true">*</span>}<input
                 name="phone"
+                [attr.maxlength]="max.phone"
                 type="tel"
                 [attr.aria-required]="!draft().website"
                 [attr.aria-invalid]="bad().has('phone')||null"
@@ -106,6 +107,7 @@
                 />Same as the office</label
               >} @if(typedOrganization()||!officeName()){<input
                 name="organization"
+                [attr.maxlength]="max.organization"
                 aria-labelledby="org-l"
                 aria-required="true"
                 [attr.aria-invalid]="bad().has('organization')||null"
@@ -245,22 +247,26 @@
             @if(shows('website')){<label class="field"
               >Website@if(!draft().phone){<span class="req-mark" aria-hidden="true">*</span>}<input
                 name="website"
+                [attr.maxlength]="max.website"
                 [attr.aria-required]="!draft().phone"
                 [ngModel]="draft().website??''"
                 (ngModelChange)="setField('website',$event)" /></label
             >}@if(shows('public_location')){<label class="field"
               >Location residents see<input
                 name="public_location"
+                [attr.maxlength]="max.public_location"
                 [ngModel]="draft().public_location??''"
                 (ngModelChange)="setField('public_location',$event)" /></label
             >}@if(shows('private_location')){<label class="field"
               >Location · staff only<input
                 name="private_location"
+                [attr.maxlength]="max.private_location"
                 [ngModel]="draft().private_location"
                 (ngModelChange)="setField('private_location',$event)" /></label
             >}@if(shows('private_note')){<label class="field wide"
               >Staff note<textarea
                 name="private_note"
+                [attr.maxlength]="max.private_note"
                 rows="2"
                 [ngModel]="draft().private_note"
                 (ngModelChange)="setField('private_note',$event)"
@@ -283,6 +289,7 @@
             <label class="field"
               >Link or document<input
                 name="source_link"
+                [attr.maxlength]="sourceMax('link')"
                 placeholder="A web address, or the letter's number and date"
                 [ngModel]="source().link"
                 (ngModelChange)="setSource({link:$event})"
@@ -291,6 +298,7 @@
               >The source, in a few words<span class="req-mark" aria-hidden="true">*</span
               ><input
                 name="source_other"
+                [attr.maxlength]="sourceMax('other')"
                 aria-required="true"
                 [ngModel]="source().other"
                 (ngModelChange)="setSource({other:$event})" /></label
@@ -303,7 +311,7 @@
                 name="checked_on"
                 type="date"
                 aria-required="true"
-                [max]="today"
+                [max]="today()"
                 [ngModel]="checkedDay()"
                 (ngModelChange)="setCheckedOn($event)"
             /></label>
@@ -528,7 +536,7 @@
     >
     @if(t.why==='Other'){<label class="field"
       >Say why<span class="req-mark" aria-hidden="true">*</span
-      ><input name="why-other" aria-required="true" [ngModel]="t.other" (ngModelChange)="setTakeOut({other:$event})" /></label
+      ><input name="why-other" [attr.maxlength]="max.reason" aria-required="true" [ngModel]="t.other" (ngModelChange)="setTakeOut({other:$event})" /></label
     >}
     <div class="tft">
       <button type="button" class="btn" (click)="closeTakeOut()">Cancel</button

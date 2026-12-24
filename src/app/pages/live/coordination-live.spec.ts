@@ -8,6 +8,7 @@ import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { OfficeAccessApi } from '../../core/office-access-api';
 import { apiMode } from '../../core/guards';
+import { sourceLabel, sourceRoom } from '../../core/coordination-words';
 import { routes } from '../../app.routes';
 import { until } from '../../../testing/until';
 import { leaveContactEdit } from './coordination-leave';
@@ -449,5 +450,47 @@ describe('Test matrix E6.3 (24 Dec 2026): leaving a contact edit with unsaved ch
     expect(verify[0].canDeactivate).toEqual([leaveContactEdit]);
     const directory = shell.children!.find((r) => r.path === 'sakuna/coordination-directory' && r.canMatch?.includes(apiMode))!;
     expect(directory.canDeactivate).toBeUndefined();
+  });
+});
+
+it('edge check R12 (25 Dec 2026): Good for counts months on the Manila calendar, and still reads the old saved dates', async () => {
+  const { page } = await setup();
+  page.setGoodFor(6);
+  page.setCheckedOn('2026-12-01');
+  // Midnight on 1 Jun 2027 in Milagros, not 31 May.
+  expect(page.draft().source_expires_at).toBe('2027-05-31T16:00:00.000Z');
+  page.setCheckedOn('2026-03-01');
+  expect(page.draft().source_expires_at).toBe('2026-08-31T16:00:00.000Z');
+  // A month without that day ends on its last one: 31 Aug and 6 months is 28 Feb.
+  page.setCheckedOn('2026-08-31');
+  expect(page.draft().source_expires_at).toBe('2027-02-27T16:00:00.000Z');
+  // Saved before the fix: 1 Mar and 6 months was kept as 29 Aug. It still reads as 6 months.
+  page.draft.update((d) => ({ ...d, source_checked_at: '2026-02-28T16:00:00.000Z', source_expires_at: '2026-08-28T16:00:00.000Z' }));
+  expect(page.goodFor()).toBe(6);
+});
+
+describe('Edge check, limits (25 Dec 2026): the contact form takes as much as the server does', () => {
+  it('gives each box its limit, by its label', async () => {
+    const { fixture, page } = await setup();
+    for (const x of ['website', 'public_location', 'private_location', 'private_note'] as const) page.openExtra(x);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const box = (label: string) =>
+      Array.from(el.querySelectorAll('label.field'))
+        .find((l) => l.textContent!.replace(/\s+/g, ' ').trim().startsWith(label))!
+        .querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')!;
+    expect(box('Name').maxLength).toBe(120);
+    expect(box('Phone').maxLength).toBe(40);
+    expect(box('Website').maxLength).toBe(1000);
+    expect(box('Location residents see').maxLength).toBe(300);
+    expect(box('Location · staff only').maxLength).toBe(1000);
+    expect(box('Staff note').maxLength).toBe(4000);
+  });
+  it('the source and its link share one line of 2,000 characters', () => {
+    expect(sourceRoom({ key: 'other', other: 'x'.repeat(500), link: '' }, 'link')).toBe(1498);
+    expect(sourceRoom({ key: 'other', other: '', link: 'y'.repeat(100) }, 'other')).toBe(1898);
+    expect(sourceRoom({ key: 'other', other: '', link: '' }, 'other')).toBe(2000);
+    const p = { key: 'called' as const, other: '', link: '' };
+    expect(sourceLabel({ ...p, link: 'z'.repeat(sourceRoom(p, 'link')) })).toHaveLength(2000);
   });
 });

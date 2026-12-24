@@ -19,6 +19,7 @@ import { Icon, initials } from '../core/ui';
 import { describeError } from '../core/api-client';
 import { NotificationBell } from './notification-bell';
 import { ToastHost } from './toasts';
+import { BoxLimits } from '../core/box-limit';
 import { Toasts } from '../core/toast';
 
 /** Sidebar, top bar and the page outlet. The sidebar lists only what the current person was given. */
@@ -396,6 +397,8 @@ export class Shell {
     this.access.mode === 'api' && typeof window !== 'undefined' ? setInterval(() => void this.askUnread(true), 60_000) : null;
 
   constructor() {
+    // Every form in the portal says when a box is at its limit.
+    inject(BoxLimits);
     this.bar.connect(() => (this.boardPage() ? null : this.groupRow()));
     effect(() => {
       this.access.current();

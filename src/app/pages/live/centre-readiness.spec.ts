@@ -317,6 +317,44 @@ describe('normal center readiness boundaries', () => {
     expect(localReadinessDate('2026-10-17T12:00')).toBe('2026-10-17T04:00:00.000Z');
     for (const value of ['', 'not a date', '2026-02-30T12:00', '2026-10-17T25:00']) expect(() => localReadinessDate(value)).toThrow();
   });
+  it('J10 (edge check, 25 Dec 2026): names the box whose count can’t be right, opens its tab, and stops a slip', async () => {
+    await mount();
+    complete();
+    page.update('centre_limit', '2.5');
+    page.review();
+    expect(page.error()).toBe('Center person limit: enter a whole number, 0 or more, or leave it blank if it isn’t known.');
+    expect(page.step()).toBe('declaration');
+    page.update('centre_limit', '40');
+    page.room(room, 'limit', '007');
+    page.review();
+    expect(page.error()).toBe(
+      page.roomName(room) + ' · person limit: enter a whole number, 0 or more, or leave it blank if it isn’t known.',
+    );
+    page.room(room, 'limit', '5000000');
+    page.review();
+    expect(page.error()).toBe(page.roomName(room) + ' · person limit: enter 100,000 or less.');
+    page.room(room, 'limit', '40');
+    page.update('remaining_present', '-1');
+    page.review();
+    expect(page.error()).toContain('Remaining present people: enter a whole number');
+    expect(page.step()).toBe('opening');
+    page.update('remaining_present', '');
+    page.review();
+    expect(page.error()).toBe('');
+    expect(page.step()).toBe('review');
+  });
+  it('J10: a limit saved before the cap can stay as it is', async () => {
+    api.get.mockResolvedValue(saved({ ...material(), centre_limit: 250000 }));
+    await mount();
+    complete();
+    page.update('centre_limit', '250000');
+    page.review();
+    expect(page.error()).toBe('');
+    page.step.set('declaration');
+    page.update('centre_limit', '250001');
+    page.review();
+    expect(page.error()).toBe('Center person limit: enter 100,000 or less.');
+  });
   it('separates local review, material save, fresh saved review and submission', async () => {
     await mount();
     complete();

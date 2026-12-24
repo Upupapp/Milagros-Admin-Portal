@@ -139,7 +139,10 @@ function blank(f: AssessmentFields, k: keyof AssessmentFields) {
  * label. An empty form is not saved: it would record nothing, or wipe a recorded assessment. The rest are the sample
  * form's rules (`assessmentErrors` in preparedness-review.ts) and the server's date rule (INVALID_ASSESSMENT_DATES).
  */
-export function evidenceProblems(f: AssessmentFields, today: string): string[] {
+/** The most households or places a barangay's assessment takes: a slip like 5000000 is stopped before it is saved. */
+export const ASSESSMENT_COUNT_MAX = 100_000;
+/** `saved` is the assessment as it is now: a larger number that was already saved may stay. */
+export function evidenceProblems(f: AssessmentFields, today: string, saved?: AssessmentFields | null): string[] {
   if (FIELD_KEYS.every((k) => blank(f, k)))
     return [`Nothing is recorded yet. Fill in the evidence before you save: ${FOR_VALIDATION.map((k) => FIELD_LABELS[k]).join(', ')}.`];
   const out: string[] = [];
@@ -147,6 +150,7 @@ export function evidenceProblems(f: AssessmentFields, today: string): string[] {
     const v = f[k];
     if (v !== null && (!Number.isInteger(v) || v < 0))
       out.push(`${FIELD_LABELS[k]}: enter a whole number of 0 or more, or leave it blank.`);
+    else if (v !== null && v > ASSESSMENT_COUNT_MAX && v !== saved?.[k]) out.push(`${FIELD_LABELS[k]}: enter 100,000 or less.`);
   }
   if (f.capacity !== null && !f.capacity_source.trim())
     out.push(`${FIELD_LABELS.capacity_source}: fill this in when a center capacity is recorded.`);

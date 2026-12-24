@@ -152,6 +152,26 @@ describe('Test matrix E and flow improvements on Command & response', () => {
         assessment: { title: 'Sample ' + id, type: 'flood', reported_urgency: 'moderate' },
         ...over,
       }) as unknown as CommandCase;
+    it('K2: the queue’s search finds Niño and Peñaranda without the ñ, and a space after the word hides nothing', async () => {
+      const s = await loaded(setup('queue', ['View']));
+      s.api.list.mockResolvedValueOnce({
+        items: [
+          c('a', { assessment: { title: 'Flood at Peñaranda St.', type: 'flood', reported_urgency: 'moderate' } }),
+          c('bb', { barangay: 'Sto. Niño' }),
+          c('ccc'),
+        ],
+        next_cursor: null,
+      });
+      await s.page.loadCases();
+      const found = (q: string) => {
+        s.page.search.set(q);
+        return s.page.filteredCases().map((x) => x.id);
+      };
+      expect(found('penaranda')).toEqual(['a']);
+      expect(found('nino ')).toEqual(['bb']);
+      expect(found('ir-2026-ccc')).toEqual(['ccc']);
+      expect(found('')).toHaveLength(3);
+    });
     it('sorts a caller’s Critical first, plays the sound, counts new ones in the tab title and keeps the switch', async () => {
       const s = await loaded(setup('queue', ['View']));
       s.api.list.mockResolvedValueOnce({ items: [c('a'), c('bb')], next_cursor: null });
@@ -775,6 +795,28 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       expect(s.page.capError()).toBe('');
       s.page.addCapability();
       expect(s.page.resourceFields().capabilities).toEqual([{ capability: 'rescue', quantity: 2, unit: 'persons' }]);
+    });
+    it('edge check, limits (25 Dec 2026): "How many" stops at what the server takes, before Save', async () => {
+      const s = await loaded(setup('resource-edit'));
+      s.page.setNewCap('quantity', 100_001);
+      s.page.addCapability();
+      expect(s.page.capError()).toBe('How many: enter 100,000 or less. Nothing was added.');
+      s.page.setResource('kind', 'equipment');
+      s.page.setResource('quantity', 10_001);
+      expect(s.page.resourceMissing().map((m) => m.key)).toContain('quantity');
+      s.page.setResource('quantity', 10_000);
+      expect(s.page.resourceMissing().map((m) => m.key)).not.toContain('quantity');
+      s.page.needsDraft.set([{ capability: 'rescue', quantity: 100_001, unit: 'persons' }]);
+      expect(s.page.needsDraftProblems()).toEqual(['How many: a whole number, from 1 to 100,000.']);
+    });
+    it('edge checks J7 and J8 (25 Dec 2026): a check with unsaved details says what to press, and a wrong time is named as on the page', async () => {
+      const s = await loaded(setup('resource-edit'));
+      s.page.resource.set(team('a').resource);
+      vi.spyOn(s.page as unknown as { canWrite: () => boolean }, 'canWrite').mockReturnValue(true);
+      await s.page.saveResource(true);
+      expect(s.page.error()).toBe('You changed its details. Press Save changes first, then save the check.');
+      s.page['handle'](new ApiError(400, 'VALIDATION_FAILED', 'x', [{ path: '/readiness/expires_at', message: 'Invalid ISO datetime' }]));
+      expect(s.page.error()).toContain('Good until: choose a date and time.');
     });
     it('leaving a half-filled form asks first; the route asks the page', async () => {
       const s = await loaded(setup('resource-edit'));

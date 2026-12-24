@@ -11,6 +11,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
 import { ApiError, FieldLabels, describeError } from '../../core/api-client';
+import { Clock } from '../../core/clock';
 import {
   CentreProfilesApi,
   CentreProfile,
@@ -86,6 +87,8 @@ const PROFILE_LABELS: FieldLabels = {
   '/expires_at': 'Share until',
   '/evidence': 'How you checked',
 };
+/** Edge check J9: the most people one center can be recorded for; more is a typing slip. */
+const CAPACITY_MAX = 100_000;
 const PROFILE_ACTIONS: Record<string, string> = {
   create: 'Center added',
   edit: 'Profile updated',
@@ -474,6 +477,7 @@ export class LiveCentreProfiles {
   }
   readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
+  private readonly clock = inject(Clock);
   private api = inject(CentreProfilesApi);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -1053,7 +1057,18 @@ export class LiveCentreProfiles {
     ];
     return all.filter((m) => m[2]);
   });
-  readonly saveBad = computed<ReadonlySet<string>>(() => new Set(this.saveTried() ? this.saveMissing().map((m) => m[0]) : []));
+  /**
+   * Edge check J9 (25 Dec 2026): a capacity typed as 999999999 was saved. A larger number already on record stays as it
+   * is until someone changes it, so an old profile can still be edited.
+   */
+  private readonly capacityBad = computed(() => {
+    const n = this.draft().reported_capacity;
+    if (n === null || n === (this.record()?.state.profile.reported_capacity ?? null)) return false;
+    return !Number.isInteger(n) || n < 0 || n > CAPACITY_MAX;
+  });
+  readonly saveBad = computed<ReadonlySet<string>>(
+    () => new Set(this.saveTried() ? [...this.saveMissing().map((m) => m[0]), ...(this.capacityBad() ? ['capacity'] : [])] : []),
+  );
   /** FI-1 (24 Dec 2026): Save pressed on a change that ends the readiness approval: asked first, in a dialog. */
   readonly confirmEnds = signal(false);
   /** FI-1: after that save, the center's readiness page opens, where it is sent for approval again. */
@@ -1067,6 +1082,11 @@ export class LiveCentreProfiles {
     if (miss.length) {
       this.saveTried.set(true);
       this.error.set('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.');
+      return;
+    }
+    if (this.capacityBad()) {
+      this.saveTried.set(true);
+      this.error.set('Capacity: enter a whole number of people, up to 100,000. Nothing was saved.');
       return;
     }
     this.saveTried.set(false);
@@ -1090,14 +1110,38 @@ export class LiveCentreProfiles {
     ];
     return all.filter((m) => m[2]);
   });
-  readonly shareBad = computed<ReadonlySet<string>>(() => new Set(this.shareTried() ? this.shareMissing().map((m) => m[0]) : []));
+  /**
+   * Edge check J11 (25 Dec 2026): the server answers three date mistakes with one line, "The source for these details has
+   * expired", so each is checked here first and named by its box. A year ahead at most: longer is a slip of the year.
+   */
+  private readonly shareWrong = computed(() => {
+    const now = this.clock.now(),
+      checked = Date.parse(this.checked()),
+      until = Date.parse(this.expires());
+    const all: [string, string, boolean][] = [
+      ['checked', 'Details checked on: it can’t be later than now.', checked > now],
+      ['expires', 'Share until: choose a time after now.', until <= now],
+      ['expires', 'Share until: a year from now at most. Check the year.', until > now + 366 * 86_400_000],
+    ];
+    return all.filter((m) => m[2]);
+  });
+  readonly shareBad = computed<ReadonlySet<string>>(
+    () => new Set(this.shareTried() ? [...this.shareMissing(), ...this.shareWrong()].map((m) => m[0]) : []),
+  );
   share() {
     const c = this.record();
     if (!c || !this.canShare() || this.dirty() || !this.attested()) return;
+    this.clock.tick();
     const miss = this.shareMissing();
     if (miss.length) {
       this.shareTried.set(true);
       this.error.set('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.');
+      return;
+    }
+    const wrong = this.shareWrong();
+    if (wrong.length) {
+      this.shareTried.set(true);
+      this.error.set(wrong.map((m) => m[1]).join(' ') + ' Nothing was saved.');
       return;
     }
     this.shareTried.set(false);

@@ -571,6 +571,9 @@ describe('E2E 10 Dec 2026 bug 6: the evidence form is checked before it is saved
   it('checks the rules on their own', () => {
     const f = { ...recorded('x').assessment };
     expect(evidenceProblems(f, '2026-12-10')).toEqual([]);
+    // Edge check (25 Dec 2026): a slip like 5000000 households is stopped; a number saved before the limit may stay.
+    expect(evidenceProblems({ ...f, exposed_households: 5000000 }, '2026-12-10')).toContain('Exposed households: enter 100,000 or less.');
+    expect(evidenceProblems({ ...f, exposed_households: 5000000 }, '2026-12-10', { ...f, exposed_households: 5000000 })).toEqual([]);
     expect(validationGaps(f, '2026-12-10')).toEqual([]);
     expect(validationGaps({ ...f, expires_on: '2026-12-01' }, '2026-12-10')).toEqual(['Review expiry (today or later)']);
   });

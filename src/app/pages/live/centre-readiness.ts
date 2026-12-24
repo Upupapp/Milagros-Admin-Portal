@@ -77,10 +77,13 @@ const blank = (): Draft => ({
   basis_reviewed: false,
   non_overlap: false,
 });
-export function readinessNumber(s: string): number | null {
+/** The most people one box takes: a slip like 5000000 is stopped before it is saved. */
+export const READINESS_PEOPLE_MAX = 100_000;
+/** A count of people as typed; blank is not known. The line it refuses with names the box (edge matrix J10, 25 Dec 2026). */
+export function readinessNumber(s: string, label = 'This number'): number | null {
   if (s === '') return null;
   if (!/^(0|[1-9]\d*)$/.test(s) || !Number.isSafeInteger(Number(s)))
-    throw Error('Enter whole nonnegative people counts, or leave unknown values blank.');
+    throw Error(label + ': enter a whole number, 0 or more, or leave it blank if it isn’t known.');
   return Number(s);
 }
 /** A typed applicability time, always Manila time whatever the browser's zone, as the ISO instant the API takes. */
@@ -517,6 +520,33 @@ export class LiveCentreReadiness {
   roomName(id: string) {
     return this.detail()?.basis?.rooms.find((r) => r.room_id === id)?.name ?? 'Unnamed room';
   }
+  /**
+   * The first people count that can't be right, by the name of its box, and the tab it is on. A number that was saved
+   * before the limit may stay.
+   */
+  private countProblem(): { line: string; step: 'declaration' | 'opening' } | null {
+    const f = this.draft(),
+      saved = this.detail()?.declaration?.material;
+    const boxes: [string, string, 'declaration' | 'opening', number | null | undefined][] = [
+      [f.centre_limit, 'Center person limit', 'declaration', saved?.centre_limit],
+      ...f.rooms.map((r): [string, string, 'declaration', number | null | undefined] => [
+        r.limit,
+        this.roomName(r.room_id) + ' · person limit',
+        'declaration',
+        saved?.rooms.find((x) => x.room_id === r.room_id)?.limit,
+      ]),
+      [f.remaining_present, 'Remaining present people', 'opening', saved?.opening.remaining_present],
+      [f.remaining_reserved, 'Remaining reserved people', 'opening', saved?.opening.remaining_reserved],
+    ];
+    for (const [typed, label, step, was] of boxes)
+      try {
+        const n = readinessNumber(typed, label);
+        if (n !== null && n > READINESS_PEOPLE_MAX && n !== was) return { line: label + ': enter 100,000 or less.', step };
+      } catch (e) {
+        return { line: e instanceof Error ? e.message : label, step };
+      }
+    return null;
+  }
   centreLabel(id: string) {
     const d = this.detail();
     return d?.centre.id === id ? d.centre.name : (this.rows().find((r) => r.id === id)?.name ?? '');
@@ -541,6 +571,13 @@ export class LiveCentreReadiness {
     if (this.planProblem()) {
       this.error.set('');
       this.step.set('opening');
+      return;
+    }
+    const count = this.countProblem();
+    if (count) {
+      this.error.set(count.line);
+      this.diagnosticCode.set('');
+      this.step.set(count.step);
       return;
     }
     try {
