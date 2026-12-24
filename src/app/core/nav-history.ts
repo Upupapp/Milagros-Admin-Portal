@@ -12,6 +12,18 @@ const path = (url: string) => url.split(/[?#]/)[0];
 const SKIPPED = /^\/(sign-in)(\/|$)/;
 /** This tab's trail, so a reload keeps it. Addresses and page names only. */
 const KEY = 'milagros-admin.nav-trail.v1';
+/**
+ * The address as the browser keeps it: a list's own search (`?q=`) is often a person's name, so it stays in memory and a
+ * back link opens the list without it after a reload, on its first page. The search page is nothing without its words, so
+ * it keeps them.
+ */
+function storable(url: string): string {
+  const page = path(url),
+    asked = url.slice(page.length).split('#')[0].slice(1).split('&');
+  if (page === '/search' || !asked.some((x) => x.startsWith('q='))) return url;
+  const kept = asked.filter((x) => !/^(q|page)=/.test(x)).join('&');
+  return page + (kept ? '?' + kept : '');
+}
 
 function saved(): VisitedPage[] {
   try {
@@ -107,7 +119,7 @@ export class NavHistory {
   private keep(t: VisitedPage[]): void {
     this.trail.set(t);
     try {
-      if (t.length) sessionStorage.setItem(KEY, JSON.stringify(t));
+      if (t.length) sessionStorage.setItem(KEY, JSON.stringify(t.map((p) => ({ ...p, url: storable(p.url) }))));
       else sessionStorage.removeItem(KEY);
     } catch {
       // Without storage, the trail lasts until a reload.

@@ -19,6 +19,7 @@ describe('NavHistory', () => {
           { path: 'list', component: Blank, title: 'Advisories & alerts · Milagros Admin' },
           { path: 'advisory', component: Blank, title: 'Advisory · Milagros Admin' },
           { path: 'coverage', component: Blank, title: 'Coverage & outreach · Milagros Admin' },
+          { path: 'search', component: Blank, title: 'Search · Milagros Admin' },
         ]),
       ],
     });
@@ -85,6 +86,29 @@ describe('NavHistory', () => {
     expect(history.back()).toBe(true);
     await until(() => router.url === '/advisory');
     expect(history.previous()?.url).toBe('/list');
+  });
+
+  it('a name searched for in a list is not kept in the browser: Back has it until a reload, then opens the list without it', async () => {
+    const KEY = 'milagros-admin.nav-trail.v1';
+    for (const [url, kept] of [
+      ['/list?q=Sample%20Name', '/list'],
+      ['/list?q=Sample%20Name&tab=2', '/list?tab=2'],
+      ['/list?tab=2&q=Sample%20Name', '/list?tab=2'],
+      // The page number belongs to the search, so it goes with it; without a search it stays.
+      ['/list?tab=2&q=Sample%20Name&page=3', '/list?tab=2'],
+      ['/list?tab=2&page=3', '/list?tab=2&page=3'],
+      ['/search?q=rice', '/search?q=rice'],
+    ]) {
+      sessionStorage.clear();
+      const first = reload();
+      await first.router.navigateByUrl(url);
+      await first.router.navigateByUrl('/advisory');
+      expect(first.history.previous()?.url).toBe(url);
+      expect(sessionStorage.getItem(KEY)).not.toContain('Sample');
+      const again = reload();
+      await again.router.navigateByUrl('/advisory');
+      expect(again.history.previous()?.url).toBe(kept);
+    }
   });
 
   it('another address opened in the same tab starts fresh', async () => {

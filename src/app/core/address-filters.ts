@@ -46,6 +46,15 @@ const PAGES_KEY = 'milagros-admin.list-pages.v1';
 /** The lists whose pages are remembered: the last ones opened. */
 const LISTS = 20;
 
+/**
+ * What a list is stored under. Its filters can hold a name searched for, so only a short sum of them is kept in the browser,
+ * never the words.
+ */
+function keyOf(list: string): string {
+  let sum = 5381;
+  for (let i = 0; i < list.length; i++) sum = ((sum * 33) ^ list.charCodeAt(i)) >>> 0;
+  return list.length + '-' + sum.toString(36);
+}
 function remembered(): [string, (string | null)[]][] {
   try {
     const all: unknown = JSON.parse(sessionStorage.getItem(PAGES_KEY) ?? '[]');
@@ -56,17 +65,19 @@ function remembered(): [string, (string | null)[]][] {
 }
 /**
  * A server list is read page after page by cursor, so `?page=3` alone can't open page 3. The cursors of the pages opened
- * (the first is null) are kept for this tab under the list's own key: its name, filters and barangay.
+ * (the first is null) are kept for this tab under the list's own key: its name, filters and barangay, as a sum.
  */
 export function rememberPages(list: string, cursors: (string | null)[]): void {
+  const key = keyOf(list);
   try {
-    sessionStorage.setItem(PAGES_KEY, JSON.stringify([...remembered().filter((x) => x[0] !== list), [list, cursors]].slice(-LISTS)));
+    sessionStorage.setItem(PAGES_KEY, JSON.stringify([...remembered().filter((x) => x[0] !== key), [key, cursors]].slice(-LISTS)));
   } catch {
     // Without storage the list opens on its first page.
   }
 }
 /** The cursors up to `page` (1 is the first page), or null when this tab never opened it. */
 export function recallPages(list: string, page: number): (string | null)[] | null {
-  const cursors = remembered().find((x) => x[0] === list)?.[1];
+  const key = keyOf(list);
+  const cursors = remembered().find((x) => x[0] === key)?.[1];
   return cursors && Number.isInteger(page) && page > 1 && cursors.length >= page ? cursors.slice(0, page) : null;
 }

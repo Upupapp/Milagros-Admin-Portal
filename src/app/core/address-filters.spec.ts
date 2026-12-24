@@ -14,6 +14,14 @@ describe('the pages of a server list, kept for this tab', () => {
     expect(recallPages('b', 2)).toBeNull();
   });
 
+  it('never keeps the words of a search: they can be a name', () => {
+    const list = JSON.stringify(['incident-reports', 'staff-1', { q: 'Sample Resident' }]);
+    rememberPages(list, [null, 'c2']);
+    expect(recallPages(list, 2)).toEqual([null, 'c2']);
+    expect(recallPages(list.replace('Resident', 'Residenz'), 2)).toBeNull();
+    expect(sessionStorage.getItem('milagros-admin.list-pages.v1')).not.toMatch(/Sample|Resident|staff-1/);
+  });
+
   it('keeps the last lists only, and reads broken storage as nothing kept', () => {
     for (let i = 0; i < 21; i++) rememberPages('list-' + i, [null, 'c' + i]);
     expect(recallPages('list-0', 2)).toBeNull();
