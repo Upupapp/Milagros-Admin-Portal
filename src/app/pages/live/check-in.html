@@ -11,6 +11,8 @@
 } @else if (!canView()) {
   <section class="card" role="alert"><h2>You can’t check in families</h2><p class="fine">Use your own account, with View and View evacuee needs on Evacuee monitoring.</p></section>
 } @else {
+  <!-- Test matrix S2.22 (25 Dec 2026): Add family closes as soon as the family is saved and says so here. -->
+  @if (addedNote()) { <p class="did-note" role="status">{{ addedNote() }}</p> }
   @switch (stage()) {
     @case ('center') {
       <section class="card">

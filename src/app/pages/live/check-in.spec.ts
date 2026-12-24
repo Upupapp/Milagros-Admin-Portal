@@ -402,6 +402,29 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(text()).toContain('Sample family');
   });
 
+  it('S2.22: Add family closes, says the family is saved, and opens it with everyone ticked', async () => {
+    await open();
+    await until(() => page.officesRead(), tick);
+    page.adding.set(true);
+    void page.added({ family: 'family-1', head: 'Juan Sample', last: 'Sample', people: 2, residentNo: 'MM-RES-2026-0031' });
+    expect(page.adding()).toBe(false);
+    await shows('The Sample family is saved, 2 people (MM-RES-2026-0031). Check them in below.');
+    await shows('Tick who is here');
+    expect(evacuation['identity'].mock.calls[0].slice(0, 2)).toEqual(['family-1', 'office']);
+    expect(page.picked()).toEqual(['juan', 'ana']);
+    expect(text()).toContain('The Sample family is saved');
+  });
+
+  it('S2.22: a new family whose record could not be read is looked up by the head’s name', async () => {
+    await open();
+    await until(() => page.officesRead(), tick);
+    void page.added({ family: '', head: 'Juan Sample', last: 'Sample', people: 1, residentNo: '' });
+    await shows('Juan Sample is saved. Find them below to check them in.');
+    await shows('Juan (head), Ana · not checked in');
+    expect(page.text()).toBe('Juan Sample');
+    expect(evacuation['identity']).not.toHaveBeenCalled();
+  });
+
   it('says who is already inside, and offers no check-in when everyone is or another office registered them', async () => {
     const part = identity({ registration: { id: 'reg-1', present_member_ids: ['juan'] } });
     evacuation['identities'].mockResolvedValue({ items: [part], next_cursor: null });

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { Component, ElementRef, Injector, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
@@ -7,6 +7,7 @@ import { manilaDay } from '../../core/dates';
 import { RegistryApi } from '../../core/registry-api';
 import { RELATIONSHIPS, ResidentsApi, SEX, ageFrom } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
+import { revealAlert } from '../reveal-alert';
 import { ADD_RESIDENT_LABELS } from './add-resident';
 
 interface Person {
@@ -27,6 +28,20 @@ interface Other extends Person {
    */
   unknownBorn?: boolean;
 }
+/**
+ * What Add family hands to the check-in page once everyone is saved. `family` is '' when the family's record couldn't be
+ * read under this person's access: the page then finds them by the head's name.
+ */
+export interface AddedFamily {
+  family: string;
+  /** "Ernesto Villareal" */
+  head: string;
+  /** The family's name as typed for the head ("Villareal"). */
+  last: string;
+  people: number;
+  /** MM-RES-2026-0031, when the server gave it. */
+  residentNo: string;
+}
 const mobileOk = (s: string) => /^(?:\+?63|0)?9\d{9}$/.test(s.replace(/[\s\-().]/g, ''));
 const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
 
@@ -34,6 +49,11 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
  * Adds a family that is not in the records yet, from the check-in page (Kim, 16 Dec 2026): only what a check-in needs.
  * It uses the portal's own Add resident and Add a member, so the same access, checks and history apply. They are saved
  * one by one: if one is refused, the rest is kept and pressing the button again goes on from there.
+ *
+ * Test matrix S2.22, S3.12, S5.7 (25 Dec 2026): at a crowded desk the dialog sat on the filled form for many seconds
+ * (once past 40) with nothing saying the head was saved, so staff would press Add again. Now it says what it is saving,
+ * says the head is saved as soon as they are, never saves again once it has handed the family over, and brings a
+ * refusal into view (it showed at the top of a scrolled dialog).
  */
 @Component({
   selector: 'app-add-family',
@@ -45,7 +65,8 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
         <div><h2 id="af-t">Add family</h2><p class="fine">Only what a check-in needs. The rest can be added later in Residents.</p></div>
         <button type="button" class="x" aria-label="Close" (click)="close()"><app-icon name="x" [size]="16" /></button>
       </div>
-      @if (problem()) { <p class="note bad" role="alert">{{ problem() }}</p> }
+      @if (account()) { <p class="did-note" role="status">{{ savedLine() }}</p> }
+      @if (problem()) { <p class="note bad" role="alert" data-reveal>{{ problem() }}</p> }
       <fieldset [disabled]="saving() || !!account()">
         <legend>Family head</legend>
         <div class="g3">
@@ -81,8 +102,9 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
       </fieldset>
       } @else { <p class="fine">Your access adds the family head only. Ask an administrator to add the others in Residents.</p> }
       <div class="foot">
+        @if (step()) { <p class="fine grow" role="status" aria-live="polite">{{ step() }}</p> }
         <button type="button" class="btn" [disabled]="saving()" (click)="close()">Cancel</button>
-        <button type="submit" class="btn primary" [disabled]="saving()">{{ saving() ? 'Adding…' : 'Add and check in' }}</button>
+        <button type="submit" class="btn primary" [disabled]="saving()" [attr.aria-busy]="saving()">{{ saving() ? 'Adding…' : 'Add and check in' }}</button>
       </div>
     </form>
   `,
@@ -109,7 +131,9 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
     .nk input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--brand); }
     fieldset .btn { align-self: flex-start; }
     .x { flex: none; width: var(--ctl); height: var(--ctl); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
-    .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
+    .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s-2); }
+    .foot .fine { margin: 0; }
+    .grow { flex: 1 1 12rem; }
     @media (max-width: 700px) { .g2, .g3, .g4 { grid-template-columns: minmax(0, 1fr); } }
   `,
 })
@@ -118,11 +142,13 @@ export class AddFamily {
   readonly searched = input('');
   /** FI-25: the center's barangay, where most families at its desk come from: Barangay starts on it. */
   readonly centreBarangay = input('', { alias: 'barangay' });
-  readonly added$ = output<string>({ alias: 'done' });
+  readonly added$ = output<AddedFamily>({ alias: 'done' });
   readonly closed = output<void>();
   private readonly registry = inject(RegistryApi);
   private readonly residents = inject(ResidentsApi);
   private readonly access = inject(AccessService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   protected readonly today = manilaDay();
   protected readonly relations = RELATIONSHIPS;
   protected readonly sexes = SEX;
@@ -157,8 +183,26 @@ export class AddFamily {
   readonly saving = signal(false);
   /** What is already saved, so a second press goes on from there. */
   readonly account = signal('');
+  readonly residentNo = signal('');
   readonly added = signal(0);
+  /** S2.22: what the save is doing now ("Adding Lorna Villareal (2 of 4)…"), beside the button. */
+  readonly step = signal('');
+  /** "Ernesto Villareal is saved (MM-RES-2026-0031)." as soon as the head is, so nobody adds them again. */
+  readonly savedLine = computed(() => {
+    const n = this.added(),
+      no = this.residentNo();
+    return (
+      this.name(this.head()) +
+      (n ? ' and ' + (n === 1 ? '1 other' : n + ' others') + ' are' : ' is') +
+      ' saved' +
+      (no ? ' (' + no + ')' : '') +
+      '.'
+    );
+  });
   private household = '';
+  private family = '';
+  /** The family was handed to the check-in: the dialog never saves again, so a second press can't add them twice. */
+  private finished = false;
   /** The person whose save got no answer: they may be in the records already. */
   private unsure = -1;
 
@@ -205,14 +249,16 @@ export class AddFamily {
     return '';
   }
   async save() {
-    if (this.saving()) return;
+    if (this.saving() || this.finished) return;
     this.problem.set(this.missing());
-    if (this.problem()) return;
+    if (this.problem()) return this.reveal();
     this.saving.set(true);
     const h = this.head();
-    let at = this.name(h);
+    let at = this.name(h),
+      stage: 'head' | 'household' | 'member' | 'family' = 'head';
     try {
       if (!this.account()) {
+        this.step.set('Saving ' + at + '…');
         const r = await this.registry.addResident({
           firstName: h.first.trim(),
           lastName: h.last.trim(),
@@ -224,21 +270,32 @@ export class AddFamily {
           classes: senior(h.born) ? ['Senior Citizen'] : [],
         });
         this.account.set(r.id);
+        this.residentNo.set(r.resident_no ?? '');
       }
+      stage = 'household';
       if (!this.household) {
-        this.household = (await this.residents.resident(this.account())).householdId ?? '';
-        if (!this.household) throw Error('Their household couldn’t be read. Search for them by name to check them in.');
+        this.step.set('Opening their household…');
+        // S2.22: the household is read by the head's account, which the server looks up itself. Reading the resident's
+        // record first refreshed the whole registry on the server, which for someone with every barangay took most of a
+        // minute on staging. The household's family is in the same answer.
+        const hh = await this.residents.household(this.account());
+        this.household = hh.id;
+        this.family = hh.families?.[0]?.id ?? '';
       }
+      const all = this.others().length + 1;
       for (const o of this.others().slice(this.added())) {
         at = this.name(o);
+        stage = 'member';
+        this.step.set('Adding ' + at + ' (' + (this.added() + 2) + ' of ' + all + ')…');
         try {
-          await this.residents.addMember(this.household, {
+          const hh = await this.residents.addMember(this.household, {
             full_name: at,
             relationship_to_head: o.relation,
             birthdate: o.unknownBorn ? null : o.born,
             sex: o.sex,
             ...(senior(o.born) && { is_senior_citizen: true }),
           });
+          this.family = hh?.families?.[0]?.id || this.family;
         } catch (e) {
           // The last try got no answer but was saved: the server lists them already, so go on.
           const saved = e instanceof ApiError && e.code === 'MEMBER_EXISTS' && this.unsure === this.added();
@@ -247,18 +304,47 @@ export class AddFamily {
         }
         this.added.update((n) => n + 1);
       }
-      const family = (await this.residents.household(this.household)).families[0]?.id;
-      if (!family) throw Error('The family was added. Search for it by name to check it in.');
-      this.added$.emit(family);
+      stage = 'family';
+      if (!this.family) this.family = (await this.residents.household(this.household)).families?.[0]?.id ?? '';
+      if (!this.family) throw Error('The family is saved. Close this and search for them by name to check them in.');
+      this.finish(this.family);
     } catch (e) {
-      if (!this.account() && e instanceof ApiError && e.status === 0)
-        return this.problem.set(
-          'No answer came, so ' + at + ' may have been added. Close this and search for them before adding them again.',
-        );
-      const why = e instanceof Error && e.constructor === Error ? e.message : describeError(e, ADD_RESIDENT_LABELS);
-      this.problem.set((this.account() && this.others().length ? at + ' wasn’t added: ' : '') + why);
+      // Everyone is saved but their household can't be read under this person's access: the check-in finds them by name.
+      if (
+        (stage === 'household' || stage === 'family') &&
+        this.added() >= this.others().length &&
+        e instanceof ApiError &&
+        (e.status === 403 || e.status === 404)
+      )
+        return this.finish('');
+      this.problem.set(this.refusal(e, stage, at));
+      this.reveal();
     } finally {
       this.saving.set(false);
+      this.step.set('');
     }
+  }
+  private refusal(e: unknown, stage: string, at: string): string {
+    if (!this.account() && e instanceof ApiError && e.status === 0)
+      return 'No answer came, so ' + at + ' may have been added. Close this and search for them before adding them again.';
+    if (!this.account() && e instanceof ApiError && e.code === 'ALREADY_IN_REGISTRY')
+      return at + ' is in the records already. Close this and search for them by name to check them in.';
+    const why = e instanceof Error && e.constructor === Error ? e.message : describeError(e, ADD_RESIDENT_LABELS);
+    return stage === 'member' ? at + ' wasn’t added: ' + why + ' Press Add and check in again to go on; nobody is added twice.' : why;
+  }
+  private finish(family: string) {
+    this.finished = true;
+    const h = this.head();
+    this.added$.emit({
+      family,
+      head: this.name(h),
+      last: h.last.trim(),
+      people: 1 + this.others().length,
+      residentNo: this.residentNo(),
+    });
+  }
+  /** A refusal shows at the top of the dialog, which may be scrolled down to the button: it is brought into view. */
+  private reveal() {
+    revealAlert(this.host, this.injector);
   }
 }

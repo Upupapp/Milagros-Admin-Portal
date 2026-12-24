@@ -31,7 +31,7 @@ import { load, save } from '../../core/persist';
 import { canAddResident } from '../../core/registry-api';
 import { ApiNeed, VulnerabilityApi, VulnerabilityBundle, vulnerabilityError } from '../../core/vulnerability-api';
 import { FamilyRecordCapture } from '../family-record-capture';
-import { AddFamily } from './add-family';
+import { AddFamily, AddedFamily } from './add-family';
 import { AdmissionReference } from './admission-reference';
 import { SHOWN, familiesInside, givenName, nameList } from './centre-inside';
 import { NeedKind, blockingReasons, checkInReason, matchParts, roomLacks, supportGap } from './check-in-copy';
@@ -255,6 +255,8 @@ export class CheckInPage {
   readonly searchError = signal('');
   readonly opening = signal('');
   readonly adding = signal(false);
+  /** S2.22: "The Villareal family is saved, 4 people (MM-RES-2026-0031). Check them in below." after Add family. */
+  readonly addedNote = signal('');
   /** Changes when the tab is hidden or a family opens, which stops the camera. */
   readonly camera = signal(0);
 
@@ -657,6 +659,7 @@ export class CheckInPage {
     this.type('');
     this.partly.set(false);
     this.adding.set(false);
+    this.addedNote.set('');
   }
   /** The family's people by first name: the family's name is already the row's heading. */
   people(f: EvacIdentity) {
@@ -682,8 +685,8 @@ export class CheckInPage {
   canOpen(f: EvacIdentity) {
     return this.canManage() && !this.elsewhere(f) && this.inside(f) < f.member_ids.length;
   }
-  /** Opens a family found: its own registration, or a new one under this person's office. */
-  async open(f: EvacIdentity) {
+  /** Opens a family found: its own registration, or a new one under this person's office. `everyone` ticks them all. */
+  async open(f: EvacIdentity, everyone = false) {
     if (this.opening() || !this.canManage()) return;
     const epoch = this.epoch;
     this.opening.set(f.family_id);
@@ -702,27 +705,42 @@ export class CheckInPage {
           if (!id) throw Error('Another office registered this family. Ask that office to check them in.');
         }
       }
-      if (epoch === this.epoch) await this.openRegistration(id);
+      if (epoch === this.epoch) await this.openRegistration(id, everyone);
     } catch (e) {
       if (epoch === this.epoch) this.searchError.set(said(e));
     } finally {
       if (epoch === this.epoch) this.opening.set('');
     }
   }
-  /** Add family finished: the new family opens like one that was found. */
-  async added(familyId: string) {
+  /**
+   * Add family finished: the dialog closes, the page says the family is saved, and the new family opens like one that was
+   * found, with everyone ticked: they came to the desk together (test matrix S2.22, S3.12, S5.7). A family whose record
+   * couldn't be read under this person's access is looked up by the head's name instead.
+   */
+  async added(f: AddedFamily) {
     this.adding.set(false);
+    this.addedNote.set(
+      (f.people === 1 ? f.head + ' is saved' : 'The ' + f.last + ' family is saved, ' + plural(f.people, 'person', 'people')) +
+        (f.residentNo ? ' (' + f.residentNo + ')' : '') +
+        '. ' +
+        (f.family ? 'Check them in below.' : 'Find them below to check them in.'),
+    );
+    if (!f.family) {
+      this.type(f.head);
+      void this.search();
+      return;
+    }
     const epoch = this.epoch;
     try {
-      const f = await this.evacuation.identity(familyId, this.office());
-      if (epoch === this.epoch) await this.open(f);
+      const found = await this.evacuation.identity(f.family, this.office());
+      if (epoch === this.epoch) await this.open(found, true);
     } catch (e) {
-      if (epoch === this.epoch) this.searchError.set('The family was added, but couldn’t be opened. Search for it by name. ' + said(e));
+      if (epoch === this.epoch) this.searchError.set('The family is saved, but couldn’t be opened. Search for it by name. ' + said(e));
     }
   }
 
   // ---- Family ----
-  async openRegistration(id: string) {
+  async openRegistration(id: string, everyone = false) {
     this.clearFamily();
     const epoch = this.epoch,
       mine = () => epoch === this.epoch && this.aggregateId() === id;
@@ -737,7 +755,7 @@ export class CheckInPage {
       await this.model.connect(c.actor, id);
       if (!mine()) return;
       const here = this.members().filter((m) => m.eligible);
-      if (here.length === 1) this.picked.set([here[0].id]);
+      if (here.length === 1 || everyone) this.picked.set(here.map((m) => m.id));
       await this.readNeeds();
       if (mine()) this.readRooms(0);
     } catch (e) {
@@ -1038,6 +1056,7 @@ export class CheckInPage {
       c = r.counter_results.find((x) => x.centre_id === s.placement.centre_id)?.counts,
       name = this.familyName();
     if (c && s.placement.centre_id === this.centreId()) this.after.set({ people: c.present, reserved: c.reserved });
+    this.addedNote.set('');
     const free = this.free(),
       inside = c && 'Now inside: ' + plural(c.present, 'person', 'people') + ', ' + plural(c.present_families, 'family', 'families'),
       reference = admissionReference('arrival', r.client_uuid);

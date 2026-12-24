@@ -5,7 +5,7 @@ import { ApiError } from '../../core/api-client';
 import { RegistryApi } from '../../core/registry-api';
 import { ResidentsApi } from '../../core/residents-api';
 import { until } from '../../../testing/until';
-import { AddFamily } from './add-family';
+import { AddFamily, AddedFamily } from './add-family';
 
 const staff = (actions: string[], scope = ['Bacolod']): Person =>
   ({
@@ -18,11 +18,11 @@ const staff = (actions: string[], scope = ['Bacolod']): Person =>
   }) as Person;
 
 function open(actions = ['View', 'Edit'], scope?: string[], centre = '') {
-  const registry = { addResident: vi.fn(async (_: unknown) => ({ id: 'account' })) },
+  const registry = { addResident: vi.fn(async (_: unknown) => ({ id: 'account', resident_no: 'MM-RES-2026-0031' })) },
     residents = {
       resident: vi.fn(async () => ({ householdId: 'household' })),
-      addMember: vi.fn(async (_id: string, _b: unknown) => ({})),
-      household: vi.fn(async () => ({ families: [{ id: 'family' }] })),
+      addMember: vi.fn(async (_id: string, _b: unknown): Promise<unknown> => ({ id: 'household', families: [{ id: 'family' }] })),
+      household: vi.fn(async (_id: string) => ({ id: 'household', families: [{ id: 'family' }] })),
     };
   TestBed.configureTestingModule({
     imports: [AddFamily],
@@ -37,9 +37,13 @@ function open(actions = ['View', 'Edit'], scope?: string[], centre = '') {
   if (centre) f.componentRef.setInput('barangay', centre);
   f.detectChanges();
   const page = f.componentInstance,
+    handed: AddedFamily[] = [],
     done: string[] = [];
-  page.added$.subscribe((id) => done.push(id));
-  return { f, page, registry, residents, done, el: f.nativeElement as HTMLElement };
+  page.added$.subscribe((a) => {
+    handed.push(a);
+    done.push(a.family);
+  });
+  return { f, page, registry, residents, done, handed, el: f.nativeElement as HTMLElement };
 }
 
 describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
@@ -151,6 +155,69 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     await page.save();
     expect(residents.addMember.mock.calls[0][1]).toMatchObject({ full_name: 'Lolo Sample', birthdate: null, sex: 'Male' });
     expect(done).toEqual(['family']);
+  });
+
+  it('S2.22: reads the household by the head’s account (not the slow resident record) and hands over who was saved', async () => {
+    const { page, residents, handed } = open();
+    page.setHead({ first: 'Ernesto', last: 'Villareal', born: '1968-03-14', sex: 'Male' });
+    page.addOther();
+    page.setOther(0, { first: 'Lorna', born: '1971-07-02', sex: 'Female', relation: 'Spouse' });
+    await page.save();
+    expect(page.problem()).toBe('');
+    expect(residents.resident).not.toHaveBeenCalled();
+    expect(residents.household).toHaveBeenCalledTimes(1);
+    expect(residents.household.mock.calls[0][0]).toBe('account');
+    expect(residents.addMember.mock.calls[0][0]).toBe('household');
+    expect(handed).toEqual([{ family: 'family', head: 'Ernesto Villareal', last: 'Villareal', people: 2, residentNo: 'MM-RES-2026-0031' }]);
+  });
+
+  it('S2.22: says what it is saving while it saves, and that the head is saved as soon as they are', async () => {
+    const { f, page, residents, el } = open();
+    page.setHead({ first: 'Juan', born: '1980-01-02', sex: 'Male' });
+    page.addOther();
+    page.setOther(0, { first: 'Ana', born: '2000-01-02', sex: 'Female', relation: 'Daughter' });
+    let release!: (v: unknown) => void;
+    residents.addMember.mockImplementationOnce(() => new Promise((r) => (release = r)));
+    const saving = page.save();
+    await until(
+      () => page.step() === 'Adding Ana Sample (2 of 2)…',
+      () => f.detectChanges(),
+    );
+    expect(el.textContent).toContain('Adding Ana Sample (2 of 2)…');
+    expect(el.textContent).toContain('Juan Sample is saved (MM-RES-2026-0031).');
+    expect(el.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
+    release({ id: 'household', families: [{ id: 'family' }] });
+    await saving;
+    expect(page.step()).toBe('');
+  });
+
+  it('S2.22: once the family is handed over, another press saves nothing and hands nothing over again', async () => {
+    const { page, registry, residents, done } = open();
+    page.setHead({ first: 'Juan', born: '1980-01-02', sex: 'Male' });
+    page.addOther();
+    page.setOther(0, { first: 'Ana', born: '2000-01-02', sex: 'Female', relation: 'Daughter' });
+    await page.save();
+    await page.save();
+    expect(registry.addResident).toHaveBeenCalledTimes(1);
+    expect(residents.addMember).toHaveBeenCalledTimes(1);
+    expect(done).toEqual(['family']);
+  });
+
+  it('S2.22: a head already in the records is not added again; the desk is told to find them', async () => {
+    const { page, registry } = open();
+    page.setHead({ first: 'Juan', born: '1980-01-02', sex: 'Male' });
+    registry.addResident.mockRejectedValueOnce(new ApiError(409, 'ALREADY_IN_REGISTRY', 'Already in the registry'));
+    await page.save();
+    expect(page.problem()).toBe('Juan Sample is in the records already. Close this and search for them by name to check them in.');
+  });
+
+  it('S2.22: a household this person can’t read hands the family over to be found by the head’s name', async () => {
+    const { page, residents, handed } = open();
+    page.setHead({ first: 'Juan', born: '1980-01-02', sex: 'Male' });
+    residents.household.mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'no'));
+    await page.save();
+    expect(page.problem()).toBe('');
+    expect(handed).toEqual([{ family: '', head: 'Juan Sample', last: 'Sample', people: 1, residentNo: 'MM-RES-2026-0031' }]);
   });
 
   it('without Edit on Households it adds the head only, and says who adds the others', () => {
