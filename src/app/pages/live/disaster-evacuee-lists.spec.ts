@@ -143,7 +143,7 @@ async function open(opts: { who?: Person; reply?: () => Promise<EvacueeRecords>;
     harness.fixture.detectChanges();
     return harness.routeNativeElement as HTMLElement;
   };
-  return { api, el, text: () => el().textContent?.replace(/\s+/g, ' ') ?? '' };
+  return { harness, api, el, text: () => el().textContent?.replace(/\s+/g, ' ') ?? '' };
 }
 /** An element's text pieces joined by single spaces (cells and tiles keep their parts apart). */
 const words = (e: Element) => {
