@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG } from './api-config';
 import { ApiClient, ApiError } from './api-client';
-import { AlertsApi, deliveryReason, emptyAlertContent, skippedNote } from './alerts-api';
+import { AlertDelivery, AlertsApi, deliveryReason, emptyAlertContent, sendAgainTakes, sentCount, skippedNote } from './alerts-api';
 function setup() {
   TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } }] });
   return TestBed.inject(AlertsApi);
@@ -95,6 +95,31 @@ describe('S04 canonical advisory transport', () => {
     expect(Object.keys((body as { content: object }).content)).not.toEqual(
       expect.arrayContaining(['source_url', 'authority_source', 'assistance_source']),
     );
+  });
+  it('counts what a send queued: the server’s own number, or the list an older server gives whole (25 Dec 2026)', () => {
+    const rows = (n: number) => Array.from({ length: n }, () => ({}) as AlertDelivery);
+    expect(sentCount({ queued_count: 1234, deliveries: rows(200) })).toBe(1234);
+    expect(sentCount({ queued_count: 0, deliveries: rows(3) })).toBe(0);
+    expect(sentCount({ deliveries: rows(3) })).toBe(3);
+  });
+  it('knows which messages a new send takes up again, and says so in their reason (25 Dec 2026)', () => {
+    const takes = (state: AlertDelivery['state'], error: string | null) => sendAgainTakes({ state, error });
+    expect(takes('failed', 'SMS_DAILY_CAP_REACHED')).toBe(true);
+    expect(takes('cancelled', 'ADVISORY_SENDER_REVOKED')).toBe(true);
+    expect(takes('cancelled', 'MISSING_ACTION')).toBe(true);
+    // Texted for another resident, out of the audience, or the advisory ended: these stay as they are.
+    for (const error of ['SHARED_PHONE', 'LEFT_AUDIENCE', 'Advisory withdrawn or superseded'])
+      expect(takes('cancelled', error)).toBe(false);
+    expect(takes('failed', 'SEMAPHORE_REJECTED')).toBe(false);
+    expect(takes('provider_accepted', null)).toBe(false);
+    expect(deliveryReason('SMS_DAILY_CAP_REACHED', true)).toBe(
+      'Daily SMS limit reached; nothing was sent. Send again takes it up once the limit starts over at midnight.',
+    );
+    expect(deliveryReason('MISSING_ACTION', true)).toBe('Not sent: the sender lost access before it went. Send again takes it up.');
+    expect(deliveryReason('SMS_NO_VALID_NUMBER', true)).toContain('Once that changes, Send again takes it up.');
+    // An older server leaves them out of a new send, so the reason only says what happened.
+    expect(deliveryReason('MISSING_ACTION')).toBe('Not sent: the sender lost access before it went.');
+    expect(deliveryReason('SMS_DAILY_CAP_REACHED')).toContain('retried tomorrow');
   });
   it('explains Semaphore, daily-cap and skip reasons in plain words (BE-17)', () => {
     expect(deliveryReason(null)).toBe('No failure recorded');

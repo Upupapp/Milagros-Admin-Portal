@@ -1307,6 +1307,9 @@ input.switch:disabled {
 .rvfbody .note {
   margin: 0;
 }
+.rvfbody .chans > .note {
+  margin-top: var(--s-2);
+}
 /* Owner (14 Dec 2026): the right column is wide enough for a phone with a phone's proportions and holds only the
    phone, at its top; review and approve sit at the bottom of the left column. */
 .rvright {
