@@ -1,5 +1,16 @@
 import { RowOpen } from '../row-open';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { ManilaPipe } from '../../core/dates';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -306,6 +317,7 @@ export class ReliefIntakesPage {
   private readonly lastPage = signal<StaffQueue | null>(null);
   private readonly lastDetail = signal<StaffDetail | null>(null);
   readonly rows = computed(() => (this.list.page() ?? this.lastPage())?.items ?? []);
+  private readonly sideRows = viewChild<ElementRef<HTMLElement>>('sideRows');
   /** Requests by operation (22 Dec 2026): the Operation column shows when the server names each request's operation. */
   readonly opOn = computed(() => this.rows().some((r) => r.operation !== undefined));
   /** Live test M11 (24 Dec 2026): the barangay chosen at the top, by name; '' for every barangay. */
@@ -482,6 +494,16 @@ export class ReliefIntakesPage {
     effect(() => {
       const page = this.list.page();
       if (page) untracked(() => this.lastPage.set(page));
+    });
+    // The list beside an open request scrolls inside its card (live run H1.15): the open request's row is brought into it.
+    afterRenderEffect(() => {
+      const box = this.sideRows()?.nativeElement;
+      if (!box || !this.id() || !this.rows().length) return;
+      const on = box.querySelector('.row.on');
+      if (!on) return;
+      const b = box.getBoundingClientRect(),
+        r = on.getBoundingClientRect();
+      if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - (b.height - r.height) / 2;
     });
     effect(() => {
       const detail = this.model.detail();

@@ -81,6 +81,19 @@ describe('ReliefIntakesPage', () => {
     expect(one.page.stepParam()).toBe('coverage');
   });
 
+  it('live run H1.15: the open request is scrolled into the list beside it, inside the list, not the page', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i9' });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('ul.rows')) return { top: 100, bottom: 500, height: 400 } as DOMRect;
+      if (this.matches('.row.on')) return { top: 900, bottom: 960, height: 60 } as DOMRect;
+      return { top: 0, bottom: 0, height: 0 } as DOMRect;
+    });
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    x.page.list.page.set({ items: [listRow('i2'), listRow('i9')], next_cursor: null } as never);
+    x.render();
+    await until(() => ((x.harness.routeNativeElement as HTMLElement).querySelector('ul.rows')?.scrollTop ?? 0) > 0);
+  });
+
   it('says why nothing loads without an API connection or without the actual authorized account', async () => {
     const local = await setup({ mode: 'local' });
     expect(local.init).not.toHaveBeenCalled();

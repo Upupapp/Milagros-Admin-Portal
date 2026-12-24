@@ -36,7 +36,7 @@
      <td class="act"><a class="btn small" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [queryParams]="listQuery()" [attr.aria-label]="'Open the request: ' + row.family.family_name">Open</a></td>
     </tr>}@empty{@if(!list.busy()){<tr><td colspan="6" class="none">{{list.applied().stage||list.applied().program||list.applied().query?'No requests match.':'No requests to review. New ones from the app show here.'}}</td></tr>}}</tbody>
    </table></div>}@else{
-   <ul class="rows">@for(row of rows();track row.intake.id){<li><a class="row" [class.on]="row.intake.id===id()" [attr.aria-current]="row.intake.id===id()?'page':null" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [queryParams]="listQuery()">
+   <ul #sideRows class="rows">@for(row of rows();track row.intake.id){<li><a class="row" [class.on]="row.intake.id===id()" [attr.aria-current]="row.intake.id===id()?'page':null" [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [queryParams]="listQuery()">
     <span class="rtop"><b>{{row.family.family_name}}</b><span class="pill" [class]="tone(row.intake.stage)">{{rowStatus(row.intake.stage,row.intake.eligible_from)}}</span></span>
     <span class="rneed">{{row.intake.need}}</span>
     <span class="rmeta">@if(familyPlace(row.family);as place){ {{place}} · }@if(row.program){ {{row.program.label}} · }sent {{sentAt(row.intake)}}</span>

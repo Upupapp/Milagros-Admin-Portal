@@ -422,6 +422,26 @@ form > .btn {
 .split.picked {
   grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
 }
+/* Live run H1.15 (25 Dec 2026): beside an open request the list stays in view while the request scrolls, and is never
+   taller than the window or a short request; its rows scroll inside it. */
+.split.picked .side {
+  position: sticky;
+  top: var(--s-4);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-height: min(44rem, calc(100vh - 2 * var(--s-4)));
+}
+.split.picked .side > * {
+  flex: none;
+}
+.split.picked .side > .rows {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin-inline: calc(-1 * var(--s-1));
+  padding: var(--s-1);
+}
 .side {
   display: grid;
   gap: var(--s-3);
