@@ -66,10 +66,20 @@ describe('an allowance saved and not published (matrix S S7.11, 25 Dec 2026)', (
     // The operation it leaves is closed: no operation takes requests for the program.
     expect(unfinishedAllowance(context({ active: false }))!.fromOpen).toBe(false);
   });
+  it('follows a newer server’s own word (draft_pending) over the dates', () => {
+    // Saved after the publish, but the server says nothing waits (the saved form gives what is published).
+    expect(unfinishedAllowance({ ...context(), draft_pending: null })).toBeNull();
+    // Dates alone would say nothing waits; the server says a move does.
+    const told = {
+      ...context({ draftAt: '2026-12-24T09:00:00Z' }),
+      draft_pending: { draft_version: 12, saved_at: '2026-12-24T09:00:00Z', cycle_id: ROUND_2, moves_operation: true },
+    };
+    expect(unfinishedAllowance(told)).toMatchObject({ cycleId: ROUND_2, savedAt: '2026-12-24T09:00:00Z', move: true });
+  });
 });
 
 describe('Finish the move publishes the allowance as it was saved', () => {
-  const model = (o: { pending?: boolean; recovers?: boolean; published?: boolean; hash?: string | null } = {}) => {
+  const model = (o: { pending?: boolean; recovers?: boolean; published?: boolean; hash?: string | null; moves?: boolean } = {}) => {
     let pending = o.pending ?? false;
     const head = { version: 38, draft: { version: 12, preview: { material_hash: o.hash === undefined ? HASH : o.hash, issues: [] } } };
     return {
@@ -78,6 +88,8 @@ describe('Finish the move publishes the allowance as it was saved', () => {
       recover: vi.fn(async () => void (o.recovers ? (pending = false) : undefined)),
       context: () => ({ head }),
       publish: vi.fn().mockResolvedValue(o.published ?? true),
+      canMoveInOneStep: () => !!o.moves,
+      move: vi.fn().mockResolvedValue(true),
       error: () => '',
     };
   };
@@ -95,5 +107,16 @@ describe('Finish the move publishes the allowance as it was saved', () => {
     const partial = model({ hash: null });
     expect(await publishSavedAllowance(partial as unknown as ReliefRuleModel, 'person', 'tulong_food')).toContain('parts to finish');
     expect(partial.publish).not.toHaveBeenCalled();
+  });
+  it('on a server that moves in one step, asks it to move the program instead of publishing the saved draft', async () => {
+    const m = model({ moves: true });
+    expect(await publishSavedAllowance(m as unknown as ReliefRuleModel, 'person', 'tulong_food', ROUND_2)).toBe('');
+    expect(m.move).toHaveBeenCalledWith(ROUND_2);
+    expect(m.publish).not.toHaveBeenCalled();
+    // An older server: published as saved.
+    const old = model();
+    expect(await publishSavedAllowance(old as unknown as ReliefRuleModel, 'person', 'tulong_food', ROUND_2)).toBe('');
+    expect(old.move).not.toHaveBeenCalled();
+    expect(old.publish).toHaveBeenCalledWith(38, 12, HASH);
   });
 });

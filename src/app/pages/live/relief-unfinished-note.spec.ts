@@ -107,6 +107,26 @@ describe('a program left half moved, said with Finish the move (matrix S S7.11, 
     expect(finished).toHaveBeenCalledWith('food');
   });
 
+  it('on a server that moves in one step, Finish the move asks it to move the program, and publishes nothing else', async () => {
+    const x = await setup([program('food', left())]);
+    vi.spyOn(ReliefRuleModel.prototype, 'initialize').mockImplementation(async function (this: ReliefRuleModel) {
+      this.context.set({
+        head: { version: 38, draft: { version: 12, preview: { material_hash: 'c'.repeat(64), issues: [] } } },
+        draft_pending: { draft_version: 12, saved_at: '2026-12-24T16:33:05Z', cycle_id: 'round-2', moves_operation: true },
+      } as never);
+    });
+    vi.spyOn(ReliefRuleModel.prototype, 'canMoveInOneStep').mockReturnValue(true);
+    const move = vi.spyOn(ReliefRuleModel.prototype, 'move').mockResolvedValue(true);
+    const publish = vi.spyOn(ReliefRuleModel.prototype, 'publish').mockResolvedValue(true);
+    [...x.el.querySelectorAll('button')].find((b) => b.textContent!.includes('Finish the move'))!.click();
+    await until(
+      () => x.render().includes('Food / Relief Assistance moved.'),
+      () => x.render(),
+    );
+    expect(move).toHaveBeenCalledWith('round-2');
+    expect(publish).not.toHaveBeenCalled();
+  });
+
   it('says why when it can’t be published, and reads nothing again', async () => {
     const x = await setup([program('food', left())]);
     vi.spyOn(ReliefRuleModel.prototype, 'initialize').mockImplementation(async function (this: ReliefRuleModel) {

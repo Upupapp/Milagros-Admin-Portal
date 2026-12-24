@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 import { AccessService, type Person } from '../../core/access';
+import { ApiError } from '../../core/api-client';
 import { API_CONFIG } from '../../core/api-config';
 import { PinnedDisasters } from '../../core/disasters-api';
 import { ReliefApi, type ReliefCycle } from '../../core/relief-api';
@@ -359,6 +360,98 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     x.page.cancel();
     await x.page.startClose(op(3, { archived_at: null, status: 'open' }));
     expect(x.page.unfinishedHere()).toEqual([]);
+  });
+
+  it('matrix S S7.11, newer server: a program with an allowance change waiting is said with its allowance, and Close waits with no tick to override it', async () => {
+    const x = await setup([op(1, { archived_at: null, status: 'open' })]);
+    const api = x.api as typeof x.api & { closeImpact: ReturnType<typeof vi.fn>; closeCycle: ReturnType<typeof vi.fn> };
+    api.closeImpact = vi.fn(async () => ({
+      cycle_id: op(1).id,
+      open: true,
+      programs: [{ key: 'tulong_food', label: 'Food / Relief Assistance', draft_pending: true, draft_cycle_id: op(1).id }],
+      incoming: [],
+      approved: 0,
+      under_review: 0,
+      waiting: 0,
+      server_time: '',
+    }));
+    api.closeCycle = vi.fn(async () => ({ ...op(1), ...closed, version: 2 }));
+    await x.page.startClose(op(1));
+    x.page.reason.set('The first round has ended.');
+    x.render();
+    const form = x.el.querySelector('section[aria-labelledby="close-h"]')!;
+    expect(form.textContent).toContain('Food / Relief Assistance has a change to what families get that is saved but not published');
+    const link = [...form.querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.textContent!.includes('allowance'))!;
+    expect(link.getAttribute('href')).toBe('/sakuna/relief-and-logistics/program-rules/tulong_food');
+    expect(form.textContent).not.toContain('Close it anyway');
+    const closeBtn = [...form.querySelectorAll<HTMLButtonElement>('button.danger')].find(
+      (b) => b.textContent!.trim() === 'Close operation',
+    )!;
+    expect(closeBtn.disabled).toBe(true);
+    await x.page.close();
+    expect(api.closeCycle).not.toHaveBeenCalled();
+  });
+
+  it('matrix S S7.11, newer server: a move into the operation that this list does not show is said, and Close waits for a tick', async () => {
+    const x = await setup([op(1, { archived_at: null, status: 'open' })]);
+    const api = x.api as typeof x.api & { closeImpact: ReturnType<typeof vi.fn> };
+    api.closeImpact = vi.fn(async () => ({
+      cycle_id: op(1).id,
+      open: true,
+      programs: [],
+      incoming: [{ key: 'tulong_cash', label: 'Cash Assistance', draft_version: 4 }],
+      approved: 0,
+      under_review: 0,
+      waiting: 0,
+      server_time: '',
+    }));
+    await x.page.startClose(op(1));
+    x.page.reason.set('The first round has ended.');
+    x.render();
+    const form = x.el.querySelector('section[aria-labelledby="close-h"]')!;
+    expect(form.textContent).toContain('Cash Assistance was being moved into this operation and the move isn’t finished.');
+    const closeBtn = () =>
+      [...x.el.querySelectorAll<HTMLButtonElement>('button.danger')].find((b) => b.textContent!.trim() === 'Close operation')!;
+    expect(closeBtn().disabled).toBe(true);
+    const tick = [...form.querySelectorAll<HTMLLabelElement>('label.rcheck')].find((l) =>
+      l.textContent!.includes('the move stays unfinished'),
+    )!;
+    tick.querySelector('input')!.click();
+    x.render();
+    expect(closeBtn().disabled).toBe(false);
+  });
+
+  it('matrix S S7.11, newer server: a close refused while an allowance change waits says so plainly and names the program from the refusal', async () => {
+    const x = await setup([op(1, { archived_at: null, status: 'open' })]);
+    const api = x.api as typeof x.api & { closeImpact: ReturnType<typeof vi.fn>; closeCycle: ReturnType<typeof vi.fn> };
+    // The count read first shows nothing waiting (someone saved a change since); the count read again fails.
+    api.closeImpact = vi
+      .fn()
+      .mockResolvedValueOnce({
+        cycle_id: op(1).id,
+        open: true,
+        programs: [{ key: 'tulong_food', label: 'Food / Relief Assistance' }],
+        approved: 0,
+        under_review: 0,
+        waiting: 0,
+        server_time: '',
+      })
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    api.closeCycle = vi.fn(async () => {
+      throw new ApiError(409, 'RELIEF_ALLOWANCE_DRAFT_PENDING', 'draft pending', {
+        programs: [{ key: 'tulong_food', label: 'Food / Relief Assistance', draft_cycle_id: op(1).id }],
+      });
+    });
+    await x.page.startClose(op(1));
+    x.page.reason.set('The first round has ended.');
+    await x.page.close();
+    expect(api.closeCycle).toHaveBeenCalledTimes(1);
+    expect(api.closeImpact).toHaveBeenCalledTimes(2);
+    expect(x.page.error()).toContain('saved but not published');
+    expect(x.page.error()).not.toContain('draft pending');
+    const text = x.render();
+    expect(text).toContain('Food / Relief Assistance has a change to what families get that is saved but not published');
+    expect(x.page.mustDecide()).toBe(true);
   });
 
   it('shows no Archived list or Archive button on an older server', async () => {

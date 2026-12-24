@@ -16,8 +16,10 @@ import {
 } from './relief-operation-checks';
 import type * as T from './relief-operations-types';
 type Actor = T.RuleContext['actor'];
-type Kind = T.RuleOriginal['kind'];
-type Transport = Pick<ReliefOperationsApi, 'programs' | 'rules' | 'saveRule' | 'publishRule' | 'revokeRule' | 'ruleOriginal'>;
+/** Matrix S S7.11: `move` saves and publishes in one command; its result reads as a publish. */
+type Kind = T.RuleOriginal['kind'] | 'move';
+type Transport = Pick<ReliefOperationsApi, 'programs' | 'rules' | 'saveRule' | 'publishRule' | 'revokeRule' | 'ruleOriginal'> &
+  Partial<Pick<ReliefOperationsApi, 'moveRule'>>;
 export interface RulePending {
   namespace: typeof C;
   environment: string;
@@ -194,7 +196,7 @@ export class ReliefRuleModel {
           p.namespace === C &&
           p.environment === this.environment &&
           sameOperationValue(p.actor, this.actor) &&
-          ['save_draft', 'publish', 'revoke'].includes(p.kind) &&
+          ['save_draft', 'publish', 'revoke', 'move'].includes(p.kind) &&
           typeof p.program_key === 'string' &&
           !!p.program_key &&
           operationUUID(p.uuid) &&
@@ -270,6 +272,20 @@ export class ReliefRuleModel {
     }
     return this.write('publish', { ...expected, reviewed_form_hash: d.form_hash, reviewed_material_hash: materialHash });
   }
+  /**
+   * Matrix S S7.11 (25 Dec 2026): the server moves a program in one step (POST …/rules/move), so New operation can never
+   * leave it saved and not published. Known by the rule context's `draft_pending`, which an older server leaves out.
+   */
+  canMoveInOneStep() {
+    const c = this.context();
+    return !!c && 'draft_pending' in c && !!this.api.moveRule;
+  }
+  async move(cycleId: string) {
+    const h = this.context()?.head;
+    if (!this.canMoveInOneStep() || !this.allowed('save_draft') || !this.allowed('publish') || !h?.active || !h.draft || !cycleId)
+      return false;
+    return this.write('move', { ...this.expectation(), cycle_id: cycleId });
+  }
   async revoke(reason: string, recordVersion: number) {
     const h = this.context()?.head;
     if (!this.allowed('revoke') || !h?.active || !reason.trim() || reason.length > 2000) return false;
@@ -308,7 +324,8 @@ export class ReliefRuleModel {
     fields:
       | Omit<T.SaveRuleDraft, 'contract' | 'client_uuid' | 'attempt_id'>
       | Omit<T.PublishRule, 'contract' | 'client_uuid' | 'attempt_id'>
-      | Omit<T.RevokeRule, 'contract' | 'client_uuid' | 'attempt_id'>,
+      | Omit<T.RevokeRule, 'contract' | 'client_uuid' | 'attempt_id'>
+      | Omit<T.MoveRule, 'contract' | 'client_uuid' | 'attempt_id'>,
   ) {
     const c = this.context();
     if (!c || !this.actor) return false;
@@ -341,7 +358,9 @@ export class ReliefRuleModel {
             ? await this.api.saveRule(p.program_key, body as T.SaveRuleDraft)
             : kind === 'publish'
               ? await this.api.publishRule(p.program_key, body as T.PublishRule)
-              : await this.api.revokeRule(p.program_key, body as T.RevokeRule);
+              : kind === 'move'
+                ? await this.api.moveRule!(p.program_key, body as T.MoveRule)
+                : await this.api.revokeRule(p.program_key, body as T.RevokeRule);
       } catch (error) {
         if (epoch !== this.epoch) return false;
         if (this.proof(error, p, hash)) {
@@ -351,7 +370,7 @@ export class ReliefRuleModel {
         throw error;
       }
       if (epoch !== this.epoch) return false;
-      this.accept(result, p, body as T.SaveRuleDraft | T.PublishRule | T.RevokeRule);
+      this.accept(result, p, body as T.SaveRuleDraft | T.PublishRule | T.RevokeRule | T.MoveRule);
       return true;
     } catch (error) {
       if (epoch === this.epoch) {
@@ -363,15 +382,17 @@ export class ReliefRuleModel {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
-  private accept(result: T.RuleOutcome, p: RulePending, before?: T.SaveRuleDraft | T.PublishRule | T.RevokeRule) {
+  private accept(result: T.RuleOutcome, p: RulePending, before?: T.SaveRuleDraft | T.PublishRule | T.RevokeRule | T.MoveRule) {
     verifyRuleContext(result?.current, this.personId, p.program_key);
     requireOperation(sameOperationValue(result.current.actor, this.actor));
     const r = result.original,
       h = result.current.head,
       prior = this.context()?.head;
+    // A move's result reads as a publish: two record versions on (save and publish), or none when it was there already.
+    const moved = p.kind === 'move';
     requireOperation(
       r?.namespace === C &&
-        r.kind === p.kind &&
+        r.kind === (moved ? 'publish' : p.kind) &&
         r.client_uuid === p.uuid &&
         r.attempt_id === p.attempt_id &&
         r.actor_user_id === p.actor.user_id &&
@@ -379,7 +400,9 @@ export class ReliefRuleModel {
         r.program_key === p.program_key &&
         operationUUID(r.record_id) &&
         operationVersion(r.before_version, true) &&
-        r.record_version === r.before_version + 1 &&
+        (moved
+          ? r.record_version === r.before_version + 2 || r.record_version === r.before_version
+          : r.record_version === r.before_version + 1) &&
         operationDate(r.recorded_at) &&
         !!h &&
         h.id === r.record_id &&
@@ -421,6 +444,8 @@ export class ReliefRuleModel {
           sameOperationValue(h.active?.material, prior?.draft?.preview.material) &&
           sameOperationValue(h.draft, prior?.draft),
       );
+    if (before && 'cycle_id' in before)
+      requireOperation(h.active?.material.cycle_id === before.cycle_id && h.draft?.form.cycle_id === before.cycle_id);
     if (before && 'reason' in before)
       requireOperation(
         r.publication_id === prior?.active?.id &&

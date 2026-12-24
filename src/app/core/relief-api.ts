@@ -107,7 +107,13 @@ export function reliefArchive(cycles: readonly Pick<ReliefCycle, 'archived_at'>[
 export interface ReliefCloseImpact {
   cycle_id: string;
   open: boolean;
-  programs: { key: string; label: string }[];
+  /**
+   * Matrix S S7.11 (25 Dec 2026), newer server: `draft_pending` marks a program with an allowance change saved and not
+   * published (closing is then refused, RELIEF_ALLOWANCE_DRAFT_PENDING); `draft_cycle_id` is the operation it names.
+   */
+  programs: { key: string; label: string; draft_pending?: boolean; draft_cycle_id?: string | null }[];
+  /** Newer server: programs saved as moving into this operation whose move was not published. */
+  incoming?: { key: string; label: string; draft_version: number }[];
   approved: number;
   under_review: number;
   waiting: number;

@@ -96,7 +96,7 @@ export class ReliefUnfinished {
       this.config.baseUrl ?? 'unconfigured',
     );
     try {
-      const why = await publishSavedAllowance(model, this.access.current().id, p.key);
+      const why = await publishSavedAllowance(model, this.access.current().id, p.key, p.unfinished.cycleId);
       if (why) {
         this.error.set(p.label + ': ' + why);
         return;

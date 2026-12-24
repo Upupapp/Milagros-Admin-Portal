@@ -487,6 +487,9 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   RELIEF_ACCESS_PARENT: 'To give access to a warehouse, also give access to the office it belongs to.',
   RELIEF_ACTUAL_ACTOR_REQUIRED:
     "Return to your own account to do this. Relief reviews, batches and stock changes can't be done while viewing as someone else.",
+  // Matrix S S7.11, S7.13 (25 Dec 2026): a move or a close while an allowance change is saved and not published.
+  RELIEF_ALLOWANCE_DRAFT_PENDING:
+    "A change to what families get is saved but not published. Open the program's allowance, publish the change or put it back, then try again.",
   RELIEF_CYCLE_WINDOW: 'The relief cycle must close after it opens. Check the dates.',
   RELIEF_EXECUTION_NOT_AVAILABLE:
     'This relief action is paused on this server right now. Any draft you saved is kept. Ask the Super Admin.',

@@ -1046,6 +1046,13 @@ export class ReliefNextRoundPage {
               p.program.label +
                 ': your last change to its allowance could not be confirmed. Open its allowance, choose Check if it was saved, then start again.',
             );
+          // Matrix S S7.11: a server that moves a program in one step is used, so it is never left saved and not published.
+          if (model.canMoveInOneStep()) {
+            if (!(await model.move(round.id)))
+              throw new Error(p.program.label + ': ' + (model.error() || 'it could not be moved to the new operation.'));
+            tick(first + i + 1);
+            continue;
+          }
           const c = model.context(),
             form = c?.head?.draft?.form;
           if (!c?.head || !form)

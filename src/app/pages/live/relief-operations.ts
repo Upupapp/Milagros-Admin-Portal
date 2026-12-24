@@ -271,9 +271,17 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
             </ul>
             <!-- Matrix S S7.11 (25 Dec 2026): closing an operation while a program's move into or out of it is unfinished left
                  no operation taking requests. It is said here, with Finish the move, and Close waits for a tick. -->
-            @if (unfinishedHere().length) {
-              <app-relief-unfinished [operation]="c.id" (finished)="closeUnfinished.set(false)" />
-              <label class="rcheck warnline"><input type="checkbox" [checked]="closeUnfinished()" (change)="closeUnfinished.set($any($event.target).checked)" />Close it anyway: the move stays unfinished</label>
+            @if (unfinishedHere().length || incomingOnly().length || closeBlocked().length) {
+              <app-relief-unfinished [operation]="c.id" (finished)="refreshImpact(c)" />
+              @for (p of incomingOnly(); track p.key) {
+                <p class="rnote warn" role="status">{{ p.label }} was being moved into this operation and the move isn’t finished. <a class="rlink" [routerLink]="['/sakuna/relief-and-logistics/program-rules', p.key]">Check its allowance</a></p>
+              }
+              @if (closeBlocked().length) {
+                <p class="rnote warn" role="status">{{ blockedNames() }} {{ closeBlocked().length === 1 ? 'has' : 'have' }} a change to what families get that is saved but not published, so this operation can’t close yet. Publish it or put it back first.
+                  @for (p of closeBlocked(); track p.key) { <a class="rlink" [routerLink]="['/sakuna/relief-and-logistics/program-rules', p.key]">Open {{ p.label }}’s allowance</a> }</p>
+              } @else {
+                <label class="rcheck warnline"><input type="checkbox" [checked]="closeUnfinished()" (change)="closeUnfinished.set($any($event.target).checked)" />Close it anyway: the move stays unfinished</label>
+              }
             }
             <!-- Matrix G (24 Dec 2026): an appeal or a waiting request left in a closed operation can never be answered, and
                  it blocks the family's next request (ac29321f). They are listed, to decide first. -->
@@ -396,15 +404,43 @@ export class ReliefOperationsPage {
   readonly closeAnyway = signal(false);
   /** Close waits for the tick while requests that nobody could answer afterwards are listed. */
   readonly mustDecide = computed(
-    () => (!!this.stuck()?.length && !this.closeAnyway()) || (!!this.unfinishedHere().length && !this.closeUnfinished()),
+    () =>
+      (!!this.stuck()?.length && !this.closeAnyway()) ||
+      !!this.closeBlocked().length ||
+      ((!!this.unfinishedHere().length || !!this.incomingOnly().length) && !this.closeUnfinished()),
   );
   /** Matrix S S7.11: the programs whose move out of, or into, the operation being closed is not finished. */
   readonly unfinishedHere = computed(() => {
     const c = this.closing();
     return c ? unfinishedRows(this.current.summaries(), c.id) : [];
   });
+  /**
+   * A newer server refuses to close while a program giving relief here has an allowance change saved and not published
+   * (`draft_pending` on the close count): it is said, with its allowance, and Close waits; no tick can override it.
+   */
+  readonly closeBlocked = computed(() => (this.impact()?.programs ?? []).filter((p) => p.draft_pending));
+  /** A newer server's programs moving into this operation that the programs read here don't show (another person's). */
+  readonly incomingOnly = computed(() =>
+    (this.impact()?.incoming ?? []).filter((p) => !this.unfinishedHere().some((u) => u.key === p.key)),
+  );
   /** Ticked when the person closes it with a program's move still unfinished, after seeing it. */
   readonly closeUnfinished = signal(false);
+  protected blockedNames() {
+    return this.closeBlocked()
+      .map((p) => p.label)
+      .join(', ');
+  }
+  /** After a move is finished or a close refused, the close count is read again (the server's word on what waits). */
+  async refreshImpact(c: ReliefCycle) {
+    this.closeUnfinished.set(false);
+    void this.current.load(true);
+    try {
+      const n = await this.api.closeImpact(c.id);
+      if (this.closing()?.id === c.id) this.impact.set(n);
+    } catch {
+      // The count read before stays; Close still waits on what it said.
+    }
+  }
   /** New operation opens on the disaster this list is about, or the one being closed (FI-32, G3.4). */
   newQuery(c?: ReliefCycle) {
     const event = c?.event_id ?? this.eventId();
@@ -574,6 +610,21 @@ export class ReliefOperationsPage {
       if (!opened) await this.load();
     } catch (e) {
       this.error.set(describeError(e));
+      // Matrix S S7.11: refused while an allowance change waits; the count is read again so the program and its link show.
+      if (e instanceof ApiError && e.code === 'RELIEF_ALLOWANCE_DRAFT_PENDING') {
+        await this.refreshImpact(c);
+        // The refusal names the programs too; they are marked if the count read again doesn't (or couldn't be read).
+        const named = (e.details as { programs?: unknown } | undefined)?.programs;
+        const n = this.impact();
+        if (n && !this.closeBlocked().length && Array.isArray(named) && this.closing()?.id === c.id) {
+          const keys = new Set(named.map((p) => (p as { key?: unknown })?.key).filter((k): k is string => typeof k === 'string'));
+          const programs = n.programs.map((p) => (keys.has(p.key) ? { ...p, draft_pending: true } : p));
+          for (const p of named as { key?: unknown; label?: unknown }[])
+            if (typeof p?.key === 'string' && !programs.some((q) => q.key === p.key))
+              programs.push({ key: p.key, label: typeof p.label === 'string' ? p.label : p.key, draft_pending: true });
+          this.impact.set({ ...n, programs });
+        }
+      }
     } finally {
       this.busy.set(false);
     }

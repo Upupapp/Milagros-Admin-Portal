@@ -904,6 +904,47 @@ describe('Matrix S S7.11 (25 Dec 2026): a start left part way never leaves a pro
     expect(doneWhenRead).toMatchObject({ id: 'round-new' });
   });
 
+  it('on a server that moves a program in one step, moves each in one call, saving and publishing nothing apart', async () => {
+    const { page, api } = await setup({ rows: [row('tulong_food', 'Food / Relief Assistance')] });
+    await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
+    page.choose('regular');
+    api.createCycle.mockImplementationOnce(async (b) => ({ id: 'round-new', ...b.data }));
+    vi.spyOn(ReliefRuleModel.prototype, 'initialize').mockImplementation(async function (this: ReliefRuleModel) {
+      this.context.set({ head: head('round-1'), draft_pending: null } as never);
+    });
+    vi.spyOn(ReliefRuleModel.prototype, 'canMoveInOneStep').mockReturnValue(true);
+    const move = vi.spyOn(ReliefRuleModel.prototype, 'move').mockResolvedValue(true);
+    const save = vi.spyOn(ReliefRuleModel.prototype, 'save');
+    const publish = vi.spyOn(ReliefRuleModel.prototype, 'publish');
+    await page.start();
+    expect(move).toHaveBeenCalledWith('round-new');
+    expect(save).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    expect(page.done()).toMatchObject({ id: 'round-new', programs: 'Food / Relief Assistance' });
+    expect(page.progress().every((p) => p.done)).toBe(true);
+  });
+
+  it('a refused one-step move names the program and the change waiting, in plain words', async () => {
+    const { page } = await setup({ rows: [row('tulong_food', 'Food / Relief Assistance')] });
+    await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
+    page.choose('regular');
+    vi.spyOn(ReliefRuleModel.prototype, 'initialize').mockImplementation(async function (this: ReliefRuleModel) {
+      this.context.set({ head: head('round-1'), draft_pending: null } as never);
+    });
+    vi.spyOn(ReliefRuleModel.prototype, 'canMoveInOneStep').mockReturnValue(true);
+    vi.spyOn(ReliefRuleModel.prototype, 'move').mockImplementation(async function (this: ReliefRuleModel) {
+      this.error.set(
+        "A change to what families get is saved but not published. Open the program's allowance, publish the change or put it back, then try again.",
+      );
+      return false;
+    });
+    await page.start();
+    expect(page.done()).toBeNull();
+    expect(page.error()).toBe(
+      "Food / Relief Assistance: A change to what families get is saved but not published. Open the program's allowance, publish the change or put it back, then try again.",
+    );
+  });
+
   it('stops with the way to check it when a change left unconfirmed can’t be confirmed, saving and publishing nothing', async () => {
     const { page } = await setup({ rows: [row('tulong_food', 'Food / Relief Assistance')] });
     await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
