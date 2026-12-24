@@ -107,7 +107,7 @@ const PROFILE_ACTIONS: Record<string, string> = {
   withdraw: 'Sharing stopped',
   adopt: 'Profile taken over',
 };
-type Dialog = '' | 'close' | 'share' | 'stop' | 'profile' | 'setup' | 'preview' | 'send' | 'review';
+type Dialog = '' | 'open' | 'close' | 'share' | 'stop' | 'profile' | 'setup' | 'preview' | 'send' | 'review';
 /** The four setup parts, as Center configuration names its tabs (owner, 15 Dec 2026: Setup holds the facts). */
 const SETUP = [
   ['rooms', 'Rooms and zones'],
@@ -1009,11 +1009,11 @@ export class LiveCentreProfiles {
   /** The status asked for while people are inside: Closed is confirmed first (Kim, 16 Dec 2026). */
   readonly insideNow = computed(() => this.readyCounts());
   readonly plural = plural;
-  /** One click on the center's status. Closed asks first while anyone is inside. */
+  /** One click on the center's status. Opening or closing it asks first (live run H1.9): residents act on either at once. */
   pickStatus(status: CentreProfile['reported_status']) {
     const c = this.record();
     if (!c || !this.canEdit() || this.busy() || c.state.profile.reported_status === status) return;
-    if (status === 'Closed' && this.insideNow()?.present) return this.dialog.set('close');
+    if (status === 'Open' || status === 'Closed') return this.dialog.set(status === 'Open' ? 'open' : 'close');
     this.changeStatus(status);
   }
   /**
@@ -1290,21 +1290,21 @@ export class LiveCentreProfiles {
   }
   dialogTitle() {
     const d = this.dialog();
-    return d === 'close'
-      ? 'Close with people inside?'
-      : d === 'share'
-        ? 'Share with residents'
-        : d === 'stop'
-          ? 'Stop sharing?'
-          : d === 'profile'
-            ? 'Update profile'
-            : d === 'setup'
-              ? 'Update setup'
-              : d === 'send'
-                ? 'Send for approval'
-                : d === 'review'
-                  ? 'Review readiness'
-                  : 'What residents see';
+    if (d === 'open') return 'Open this center?';
+    if (d === 'close') return this.insideNow()?.present ? 'Close with people inside?' : 'Close this center?';
+    return d === 'share'
+      ? 'Share with residents'
+      : d === 'stop'
+        ? 'Stop sharing?'
+        : d === 'profile'
+          ? 'Update profile'
+          : d === 'setup'
+            ? 'Update setup'
+            : d === 'send'
+              ? 'Send for approval'
+              : d === 'review'
+                ? 'Review readiness'
+                : 'What residents see';
   }
   // Profile card
   readonly hasPoint = computed(() => {
