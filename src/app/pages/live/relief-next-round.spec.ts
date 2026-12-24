@@ -126,6 +126,8 @@ async function setup(
     assignments?: unknown[];
     /** The disaster register's states by disaster id (matrix G: ended ones are marked). */
     states?: Record<string, 'active' | 'monitoring' | 'completed'>;
+    /** The disaster register's hazards by disaster id (matrix S S7.14: an operation's code starts with it). */
+    hazards?: Record<string, string>;
     /** The address's query (`?kind=disaster&event=…`, `?draft=…`). */
     query?: Record<string, string>;
     /** Operations already made, for the cycles list. */
@@ -201,7 +203,11 @@ async function setup(
       {
         provide: DisastersApi,
         useValue: {
-          list: vi.fn().mockResolvedValue({ items: Object.entries(opts.states ?? {}).map(([id, state]) => ({ disaster: { id, state } })) }),
+          list: vi.fn().mockResolvedValue({
+            items: Object.keys({ ...opts.states, ...opts.hazards }).map((id) => ({
+              disaster: { id, state: opts.states?.[id] ?? 'active', hazard: opts.hazards?.[id] ?? 'other' },
+            })),
+          }),
         },
       },
       ...(opts.draft || opts.query
@@ -458,6 +464,44 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
     expect(text).toContain('Back to Operations');
     expect(text).not.toContain('What is the new operation for?');
     expect(text).not.toContain('Try again');
+  });
+
+  it('matrix S S2.79, S7.14 (25 Dec 2026): the code starts with the disaster’s hazard, numbered within its month, not always FLOOD', async () => {
+    const m = new Date(Date.now() + 8 * 3600 * 1000),
+      stem = (w: string) => `${w}-${m.getUTCFullYear()}-${String(m.getUTCMonth() + 1).padStart(2, '0')}-R`;
+    const flood = { id: 'f14', draft: false, code: 'FLOOD-2026-12-R14', name: 'Sample flood relief', opens_at: '2026-12-24T00:00:00Z' };
+    const dry = damageEvent('00000000-0000-4000-8000-0000000000e7', 'Sample dry spell', '2026-12-01');
+    const x = await setup({
+      who: recorder(),
+      events: [dry],
+      hazards: { [dry.id]: 'drought' },
+      cycles: [
+        flood,
+        { id: 'd2', draft: false, code: stem('DROUGHT') + '2', name: 'Sample drought relief', opens_at: '2026-12-02T00:00:00Z' },
+      ],
+    });
+    await vi.waitFor(() => expect(x.page.office()).toBe(office));
+    x.page.choose('disaster');
+    await vi.waitFor(() => expect(x.page.disasters()?.length).toBe(1));
+    x.page.setDisaster(dry.id);
+    await x.page.start();
+    expect(x.api.createCycle.mock.calls[0]![0].data).toMatchObject({ code: stem('DROUGHT') + '3' });
+    TestBed.resetTestingModule();
+    // A regular operation's code says so.
+    const regular = await setup({ who: recorder(), cycles: [flood] });
+    await vi.waitFor(() => expect(regular.page.office()).toBe(office));
+    regular.page.choose('regular');
+    await regular.page.start();
+    expect(regular.api.createCycle.mock.calls[0]![0].data).toMatchObject({ code: stem('REGULAR') + '1' });
+    TestBed.resetTestingModule();
+    // A disaster recorded on this page gives its own hazard.
+    const typhoon = await setup({ who: recorder(), cycles: [flood] });
+    await vi.waitFor(() => expect(typhoon.page.office()).toBe(office));
+    typhoon.page.choose('disaster');
+    await vi.waitFor(() => expect(typhoon.page.disasters()).toEqual([]));
+    typhoon.page.setNewEvent({ ...typhoon.page.newEvent(), name: 'Sample typhoon', hazard: 'typhoon' });
+    await typhoon.page.start();
+    expect(typhoon.api.createCycle.mock.calls[0]![0].data).toMatchObject({ code: stem('TYPHOON') + '1' });
   });
 
   it('keeps a regular operation as before: kind regular, no disaster, nothing read from Damage & needs', async () => {

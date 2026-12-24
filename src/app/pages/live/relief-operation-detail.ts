@@ -122,7 +122,8 @@ import { printSheet } from '../../core/print';
                     <li>
                       <div class="gh">
                         <b>{{ g.program }}</b>
-                        @if (g.canMove) {
+                        <!-- Matrix S S2.79 (25 Dec 2026): a closed operation's allowances are not changed from it. -->
+                        @if (g.canMove && open()) {
                           <a class="btn small" [routerLink]="['/sakuna/relief-and-logistics/program-rules', g.key]" [attr.aria-label]="'Change what families get from ' + g.program">Change</a>
                         }
                       </div>

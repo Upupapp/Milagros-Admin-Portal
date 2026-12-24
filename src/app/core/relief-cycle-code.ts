@@ -31,6 +31,52 @@ export function nextCycleCode(cycles: readonly CycleLike[], now = new Date()): s
   return code;
 }
 
+/**
+ * Matrix S S2.79, S7.14 (25 Dec 2026): every operation's code started FLOOD (the newest code, one higher), whatever the
+ * disaster: a typhoon's, a drought's, a regular one. The code's first word now comes from the disaster's hazard.
+ */
+const HAZARD_WORD: Record<string, string> = {
+  typhoon: 'TYPHOON',
+  flood: 'FLOOD',
+  storm_surge: 'SURGE',
+  earthquake: 'QUAKE',
+  landslide: 'LANDSLIDE',
+  fire: 'FIRE',
+  drought: 'DROUGHT',
+};
+/** A hazard named in a disaster's name ("Typhoon Dante" → typhoon), for when the disaster register can't be read. */
+const NAMED: [RegExp, string][] = [
+  [/\b(typhoon|bagyo|tropical (storm|depression)|super typhoon)\b/i, 'typhoon'],
+  [/\b(storm surge|surge|daluyong)\b/i, 'storm_surge'],
+  [/\b(flood|flooding|baha)\b/i, 'flood'],
+  [/\b(earthquake|quake|lindol)\b/i, 'earthquake'],
+  [/\b(landslide|guho)\b/i, 'landslide'],
+  [/\b(fire|sunog)\b/i, 'fire'],
+  [/\b(drought|dry spell|el ni[nñ]o|tagtuyot)\b/i, 'drought'],
+];
+/**
+ * The first word of a new operation's code: REGULAR for a regular operation; for a disaster's, its hazard (TYPHOON, FLOOD,
+ * SURGE, QUAKE, LANDSLIDE, FIRE, DROUGHT), read from its name when the hazard is not known, else DISASTER.
+ */
+export function operationWord(kind: 'regular' | 'disaster', hazard?: string | null, name = ''): string {
+  if (kind === 'regular') return 'REGULAR';
+  const h = hazard || NAMED.find(([re]) => re.test(name))?.[1] || '';
+  return HAZARD_WORD[h] ?? 'DISASTER';
+}
+/**
+ * The next code for a new operation: `<WORD>-YYYY-MM-R<n>` in Manila time, n one more than the highest the office has for
+ * that word and month (owner, 17 Dec 2026: filled in, one higher), never a code the office already has.
+ */
+export function nextOperationCode(cycles: readonly Pick<CycleLike, 'code'>[], word: string, now = new Date()): string {
+  const manila = new Date(now.getTime() + 8 * 3600 * 1000),
+    stem = `${word}-${manila.getUTCFullYear()}-${String(manila.getUTCMonth() + 1).padStart(2, '0')}-R`,
+    used = new Set(cycles.map((c) => c.code.trim().toUpperCase())),
+    ofStem = cycles.map((c) => c.code.trim().toUpperCase()).filter((c) => c.startsWith(stem) && /^\d+$/.test(c.slice(stem.length)));
+  let n = 1 + Math.max(0, ...ofStem.map((c) => Number(c.slice(stem.length))));
+  while (used.has(stem + n) && n < 10_000) n++;
+  return stem + n;
+}
+
 /** The next name: the newest cycle's name with its last number one higher, or '' when it has no number. */
 export function nextCycleName(cycles: readonly CycleLike[]): string {
   return bump(newest(cycles)?.name ?? '') ?? '';

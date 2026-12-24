@@ -6,8 +6,8 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { allDamageEvents, DamageApi, type DamageEvent } from '../../core/damage-api';
-import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
-import { eventChoice, openFirst, readDisasterStates, type DisasterStates } from '../../core/disaster-states';
+import { DisastersApi, canReadDisasters, type Hazard } from '../../core/disasters-api';
+import { eventChoice, openFirst, readDisasterRegister, type DisasterStates } from '../../core/disaster-states';
 import { fmtDate, manilaDay } from '../../core/dates';
 import {
   DisasterStart,
@@ -24,7 +24,7 @@ import { ReliefStockApi } from '../../core/relief-stock-api';
 import { CurrentRound, canStartRound } from '../../core/relief-current-round';
 import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
-import { nextCycleCode } from '../../core/relief-cycle-code';
+import { nextOperationCode, operationWord } from '../../core/relief-cycle-code';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { ReliefRuleModel } from '../../core/relief-rule-model';
 import { ruleFormForOperation } from '../../core/relief-rule-form';
@@ -501,6 +501,8 @@ export class ReliefNextRoundPage {
   readonly draftRetry = signal(false);
   /** Each disaster's state, for marking ended ones in Which disaster? (empty when the register can't be read). */
   readonly disasterStates = signal<DisasterStates>(new Map());
+  /** Matrix S S7.14: each recorded disaster's hazard, for the first word of its operation's code. */
+  private readonly disasterHazards = signal<ReadonlyMap<string, Hazard>>(new Map());
   /** Earlier operations per disaster, so a second operation's name is told apart from the first. */
   private readonly opsPerEvent = signal<ReadonlyMap<string, number>>(new Map());
   /** The disaster the address asked for (`?event=`, FI-32), chosen once the disasters are read. */
@@ -817,12 +819,13 @@ export class ReliefNextRoundPage {
     }
     this.readingDisasters = true;
     try {
-      const [list, states] = await Promise.all([
+      const [list, { states, hazards }] = await Promise.all([
         allDamageEvents(this.damage),
-        readDisasterStates(this.register, canReadDisasters(this.access.current())),
+        readDisasterRegister(this.register, canReadDisasters(this.access.current())),
         this.countOpsPerEvent(),
       ]);
       this.disasterStates.set(states);
+      this.disasterHazards.set(hazards);
       // Matrix G: the disasters still going on first, newest first; the ended ones after, marked.
       const newest = [...list].sort((a, b) => b.started_on.localeCompare(a.started_on) || b.created_at.localeCompare(a.created_at));
       this.disasters.set(openFirst(newest, states));
@@ -992,7 +995,17 @@ export class ReliefNextRoundPage {
       }
       const data: ReliefCycleData = {
         office_id: office,
-        code: draft?.code ?? nextCycleCode(existing),
+        // Matrix S S2.79, S7.14: the code starts with the disaster's hazard (TYPHOON-2026-12-R1), not always FLOOD.
+        code:
+          draft?.code ??
+          nextOperationCode(
+            existing,
+            operationWord(
+              kind,
+              recordNew ? this.newEvent().hazard : this.disasterHazards().get(eventId ?? ''),
+              recordNew ? this.newEvent().name : (this.disasters()?.find((e) => e.id === eventId)?.name ?? ''),
+            ),
+          ),
         name: this.name().trim(),
         opens_at: this.opens(),
         closes_at: this.closes(),

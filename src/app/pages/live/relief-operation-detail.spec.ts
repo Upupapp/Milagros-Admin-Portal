@@ -245,6 +245,15 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     expect(items[1]!.querySelector('a')).toBeNull();
     expect(x.render()).not.toContain('Open Programs');
     expect(x.el.querySelector('a[href="/sakuna/relief-and-logistics/program-rules"]')).toBeNull();
+    TestBed.resetTestingModule();
+    // Matrix S S2.79 (25 Dec 2026): a closed operation offers no Change.
+    const closedOp = await setup({
+      op: cycle({ active: false, closed_at: '2026-12-24T05:00:00Z' }),
+      rows: [round('Sample food packs')],
+      summaries: [summary('Sample food packs')],
+    });
+    expect(closedOp.el.querySelectorAll('.gets li').length).toBe(1);
+    expect(closedOp.el.querySelector('.gets li a')).toBeNull();
   });
 
   it('offers Add a program: the programs giving no relief now that this person may give an allowance, and Tulong › Programs', async () => {

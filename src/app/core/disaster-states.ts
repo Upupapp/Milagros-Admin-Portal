@@ -1,4 +1,4 @@
-import type { DisasterItem, DisasterState } from './disasters-api';
+import type { DisasterItem, DisasterState, Hazard } from './disasters-api';
 
 /** Each recorded disaster's state by its id (a damage event's id is its disaster's id). */
 export type DisasterStates = ReadonlyMap<string, DisasterState>;
@@ -17,6 +17,27 @@ export async function readDisasterStates(
     return new Map((await api.list(signal)).items.map((i) => [i.disaster.id, i.disaster.state]));
   } catch {
     return new Map();
+  }
+}
+
+/**
+ * Matrix S S7.14 (25 Dec 2026): the states and the hazards from one register read, for New operation (a disaster
+ * operation's code starts with its hazard). Both empty when the person can't read the register or the read fails.
+ */
+export async function readDisasterRegister(
+  api: { list(signal?: AbortSignal): Promise<{ items: DisasterItem[] }> },
+  allowed: boolean,
+  signal?: AbortSignal,
+): Promise<{ states: DisasterStates; hazards: ReadonlyMap<string, Hazard> }> {
+  if (!allowed) return { states: new Map(), hazards: new Map() };
+  try {
+    const items = (await api.list(signal)).items;
+    return {
+      states: new Map(items.map((i) => [i.disaster.id, i.disaster.state])),
+      hazards: new Map(items.map((i) => [i.disaster.id, i.disaster.hazard])),
+    };
+  } catch {
+    return { states: new Map(), hazards: new Map() };
   }
 }
 
