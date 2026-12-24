@@ -506,7 +506,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     ];
     const t = await open('/sakuna/advisories-and-alerts?view=approvals&step=approve', (c) => {
       if (c.path === '/staff/alert-advisories') return { status: 200, body: { items: rows, next_cursor: null } };
-      if (c.path === '/staff/alert-advisories/w1/tasks')
+      if (c.path === '/staff/alert-advisories/w1/followups')
         return {
           status: 200,
           body: {
@@ -518,7 +518,7 @@ describe('FE-01 Sakuna boards (API mode)', () => {
             next_cursor: null,
           },
         };
-      if (/^\/staff\/alert-advisories\/\w+\/tasks$/.test(c.path)) return { status: 200, body: { items: [], next_cursor: null } };
+      if (/^\/staff\/alert-advisories\/\w+\/followups$/.test(c.path)) return { status: 200, body: { items: [], next_cursor: null } };
       return undefined;
     });
     await t.settle(() => t.text().includes('TEST synthetic reviewed one') && t.text().includes('Open follow-ups'));
@@ -530,8 +530,8 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     );
     expect(chips).toEqual(['All 3', 'To review 1', 'To approve 1', 'To publish 1']);
     t.body.querySelectorAll<HTMLButtonElement>('.steps .stepchip')[3].click();
-    await t.settle(() => t.text().includes('TEST synthetic approved one'));
-    expect(TestBed.inject(Router).url).toContain('step=publish');
+    // The address follows the step once the router has moved, a moment after the list changes.
+    await t.settle(() => t.text().includes('TEST synthetic approved one') && TestBed.inject(Router).url.includes('step=publish'));
     expect(t.text()).not.toContain('TEST synthetic reviewed one');
     // The withdrawn advisory's two open follow-ups (one overdue) are counted in the banner, which opens their list.
     const fig = Array.from(t.body.querySelectorAll('.bfigs .bfig')).find((x) => x.textContent!.includes('Open follow-ups'))!;
@@ -540,8 +540,9 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     Array.from(t.body.querySelectorAll<HTMLButtonElement>('app-board-tabs button'))
       .find((b) => b.textContent!.includes('Follow-ups'))!
       .click();
-    await t.settle(() => t.text().includes('TEST synthetic withdrawn with a follow-up'));
-    expect(TestBed.inject(Router).url).toContain('view=followups');
+    await t.settle(
+      () => t.text().includes('TEST synthetic withdrawn with a follow-up') && TestBed.inject(Router).url.includes('view=followups'),
+    );
     expect(t.text()).toContain('2 open · 1 overdue');
     expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/coverage/w1?step=Follow-up');
   });

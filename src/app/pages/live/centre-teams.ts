@@ -272,7 +272,8 @@ export class CentreTeamsPage {
     }
   }
   /** Team choices made here and not saved yet, on any center (live test D8.3, D8.10; FI-52). */
-  readonly dirty = () => !!this.data()?.can_assign && !this.saving() && this.unsaved().length > 0;
+  // A save in progress for one center doesn't hide the other centers' unsaved choices (FI-52).
+  readonly dirty = () => !!this.data()?.can_assign && this.unsaved().length > 0;
   /** What the leave question says: whose teams would be lost. */
   private unsavedWords() {
     const names = this.unsaved().map((c) => c.centre.name);

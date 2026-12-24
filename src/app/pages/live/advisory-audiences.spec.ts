@@ -143,7 +143,7 @@ describe('Advisory audiences (FE-24), API build', () => {
       () => !!el.querySelector('.pfacts'),
       () => f.detectChanges(),
     );
-    const facts = [...el.querySelectorAll('.pfacts > div')].map((d) => d.textContent!.replace(/\s+/g, ' ').trim());
+    const facts = [...el.querySelectorAll('.pfacts > div')].map((d) => [...d.children].map((c) => c.textContent!.trim()).join(' '));
     expect(facts).toEqual(['Active audiences 1', 'Residents in them 1', 'Checks that ran out 0']);
     button('Tawad creekside households (sample)').click();
     await until(

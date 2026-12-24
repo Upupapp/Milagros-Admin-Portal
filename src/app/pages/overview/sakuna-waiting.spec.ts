@@ -138,7 +138,11 @@ function apis() {
         next_cursor: null,
       })),
     },
-    pinned: { refresh: vi.fn(async () => undefined), items: signal([{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]) },
+    pinned: {
+      refresh: vi.fn(async () => undefined),
+      items: signal([{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]),
+      ordered: signal([{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]),
+    },
     intakes: {
       queue: vi.fn(async () => ({
         items: [
