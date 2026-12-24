@@ -383,6 +383,66 @@ describe('S05-A1 connected center screens', () => {
     expect(page.shareEvidence()).toBe('');
     expect(page.conflict()).toBe(false);
   });
+  it('a clash shows its card inside the open dialog, and Keep what I typed saves on the newer version (I2, 25 Dec 2026)', async () => {
+    const { page, api, fixture } = await setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const inDialog = (label: string) =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('[role=dialog] button')).find((b) => b.textContent!.trim() === label);
+    page.dialog.set('profile');
+    page.setText('manager', 'Typed manager');
+    page.shareEvidence.set('Typed evidence');
+    api.edit.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
+    page.save();
+    await until(() => page.conflict() && !page.busy());
+    fixture.detectChanges();
+    expect(el.querySelector('[role=dialog]')!.textContent).toContain('Someone saved a newer version');
+    expect(el.textContent!.split('Someone saved a newer version').length).toBe(2);
+    const theirs = centre(3);
+    theirs.state.profile.address = 'Their address';
+    api.get.mockResolvedValue(theirs);
+    inDialog('Compare with their version')!.click();
+    await until(() => !!page.latest() && !page.busy());
+    fixture.detectChanges();
+    inDialog('Keep what I typed')!.click();
+    fixture.detectChanges();
+    expect(page.conflict()).toBe(false);
+    expect(page.draft()).toMatchObject({ manager: 'Typed manager', address: 'Their address' });
+    expect(page.shareEvidence()).toBe('Typed evidence');
+    expect(page.dialog()).toBe('profile');
+    expect(el.querySelector('[role=dialog]')!.textContent).toContain('What you typed is kept');
+    api.edit.mockResolvedValue({ entity_id: 'centre', version: 4 });
+    page.save();
+    await until(() => api.edit.mock.calls.length === 2 && !page.busy());
+    expect(api.edit.mock.calls[1][1]).toMatchObject({ manager: 'Typed manager', address: 'Their address' });
+    expect(api.edit.mock.calls[1][2].expected_version).toBe(3);
+  });
+  it('a name another center has marks Center name and leaves the form open to correct (X1, 25 Dec 2026)', async () => {
+    const { page, api, fixture } = await setup();
+    const el = fixture.nativeElement as HTMLElement;
+    page.dialog.set('profile');
+    page.setText('name', 'Taken name');
+    page.setText('manager', 'Typed manager');
+    api.edit.mockRejectedValueOnce(new ApiError(409, 'CENTRE_DUPLICATE', 'may already exist'));
+    page.save();
+    await until(() => page.nameTaken() && !page.busy());
+    fixture.detectChanges();
+    expect(page.conflict()).toBe(false);
+    const name = Array.from(el.querySelectorAll('label'))
+      .find((l) => l.textContent!.trim().startsWith('Center name'))!
+      .querySelector('input')!;
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(name.closest('fieldset')!.disabled).toBe(false);
+    expect(el.querySelector('[role=dialog] [role=alert]')!.textContent).toContain('Another center already has this name');
+    name.value = 'Free name';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(page.nameTaken()).toBe(false);
+    expect(page.error()).toBe('');
+    api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
+    page.save();
+    await until(() => api.edit.mock.calls.length === 2 && !page.busy());
+    expect(api.edit.mock.calls[1][1]).toMatchObject({ name: 'Free name', manager: 'Typed manager' });
+  });
   it.each([401, 403])('clears protected profile and action input on denied current read (%s)', async (status) => {
     const { page, api } = await setup();
     page.shareEvidence.set('Private');

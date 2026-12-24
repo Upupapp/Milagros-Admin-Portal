@@ -84,6 +84,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
     template: 'Line {line} of the file has more or fewer columns than the template. Fix that line and upload the file again.',
     else: 'A row has more or fewer columns than the template. Fix that row and upload the file again.',
   },
+  CENTRE_DUPLICATE: 'Another center already has this name. Give this one a different name, or open that center and edit it instead.',
   CENTRE_IMPORT_OWNER: 'This import was started by someone else. Start your own import.',
   CENTRE_MANAGED: 'This evacuation centre has a managed profile. Open it from Center profiles and make the change there.',
   CENTRE_ORIGINAL_ROUTE_REQUIRED: "Original files for this record are uploaded and opened from the record's own page.",
@@ -187,7 +188,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   DIRECTORY_AVAILABILITY_SOURCE:
     'Availability needs where it was reported from and when it was checked, and that check must still be current. Fill these in and save again.',
   DIRECTORY_CHANNEL_CONFLICT:
-    'Another contact in the Coordination directory already has this phone number. Open that contact, or deal with the duplicate first.',
+    'Another contact in the Coordination directory already has this phone number. Correct the number here, or change it on that contact first.',
   DIRECTORY_CHANNEL_REQUIRED: 'Give at least one way to reach this contact: a phone number or a website that starts with https.',
   DIRECTORY_MUNICIPAL_WRITE:
     'A contact for the whole municipality needs access to the whole municipality. Choose the barangays it serves, or ask the Super Admin.',
