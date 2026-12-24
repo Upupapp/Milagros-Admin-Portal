@@ -1505,6 +1505,72 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(page.readiness().source).toBe('Sample roll call');
     expect(page.readiness().roster_checked).toBe(true);
   });
+  it('H1.10 (25 Dec 2026): a team in use links the incident that holds it, and See its history goes to the history, newest first', async () => {
+    const event = (id: string, action: string, incident?: [string, string]) => ({
+      id,
+      action,
+      recorded_at: '2026-12-24T14:0' + id + ':00Z',
+      snapshot: { readiness: null },
+      incident_id: incident?.[0] ?? null,
+      incident_ref: incident?.[1] ?? null,
+    });
+    const resource = {
+      id: 'a',
+      version: 3,
+      name: 'Sample water rescue team',
+      kind: 'team',
+      office_id: 'office',
+      barangay_ids: ['b1'],
+      lead_person_id: 'p1',
+      member_person_ids: ['p1'],
+      quantity: 1,
+      reserved_quantity: 1,
+      capabilities: [],
+      notes: '',
+      readiness: null,
+      readiness_fingerprint: null,
+    };
+    // The server pages from the oldest event: the incident the team is on is on the second page.
+    const resourceHistory = vi.fn(async (_id: string, cursor?: string) =>
+      cursor
+        ? { items: [event('4', 'allocated:x2', ['case-18', 'IR-2026-0018'])], next_cursor: null }
+        : {
+            items: [
+              event('1', 'create'),
+              event('2', 'allocated:x1', ['case-13', 'IR-2026-0013']),
+              event('3', 'released:x1', ['case-13', 'IR-2026-0013']),
+            ],
+            next_cursor: 'next',
+          },
+    );
+    const { fixture, el, page } = await render(['View', 'Edit', 'Verify'], caseAt('validated', null), 'resource-edit', '.tside', {
+      getResource: vi.fn().mockResolvedValue({ resource, readiness_current: false, reason: null, available_quantity: 0 }),
+      resourceHistory,
+    });
+    await until(
+      () => page.holding().length > 0,
+      () => fixture.detectChanges(),
+    );
+    const bar = el.querySelector('.lockbar[role="status"]')!;
+    const links = Array.from(bar.querySelectorAll('a')).map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+    expect(links).toEqual([['Open IR-2026-0018', '/sakuna/command-and-response/incident/case-18']]);
+    expect(Array.from(el.querySelectorAll('.thist .thline b')).map((b) => b.textContent)).toEqual([
+      'Sent to incident IR-2026-0018',
+      'Back from incident IR-2026-0013 · readiness to be checked again',
+      'Sent to incident IR-2026-0013',
+      'Added',
+    ]);
+    page.historyOpen.set(false);
+    fixture.detectChanges();
+    Array.from(bar.querySelectorAll('button'))
+      .find((b) => b.textContent!.includes('See its history'))!
+      .click();
+    await until(
+      () => document.activeElement?.id === 'cl-thist-h',
+      () => fixture.detectChanges(),
+    );
+    expect(page.historyOpen()).toBe(true);
+  });
   // E2E (11 Dec 2026): the last fixes from the final run.
   it('E2E (11 Dec 2026): a saved action’s note stays on the screen the page opens next, until the next action', async () => {
     const validated = { ...caseAt('validated', null, 2), triage: { decision: 'validate', requirements: [] } } as unknown as CommandCase;

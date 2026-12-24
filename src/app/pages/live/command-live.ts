@@ -69,7 +69,7 @@ import { ASSIGNMENT_REASONS, AdmissionCommand, AdmissionReviewState, reviewReaso
 import { OFFICE_ACCESS_PATH, OfficeAssignmentHint } from './office-access';
 import { PageParts } from '../page-parts';
 import { CommandFieldsSummary, filesCount, outcomeWord, queuePeople, queueWaiting, urgencyWord } from './command-fields';
-import { revealAlert } from '../reveal-alert';
+import { revealAlert, revealPart } from '../reveal-alert';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { IncidentPanel, IncidentPanelView, incidentSeverity } from '../board/incident-panel';
@@ -118,6 +118,8 @@ const CASE_VIEWS = ['incident', 'validate', 'dispatch', 'response', 'closure', '
 type ResponseDraft = Omit<Parameters<CommandApi['response']>[1], keyof CommandKey>;
 type ClosureDraft = Omit<CommandClosure, 'response_revision' | 'proposed_by_user_id' | 'proposed_at'>;
 type ResourceHistory = Awaited<ReturnType<CommandApi['resourceHistory']>>['items'][number];
+/** Pages of a team's history read at once (25 events each). */
+const HISTORY_PAGES = 8;
 type Receiving = Awaited<ReturnType<CommandApi['receiving']>>['items'][number];
 interface UploadJob {
   id: string;
@@ -5242,6 +5244,23 @@ export class LiveCommandPage {
   readonly checkOpen = signal(false);
   /** Test matrix E1.22 (24 Dec 2026): History is open and fills the side column down to the form's end (no dead space). */
   readonly historyOpen = signal(true);
+  /** What happened last comes first: the server lists the team's history from its first day. */
+  readonly newestHistory = computed(() => [...this.resourceHistory()].reverse());
+  /** Live run H1.10 (25 Dec 2026): the incidents this team is out on now, sent there and not back yet, from its history. */
+  readonly holding = computed(() => {
+    const out = new Map<string, { id: string; ref: string }>();
+    for (const h of this.resourceHistory()) {
+      const [kind, assignment = ''] = h.action.split(':');
+      if (kind === 'released') out.delete(assignment);
+      else if (kind === 'allocated' && h.incident_id) out.set(assignment, { id: h.incident_id, ref: h.incident_ref ?? 'the incident' });
+    }
+    return [...out.values()].filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i);
+  });
+  /** "See its history" goes to the history, wherever it sits on the page. */
+  showHistory() {
+    this.historyOpen.set(true);
+    revealPart(this.host, this.injector, '#cl-thist-h');
+  }
   /** Opening a new check starts on "Yes, ready to send" when the saved one has run out; staff change it if not. */
   openTeamCheck() {
     if (!this.resourceStatus()?.readiness_current && this.readiness().state !== 'available') this.setReadiness('state', 'available');
@@ -5855,11 +5874,18 @@ export class LiveCommandPage {
       epoch = this.epoch;
     if (!id) return;
     try {
-      const r = await this.api.resourceHistory(id, more ? (this.resourceHistoryCursor() ?? undefined) : undefined, this.controller?.signal);
-      if (epoch === this.epoch) {
-        this.resourceHistory.set(more ? [...this.resourceHistory(), ...r.items] : r.items);
-        this.resourceHistoryCursor.set(r.next_cursor);
+      // The server pages from the oldest, so the latest event (the incident a team is out on) is on the last page.
+      const rows = more ? [...this.resourceHistory()] : [];
+      let cursor = more ? this.resourceHistoryCursor() : null;
+      for (let i = 0; i < HISTORY_PAGES; i++) {
+        const r = await this.api.resourceHistory(id, cursor ?? undefined, this.controller?.signal);
+        if (epoch !== this.epoch) return;
+        rows.push(...r.items);
+        cursor = r.next_cursor;
+        if (!cursor) break;
       }
+      this.resourceHistory.set(rows);
+      this.resourceHistoryCursor.set(cursor);
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
