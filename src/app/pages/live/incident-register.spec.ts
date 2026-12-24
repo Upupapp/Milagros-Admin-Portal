@@ -152,6 +152,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     TestBed.inject(AccessService).signOut();
     api.restore();
     sessionStorage.clear();
+    vi.unstubAllGlobals();
   });
 
   async function open(who: string, url: string) {
@@ -236,6 +237,60 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(first.get('to')).toBe('2026-11-23');
     const source = t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!;
     expect(source.selectedOptions[0]?.textContent?.trim()).toBe('Imported');
+  });
+
+  it('N11 (25 Dec 2026): a link’s filters that can’t be used are said, never hidden behind "All sources" or left to break the page', async () => {
+    const t = await open('sa', '/sakuna/incident-reports?source=legacy&phase=bogus&from=2026-13-40&to=2026-12-32');
+    await t.settle(() => t.text().includes('IR-2026-0001'));
+    const first = new URLSearchParams(t.calls('/staff/incident-register')[0].search);
+    expect(['source', 'phase', 'from', 'to'].map((k) => first.get(k))).toEqual([null, null, null, null]);
+    expect(t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!.selectedOptions[0]?.textContent?.trim()).toBe(
+      'All sources',
+    );
+    const note = "The source, phase and dates in this link can't be used, so the list is not filtered by them.";
+    expect(t.text()).toContain(note);
+    // The person's own filter takes over: the line about the link goes.
+    const status = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
+    status.value = 'phase:validated';
+    status.dispatchEvent(new Event('change'));
+    await t.settle(() => t.calls('/staff/incident-register').some((c) => c.search.includes('phase=validated')));
+    expect(t.text()).not.toContain(note);
+  });
+
+  it('N11: a link with a From date only lists the reports from that day', async () => {
+    const t = await open('sa', '/sakuna/incident-reports?from=2026-11-04');
+    await t.settle(() => t.text().includes('IR-2026-0001'));
+    const first = new URLSearchParams(t.calls('/staff/incident-register')[0].search);
+    expect(first.get('from')).toBe('2026-11-04');
+    expect(first.get('to')).toBeNull();
+    expect(t.text()).not.toContain("can't be used");
+  });
+
+  it('T2 (25 Dec 2026): under 1100 px a tap on a report brings its panel into view; on a wide screen the page stays put', async () => {
+    let narrow = false;
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: narrow && q.includes('1100px'),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0001'));
+    t.button('List only')!.click();
+    await t.settle(() => !!t.body.querySelector('aside[aria-label="Selected report"]'));
+    const shown = vi.fn();
+    t.body.querySelector<HTMLElement>('aside[aria-label="Selected report"]')!.scrollIntoView = shown;
+    const tap = (ref: string) =>
+      Array.from(t.body.querySelectorAll<HTMLTableRowElement>('tbody tr'))
+        .find((r) => r.textContent!.includes(ref))!
+        .querySelector<HTMLButtonElement>('button.rowpick')!
+        .click();
+    tap('IR-2026-0002');
+    expect(shown).not.toHaveBeenCalled();
+    narrow = true;
+    tap('IR-2026-0001');
+    expect(shown).toHaveBeenCalledTimes(1);
+    await t.settle(() => !!t.body.querySelector('aside[aria-label="Selected report"]')?.textContent?.includes('IR-2026-0001'));
   });
 
   it('Test matrix F6.9 (24 Dec 2026): choosing Imported with no dates looks back 10 years, so past imported reports show', async () => {

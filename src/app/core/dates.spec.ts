@@ -18,6 +18,7 @@ import {
   manilaOffset,
   monthIn,
   monthYear,
+  realDate,
   timeLeft,
   timeOfDay,
   today,
@@ -109,6 +110,23 @@ describe('dates: the one date helper', () => {
     expect(dateTime(undefined)).toBe('');
     expect(fmtDate('')).toBe('');
     expect(fmtDate('2026-02-31')).toBe('2026-02-31');
+  });
+
+  it('N8, N11 (25 Dec 2026): a day that does not exist is not a day, and never an error', () => {
+    for (const good of ['2026-02-28', '2024-02-29', '2026-12-31']) expect(realDate(good)).toBe(true);
+    for (const bad of [
+      '2026-13-40',
+      '2026-12-32',
+      '2026-00-10',
+      '2026-02-31',
+      '2026-2-3',
+      '2026-12-25T00:00',
+      'bogus',
+      '',
+      null,
+      undefined,
+    ])
+      expect(realDate(bad)).toBe(false);
   });
 
   it('reads a typed date and time as Manila time, even in a browser elsewhere, and fills fields back in Manila time', async () => {

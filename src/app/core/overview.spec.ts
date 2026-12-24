@@ -116,6 +116,8 @@ describe('dates (§1.2)', () => {
     expect(rangeText('2025-12-28', '2026-01-03')).toBe('28 Dec 2025 to 3 Jan 2026');
     expect(rangeProblem('2025-01-01', '2026-01-02')).toBe('Choose 366 days or fewer.');
     expect(rangeProblem('2026-02-31', '2026-03-02')).toBe('Choose a start and an end date.');
+    // N8 (25 Dec 2026): an impossible month or day in a link threw while the page was drawn.
+    expect(rangeProblem('2026-13-40', '2026-12-32')).toBe('Choose a start and an end date.');
     expect(rangeProblem('2025-11-10', '2026-11-10')).toBe('');
   });
   it('Sakuna takes ten years (Kim, 20 Nov 2026); the other overviews keep 366 days', () => {

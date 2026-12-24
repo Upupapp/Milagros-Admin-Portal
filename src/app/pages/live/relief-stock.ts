@@ -29,7 +29,7 @@ import {
 import { OfficeAssignmentHint } from './office-access';
 import { revealAlert } from '../reveal-alert';
 import { plainKey } from '../../core/plain-words';
-import { dateTime, manilaDay } from '../../core/dates';
+import { dateTime, manilaDay, realDate } from '../../core/dates';
 import { StockBatchApi } from '../../core/stock-batch-api';
 import type { CreateBatch } from '../../core/stock-batch-api';
 import type { ReliefLot } from '../../core/relief-api';
@@ -125,8 +125,6 @@ const BATCH_LABELS: FieldLabels = {
   '/data/expires_on': 'Expiry date',
 };
 type NewBatch = { code: string; expiry: '' | 'known' | 'not_applicable'; date: string };
-/** A real calendar day, as the date box gives it (yyyy-mm-dd). */
-const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
 /** The server said no for good: the request can be corrected and sent as a new one (as New empty batch decides). */
 const refusedForGood = (e: unknown) =>
   e instanceof ApiError &&
@@ -188,12 +186,12 @@ export class ReliefStockPage {
       out: string[] = [];
     if (!b.code.trim()) out.push('Batch code');
     if (!b.expiry) out.push('Expiry');
-    else if (b.expiry === 'known' && !isDay(b.date)) out.push('Expiry date');
+    else if (b.expiry === 'known' && !realDate(b.date)) out.push('Expiry date');
     return out;
   });
   readonly pastNewExpiry = computed(() => {
     const b = this.newBatch();
-    return b.expiry === 'known' && isDay(b.date) && b.date < manilaDay();
+    return b.expiry === 'known' && realDate(b.date) && b.date < manilaDay();
   });
   /** The Item box: the warehouse office's items in use, and the chosen batch's item even when it is no longer in use. */
   readonly items = computed(() => {

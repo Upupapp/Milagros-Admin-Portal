@@ -7,7 +7,8 @@ import { ApiError } from '../../core/api-client';
 import { ReliefApi, ReliefLot, ReliefItem, ReliefWarehouse } from '../../core/relief-api';
 import { InventoryContext, ReliefStockApi, StockLot } from '../../core/relief-stock-api';
 import { CreateBatch, StockBatchApi } from '../../core/stock-batch-api';
-import { StockBatchCreatePage, batchDateValid, joinedTail, validBatchPending } from './stock-batch-create';
+import { realDate } from '../../core/dates';
+import { StockBatchCreatePage, joinedTail, validBatchPending } from './stock-batch-create';
 import { until } from '../../../testing/until';
 const actor: Person = {
   id: 'creator',
@@ -337,8 +338,8 @@ describe('empty batch creation and current identity safety', () => {
     expect(s.api.current).not.toHaveBeenCalled();
   });
   it('validates explicit expiry without inferring usability or accepting stock input in a retained body', () => {
-    expect(batchDateValid('2026-02-30')).toBe(false);
-    expect(batchDateValid('2024-02-29')).toBe(true);
+    expect(realDate('2026-02-30')).toBe(false);
+    expect(realDate('2024-02-29')).toBe(true);
     const p = {
       schema: 1,
       actor: 'a',

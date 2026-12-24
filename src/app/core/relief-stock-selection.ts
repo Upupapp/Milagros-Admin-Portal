@@ -25,15 +25,10 @@ export interface PhysicalStockSelectionView {
   binding?: string;
 }
 export function stockChoiceReservable(row: PhysicalStockChoice | undefined, claim: PhysicalStockSelectionView['claim']): boolean {
-  const dateValid = (value: string | null) =>
-    !!value &&
-    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    Number.isFinite(Date.parse(value + 'T00:00:00Z')) &&
-    new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
   if (
     !row ||
     !row.item.active ||
-    (row.expiry_kind === 'known' && !dateValid(row.expires_on)) ||
+    (row.expiry_kind === 'known' && !realDate(row.expires_on)) ||
     (row.expiry_kind === 'not_applicable' && row.expires_on !== null) ||
     row.item.unit.unit_code !== claim.unit.unit_code ||
     row.item.unit.precision !== claim.unit.precision ||

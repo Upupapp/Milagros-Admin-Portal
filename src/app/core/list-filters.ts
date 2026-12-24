@@ -2,8 +2,9 @@ import { DestroyRef, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { AccessService, visibleBarangays } from './access';
 import { BARANGAYS } from './barangays';
+import { realDate } from './dates';
 import { tabByKey } from './nav';
-import { rangeText, realDate } from './overview';
+import { rangeText } from './overview';
 
 /**
  * OVERVIEW-SPEC §9: the list pages read the overview's filters from the web address, so a KPI tile lands on the same

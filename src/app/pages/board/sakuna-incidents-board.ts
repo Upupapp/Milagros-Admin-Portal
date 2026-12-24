@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -8,6 +8,7 @@ import { ExportButtons } from '../live/export-buttons';
 import { IncidentSummary } from '../live/incident-summary';
 import { LiveIncidentRegister } from '../live/incident-register';
 import { CursorPager, ListState } from '../live/live-bits';
+import { showPanel } from '../live/split-css';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs, waited } from './board-kit';
 import { FilterPanel } from '../filter-panel';
@@ -136,6 +137,7 @@ const TYPE_ICON: Record<string, string> = {
         <app-incident-summary [data]="analytics()" [loading]="aLoading()" [error]="aError()" />
       </section>
     } @else {
+      @if (addressNote()) { <p class="notice warn" role="status">{{ addressNote() }}</p> }
       @for (n of sourceNotes(); track n) { <p class="notice warn" role="status">{{ n }}</p> }
       @if (layout() === 'map') {
         <!-- With no report to map (15 Dec 2026), the empty tall map is dropped and the list takes the row: no empty card. -->
@@ -280,6 +282,7 @@ const TYPE_ICON: Record<string, string> = {
 })
 export class SakunaIncidentsBoard extends LiveIncidentRegister {
   private readonly who = inject(AccessService);
+  private readonly board = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly waited = waited;
   protected readonly exportOpen = signal(false);
   /**
@@ -361,8 +364,14 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
     });
   }
 
+  /**
+   * Edge case T2 (25 Dec 2026): under 1100px the panel sits below the whole list (and the map above it), so a tap on a
+   * report brings the panel, or the map with the report's card, into view; before, the tap seemed to do nothing.
+   */
   protected pick(x: RegisterItem) {
     this.pickedKey.set(x.kind + x.id);
+    const board = this.board.nativeElement;
+    showPanel(board.querySelector<HTMLElement>('aside.bpanel') ?? board.querySelector<HTMLElement>('.mapsplit app-incident-map'), 1100);
   }
   protected isPicked(x: RegisterItem) {
     return this.pickedKey() === x.kind + x.id;

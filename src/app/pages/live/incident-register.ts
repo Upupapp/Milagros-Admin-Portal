@@ -117,6 +117,7 @@ export interface DisasterName {
         @if (analytics()) { <app-export-buttons dataset="incident-analytics" [query]="analyticsQuery()" label="Export this summary" /> }
       </section>
     } @else {
+    @if (addressNote()) { <p class="note warn" role="status">{{ addressNote() }}</p> }
     @for (n of sourceNotes(); track n) { <p class="note warn" role="status">{{ n }}</p> }
     @if (canExport()) { <app-export-buttons dataset="incident-register" [query]="exportQuery()" label="Export this list (every matching report, not just this page)" /> }
 
@@ -266,23 +267,53 @@ export class LiveIncidentRegister {
   });
   /** §9: dates, incident type and barangay from an overview tile's link, so the list shows the same reports. */
   private readonly fromOverview = readOverviewQuery(inject(ActivatedRoute), this.access, 'sakuna');
-  /** `?source=imported` (an import's "See the imported incident reports"), or another of the source filter's values. */
+  /**
+   * `?source=imported` (an import's "See the imported incident reports"), or another of the source filter's values. Edge
+   * case N11 (25 Dec 2026): `legacy` is no longer a choice in Source, so a link can't filter by it behind "All sources".
+   */
   private readonly sourceParam = (inject(ActivatedRoute).snapshot?.queryParamMap?.get('source') ?? '') as NonNullable<
     RegisterFilters['source']
   >;
   /** `?phase=received` (the overview's Awaiting validation and Responding figures): the list on that command phase. */
   private readonly phaseParam = inject(ActivatedRoute).snapshot?.queryParamMap?.get('phase') ?? '';
   readonly filters = signal<RegisterFilters>({
-    source: ['resident', 'staff', 'legacy', 'imported'].includes(this.sourceParam) ? this.sourceParam : '',
+    source: ['resident', 'staff', 'imported'].includes(this.sourceParam) ? this.sourceParam : '',
     ...(this.sourceParam === 'imported' ? importedIncidentRange() : {}),
     ...(this.phaseParam in PHASE_LABELS && this.phaseParam !== 'legacy_closed' ? { phase: this.phaseParam } : {}),
     // Test matrix C3.4: `?status=open` (the overview's Active incidents) lists the reports not closed yet.
     ...(!this.phaseParam && inject(ActivatedRoute).snapshot?.queryParamMap?.get('status') === 'open' ? { open_only: 'true' as const } : {}),
-    ...(this.fromOverview.from && this.fromOverview.to && this.fromOverview.from <= this.fromOverview.to
-      ? { from: this.fromOverview.from, to: this.fromOverview.to }
-      : {}),
+    // N11: one date alone filters too, as it does in the Filters panel; a From after the To is not used.
+    ...(this.fromOverview.from && this.fromOverview.to && this.fromOverview.from > this.fromOverview.to
+      ? {}
+      : {
+          ...(this.fromOverview.from ? { from: this.fromOverview.from } : {}),
+          ...(this.fromOverview.to ? { to: this.fromOverview.to } : {}),
+        }),
     ...(this.fromOverview.type in INCIDENT_TYPE_LABELS ? { type: this.fromOverview.type } : {}),
   });
+  /** N11: the parts of the link's own filter that can't be used, said until the person changes the filters; else ''. */
+  readonly addressNote = signal(
+    (() => {
+      const q = inject(ActivatedRoute).snapshot?.queryParamMap,
+        f = this.filters(),
+        asked = (k: string) => (q?.get(k) ?? '').trim();
+      const bad = [
+        asked('source') && !f.source ? 'source' : '',
+        asked('phase') && !f.phase ? 'phase' : '',
+        asked('type') && !f.type ? 'type' : '',
+        (asked('from') && f.from !== asked('from')) || (asked('to') && f.to !== asked('to')) ? 'dates' : '',
+      ].filter(Boolean);
+      if (!bad.length) return '';
+      const named = bad.length === 1 ? bad[0] : bad.slice(0, -1).join(', ') + ' and ' + bad.at(-1);
+      return (
+        'The ' +
+        named +
+        " in this link can't be used, so the list is not filtered by " +
+        (bad.length > 1 || named === 'dates' ? 'them' : 'it') +
+        '.'
+      );
+    })(),
+  );
   readonly loading = signal(false);
   readonly error = signal('');
   readonly denied = signal('');
@@ -545,6 +576,7 @@ export class LiveIncidentRegister {
     if ((this.filters().q ?? '') !== q) this.set({ q });
   }
   set(patch: Partial<RegisterFilters>) {
+    if (['source', 'phase', 'type', 'from', 'to'].some((k) => k in patch)) this.addressNote.set('');
     this.filters.update((f) => ({ ...f, ...patch }));
   }
   /**
@@ -564,6 +596,7 @@ export class LiveIncidentRegister {
     });
   }
   clearFilters() {
+    this.addressNote.set('');
     this.filters.set({ source: '' });
   }
   more() {

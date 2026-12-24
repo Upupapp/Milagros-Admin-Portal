@@ -15,21 +15,13 @@ import { Toasts } from '../../core/toast';
 import { BackLink } from '../back-link';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
-import { fmtDate, manilaDay } from '../../core/dates';
+import { fmtDate, manilaDay, realDate } from '../../core/dates';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 
 type UnitPreview = { unit_code: string; precision: number; item_version: number; warehouse_version: number };
 type Pending = { schema: 1; actor: string; body: CreateBatch; preview: UnitPreview; received: boolean };
 const blank = () => ({ warehouse: '', item: '', code: '', expiry: '', date: '' });
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && !!v.trim() && v.length <= max;
-export function batchDateValid(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    Number.isFinite(Date.parse(value + 'T00:00:00Z')) &&
-    new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value
-  );
-}
 /**
  * What was typed after the suggested code, when it reads as a code of its own (letters and a dash, like
  * "FFP-BEN-A"): "FFP-2026-12-C2" is a code built on the suggestion, "FFP-2026-12-CFFP-BEN-A" is two run together.
@@ -60,7 +52,7 @@ export function validBatchPending(value: unknown, actor: string): value is Pendi
     text(d.item_id, 200) &&
     text(d.lot_code, 2000) &&
     ['known', 'unknown', 'not_applicable'].includes(d.expiry_kind) &&
-    (d.expiry_kind === 'known' ? batchDateValid(d.expires_on) : d.expires_on === null) &&
+    (d.expiry_kind === 'known' ? realDate(d.expires_on) : d.expires_on === null) &&
     text(u.unit_code, 100) &&
     Number.isInteger(u.precision) &&
     u.precision >= 0 &&
@@ -139,7 +131,7 @@ export class StockBatchCreatePage {
     return (
       text(f.code.trim(), 2000) &&
       ['known', 'unknown', 'not_applicable'].includes(f.expiry) &&
-      (f.expiry !== 'known' || batchDateValid(f.date)) &&
+      (f.expiry !== 'known' || realDate(f.date)) &&
       !!w &&
       !!i &&
       w.id === f.warehouse &&
@@ -172,13 +164,13 @@ export class StockBatchCreatePage {
     if (!f.item) return 'Choose an item';
     if (!f.code.trim()) return 'Enter a batch code';
     if (!f.expiry) return 'Choose the expiry';
-    if (f.expiry === 'known' && !batchDateValid(f.date)) return 'Choose the expiry date';
+    if (f.expiry === 'known' && !realDate(f.date)) return 'Choose the expiry date';
     return '';
   });
   /** A known expiry date that is already past (Manila day): allowed, but the batch can't move or be handed out. */
   readonly pastExpiry = computed(() => {
     const f = this.form();
-    return f.expiry === 'known' && batchDateValid(f.date) && f.date < manilaDay();
+    return f.expiry === 'known' && realDate(f.date) && f.date < manilaDay();
   });
   /** Test matrix G4.2 (24 Dec 2026): the expiry reads "30 Jun 2027", as on every other page. */
   expiryText(kind: string, on: string | null) {

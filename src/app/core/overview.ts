@@ -1,7 +1,7 @@
 import { Person, visibleBarangays } from './access';
 import { describeError } from './api-client';
 import { BARANGAYS } from './barangays';
-import { MONTHS, manilaDay, timeOfDay } from './dates';
+import { MONTHS, manilaDay, realDate, timeOfDay } from './dates';
 import { num, peso } from './money';
 import { RegisterSource, sourceReason } from './incident-register-api';
 import { TAB_ITEMS, tabByKey } from './nav';
@@ -64,9 +64,6 @@ export const MAX_RANGE_DAYS_OF: Record<OverviewSection, number> = {
 };
 
 const DAY = 86_400_000;
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
-/** A real calendar date (2026-02-31 is not). */
-export const realDate = (d: string) => ISO.test(d) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
 /** Today in Manila, as YYYY-MM-DD. */
 export const manilaToday = (now = new Date()) => manilaDay(now);
 export const shiftDay = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);

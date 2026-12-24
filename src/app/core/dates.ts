@@ -56,6 +56,13 @@ export function instant(v: When): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
+/**
+ * A real calendar day as an address or a date box gives it ("2026-02-28"), or false: 2026-02-31, 2026-13-40 and text are
+ * not days. Edge cases N8, N11 (25 Dec 2026): the one check for a typed or linked day; the older copies threw on an
+ * impossible month or day instead of answering false, which broke the page while it was drawn.
+ */
+export const realDate = (v: unknown): v is string => typeof v === 'string' && BARE.test(v) && instant(v) !== null;
+
 /** Manila calendar and clock parts of an instant. */
 function parts(t: number) {
   const x = new Date(t + MANILA);
