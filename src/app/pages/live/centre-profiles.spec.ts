@@ -455,6 +455,9 @@ describe('S05-A1 connected center screens', () => {
     fixture.detectChanges();
     expect(el.querySelector('[role=dialog]')!.textContent).toContain('Someone saved a newer version');
     expect(el.textContent!.split('Someone saved a newer version').length).toBe(2);
+    // Said aloud as it appears, without reading both versions out.
+    const said = Array.from(el.querySelectorAll('[role=dialog] [role=alert]')).map((x) => x.textContent!);
+    expect(said.some((x) => x.includes('Someone saved a newer version') && x.includes('What you typed is kept.'))).toBe(true);
     const theirs = centre(3);
     theirs.state.profile.address = 'Their address';
     api.get.mockResolvedValue(theirs);
