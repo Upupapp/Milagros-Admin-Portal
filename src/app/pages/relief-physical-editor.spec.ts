@@ -189,8 +189,22 @@ describe('normal physical action presentation boundaries', () => {
     const c = physicalFixture('released');
     c.approved.unit.precision = 0;
     c.release!.quantity = '2';
-    const { page } = await setup(c);
+    const { page, fixture } = await setup(c);
+    const el = fixture.nativeElement as HTMLElement,
+      amounts = () => {
+        fixture.detectChanges();
+        return Array.from(el.querySelectorAll('label.field'))
+          .filter((l) => /^(Usable|Damaged|Missing) items/.test(l.textContent!.trim()))
+          .map((l) => l.querySelector('input')!);
+      };
     receiptFields(page);
+    // S8 (25 Dec 2026): the reason is tied to the three boxes; they are marked wrong only once all three are typed.
+    expect(amounts()).toHaveLength(3);
+    page.update('usable', '');
+    for (const box of amounts()) {
+      expect(el.querySelector('#' + box.getAttribute('aria-describedby'))!.textContent).toContain('Fill in all three amounts');
+      expect(box.getAttribute('aria-invalid')).toBeNull();
+    }
     page.update('usable', '2.5');
     expect(page.receiptProblem()).toMatch(/^Enter whole numbers of .+, like 2 or 0, with no spaces\.$/);
     page.update('usable', '2 ');
@@ -199,8 +213,13 @@ describe('normal physical action presentation boundaries', () => {
     expect(page.receiptProblem()).toBe('Fill in all three amounts, using 0 where there are none.');
     page.update('usable', '1');
     expect(page.receiptProblem()).toBe('The three amounts do not add up to the quantity released yet.');
+    for (const box of amounts()) {
+      expect(box.getAttribute('aria-invalid')).toBe('true');
+      expect(el.querySelector('#' + box.getAttribute('aria-describedby'))!.textContent).toContain('do not add up');
+    }
     page.update('usable', '2');
     expect(page.receiptProblem()).toBe('');
+    for (const box of amounts()) expect(box.hasAttribute('aria-invalid') || box.hasAttribute('aria-describedby')).toBe(false);
   });
   it('edge matrix J27 and I34 (24 Dec 2026): a time in the future or before the step it follows is said, and nothing can be sent', async () => {
     const { page, fixture } = await setup(physicalFixture('released'));
@@ -216,6 +235,11 @@ describe('normal physical action presentation boundaries', () => {
     expect(page.canSubmit()).toBe(false);
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain("When it happened can't be in the future.");
+    const when = (fixture.nativeElement as HTMLElement).querySelector('input[type="datetime-local"]')!;
+    expect(when.getAttribute('aria-invalid')).toBe('true');
+    expect((fixture.nativeElement as HTMLElement).querySelector('#' + when.getAttribute('aria-describedby'))!.textContent).toContain(
+      "can't be in the future",
+    );
     page.update('occurredAt', reliefLocalTime(new Date(Date.parse(physicalFixtureTime) - 3_600_000).toISOString()));
     page.physical.set(true);
     page.reviewed.set(true);

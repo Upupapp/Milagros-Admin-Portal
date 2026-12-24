@@ -621,6 +621,10 @@ describe('Owner, 13 Dec 2026: Record evidence asks before leaving and leads on o
     const el = h.routeNativeElement as HTMLElement;
     expect(button(el, 'Continue').disabled).toBe(true);
     expect(text()).toContain('Fill in Hazard, Risk category, Assessed on, Review expiry, Method, Evidence source to continue.');
+    // S8 (25 Dec 2026): the line is tied to the fields' group and to the button it keeps greyed.
+    expect(el.querySelector('#ev-missing')!.textContent).toContain('Fill in Hazard');
+    expect(el.querySelector('fieldset.pbody')!.getAttribute('aria-describedby')).toBe('ev-missing');
+    expect(button(el, 'Continue').getAttribute('aria-describedby')).toBe('ev-missing');
     // ngModel edits the draft in place; here the signal is set so the test's change detection sees it.
     page.draft.set({
       ...page.draft()!,

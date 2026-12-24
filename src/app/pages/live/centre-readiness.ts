@@ -10,7 +10,7 @@ import {
   readinessActionLabel,
   readinessReasonLabel,
 } from '../../core/centre-readiness-copy';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -36,6 +36,7 @@ import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
+import { TabKeys } from '../tab-keys';
 
 type Step = 'declaration' | 'opening' | 'review' | 'decision' | 'history';
 type Fact = 'unknown' | 'yes' | 'no';
@@ -163,7 +164,7 @@ export function readinessSubmitBlockers(reasons: readonly string[]): string[] {
 const localDate = (s: string | null) => (s ? manilaInput(s) : '');
 @Component({
   selector: 'app-live-centre-readiness',
-  imports: [DidNote, BackLink, NotHere, FormsModule, RouterLink, Icon],
+  imports: [DidNote, BackLink, NotHere, FormsModule, RouterLink, Icon, TabKeys],
   templateUrl: './centre-readiness.html',
   styleUrls: ['../readiness-opening.css', './centre-readiness.css'],
 })
@@ -196,6 +197,14 @@ export class LiveCentreReadiness {
   readonly latest = signal<RView | null>(null);
   readonly draft = signal<Draft>(blank());
   readonly step = signal<Step>('declaration');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  /** S7 (25 Dec 2026): Next, Back and Review take the focus to the heading of the step they open; the tabs keep it. */
+  goStep(step: Step) {
+    if (step === this.step()) return;
+    this.step.set(step);
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('.rmain h2')?.focus(), { injector: this.injector });
+  }
   readonly history = signal<RHistory[]>([]);
   readonly historyCursor = signal<string | null>(null);
   readonly historyError = signal('');
@@ -558,14 +567,14 @@ export class LiveCentreReadiness {
       this.error.set('');
       this.diagnosticCode.set('');
       // The tab with the first red box opens, so the person sees it.
-      this.step.set(miss.some((m) => m[0] !== 'opening_source') ? 'declaration' : 'opening');
+      this.goStep(miss.some((m) => m[0] !== 'opening_source') ? 'declaration' : 'opening');
       return;
     }
     this.reviewTried.set(false);
     // The plan's own line under Opening plan says why (and goes once a fitting plan is chosen).
     if (this.planProblem()) {
       this.error.set('');
-      this.step.set('opening');
+      this.goStep('opening');
       return;
     }
     try {
@@ -611,7 +620,7 @@ export class LiveCentreReadiness {
       });
       this.error.set('');
       this.diagnosticCode.set('');
-      this.step.set('review');
+      this.goStep('review');
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : 'Check the proposed material.');
     }

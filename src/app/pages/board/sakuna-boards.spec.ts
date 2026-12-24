@@ -875,6 +875,9 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(card('TEST new desk').querySelector('input[role=switch]')).toBeNull();
     // Verified, not shown: switching on publishes it.
     const on = card('TEST verified desk').querySelector<HTMLInputElement>('input[role=switch]')!;
+    // S4 (25 Dec 2026): each switch says whose contact it is, after the words shown beside it.
+    expect(on.getAttribute('aria-label')).toBe('Show in app: TEST verified desk');
+    expect(card('TEST live desk').querySelector('input[role=switch]')!.getAttribute('aria-label')).toBe('Shown in app: TEST live desk');
     on.checked = true;
     on.dispatchEvent(new Event('change'));
     await t.settle(() => api.calls.some((c) => c.path === '/staff/coordination-contacts/c2/publish'));

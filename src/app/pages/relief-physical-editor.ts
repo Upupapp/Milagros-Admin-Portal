@@ -196,6 +196,8 @@ export class ReliefPhysicalEditor {
       return 'Damaged and missing must be 0 for this program.';
     return 'The three amounts do not add up to the quantity released yet.';
   });
+  /** S8 (25 Dec 2026): the amounts are marked wrong once all three are typed and still can't be saved, not while one is empty. */
+  readonly receiptWrong = computed(() => !!this.receiptProblem() && [this.usable(), this.damaged(), this.missing()].every((v) => v.trim()));
   /**
    * Edge matrix J27 and I34 (24 Dec 2026): why "When it happened" can't be used, in words, before anything is sent: it
    * is in the future, or before the step it follows (the server's rule: the same second is allowed). '' when it can.

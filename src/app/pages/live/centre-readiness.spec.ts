@@ -672,6 +672,38 @@ describe('center readiness summary and tabs', () => {
     return aside;
   }
   afterEach(() => sessionStorage.clear());
+  it('S7 (25 Dec 2026): the arrow keys move between the tabs, and Next and Back take the focus to the step they open', async () => {
+    const { fixture, page, el } = await render(saved());
+    const key = (name: string, init: KeyboardEventInit) => {
+      const from = tab(el, name);
+      from.focus();
+      from.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+      fixture.detectChanges();
+    };
+    key('Readiness & source', { key: 'ArrowRight' });
+    expect(page.step()).toBe('opening');
+    expect(document.activeElement).toBe(tab(el, 'Opening counts'));
+    // Review material is off until something was reviewed, so the arrows pass it.
+    key('Opening counts', { key: 'ArrowRight' });
+    expect(page.step()).toBe('decision');
+    key('MDRRMO decision', { key: 'Home' });
+    expect(page.step()).toBe('declaration');
+    // Alt and an arrow is the browser's own Back and Forward.
+    key('Readiness & source', { key: 'ArrowRight', altKey: true });
+    expect(page.step()).toBe('declaration');
+    const press = (name: string) =>
+      (Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent!.includes(name)) as HTMLButtonElement).click();
+    press('Next: Opening counts');
+    await until(
+      () => document.activeElement === el.querySelector('#ro-h'),
+      () => fixture.detectChanges(),
+    );
+    press('Back');
+    await until(
+      () => document.activeElement === el.querySelector('#rd-h'),
+      () => fixture.detectChanges(),
+    );
+  });
   it('opens on Readiness & source, gates Review material until reviewed, and keeps the summary on every tab', async () => {
     const { fixture, page, el } = await render(saved());
     expect(tabs(el).map((t) => t.textContent!.trim())).toEqual([

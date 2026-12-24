@@ -37,6 +37,9 @@ function render(v: AdvisoryPhoneView) {
 const PROTECTIVE = 'Protective actions from this message are not presented as current. Check the latest verified guidance.';
 
 describe('advisory phone: the app advisory page and notification (section 4, 19 Dec 2026)', () => {
+  it('S9 (25 Dec 2026): is no live region, so a screen reader does not read the message again while it is typed', () => {
+    expect(render(view()).el.querySelector('[aria-live], [role=status], [role=alert]')).toBeNull();
+  });
   it('words a withdrawn advisory as the app does and shows only its title and the note', () => {
     const { el, phone } = render(view({ phase: 'ended', ended: 'withdrawn' }));
     expect(el.querySelector('.pstate')!.textContent).toBe('Withdrawn · do not act on this message');

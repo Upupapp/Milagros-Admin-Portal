@@ -1370,7 +1370,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         proposed_at: '2026-11-09T06:55:00Z',
       },
     } as unknown as CommandCase;
-    const { fixture, el } = await render(['View', 'Close'], proposed, 'closure-review', '.rpanel');
+    const { fixture, el, page } = await render(['View', 'Close'], proposed, 'closure-review', '.rpanel');
     const report = el.querySelector('section.crev')!;
     expect(report.querySelector('h2')!.textContent).toBe('What the responder reported');
     expect(words(report.querySelectorAll('.ctiles dd'))).toEqual(['Resolved', '6', '9 Nov 2026, 2:55 PM']);
@@ -1378,6 +1378,19 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const panel = el.querySelector('.railcol .rpanel')!;
     expect(panel.querySelector('h2')!.textContent).toBe('Your review');
     expect(panel.querySelector('button.primary')!.textContent!.trim()).toBe('Choose a decision first');
+    // S8 (25 Dec 2026): a decision with no Reason marks the box and ties the words to it, until one is typed.
+    const reason = panel.querySelector('textarea')!;
+    expect(reason.getAttribute('aria-invalid')).toBeNull();
+    page.reviewDecision.set('return');
+    fixture.detectChanges();
+    page.review();
+    fixture.detectChanges();
+    expect(reason.getAttribute('aria-invalid')).toBe('true');
+    expect(panel.querySelector('#' + reason.getAttribute('aria-describedby'))!.textContent).toContain('Write the reason for your decision');
+    page.reviewReason.set('Sample: add the photo of the house.');
+    fixture.detectChanges();
+    expect(reason.getAttribute('aria-invalid')).toBeNull();
+    expect(panel.querySelector('#review-why')).toBeNull();
     expect(el.querySelector('#cl-disaster-now')).toBeNull();
     click(panel as HTMLElement, 'Map and record details');
     fixture.detectChanges();

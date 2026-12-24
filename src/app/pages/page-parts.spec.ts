@@ -55,6 +55,34 @@ describe('PageParts', () => {
     expect(el.querySelector('.pager')!.textContent).toContain('Step 2 of 3');
   });
 
+  it('S7 (25 Dec 2026): Space works a step control, and Next, Back and a step take the focus to the heading they open', async () => {
+    const { f, el, shown } = await setup();
+    document.body.appendChild(el);
+    // Nothing takes the focus while the page opens.
+    expect(el.contains(document.activeElement)).toBe(false);
+    const control = (name: string) =>
+      Array.from(el.querySelectorAll<HTMLAnchorElement>('a[role="button"]')).find((a) => a.textContent!.includes(name))!;
+    const press = (name: string) => {
+      const e = new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true });
+      control(name).dispatchEvent(e);
+      f.detectChanges();
+      return e;
+    };
+    expect(press('Next: Validate').defaultPrevented).toBe(true);
+    expect(shown()).toEqual(['Validate']);
+    expect(document.activeElement?.textContent).toBe('Validate');
+    press('Back: Report');
+    expect(shown()).toEqual(['Report']);
+    expect(document.activeElement?.textContent).toBe('Report');
+    // Space in a field is only a space.
+    press('Next: Validate');
+    const typed = new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true });
+    el.querySelector('input[name=why]')!.dispatchEvent(typed);
+    expect(typed.defaultPrevented).toBe(false);
+    expect(shown()).toEqual(['Validate']);
+    el.remove();
+  });
+
   it("opens on the page's main step, and an alert in a hidden step brings it forward", async () => {
     const { f, shown } = await setup('Validate');
     await until(

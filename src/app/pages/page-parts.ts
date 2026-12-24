@@ -27,9 +27,14 @@ function ownText(head: Element): string {
   return copy.textContent ?? '';
 }
 
+/** The heading that names a step. */
+const headOf = (el: HTMLElement) =>
+  el.querySelector<HTMLElement>(':scope > h2, :scope > legend, :scope > summary, :scope > .bhead > h2, :scope > .named > h2');
+
 @Component({
   selector: 'app-page-parts',
   imports: [RouterLink, Icon],
+  host: { '(keydown.space)': 'space($event)' },
   template: `
     @if (wide() && parts().length > 1) {
       <nav class="steps full" [attr.aria-label]="label()">
@@ -151,24 +156,43 @@ export class PageParts implements AfterViewInit {
       from = this.at(),
       leave = e && i !== from ? this.leave() : null;
     if (!p) return;
-    if (!leave) return this.move(p);
+    if (!leave) return this.move(p, !!e);
     if (this.asking) return;
     this.asking = true;
     void leave(i > from, this.parts()[from]?.label ?? '')
       .catch(() => false)
       .then((ok) => {
         this.asking = false;
-        if (ok || i < from) this.move(p);
+        if (ok || i < from) this.move(p, true);
       });
   }
 
-  private move(p: Part) {
+  private move(p: Part, focus = false) {
     this.picked = true;
     this.chosen.set({ el: p.el, label: p.label });
     this.apply();
     p.el.scrollIntoView?.({ block: 'nearest' });
+    if (focus) this.focusHead(p.el);
     // Two frames: after an asked-for leave the step row is drawn one frame later.
     this.later(() => this.later(() => this.keepStepInView()));
+  }
+
+  /**
+   * S7 (25 Dec 2026): Next, Back and a step's own button take the focus to the heading of the step they open, so a screen
+   * reader reads it and Tab goes on from there.
+   */
+  private focusHead(el: HTMLElement) {
+    const head = headOf(el);
+    if (head && head.tagName !== 'SUMMARY') head.tabIndex = -1;
+    head?.focus({ preventScroll: true });
+  }
+
+  /** The step controls are links acting as buttons, so Space works them as it does a button (Enter already does). */
+  protected space(e: Event) {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('a[role="button"]');
+    if (!a || e.defaultPrevented) return;
+    e.preventDefault();
+    a.click();
   }
 
   /** On a phone the step row scrolls sideways: bring the current step into the row's view, without moving the page. */
@@ -204,7 +228,7 @@ export class PageParts implements AfterViewInit {
     if (!box) return;
     const parts: Part[] = [];
     for (const el of Array.from(box.children) as HTMLElement[]) {
-      const head = el.querySelector(':scope > h2, :scope > legend, :scope > summary, :scope > .bhead > h2, :scope > .named > h2');
+      const head = headOf(el);
       const label = (head ? ownText(head) : '').replace(/\s+/g, ' ').trim();
       if (label) parts.push({ el, label: label.length > 48 ? label.slice(0, 46).trimEnd() + '…' : label });
       else el.style.removeProperty('display');

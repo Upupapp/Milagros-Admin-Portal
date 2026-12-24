@@ -85,7 +85,8 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
       <button type="button" [class.on]="tab() === 'sms'" [attr.aria-pressed]="tab() === 'sms'" (click)="tab.set('sms')">SMS</button>
     </div>
     @let v = view();
-    <div class="phone" aria-live="polite">
+    <!-- S9 (25 Dec 2026): not a live region: the form beside it already has the words, so they are not read twice while typing. -->
+    <div class="phone">
       <div class="screen" [class.lock]="tab() === 'lock'">
         <span class="island" aria-hidden="true"></span>
         <div class="sbar" aria-hidden="true"><span>{{ tab() === 'lock' ? '' : '9:41' }}</span><span>5G</span></div>

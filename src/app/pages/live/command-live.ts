@@ -2662,6 +2662,8 @@ export class LiveCommandPage {
    */
   /** Test matrix E3.1 (24 Dec 2026): Reopen was greyed with no words while the reason was blank; a press now names it. */
   readonly reopenTried = signal(false);
+  /** S8 (25 Dec 2026): a decision was pressed with no Reason, so its box is marked and says so. */
+  readonly reviewTried = signal(false);
   reopen() {
     const b = this.bundle();
     if (!b || !this.closedCase()) return;
@@ -2875,6 +2877,7 @@ export class LiveCommandPage {
     this.nextReview.set(null);
     this.nextReviewChecked.set(false);
     this.reopenTried.set(false);
+    this.reviewTried.set(false);
     this.caseMoved.set('');
     this.formTouched = false;
     this.eventScope.set(null);
@@ -4731,6 +4734,7 @@ export class LiveCommandPage {
     }
     // Live Flow 2 (14 Dec 2026): an empty Reason went to the server and came back as "Reason is required", leaving the
     // incident in closure review. The server needs a reason for both decisions, so check it here, as reopen() does.
+    this.reviewTried.set(!this.reviewReason().trim());
     if (!this.reviewReason().trim()) {
       this.error.set('Some details need fixing. Nothing was sent; your entries are kept. Reason: fill this in.');
       this.reveal();

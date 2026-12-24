@@ -161,7 +161,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
             <div class="acts">
               @if (canPublish() && (isLive(c) || c.verification_current)) {
                 <label class="toggle">
-                  <input type="checkbox" role="switch" [checked]="isLive(c)" [disabled]="busy()" (change)="flip(c, $any($event.target))" />
+                  <input type="checkbox" role="switch" [attr.aria-label]="(isLive(c) ? 'Shown in app: ' : 'Show in app: ') + c.state.data.name" [checked]="isLive(c)" [disabled]="busy()" (change)="flip(c, $any($event.target))" />
                   <span class="track" aria-hidden="true"></span><span>{{ isLive(c) ? 'Shown in app' : 'Show in app' }}</span><ng-container [ngTemplateOutlet]="shownTip" />
                 </label>
               } @else if (!isLive(c) && !c.verification_current && canOpenContact()) {
