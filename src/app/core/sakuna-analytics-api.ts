@@ -35,6 +35,8 @@ export interface IncidentAnalytics {
   command: RegisterSource<{
     total: number;
     by_phase: Record<string, number>;
+    /** Received reports already reviewed as a duplicate or not actionable: not in `by_phase`. An older server leaves it out. */
+    received_decided?: { duplicate: number; not_actionable: number };
     by_type: Record<string, number>;
     by_barangay: { barangay_id?: string; barangay: string; count: number }[];
     by_source: Record<string, number>;

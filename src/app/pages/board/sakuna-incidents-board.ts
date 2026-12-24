@@ -158,7 +158,7 @@ const TYPE_ICON: Record<string, string> = {
             @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. @if (canBulkLink()) { Tick the ones that belong to {{ linkName() }}, then link them all at once; older-app reports are linked on their own pages. } @else { To link one, open it, choose the disaster in its Disaster box, then press Save. }</p> }
             <ng-container [ngTemplateOutlet]="linkbar" />
             @if (chosenDisaster(); as dn) { <p class="bnote dfor" role="status">Reports linked to {{ dn }}. <button type="button" class="btn small" (click)="setDisaster('')">Show all reports</button></p> }
-            @if (chosenStatus(); as st) { <p class="bnote dfor" role="status">{{ st }} <button type="button" class="btn small" (click)="clearStatus()">Show all reports</button></p> }
+            @if (chosenStatus(); as st) { <p class="bnote dfor" role="status">{{ st }} @if (receivedNote(); as split) { {{ split }} }<button type="button" class="btn small" (click)="clearStatus()">Show all reports</button></p> }
             @if (denied()) {
               <p class="notice warn" role="status">{{ denied() }}</p>
             } @else {
@@ -194,7 +194,7 @@ const TYPE_ICON: Record<string, string> = {
           @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. @if (canBulkLink()) { Tick the ones that belong to {{ linkName() }}, then link them all at once; older-app reports are linked on their own pages. } @else { To link one, open it, choose the disaster in its Disaster box, then press Save. }</p> }
             <ng-container [ngTemplateOutlet]="linkbar" />
           @if (chosenDisaster(); as dn) { <p class="bnote dfor" role="status">Reports linked to {{ dn }}. <button type="button" class="btn small" (click)="setDisaster('')">Show all reports</button></p> }
-          @if (chosenStatus(); as st) { <p class="bnote dfor" role="status">{{ st }} <button type="button" class="btn small" (click)="clearStatus()">Show all reports</button></p> }
+          @if (chosenStatus(); as st) { <p class="bnote dfor" role="status">{{ st }} @if (receivedNote(); as split) { {{ split }} }<button type="button" class="btn small" (click)="clearStatus()">Show all reports</button></p> }
           @if (denied()) {
             <p class="notice warn" role="status">{{ denied() }}</p>
           } @else {

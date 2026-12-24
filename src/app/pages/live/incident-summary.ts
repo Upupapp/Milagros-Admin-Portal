@@ -95,9 +95,14 @@ export class IncidentSummary {
   });
   readonly allClosed = computed(() => (!this.cmd() && !this.leg() ? 'Nothing here is in your access.' : ''));
 
+  private readonly decided = computed(() => {
+    const d = this.cmd()?.received_decided;
+    return d ? d.duplicate + d.not_actionable : 0;
+  });
   readonly statusRows = computed(() =>
     [
       ...barRows(this.cmd()?.by_phase, (k) => PHASE_LABELS[k] ?? k),
+      ...barRows({ reviewed: this.decided() }, () => 'Reviewed, ready to close'),
       ...barRows(this.leg()?.by_status, (k) => k + ' (older app)').map((r) => ({ ...r, key: 'legacy:' + r.key })),
     ].sort((a, b) => b.value - a.value),
   );
