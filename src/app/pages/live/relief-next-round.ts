@@ -35,6 +35,7 @@ import { BackLink } from '../back-link';
 import { PageParts } from '../page-parts';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { ReliefPlanEditor } from './relief-plan-editor';
+import { ReliefUnfinished } from './relief-unfinished-note';
 
 type Kind = 'regular' | 'disaster';
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -84,6 +85,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
     PageParts,
     ReliefPlanEditor,
     DisasterStartFields,
+    ReliefUnfinished,
   ],
   template: `
     @if (canOpen()) {
@@ -94,6 +96,10 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
       <h2>New relief operation</h2>
       <span class="lead">New requests go into it. Families keep their next pack date.</span>
     </header>
+    @if (allowed() && !done() && !busy()) {
+      <!-- Matrix S S7.11: a program left half moved by an earlier start is finished before another one starts. -->
+      <app-relief-unfinished />
+    }
     @if (!allowed()) {
       <p class="rnote" role="status">Sign in with your own staff account to start a relief operation.</p>
     } @else if (!done() && current.rows()?.length === 0 && !current.complete()) {
@@ -406,6 +412,8 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         </div>
       }
       @if (busy()) {
+        <!-- Matrix S S7.11: leaving before the last tick left a program half moved, so the page says to stay. -->
+        <p class="rnote warn" role="status"><b>Stay on this page until every step has a tick.</b> Leaving now can leave a program half moved.</p>
         <ul class="progress" role="status">
           @for (s of progress(); track s.label) {
             <li [class.ok]="s.done"><app-icon [name]="s.done ? 'tick' : 'clock'" [size]="14" />{{ s.label }}</li>
@@ -514,7 +522,29 @@ export class ReliefNextRoundPage {
    */
   readonly unsaved = computed(() => !this.done() && (!!this.name().trim() || this.rows().length > 0));
   @HostListener('window:beforeunload', ['$event']) protected unload(e: BeforeUnloadEvent) {
-    if (this.unsaved()) e.preventDefault();
+    if (this.unsaved() || this.busy()) e.preventDefault();
+  }
+  /**
+   * Matrix S S7.11 (25 Dec 2026): leaving while Start still runs left a program's allowance saved and not published, so
+   * the new operation took no requests. Leaving inside the portal asks first (the route's canDeactivate), as a reload does.
+   */
+  leave(): boolean {
+    if (this.busy()) {
+      const step = this.progress().find((s) => !s.done)?.label ?? '';
+      return confirm(
+        'Starting ' +
+          (this.name().trim() || 'the new operation') +
+          ' isn’t finished' +
+          (step ? ' (still to do: ' + step + ')' : '') +
+          '. If you leave now, a program can be left half moved and take no requests. Leave anyway?',
+      );
+    }
+    if (this.started?.round && !this.done())
+      return confirm(
+        this.started.round.name +
+          ' was made, but moving its programs didn’t finish. Press Start the operation again to carry on, or finish the move from Operations. Leave anyway?',
+      );
+    return !this.unsaved() || confirm('The new operation isn’t started or saved. Leave this page and discard it?');
   }
   /** With no relief program yet, the first operation's office is chosen here (null while the offices are read). */
   readonly offices = signal<ReliefOfficeOption[] | null>(null);
@@ -993,25 +1023,38 @@ export class ReliefNextRoundPage {
           },
           this.config.baseUrl ?? 'unconfigured',
         );
-        await model.initialize(this.access.current().id, p.program.key);
-        const c = model.context(),
-          form = c?.head?.draft?.form;
-        if (!c?.head || !form)
-          throw new Error(
-            p.program.label +
-              ': its allowance could not be read. Open the operation it is in now, choose Change beside it under What families get, and choose the new operation there.',
-          );
-        const saved = await model.save(ruleFormForOperation(form, round.id), c.head.version, c.head.draft?.version ?? 0);
-        const after = model.context()?.head;
-        if (!saved || !after?.draft?.preview.material_hash)
-          throw new Error(p.program.label + ': ' + (model.error() || 'the allowance could not be saved with the new operation.'));
-        const published = await model.publish(after.version, after.draft.version, after.draft.preview.material_hash);
-        if (!published)
-          throw new Error(p.program.label + ': ' + (model.error() || 'the allowance could not be published with the new operation.'));
-        model.destroy();
+        try {
+          await model.initialize(this.access.current().id, p.program.key);
+          // Matrix S S7.11: a change this browser sent and could not confirm (the page was left part way) is checked
+          // first; until it is, the allowance takes no other change.
+          if (model.pending()) await model.recover();
+          if (model.pending())
+            throw new Error(
+              p.program.label +
+                ': your last change to its allowance could not be confirmed. Open its allowance, choose Check if it was saved, then start again.',
+            );
+          const c = model.context(),
+            form = c?.head?.draft?.form;
+          if (!c?.head || !form)
+            throw new Error(
+              p.program.label +
+                ': its allowance could not be read. Open the operation it is in now, choose Change beside it under What families get, and choose the new operation there.',
+            );
+          // Already saved with the new operation by a start that stopped part way: it is published, not saved again.
+          const ready = form.cycle_id === round.id && !!c.head.draft?.preview.material_hash;
+          if (!ready && !(await model.save(ruleFormForOperation(form, round.id), c.head.version, c.head.draft?.version ?? 0)))
+            throw new Error(p.program.label + ': ' + (model.error() || 'the allowance could not be saved with the new operation.'));
+          const after = model.context()?.head;
+          if (!after?.draft?.preview.material_hash)
+            throw new Error(p.program.label + ': ' + (model.error() || 'the allowance could not be saved with the new operation.'));
+          const published = await model.publish(after.version, after.draft.version, after.draft.preview.material_hash);
+          if (!published)
+            throw new Error(p.program.label + ': ' + (model.error() || 'the allowance could not be published with the new operation.'));
+        } finally {
+          model.destroy();
+        }
         tick(first + i + 1);
       }
-      if (!asDraft) await this.current.load(true);
       this.started = null;
       const n = this.rows().length;
       this.done.set({
@@ -1024,6 +1067,9 @@ export class ReliefNextRoundPage {
         draft: asDraft,
         plan: n ? n + (n === 1 ? ' barangay' : ' barangays') : '',
       });
+      // Matrix S S2.62: "started" shows as soon as the last step is done; the programs are read again after it, so the
+      // page no longer waits on every program's allowance before saying so.
+      if (!asDraft) void this.current.load(true);
     } catch (e) {
       this.error.set(planError(e, this.plan.look()) ?? (e instanceof Error && !('code' in e) ? e.message : describeError(e as never)));
     } finally {

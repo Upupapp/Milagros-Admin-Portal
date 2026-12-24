@@ -76,6 +76,7 @@ import { NotHere } from '../not-here';
           [conflict]="model.conflict() || model.storageError()"
           [impact]="impact()"
           [impactFailed]="impactFailed()"
+          [operation]="operationParam"
           (action)="dispatch($event)"
         />
         @if (model.context()?.history_complete === false) {
@@ -113,6 +114,8 @@ export class ReliefProgramRulesPage {
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.paramMap);
   readonly key = computed(() => this.params()?.get('programKey') ?? '');
+  /** Matrix S S7.13: the operation this allowance was opened for (an operation's Add a program), chosen in it once. */
+  readonly operationParam = this.route.snapshot?.queryParamMap?.get('operation') ?? '';
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
   readonly actual = computed(
     () => !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs(),

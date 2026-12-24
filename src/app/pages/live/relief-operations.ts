@@ -12,6 +12,7 @@ import { CurrentRound, canStartRound, getsByOperation, type CurrentRoundRow } fr
 import { ASSESSMENT_CONTRACT, ReliefIntakeApi } from '../../core/relief-intake-api';
 import { Pager, pageOf } from '../pager';
 import { RELIEF_STYLES, ReliefRulePending, ReliefTabs } from './relief-kit';
+import { ReliefUnfinished, unfinishedRows } from './relief-unfinished-note';
 import { Icon } from '../../core/ui';
 
 /** An operation made to stay open (a disaster's, or one with no end set) shows "until closed", not its far-off end. */
@@ -132,7 +133,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
  */
 @Component({
   selector: 'app-relief-operations',
-  imports: [FormsModule, RouterLink, ReliefTabs, ReliefRulePending, Pager, Icon],
+  imports: [FormsModule, RouterLink, ReliefTabs, ReliefRulePending, ReliefUnfinished, Pager, Icon],
   template: `
     <app-relief-tabs active="operations" sub="operations">
       @if (mayStart()) {
@@ -149,6 +150,10 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
         <p class="rnote warn" role="status">{{ closeNote() }}</p>
       }
       <app-relief-rule-pending />
+      @if (!closing()) {
+        <!-- Matrix S S7.11: a program left half moved by New operation, with Finish the move. -->
+        <app-relief-unfinished (finished)="load()" />
+      }
       <section class="rcard">
         <div class="rtitle"><h2>Operations</h2><span class="sp"></span>
           @if (archiveOn()) {
@@ -264,6 +269,12 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                 <li>No program gives relief in it now.</li>
               }
             </ul>
+            <!-- Matrix S S7.11 (25 Dec 2026): closing an operation while a program's move into or out of it is unfinished left
+                 no operation taking requests. It is said here, with Finish the move, and Close waits for a tick. -->
+            @if (unfinishedHere().length) {
+              <app-relief-unfinished [operation]="c.id" (finished)="closeUnfinished.set(false)" />
+              <label class="rcheck warnline"><input type="checkbox" [checked]="closeUnfinished()" (change)="closeUnfinished.set($any($event.target).checked)" />Close it anyway: the move stays unfinished</label>
+            }
             <!-- Matrix G (24 Dec 2026): an appeal or a waiting request left in a closed operation can never be answered, and
                  it blocks the family's next request (ac29321f). They are listed, to decide first. -->
             @if (stuck(); as list) {
@@ -318,7 +329,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
     .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:500;color:var(--ink)}
     .req{color:var(--rose);margin-left:var(--s-0)}
     .stuck{display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.stuck p,.stuck ul{margin:0}.stuck ul{padding-left:var(--s-4)}
-    .rcheck{display:flex;align-items:center;gap:var(--s-2)}`,
+    .rcheck{display:flex;align-items:center;gap:var(--s-2)}.warnline{font-size:var(--fs-sm);color:var(--gold-800)}`,
   ],
 })
 export class ReliefOperationsPage {
@@ -384,7 +395,16 @@ export class ReliefOperationsPage {
   /** Ticked when the person closes it with requests still open, after seeing them. */
   readonly closeAnyway = signal(false);
   /** Close waits for the tick while requests that nobody could answer afterwards are listed. */
-  readonly mustDecide = computed(() => !!this.stuck()?.length && !this.closeAnyway());
+  readonly mustDecide = computed(
+    () => (!!this.stuck()?.length && !this.closeAnyway()) || (!!this.unfinishedHere().length && !this.closeUnfinished()),
+  );
+  /** Matrix S S7.11: the programs whose move out of, or into, the operation being closed is not finished. */
+  readonly unfinishedHere = computed(() => {
+    const c = this.closing();
+    return c ? unfinishedRows(this.current.summaries(), c.id) : [];
+  });
+  /** Ticked when the person closes it with a program's move still unfinished, after seeing it. */
+  readonly closeUnfinished = signal(false);
   /** New operation opens on the disaster this list is about, or the one being closed (FI-32, G3.4). */
   newQuery(c?: ReliefCycle) {
     const event = c?.event_id ?? this.eventId();
@@ -507,7 +527,10 @@ export class ReliefOperationsPage {
     this.stuck.set(null);
     this.stuckFailed.set(false);
     this.closeAnyway.set(false);
+    this.closeUnfinished.set(false);
     this.error.set('');
+    // Matrix S S7.11: the programs are read again, so a move left unfinished since the page opened is said here.
+    void this.current.load(true);
     try {
       const n = await this.api.closeImpact(c.id);
       // An older read for another operation never fills this one's counts (audit 21 Dec 2026).

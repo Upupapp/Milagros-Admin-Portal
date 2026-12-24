@@ -55,6 +55,13 @@ export class ReliefRuleEditor {
   /** The count of families a stop affects couldn't be read: say so, with Try again, instead of "Counting…" for good. */
   readonly impactFailed = input(false);
   /**
+   * Matrix S S7.13 (25 Dec 2026): opened from an operation's Add a program (`?operation=`), the allowance starts with that
+   * operation chosen, once, when it is open for the program; a reference written for another operation is cleared, as New
+   * operation does (G3.2). Saving and publishing it stay the person's own steps.
+   */
+  readonly operation = input('');
+  private operationApplied = false;
+  /**
    * Edge matrix J30 (24 Dec 2026): what was typed in "Hours to hold it", with the seconds it gave. The box keeps the
    * typed text ("1.5" never turns into 0.000416…) while the draft holds seconds, the unit the server takes.
    */
@@ -155,6 +162,7 @@ export class ReliefRuleEditor {
         this.dirty.set(false);
         this.revokeReason.set('');
         this.changed.set(false);
+        this.chooseOperation();
       });
     });
     effect(() => {
@@ -163,6 +171,15 @@ export class ReliefRuleEditor {
       this.conflict();
       untracked(() => this.reviewed.set(false));
     });
+  }
+  /** Chooses the operation the page was opened for (`operation`), once, when the program can use it. */
+  private chooseOperation() {
+    const op = this.operation();
+    if (this.operationApplied || !op) return;
+    this.operationApplied = true;
+    if (this.draft().cycle === op || !this.context().cycles.some((c) => c.id === op && c.active !== false)) return;
+    this.update('cycle', op);
+    if (this.draft().supportingReference) this.update('supportingReference', '');
   }
   update(key: keyof RuleEditorDraft, value: string) {
     if (this.locked() || !this.context().capabilities.save) return;

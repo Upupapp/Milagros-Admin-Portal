@@ -254,12 +254,21 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
       summary('Sample water', { state: 'none', summary: '', cycleId: null, hasRule: true }),
       summary('Sample not mine', { state: 'none', summary: '', cycleId: null, hasRule: false, canMove: false }),
     ];
-    const x = await setup({ summaries, tulong: true });
-    const add = x.el.querySelector('details.addp')!;
-    expect(add.querySelector('summary')!.textContent!.trim()).toBe('Add a program');
-    expect(add.hasAttribute('open')).toBe(false);
+    const rows = [round('Sample food packs')];
+    const x = await setup({ summaries, rows, tulong: true });
+    // Matrix S S7.13 (25 Dec 2026): a real button, not a summary that read as plain text.
+    const add = x.el.querySelector('.addp')!;
+    const button = add.querySelector('button')!;
+    expect(button.textContent!.trim()).toBe('Add a program');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(add.querySelector('#op-add-menu')).toBeNull();
+    button.click();
+    x.render();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    const menu = add.querySelector('#op-add-menu')!;
+    expect(menu.textContent).toContain('Its allowance opens with Sample relief operation (synthetic) chosen. Check it, then publish.');
     expect(
-      [...add.querySelectorAll('li')].map((li) => [
+      [...menu.querySelectorAll('li')].map((li) => [
         li.querySelector('a')!.textContent!.trim(),
         li.querySelector('small')?.textContent ?? '',
       ]),
@@ -267,17 +276,80 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
       ['Sample hygiene kits', ''],
       ['Sample water', 'not published'],
     ]);
-    expect(add.querySelector('a[href="/sakuna/relief-and-logistics/program-rules/Sample%20hygiene%20kits"]')).not.toBeNull();
+    // The allowance opens with this operation chosen.
     expect(
-      [...add.querySelectorAll('a')].find((a) => a.textContent!.includes('Make a new program in Tulong › Programs'))!.getAttribute('href'),
+      menu.querySelector('a[href="/sakuna/relief-and-logistics/program-rules/Sample%20hygiene%20kits?operation=' + id + '"]'),
+    ).not.toBeNull();
+    expect(
+      [...menu.querySelectorAll('a')].find((a) => a.textContent!.includes('Make a new program in Tulong › Programs'))!.getAttribute('href'),
     ).toBe('/tulong/programs');
+    // Escape closes the menu.
+    add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    x.render();
+    expect(add.querySelector('#op-add-menu')).toBeNull();
     TestBed.resetTestingModule();
     // Without Tulong › Programs, no link to it; on a closed operation, nothing to add.
-    const noTulong = await setup({ summaries });
+    const noTulong = await setup({ summaries, rows });
+    noTulong.el.querySelector<HTMLButtonElement>('.addp button')!.click();
     expect(noTulong.render()).not.toContain('Make a new program');
     TestBed.resetTestingModule();
-    const closedOp = await setup({ summaries, tulong: true, op: cycle({ active: false, closed_at: '2026-12-18T05:00:00Z' }) });
-    expect(closedOp.el.querySelector('details.addp')).toBeNull();
+    const closedOp = await setup({ summaries, rows, tulong: true, op: cycle({ active: false, closed_at: '2026-12-18T05:00:00Z' }) });
+    expect(closedOp.el.querySelector('.addp')).toBeNull();
+  });
+
+  it('matrix S S7.13 (25 Dec 2026): Add a program lists a program giving relief in another operation of the same office, saying where', async () => {
+    const other = (label: string, cycleId: string, over: Partial<CurrentRoundRow> = {}): CurrentRoundRow => ({
+      ...round(label, cycleId),
+      label: 'Sample operation ' + cycleId,
+      ...over,
+    });
+    const x = await setup({
+      rows: [
+        round('Sample food packs'),
+        other('Sample hygiene kits', 'B'),
+        other('Sample rice', 'C', { open: false }),
+        other('Sample not mine', 'B', { canMove: false }),
+        other('Sample other office', 'D', { office_id: 'another-office' }),
+      ],
+      summaries: [summary('Sample water', { state: 'none', summary: '', cycleId: null, hasRule: true })],
+    });
+    x.el.querySelector<HTMLButtonElement>('.addp button')!.click();
+    x.render();
+    expect(
+      [...x.el.querySelectorAll('#op-add-menu li')].map((li) => [
+        li.querySelector('a')!.textContent!.trim(),
+        li.querySelector('small')?.textContent ?? '',
+      ]),
+    ).toEqual([
+      ['Sample hygiene kits', 'Now in Sample operation B'],
+      ['Sample rice', 'Was in Sample operation C (closed)'],
+      ['Sample water', 'not published'],
+    ]);
+  });
+
+  it('matrix S S7.11 (25 Dec 2026): says a program half moved into or out of this operation, and not one moving elsewhere', async () => {
+    const half = (fromId: string, cycleId: string) =>
+      summary('Sample food packs', {
+        unfinished: {
+          cycleId,
+          cycleLabel: 'Sample operation two',
+          fromId,
+          fromLabel: 'Sample relief operation (synthetic)',
+          fromOpen: true,
+          savedAt: '2026-12-24T16:33:05Z',
+          move: true,
+          publishable: false,
+        },
+      });
+    const x = await setup({ summaries: [half(id, 'round-2')] });
+    let text = x.render();
+    expect(text).toContain('Sample food packs didn’t finish moving to Sample operation two.');
+    expect(text).toContain('so new requests still go into Sample relief operation (synthetic).');
+    expect([...x.el.querySelectorAll('a')].some((a) => a.textContent!.trim() === 'Check and publish')).toBe(true);
+    TestBed.resetTestingModule();
+    const elsewhere = await setup({ summaries: [half('round-a', 'round-b')] });
+    text = elsewhere.render();
+    expect(text).not.toContain('didn’t finish moving');
   });
 
   it('counts the families handed out to in it, each once, on a server that names each request’s operation', async () => {

@@ -26,6 +26,7 @@ import { leaveCentreTeams } from './pages/live/centre-teams-leave';
 import { leaveImport } from './pages/live/import-leave';
 import { leaveContactEdit } from './pages/live/coordination-leave';
 import { leaveCommandResource } from './pages/live/command-leave';
+import { leaveNextRound } from './pages/live/relief-next-round-leave';
 import { IMPORT_AREAS, importGuard } from './pages/live/import-kinds';
 import { Shell } from './layout/shell';
 import { reliefNeedsMatcher } from './core/relief-needs-route';
@@ -338,6 +339,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'New relief operation · Milagros Admin',
+        canDeactivate: [leaveNextRound],
         loadComponent: () => import('./pages/live/relief-next-round').then((m) => m.ReliefNextRoundPage),
       },
       {

@@ -301,6 +301,66 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     expect(x.page.newQuery(op(1, { event_id: 'ev-ben' }))).toEqual({ kind: 'disaster', event: 'ev-ben' });
   });
 
+  it('matrix S S7.11 (25 Dec 2026): closing an operation a program is half moved out of says so, offers Finish the move, and waits for a tick', async () => {
+    const summaries: ProgramRuleSummary[] = [
+      {
+        key: 'tulong_food',
+        label: 'Food / Relief Assistance',
+        state: 'published',
+        summary: '',
+        cycleId: op(1).id,
+        unfinished: {
+          cycleId: op(2).id,
+          cycleLabel: 'Sample operation 2',
+          fromId: op(1).id,
+          fromLabel: 'Sample operation 1',
+          fromOpen: true,
+          savedAt: '2026-12-24T16:33:05Z',
+          move: true,
+          publishable: true,
+        },
+      },
+    ];
+    const x = await setup([op(1, { archived_at: null, status: 'open' }), op(2, { archived_at: null, status: 'open' })], { summaries });
+    // Said once on the list while nothing is being closed.
+    expect(x.render()).toContain('Food / Relief Assistance didn’t finish moving to Sample operation 2.');
+    const api = x.api as typeof x.api & { closeImpact: ReturnType<typeof vi.fn>; closeCycle: ReturnType<typeof vi.fn> };
+    api.closeImpact = vi.fn(async () => ({
+      cycle_id: op(1).id,
+      open: true,
+      programs: [{ key: 'tulong_food', label: 'Food / Relief Assistance' }],
+      approved: 0,
+      under_review: 0,
+      waiting: 0,
+      server_time: '',
+    }));
+    api.closeCycle = vi.fn(async () => ({ ...op(1), ...closed, version: 2 }));
+    const current = TestBed.inject(CurrentRound) as unknown as { load: ReturnType<typeof vi.fn> };
+    current.load.mockClear();
+    await x.page.startClose(op(1));
+    expect(current.load).toHaveBeenCalledWith(true);
+    const text = x.render();
+    expect(text.split('didn’t finish moving to').length - 1).toBe(1);
+    expect(x.el.querySelector('section[aria-labelledby="close-h"]')!.textContent).toContain('Finish the move');
+    x.page.reason.set('The first round has ended.');
+    x.render();
+    const closeBtn = () =>
+      [...x.el.querySelectorAll<HTMLButtonElement>('button.danger')].find((b) => b.textContent!.trim() === 'Close operation')!;
+    expect(closeBtn().disabled).toBe(true);
+    await x.page.close();
+    expect(api.closeCycle).not.toHaveBeenCalled();
+    const tick = [...x.el.querySelectorAll<HTMLLabelElement>('label.rcheck')].find((l) =>
+      l.textContent!.includes('the move stays unfinished'),
+    )!;
+    tick.querySelector('input')!.click();
+    x.render();
+    expect(closeBtn().disabled).toBe(false);
+    // An operation the program is not moving out of or into closes without the tick.
+    x.page.cancel();
+    await x.page.startClose(op(3, { archived_at: null, status: 'open' }));
+    expect(x.page.unfinishedHere()).toEqual([]);
+  });
+
   it('shows no Archived list or Archive button on an older server', async () => {
     const x = await setup([op(1), op(2, { ...closed })]);
     const text = x.render();

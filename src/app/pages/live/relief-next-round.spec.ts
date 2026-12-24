@@ -15,7 +15,11 @@ import { CurrentRound, type CurrentRoundRow } from '../../core/relief-current-ro
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { ReliefRuleModel } from '../../core/relief-rule-model';
+import type { ProgramRuleSummary } from '../../core/relief-program-summary';
+import { routes } from '../../app.routes';
+import { apiMode } from '../../core/guards';
 import { ReliefNextRoundPage, disasterRoundName, regularRoundName } from './relief-next-round';
+import { leaveNextRound } from './relief-next-round-leave';
 
 describe('Start the next round names', () => {
   it('names a regular round by its months', () => {
@@ -128,11 +132,18 @@ async function setup(
     cycles?: object[];
     /** What reading the draft does instead of returning it. */
     draftFails?: Error;
+    /** Each program's allowance as CurrentRound read it (matrix S S7.11: a move left unfinished). */
+    summaries?: ProgramRuleSummary[];
   } = {},
 ) {
   const who = opts.who ?? person();
   const rows = signal<CurrentRoundRow[] | null>(opts.rows ?? []);
-  const current = { rows, summaries: signal([]), complete: signal(opts.complete ?? true), load: vi.fn().mockResolvedValue(undefined) };
+  const current = {
+    rows,
+    summaries: signal<ProgramRuleSummary[]>(opts.summaries ?? []),
+    complete: signal(opts.complete ?? true),
+    load: vi.fn().mockResolvedValue(undefined),
+  };
   const api = {
     context: vi.fn().mockResolvedValue(opts.ctx ?? context()),
     offices: vi.fn().mockResolvedValue([]),
@@ -214,7 +225,7 @@ async function setup(
     fixture.detectChanges();
     return el.textContent ?? '';
   };
-  return { page, api, intakes, damage, stock, el, render };
+  return { page, api, intakes, damage, stock, el, render, current };
 }
 
 describe('New relief operation with no relief program yet (19 Dec 2026)', () => {
@@ -754,5 +765,145 @@ describe('Leaving New operation mid-step (end-to-end run, 22 Dec 2026)', () => {
     expect(asks()).toBe(true);
     page.done.set({ id: 'op-1', name: page.name(), kind: 'regular', opens: '', closes: '', programs: '', draft: false, plan: '' });
     expect(asks()).toBe(false);
+  });
+});
+
+describe('Matrix S S7.11 (25 Dec 2026): a start left part way never leaves a program half moved unseen', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+  });
+  const row = (key: string, label: string): CurrentRoundRow => ({
+    program: { key, label },
+    cycleId: '00000000-0000-4000-8000-0000000000c1',
+    label: 'El Niño drought relief, first round',
+    opens_at: '2026-12-01T00:00:00Z',
+    closes_at: '2027-12-01T00:00:00Z',
+    office_id: office,
+    open: true,
+    canMove: true,
+  });
+  const HASH = 'a'.repeat(64);
+  const head = (cycle: string) => ({
+    id: 'head',
+    version: 3,
+    draft: { version: 2, form: { cycle_id: cycle }, preview: { material_hash: HASH } },
+  });
+
+  it('the route asks before leaving New operation', () => {
+    const shell = routes.find((r) => r.path === '' && r.children)!;
+    const own = shell.children!.find((r) => r.path === 'sakuna/relief-and-logistics/next-round' && r.canMatch?.includes(apiMode))!;
+    expect(own.canDeactivate).toEqual([leaveNextRound]);
+  });
+
+  it('asks before leaving while Start runs, naming the step still to do; a reload asks too', async () => {
+    const { page } = await setup({ rows: [row('tulong_food', 'Food / Relief Assistance')] });
+    await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
+    page.choose('regular');
+    page.name.set('El Niño drought relief, January round');
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    page.busy.set(true);
+    page.progress.set([
+      { label: 'Make the new operation', done: true },
+      { label: 'Move Food / Relief Assistance', done: false },
+    ]);
+    expect(page.leave()).toBe(false);
+    expect(ask.mock.calls[0]![0]).toBe(
+      'Starting El Niño drought relief, January round isn’t finished (still to do: Move Food / Relief Assistance). If you leave now, a program can be left half moved and take no requests. Leave anyway?',
+    );
+    expect(TestBed.runInInjectionContext(() => leaveNextRound(page, null!, null!, null!))).toBe(false);
+    const e = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    page.busy.set(false);
+    ask.mockClear().mockReturnValue(true);
+    expect(page.leave()).toBe(true);
+    expect(ask.mock.calls[0]![0]).toBe('The new operation isn’t started or saved. Leave this page and discard it?');
+    ask.mockClear();
+    page.done.set({ id: 'op-1', name: page.name(), kind: 'regular', opens: '', closes: '', programs: '', draft: false, plan: '' });
+    expect(page.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('says to stay on the page while the steps run', async () => {
+    const { page, render } = await setup({ rows: [row('tulong_food', 'Food / Relief Assistance')] });
+    await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
+    page.choose('regular');
+    page.busy.set(true);
+    page.progress.set([{ label: 'Make the new operation', done: false }]);
+    expect(render()).toContain('Stay on this page until every step has a tick.');
+  });
+
+  it('checks a change left unconfirmed first, publishes an allowance already saved with the new operation without saving it again, and says started before reading the programs again', async () => {
+    const { page, api, current } = await setup({ rows: [row('tulong_food', 'Food / Relief Assistance')] });
+    await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
+    page.choose('regular');
+    api.createCycle.mockImplementationOnce(async (b) => ({ id: 'round-new', ...b.data }));
+    vi.spyOn(ReliefRuleModel.prototype, 'initialize').mockImplementation(async function (this: ReliefRuleModel) {
+      this.pending.set({ program_key: 'tulong_food' } as never);
+      this.context.set({ head: head('round-new') } as never);
+    });
+    const recover = vi.spyOn(ReliefRuleModel.prototype, 'recover').mockImplementation(async function (this: ReliefRuleModel) {
+      this.pending.set(null);
+    });
+    const save = vi.spyOn(ReliefRuleModel.prototype, 'save');
+    const publish = vi.spyOn(ReliefRuleModel.prototype, 'publish').mockResolvedValue(true);
+    current.load.mockClear();
+    let doneWhenRead: unknown = 'not read';
+    current.load.mockImplementation(async () => void (doneWhenRead = page.done()));
+    await page.start();
+    expect(recover).toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(publish).toHaveBeenCalledWith(3, 2, HASH);
+    expect(page.done()).toMatchObject({ id: 'round-new', programs: 'Food / Relief Assistance', draft: false });
+    expect(current.load).toHaveBeenCalledWith(true);
+    expect(doneWhenRead).toMatchObject({ id: 'round-new' });
+  });
+
+  it('stops with the way to check it when a change left unconfirmed can’t be confirmed, saving and publishing nothing', async () => {
+    const { page } = await setup({ rows: [row('tulong_food', 'Food / Relief Assistance')] });
+    await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
+    page.choose('regular');
+    vi.spyOn(ReliefRuleModel.prototype, 'initialize').mockImplementation(async function (this: ReliefRuleModel) {
+      this.pending.set({ program_key: 'tulong_food' } as never);
+      this.context.set({ head: head('other') } as never);
+    });
+    vi.spyOn(ReliefRuleModel.prototype, 'recover').mockResolvedValue(undefined);
+    const save = vi.spyOn(ReliefRuleModel.prototype, 'save');
+    const publish = vi.spyOn(ReliefRuleModel.prototype, 'publish');
+    await page.start();
+    expect(save).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    expect(page.done()).toBeNull();
+    expect(page.error()).toBe(
+      'Food / Relief Assistance: your last change to its allowance could not be confirmed. Open its allowance, choose Check if it was saved, then start again.',
+    );
+  });
+
+  it('says a program left half moved by an earlier start, with Finish the move', async () => {
+    const summaries: ProgramRuleSummary[] = [
+      {
+        key: 'tulong_food',
+        label: 'Food / Relief Assistance',
+        state: 'published',
+        summary: '',
+        cycleId: 'round-1',
+        unfinished: {
+          cycleId: 'round-2',
+          cycleLabel: 'El Niño drought relief, January round',
+          fromId: 'round-1',
+          fromLabel: 'El Niño drought relief, first round',
+          fromOpen: true,
+          savedAt: '2026-12-24T16:33:05Z',
+          move: true,
+          publishable: true,
+        },
+      },
+    ];
+    const { render, el } = await setup({ rows: [row('tulong_food', 'Food / Relief Assistance')], summaries });
+    const text = render();
+    expect(text).toContain('Food / Relief Assistance didn’t finish moving to El Niño drought relief, January round.');
+    expect(text).toContain('so new requests still go into El Niño drought relief, first round.');
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent!.trim() === 'Finish the move')).toBe(true);
   });
 });

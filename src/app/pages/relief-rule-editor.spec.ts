@@ -76,6 +76,39 @@ describe('explicit program rule configuration', () => {
     expect(label?.textContent).toBe('Why are you stopping it?');
     expect(box.labels?.[0]?.getAttribute('for')).toBe(box.id);
   });
+  it('matrix S S7.13 (25 Dec 2026): opened from an operation’s Add a program, the allowance starts with that operation chosen, once', async () => {
+    const open = async (op: string, mode = 'published', extra?: { id: string; label: string; active?: boolean }) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ imports: [ReliefRuleEditor] });
+      const fixture = TestBed.createComponent(ReliefRuleEditor);
+      const c = ruleEditorFixture(mode);
+      if (extra) c.cycles = [...c.cycles, extra];
+      if (c.record) c.record.draft.supportingReference = 'Memo for the first operation';
+      fixture.componentRef.setInput('context', c);
+      fixture.componentRef.setInput('operation', op);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return fixture.componentInstance;
+    };
+    const moved = await open('op-two', 'published', { id: 'op-two', label: 'Sample operation two' });
+    expect(moved.draft().cycle).toBe('op-two');
+    // A reference written for the other operation is cleared; saving and publishing stay the person's own steps.
+    expect(moved.draft().supportingReference).toBe('');
+    expect(moved.dirty()).toBe(true);
+    // Chosen once: the person may change it back.
+    moved.update('cycle', 'generated-cycle');
+    expect(moved.draft().cycle).toBe('generated-cycle');
+    // An operation the program cannot use (not offered, or closed) leaves the saved choice alone.
+    const unknown = await open('op-unknown');
+    expect(unknown.draft().cycle).toBe('generated-cycle');
+    expect(unknown.dirty()).toBe(false);
+    const shut = await open('op-closed', 'published', { id: 'op-closed', label: 'Closed', active: false });
+    expect(shut.draft().cycle).toBe('generated-cycle');
+    // Already in that operation: nothing changes.
+    const same = await open('generated-cycle');
+    expect(same.dirty()).toBe(false);
+    expect(same.draft().supportingReference).toBe('Memo for the first operation');
+  });
   it('says where to add an operation or item when the program office has none (19 Dec 2026)', async () => {
     TestBed.configureTestingModule({ imports: [ReliefRuleEditor] });
     const fixture = TestBed.createComponent(ReliefRuleEditor);

@@ -1,6 +1,7 @@
 import type { ReliefOperationsApi } from './relief-operations-api';
 import type { RuleContext } from './relief-operations-types';
 import { qtyUnit } from './relief-qty';
+import { unfinishedAllowance, type UnfinishedAllowance } from './relief-unfinished';
 
 /**
  * Owner (17 Dec 2026, "why is other tulong programs like aics are here if this is in relief?"; again 19 Dec 2026, "tulong
@@ -24,6 +25,8 @@ export interface ProgramRuleSummary {
   canMove?: boolean;
   /** True when the program has a relief rule at all: published, saved but not published, or stopped. */
   hasRule?: boolean;
+  /** Matrix S S7.11: an allowance saved after the published one and not published (a move left half done). */
+  unfinished?: UnfinishedAllowance | null;
 }
 
 const roundOf = (context: RuleContext, id: string) => {
@@ -77,6 +80,7 @@ export async function readProgramRules(
           cycle: active ? roundOf(context, active.material.cycle_id) : null,
           canMove: !!context.capabilities?.save_draft?.allowed,
           hasRule: !!(context.head && (context.head.active || context.head.draft || context.head.last_revocation)),
+          unfinished: unfinishedAllowance(context),
         };
       } catch {
         // Left as unknown: a failed read is not a sign the program gives no relief.

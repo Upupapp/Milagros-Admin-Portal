@@ -43,6 +43,31 @@ describe('relief program summary', () => {
       ['broken', 'unknown', null, undefined],
     ]);
     expect(handOutPrograms(list).map((p) => p.key)).toEqual(['food']);
+    // Matrix S S7.11: no allowance saved after the published one, so nothing is unfinished.
+    expect(list[0]!.unfinished).toBeNull();
+  });
+
+  it('matrix S S7.11 (25 Dec 2026): carries an allowance saved for another operation and not published', async () => {
+    const half = context(true) as unknown as {
+      head: { active: { published_at: string }; draft: unknown; last_revocation: null };
+      options: { cycles: unknown[] };
+    };
+    half.head.active.published_at = '2026-12-20T00:00:00Z';
+    half.head.last_revocation = null;
+    half.head.draft = {
+      version: 2,
+      updated_at: '2026-12-24T16:33:05Z',
+      form: { cycle_id: 'c2' },
+      preview: { material: {}, material_hash: 'h', issues: [] },
+    };
+    half.options.cycles = [
+      { id: 'c1', label: 'Sample operation one', active: true },
+      { id: 'c2', label: 'Sample operation two', active: true },
+    ];
+    const list = await readProgramRules({ rules: vi.fn(async () => half as unknown as RuleContext) } as never, [
+      { key: 'food', label: 'Food / Relief Assistance' },
+    ]);
+    expect(list[0]!.unfinished).toMatchObject({ fromId: 'c1', cycleId: 'c2', cycleLabel: 'Sample operation two', move: true });
   });
 
   it('offers every program when none could be confirmed because the rules could not be read', () => {

@@ -21,6 +21,7 @@ import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
 import { RELIEF_STYLES, ReliefRulePending, ReliefTabs } from './relief-kit';
+import { ReliefUnfinished } from './relief-unfinished-note';
 import { archiveError, countHandedOut, handedOutText, operationDates, operationStatus, type HandedOut } from './relief-operations';
 import { barangaysText } from '../../core/barangays';
 import { qtyUnit } from '../../core/relief-qty';
@@ -36,7 +37,7 @@ import { printSheet } from '../../core/print';
  */
 @Component({
   selector: 'app-relief-operation-detail',
-  imports: [RouterLink, ReliefTabs, ReliefRulePending, Icon, BackLink, Pager, NotHere],
+  imports: [RouterLink, ReliefTabs, ReliefRulePending, ReliefUnfinished, Icon, BackLink, Pager, NotHere],
   template: `
     <app-relief-tabs scope="none" active="operations" />
     @if (!allowed()) {
@@ -82,6 +83,8 @@ import { printSheet } from '../../core/print';
         <p class="rhint" role="status">Reading the operation…</p>
       }
       <app-relief-rule-pending />
+      <!-- Matrix S S7.11: a program whose move out of or into this operation was left unfinished, with Finish the move. -->
+      <app-relief-unfinished [operation]="id" (finished)="load()" />
       @if (archiveDone()) {
         <p class="rnote" role="status">{{ archiveDone() }}</p>
       } @else if (op()?.archived_at; as at) {
@@ -137,29 +140,34 @@ import { printSheet } from '../../core/print';
             }
             @if (addable() && (others().length || canMakeProgram())) {
               <!-- The old Programs list's "Give relief from another program", moved here; a menu over the page, so opening
-                   it does not stretch the cards beside it. -->
+                   it does not stretch the cards beside it. Matrix S S7.13 (25 Dec 2026): a real button (a summary read as
+                   plain text), and the programs giving relief in another operation are listed too, to move here. -->
               <div class="racts rfoot">
-                <details class="addp">
-                  <summary class="btn small"><app-icon name="plus" [size]="14" />Add a program</summary>
-                  <div class="menu">
-                    @if (others().length) {
-                      <p class="rhint">Then choose {{ c.name }} as its operation.</p>
-                      <ul>
-                        @for (p of others(); track p.key) {
-                          <li>
-                            <a [routerLink]="['/sakuna/relief-and-logistics/program-rules', p.key]">{{ p.label }}</a>
-                            @if (p.hasRule) {
-                              <small>not published</small>
-                            }
-                          </li>
-                        }
-                      </ul>
-                    }
-                    @if (canMakeProgram()) {
-                      <a class="mk" routerLink="/tulong/programs">Make a new program in Tulong › Programs</a>
-                    }
-                  </div>
-                </details>
+                <div class="addp" (keydown.escape)="addOpen.set(false)">
+                  <button type="button" class="btn small" aria-controls="op-add-menu" [attr.aria-expanded]="addOpen()" (click)="addOpen.set(!addOpen())">
+                    <app-icon name="plus" [size]="14" />Add a program
+                  </button>
+                  @if (addOpen()) {
+                    <div class="menu" id="op-add-menu">
+                      @if (others().length) {
+                        <p class="rhint">Its allowance opens with {{ c.name }} chosen. Check it, then publish.</p>
+                        <ul>
+                          @for (p of others(); track p.key) {
+                            <li>
+                              <a [routerLink]="['/sakuna/relief-and-logistics/program-rules', p.key]" [queryParams]="{ operation: c.id }">{{ p.label }}</a>
+                              @if (p.note) {
+                                <small>{{ p.note }}</small>
+                              }
+                            </li>
+                          }
+                        </ul>
+                      }
+                      @if (canMakeProgram()) {
+                        <a class="mk" routerLink="/tulong/programs">Make a new program in Tulong › Programs</a>
+                      }
+                    </div>
+                  }
+                </div>
               </div>
             }
           </section>
@@ -274,8 +282,6 @@ import { printSheet } from '../../core/print';
       .gets b { font-weight: 500; color: var(--ink); font-size: var(--fs-sm); }
       .gets .gl { color: var(--text); font-size: var(--fs-sm); }
       .addp { position: relative; }
-      .addp summary { list-style: none; display: inline-flex; align-items: center; gap: var(--s-1); cursor: pointer; }
-      .addp summary::-webkit-details-marker { display: none; }
       .addp .menu { position: absolute; z-index: 5; left: 0; top: calc(100% + var(--s-1)); width: max-content; min-width: 16rem; max-width: 22rem; max-height: 20rem; overflow: auto;
         display: grid; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); box-shadow: var(--shadow); }
       .addp ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-1); }
@@ -400,7 +406,25 @@ export class ReliefOperationDetailPage {
    * Add a program: the programs giving no relief now that this person may give an allowance (those with none yet, and
    * those whose allowance is saved but not published), as the Programs list's "Give relief from another program" did.
    */
-  readonly others = computed(() => this.current.summaries().filter((p) => p.state === 'none' && p.canMove));
+  readonly others = computed(() => {
+    const c = this.op(),
+      // Matrix S S7.13: a program giving relief in another operation of the same office can be moved here (the server
+      // offers only its own office's operations); it says where it gives now.
+      elsewhere = (this.current.rows() ?? [])
+        .filter((r) => r.canMove && r.cycleId !== this.id && !!c && r.office_id === c.office_id)
+        .map((r) => ({
+          key: r.program.key,
+          label: r.program.label,
+          note: (r.open ? 'Now in ' : 'Was in ') + r.label + (r.open ? '' : ' (closed)'),
+        })),
+      none = this.current
+        .summaries()
+        .filter((p) => p.state === 'none' && p.canMove)
+        .map((p) => ({ key: p.key, label: p.label, note: p.hasRule ? 'not published' : '' }));
+    return [...elsewhere, ...none.filter((p) => !elsewhere.some((e) => e.key === p.key))];
+  });
+  /** The Add a program menu is open. */
+  readonly addOpen = signal(false);
   /** Make a new program opens Tulong › Programs, where programs are added: only for someone who can open it. */
   readonly canMakeProgram = computed(() => canOpenSub(this.access.current(), 'tulong', 'programs'));
   /** Handed out: shown on a server that names each request's operation (its operations carry archived_at). */
