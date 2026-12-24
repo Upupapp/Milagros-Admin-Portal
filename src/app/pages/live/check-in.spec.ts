@@ -282,7 +282,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     signedIn = signal<Person | null>(person()),
     viewingAs = signal<string | null>(null);
   let evacuation: Record<'offices' | 'identities' | 'identity' | 'register', ReturnType<typeof vi.fn>>;
-  let status: string, approved: boolean, inside: Pick<RView, 'basis' | 'families_inside'>;
+  let status: string, approved: boolean, lapsed: string[], inside: Pick<RView, 'basis' | 'families_inside'>;
   const el = () => f.nativeElement as HTMLElement;
   const text = () => el().textContent!.replace(/\s+/g, ' ');
   const tick = () => f.detectChanges();
@@ -332,7 +332,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
               ...inside,
               counter: { counts: { present: 0, reserved: 0 } },
               declaration: approved ? { state: 'approved', material: { centre_limit: 10 } } : null,
-              applicability: { available: approved, reasons: [] },
+              applicability: { available: approved && !lapsed.length, reasons: lapsed },
             }),
             team: async () => ({ approvers: [{ person_id: 'p2', name: 'MDRRMO Staff 2' }] }),
           },
@@ -364,6 +364,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     viewingAs.set(null);
     status = 'Open';
     approved = true;
+    lapsed = [];
     inside = { basis: null };
     api = server();
     evacuation = {
@@ -448,6 +449,27 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     await shows('No family found for “Nobody”');
     expect(button('Add family')).toBeUndefined();
     expect(text()).toContain('ask an administrator to add them.');
+  });
+
+  it('edge check J13 (25 Dec 2026): a name too long for the server is said to be too long, never "No family found"', async () => {
+    await open();
+    await until(() => page.officesRead(), tick);
+    page.type('Sample '.repeat(20));
+    await shows('That is too long to search. Type a name of up to 100 characters.');
+    expect(evacuation['identities']).not.toHaveBeenCalled();
+    expect(text()).not.toContain('No family found');
+  });
+
+  it('edge check R13 (25 Dec 2026): an approval that ran out says so; one that changed says that', async () => {
+    lapsed = ['SOURCE_ENDED'];
+    await open();
+    await shows('Its readiness approval has ended: its Applicable until date has passed.');
+    expect(text()).not.toContain('changed after it was approved');
+    f.destroy();
+    TestBed.resetTestingModule();
+    lapsed = ['APPROVED_MATERIAL_CHANGED'];
+    await open();
+    await shows('changed after it was approved');
   });
 
   it('records an arrival on one page: needs, the in-person confirmation and how it was checked are all still sent', async () => {
