@@ -142,6 +142,19 @@ describe('ReliefCoveragePage', () => {
     ).not.toBeNull();
   });
 
+  it('a read refused for access says which office, with no Try again (live run H1.3, 25 Dec 2026)', async () => {
+    const { page, harness } = await setup();
+    page.model.busy.set(false);
+    page.model.context.set(null);
+    page.model.error.set("You don't have access to the evacuation office of this record.");
+    page.model.refused.set('COVERAGE_EVAC_OFFICE_SCOPE');
+    harness.fixture.detectChanges();
+    const text = (harness.routeNativeElement as HTMLElement).textContent!;
+    expect(text).toContain('kept by an office you aren’t assigned to');
+    expect(text).toContain('Ask the Super Admin to assign it to you.');
+    expect(text).not.toContain('Try again');
+  });
+
   it('reads step 2’s record of the request once, for relief given through this system, and says nothing extra when refused', async () => {
     const x = await setup();
     const t = '2026-12-22T02:00:00Z',
