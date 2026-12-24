@@ -1,5 +1,5 @@
 <section class="card stack" aria-labelledby="admission-title">
-  <header class="ahead"><div><h2 id="admission-title">Passengers and center admission</h2><p class="note">Only needed if the team took people to an evacuation center. Check that the center recorded them before closing.</p></div><button class="btn" type="button" [disabled]="busy()||locked()" (click)="load()">Check admission</button></header>
+  <header class="ahead"><div><h2 id="admission-title">Passengers and center admission</h2><p class="note">Only needed if the team took people to an evacuation center. Check that the center recorded them before closing.</p></div><button class="btn" type="button" [disabled]="busy()||locked()" (click)="check()">Check admission</button></header>
   @if(busy()){<p class="note" role="status" aria-busy="true">Checking…</p>}
   @if(error()){<p class="note bad" role="alert">{{error()}}</p>}
   @if(context();as c){
@@ -10,17 +10,19 @@
     @if(c.canonical_trip;as trip){<p>This report refers to trip {{trip.reference}}. It must not create another passenger count.</p>@if(trip.incident_id){<a class="btn" [routerLink]="['/sakuna/command-and-response/response',trip.incident_id]">Open the trip</a>}}
     @if(c.link;as link){
       <!-- Live run H1.6 (25 Dec 2026): once confirmed it folds to one line on Response and Closure, which it had made three screens long; it is open for the reviewer, and whenever it no longer matches. -->
-      <details class="member adone" [open]="reviewing()||c.state!=='confirmed'"><summary><h3>Saved admission confirmation</h3><span>{{link.family_reference}} · {{people(link.selected_count)}} · {{link.source.centre_label}} / {{link.source.room_label}} · confirmed {{when(link.confirmed_at)}}</span></summary><div class="stack">
+      <details class="member adone" [open]="reviewing()||c.state!=='confirmed'||waiting()||correcting()"><summary><h3>Saved admission confirmation</h3><span>{{link.family_reference}} · {{people(link.selected_count)}} · {{link.source.centre_label}} / {{link.source.room_label}} · confirmed {{when(link.confirmed_at)}}</span></summary><div class="stack">
         <ul class="apeople">@for(member of link.members;track member.member_id){<li><b>{{member.display_name}}</b>@if(movementOf(member.member_id);as now){<span>{{movementLabel[now.state]}}@if(now.centre_label){ · {{now.centre_label}}@if(now.room_label){ / {{now.room_label}}}}</span>}</li>}</ul>
         <p class="note">@if(link.current.availability==='available'){Where they are now is checked separately, as of {{link.current.as_of?time(link.current.as_of):'time unavailable'}}.}@else{Current movement is unavailable.}</p>
         <dl class="facts"><div><dt>Admission recorded in person</dt><dd>{{time(link.source.recorded_at)}}</dd></div><div><dt>Original recorder</dt><dd>{{link.source.recorder_label}}</dd></div><div><dt>Link confirmed</dt><dd>{{time(link.confirmed_at)}} · {{link.confirmed_by_label}}</dd></div><div><dt>Confirmed incident/event association</dt><dd>@if(link.event;as event){ {{event.label}} }@else{ Not linked to a disaster } · {{link.event_association_source}}</dd></div></dl>
         @if(link.supersedes_revision){<p>Replaces an earlier confirmation. Reason: {{link.correction_reason}}</p>}
         @if(c.state==='review_needed'||c.state==='partial'){<p class="note warn">This saved confirmation no longer matches, so it can’t be used to close the incident. Correct the people or the incident link and confirm again.</p>}
         @if(link.mdrrmo_review;as review){<p>{{reviewRecorded()?'Current':'Retained historical'}} MDRRMO closure review recorded {{time(review.recorded_at)}} by {{review.by_label}}.</p>}
-        @if(c.authority.can_confirm){<button class="btn" type="button" [disabled]="locked()||busy()" (click)="beginCorrection()">Prepare a correction and reconfirm</button>}
+        <!-- 25 Dec 2026: confirmed on another computer while this one was still filling the form. -->
+        @if(waiting()){<p class="note" role="status">This admission was confirmed while you were still filling in the form. What you typed is kept. Use it only if the saved confirmation is wrong.</p>}
+        @if(correcting()){<p class="note" role="status" tabindex="-1" data-correcting>The form for the correction is open below.</p>}@else if(c.authority.can_confirm){<button class="btn" type="button" [disabled]="locked()||busy()" (click)="beginCorrection()">Prepare a correction and reconfirm</button>}
       </div></details>
     }
-    @if(c.anchors.length&&(!c.link||correcting())){
+    @if(formOpen()){
       <fieldset class="member stack" [disabled]="locked()||busy()||stale()||!c.authority.can_confirm">
         <legend>1. Recorded transport occurrence</legend>
         @for(a of c.anchors;track a.history_id){<label class="check"><input type="radio" name="admission-transport-anchor" [checked]="anchorId()===a.history_id" (change)="chooseAnchor(a.history_id)" />{{a.people}} transported people · occurred {{time(a.occurred_at)}} · recorded {{time(a.recorded_at)}}</label>}

@@ -64,7 +64,7 @@ import { plainKey } from '../../core/plain-words';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { CommandFieldsEditor } from './command-fields';
 import { CommandOriginal } from './command-original';
-import { CommandAdmissionPanel } from './command-admission';
+import { AdmissionDraft, CommandAdmissionPanel, admissionTyped, emptyAdmissionDraft } from './command-admission';
 import { ASSIGNMENT_REASONS, AdmissionCommand, AdmissionReviewState, reviewReasonWords } from '../../core/command-admission-api';
 import { OFFICE_ACCESS_PATH, OfficeAssignmentHint } from './office-access';
 import { typedWork } from '../../core/typed-work';
@@ -2780,8 +2780,8 @@ export class LiveCommandPage {
     for (const m of this.models())
       if ((prefix && String(m.name).startsWith(prefix)) || (!prefix && typeof m.model === 'boolean')) m.control.setValue(false);
   }
-  /** The center admission's own form, on Response, Closure and Review closure. */
-  private readonly admissionForm = viewChild(CommandAdmissionPanel);
+  /** What is on the center admission's own form, on Response, Closure and Review closure. */
+  readonly admissionDraft = signal<AdmissionDraft>(emptyAdmissionDraft());
   /**
    * N25 (25 Dec 2026): what staff typed, ticked or chose on an incident's step, the intake or the inbox and have not saved.
    * Leaving asks first (`core/typed-work.ts`); a page that has to clear itself keeps it in memory for the same person.
@@ -2802,8 +2802,9 @@ export class LiveCommandPage {
       handoff: this.handoffDraft(),
       acknowledgement: this.acknowledgement(),
       closure: this.closure(),
-      // The center admission's own form sits on Response and Closure: what is written there is typed work too.
-      admission: { association: this.admissionForm()?.association() ?? '', correction: this.admissionForm()?.correction() ?? '' },
+      // The center admission's own form sits on Response and Closure: what is on it is typed work too, once something is
+      // the person's own (it picks the only transport by itself).
+      admission: admissionTyped(this.admissionDraft()) ? this.admissionDraft() : emptyAdmissionDraft(),
       public_message: this.publicMessage(),
       review: { decision: this.reviewDecision(), reason: this.reviewReason() },
       // The queue and the teams' page narrow their lists with these same fields: only the forms count them.
@@ -2830,6 +2831,7 @@ export class LiveCommandPage {
       this.handoffDraft.set(v.handoff);
       this.acknowledgement.set(v.acknowledgement);
       this.closure.set(v.closure);
+      this.admissionDraft.set(v.admission);
       this.publicMessage.set(v.public_message);
       this.reviewDecision.set(v.review.decision);
       this.reviewReason.set(v.review.reason);
@@ -2853,6 +2855,7 @@ export class LiveCommandPage {
   private clear() {
     // What was typed stays in memory for this person; the records do not.
     this.typed.keep();
+    this.admissionDraft.set(emptyAdmissionDraft());
     this.missing.set(false);
     this.queueRead = null;
     this.queueCycle = 0;
@@ -3233,6 +3236,7 @@ export class LiveCommandPage {
     // QA (10 Dec 2026): the dispatch's "Going to" starts from where the report says it is; staff can change it.
     if (!this.destination()) this.destination.set(b.incident.assessment.location?.description ?? '');
     this.closure.set(this.closureOf(b));
+    this.admissionDraft.set(emptyAdmissionDraft());
     this.metadataCache.update((all) => ({ ...all, ...Object.fromEntries(b.evidence.map((e) => [e.id, e])) }));
     this.inspected.set([]);
     this.originalFailures.set([]);
@@ -3554,7 +3558,7 @@ export class LiveCommandPage {
               : 'Incident report ' + result.incident.ref + ' moved to ' + (PHASE_LABELS[phase] ?? phase) + '.',
         );
         if (kind === 'dispatch') this.drafts.clear();
-        this.applyCase(result);
+        this.applySaved(kind, b, result);
         // QA (10 Dec 2026): after Validate or Dispatch, open the next step instead of leaving the finished form on screen.
         // Owner (16 Dec 2026): Next always moves on. A report that needs more information opens the chat with the
         // resident (where the information comes from); a duplicate or not-actionable one opens Close the incident, even
@@ -3583,6 +3587,22 @@ export class LiveCommandPage {
       },
       (e) => this.clash(kind, b, e),
     );
+  }
+  /**
+   * The incident as just saved. The center admission is confirmed in the middle of the closure (or an update), and the
+   * other way round: saving one keeps what is typed on the other (25 Dec 2026; confirming emptied the closure).
+   */
+  private applySaved(kind: string, was: CommandBundle, now: CommandBundle) {
+    const admission = this.admissionDraft();
+    if (kind === 'admission') this.putTypedOn(was, now, emptyAdmissionDraft(), ['response', 'closure', 'public_message']);
+    else this.applyCase(now);
+    if (['response', 'handoff'].includes(kind) && admissionTyped(admission)) {
+      this.admissionDraft.set(admission);
+      this.typed.touch();
+    }
+    this.formTouched = this.typed.dirty();
+    // Nothing else was typed: what the page fills in next is its own again.
+    if (!this.formTouched) this.typed.settled();
   }
   /**
    * A save made on an older copy (I2, I3, 25 Dec 2026): said once, in the card with both ways on, not in a line that says
@@ -4993,17 +5013,24 @@ export class LiveCommandPage {
   }
   /** What this person typed on the step they are on, for the comparison. */
   typedHere(): Record<string, unknown> {
+    const a = this.admissionDraft(),
+      written = {
+        ...(a.reference.trim() ? { reference: a.reference } : {}),
+        ...(a.association.trim() ? { source_for_the_disaster_link: a.association } : {}),
+        ...(a.correction.trim() ? { reason_for_the_correction: a.correction } : {}),
+      },
+      admission = admissionTyped(a) ? { center_admission: written } : {};
     switch (this.view) {
       case 'validate':
         return { triage: this.triage() };
       case 'dispatch':
         return { instructions: this.dispatchInstructions(), destination: this.destination(), handover: this.handoffDraft().summary };
       case 'response':
-        return { response: this.response(), handover: this.handoffDraft().summary };
+        return { response: this.response(), handover: this.handoffDraft().summary, ...admission };
       case 'closure':
-        return { closure: this.closure(), public_message: this.publicMessage() };
+        return { closure: this.closure(), public_message: this.publicMessage(), ...admission };
       case 'closure-review':
-        return { decision: this.reviewDecision(), reason: this.reviewReason(), public_message: this.publicMessage() };
+        return { decision: this.reviewDecision(), reason: this.reviewReason(), public_message: this.publicMessage(), ...admission };
       default:
         return { assessment: this.fields(), reason: this.editReason() };
     }
@@ -5028,6 +5055,28 @@ export class LiveCommandPage {
     const was = this.bundle(),
       now = this.latest();
     if (!was || !now || !this.keepable(now)) return;
+    const reportChanged = this.putTypedOn(was, now, this.admissionDraft());
+    this.formTouched = true;
+    this.requiresReload.set(false);
+    this.keys.clear();
+    this.error.set('');
+    this.notice.set(
+      'What you typed is kept on the latest saved incident. Check it, then save it again.' +
+        (reportChanged && this.view === 'validate' ? ' The report itself changed, so tick the checks again.' : ''),
+    );
+    await this.supporting();
+  }
+  /**
+   * Shows `now` with what is typed on the page put back on it, still unsaved. `admission` is what stays on the center
+   * admission's own form; `own` is what this newer record can't have changed. True when the report itself changed, so its
+   * checks are asked again.
+   */
+  private putTypedOn(
+    was: CommandBundle,
+    now: CommandBundle,
+    admission: AdmissionDraft,
+    own: ('response' | 'closure' | 'public_message')[] = [],
+  ): boolean {
     const mine = {
         fields: this.fields(),
         eventId: this.eventId(),
@@ -5046,9 +5095,9 @@ export class LiveCommandPage {
       closureWas = this.closureOf(was),
       reportChanged = was.incident.content_revision !== now.incident.content_revision,
       closureSame = JSON.stringify(was.incident.closure) === JSON.stringify(now.incident.closure),
-      stillTyped = this.typed.carry(['dispatch', 'handoff', 'acknowledgement']);
+      stillTyped = this.typed.carry(['dispatch', 'handoff', 'acknowledgement', ...own]);
     this.applyCase(now);
-    this.formTouched = true;
+    this.admissionDraft.set(admission);
     this.fields.set(keepTyped(was.incident.assessment, mine.fields, now.incident.assessment));
     if (mine.eventId !== was.incident.event_id) this.eventId.set(mine.eventId);
     if (mine.linkTo !== was.incident.event_id) this.linkTo.set(mine.linkTo);
@@ -5074,14 +5123,7 @@ export class LiveCommandPage {
     // The teams are ticked again once the list has loaded, each one at its version now and only while it is free.
     if (this.view === 'dispatch' && mine.teams.length) this.restoreSelection = mine.teams;
     stillTyped();
-    this.requiresReload.set(false);
-    this.keys.clear();
-    this.error.set('');
-    this.notice.set(
-      'What you typed is kept on the latest saved incident. Check it, then save it again.' +
-        (reportChanged && this.view === 'validate' ? ' The report itself changed, so tick the checks again.' : ''),
-    );
-    await this.supporting();
+    return reportChanged;
   }
   async resolveRelation() {
     const b = this.bundle(),

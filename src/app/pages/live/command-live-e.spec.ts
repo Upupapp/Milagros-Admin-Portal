@@ -9,6 +9,7 @@ import { CommandApi, CommandBundle, CommandCase, CommandOverview, CommandResourc
 import { OfficeAccessApi } from '../../core/office-access-api';
 import { until } from '../../../testing/until';
 import { LiveCommandPage } from './command-live';
+import { emptyAdmissionDraft } from './command-admission';
 import { leaveCommandResource } from './command-leave';
 import { leaveTyped } from '../../core/typed-work';
 import { routes } from '../../app.routes';
@@ -1001,6 +1002,9 @@ describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before
     box.remove();
   };
   const note = (s: Setup, notes: string) => s.page.triage.update((t) => ({ ...t, notes }));
+  /** The center admission's own form, as its box fills it in: the page holds what is on it. */
+  const writes = (s: Setup, association: string) =>
+    s.page.admissionDraft.update((d) => ({ ...d, association, members: association ? ['one'] : [] }));
 
   it('Validate: nothing to ask as it opens or after a save; typed notes ask, naming the report', async () => {
     const s = await loaded(setup('validate'));
@@ -1018,14 +1022,68 @@ describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before
     const s = await loaded(setup('closure'));
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
     s.page['applyCase'](bundle({ phase: 'responding', evacuees_transported: true }));
-    const association = signal('');
-    Object.assign(s.page, { admissionForm: () => ({ association, correction: signal('') }) });
+    // The form picks the only transport by itself, and opening a correction writes nothing: neither asks.
+    typing(s, () => s.page.admissionDraft.update((d) => ({ ...d, transport: 'trip-1', correcting: true })));
     expect(s.page.typed.leave()).toBe(true);
-    typing(s, () => association.set('The driver’s trip sheet'));
+    typing(s, () => writes(s, 'The driver’s trip sheet'));
     expect(s.page.typed.leave()).toBe(false);
     expect(ask).toHaveBeenCalledTimes(1);
-    association.set('');
+    writes(s, '');
     expect(s.page.typed.leave()).toBe(true);
+  });
+  it('Closure: the center admission’s own form keeps what is on it when someone else changes the incident', async () => {
+    const s = await loaded(setup('closure'));
+    vi.spyOn(s.page, 'supporting').mockResolvedValue();
+    s.page['applyCase'](bundle({ phase: 'responding', evacuees_transported: true }));
+    typing(s, () => writes(s, 'The driver’s trip sheet'));
+    // A quiet re-read leaves it alone and says so.
+    const now = bundle({ phase: 'responding', evacuees_transported: true, version: 2, updated_at: '2026-12-24T02:00:00Z' });
+    s.api.get.mockResolvedValue(now);
+    await s.page['pollCase']();
+    expect(s.page.bundle()!.incident.version).toBe(1);
+    expect(s.page.caseMoved()).toContain('What you typed is kept');
+    // Compared, then kept on the newer incident.
+    await s.page.compare();
+    expect(s.page.typedHere()).toMatchObject({ center_admission: { source_for_the_disaster_link: 'The driver’s trip sheet' } });
+    await s.page.keepMine();
+    expect(s.page.bundle()!.incident.version).toBe(2);
+    expect(s.page.admissionDraft()).toMatchObject({ association: 'The driver’s trip sheet', members: ['one'] });
+    expect(s.page.typed.dirty()).toBe(true);
+    // Their version instead: the form is empty again, and there is nothing left to ask about.
+    s.page.latest.set(bundle({ phase: 'responding', evacuees_transported: true, version: 3 }));
+    await s.page.adopt();
+    expect(s.page.admissionDraft()).toEqual(emptyAdmissionDraft());
+    expect(s.page.typed.dirty()).toBe(false);
+  });
+  it('a refused read keeps the center admission’s form for when the same person opens the incident again', async () => {
+    const s = await loaded(setup('closure'));
+    typing(s, () => writes(s, 'The driver’s trip sheet'));
+    s.page['handle'](new ApiError(403, 'NO_ACCESS', 'x'));
+    expect(s.page.admissionDraft()).toEqual(emptyAdmissionDraft());
+    await s.page.load();
+    expect(s.page.admissionDraft().association).toBe('The driver’s trip sheet');
+    expect(s.page.typed.dirty()).toBe(true);
+  });
+  it('Closure: confirming the admission in the middle of it keeps the closure being written, and the other way round', async () => {
+    const s = await loaded(setup('closure'));
+    vi.spyOn(s.page, 'supporting').mockResolvedValue();
+    const at = (version: number) => bundle({ phase: 'responding', evacuees_transported: true, version });
+    s.page['applyCase'](at(1));
+    typing(s, () => s.page.setClosure('summary', 'Sample: two families brought to the school.'));
+    typing(s, () => writes(s, 'The driver’s trip sheet'));
+    s.page['applySaved']('admission', s.page.bundle()!, at(2));
+    expect(s.page.bundle()!.incident.version).toBe(2);
+    expect(s.page.closure().summary).toBe('Sample: two families brought to the school.');
+    expect(s.page.admissionDraft()).toEqual(emptyAdmissionDraft());
+    expect(s.page.typed.dirty()).toBe(true);
+    // An update or a handover saved while the admission is still being filled in.
+    writes(s, 'The radio log');
+    s.page['applySaved']('handoff', s.page.bundle()!, at(3));
+    expect(s.page.admissionDraft().association).toBe('The radio log');
+    expect(s.page.typed.dirty()).toBe(true);
+    // The admission confirmed and nothing else typed: nothing to ask about.
+    s.page['applySaved']('admission', s.page.bundle()!, at(4));
+    expect(s.page.typed.dirty()).toBe(false);
   });
   it('a choice made with a button is kept when someone else changes the incident', async () => {
     const s = await loaded(setup('response'));

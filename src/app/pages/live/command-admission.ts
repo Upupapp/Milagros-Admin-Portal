@@ -1,5 +1,19 @@
 import { plainKey } from '../../core/plain-words';
-import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  model,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -20,6 +34,31 @@ import {
 import { dateTime, exactDateTime } from '../../core/dates';
 import { plural } from '../../core/overview';
 
+/**
+ * What is typed, ticked and chosen on the admission form. The incident's page holds it with the rest of what is typed
+ * there (`typed` in command-live.ts), so reading the incident again never empties it (25 Dec 2026).
+ */
+export interface AdmissionDraft {
+  reference: string;
+  /** The recorded transport it is for. */
+  transport: string;
+  members: string[];
+  association: string;
+  correction: string;
+  /** "Prepare a correction" was pressed: the form is open though the admission is confirmed already. */
+  correcting: boolean;
+}
+export const emptyAdmissionDraft = (): AdmissionDraft => ({
+  reference: '',
+  transport: '',
+  members: [],
+  association: '',
+  correction: '',
+  correcting: false,
+});
+/** Something of the person's own is on it. The transport and the people can be filled in by the form itself. */
+export const admissionTyped = (d: AdmissionDraft): boolean => !!(d.reference.trim() || d.association.trim() || d.correction.trim());
+
 @Component({
   selector: 'app-command-admission',
   imports: [FormsModule, RouterLink],
@@ -38,16 +77,20 @@ export class CommandAdmissionPanel {
   readonly reviewState = output<AdmissionReviewState | null>();
   private api = inject(CommandAdmissionApi);
   private access = inject(AccessService);
+  private host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private injector = inject(Injector);
   readonly context = signal<AdmissionContext | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');
-  readonly reference = signal('');
-  readonly anchorId = signal('');
-  readonly selected = signal<string[]>([]);
-  readonly association = signal('');
-  readonly correction = signal('');
+  readonly draft = model<AdmissionDraft>(emptyAdmissionDraft());
+  readonly reference = computed(() => this.draft().reference);
+  readonly anchorId = computed(() => this.draft().transport);
+  readonly selected = computed(() => this.draft().members);
+  readonly association = computed(() => this.draft().association);
+  readonly correction = computed(() => this.draft().correction);
+  readonly correcting = computed(() => this.draft().correcting);
+  /** Never kept: it says the person checked what is shown now, so each new reading asks for it again. */
   readonly attested = signal(false);
-  readonly correcting = signal(false);
   /** Live test E2.26: arrivals and receipts this person recorded on this computer, for a server without the list below. */
   readonly recent = signal<RecentAdmission[]>([]);
   /**
@@ -91,6 +134,7 @@ export class CommandAdmissionPanel {
     unknown: 'Current state unavailable',
   };
   private epoch = 0;
+  private actor = '';
   private controller: AbortController | null = null;
   readonly anchor = computed(() => this.context()?.anchors.find((a) => a.history_id === this.anchorId()) ?? null);
   readonly preview = computed(() => this.context()?.preview ?? null);
@@ -121,6 +165,16 @@ export class CommandAdmissionPanel {
       ? a.review.reasons.map(reviewReasonWords).join(' ')
       : 'You don’t have a current MDRRMO review assignment for this incident.';
   });
+  /** The form is open: nothing is confirmed yet, or a correction is being prepared. */
+  readonly formOpen = computed(() => {
+    const c = this.context();
+    return !!c && !!c.anchors.length && (!c.link || this.correcting());
+  });
+  /** It was confirmed while this person was still writing: what they wrote waits behind "Prepare a correction". */
+  readonly waiting = computed(() => {
+    const c = this.context();
+    return !!c?.link && c.authority.can_confirm && !this.correcting() && admissionTyped(this.draft());
+  });
   readonly canOpenEvacuees = computed(() => canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring'));
   readonly canConfirm = computed(
     () =>
@@ -140,11 +194,14 @@ export class CommandAdmissionPanel {
       const b = this.bundle(),
         p = this.access.current();
       const actor = JSON.stringify([this.access.signedIn?.()?.id, p.id, p.scope, p.tabs]);
-      void actor;
       untracked(() => {
-        this.clear();
+        // Another person, or other access, starts with an empty form. The same incident read again keeps what is on it;
+        // the page empties it when it saves, or opens another incident.
+        if (this.actor && this.actor !== actor) this.draft.set(emptyAdmissionDraft());
+        this.actor = actor;
+        this.clearRead();
         this.readRecent();
-        if (can(p, 'sakuna', 'Command & response', 'View')) void this.load(false, b.incident.id);
+        if (can(p, 'sakuna', 'Command & response', 'View')) void this.check(b.incident.id);
       });
     });
     inject(DestroyRef).onDestroy(() => {
@@ -152,7 +209,11 @@ export class CommandAdmissionPanel {
       this.controller?.abort();
     });
   }
-  private clear() {
+  private put(part: Partial<AdmissionDraft>) {
+    this.draft.update((d) => ({ ...d, ...part }));
+  }
+  /** What was read. What was typed stays. */
+  private clearRead() {
     this.reviewState.emit(null);
     this.epoch++;
     this.controller?.abort();
@@ -160,13 +221,7 @@ export class CommandAdmissionPanel {
     this.context.set(null);
     this.sources.set(null);
     this.sourcesLoading.set(false);
-    this.reference.set('');
-    this.anchorId.set('');
-    this.selected.set([]);
-    this.association.set('');
-    this.correction.set('');
     this.attested.set(false);
-    this.correcting.set(false);
     this.busy.set(false);
     this.error.set('');
   }
@@ -200,18 +255,35 @@ export class CommandAdmissionPanel {
   }
   async load(withPreview = false, id = this.bundle().incident.id) {
     if (this.busy() || (withPreview && this.locked())) return;
-    const ref = withPreview ? this.parseReference() : undefined;
+    const ref = withPreview ? this.parseReference() : null;
     if (withPreview && !ref) {
       this.error.set('Paste the complete admission reference, starting with ARRIVAL: or TRANSFER:.');
       return;
     }
+    await this.read(ref, id);
+  }
+  /**
+   * Reads the admission again, then the check-in or arrival already chosen on the form, so what was written under it is
+   * on screen again (25 Dec 2026). Only reading: it runs while the page is still loading the rest of the incident.
+   */
+  async check(id = this.bundle().incident.id) {
+    if (this.busy()) return;
     const epoch = this.epoch;
+    await this.read(null, id);
+    if (epoch === this.epoch) await this.readChosen(id);
+  }
+  private async readChosen(id: string) {
+    const ref = this.parseReference();
+    if (ref && this.formOpen() && this.context()?.authority.can_confirm) await this.read(ref, id);
+  }
+  private async read(ref: ReturnType<typeof parseAdmissionReference>, id: string) {
+    const epoch = this.epoch,
+      withPreview = !!ref;
     if (!withPreview) this.readRecent();
     this.reviewState.emit(null);
     this.busy.set(true);
     this.error.set('');
     this.attested.set(false);
-    this.selected.set([]);
     if (withPreview) this.context.update((c) => (c ? { ...c, preview: null } : null));
     try {
       const c = await this.api.get(id, ref ?? undefined, this.controller?.signal);
@@ -244,37 +316,39 @@ export class CommandAdmissionPanel {
         review: c.authority.review ?? null,
       });
       if (!c.anchors.some((a) => a.history_id === this.anchorId()))
-        this.anchorId.set(c.anchors.length === 1 ? c.anchors[0].history_id : '');
+        this.put({ transport: c.anchors.length === 1 ? c.anchors[0].history_id : '' });
       // S3.18: when the admission lists exactly as many people as were transported, they are all on it; the recorder
-      // still checks them and ticks the confirmation.
-      const a = this.anchor();
-      if (withPreview && c.preview && a && c.preview.members.length === a.people)
-        this.selected.set(c.preview.members.map((m) => m.member_id));
-      if (!withPreview && c.anchors.length && c.authority.can_confirm && (!c.link || this.correcting())) void this.loadSources(id, epoch);
+      // still checks them and ticks the confirmation. Whoever was ticked before stays ticked, if still on the list.
+      if (withPreview && c.preview) {
+        const on = c.preview.members.map((m) => m.member_id),
+          kept = this.selected().filter((m) => on.includes(m));
+        this.put({ members: kept.length ? kept : on.length === this.anchor()?.people ? on : [] });
+      }
+      if (!withPreview && this.formOpen() && c.authority.can_confirm) void this.loadSources(id, epoch);
     } catch (e) {
       if (epoch !== this.epoch) return;
-      this.context.set(null);
+      // While viewing as someone else only this one step is refused; the page and what was typed stay.
+      const refused = e instanceof ApiError && [401, 403].includes(e.status) && e.code !== 'ADMISSION_ACTUAL_RECORDER_REQUIRED';
+      // A chosen admission that can't be read leaves the form open, so another one can be chosen.
+      if (!withPreview || refused) this.context.set(null);
       this.reviewState.emit(null);
-      this.selected.set([]);
       this.error.set(
-        e instanceof ApiError && e.status === 404
+        e instanceof ApiError && e.status === 404 && !withPreview
           ? 'Admission linking is not available yet. Transport closure stays blocked.'
           : describeError(e),
       );
-      if (e instanceof ApiError && [401, 403].includes(e.status)) {
-        this.reference.set('');
-        this.association.set('');
-        this.correction.set('');
+      if (refused) {
+        // The page first: it holds what was typed for this person before it clears itself.
         this.denied.emit(e);
+        this.draft.set(emptyAdmissionDraft());
       }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
   setReference(value: string) {
-    this.reference.set(value);
+    this.put({ reference: value, members: [] });
     this.context.update((c) => (c ? { ...c, preview: null } : null));
-    this.selected.set([]);
     this.attested.set(false);
   }
   /** One of this person's recent admissions: fills the reference and previews it at once. */
@@ -284,33 +358,33 @@ export class CommandAdmissionPanel {
     void this.load(true);
   }
   chooseAnchor(id: string) {
-    this.anchorId.set(id);
-    this.selected.set([]);
+    this.put({ transport: id, members: [] });
     this.attested.set(false);
   }
   chooseMember(id: string, checked: boolean) {
     if (!this.preview()?.members.some((m) => m.member_id === id)) return;
-    this.selected.update((ids) => (checked ? [...new Set([...ids, id])] : ids.filter((x) => x !== id)));
+    const ids = this.selected();
+    this.put({ members: checked ? [...new Set([...ids, id])] : ids.filter((x) => x !== id) });
     this.attested.set(false);
   }
   setAssociation(value: string) {
-    this.association.set(value);
+    this.put({ association: value });
     this.attested.set(false);
   }
   setCorrection(value: string) {
-    this.correction.set(value);
+    this.put({ correction: value });
     this.attested.set(false);
   }
+  /** Opens the form on a confirmed admission. What this person already wrote on it is still there. */
   beginCorrection() {
-    if (this.locked() || this.busy()) return;
-    this.correcting.set(true);
-    this.reference.set('');
-    this.selected.set([]);
-    this.association.set('');
-    this.correction.set('');
+    if (this.locked() || this.busy() || this.correcting()) return;
+    const id = this.bundle().incident.id;
+    this.put({ correcting: true });
     this.attested.set(false);
-    this.context.update((c) => (c ? { ...c, preview: null } : null));
-    if (!this.sources()) void this.loadSources(this.bundle().incident.id, this.epoch);
+    if (!this.sources()) void this.loadSources(id, this.epoch);
+    void this.readChosen(id);
+    // The button gives way to the line that says where the form is.
+    afterNextRender(() => this.host.querySelector<HTMLElement>('[data-correcting]')?.focus(), { injector: this.injector });
   }
   confirm() {
     if (!this.canConfirm()) return;

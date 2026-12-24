@@ -17,7 +17,7 @@ import {
   admissionReference,
   rememberAdmission,
 } from '../../core/command-admission-api';
-import { CommandAdmissionPanel } from './command-admission';
+import { CommandAdmissionPanel, emptyAdmissionDraft } from './command-admission';
 const uuid = '11111111-1111-4111-8111-111111111111';
 const actor = (actions = ['View', 'Respond']): Person => ({
   id: 'recorder',
@@ -501,6 +501,127 @@ describe('transport admission: who may approve the closure', () => {
     const { p } = await setup();
     await until(() => !!p.context());
     expect(p.reviewWhy()).toBe('You don’t have a current MDRRMO review assignment for this incident.');
+  });
+});
+
+// 25 Dec 2026: someone else's change makes the page read the incident again; what is on this form stays, like the page's own.
+describe('transport admission: someone else’s change never costs the typing', () => {
+  const next = { incident: { id: 'case', version: 6, evacuees_transported: true } } as CommandBundle;
+  /** The server on the newer incident: the admission as it is, or the one chosen on the form. */
+  const serve = (api: { get: ReturnType<typeof vi.fn> }, now: AdmissionContext) => {
+    api.get.mockClear();
+    api.get.mockImplementation(async (_id: string, ref?: object) =>
+      ref ? { ...now, mode: 'source_preview', preview: preview() } : { ...now, preview: null },
+    );
+  };
+  const confirmed = (): AdmissionContext => ({
+    ...context(),
+    case_version: 6,
+    state: 'confirmed',
+    link_revision: 1,
+    link: {
+      id: 'link',
+      revision: 1,
+      transport_history_id: 'transport-history',
+      selected_count: 1,
+      family_reference: 'Other synthetic family',
+      members: preview().members.slice(1),
+      source: preview().source,
+      event: null,
+      event_association_source: 'Synthetic source',
+      confirmed_by_label: 'Other recorder',
+      confirmed_at: '2026-10-22T08:10:00Z',
+      supersedes_revision: null,
+      correction_reason: null,
+      current: preview().current,
+      mdrrmo_review: null,
+    },
+  });
+  it('the same incident read again shows the chosen admission again, with what was typed, and asks for the check again', async () => {
+    const { p, api, fixture } = await setup();
+    await inspect(p, api);
+    p.chooseMember('one', true);
+    p.setAssociation('Synthetic trip sheet');
+    p.attested.set(true);
+    serve(api, { ...context(), case_version: 6 });
+    fixture.componentRef.setInput('bundle', next);
+    fixture.detectChanges();
+    await until(() => !!p.preview() && !p.busy());
+    expect(api.get.mock.calls.map((c) => c[1])).toEqual([undefined, { source_contract: 'S06-ARRIVAL-1', original_command_uuid: uuid }]);
+    expect(p.draft()).toMatchObject({
+      reference: 'S06-ARRIVAL-1:' + uuid,
+      transport: 'transport-history',
+      members: ['one'],
+      association: 'Synthetic trip sheet',
+    });
+    expect(p.attested()).toBe(false);
+    p.attested.set(true);
+    expect(p.canConfirm()).toBe(true);
+  });
+  it('“Check admission” brings it back the same way', async () => {
+    const { p, api } = await setup();
+    await inspect(p, api);
+    p.setAssociation('Synthetic trip sheet');
+    serve(api, context());
+    await p.check();
+    expect(p.preview()).not.toBeNull();
+    expect(p.association()).toBe('Synthetic trip sheet');
+  });
+  it('confirmed by someone else meanwhile: says so, and the correction opens with what was typed', async () => {
+    const { p, api, fixture } = await setup({ rendered: true });
+    const el = fixture.nativeElement as HTMLElement,
+      see = (ready: () => boolean) => until(ready, () => fixture.detectChanges());
+    await inspect(p, api);
+    p.chooseMember('one', true);
+    p.setAssociation('Synthetic trip sheet');
+    serve(api, confirmed());
+    fixture.componentRef.setInput('bundle', next);
+    await see(() => el.textContent!.includes('confirmed while you were still filling in the form'));
+    expect(p.formOpen()).toBe(false);
+    expect(el.querySelector<HTMLDetailsElement>('details.adone')!.open).toBe(true);
+    const correct = () => [...el.querySelectorAll('button')].find((b) => b.textContent!.includes('Prepare a correction'));
+    await see(() => !!correct() && !correct()!.disabled);
+    correct()!.click();
+    const source = () =>
+      [...el.querySelectorAll('label')].find((l) => l.textContent!.includes('Source for this incident'))?.querySelector('textarea');
+    await see(() => source()?.value === 'Synthetic trip sheet');
+    expect(p.selected()).toEqual(['one']);
+    // The button gave way to the line that says where the form is; it has the focus and stays in view.
+    expect(correct()).toBeUndefined();
+    expect(document.activeElement?.textContent).toBe('The form for the correction is open below.');
+    expect(el.querySelector<HTMLDetailsElement>('details.adone')!.open).toBe(true);
+  });
+  it('someone else’s access starts with an empty form', async () => {
+    const { p, api, current, fixture } = await setup();
+    await inspect(p, api);
+    p.chooseMember('one', true);
+    p.setAssociation('Synthetic trip sheet');
+    serve(api, context());
+    current.set({ ...actor(), id: 'someone-else' });
+    fixture.detectChanges();
+    await until(() => !!p.anchor() && !p.busy());
+    expect(p.draft()).toEqual({ ...emptyAdmissionDraft(), transport: 'transport-history' });
+    expect(p.preview()).toBeNull();
+  });
+  it('an admission that can’t be read leaves the form open with what was typed, so another can be chosen', async () => {
+    const { p, api } = await setup();
+    await inspect(p, api);
+    p.setAssociation('Synthetic trip sheet');
+    const denied = vi.fn();
+    p.denied.subscribe(denied);
+    for (const e of [
+      new ApiError(404, 'ADMISSION_SOURCE_UNAVAILABLE', 'x'),
+      new ApiError(403, 'ADMISSION_ACTUAL_RECORDER_REQUIRED', 'x'),
+    ]) {
+      api.get.mockRejectedValue(e);
+      await p.load(true);
+      expect(p.error()).not.toBe('');
+      expect(p.error()).not.toContain('not available yet');
+      expect(p.formOpen()).toBe(true);
+      expect(p.preview()).toBeNull();
+      expect(p.association()).toBe('Synthetic trip sheet');
+    }
+    expect(denied).not.toHaveBeenCalled();
   });
 });
 
