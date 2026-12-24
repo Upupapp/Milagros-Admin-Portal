@@ -1906,7 +1906,10 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     const card = el.querySelector('section.disp')!;
     const invalid = (sel: string) => card.querySelector(sel)!.getAttribute('aria-invalid');
-    expect(invalid('.sendpart select')).toBe('false');
+    // DR-11 (24 Dec 2026): with no team ticked there is no lead to choose, so the team lead is a hint, red once Send is pressed.
+    const leadMarked = () => card.querySelector('.sendpart [aria-labelledby="cl-lead-l"] .hint')!.classList.contains('ferr');
+    expect(card.querySelector('.sendpart select')).toBeNull();
+    expect(leadMarked()).toBe(false);
     click(card as HTMLElement, 'Send the team');
     fixture.detectChanges();
     // Owner (16 Dec 2026): what is missing is listed in an alert right above Send, not repeated at the top of the page.
@@ -1914,14 +1917,14 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(alert.textContent).toContain('Still needed before sending:');
     expect(el.querySelector('p.note.bad[role="alert"]')).toBeNull();
     expect(invalid('.team input[type="checkbox"]')).toBe('true');
-    expect(invalid('.sendpart select')).toBe('true');
+    expect(leadMarked()).toBe(true);
     expect(invalid('.sendpart textarea[required]')).toBe('true');
     expect(invalid('input[name="dispatch-suitability"]')).toBe('true');
     // Each field loses its mark as it is filled in; the others keep theirs.
     page.setDispatch('instructions', 'Sample: go to the evacuation point.');
     fixture.detectChanges();
     expect(invalid('.sendpart textarea[required]')).toBe('false');
-    expect(invalid('.sendpart select')).toBe('true');
+    expect(leadMarked()).toBe(true);
   });
   it('E2E round 9: teams in use are under a heading of their own, never counted as ready to send', async () => {
     const { fixture, el, page } = await render(['View', 'Dispatch'], caseAt('validated', null), 'dispatch', 'section.disp');
@@ -1943,6 +1946,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const { fixture, el, page } = await render(['View', 'Respond'], reviewed, 'closure', 'label.filepick', { closure });
     expect(page.closureSent()).toBe(false);
     page.setClosure('summary', 'Sample: family moved to higher ground.');
+    // People helped is required before a closure is sent (CLOSURE_COUNT_REQUIRED, 24 Dec 2026).
+    page.setClosure('people', 4);
     page.setClosure('no_handoff_reason', 'No other office needed');
     page.setClosure('exception', 'Sample: the photos are on the responder’s phone.');
     fixture.detectChanges();

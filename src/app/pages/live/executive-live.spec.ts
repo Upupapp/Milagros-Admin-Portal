@@ -804,7 +804,7 @@ describe('Report downloads are named by kind and disaster', () => {
 // Test matrix F4.1 and F5.8 (24 Dec 2026): the library opened on a completed disaster while a typhoon was on, and a
 // disaster's SitRep did not show in Reports.
 describe('The library opens on the newest disaster and shows its SitRep', () => {
-  it('picks the newest disaster and puts its latest SitRep on the Situation card', async () => {
+  it('picks the newest disaster and puts its latest SitRep on the Incidents card', async () => {
     const actor = signal(structuredClone(person));
     const ctx: ExecutiveContext = {
       ...context,
@@ -843,7 +843,8 @@ describe('The library opens on the newest disaster and shows its SitRep', () => 
     expect(page.scope()?.event_id).toBe('new');
     expect(get).toHaveBeenCalledWith('new', expect.anything());
     fixture.detectChanges();
-    const card = el.querySelector('section[aria-label="Situation"]');
+    // DR-72 (24 Dec 2026): the Situation card holds incidents only, so it reads "Incidents"; the SitRep is still on it.
+    const card = el.querySelector('section[aria-label="Incidents"]');
     expect((card?.textContent ?? '').replace(/\s+/g, ' ')).toContain('SitRep 2');
     expect(card?.querySelector('a')?.getAttribute('href')).toBe('/sakuna/disasters/new/sitreps/s2');
   });

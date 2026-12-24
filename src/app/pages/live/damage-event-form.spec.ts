@@ -64,12 +64,12 @@ describe('DR-1: Damage & needs starts a disaster with the shared fields', () => 
     expect(s.api.createEvent).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Bagyong Sample', hazard: 'typhoon', level: 'signal_2', started_on: manilaDay() }),
     );
-    const first = s.api.createEvent.mock.calls[0]![0] as { client_uuid: string };
+    const first = s.api.createEvent.mock.calls[0]![0] as unknown as { client_uuid: string };
     s.set('ev-hazard', 'flood', 'change');
     expect(s.el().querySelector('#ev-level')).toBeNull();
     s.submit();
     await until(() => s.api.createEvent.mock.calls.length === 2);
-    const second = s.api.createEvent.mock.calls[1]![0] as { client_uuid: string; level: string };
+    const second = s.api.createEvent.mock.calls[1]![0] as unknown as { client_uuid: string; level: string };
     expect(second.level).toBe('none');
     // Changed details are a new record, not a resend of the first.
     expect(second.client_uuid).not.toBe(first.client_uuid);

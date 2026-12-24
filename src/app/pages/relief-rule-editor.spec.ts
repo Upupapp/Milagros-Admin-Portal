@@ -38,17 +38,17 @@ describe('explicit program rule configuration', () => {
     await fixture.whenStable();
     return { fixture, page: fixture.componentInstance };
   }
-  it('DR-46: every few days starts on the DSWD basis: 2 days in a centre, and 1 extra from 6 members; typed values stay', async () => {
+  it('the owner’s defaults (D3): every 7 days, 3 in a centre; the large-family extra is left to staff; typed values stay', async () => {
     const { page } = await setup();
     const setPeriod = (v: string) => (page as unknown as { setPeriod: (v: string) => void }).setPeriod(v);
     setPeriod('rolling_days');
     expect(page.draft()).toMatchObject({
       allowancePeriod: 'rolling_days',
       allowanceDays: String(RELIEF_DEFAULTS.days),
-      allowanceEvacDays: '2',
+      allowanceEvacDays: '3',
       allowanceCountFrom: 'received',
-      largeMin: '6',
-      largeExtra: '1',
+      largeMin: '',
+      largeExtra: '',
     });
     TestBed.resetTestingModule();
     const typed = await setup();

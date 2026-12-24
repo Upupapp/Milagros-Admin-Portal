@@ -23,11 +23,12 @@ const RULE_PARTS = [
 ] as const;
 type RulePart = (typeof RULE_PARTS)[number]['key'];
 /**
- * DR-46 (24 Dec 2026): the allowance a new rule starts with. 7 days outside a centre is the owner's (D3); 2 days in a
- * centre and the large-family extra from 6 members follow the DSWD basis (DSWD AO 02 s.2021, p. 6: a family food pack is
- * good for 2 days for a family of 5; larger families get more on the LSWDO's assessment).
+ * The allowance a new rule starts with: the owner's (D3, relief plan of 18 Dec 2026): every 7 days, 3 in an evacuation
+ * centre. DR-46 (24 Dec 2026) found the DSWD basis is a food pack "good for 2 days" for a family of 5, with more for
+ * larger families on the LSWDO's assessment (DSWD AO 02 s.2021, p. 6); changing the owner's default is the owner's call,
+ * so the form only shows that basis beside the boxes, and the large-family extra is left for staff to set.
  */
-export const RELIEF_DEFAULTS = { days: 7, evacuationDays: 2, largeFamilyFrom: 6, largeFamilyExtra: 1 } as const;
+export const RELIEF_DEFAULTS = { days: 7, evacuationDays: 3 } as const;
 
 @Component({
   selector: 'app-relief-rule-editor',
@@ -73,10 +74,7 @@ export class ReliefRuleEditor {
   /**
    * Choosing a period fills the defaults; each stays editable and a value already typed is kept:
    * - every 7 days outside a centre, counted from receipt (owner, D3);
-   * - DR-46 (Sakuna data review, 24 Dec 2026), on the DSWD basis: one family food pack is "good for 2 days" for "a family
-   *   of 5", and larger families get more on the LSWDO's assessment. Source: DSWD AO 02 s.2021, Omnibus Guidelines on
-   *   Food and Non-Food Items and Logistics, p. 6 (https://old.dswd.gov.ph/issuances/AOs/AO_2021-002.pdf, the review's
-   *   [S4]). So every 2 days in an evacuation centre (D3 had 3), and a large family from 6 members gets 1 extra.
+   * - every 3 days in an evacuation centre (owner, D3). The DSWD basis (DR-46) is shown beside the boxes, not filled in.
    */
   protected setPeriod(v: string) {
     this.update('allowancePeriod', v);
@@ -84,10 +82,6 @@ export class ReliefRuleEditor {
     if (v === 'rolling_days' && !d.allowanceDays) this.update('allowanceDays', String(RELIEF_DEFAULTS.days));
     if (v === 'rolling_days' && !d.allowanceEvacDays) this.update('allowanceEvacDays', String(RELIEF_DEFAULTS.evacuationDays));
     if (v && !d.allowanceCountFrom) this.update('allowanceCountFrom', 'received');
-    if (v && !d.largeMin && !d.largeExtra) {
-      this.update('largeMin', String(RELIEF_DEFAULTS.largeFamilyFrom));
-      this.update('largeExtra', String(RELIEF_DEFAULTS.largeFamilyExtra));
-    }
   }
   readonly action = output<RuleEditorIntent>();
   readonly draft = signal<RuleEditorDraft>(blankRuleDraft());

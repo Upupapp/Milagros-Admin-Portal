@@ -2,7 +2,10 @@ import { STOCK_STATUS, stockStatus, useFirst } from './relief-stock-status';
 
 const now = Date.parse('2026-12-21T10:00:00+08:00');
 const declared = { state: 'declared' } as never;
-const lot = (balance: Partial<Record<'on_hand' | 'reserved' | 'quarantined' | 'available', string | null>>, over = {}) => ({
+const lot = (
+  balance: Partial<Record<'on_hand' | 'reserved' | 'quarantined' | 'available', string | null> & { low_stock: boolean | null }>,
+  over = {},
+) => ({
   opening: declared,
   expiry_kind: 'known' as const,
   expires_on: '2027-06-30',
