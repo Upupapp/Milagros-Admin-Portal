@@ -1,6 +1,6 @@
 import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { WritableSignal, signal } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { AccessService, Person } from '../../core/access';
@@ -990,6 +990,13 @@ describe('FI-51 (24 Dec 2026): the families list narrows by center, barangay, gr
       () => x.fixture.detectChanges(),
     );
     expect(go.mock.lastCall![1]).toMatchObject({ queryParams: { q: 'f4' }, queryParamsHandling: 'merge', replaceUrl: true });
+    // Another person's list starts with no search.
+    const access = TestBed.inject(AccessService) as unknown as { current: WritableSignal<Person> };
+    access.current.update((p) => ({ ...p, id: 'someone-else' }));
+    await until(
+      () => x.page.query() === '',
+      () => x.fixture.detectChanges(),
+    );
   });
 
   async function mount(query: Record<string, string>) {

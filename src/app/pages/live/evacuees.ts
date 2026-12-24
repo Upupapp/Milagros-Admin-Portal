@@ -586,13 +586,16 @@ export class LiveEvacuees {
       const names = this.access.barangaysFor(this.tab);
       untracked(() => void this.readScope(names));
     });
+    // O10: the search read from the address outlives the first read; it is cleared only when another person takes over.
+    let shownTo: string | null = null;
     effect(() => {
-      this.access.current();
-      this.access.signedIn();
-      this.access.viewingAs();
+      const who = [this.access.current().id, this.access.signedIn()?.id, this.access.viewingAs()].join('|');
       this.params();
       untracked(() => {
+        const q = shownTo === null || shownTo === who ? this.query() : '';
+        shownTo = who;
         this.reset();
+        this.query.set(q);
         void this.initial();
       });
     });
