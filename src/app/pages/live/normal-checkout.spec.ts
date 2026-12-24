@@ -248,6 +248,37 @@ describe('normal checkout page deliberate staff boundaries', () => {
     c.server_time = now;
     return c;
   }
+  it('desk check L18 (25 Dec 2026): a place reserved elsewhere names the center and links the transfer', async () => {
+    await setup(true, false, true);
+    const c = remainingCurrent(),
+      who = c.aggregate.state.stays[0].member_id;
+    c.aggregate.state.transfers = [
+      {
+        id: 'transfer-1',
+        family_id: c.aggregate.family_id,
+        member_ids: [who],
+        source: c.aggregate.state.stays[0].placement!,
+        destination: { centre_id: 'centre-b', room_id: 'room-b' },
+        state: 'reserved',
+        receiver_user_id: null,
+      },
+    ];
+    page.model.current.set(c);
+    page.placeNames.set({ 'centre-b': 'Sample Center B' });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement,
+      note = [...el.querySelectorAll('.warning')].find((p) => p.textContent!.includes('a place is reserved'))!;
+    expect(note.textContent).toContain(
+      'Generated remaining member: a place is reserved for them at Sample Center B. Cancel that transfer first, or record it',
+    );
+    expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/evacuee-monitoring/transfer/' + c.aggregate.id);
+    expect(el.querySelector('.member .r')!.textContent).toContain('Recorded present · place reserved at Sample Center B');
+    c.aggregate.state.transfers[0].state = 'in_transit';
+    page.model.current.set({ ...c });
+    fixture.detectChanges();
+    expect(page.reservedElsewhere()).toEqual([]);
+    expect(page.heldNote(who)).toBe('on the way to Sample Center B');
+  });
   it('offers only currently present unlocked people from the same selected recorded room', async () => {
     await setup();
     const raw = {

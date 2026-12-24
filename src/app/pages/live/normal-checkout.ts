@@ -406,7 +406,8 @@ export class NormalCheckoutPage {
     // Test matrix D6.8: the counts list every room of the center, but the checkout read names only the rooms this family
     // is in ("Room 2: 0 present" was Classroom B). The center's readiness read names every room, for someone who may open it.
     if (!canOpenSub(this.access.current(), 'sakuna', 'centre-readiness')) return;
-    for (const id of new Set(c.counter_reads.map((r) => r.centre_id))) {
+    const going = c.aggregate.state.transfers.filter((t) => t.state === 'reserved').map((t) => t.destination?.centre_id ?? '');
+    for (const id of new Set([...c.counter_reads.map((r) => r.centre_id), ...going].filter(Boolean))) {
       if (this.roomsRead.has(id)) continue;
       this.roomsRead.add(id);
       try {
@@ -557,6 +558,30 @@ export class NormalCheckoutPage {
   }
   stay(id: string) {
     return this.model.current()?.aggregate.state.stays.find((s) => s.member_id === id);
+  }
+  /**
+   * L18 (25 Dec 2026): people with a place reserved at another center can't be checked out until that transfer is
+   * cancelled or recorded. The row only said "checkout unavailable"; now it says where, and the transfer is one press away.
+   */
+  readonly reservedElsewhere = computed(() => {
+    const c = this.model.current(),
+      names = this.placeNames();
+    return (c?.aggregate.state.transfers ?? [])
+      .filter((t) => t.state === 'reserved')
+      .map((t) => ({
+        id: t.id,
+        people: t.member_ids.map((id) => this.memberName(id)).join(', '),
+        to: names[t.destination.centre_id] ?? 'another center',
+      }));
+  });
+  /** What a person's open transfer means here: "place reserved at Sample Center B", or on the way there. */
+  heldNote(id: string) {
+    const t = this.model
+      .current()
+      ?.aggregate.state.transfers.find((x) => ['reserved', 'in_transit'].includes(x.state) && x.member_ids.includes(id));
+    if (!t) return '';
+    const to = this.placeNames()[t.destination?.centre_id] ?? 'another center';
+    return t.state === 'reserved' ? 'place reserved at ' + to : 'on the way to ' + to;
   }
   lockedMember(id: string) {
     return (
