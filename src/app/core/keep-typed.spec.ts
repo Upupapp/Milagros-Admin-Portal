@@ -1,4 +1,4 @@
-import { keepTyped, sameBoxes } from './keep-typed';
+import { keepRows, keepTyped, sameBoxes } from './keep-typed';
 
 describe('keepTyped (desk check I2, 25 Dec 2026)', () => {
   const base = { name: 'Hall desk', phone: '0917', barangays: ['a'], note: null as string | null };
@@ -18,6 +18,25 @@ describe('keepTyped (desk check I2, 25 Dec 2026)', () => {
   it('says when nothing typed differs from what is saved, whatever order the boxes come in', () => {
     expect(sameBoxes(base, { note: null, barangays: ['a'], phone: '0917', name: 'Hall desk' })).toBe(true);
     expect(sameBoxes({ ...base, name: 'Other' }, base)).toBe(false);
+  });
+
+  it('keeps rows changed or added here and takes the saved ones for the rest', () => {
+    const rooms = [
+      { id: 'a', name: 'Hall', people: 40 },
+      { id: 'b', name: 'Room 2', people: 10 },
+    ];
+    const typed = [{ ...rooms[0], people: 50 }, rooms[1], { id: 'c', name: 'Room 3', people: 5 }];
+    const saved = [
+      { ...rooms[0], name: 'Main hall' },
+      { ...rooms[1], people: 12 },
+      { id: 'd', name: 'Tent', people: 8 },
+    ];
+    expect(keepRows(rooms, typed, saved)).toEqual([
+      { id: 'a', name: 'Main hall', people: 50 },
+      { id: 'b', name: 'Room 2', people: 12 },
+      { id: 'd', name: 'Tent', people: 8 },
+      { id: 'c', name: 'Room 3', people: 5 },
+    ]);
   });
 
   it('changes neither copy it was given', () => {

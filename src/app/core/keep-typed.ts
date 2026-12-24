@@ -13,6 +13,22 @@ export function keepTyped<T extends object>(base: T, typed: T, saved: T): T {
   return out as unknown as T;
 }
 
+/**
+ * The same for a list whose rows have ids (a center's zones and rooms): a box this person changed keeps what they typed,
+ * a row they added stays, and every other row and box is as saved now.
+ */
+export function keepRows<T extends { id: string }>(base: T[], typed: T[], saved: T[]): T[] {
+  const find = (rows: T[], id: string) => rows.find((r) => r.id === id);
+  return [
+    ...saved.map((now) => {
+      const was = find(base, now.id),
+        mine = find(typed, now.id);
+      return was && mine ? keepTyped(was, mine, now) : structuredClone(mine ?? now);
+    }),
+    ...typed.filter((mine) => !find(saved, mine.id)).map((mine) => structuredClone(mine)),
+  ];
+}
+
 /** Every box of `typed` holds what is saved: nothing would be lost by showing the saved record. */
 export function sameBoxes<T extends object>(typed: T, saved: T): boolean {
   const mine = typed as unknown as Record<string, unknown>,

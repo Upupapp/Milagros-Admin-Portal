@@ -247,6 +247,53 @@ describe('S05-O frozen API integration safety', () => {
     expect(c.pending()).toBeNull();
     expect(api.change).toHaveBeenCalledTimes(1);
   });
+  const zone = (id: string, name: string) => ({ id, name, archived: false });
+  it('desk check I2 (25 Dec 2026): what was typed can be kept on the newer setup', async () => {
+    const { f, c } = await setup(true, 'rooms');
+    c.record.set({ ...oFixture(), inventory: { zones: [zone('z1', 'Hall'), zone('z2', 'Annex')], rooms: [] } });
+    c.inventory = { zones: [zone('z1', 'Main hall'), zone('z2', 'Annex'), zone('z3', 'Tent')], rooms: [] };
+    c.changed();
+    c.conflict.set(true);
+    c.latest.set({ ...oFixture(7), inventory: { zones: [zone('z1', 'Hall'), zone('z2', 'New annex')], rooms: [] } });
+    f.detectChanges();
+    [...(f.nativeElement as HTMLElement).querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Keep what I typed')!.click();
+    expect(c.record()!.version).toBe(7);
+    expect(c.inventory.zones.map((z) => z.name)).toEqual(['Main hall', 'New annex', 'Tent']);
+    expect(c.conflict()).toBe(false);
+    expect(c.latest()).toBeNull();
+    expect(c.dirty()).toBe(true);
+  });
+  it('desk check X5 (25 Dec 2026): a short Wi-Fi drop hides the setup but gives back the zones and rooms typed', async () => {
+    const { f, c, api } = await setup(true, 'rooms');
+    c.inventory.zones = [zone('z1', 'Sample new zone')];
+    c.changed();
+    c.offline();
+    f.detectChanges();
+    expect(c.record()).toBeNull();
+    expect(f.nativeElement.textContent).not.toContain('Sample new zone');
+    expect(c.notice()).toContain('are kept and come back when you reconnect');
+    const leaving = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+    c.beforeUnload(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+    api.get.mockResolvedValue({ ...oFixture(5), inventory: { zones: [zone('z9', 'Saved meanwhile')], rooms: [] } });
+    c.connected();
+    await vi.waitFor(() => expect(c.busy()).toBe(false));
+    expect(c.inventory.zones.map((z) => z.name)).toEqual(['Saved meanwhile', 'Sample new zone']);
+    expect(c.dirty()).toBe(true);
+    expect(c.notice()).toContain('are here again');
+    expect(c.notice()).toContain('Someone else saved this setup meanwhile');
+  });
+  it('X5: another person signed in meanwhile never sees what was typed', async () => {
+    const { f, c, actor } = await setup(true, 'rooms');
+    c.inventory.zones = [zone('z1', 'Sample new zone')];
+    c.changed();
+    c.offline();
+    actor.update((a) => ({ ...a, id: 'someone-else' }));
+    c.connected();
+    f.detectChanges();
+    await vi.waitFor(() => expect(c.busy()).toBe(false));
+    expect(JSON.stringify(c.inventory)).not.toContain('Sample new zone');
+  });
   it('fails incomplete repeated page cursors or duplicate IDs rather than accepting partial state', async () => {
     const { c } = await setup();
     await expect(c.pages(async () => ({ items: [{ id: 'duplicate' }], next_cursor: 'again' }))).rejects.toThrow();
@@ -617,13 +664,26 @@ describe('UX-S05-O-002 same-actor private permission invalidation', () => {
       ],
     };
     c.record.set(r);
+    const readiness = (state: string, reasons: string[]) =>
+      ({
+        declaration: { state, decision: state === 'approved' ? { kind: 'approved' } : null },
+        applicability: { available: !reasons.length, reasons },
+        basis: null,
+        counter: { counts: { present: 3, present_families: 1, reserved: 2, reserved_families: 1, rooms: [] } },
+      }) as any;
     f.detectChanges();
     const el: HTMLElement = f.nativeElement;
     const txt = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
     const bar = el.querySelector('.pbar')!;
     expect(txt(bar)).toContain('Center');
-    expect(txt(bar)).toContain('Can’t be approved yet');
-    expect(txt(bar)).toContain('Can’t receive evacuees yet');
+    // Desk check L16 (25 Dec 2026): approval and receiving are the center's readiness; unread, nothing is claimed.
+    expect(txt(bar)).not.toContain('approved');
+    expect(txt(bar)).not.toContain('evacuees');
+    expect(txt(el.querySelector('.withheld-set'))).toContain('Whether it is approved, and who is inside, shows on its Readiness page');
+    c.readiness.set(readiness('draft', ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED']));
+    f.detectChanges();
+    expect(txt(bar)).toContain('Not approved yet');
+    expect(txt(bar)).toContain('Can’t receive evacuees now');
     expect(txt(bar)).toContain('Reload');
     expect([...el.querySelectorAll('.utabs a')].map(txt)).toEqual([
       'Overview',
@@ -635,23 +695,24 @@ describe('UX-S05-O-002 same-actor private permission invalidation', () => {
       'Review and history',
     ]);
     expect(txt(el.querySelector('.utabs a[aria-current="page"]'))).toBe('Overview');
-    expect([...el.querySelectorAll('.tiles dt')].map(txt)).toEqual([
-      'Review',
-      'Reported capacity',
-      'Usable capacity',
-      'Occupancy',
-      'Reservations',
-    ]);
+    expect([...el.querySelectorAll('.tiles dt')].map(txt)).toEqual(['Review', 'Reported capacity', 'People inside', 'Places reserved']);
     const rows = [...el.querySelectorAll('.ov table tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map(txt));
     expect(rows).toEqual([
-      ['Sample zone 1', 'Main hall', '300', 'Yes', 'In use (not yet approved)'],
-      ['Sample zone 1', 'Sample room 2', 'Unknown', 'Unknown', 'In use (not yet approved)'],
+      ['Sample zone 1', 'Main hall', '300', 'Yes', 'In use'],
+      ['Sample zone 1', 'Sample room 2', 'Unknown', 'Unknown', 'In use'],
     ]);
     const held = el.querySelector('.withheld-set')!;
     expect(txt(held)).toContain('Still needed');
     expect(txt(held)).toContain('No one has checked the source yet');
     expect(txt(held)).toContain('This applies to Super Admins too');
     expect(held.querySelector('a')?.getAttribute('href')).toContain('/sakuna/centre-configuration/policy');
+    // Approved, with a family inside: the page says so and lists nothing as still needed.
+    c.readiness.set(readiness('approved', []));
+    f.detectChanges();
+    expect(txt(bar)).toContain('Approved');
+    expect(txt(bar)).toContain('Can receive evacuees');
+    expect(txt(el.querySelector('.withheld-set'))).toContain('This center is approved and can receive evacuees.');
+    expect(txt(el)).not.toContain('Still needed');
   });
 });
 
