@@ -959,9 +959,14 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     expect(items).toEqual([
       '2 incident reports linked to it are still open /sakuna/incident-reports?event=d1&status=open',
       '30 people are still in evacuation centers (all centers, not only for this disaster) /sakuna/evacuation-centres?status=in-use',
-      '1 relief operation for it is still open /sakuna/relief-and-logistics/operations?event=d1',
+      // Matrix S S2.82: the one open operation is named and opens itself.
+      'Sample relief o1, its relief operation, is still open /sakuna/relief-and-logistics/operations/o1',
       '2 advisories are still in effect (all advisories, not only for this disaster) /sakuna/advisories-and-alerts',
     ]);
+    // Matrix S S2.82: the final reports' due dates are said before completing.
+    expect(s.el().querySelector('#dz-done-finals')!.textContent).toMatch(
+      /^Completing it today starts the final reports: the final SitRep now, the DROMIC terminal report by \d{1,2} \w{3} \d{4} and the lessons-learned report by \d{1,2} \w{3} \d{4}\.$/,
+    );
     button(s, 'Yes, mark as completed')!.click();
     await until(() => s.api.update.mock.calls.length > 0);
     expect(s.api.update).toHaveBeenCalledWith('d1', expect.objectContaining({ state: 'completed' }));

@@ -344,6 +344,8 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                         }</ul>
                         <p class="bnote">They stay open after the disaster is completed: close them on their own pages.</p>
                       } @else { <p class="bnote">Nothing you can see is still open.</p> }
+                      <!-- Matrix S S2.82: the final reports and their due dates are said while deciding, not only after. -->
+                      <p class="bnote" id="dz-done-finals">{{ finalsAhead() }}</p>
                       <div class="acts"><button type="button" class="btn" [disabled]="saving()" (click)="askDone.set(false)">Keep it open</button><button type="button" class="btn primary" [disabled]="saving()" (click)="askDone.set(false); change({ state: 'completed' })">Yes, mark as completed</button></div>
                     </div>
                   }
@@ -692,6 +694,17 @@ export class Disasters {
   });
   /** DR-74: the reports a completed disaster still needs, with their due dates. */
   protected readonly finals = finalReports;
+  /** Matrix S S2.82: what completing it today starts, said in the question. */
+  protected finalsAhead() {
+    const [, dromic, ocd] = finalReports(this.today);
+    return (
+      'Completing it today starts the final reports: the final SitRep now, the DROMIC terminal report by ' +
+      this.day(dromic.due!) +
+      ' and the lessons-learned report by ' +
+      this.day(ocd.due!) +
+      '.'
+    );
+  }
   private readonly injector = inject(Injector);
   /** DR-74: where each final report is made, only for someone who can make it there. */
   protected finalLink(
@@ -1115,7 +1128,7 @@ export class Disasters {
     const it = this.item();
     if (!it) return [];
     const id = it.disaster.id,
-      out: { key: string; text: string; link: string | null; query: Record<string, string> | null }[] = [];
+      out: { key: string; text: string; link: string | string[] | null; query: Record<string, string> | null }[] = [];
     const inc = it.figures.incidents?.open ?? 0;
     if (inc)
       out.push({
@@ -1135,22 +1148,37 @@ export class Disasters {
         link: this.opens('centre-profiles') || this.opens('evacuation-centres') ? '/sakuna/evacuation-centres' : null,
         query: { status: 'in-use' },
       });
-    const ops = (this.reliefOps() ?? []).filter(reliefOpen).length;
-    if (ops)
+    // Matrix S S2.82 (25 Dec 2026): one open operation or one advisory is named and opens itself, not its list.
+    const openOps = (this.reliefOps() ?? []).filter(reliefOpen),
+      ops = openOps.length;
+    if (ops === 1)
       out.push({
         key: 'relief',
-        text: ops === 1 ? '1 relief operation for it is still open' : ops + ' relief operations for it are still open',
+        text: openOps[0].name + ', its relief operation, is still open',
+        link: this.canRelief() ? ['/sakuna/relief-and-logistics/operations', openOps[0].id] : null,
+        query: null,
+      });
+    else if (ops)
+      out.push({
+        key: 'relief',
+        text: ops + ' relief operations for it are still open',
         link: this.canRelief() ? '/sakuna/relief-and-logistics/operations' : null,
         query: { event: id },
       });
-    const adv = this.advState() === 'ok' ? this.advList().length : 0;
-    if (adv)
+    const advs = this.advState() === 'ok' ? this.advList() : [],
+      adv = advs.length,
+      all = this.advLinked() ? '' : ' (all advisories, not only for this disaster)';
+    if (adv === 1)
       out.push({
         key: 'advisories',
-        text:
-          (adv === 1 ? '1 advisory is' : adv + ' advisories are') +
-          ' still in effect' +
-          (this.advLinked() ? '' : ' (all advisories, not only for this disaster)'),
+        text: '“' + advs[0].title + '” is still in effect' + all,
+        link: this.canAdvisories() ? ['/sakuna/advisories-and-alerts/review', advs[0].id] : null,
+        query: null,
+      });
+    else if (adv)
+      out.push({
+        key: 'advisories',
+        text: adv + ' advisories are still in effect' + all,
         link: this.canAdvisories() ? '/sakuna/advisories-and-alerts' : null,
         query: null,
       });
