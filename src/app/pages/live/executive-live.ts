@@ -261,6 +261,8 @@ export class LiveExecutivePage {
       canOpenSub(this.access.current(), 'sakuna', 'reports-and-executive') &&
       can(this.access.current(), 'sakuna', 'Reports & executive', 'View'),
   );
+  /** Matrix S S7-DATA-2: a Damage & needs report without needs links to Damage & needs, for whoever can open it. */
+  readonly canDamage = computed(() => canOpenSub(this.access.current(), 'sakuna', 'damage-and-needs'));
   readonly kinds = REPORT_KINDS;
   kindLabel(kind: string) {
     return this.kinds.find((k) => k.id === kind)?.label ?? plainKey(kind);

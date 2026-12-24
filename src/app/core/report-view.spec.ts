@@ -1,5 +1,5 @@
 import { ExecutiveComparison, ExecutiveKind, ExecutiveMetric, ExecutiveReport } from './executive-api';
-import { cellsOf, comparedFigures, countCells, reportView, stockAmount, stockUnit } from './report-view';
+import { NO_NEEDS_SAY, cellsOf, comparedFigures, countCells, reportView, stockAmount, stockUnit } from './report-view';
 
 /** Synthetic reports: the figures of one saved report as the cards of Reports & executive (owner, 18 Dec 2026). */
 const metric = (domain: string, name: string, value: string | null, more: Partial<ExecutiveMetric> = {}): ExecutiveMetric =>
@@ -58,6 +58,28 @@ describe('A saved report as cards', () => {
     ]);
     expect(v.waiting).toBe('25 families not validated yet');
     expect(v.tile).toMatchObject({ value: '22', words: 'houses damaged' });
+  });
+  it('matrix S S7-DATA-2 (25 Dec 2026): Damage & needs lists the needs it holds, validated first, and only that kind has them', () => {
+    const needs = [
+      metric('damage', 'need:food', '40', { label: 'Food packs', unit: 'packs', validation: 'Preliminary', coverage: ['c'] }),
+      metric('damage', 'need:drinking_water', '1200', { label: 'Drinking water', unit: 'litres', coverage: ['a', 'b'] }),
+      metric('damage', 'need:tarpaulin', '1', { label: 'Tarpaulin', unit: 'households', coverage: ['b'] }),
+      metric('damage', 'need:medicine', null, { label: 'Medicine', unit: 'units', coverage: ['a'] }),
+    ];
+    const v = reportView(report('damage', [...damage, ...needs]));
+    expect(v.needs!.say).toBe('');
+    expect(v.needs!.items).toEqual([
+      { label: 'Drinking water', value: '1,200 litres', where: '2 barangays' },
+      { label: 'Medicine', value: 'Not recorded', where: '1 barangay' },
+      { label: 'Tarpaulin', value: '1 household', where: '1 barangay' },
+      { label: 'Food packs', value: '40 packs', where: '1 barangay · not validated yet' },
+    ]);
+    // The need rows are not damage figures: the cards and the barangays that reported stay as they were.
+    expect(v.damage).toMatchObject({ houses: '22', reported: 3 });
+    // Until the server adds needs, the report says it holds none and where they are.
+    expect(reportView(report('damage', damage)).needs).toEqual({ items: [], say: NO_NEEDS_SAY });
+    expect(NO_NEEDS_SAY).toContain('Each damage report in Damage & needs lists what its barangay needs.');
+    expect(reportView(report('executive', [...damage, ...needs])).needs).toBeNull();
   });
   it('keeps the cards at 0 when no barangay has reported, and shows a dash when the maker had no access', () => {
     const none = reportView(report('executive', []));

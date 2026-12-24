@@ -82,6 +82,14 @@ export interface ItemCard {
   reserved: string;
   split: Segment[];
 }
+/** One need in a Damage & needs report: what is needed, how much, and where. */
+export interface NeedRow {
+  label: string;
+  /** "1,200 litres"; "Not recorded" when a report named the need without an amount. */
+  value: string;
+  /** "3 barangays" and, when no report naming it is validated yet, "not validated yet". */
+  where: string;
+}
 export interface ReportView {
   numbers: HeroNumber[];
   waiting: string;
@@ -93,6 +101,11 @@ export interface ReportView {
    */
   relief: { items: ItemCard[]; people: string; places: string; left: string; share: number | null; centres: string } | null;
   ready: { cells: Cell[]; old: number } | null;
+  /**
+   * Matrix S S7-DATA-2 (25 Dec 2026): Damage & needs (for the RDANA) only. `items` are the needs the report holds; with
+   * none, `say` tells why (the server does not add needs to saved reports yet) and where they are.
+   */
+  needs: { items: NeedRow[]; say: string } | null;
   /** The main figures of this kind of report were not there when it was made. */
   empty: boolean;
   /** The card in the library: the main figure, its words, and its bar. */
@@ -212,6 +225,7 @@ const blank = (): ReportView => ({
   steps: null,
   relief: null,
   ready: null,
+  needs: null,
   empty: false,
   tile: { value: DASH, words: '', bar: [] },
 });
@@ -353,6 +367,42 @@ export function centresWords(counted: string | null, checked: string | null): st
   return `From ${c} of ${all} centers. Test centers and centers whose readiness is not approved are left out, so this can be lower than on Evacuation centers.`;
 }
 
+/** A need's unit in words, from the units a damage report records a need in. */
+const NEED_UNITS: Record<string, [string, string]> = {
+  families: ['family', 'families'],
+  households: ['household', 'households'],
+  persons: ['person', 'people'],
+  kg: ['kg', 'kg'],
+  litres: ['litre', 'litres'],
+  units: ['unit', 'units'],
+  packs: ['pack', 'packs'],
+};
+/** A report's need rows: domain damage, metric "need" or "need:<what>" (Backend B9 adds them; none before it). */
+export const isNeed = (x: ExecutiveMetric) => x.domain === 'damage' && /^needs?($|[:._])/.test(x.metric);
+export const NO_NEEDS_SAY =
+  'Needs are not in saved reports yet, so this report lists none. Each damage report in Damage & needs lists what its barangay needs.';
+/**
+ * Matrix S S7-DATA-2 (25 Dec 2026): the Damage & needs report made for the RDANA held no needs (drinking water was
+ * missing), and its other figures are the Damage summary's. The needs are listed when the report holds them, validated
+ * first; until the server adds them, the report says so and where they are.
+ */
+function needsOf(f: Figures): { items: NeedRow[]; say: string } {
+  const rows = f.metrics
+    .filter(isNeed)
+    .sort((a, b) => Number(b.validation === 'Validated') - Number(a.validation === 'Validated') || a.label.localeCompare(b.label));
+  const items = rows.map((x) => {
+    const n = Number(x.value),
+      words = NEED_UNITS[x.unit] ?? [plainKey(x.unit), plainKey(x.unit)],
+      where = x.coverage.length === 1 ? '1 barangay' : num(x.coverage.length) + ' barangays';
+    return {
+      label: x.label,
+      value: x.value === null ? 'Not recorded' : amount(x.value) + ' ' + (n === 1 ? words[0] : words[1]),
+      where: where + (x.validation === 'Validated' ? '' : ' · not validated yet'),
+    };
+  });
+  return { items, say: items.length ? '' : NO_NEEDS_SAY };
+}
+
 /** Damage & needs, Executive and After-action: validated reports count, the rest are said apart. */
 function damage(
   f: Figures,
@@ -361,7 +411,7 @@ function damage(
   nameOf: (id: string) => string,
   improvements: { open: number; done: number } | null,
 ): ReportView {
-  const all = f.metrics.filter((x) => x.domain === 'damage' && x.unit !== 'unavailable'),
+  const all = f.metrics.filter((x) => x.domain === 'damage' && x.unit !== 'unavailable' && !isNeed(x)),
     good = (metric: string) => f.find('damage', metric, 'Validated'),
     closed = !all.length || all.every((x) => /access unavailable/.test(x.qualification));
   // With no validated report a total is 0; a validated report that left the figure blank has no total to show.
@@ -428,6 +478,7 @@ function damage(
   return {
     ...blank(),
     damage: cards,
+    needs: kind === 'damage' ? needsOf(f) : null,
     empty: closed,
     numbers: [
       { icon: 'users', value: text('families'), label: families === '1' ? 'family' : 'families', up: f.up(good('families')) },

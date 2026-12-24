@@ -1008,6 +1008,38 @@ button.plan.add {
   color: var(--muted);
 }
 
+/* Matrix S S7-DATA-2 (25 Dec 2026): the needs a Damage & needs report holds, or why it holds none. */
+.needs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0 var(--s-4);
+  font-size: var(--fs-sm);
+}
+.needs li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 var(--s-2);
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--line);
+}
+.needs b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.needs small {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.nsay {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
 /* Test matrix F4.17 (24 Dec 2026): Show both, the saved version beside yours; the rows that differ stand out. */
 .clash {
   width: 100%;

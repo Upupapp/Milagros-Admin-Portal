@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { signal, type WritableSignal } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { until } from '../../../testing/until';
@@ -618,12 +618,49 @@ describe('Reports: six cards, one place to make a report', () => {
       'Houses damaged',
       'Damage cost',
       'Barangays that reported',
+      'Needs',
     ]);
     expect(el.querySelector('table')).toBeNull();
     expect(Array.from(el.querySelectorAll('app-action-menu .list button')).map(words)).toEqual(['Print', 'Excel', 'Data file (JSON)']);
     press(el, 'Details');
     fixture.detectChanges();
     expect(words(el.querySelector('app-report-pop'))).toContain('A saved report never changes.');
+  });
+  it('matrix S S7-DATA-2 (25 Dec 2026): Damage & needs lists its needs, or says it holds none and links to Damage & needs', async () => {
+    const r = saved('r', 'damage', 1);
+    const none = await library([r], { snapshot: 'r' });
+    const card = () => none.el.querySelector('section[aria-labelledby="rp-n"]');
+    expect(words(card())).toContain('Needs are not in saved reports yet, so this report lists none.');
+    // Without Damage & needs, no link to it.
+    expect(card()!.querySelector('a')).toBeNull();
+    const actor = TestBed.inject(AccessService).current as unknown as WritableSignal<Person>;
+    actor.set({ ...person, tabs: { sakuna: { ...person.tabs['sakuna']!, subs: ['reports-and-executive', 'damage-and-needs'] } } });
+    none.fixture.detectChanges();
+    expect(card()!.querySelector('a')!.getAttribute('href')).toBe('/sakuna/damage-and-needs?event=event');
+    TestBed.resetTestingModule();
+    const withNeeds = saved('w', 'damage', 1);
+    withNeeds.manifest.metrics = [
+      {
+        domain: 'damage',
+        metric: 'need:drinking_water',
+        label: 'Drinking water',
+        kind: 'Snapshot',
+        unit: 'litres',
+        validation: 'Validated',
+        value: '1200',
+        known: 1,
+        unknown: 0,
+        coverage: ['barangay'],
+        qualification: '',
+      },
+    ];
+    const listed = await library([withNeeds], { snapshot: 'w' });
+    const items = Array.from(listed.el.querySelectorAll('section[aria-labelledby="rp-n"] li')).map(words);
+    expect(items).toEqual(['Drinking water 1,200 litres 1 barangay']);
+    // Other kinds have no Needs card.
+    TestBed.resetTestingModule();
+    const summary = await library([saved('s', 'executive', 1)], { snapshot: 's' });
+    expect(summary.el.querySelector('section[aria-labelledby="rp-n"]')).toBeNull();
   });
   it('FI-56 (24 Dec 2026): prints the open report, its figures and notes, on A4', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => {});
