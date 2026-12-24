@@ -146,6 +146,8 @@ describe('FE-06 Command & response board (API builds)', () => {
     const panel = el.querySelector('aside.bpanel')!;
     expect(panel.querySelector('h2')?.textContent).toBe('Sample a');
     expect(panel.querySelector('a.btn.primary')?.getAttribute('href')).toBe('/sakuna/command-and-response/validate/a');
+    // Edge check K3 (25 Dec 2026): what was reported is in the panel, so the report need not be opened to read it.
+    expect(panel.querySelector('.said')!.textContent).toBe('What was reportedSample');
     // Test matrix C5.2: View and Verify only, so no "Add a report" (the intake needs Edit).
     expect(Array.from(el.querySelectorAll('app-board-tabs a')).map((a) => a.childNodes[0].textContent!.trim())).toEqual([
       'Reports',

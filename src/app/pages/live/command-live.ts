@@ -1381,6 +1381,7 @@ export class LiveCommandPage {
       phase: c.phase,
       decision: c.triage?.decision ?? null,
       app: this.residentSees(c)?.status ?? null,
+      said: a.description?.trim() || null,
       facts: [
         { label: 'Reporter', value: c.reporter || 'Not recorded' },
         { label: 'Type', value: this.typeLabel(a.type) },

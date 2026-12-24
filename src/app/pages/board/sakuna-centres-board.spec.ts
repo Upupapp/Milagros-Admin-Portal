@@ -212,9 +212,16 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     state.picked.set(null);
     await t.settle(() => t.names().length === 4 && router.url === '/sakuna/evacuation-centres?sort=name');
     expect(t.names()).toEqual(['TEST Center Four', 'TEST Center One', 'TEST Center Three', 'TEST Center Two']);
+    // The tab's figure and "All (n)" count the same centers: those of the ticked barangays.
+    const counts = () => [
+      t.body.querySelector('main app-board-tabs a.on')!.textContent!.replace(/\D+/g, ''),
+      t.select().options[0].textContent!.replace(/\D+/g, ''),
+    ];
+    expect(counts()).toEqual(['4', '4']);
     state.picked.set(new Set());
     await t.settle(() => router.url === '/sakuna/evacuation-centres?sort=name&barangays=');
     expect(t.body.textContent).toContain('Choose at least one barangay.');
+    expect(counts()).toEqual(['0', '0']);
   });
 
   it('a lapsed approval offers no Check in, says so, and the chosen filter goes into the URL', async () => {

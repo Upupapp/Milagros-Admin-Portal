@@ -37,6 +37,8 @@ export interface IncidentPanelView {
   app?: string | null;
   /** An older-app report moves through its own statuses instead of the six steps. */
   legacy?: { statuses: readonly string[]; status: string | null } | null;
+  /** What the report says, in the reporter's own lines; left out when the list the panel reads doesn't carry it. */
+  said?: string | null;
   facts: IncidentPanelFact[];
   location: { text: string; unverified: boolean } | null;
   primary: IncidentPanelLink | null;
@@ -68,6 +70,10 @@ export function incidentSeverity(reviewed?: string | null, reported?: string | n
     } @else {
       <app-incident-progress [phase]="v.phase" [decision]="v.decision" [app]="v.app" />
     }
+    <!-- Edge check K3 (25 Dec 2026): the report's own words, the first lines of a long one; Open report has them all. -->
+    @if (v.said; as said) {
+      <div class="said"><span class="lt">What was reported</span><p>{{ said }}</p></div>
+    }
     <dl class="kvs">
       @for (f of v.facts; track f.label) {
         <div><dt>{{ f.label }}</dt><dd>@if (f.link) {<a [routerLink]="f.link" [queryParams]="f.query ?? null">{{ f.value }}</a>} @else {{{ f.value }}}</dd></div>
@@ -97,6 +103,8 @@ export function incidentSeverity(reviewed?: string | null, reported?: string | n
     .kvs dt { font-size: var(--fs-xs); color: var(--muted); }
     .kvs dd { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
     .loc { display: flex; gap: var(--s-2); align-items: flex-start; padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); color: var(--muted); }
+    .said { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); }
+    .said p { margin: 0; font-size: var(--fs-sm); color: var(--text); white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
     .loc > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; }
     .lt { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .loc p { flex: 1 1 100%; margin: 0; font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
