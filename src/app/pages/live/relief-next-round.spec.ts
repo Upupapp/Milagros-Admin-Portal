@@ -855,12 +855,12 @@ describe('Leaving New operation mid-step (end-to-end run, 22 Dec 2026)', () => {
     await vi.waitFor(() => expect(page.plan.giveable()).not.toBeNull());
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
     expect(page.unsaved()).toBe(false);
-    expect(page.leave()).toBe(true);
+    expect(page.leavePage()).toBe(true);
     expect(asks()).toBe(false);
     expect(ask).not.toHaveBeenCalled();
     // A quantity changed in the plan: Back asks, naming the draft.
     page.rows.update((rows) => rows.map((r) => ({ ...r, planned_quantity: '60' })));
-    expect(page.leave()).toBe(false);
+    expect(page.leavePage()).toBe(false);
     expect(ask.mock.calls[0]![0]).toBe('Your changes to Sample draft operation aren’t saved. Leave this page and discard them?');
     expect(asks()).toBe(true);
     // Put back as it was, nothing is left to lose; a new name is.
@@ -876,11 +876,11 @@ describe('Leaving New operation mid-step (end-to-end run, 22 Dec 2026)', () => {
     expect(page.name()).toMatch(/^Typhoon Ben relief, /);
     const filled = page.name();
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    expect(page.leave()).toBe(true);
+    expect(page.leavePage()).toBe(true);
     expect(asks()).toBe(false);
     expect(ask).not.toHaveBeenCalled();
     page.name.set('Sample: Typhoon Ben relief for Tawad');
-    expect(page.leave()).toBe(true);
+    expect(page.leavePage()).toBe(true);
     expect(ask.mock.calls[0]![0]).toBe('The new operation isn’t started or saved. Leave this page and discard it?');
     // The name as it was filled in, but another opening time chosen: that counts too.
     page.name.set(filled);
@@ -929,7 +929,7 @@ describe('Matrix S S7.11 (25 Dec 2026): a start left part way never leaves a pro
       { label: 'Make the new operation', done: true },
       { label: 'Move Food / Relief Assistance', done: false },
     ]);
-    expect(page.leave()).toBe(false);
+    expect(page.leavePage()).toBe(false);
     expect(ask.mock.calls[0]![0]).toBe(
       'Starting El Niño drought relief, January round isn’t finished (still to do: Move Food / Relief Assistance). If you leave now, a program can be left half moved and take no requests. Leave anyway?',
     );
@@ -939,11 +939,11 @@ describe('Matrix S S7.11 (25 Dec 2026): a start left part way never leaves a pro
     expect(e.defaultPrevented).toBe(true);
     page.busy.set(false);
     ask.mockClear().mockReturnValue(true);
-    expect(page.leave()).toBe(true);
+    expect(page.leavePage()).toBe(true);
     expect(ask.mock.calls[0]![0]).toBe('The new operation isn’t started or saved. Leave this page and discard it?');
     ask.mockClear();
     page.done.set({ id: 'op-1', name: page.name(), kind: 'regular', opens: '', closes: '', programs: '', draft: false, plan: '' });
-    expect(page.leave()).toBe(true);
+    expect(page.leavePage()).toBe(true);
     expect(ask).not.toHaveBeenCalled();
   });
 

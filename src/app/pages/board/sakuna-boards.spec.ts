@@ -541,7 +541,10 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     const tab = Array.from(t.body.querySelectorAll<HTMLButtonElement>('app-board-tabs button')).find((b) =>
       b.textContent!.includes('Needs follow-up'),
     )!;
-    expect(tab.textContent!.replace(/\s+/g, ' ').trim()).toBe('Needs follow-up 1');
+    // The count sits in its own span, set apart by the bar's gap (no space in the text).
+    const count = tab.querySelector('.n')!.textContent!.trim();
+    expect(count).toBe('1');
+    expect(tab.textContent!.replace(/\s+/g, ' ').trim()).toBe('Needs follow-up' + count);
     expect(Array.from(t.body.querySelectorAll('app-board-tabs button')).some((b) => b.textContent!.includes('Follow-ups'))).toBe(false);
     tab.click();
     await t.settle(

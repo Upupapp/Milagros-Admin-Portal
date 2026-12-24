@@ -411,10 +411,7 @@ export const NONE_NAMED_SAY = 'No need is written on the damage reports in this 
  * drinking water", in litres); they are listed validated first. An older report says it was made before they were added.
  */
 function needsOf(f: Figures, dependencies: { domain: string; reason: string }[]): { items: NeedRow[]; say: string } {
-  const rows = f.metrics
-    .filter(isNeed)
-    .sort((a, b) => Number(b.validation === 'Validated') - Number(a.validation === 'Validated') || a.label.localeCompare(b.label));
-  const items = rows.map((x) => {
+  const rows = f.metrics.filter(isNeed).map((x) => {
     const n = Number(x.value),
       words = NEED_UNITS[x.unit] ?? [plainKey(x.unit), plainKey(x.unit)],
       what = x.label.replace(/^needs?:\s*/i, '').trim() || plainKey(x.metric.replace(/^needs?[:._]/, '')),
@@ -422,11 +419,16 @@ function needsOf(f: Figures, dependencies: { domain: string; reason: string }[])
       // A report that named the need without an amount is counted apart, so the total is not read as the whole.
       unknown = x.value !== null && x.unknown > 0 ? ' · ' + num(x.unknown) + ' without an amount' : '';
     return {
+      validated: x.validation === 'Validated',
       label: what.charAt(0).toUpperCase() + what.slice(1),
       value: x.value === null ? 'Not recorded' : amount(x.value) + ' ' + (n === 1 ? words[0] : words[1]),
       where: where + unknown + (x.validation === 'Validated' ? '' : ' · not validated yet'),
     };
   });
+  // Validated first, then by the name shown: the server labels a need "Need: drinking water", which would sort under N.
+  const items: NeedRow[] = rows
+    .sort((a, b) => Number(b.validated) - Number(a.validated) || a.label.localeCompare(b.label))
+    .map(({ label, value, where }) => ({ label, value, where }));
   // The server's note on a report made before the needs were added says "needs-unit totals ... are unavailable".
   const older = dependencies.some((d) => d.domain === 'damage' && /needs-unit totals/i.test(d.reason));
   return { items, say: items.length ? '' : older ? NO_NEEDS_SAY : NONE_NAMED_SAY };

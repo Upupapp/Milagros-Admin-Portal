@@ -544,7 +544,7 @@ export class ReliefNextRoundPage {
    * Matrix S S7.11 (25 Dec 2026): leaving while Start still runs left a program's allowance saved and not published, so
    * the new operation took no requests. Leaving inside the portal asks first (the route's canDeactivate), as a reload does.
    */
-  leave(): boolean {
+  leavePage(): boolean {
     if (this.busy()) {
       const step = this.progress().find((s) => !s.done)?.label ?? '';
       return confirm(

@@ -83,7 +83,7 @@ describe('explicit program rule configuration', () => {
       const fixture = TestBed.createComponent(ReliefRuleEditor);
       const c = ruleEditorFixture(mode);
       if (extra) c.cycles = [...c.cycles, extra];
-      if (c.record) c.record.draft.supportingReference = 'Memo for the first operation';
+      if (c.record?.draft) c.record.draft.supportingReference = 'Memo for the first operation';
       fixture.componentRef.setInput('context', c);
       fixture.componentRef.setInput('operation', op);
       fixture.detectChanges();

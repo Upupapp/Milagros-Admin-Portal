@@ -635,7 +635,9 @@ describe('Reports: six cards, one place to make a report', () => {
     expect(card()!.querySelector('a')).toBeNull();
     const actor = TestBed.inject(AccessService).current as unknown as WritableSignal<Person>;
     actor.set({ ...person, tabs: { sakuna: { ...person.tabs['sakuna']!, subs: ['reports-and-executive', 'damage-and-needs'] } } });
-    none.fixture.detectChanges();
+    // A change of access reloads the page (nothing read under the earlier access stays), and it opens the report again.
+    await none.settle();
+    expect(words(card())).toContain('No need is written on the damage reports in this report.');
     expect(card()!.querySelector('a')!.getAttribute('href')).toBe('/sakuna/damage-and-needs?event=event');
     TestBed.resetTestingModule();
     const withNeeds = saved('w', 'damage', 1);
@@ -655,8 +657,11 @@ describe('Reports: six cards, one place to make a report', () => {
       },
     ];
     const listed = await library([withNeeds], { snapshot: 'w' });
-    const items = Array.from(listed.el.querySelectorAll('section[aria-labelledby="rp-n"] li')).map(words);
-    expect(items).toEqual(['Drinking water 1,200 liters 1 barangay']);
+    // Each row is a grid: what is needed and how much side by side, where under them.
+    const items = Array.from(listed.el.querySelectorAll('section[aria-labelledby="rp-n"] li')).map((li) =>
+      ['span', 'b', 'small'].map((part) => words(li.querySelector(`:scope > ${part}`))),
+    );
+    expect(items).toEqual([['Drinking water', '1,200 liters', '1 barangay']]);
     // Other kinds have no Needs card.
     TestBed.resetTestingModule();
     const summary = await library([saved('s', 'executive', 1)], { snapshot: 's' });

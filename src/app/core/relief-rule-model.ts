@@ -236,9 +236,10 @@ export class ReliefRuleModel {
       expected_active_revision: h?.active?.revision ?? null,
     };
   }
-  private allowed(kind: Kind) {
+  /** A move needs both save and publish, so it is asked as those two. */
+  private allowed(kind: 'save_draft' | 'publish' | 'revoke') {
     const c = this.context();
-    return !this.locked() && !!c?.applicable_assignment && c.capabilities[kind === 'save_draft' ? 'save_draft' : kind].allowed;
+    return !this.locked() && !!c?.applicable_assignment && c.capabilities[kind].allowed;
   }
   async save(form: T.RuleDraftForm, recordVersion: number, draftVersion: number) {
     if (!this.allowed('save_draft')) return false;

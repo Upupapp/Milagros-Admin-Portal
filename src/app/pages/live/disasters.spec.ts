@@ -1081,14 +1081,13 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
   });
 
   it('DR-74: a completed disaster lists the final reports with their due dates, each linked for whoever can make it', async () => {
+    // Completing a disaster is a change, so the server moves its updated_at to that moment (30 Sep 1:00 PM in Manila); its
+    // SitReps from the 24th came before it.
+    const completed = () => disaster({ state: 'completed', ended_on: '2026-09-30', updated_at: '2026-09-30T05:00:00Z' });
     const s = await setup({
       url: '/sakuna/disasters/d1',
       who: person({ 'Reports & executive': ['View', 'Generate reports', 'Manage disasters'] }),
-      one: item(
-        disaster({ state: 'completed', ended_on: '2026-09-30' }),
-        120,
-        sitrep({ tier: null, every_hours: null, next_due_at: null }),
-      ),
+      one: item(completed(), 120, sitrep({ tier: null, every_hours: null, next_due_at: null })),
     });
     const card = s.el().querySelector('#dz-finals')!;
     expect(card.querySelector('h2')!.textContent).toBe('Final reports to file');
@@ -1108,11 +1107,7 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     const reader = await setup({
       url: '/sakuna/disasters/d1',
       who: person({ 'Reports & executive': ['View'] }),
-      one: item(
-        disaster({ state: 'completed', ended_on: '2026-09-30' }),
-        120,
-        sitrep({ tier: null, every_hours: null, next_due_at: null }),
-      ),
+      one: item(completed(), 120, sitrep({ tier: null, every_hours: null, next_due_at: null })),
     });
     expect(Array.from(reader.el().querySelectorAll('#dz-finals a')).map((a) => a.textContent)).toEqual(['Open SitReps']);
     TestBed.resetTestingModule();
@@ -1122,11 +1117,7 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
       const s = await setup({
         url: '/sakuna/disasters/d1',
         who: person({ 'Reports & executive': ['View'] }),
-        one: item(
-          disaster({ state: 'completed', ended_on: '2026-09-30', updated_at: '2026-09-30T05:00:00Z' }),
-          120,
-          sitrep({ tier: null, every_hours: null, next_due_at: null, reports }),
-        ),
+        one: item(completed(), 120, sitrep({ tier: null, every_hours: null, next_due_at: null, reports })),
       });
       const first = s.el().querySelector('#dz-finals li')!.textContent!.replace(/\s+/g, ' ');
       TestBed.resetTestingModule();

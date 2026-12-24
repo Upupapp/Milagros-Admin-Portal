@@ -1893,6 +1893,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       capabilities: [{ capability: 'medical', quantity: 4, unit: 'persons' }],
       lead_person_id: 'p1',
       member_person_ids: [],
+      // The server always sends the barangays a team serves (at least one); by default it serves the incident's own.
+      barangay_ids: ['b1'],
       readiness: current ? { checked_at: new Date().toISOString() } : null,
     },
     readiness_current: current,
