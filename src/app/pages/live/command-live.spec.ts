@@ -1895,6 +1895,81 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     // There is no barangay to choose on this screen, so it does not ask for one.
     expect(text()).not.toContain('Choose another barangay');
   });
+  it('S2.39: with no team for its barangay, Dispatch lists the teams of other barangays and adds this barangay to one in one press', async () => {
+    let served = ['b2'],
+      version = 1;
+    const alpha = () => {
+      const t = team('t9', 'Rescue Team Alpha', version === 1, 1);
+      return { ...t, resource: { ...t.resource, version, barangay_ids: served, notes: 'Sample' } };
+    };
+    const resources = vi.fn(async (b: string) => ({ items: served.includes(b) ? [alpha()] : [], next_cursor: null }));
+    const editResource = vi.fn(async (_id: string, body: { data: { barangay_ids: string[] } }) => {
+      served = body.data.barangay_ids;
+      version = 2;
+      return alpha().resource;
+    });
+    const needs = {
+      ...caseAt('validated', null),
+      triage: { decision: 'validate', requirements: [{ capability: 'medical', quantity: 1, unit: 'persons' }] },
+    } as unknown as CommandCase;
+    const { fixture, el, page } = await render(['View', 'Dispatch', 'Edit'], needs, 'dispatch', 'section.disp', {
+      context: vi.fn().mockResolvedValue({
+        ...context,
+        barangays: [
+          { id: 'b1', name: 'Tawad' },
+          { id: 'b2', name: 'Bara' },
+        ],
+      }),
+      resources,
+      editResource,
+      person: vi.fn().mockResolvedValue({ name: 'Sample lead', person_id: 'p1' }),
+    });
+    const card = () => el.querySelector('section.disp')!;
+    const text = () => (card().textContent ?? '').replace(/\s+/g, ' ');
+    await until(
+      () => text().includes('Teams from other barangays'),
+      () => fixture.detectChanges(),
+    );
+    expect(text()).toContain('No response teams or assets serve this barangay yet.');
+    expect(text()).toContain('A team is sent only to the barangays it serves. Add Brgy. Tawad to one of these');
+    expect(text()).toContain('Serves Bara · can do medical');
+    expect(resources).toHaveBeenCalledWith('b2', undefined, expect.anything());
+    // The team's own page, which comes back to this dispatch.
+    const open = card().querySelector<HTMLAnchorElement>('.othert a[aria-label="Open Rescue Team Alpha"]')!;
+    expect(open.getAttribute('href')).toBe('/sakuna/command-and-response/resource-edit/t9?from=a');
+    card().querySelector<HTMLButtonElement>('.othert button[aria-label="Add Brgy. Tawad to Rescue Team Alpha"]')!.click();
+    await until(
+      () => page.checkingTeam() === 't9',
+      () => fixture.detectChanges(),
+    );
+    expect(editResource.mock.calls[0][1].data.barangay_ids).toEqual(['b2', 'b1']);
+    // It serves Tawad now: it is listed with the teams here, its readiness check open, and no longer as from elsewhere.
+    expect(page.resources().map((r) => r.resource.id)).toEqual(['t9']);
+    expect(page.otherTeamsShown()).toEqual([]);
+  });
+  it('S2.39: someone who can’t edit teams is told who can, with no button', async () => {
+    const other = team('t9', 'Rescue Team Alpha', true, 1);
+    const { fixture, el } = await render(['View', 'Dispatch'], caseAt('validated', null), 'dispatch', 'section.disp', {
+      context: vi.fn().mockResolvedValue({
+        ...context,
+        barangays: [
+          { id: 'b1', name: 'Tawad' },
+          { id: 'b2', name: 'Bara' },
+        ],
+      }),
+      resources: vi.fn(async (b: string) => ({
+        items: b === 'b2' ? [{ ...other, resource: { ...other.resource, barangay_ids: ['b2'] } }] : [],
+        next_cursor: null,
+      })),
+    });
+    const card = () => el.querySelector('section.disp')!;
+    await until(
+      () => !!card().querySelector('.othert'),
+      () => fixture.detectChanges(),
+    );
+    expect(card().querySelector('.othert')!.textContent).toContain('Someone who edits teams for the whole town can add Brgy. Tawad');
+    expect(card().querySelectorAll('.othert button, .othert a')).toHaveLength(0);
+  });
   it('E2E round 9: Dispatch says the report must be validated only before it is; never once teams are sent', async () => {
     const { fixture, el, page } = await render(['View', 'Dispatch'], caseAt('validated', null), 'dispatch', 'section.disp');
     const note = () => (el.querySelector('section.disp')!.textContent ?? '').includes('must be validated');

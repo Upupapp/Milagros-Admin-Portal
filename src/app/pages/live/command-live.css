@@ -2375,3 +2375,26 @@ textarea.note {
   padding-top: var(--s-3);
   border-top: 1px solid var(--line);
 }
+/* Test matrix S2.39 (25 Dec 2026): teams of the other barangays on Dispatch, each with its fix beside it. */
+.othert .olist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.othert li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.othert .oname {
+  display: flex;
+  flex-direction: column;
+}
+.othert .oname small {
+  color: var(--muted);
+}

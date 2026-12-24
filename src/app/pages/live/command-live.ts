@@ -2233,6 +2233,11 @@ export class LiveCommandPage {
     if (toEnd && this.queueSize !== null) this.queueSize = this.cases().length;
   }
   constructor() {
+    // S2.39: Dispatch looks for teams in the other barangays once no team here can go or none covers a need.
+    effect(() => {
+      const key = this.otherTeamsWanted();
+      if (key) untracked(() => void this.findOtherTeams(key));
+    });
     effect(() => {
       this.actor();
       this.id();
@@ -2671,6 +2676,9 @@ export class LiveCommandPage {
     this.liveFailing.set(false);
     this.admissionReview.set(null);
     this.admissionAttested.set(false);
+    this.otherTeamsKey = '';
+    this.otherTeams.set(null);
+    this.otherTeamsLoading.set(false);
     this.retryTask = null;
     this.retryAvailable.set(false);
     this.readPending();
@@ -3872,6 +3880,106 @@ export class LiveCommandPage {
         !this.sendableTeams().some((r) => r.resource.capabilities.some((c) => c.capability === n.capability && c.unit === n.unit)),
     );
   });
+  /**
+   * Test matrix S2.39 (25 Dec 2026): a road accident in Bara read "No response teams or assets serve this barangay yet"
+   * and stopped there at night, while the municipal rescue team served Tawad only. The server sends a team only to the
+   * barangays it serves, so Dispatch lists the teams of the person's other barangays (those that can do what is still
+   * needed first) with a one-press "Add Brgy. Bara to Rescue Team Alpha" and a link to the team's page that comes back
+   * here. Read once per incident, when no team here can go or none covers a need.
+   */
+  readonly otherTeams = signal<CommandResourceBundle[] | null>(null);
+  readonly otherTeamsLoading = signal(false);
+  private otherTeamsKey = '';
+  readonly otherTeamsWanted = computed(() => {
+    const b = this.bundle();
+    if (this.view !== 'dispatch' || !b || b.incident.phase !== 'validated' || this.teamsLoading() || !this.barangayId()) return '';
+    return this.sendableTeams().length && !this.uncoveredNeeds().length ? '' : b.incident.id + ':' + this.barangayId();
+  });
+  /** What a team from elsewhere is weighed by: the needs still uncovered, or all the report's needs when no team here can go. */
+  private otherNeeds() {
+    return this.sendableTeams().length ? this.uncoveredNeeds() : (this.bundle()?.incident.triage?.requirements ?? []);
+  }
+  /** Those needs a team is set up for, in words ("medical, transport"). */
+  otherCovers(r: CommandResourceBundle): string[] {
+    return this.otherNeeds()
+      .filter((n) => r.resource.capabilities.some((c) => c.capability === n.capability && c.unit === n.unit))
+      .map((n) => this.w(n.capability).toLowerCase());
+  }
+  /** At most five, free ones only; when teams here can go, only those that can do what they can't. */
+  readonly otherTeamsShown = computed(() => {
+    const here = new Set(this.resources().map((r) => r.resource.id)),
+      only = this.sendableTeams().length > 0;
+    return (this.otherTeams() ?? [])
+      .filter((r) => !here.has(r.resource.id) && !this.busyElsewhere(r))
+      .map((r) => ({ r, covers: this.otherCovers(r).length }))
+      .filter((x) => !only || x.covers > 0)
+      .sort((a, b) => b.covers - a.covers || a.r.resource.name.localeCompare(b.r.resource.name))
+      .slice(0, 5)
+      .map((x) => x.r);
+  });
+  /** "Tawad and Bara": the barangays a team serves now. */
+  servesWords(r: CommandResourceBundle): string {
+    return listWords(r.resource.barangay_ids.map((id) => this.barangayName(id)));
+  }
+  /** Adding a barangay to a team is a team edit: town-wide staff who can edit teams (the team page asks the same). */
+  canServeHere() {
+    return this.municipal() && this.permission('Edit');
+  }
+  private async findOtherTeams(key: string) {
+    if (this.otherTeamsKey === key) return;
+    this.otherTeamsKey = key;
+    const epoch = this.epoch,
+      here = this.barangayId(),
+      all = (this.context()?.barangays ?? []).filter((b) => b.id !== here),
+      found = new Map<string, CommandResourceBundle>();
+    const live = () => epoch === this.epoch && this.otherTeamsKey === key;
+    this.otherTeams.set(null);
+    if (!all.length) return;
+    this.otherTeamsLoading.set(true);
+    try {
+      for (let i = 0; i < all.length; i += 6) {
+        const pages = await Promise.all(
+          all.slice(i, i + 6).map((b) =>
+            Promise.resolve()
+              .then(() => this.api.resources(b.id, undefined, this.controller?.signal))
+              .catch(() => null),
+          ),
+        );
+        if (!live()) return;
+        for (const p of pages) for (const r of p?.items ?? []) if (!r.resource.barangay_ids.includes(here)) found.set(r.resource.id, r);
+      }
+      this.otherTeams.set([...found.values()]);
+    } finally {
+      if (live()) this.otherTeamsLoading.set(false);
+    }
+  }
+  /**
+   * S2.39: the team serves this barangay too from now on. Changing a team clears its readiness (the server's rule), so it
+   * joins the list here under "Needs a readiness check" with the check open; once checked it can be sent.
+   */
+  async serveHere(r: CommandResourceBundle) {
+    if (!this.canWrite('Edit', true)) return;
+    const res = r.resource,
+      here = this.barangayId(),
+      data = resourceFields(res);
+    if (!here || data.barangay_ids.includes(here)) return;
+    data.barangay_ids = [...data.barangay_ids, here];
+    const payload = { expected_version: res.version, data },
+      client_uuid = this.uuid('resource-edit', payload);
+    await this.command(
+      'resource-edit',
+      res.id,
+      client_uuid,
+      () => this.api.editResource(res.id, { client_uuid, ...payload }),
+      async (saved) => {
+        this.toasts.success('Brgy. ' + this.barangayName(here) + ' added to ' + saved.name + '. Check its readiness, then send it.');
+        this.keys.clear();
+        await this.loadResources();
+        const now = this.resources().find((x) => x.resource.id === saved.id);
+        if (now && !now.readiness_current) this.openCheck(now);
+      },
+    );
+  }
   /** The incident's dispatch that is out now, if its teams are loaded. */
   readonly activeAssignment = computed(() => {
     const id = this.bundle()?.incident.active_assignment_id;
