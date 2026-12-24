@@ -57,6 +57,15 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     expect(registry.addResident).not.toHaveBeenCalled();
   });
 
+  it('S6 (25 Dec 2026): opens on the head’s first name, and Escape closes it when nothing was typed', () => {
+    const { page, el } = open();
+    expect(document.activeElement).toBe(el.querySelector('fieldset label input'));
+    const closed = vi.fn();
+    page.closed.subscribe(closed);
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
   it('goes on from what is saved when one person is refused: nobody is added twice', async () => {
     const { page, registry, residents, done } = open();
     page.setHead({ first: 'Juan', born: '1950-01-02', sex: 'Male' });

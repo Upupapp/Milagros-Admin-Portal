@@ -32,6 +32,7 @@ import { SavedCentreLocationView } from './saved-centre-location';
 
 import { dateTime, fromManilaInput, manilaInput, manilaOffset } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { DialogKeys } from '../dialog';
 import { Pager, pageOf } from '../pager';
 import { toneOf } from '../../core/status';
 import { barangayShort } from '../../core/barangays';
@@ -210,6 +211,7 @@ export function centreCommandCopy(
     CentreTeam,
     PhoneFrame,
     ConfirmDialog,
+    DialogKeys,
   ],
   templateUrl: './centre-profiles.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],

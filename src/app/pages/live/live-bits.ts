@@ -1,8 +1,9 @@
-import { AfterViewInit, Component, ElementRef, input, output, viewChild } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { Icon } from '../../core/ui';
 import { barangayName } from '../../core/barangays';
 import type { ApiClient } from '../../core/api-client';
 import { canOpenSub, type Person } from '../../core/access';
+import { DialogKeys } from '../dialog';
 
 /** Shared styles of the live (API mode) list pages: the same toolbar, search and filters as the sample pages. */
 export const LIST_STYLES = `
@@ -86,21 +87,23 @@ export class CursorPager {
 }
 
 /**
- * A modal confirmation: a dimmed page, a titled box (role="alertdialog"), the first button focused, Escape cancels.
+ * A modal confirmation: a dimmed page, a titled box (role="alertdialog"), the first button focused, Escape cancels, Tab
+ * stays inside and focus goes back to the button that opened it (`pages/dialog.ts`).
  * The content between the tags explains what will happen; the parent runs the change on `confirm`. While `busy` (the
  * change is being sent) it stays open: Escape, the dimmed page and Cancel do nothing, so it never closes on a request
  * that is still running.
  */
 @Component({
   selector: 'app-confirm-dialog',
-  host: { '(document:keydown.escape)': 'close()' },
+  imports: [DialogKeys],
+  // Focus starts on Cancel, so Enter does not confirm by accident.
   template: `
     <div class="scrim" (click)="close()"></div>
-    <div class="box" role="alertdialog" aria-modal="true" [attr.aria-labelledby]="id + '-t'" [attr.aria-describedby]="id + '-d'" [attr.aria-busy]="busy()">
+    <div class="box" role="alertdialog" aria-modal="true" appDialog (dismiss)="close()" [attr.aria-labelledby]="id + '-t'" [attr.aria-describedby]="id + '-d'" [attr.aria-busy]="busy()">
       <h2 [id]="id + '-t'">{{ title() }}</h2>
       <div [id]="id + '-d'" class="stack" style="gap: var(--s-2)"><ng-content /></div>
       <div class="wrap" style="gap: var(--s-2); justify-content: flex-end">
-        <button type="button" class="btn" [disabled]="busy()" (click)="close()" #cancelBtn>{{ cancelLabel() }}</button>
+        <button type="button" class="btn" [disabled]="busy()" (click)="close()" data-dialog-start>{{ cancelLabel() }}</button>
         <button type="button" class="btn" [class.primary]="!danger()" [class.danger]="danger()" [class.solid]="danger()" [disabled]="busy() || disabled()" (click)="confirm.emit()">{{ busy() ? 'Saving…' : confirmLabel() }}</button>
       </div>
     </div>
@@ -112,7 +115,7 @@ export class CursorPager {
     .box h2 { font-size: var(--fs-lg); font-weight: 600; }
   `,
 })
-export class ConfirmDialog implements AfterViewInit {
+export class ConfirmDialog {
   private static n = 0;
   protected readonly id = 'confirm-' + ++ConfirmDialog.n;
   readonly title = input.required<string>();
@@ -125,14 +128,9 @@ export class ConfirmDialog implements AfterViewInit {
   readonly danger = input(false);
   readonly confirm = output<void>();
   readonly cancel = output<void>();
-  private readonly cancelBtn = viewChild<ElementRef<HTMLButtonElement>>('cancelBtn');
   /** Cancel, Escape or the dimmed page: closes, unless the change is being sent. */
   protected close() {
     if (!this.busy()) this.cancel.emit();
-  }
-  ngAfterViewInit() {
-    // Focus starts on Cancel, so Enter does not confirm by accident.
-    this.cancelBtn()?.nativeElement.focus();
   }
 }
 

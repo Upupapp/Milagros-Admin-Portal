@@ -221,6 +221,52 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     expect(api.closeCycle).toHaveBeenCalledTimes(1);
   });
 
+  it('S10 (25 Dec 2026): Close operation takes the reader to its card; Keep it open and Escape give the focus back', async () => {
+    const x = await setup([op(1, { archived_at: null, status: 'open' })]);
+    const api = x.api as typeof x.api & { closeImpact: ReturnType<typeof vi.fn> };
+    api.closeImpact = vi.fn(async () => ({
+      cycle_id: op(1).id,
+      open: true,
+      programs: [],
+      approved: 0,
+      under_review: 0,
+      waiting: 0,
+      server_time: '2026-12-25T00:00:00Z',
+    }));
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    x.render();
+    const row = x.button('Close operation')!;
+    const open = async () => {
+      row.focus();
+      row.click();
+      await until(
+        () => document.activeElement?.id === 'close-h',
+        () => x.render(),
+      );
+    };
+    await open();
+    x.button('Keep it open')!.click();
+    await until(
+      () => document.activeElement === row,
+      () => x.render(),
+    );
+    await open();
+    const escape = () => x.el.querySelector('#close-h')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    // A reason already typed is asked about first.
+    x.page.reason.set('The hand-out is done.');
+    escape();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(x.page.closing()).not.toBeNull();
+    ask.mockReturnValue(true);
+    escape();
+    expect(x.page.closing()).toBeNull();
+    await until(
+      () => document.activeElement === row,
+      () => x.render(),
+    );
+    ask.mockRestore();
+  });
+
   it('DR-48: closing opens the operation’s own page on its closing report', async () => {
     const x = await setup([op(1, { archived_at: null, status: 'open' })]);
     const api = x.api as typeof x.api & { closeCycle: ReturnType<typeof vi.fn> };

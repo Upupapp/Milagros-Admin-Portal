@@ -4,6 +4,7 @@ import { ApiError, describeError } from '../../core/api-client';
 import { CentreReadinessApi, RTeam, RTeamCandidate } from '../../core/centre-readiness-api';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
+import { DialogKeys } from '../dialog';
 
 /** "SO" for "Sample Staff One": first and last initials. */
 export function initialsOf(name: string): string {
@@ -18,7 +19,7 @@ export function initialsOf(name: string): string {
  */
 @Component({
   selector: 'app-centre-team',
-  imports: [Icon, RouterLink],
+  imports: [DialogKeys, Icon, RouterLink],
   template: `
     <div class="hd">
       <h2>Manager and approver</h2>
@@ -37,7 +38,7 @@ export function initialsOf(name: string): string {
     } @else { <p class="fine" role="status">{{ error() || 'Loading…' }}</p> }
     @if (picking()) {
       <div class="scrim" (click)="close()"></div>
-      <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ct-t" (keydown.escape)="close()">
+      <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ct-t" appDialog (dismiss)="close()">
         <div class="hd top">
           <span class="t"><h2 id="ct-t">Manager and approver</h2><span>{{ name() }}</span></span>
           <button type="button" class="x" aria-label="Close" (click)="close()"><app-icon name="x" [size]="16" /></button>

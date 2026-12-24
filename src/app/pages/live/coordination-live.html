@@ -488,9 +488,9 @@
   <p>Recorded {{when(r.recorded_at)}}.</p>
 </section>
 } } @if(takeOut();as t){ @if(contact();as c){
-<div class="tdlg" (keydown.escape)="closeTakeOut()">
+<div class="tdlg">
   <div class="scrim" (click)="closeTakeOut()"></div>
-  <div class="tbox" role="dialog" aria-modal="true" aria-labelledby="takeout-t" tabindex="-1">
+  <div class="tbox" role="dialog" aria-modal="true" aria-labelledby="takeout-t" appDialog (dismiss)="closeTakeOut()">
     <div class="thd">
       <h2 id="takeout-t">Take this contact out?</h2>
       <button type="button" class="xx" aria-label="Close" (click)="closeTakeOut()"><app-icon name="close" [size]="16" /></button>

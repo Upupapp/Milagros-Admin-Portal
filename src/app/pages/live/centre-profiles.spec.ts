@@ -1190,9 +1190,10 @@ describe('Edge case N28 (25 Dec 2026): the profile box asks before typed changes
     };
     return { ...s, dlg, type };
   }
-  it('closes with no question when nothing was changed', async () => {
+  it('takes the focus when it opens, and closes with no question when nothing was changed (S6)', async () => {
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { page, dlg } = await box();
+    expect(document.activeElement).toBe(button(dlg()!, 'Close'));
     dlg()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(ask).not.toHaveBeenCalled();
     expect(page.dialog()).toBe('');

@@ -95,7 +95,7 @@
 }@else if(!busy()&&!readRequired()){<p class="note">This center’s profile couldn’t be read just now.</p><button type="button" class="btn" (click)="compare()">Try again</button>@if(latest()){<button class="btn" (click)="adoptLatest()">Show the profile</button>}}}
 @if(receipt();as r){<p class="fine receipt"><app-icon name="lock" [size]="14" />Receipt · saved {{when(r.recorded_at)}} · can’t be changed</p>}
 @if(dialog()&&record();as c){<div class="scrim" (click)="closeDialog()"></div>
-<div class="dlg" [class.wide]="dialog()==='profile'||dialog()==='setup'" [class.mid]="dialog()==='send'||dialog()==='review'" role="dialog" aria-modal="true" aria-labelledby="dlg-t" (keydown.escape)="closeDialog()">
+<div class="dlg" [class.wide]="dialog()==='profile'||dialog()==='setup'" [class.mid]="dialog()==='send'||dialog()==='review'" role="dialog" aria-modal="true" aria-labelledby="dlg-t" appDialog (dismiss)="closeDialog()">
 <div class="dhd"><div><h2 id="dlg-t">{{dialogTitle()}}</h2><span class="fine">{{c.state.profile.name}} · {{brgyLong(c.state.profile.barangay_id)}}</span></div><button type="button" class="x" aria-label="Close" (click)="closeDialog()"><app-icon name="x" [size]="16"/></button></div>
 @if(error()){<p class="note bad" role="alert">{{error()}}</p>}
 @if(dialog()==='profile'){<p class="fine">The location stays marked not confirmed until someone checks it on site.</p><ng-container [ngTemplateOutlet]="profileForm" />}

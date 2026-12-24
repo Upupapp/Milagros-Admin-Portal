@@ -83,6 +83,19 @@ describe('manager and approver of a center (Kim, 16 Dec 2026)', () => {
     expect(text()).toContain('Staff Two');
   });
 
+  it('S6 (25 Dec 2026): the box takes the focus, and Escape gives it back to Choose', async () => {
+    const { f, el } = await card(team());
+    const choose = el.querySelector('button')!;
+    choose.focus();
+    choose.click();
+    f.detectChanges();
+    expect(document.activeElement!.getAttribute('aria-label')).toBe('Close');
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    f.detectChanges();
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(choose);
+  });
+
   it('someone who can’t see the families inside can’t be chosen, and says so when already named', async () => {
     const { f, el, radio, text } = await card(
       team({

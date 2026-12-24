@@ -35,6 +35,7 @@ import {
   notMarkedForDisaster,
 } from '../../core/coordination-api';
 
+import { DialogKeys } from '../dialog';
 import { NotHere } from '../not-here';
 import { ContactTimeline } from './contact-timeline';
 import { printSheet } from '../../core/print';
@@ -70,7 +71,20 @@ const DAY = 86_400_000;
 const OUTSIDE = ['DIRECTORY_OBJECT_SCOPE', 'DIRECTORY_OFFICE_SCOPE'];
 @Component({
   selector: 'app-coordination-live',
-  imports: [DidNote, BackLink, PlainRecord, FormsModule, RouterLink, NotHere, ContactTimeline, Icon, PageFrame, BoardTabs, PhoneFrame],
+  imports: [
+    DialogKeys,
+    DidNote,
+    BackLink,
+    PlainRecord,
+    FormsModule,
+    RouterLink,
+    NotHere,
+    ContactTimeline,
+    Icon,
+    PageFrame,
+    BoardTabs,
+    PhoneFrame,
+  ],
   templateUrl: './coordination-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css', './coordination-live.css', './coordination-record.css'],
   styles: [ROW_FILTER_CSS, 'pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}'],
@@ -961,11 +975,9 @@ export class LiveCoordinationPage {
     if (!kinds.length || this.dirty()) return;
     this.reason.set('');
     this.takeOut.set({ kind: kinds[0], why: TAKE_OUT_REASONS[0], other: '' });
-    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('.tbox')?.focus());
   }
   closeTakeOut() {
     this.takeOut.set(null);
-    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('.outlink')?.focus());
   }
   setTakeOut(patch: Partial<{ kind: 'withdraw' | 'revoke'; why: string; other: string }>) {
     const t = this.takeOut();

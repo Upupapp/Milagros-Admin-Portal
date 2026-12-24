@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
@@ -244,8 +244,8 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
         }
       </section>
       @if (closing(); as c) {
-        <section class="rcard" aria-labelledby="close-h">
-          <h2 id="close-h">Close {{ c.name }}</h2>
+        <section class="rcard" aria-labelledby="close-h" (keydown.escape)="escapeClose($event)">
+          <h2 id="close-h" tabindex="-1">Close {{ c.name }}</h2>
           @if (impact(); as n) {
             <ul class="facts">
               <!-- Walkthrough (23 Dec 2026): when nobody is affected, say so instead of "0 approved, … their packs stay valid". -->
@@ -349,6 +349,8 @@ export class ReliefOperationsPage {
   /** An operation's own page opens the close form here with ?close=<id> (one close form, 21 Dec 2026). */
   private readonly askClose = inject(ActivatedRoute).snapshot.queryParamMap.get('close');
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly pinned = inject(PinnedDisasters);
   /** Connected modules (23 Dec 2026): a disaster's Relief tab opens its own operations here (`?event=`). */
   readonly eventId = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('event') ?? '');
@@ -555,8 +557,13 @@ export class ReliefOperationsPage {
       this.error.set(describeError(e));
     }
   }
+  /** S10: the button that opened Close, which takes the focus again on Keep it open. */
+  private closeFrom: HTMLElement | null = null;
   async startClose(c: ReliefCycle) {
+    // S10 (25 Dec 2026): the card opens under the table; the reader is taken to its heading, or the press looks dead.
+    if (this.closing()?.id !== c.id) this.closeFrom = document.activeElement as HTMLElement | null;
     this.closing.set(c);
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('#close-h')?.focus(), { injector: this.injector });
     this.reason.set('');
     this.impact.set(null);
     this.impactFailed.set(false);
@@ -592,6 +599,15 @@ export class ReliefOperationsPage {
   cancel() {
     this.closing.set(null);
     this.impact.set(null);
+    const from = this.closeFrom;
+    this.closeFrom = null;
+    if (from && from !== document.body) afterNextRender(() => from.isConnected && from.focus(), { injector: this.injector });
+  }
+  /** Escape is Keep it open; a reason already typed is asked about first. */
+  escapeClose(e: Event) {
+    if (this.busy() || (e.target as Element).closest('[aria-modal="true"]')) return;
+    if (this.reason().trim() && !confirm('Keep the operation open and discard the reason you typed?')) return;
+    this.cancel();
   }
   async close() {
     const c = this.closing();

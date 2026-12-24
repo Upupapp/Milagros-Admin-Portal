@@ -30,6 +30,7 @@ import { plural } from '../../core/overview';
 import { load, save } from '../../core/persist';
 import { canAddResident } from '../../core/registry-api';
 import { ApiNeed, VulnerabilityApi, VulnerabilityBundle, vulnerabilityError } from '../../core/vulnerability-api';
+import { DialogKeys } from '../dialog';
 import { FamilyRecordCapture } from '../family-record-capture';
 import { AddFamily, AddedFamily } from './add-family';
 import { AdmissionReference } from './admission-reference';
@@ -116,7 +117,7 @@ const said = (e: unknown) => (e instanceof Error && e.constructor === Error ? e.
  */
 @Component({
   selector: 'app-check-in',
-  imports: [AddFamily, AdmissionReference, FamilyRecordCapture, FormsModule, OfficeAssignmentHint, RouterLink],
+  imports: [AddFamily, AdmissionReference, DialogKeys, FamilyRecordCapture, FormsModule, OfficeAssignmentHint, RouterLink],
   templateUrl: './check-in.html',
   styleUrl: './check-in.css',
 })
@@ -991,7 +992,6 @@ export class CheckInPage {
     this.needsProblem.set('');
     this.needsForm.set({ medical: of('medical'), mobility: of('mobility'), assisted: of('assisted') });
     this.needsFor.set(id);
-    this.focusOn('#ci-need');
   }
   setNeed(kind: NeedKind, change: Partial<NeedAnswer>) {
     this.needsForm.update((f) => f && { ...f, [kind]: { ...f[kind], ...change } });

@@ -180,8 +180,8 @@
   }
   @if (needsForm(); as f) {
     <div class="scrim" (click)="closeNeeds()"></div>
-    <form class="dlg" role="dialog" aria-modal="true" aria-labelledby="ci-need" (ngSubmit)="saveNeeds()" (keydown.escape)="closeNeeds()">
-      <div class="t"><h2 id="ci-need" tabindex="-1">What does {{ given(needsFor()) }} need?</h2><span>Saved to the family’s record. Don’t write a diagnosis.</span></div>
+    <form class="dlg" role="dialog" aria-modal="true" aria-labelledby="ci-need" appDialog (dismiss)="closeNeeds()" (ngSubmit)="saveNeeds()">
+      <div class="t"><h2 id="ci-need" tabindex="-1" data-dialog-start>What does {{ given(needsFor()) }} need?</h2><span>Saved to the family’s record. Don’t write a diagnosis.</span></div>
       @if (needsProblem()) { <p class="note bad" role="alert">{{ needsProblem() }}</p> }
       @for (k of kinds; track k) {
         <div class="two"><label class="field">{{ needLabels[k] }}<select [name]="'ci-n-' + k" [ngModel]="f[k].status" (ngModelChange)="setNeed(k, { status: $event })"><option value="none">No help needed</option><option value="required">Needs help</option></select></label>

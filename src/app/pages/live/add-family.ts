@@ -7,6 +7,7 @@ import { manilaDay } from '../../core/dates';
 import { RegistryApi } from '../../core/registry-api';
 import { RELATIONSHIPS, ResidentsApi, SEX, ageFrom } from '../../core/residents-api';
 import { Icon } from '../../core/ui';
+import { DialogKeys } from '../dialog';
 import { revealAlert } from '../reveal-alert';
 import { ADD_RESIDENT_LABELS } from './add-resident';
 
@@ -57,10 +58,10 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
  */
 @Component({
   selector: 'app-add-family',
-  imports: [FormsModule, Icon],
+  imports: [DialogKeys, FormsModule, Icon],
   template: `
     <div class="scrim" (click)="close()"></div>
-    <form class="dlg" role="dialog" aria-modal="true" aria-labelledby="af-t" (ngSubmit)="save()" (keydown.escape)="close()">
+    <form class="dlg" role="dialog" aria-modal="true" aria-labelledby="af-t" appDialog (dismiss)="close()" (ngSubmit)="save()">
       <div class="top">
         <div><h2 id="af-t">Add family</h2><p class="fine">Only what a check-in needs. The rest can be added later in Residents.</p></div>
         <button type="button" class="x" aria-label="Close" (click)="close()"><app-icon name="x" [size]="16" /></button>
@@ -70,7 +71,7 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
       <fieldset [disabled]="saving() || !!account()">
         <legend>Family head</legend>
         <div class="g3">
-          <label class="field">First name<span class="req-mark" aria-hidden="true">*</span><input name="af-first" aria-required="true" maxlength="80" autocomplete="off" [ngModel]="head().first" (ngModelChange)="setHead({ first: $event })" /></label>
+          <label class="field">First name<span class="req-mark" aria-hidden="true">*</span><input name="af-first" data-dialog-start aria-required="true" maxlength="80" autocomplete="off" [ngModel]="head().first" (ngModelChange)="setHead({ first: $event })" /></label>
           <label class="field">Last name<span class="req-mark" aria-hidden="true">*</span><input name="af-last" aria-required="true" maxlength="80" autocomplete="off" [ngModel]="head().last" (ngModelChange)="setHead({ last: $event })" /></label>
           <label class="field">Date of birth<span class="req-mark" aria-hidden="true">*</span><input name="af-born" type="date" aria-required="true" [max]="today" [ngModel]="head().born" (ngModelChange)="setHead({ born: $event })" /></label>
           <label class="field">Sex<span class="req-mark" aria-hidden="true">*</span><select name="af-sex" aria-required="true" [ngModel]="head().sex" (ngModelChange)="setHead({ sex: $event })"><option value="">Choose</option>@for (x of sexes; track x) { <option [value]="x">{{ x }}</option> }</select></label>
