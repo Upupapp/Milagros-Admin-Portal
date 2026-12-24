@@ -10,6 +10,7 @@ import { IncidentRegisterApi, RegisterItem } from '../../core/incident-register-
 import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
 import { ReliefApi, ReliefCycle } from '../../core/relief-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 
 // Sakuna step 2 (Kim, 19 Nov 2026): the Disasters dashboard and one disaster's Overview. Sample data only.
@@ -1008,10 +1009,70 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     expect(text).toContain('30 people · 8 families · 2 open centers · 50 places left');
     expect(text).toContain('Sample Center B');
     expect(text).toContain('Jamorawon');
+    // Matrix S S2.69: the houses damaged are on the sheet.
+    expect(text).toContain('Houses damaged: 5 totally · 9 partly');
     expect(text).toContain('Sample flood advisory');
     const relief = sheet.querySelectorAll('.ps-section')[4];
     expect(Array.from(relief.querySelectorAll('tbody td')).map((d) => d.textContent)).toEqual(['Sample relief o1', 'Open', '2']);
     expect(s.intake.queue).toHaveBeenCalledWith(expect.objectContaining({ cycle_id: 'o1', stage: 'given_out' }), undefined);
+  });
+
+  it('matrix S S2.69 (25 Dec 2026): Print situation now reads everything again, and marks an advisory naming an older signal', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const s = await setup({ url: '/sakuna/disasters/d1', who: everyone() });
+    await until(() => s.text().includes('Sample flood advisory'));
+    // Since the page opened, the flood advisory was withdrawn and one naming Signal no. 2 is in effect.
+    const signal2 = {
+      id: 'a3',
+      title: 'Sample typhoon, Signal no. 2: families along the creek, get ready to move',
+      level: 'warning',
+      area_label: 'Tawad',
+      published_at: '2026-09-25T00:00:00Z',
+      event_id: null,
+    };
+    s.analytics.advisories.mockResolvedValue({ ...ADVISORIES, in_effect_items: [signal2] });
+    const before = {
+      adv: s.analytics.advisories.mock.calls.length,
+      get: s.api.get.mock.calls.length,
+      inc: s.register.list.mock.calls.length,
+    };
+    button(s, 'Print situation now')!.click();
+    await until(() => print.mock.calls.length > 0);
+    expect(s.analytics.advisories.mock.calls.length).toBe(before.adv + 1);
+    expect(s.api.get.mock.calls.length).toBe(before.get + 1);
+    expect(s.register.list.mock.calls.length).toBe(before.inc + 1);
+    const text = document.querySelector('body > .print-sheet')!.textContent!;
+    expect(text).not.toContain('Sample flood advisory');
+    expect(text).toContain(
+      'Out of date: “Sample typhoon, Signal no. 2: families along the creek, get ready to move”. Names Signal no. 2; Sample typhoon is at Signal no. 3 now; a new advisory is needed.',
+    );
+    expect(text).toContain('Warning · out of date');
+    // The page's Advisories list marks it too, and keeps it listed: it is still published.
+    await until(() =>
+      s.text().includes('Names Signal no. 2; Sample typhoon is at Signal no. 3 now. Publish a new one, then withdraw this one.'),
+    );
+  });
+
+  it('matrix S S2.69: changing the signal says when an advisory in effect still names the old one', async () => {
+    const signal3 = {
+      id: 'a3',
+      title: 'Sample typhoon, Signal no. 3: move to the evacuation center now',
+      level: 'danger',
+      area_label: 'Tawad',
+      published_at: '2026-09-25T00:00:00Z',
+      event_id: null,
+    };
+    const s = await setup({ url: '/sakuna/disasters/d1', who: everyone(), advisories: { ...ADVISORIES, in_effect_items: [signal3] } });
+    await until(() => s.text().includes('Signal no. 3: move to the evacuation center now'));
+    expect(s.text()).not.toContain('Publish a new one, then withdraw this one.');
+    const success = vi.spyOn(TestBed.inject(Toasts), 'success');
+    s.api.get.mockResolvedValue(item(disaster({ version: 2, level: 'signal_2' })));
+    const select = s.el().querySelector<HTMLSelectElement>('#dz-level-edit')!;
+    select.value = 'signal_2';
+    select.dispatchEvent(new Event('change'));
+    await until(() => success.mock.calls.length > 0);
+    expect(success).toHaveBeenCalledWith('Sample typhoon updated. 1 advisory in effect names the old signal: publish a new one.');
+    await until(() => s.text().includes('Names Signal no. 3; Sample typhoon is at Signal no. 2 now.'));
   });
 
   it('DR-74: a completed disaster lists the final reports with their due dates, each linked for whoever can make it', async () => {

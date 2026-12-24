@@ -68,7 +68,7 @@ import { printSheet } from '../../core/print';
 import { ReliefApi, type ReliefCycle } from '../../core/relief-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { countHandedOut } from './relief-operations';
-import { reliefOpen, situationSheet } from './disaster-situation';
+import { outdatedSignal, reliefOpen, situationSheet } from './disaster-situation';
 
 /** The disaster page's own tabs (`?tab=`), Response first; the other tabs of the row are pages of their own. */
 type Part = 'response' | 'sitreps' | 'evacuation';
@@ -313,7 +313,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                 @else if (advState() === 'error') { <p class="bempty" role="alert">{{ advError() }}</p> }
                 @else if (advList().length) {
                   <ul class="advs">@for (a of advList(); track a.id) {
-                    <li><a [routerLink]="['/sakuna/advisories-and-alerts/review', a.id]"><span class="t">{{ a.title }}</span><span class="s"><span [class]="'tag ' + a.tone">{{ a.level }}</span> Published {{ short(a.published_at) }}</span></a></li>
+                    <li><a [routerLink]="['/sakuna/advisories-and-alerts/review', a.id]"><span class="t">{{ a.title }}</span><span class="s"><span [class]="'tag ' + a.tone">{{ a.level }}</span> Published {{ short(a.published_at) }}</span>@if (a.outdated) { <span class="o">{{ a.outdated }}. Publish a new one, then withdraw this one.</span> }</a></li>
                   }</ul>
                 } @else if (advState() === 'ok') { <p class="bempty">{{ advLinked() ? 'No advisory linked to this disaster is in effect.' : 'No advisories are in effect now.' }}</p> }
                 @if (canPublish()) { <a class="btn small" routerLink="/sakuna/advisories-and-alerts/compose" [queryParams]="{ disaster: it.disaster.name, event: it.disaster.id }">Publish an advisory</a> }
@@ -483,6 +483,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
     .advs li { padding: var(--s-2) 0; border-top: 1px solid var(--line); } .advs li:first-child { border-top: 0; }
     .advs a { display: flex; flex-direction: column; gap: var(--s-0); color: inherit; text-decoration: none; } .advs a:hover .t { text-decoration: underline; }
     .advs .t { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); } .advs .s { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
+    .advs .o { font-size: var(--fs-xs); color: var(--gold-800); }
     .evnums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); margin: var(--s-3) 0; }
     .evnums div { display: flex; flex-direction: column; gap: var(--s-1); } .evnums dt { color: var(--slate); font-size: var(--fs-xs); }
     .evnums dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -908,11 +909,19 @@ export class Disasters {
    * until one does, the block lists every advisory in effect now and says so; once they are linked, only this disaster's.
    */
   protected readonly advLinked = computed(() => (this.advSrc()?.data ?? []).some((a) => !!a.event_id));
-  protected readonly advList = computed(() =>
-    (this.advSrc()?.data ?? [])
-      .filter((a) => !this.advLinked() || a.event_id === this.id())
-      .map((a) => ({ ...a, level: LEVEL_WORD[a.level] ?? a.level, tone: LEVEL_TAG[a.level] ?? 'tone-slate' })),
-  );
+  protected readonly advList = computed(() => {
+    const d = this.item()?.disaster,
+      linked = this.advLinked();
+    return (this.advSrc()?.data ?? [])
+      .filter((a) => !linked || a.event_id === this.id())
+      .map((a) => ({
+        ...a,
+        level: LEVEL_WORD[a.level] ?? a.level,
+        tone: LEVEL_TAG[a.level] ?? 'tone-slate',
+        // Matrix S S2.69: one naming another signal than the disaster is at now is pointed out to replace.
+        outdated: d ? outdatedSignal(a, d, linked) : '',
+      }));
+  });
   /** The four cards for this disaster: open incidents (its own figure), then what waits and what a team is on, and its advisories. */
   protected readonly respCards = computed<
     {
@@ -1147,14 +1156,25 @@ export class Disasters {
       });
     return out;
   });
-  /** FI-18: "Print situation now" reads what the page has not read yet, then prints one A4 page for the Mayor. */
+  /**
+   * FI-18: "Print situation now" prints one A4 page for the Mayor. Matrix S S2.69 (25 Dec 2026): everything on it is read
+   * again first (the disaster, incidents, center counts, relief, advisories), so an advisory withdrawn or a signal raised
+   * since the page opened is not printed as it was then.
+   */
   protected readonly printing = signal(false);
   protected async printSituation() {
     const it = this.item();
     if (!it || this.printing()) return;
     this.printing.set(true);
     try {
-      const [ops] = await Promise.all([this.loadRelief(), this.canCentres() && !this.evac() ? this.loadEvacuation() : null]);
+      const [ops, fresh] = await Promise.all([
+        this.loadRelief(),
+        this.api.get(it.disaster.id).catch(() => null),
+        this.canCentres() ? this.loadEvacuation() : null,
+        this.loadIncidents(),
+        this.loadAdvisories(),
+      ]);
+      if (fresh && this.item()?.disaster.id === fresh.disaster.id) this.item.set(fresh);
       // Families served, for the newest few operations (one count each; open ones first).
       const relief = ops
         ? await Promise.all(
@@ -1336,10 +1356,18 @@ export class Disasters {
       this.item.set({ ...it, disaster: saved });
       void this.pinned.refresh(true);
       // DR-74: completing says where the final reports are, and brings them into view.
+      // Matrix S S2.69: raising or lifting the signal leaves the advisories in effect as they were; one naming the old
+      // signal is said here (and marked in Advisories on this page).
+      const stale = body.level ? this.advList().filter((a) => a.outdated).length : 0;
       this.toasts.success(
         saved.state === 'completed' && body.state
           ? saved.name + ' completed. The final reports to file are listed below.'
-          : saved.name + ' updated.',
+          : saved.name +
+              ' updated.' +
+              (stale
+                ? (stale === 1 ? ' 1 advisory in effect names' : ' ' + stale + ' advisories in effect name') +
+                  ' the old signal: publish a new one.'
+                : ''),
       );
       if (saved.state === 'completed' && body.state)
         afterNextRender(() => document.getElementById('dz-finals')?.focus(), { injector: this.injector });

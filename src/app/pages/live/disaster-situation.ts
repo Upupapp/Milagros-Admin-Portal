@@ -1,5 +1,14 @@
 import { dayTime, fmtDate } from '../../core/dates';
-import { DisasterItem, HAZARD_LABEL, LEVEL_LABEL, lateText, showsLevel, untilText } from '../../core/disasters-api';
+import {
+  DisasterItem,
+  HAZARD_LABEL,
+  LEVEL_LABEL,
+  type Hazard,
+  type Level,
+  lateText,
+  showsLevel,
+  untilText,
+} from '../../core/disasters-api';
 import { RegisterItem, typeLabel } from '../../core/incident-register-api';
 import { num } from '../../core/money';
 import type { PrintSection, PrintSheet } from '../../core/print';
@@ -42,6 +51,30 @@ export interface Situation {
   advisories: AdvisoryNow[] | null;
   advSay: string;
   advLinked: boolean;
+}
+
+/** The signal number an advisory's title names ("Signal no. 2", "Signal #2", "signal 2"), or 0 when it names none. */
+export function signalNamed(title: string): number {
+  const m = /\bsignal\s*(?:no\.?|number|#)?\s*([1-5])\b/i.exec(title);
+  return m ? Number(m[1]) : 0;
+}
+
+/**
+ * Matrix S S2.69 (25 Dec 2026): the Mayor's sheet listed "Typhoon Dante, Signal no. 2: … get ready to move" as in effect
+ * while Dante was at Signal no. 3. Raising (or lifting) the signal does not replace an advisory, and the server keeps it in
+ * effect until it is withdrawn, replaced or expires. It stays listed, since it is still published, and is pointed out to
+ * replace. '' when it names no signal or the one the disaster is at, or when it is not about this disaster (advisories not
+ * linked to a disaster count only when their title names it).
+ */
+export function outdatedSignal(a: { title: string }, d: { name: string; hazard: Hazard; level: Level }, linked: boolean): string {
+  const named = signalNamed(a.title);
+  if (!named || !showsLevel(d)) return '';
+  if (!linked && !a.title.toLowerCase().includes(d.name.trim().toLowerCase())) return '';
+  const now = Number(/^signal_([1-5])$/.exec(d.level)?.[1] ?? 0);
+  if (named === now) return '';
+  return now
+    ? `Names Signal no. ${named}; ${d.name} is at Signal no. ${now} now`
+    : `Names Signal no. ${named}; ${d.name} has no signal now`;
 }
 
 /** The order phases are read in, so the sheet lists them as the work moves. */
@@ -149,6 +182,8 @@ function damagePart(s: Situation): PrintSection {
             ' families · ' +
             known(d.people) +
             ' people affected',
+          // Matrix S S2.69: the houses damaged were asked first and were not on the sheet; the disaster read carries them.
+          'Houses damaged: ' + known(d.houses_total) + ' totally · ' + known(d.houses_partial) + ' partly',
         ]
       : [],
     heads: ['Barangay', 'Families', 'People'],
@@ -173,12 +208,22 @@ function reliefPart(s: Situation): PrintSection {
 }
 
 function advisoryPart(s: Situation, now: number): PrintSection {
-  const a = s.advisories;
+  const a = s.advisories,
+    old = (x: AdvisoryNow) => outdatedSignal(x, s.item.disaster, s.advLinked);
   return {
     title: s.advLinked ? 'Advisories for this disaster' : 'Advisories in effect',
-    lines: a && !s.advLinked && a.length ? ['Every advisory in effect now: advisories are not linked to a disaster yet'] : [],
+    lines: [
+      ...(a && !s.advLinked && a.length ? ['Every advisory in effect now: advisories are not linked to a disaster yet'] : []),
+      // Matrix S S2.69: an advisory naming another signal is said, so the Mayor does not read it as today's.
+      ...(a ?? []).filter(old).map((x) => `Out of date: “${x.title}”. ${old(x)}; a new advisory is needed.`),
+    ],
     heads: ['Advisory', 'Level', 'Area', 'Published'],
-    rows: (a ?? []).map((x) => [x.title, x.level, x.area || 'Not recorded', dayTime(x.published_at, now)]),
+    rows: (a ?? []).map((x) => [
+      x.title,
+      x.level + (old(x) ? ' · out of date' : ''),
+      x.area || 'Not recorded',
+      dayTime(x.published_at, now),
+    ]),
     empty: a ? 'No advisory is in effect.' : s.advSay || NOT_IN_ACCESS,
   };
 }
