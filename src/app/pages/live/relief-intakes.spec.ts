@@ -10,6 +10,8 @@ import { ReliefIntakeAssessmentModel } from '../../core/relief-intake-assessment
 import type { StaffDetail } from '../../core/relief-intake-types';
 import { ReliefIntakesPage, requestNow, requestSteps } from './relief-intakes';
 import { reliefNeedsMatcher } from '../../core/relief-needs-route';
+import { CurrentRound } from '../../core/relief-current-round';
+import { ReliefOperationsApi } from '../../core/relief-operations-api';
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
   id,
@@ -85,18 +87,17 @@ describe('ReliefIntakesPage', () => {
     }
   });
 
-  it('starts an assessment only with Approve relief, an explicit review and a startable need', async () => {
+  it('starts an assessment only with Approve relief and a startable need, in one press (FI-12: no tick here)', async () => {
     const x = await setup({ who: person(['View', 'Approve relief']) });
     const start = vi.spyOn(x.page.model, 'start').mockResolvedValue(undefined as never);
-    vi.spyOn(x.page.model as unknown as { canStart: () => boolean }, 'canStart').mockReturnValue(true);
+    const startable = vi.spyOn(x.page.model as unknown as { canStart: () => boolean }, 'canStart').mockReturnValue(false);
     x.page.start();
     expect(start).not.toHaveBeenCalled();
-    x.page.reviewed.set(true);
+    startable.mockReturnValue(true);
     x.page.start();
     expect(start).toHaveBeenCalledOnce();
     x.current.set(person(['View']));
     expect(x.page.canReview()).toBe(false);
-    x.page.reviewed.set(true);
     x.page.start();
     expect(start).toHaveBeenCalledOnce();
   });
@@ -176,6 +177,33 @@ describe('ReliefIntakesPage', () => {
     expect(x.page.assessmentActor({ assessment: { acting_person_id: 'someone' } } as StaffDetail)).toBe('Assigned staff account');
   });
 
+  it('matrix G G2.10: the relief programs come from the shared read, with no rules read for each request or list read', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3' });
+    const round = TestBed.inject(CurrentRound),
+      rules = vi.spyOn(TestBed.inject(ReliefOperationsApi), 'rules'),
+      load = vi.spyOn(round, 'load');
+    round.summaries.set([
+      { key: 'tulong_food', label: 'Food / Relief Assistance', state: 'published', summary: '', cycleId: null },
+      { key: 'tulong_burial', label: 'Burial Assistance', state: 'none', summary: '', cycleId: null },
+    ]);
+    round.rows.set([]);
+    const assigned = {
+      assignments: [
+        { scope: { kind: 'program', program: { key: 'tulong_food', label: 'Food / Relief Assistance' } } },
+        { scope: { kind: 'program', program: { key: 'tulong_burial', label: 'Burial Assistance' } } },
+      ],
+    };
+    x.page.list.context.set(assigned as never);
+    x.render();
+    expect(x.page.programs()).toEqual([{ key: 'tulong_food', label: 'Food / Relief Assistance' }]);
+    // The list is read again after a save (a new context object): still nothing read.
+    x.page.list.context.set({ ...assigned } as never);
+    x.render();
+    expect(x.page.programs()).toEqual([{ key: 'tulong_food', label: 'Food / Relief Assistance' }]);
+    expect(rules).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it('names the operation each request was matched to, on a server that sends it (22 Dec 2026)', async () => {
     const x = await setup();
     x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
@@ -207,6 +235,42 @@ describe('ReliefIntakesPage', () => {
     x.page.list.page.set({ items: [row('i3', undefined)], next_cursor: null } as never);
     x.render();
     expect([...el.querySelectorAll('.reqtable thead th')].map((d) => d.textContent!.trim())).not.toContain('Operation');
+  });
+
+  it('matrix G G1.8: the Relief column says what step 2 saved, and never "Not chosen yet" once it is chosen', async () => {
+    const x = await setup();
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    const row = (id: string, operation: { id: string; code: string; name: string } | null) => ({
+      intake: { id, need: 'Food for the family (synthetic)', stage: 'under_review', item: null, history: [] },
+      family: { family_id: 'f-' + id, family_name: 'Sample family ' + id, members: [] },
+      program: null,
+      operation,
+    });
+    x.page.list.page.set({
+      items: [row('i5', { id: 'op-1', code: 'SAMPLE-OP-1', name: 'Sample relief (synthetic)' }), row('i6', null)],
+      next_cursor: null,
+    } as never);
+    const cells = () => {
+      x.render();
+      return [...(x.harness.routeNativeElement as HTMLElement).querySelectorAll('.reqtable tbody td[data-label=Relief]')].map((d) =>
+        d.textContent!.trim(),
+      );
+    };
+    // Matched to an operation in step 2, but not opened in this browser yet: chosen, not "Not chosen yet".
+    expect(cells()).toEqual(['Chosen in step 2', 'Not chosen yet']);
+    vi.mocked(TestBed.inject(ReliefCoverageApi).decision).mockResolvedValue({
+      intake: { id: 'i5' },
+      mapping: { line: { item: { label: 'Family food pack', unit: { unit_code: 'pack' } }, quantity: '1' } },
+    } as never);
+    await (x.page as unknown as { loadDecision(d: unknown): Promise<void> }).loadDecision({ intake: { id: 'i5', stage: 'under_review' } });
+    expect(cells()).toEqual(['Family food pack · 1 pack', 'Not chosen yet']);
+    // A reload in the same session keeps it.
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const again = await setup();
+    again.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    again.page.list.page.set({ items: [row('i5', null)], next_cursor: null } as never);
+    expect(again.page.cell(again.page.rows()[0]!)).toEqual({ text: 'Family food pack · 1 pack', unset: false });
   });
 
   it('Relief plan B7: Open the next request opens the one after this request in the filtered list, never this one', async () => {
@@ -292,6 +356,57 @@ describe('ReliefIntakesPage', () => {
     // While a fresh copy loads after a save, the steps wait rather than show the old state.
     x.page.decisionFor.set('');
     expect(x.page.steps()).toEqual([]);
+  });
+
+  it('FI-13: opened from Hand out, a family handed out ends on Next ready family and Back to Hand out', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i2?stage=approved&from=handout' });
+    expect(x.init).toHaveBeenCalledWith('staff-person', undefined, { stage: 'approved' });
+    expect(x.page.fromHandout()).toBe(true);
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    x.page.list.applied.set({ stage: 'approved', program: '', query: '' });
+    expect(x.page.listQuery()).toEqual({ stage: 'approved', from: 'handout' });
+    x.page.list.page.set({ items: [{ intake: { id: 'i2' } }, { intake: { id: 'i3' } }], next_cursor: null } as never);
+    x.page.model.detail.set({
+      intake: { id: 'i2', stage: 'received', history: [], need: 'Sample need', dependency: { reasons: [], status: 'available' } },
+      family: { family_name: 'Sample family', members: [] },
+      assessment: null,
+      capabilities: { start_assessment: { allowed: false, reasons: [] } },
+    } as never);
+    x.page.decisionFor.set('i2');
+    x.render();
+    expect(x.page.finished()).toBe(true);
+    const links = () =>
+      Object.fromEntries(
+        [...(x.harness.routeNativeElement as HTMLElement).querySelectorAll('.alldone a')].map((a) => [
+          a.textContent!.trim(),
+          a.getAttribute('href'),
+        ]),
+      );
+    expect(links()).toEqual({
+      'Back to Hand out': '/sakuna/relief-and-logistics/distribution-lookup',
+      'Next ready family': '/sakuna/relief-and-logistics/needs/i3?stage=approved&from=handout',
+    });
+    // The last ready family: only the way back, and it says so.
+    x.page.list.page.set({ items: [{ intake: { id: 'i2' } }], next_cursor: null } as never);
+    expect(x.render()).toContain('No other family is ready to hand out.');
+    expect(Object.keys(links())).toEqual(['Back to Hand out']);
+  });
+
+  it('FI-13: opened from the review queue, a finished request still offers the next request only', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i2' });
+    expect(x.page.fromHandout()).toBe(false);
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    x.page.list.page.set({ items: [{ intake: { id: 'i2' } }, { intake: { id: 'i3' } }], next_cursor: null } as never);
+    x.page.model.detail.set({
+      intake: { id: 'i2', stage: 'received', history: [], need: 'Sample need', dependency: { reasons: [], status: 'available' } },
+      family: { family_name: 'Sample family', members: [] },
+      assessment: null,
+      capabilities: { start_assessment: { allowed: false, reasons: [] } },
+    } as never);
+    x.page.decisionFor.set('i2');
+    const text = x.render();
+    expect(text).toContain('Open the next request');
+    expect(text).not.toContain('Back to Hand out');
   });
 
   it('Redesign A: the step to do follows the status, the program and the past relief check', () => {

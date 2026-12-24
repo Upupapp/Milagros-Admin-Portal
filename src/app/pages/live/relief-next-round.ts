@@ -27,6 +27,7 @@ import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { nextCycleCode } from '../../core/relief-cycle-code';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { ReliefRuleModel } from '../../core/relief-rule-model';
+import { ruleFormForOperation } from '../../core/relief-rule-form';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { Icon } from '../../core/ui';
 import { SavedCard } from '../saved-card';
@@ -1000,7 +1001,7 @@ export class ReliefNextRoundPage {
             p.program.label +
               ': its allowance could not be read. Open the operation it is in now, choose Change beside it under What families get, and choose the new operation there.',
           );
-        const saved = await model.save({ ...form, cycle_id: round.id }, c.head.version, c.head.draft?.version ?? 0);
+        const saved = await model.save(ruleFormForOperation(form, round.id), c.head.version, c.head.draft?.version ?? 0);
         const after = model.context()?.head;
         if (!saved || !after?.draft?.preview.material_hash)
           throw new Error(p.program.label + ': ' + (model.error() || 'the allowance could not be saved with the new operation.'));

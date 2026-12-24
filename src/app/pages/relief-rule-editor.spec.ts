@@ -57,6 +57,25 @@ describe('explicit program rule configuration', () => {
     (typed.page as unknown as { setPeriod: (v: string) => void }).setPeriod('rolling_days');
     expect(typed.page.draft()).toMatchObject({ allowanceEvacDays: '4', largeMin: '8', largeExtra: '' });
   });
+  it('matrix G G3.2: the item list names each unit in words, not as a code', async () => {
+    const c = ruleEditorFixture('empty');
+    c.items = c.items.map((item) => ({ ...item, label: 'Relief pack (non-perishable)', unit: { ...item.unit, unit_code: 'test_unit' } }));
+    TestBed.configureTestingModule({ imports: [ReliefRuleEditor] });
+    const fixture = TestBed.createComponent(ReliefRuleEditor);
+    fixture.componentRef.setInput('context', c);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const options = [...(fixture.nativeElement as HTMLElement).querySelectorAll('option')].map((o) => o.textContent!.trim());
+    expect(options).toContain('Relief pack (non-perishable) · counted in test unit');
+    expect(options.some((o) => o.includes('test_unit'))).toBe(false);
+  });
+  it('matrix G G3.2: the reason for stopping relief has its own label', async () => {
+    const { fixture } = await setup('published');
+    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLTextAreaElement>('details.stop textarea')!;
+    const label = (fixture.nativeElement as HTMLElement).querySelector('#' + box.getAttribute('aria-labelledby'));
+    expect(label?.textContent).toBe('Why are you stopping it?');
+    expect(box.labels?.[0]?.getAttribute('for')).toBe(box.id);
+  });
   it('says where to add an operation or item when the program office has none (19 Dec 2026)', async () => {
     TestBed.configureTestingModule({ imports: [ReliefRuleEditor] });
     const fixture = TestBed.createComponent(ReliefRuleEditor);

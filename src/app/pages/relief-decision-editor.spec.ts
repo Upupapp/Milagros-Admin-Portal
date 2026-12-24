@@ -271,6 +271,25 @@ describe('Final-QA F-3: entries survive a renewed evaluation', () => {
     expect(text).toContain('Go to the hand-out');
     expect(text).not.toContain('Your earlier decision was recorded');
   });
+  it('FI-12: once every check is done and the family is eligible, Approve is chosen; the tick is still the reviewer’s', async () => {
+    const { fixture, page } = await setup();
+    // Not eligible yet: nothing is chosen.
+    expect(page.form().decision).toBe('');
+    await show(fixture, eligible());
+    expect(page.form()).toMatchObject({ decision: 'approve', quantity: '1.000' });
+    expect(page.reviewed()).toBe(false);
+    expect(page.decideBlocker()).toBe('Tick the box to say you checked the request.');
+    // Decline stays one press away.
+    page.update('decision', 'decline');
+    expect(page.form().decision).toBe('decline');
+  });
+  it('FI-12: an appeal is decided again from nothing chosen', async () => {
+    const { fixture, page } = await setup();
+    const appeal = eligible();
+    appeal.intake.stage = 'appeal_under_review' as never;
+    await show(fixture, appeal);
+    expect(page.form().decision).toBe('');
+  });
 });
 
 describe('Bug seen in passing (24 Dec 2026): the staff note takes what the server takes', () => {

@@ -43,6 +43,7 @@ import { barangayName } from '../../core/barangays';
 import { NotHere } from '../not-here';
 import { DamageOriginal } from './damage-original';
 import { DamageReport } from './damage-report';
+import { DamageBarangayRecords } from './damage-barangay-records';
 import { DamageEventForm } from './damage-event-form';
 import { BoardTab, BoardTabs } from '../board/board-kit';
 import { Icon } from '../../core/ui';
@@ -96,6 +97,7 @@ const minuteNow = () => new Date(Math.floor(Date.now() / 60_000) * 60_000).toISO
     RouterLink,
     DamageOriginal,
     DamageReport,
+    DamageBarangayRecords,
     DamageEventForm,
     BoardTabs,
     Icon,

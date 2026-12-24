@@ -346,6 +346,9 @@ describe('normal physical action presentation boundaries', () => {
 });
 
 describe('Improvements (14 Dec 2026): Hand over now card', () => {
+  // FI-13: the desk keeps the proof for the session; each test starts and ends without one.
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => sessionStorage.clear());
   it('appears for a family at the counter and emits one hand-over with the batch, the person and the proof', async () => {
     const c = physicalFixture();
     c.approved.policy.actors.separate_issuer_receiver = false;
@@ -451,6 +454,74 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
   it('is not offered where the program needs a different staff member to record the receipt', async () => {
     const { fixture } = await setup(physicalFixture());
     expect(fixture.nativeElement.querySelector('section.handover')).toBeNull();
+  });
+});
+
+describe('FI-13 (24 Dec 2026): the hand-out counter keeps moving', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => sessionStorage.clear());
+  const counter = () => {
+    const c = physicalFixture();
+    c.approved.policy.actors.separate_issuer_receiver = false;
+    const second = {
+      ...physicalClone(c.recipients[0]),
+      member_id: physicalId(40),
+      label: 'SYNTHETIC second member',
+      identity_fingerprint: 'second',
+    };
+    c.recipients = [c.recipients[0], second];
+    return c;
+  };
+
+  it('reads the batches as soon as the card shows, once, without reading the record again', async () => {
+    TestBed.configureTestingModule({ imports: [ReliefPhysicalEditor], providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(ReliefPhysicalEditor),
+      emitted: { kind: string }[] = [];
+    fixture.componentInstance.action.subscribe((x) => emitted.push(x));
+    fixture.componentRef.setInput('context', counter());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(emitted.map((x) => x.kind)).toEqual(['stock_load']);
+    fixture.componentRef.setInput('busy', true);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('busy', false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(emitted.map((x) => x.kind)).toEqual(['stock_load']);
+  });
+
+  it('chooses the family member the relief QR names, in the card and in the receipt step', async () => {
+    const c = counter();
+    TestBed.configureTestingModule({ imports: [ReliefPhysicalEditor], providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(ReliefPhysicalEditor),
+      page = fixture.componentInstance;
+    fixture.componentRef.setInput('context', c);
+    fixture.componentRef.setInput('preferRecipient', physicalId(40));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.handRecipient()).toBe(physicalId(40));
+  });
+
+  it('without a scan, two family members are left for staff to choose', async () => {
+    const { page } = await setup(counter());
+    expect(page.handRecipient()).toBe('');
+  });
+
+  it('keeps the proof for the next family in this session, and after a hand-over', async () => {
+    const c = counter();
+    const first = await setup(c);
+    expect(first.page.handSource()).toBe('');
+    first.page.setHand('source', 'SYNTHETIC logbook page 12');
+    first.page.acknowledgeRecorded();
+    expect(first.page.handSource()).toBe('SYNTHETIC logbook page 12');
+    expect(first.page.handSeen()).toBe(false);
+    TestBed.resetTestingModule();
+    const next = await setup(counter());
+    expect(next.page.handSource()).toBe('SYNTHETIC logbook page 12');
+    next.page.setHand('source', '');
+    TestBed.resetTestingModule();
+    const after = await setup(counter());
+    expect(after.page.handSource()).toBe('');
   });
 });
 

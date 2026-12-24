@@ -74,6 +74,24 @@ describe('QR path around existing physical commands', () => {
     await x.page.dispatch({ kind: 'release', fields: {} as PhysicalFields<'release'> });
     expect(x.command).not.toHaveBeenCalled();
   });
+  it('FI-13: a QR release or receipt that saved tells the desk, so it can move to the next family', async () => {
+    const x = setup();
+    let told = 0;
+    x.page.changed.subscribe(() => told++);
+    await x.page.dispatch({ kind: 'release', fields: {} as PhysicalFields<'release'> });
+    expect(told).toBe(1);
+    x.command.mockResolvedValue(false);
+    await x.page.dispatch({ kind: 'release', fields: {} as PhysicalFields<'release'> });
+    expect(told).toBe(1);
+  });
+  it('FI-13: reads the batches for the record on screen without reading the record again', async () => {
+    const x = setup();
+    const load = vi.spyOn(x.page.model, 'loadStock').mockResolvedValue(undefined as never),
+      again = vi.spyOn(x.page.model, 'refreshStock').mockResolvedValue(undefined as never);
+    await x.page.dispatch({ kind: 'stock_load' });
+    expect(load).toHaveBeenCalledExactlyOnceWith();
+    expect(again).not.toHaveBeenCalled();
+  });
   it('leaves existing deliberate manual actions without a QR field', async () => {
     const x = setup();
     x.fixture.componentRef.setInput('lookupIntakeId', '');

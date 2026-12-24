@@ -105,6 +105,7 @@
 @if(digestRefreshRequired()){<p class="note warn">A file came back. Reload the assessment before you validate it. <button class="btn small" [disabled]="busy()||writing()" (click)="reload()">Reload</button></p>}
 <ul [class.many]="b.evidence.length>4">@for(e of b.evidence;track e.id){<li><app-damage-original [row]="true" [opened]="inspected().includes(e.id)" [assessment]="b.assessment.id" [fileId]="e.id" [metadata]="e" context="" (inspected)="originalInspected($event)" (failed)="originalFailed($event,e.id)" /></li>}@empty{<li class="empty">No files attached</li>}</ul></section>
 
+<app-damage-barangay-records [eventId]="b.assessment.event_id" [barangayId]="b.assessment.barangay_id" [barangay]="b.assessment.barangay" [events]="events()" />
 <section class="card decision" aria-labelledby="rv-d"><h2 id="rv-d">{{deciding()&&b.assessment.status==='submitted'?'Your decision':'Decision'}}</h2>
 @if(b.assessment.status==='submitted'&&reviewWarnings().length){<div class="note warn" role="status"><b>Counts to check</b><ul class="warns">@for(w of reviewWarnings();track w){<li>{{w}}</li>}</ul></div>}
 @if(deciding()){<fieldset class="plain" [disabled]="busy()||writing()||requiresReload()||conflict()">

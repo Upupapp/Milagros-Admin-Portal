@@ -395,6 +395,15 @@ form > .btn {
 .nextcard p {
   margin: 0;
 }
+/* FI-13: "Back to Hand out" beside "Next ready family". */
+.nextacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.nextacts:empty {
+  display: none;
+}
 /* Flow 3 (16 Dec 2026): each hand-out step names what the resident's app shows once it is saved. */
 .checklist .what .appw {
   font-size: var(--fs-xs);

@@ -331,8 +331,9 @@ export class ReliefDecisionEditor {
   }
   /**
    * N25: brings back what this person chose and typed on this request before a reload or a new sign-in; a choice the
-   * request no longer allows is dropped, the texts stay. FI-12: with nothing kept, Approve is chosen when it is the only
-   * outcome open.
+   * request no longer allows is dropped, the texts stay. FI-12: with nothing kept, Approve is chosen once every check
+   * above is done and the family is eligible (the desk's usual answer); Decline stays one press away, and the one tick
+   * below is still the reviewer's own. An appeal is decided again from nothing chosen.
    */
   private restoreDraft(c: DecisionDetailR2) {
     if (!this.open(c)) {
@@ -341,7 +342,7 @@ export class ReliefDecisionEditor {
     }
     const d = readDecisionDraft(this.draftKey(c));
     if (!d) {
-      if (this.mayApprove() && !this.mayDecline() && !this.mayMakeUp() && c.mapping)
+      if (this.mayApprove() && !this.appealing() && c.mapping)
         this.form.update((f) => ({ ...f, decision: 'approve', quantity: c.mapping!.line.quantity }));
       return;
     }

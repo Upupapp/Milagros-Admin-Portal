@@ -84,7 +84,7 @@
   <div class="rgrid3">
     <label class="rfield"
       >Warehouse<span class="req-mark" aria-hidden="true">*</span
-      ><select name="warehouse" aria-required="true" [ngModel]="warehouse()" (ngModelChange)="pickWarehouse($event)" [disabled]="busy() || locked()">
+      ><select name="warehouse" aria-required="true" [ngModel]="warehouse()" (ngModelChange)="pickWarehouse($event)" [disabled]="busy() || locked() || makingBatch()">
         @for (w of c.warehouses; track w.id) {
         <option [value]="w.id">{{ w.name }}</option>
         }
@@ -92,7 +92,7 @@
     >
     <label class="rfield"
       >Item<span class="req-mark" aria-hidden="true">*</span
-      ><select name="item" aria-required="true" [ngModel]="item()" (ngModelChange)="pickItem($event)" [disabled]="busy() || locked() || !warehouse()">
+      ><select name="item" aria-required="true" [ngModel]="item()" (ngModelChange)="pickItem($event)" [disabled]="busy() || locked() || makingBatch() || !warehouse()">
         <option value="">{{ items().length ? 'Choose the item' : 'No items for this warehouse' }}</option>
         @for (i of items(); track i.id) {
         <option [value]="i.id">{{ i.name }} · {{ i.unit_code }}</option>
@@ -101,7 +101,7 @@
     >
     <label class="rfield"
       >Batch<span class="req-mark" aria-hidden="true">*</span
-      ><select name="batch" aria-required="true" [ngModel]="batchChoice()" (ngModelChange)="pickBatch($event)" [disabled]="busy() || locked() || !item()">
+      ><select name="batch" aria-required="true" [ngModel]="batchChoice()" (ngModelChange)="pickBatch($event)" [disabled]="busy() || locked() || makingBatch() || !item()">
         <option value="">{{ !item() ? 'Choose the item first' : lots().length ? 'Choose the batch' : busy() ? 'Reading batches…' : 'No batch of it here yet' }}</option>
         @for (b of lots(); track b.lot_id) {
         <option [value]="b.lot_id">{{ batchOption(b) }}</option>
@@ -116,10 +116,45 @@
     }
   </div>
   @if (batchChoice() === 'new') {
-  <p class="rnote">
-    <span>A new batch is made first, with its code and expiry; then you come back here to enter what arrived.
-      <a [routerLink]="link('batch-create')" [queryParams]="{ warehouse: warehouse(), item: item() }">Make the new batch</a></span>
-  </p>
+  <!-- FI-59 (24 Dec 2026): the new batch is made here, then chosen, so what arrived is entered on the same page. -->
+  <fieldset class="newbatch" [disabled]="makingBatch() || locked()">
+    <legend>The new batch</legend>
+    <div class="rgrid3">
+      <label class="rfield"
+        >Batch code<span class="req-mark" aria-hidden="true">*</span
+        ><input name="new-batch-code" maxlength="2000" aria-required="true" aria-describedby="new-batch-code-hint" [readonly]="batchUnclear()" [ngModel]="newBatch().code" (ngModelChange)="setNewBatch('code', $event)"
+      /></label>
+      <label class="rfield"
+        >Expiry<span class="req-mark" aria-hidden="true">*</span
+        ><select name="new-batch-expiry" aria-required="true" aria-describedby="new-batch-expiry-why" [ngModel]="newBatch().expiry" (ngModelChange)="setNewBatch('expiry', $event)">
+          <option value="">Choose expiry</option>
+          <option value="known">Has an expiry date</option>
+          <option value="not_applicable">Doesn't expire</option>
+        </select></label
+      >
+      @if (newBatch().expiry === 'known') {
+      <label class="rfield"
+        >Expiry date<span class="req-mark" aria-hidden="true">*</span
+        ><input name="new-batch-date" type="date" aria-required="true" [readonly]="batchUnclear()" [ngModel]="newBatch().date" (ngModelChange)="setNewBatch('date', $event)"
+      /></label>
+      }
+    </div>
+    <p class="rhint" id="new-batch-code-hint">The code follows this item’s last batch here. Type to replace it.</p>
+    <p class="rhint" id="new-batch-expiry-why">No date on the pack? Find it out first: stock with no expiry date can’t be received, moved or handed out, and the date can’t be added later.</p>
+    @if (pastNewExpiry()) {
+    <p class="rnote warn" role="status">This date has already passed. A batch past its expiry date can’t be moved or handed out, so check the date on the pack.</p>
+    } @if (batchError()) {
+    <p class="rnote bad" role="alert">{{ batchError() }}</p>
+    }
+    <div class="racts">
+      <button type="button" class="btn primary" [disabled]="makingBatch() || !!newBatchMissing().length" (click)="makeBatch()">
+        {{ makingBatch() ? 'Making the batch…' : batchUnclear() ? 'Check and make the batch' : 'Make the batch' }}
+      </button>
+      @if (newBatchMissing().length && !makingBatch()) {
+      <span class="rhint">Fill in {{ newBatchMissing().join(', ') }}.</span>
+      }
+    </div>
+  </fieldset>
   } @else if (item() && !busy() && !lots().length) {
   <p class="rhint">
     No batch of this item in this warehouse yet.@if (catalogueShown()) { Choose “A new batch”.} @else { Ask someone who manages the relief catalogue to make one.}

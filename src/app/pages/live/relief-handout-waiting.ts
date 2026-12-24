@@ -6,6 +6,7 @@ import { ASSESSMENT_CONTRACT, ReliefIntakeApi } from '../../core/relief-intake-a
 import type { StaffQueue } from '../../core/relief-intake-types';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES } from './relief-kit';
+import { reliefCell } from '../../core/relief-give-memo';
 
 type Row = StaffQueue['items'][number];
 const PAGE = 10;
@@ -65,7 +66,8 @@ const PAGE = 10;
                   <!-- Typhoon Ada run (21 Dec 2026): an app request names no program (staff choose it in step 2, on the
                        operation), so the row says what the family gets: the program when the request names one, else
                        the item. -->
-                  <td class="prog">{{ r.program?.label ?? r.intake.item?.label ?? 'Not chosen yet' }}</td>
+                  <!-- Matrix G G1.8: what step 2 saved, when this browser read it, rather than "Not chosen yet". -->
+                  <td class="prog">{{ relief(r) }}</td>
                   <!-- Requests by operation (22 Dec 2026): the relief operation chosen in step 2. -->
                   @if (opOn()) {
                     <td class="prog">{{ r.operation?.name ?? 'Not chosen yet' }}</td>
@@ -75,6 +77,7 @@ const PAGE = 10;
                     <a
                       class="btn small primary"
                       [routerLink]="['/sakuna/relief-and-logistics/needs', r.intake.id]"
+                      [queryParams]="{ stage: 'approved', from: 'handout' }"
                       [attr.aria-label]="'Hand out to ' + r.family.family_name"
                       >Hand out</a
                     >
@@ -124,6 +127,11 @@ export class ReliefHandoutWaiting {
       this.epoch++;
       this.controller?.abort();
     });
+  }
+
+  /** The Relief cell: the family's own choice, else what step 2 saved (G1.8). */
+  relief(r: Row) {
+    return reliefCell(r).text;
   }
 
   approvedAt(r: Row) {

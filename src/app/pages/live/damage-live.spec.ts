@@ -316,6 +316,17 @@ describe('Review an assessment, as cards', () => {
     expect(text(card('Files'))).toContain('No files attached');
     expect(text(card('Your decision'))).toContain('No file attached, so return it');
   });
+  it('FI-34: shows the barangay’s other records beside the report, only the parts the reviewer can open', async () => {
+    const { card, text, settle } = await open();
+    const title = 'Other records for Barangay Bacolod';
+    await settle(() => !!card(title) && text(card(title)).includes('No report from this barangay in the disasters before this one.'));
+    const others = text(card(title));
+    expect(others).toContain('Its reports in earlier disasters');
+    // This reviewer has only Damage & needs: no incident, evacuee or relief part, as those lists don't open for them.
+    expect(others).not.toContain('Incidents in this disaster');
+    expect(others).not.toContain('In evacuation centres now');
+    expect(others).not.toContain('Relief in this disaster');
+  });
   it('says how many registered families and people were selected', async () => {
     const { card, text } = await open((b) => Object.assign(b.assessment.data, { family_ids: ['f1', 'f2'], person_ids: ['p1'] }));
     expect(text(card('Bacolod'))).toContain('2 registered families, 1 person selected');

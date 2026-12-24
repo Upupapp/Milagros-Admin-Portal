@@ -48,7 +48,6 @@ describe('assessed mapping is distinct from eligibility and approval', () => {
     page.chooseProgram('generated-program');
     page.chooseItem('generated-item');
     page.quantity.set('1.0001');
-    page.reviewed.set(true);
     page.map();
     expect(emit).not.toHaveBeenCalled();
     page.quantity.set('1.000');
@@ -85,7 +84,7 @@ describe('assessed mapping is distinct from eligibility and approval', () => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Write the quantity without commas, like 1000.');
   });
-  it('matrix G J28.3: names the program’s allowance before Save, and J28.2: says why Save is grey, the tick by name', async () => {
+  it('matrix G J28.3: names the program’s allowance before Save, and J28.2: says why Save is grey (FI-12: no tick here)', async () => {
     const { page, fixture } = await setup();
     const c = context();
     fixture.componentRef.setInput('context', {
@@ -108,21 +107,24 @@ describe('assessed mapping is distinct from eligibility and approval', () => {
     page.chooseProgram('generated-program');
     page.chooseItem('generated-item');
     expect(page.quantity()).toBe('1');
-    expect(page.saveBlocker()).toBe('Tick “I checked what the family wrote, the item and the quantity”.');
-    page.setReviewed(true);
     expect(page.saveBlocker()).toBe('');
+    // FI-12 (24 Dec 2026): the approval keeps one tick, on the decision; this step has none.
+    expect((fixture.nativeElement as HTMLElement).querySelector('input[type=checkbox]')).toBeNull();
     page.changeQuantity('2');
     expect(page.allowanceProblem()).toBe('This program gives at most 1 pack per family. Enter 1 or less.');
     expect(page.valid()).toBe(false);
     expect(page.saveBlocker()).toBe('Fix the quantity above.');
     page.changeQuantity('');
     expect(page.saveBlocker()).toBe('Enter the quantity.');
-    page.changeQuantity('1');
-    expect(page.saveBlocker()).toBe('Tick “I checked what the family wrote, the item and the quantity” again: a change clears it.');
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Not ready to save: Tick');
-    page.setReviewed(true);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Not ready to save: Enter the quantity.');
+    page.changeQuantity('1');
     expect(page.saveBlocker()).toBe('');
+    const save = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Save what to give',
+    )!;
+    fixture.detectChanges();
+    expect(save.disabled).toBe(false);
   });
   it('cannot turn unknown shared coverage into a locally eligible result', async () => {
     const { fixture, page } = await setup();
@@ -151,7 +153,6 @@ describe('assessed mapping is distinct from eligibility and approval', () => {
     page.chooseProgram('generated-program');
     page.chooseItem('generated-item');
     page.quantity.set('1.000');
-    page.reviewed.set(true);
     const latest = context();
     latest.request.version++;
     latest.programs[0].rule_version++;
@@ -161,7 +162,6 @@ describe('assessed mapping is distinct from eligibility and approval', () => {
     expect(page.programKey()).toBe('generated-program');
     expect(page.itemId()).toBe('generated-item');
     expect(page.quantity()).toBe('1.000');
-    expect(page.reviewed()).toBe(false);
     expect(page.changed()).toBe(true);
     expect(page.locked()).toBe(true);
     page.adopt();
@@ -173,7 +173,6 @@ describe('assessed mapping is distinct from eligibility and approval', () => {
     page.chooseProgram('generated-program');
     page.chooseItem('generated-item');
     page.quantity.set('1.000');
-    page.reviewed.set(true);
     fixture.componentRef.setInput('uncertain', 'generated-command');
     fixture.detectChanges();
     await fixture.whenStable();
@@ -332,7 +331,6 @@ describe('Ella (20 Dec 2026): staff choose the relief operation, the newest pick
       'This family already got relief in this relief operation: 1 pack, 7 days ago (13 Dec 2026). Step 4 checks their allowance before anything is given.',
     );
     expect(notice.classList).toContain('warning');
-    page.reviewed.set(true);
     page.map();
     expect(emit).toHaveBeenCalledExactlyOnceWith({
       kind: 'map',

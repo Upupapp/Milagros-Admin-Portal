@@ -8,7 +8,7 @@ import { FormsModule } from '@angular/forms';
 import { blankRuleDraft, completeRuleMaterial, holdHoursProblem, hoursToSeconds, ruleDraftProblems } from '../core/relief-rule-editor';
 import type { RuleEditorContext, RuleEditorDraft } from '../core/relief-rule-editor';
 import { ruleDraftToForm, ruleFormToDraft } from '../core/relief-rule-form';
-import { qtyUnit, unitFor } from '../core/relief-qty';
+import { qtyUnit, unitFor, unitName } from '../core/relief-qty';
 import { RELIEF_STEPS } from './live/relief-kit';
 export type RuleEditorIntent =
   | { kind: 'save'; draft: RuleEditorDraft; expected_version: number; expected_material_version: number }
@@ -40,6 +40,7 @@ export const RELIEF_DEFAULTS = { days: 7, evacuationDays: 3 } as const;
 export class ReliefRuleEditor {
   /** "1 pack", "2 packs" (core/relief-qty). */
   protected readonly qtyUnit = qtyUnit;
+  protected readonly unitName = unitName;
   /** Can open More › Operations and Warehouses & items (the More menu's own check): a hint names them only then. */
   protected readonly catalogue = computed(() => reliefCatalogueShown(this.access, this.config));
   private readonly access = inject(AccessService);
@@ -95,12 +96,12 @@ export class ReliefRuleEditor {
   readonly nextPart = computed(() => this.parts[this.parts.findIndex((p) => p.key === this.part()) + 1] ?? null);
   readonly unitWord = computed(() => {
     const unit = this.context().items.find((item) => item.id === this.draft().item)?.unit.unit_code;
-    return unit ? ` (${unit})` : '';
+    return unit ? ` (${unitName(unit)})` : '';
   });
   /** ", in packs" after "Extra for a large family", from the chosen item's unit (19 Dec 2026: no "(pack) (Optional)"). */
   readonly inUnits = computed(() => {
     const unit = this.context().items.find((item) => item.id === this.draft().item)?.unit.unit_code;
-    return unit ? ', in ' + unitFor(2, unit) : '';
+    return unit ? ', in ' + unitFor(2, unitName(unit)) : '';
   });
   readonly problems = computed(() => ruleDraftProblems(this.draft(), this.context()));
   /**

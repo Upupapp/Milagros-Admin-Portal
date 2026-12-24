@@ -12,8 +12,9 @@ import type { DecisionDetailR2 } from '../../core/relief-coverage-extension';
 import { ReliefIntakeAssessmentModel } from '../../core/relief-intake-assessment';
 import type { AssessmentFilter } from '../../core/relief-intake-assessment';
 import { distributionPhaseLabel } from '../../core/relief-distribution-view';
-import { handOutPrograms, openablePrograms, readProgramRules } from '../../core/relief-program-summary';
-import { ReliefOperationsApi } from '../../core/relief-operations-api';
+import { handOutPrograms } from '../../core/relief-program-summary';
+import { CurrentRound } from '../../core/relief-current-round';
+import { reliefCell, rememberGive } from '../../core/relief-give-memo';
 import type { StaffDetail, StaffQueue } from '../../core/relief-intake-types';
 import { qtyUnit } from '../../core/relief-qty';
 import { familyTitle } from '../../core/relief-family';
@@ -207,12 +208,17 @@ export class ReliefIntakesPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly coverageApi = inject(ReliefCoverageApi);
-  private readonly operations = inject(ReliefOperationsApi);
+  private readonly current = inject(CurrentRound);
   /** "1 pack", "2 packs" (core/relief-qty). */
   protected readonly qtyUnit = qtyUnit;
   protected readonly familyTitle = familyTitle;
-  private reliefRead: AbortController | null = null;
   private readonly params = toSignal(this.route.paramMap);
+  private readonly queryParams = toSignal(this.route.queryParamMap);
+  /**
+   * FI-13: opened from Hand out's Ready to hand out list (?from=handout, with the Approved list). The finished family then
+   * ends on "Next ready family" and "Back to Hand out", not on the review queue.
+   */
+  readonly fromHandout = computed(() => this.queryParams()?.get('from') === 'handout');
   private readonly storage = {
     getItem: (key: string) => sessionStorage.getItem(key),
     setItem: (key: string, value: string) => sessionStorage.setItem(key, value),
@@ -244,7 +250,6 @@ export class ReliefIntakesPage {
       (can(this.access.current(), 'access', 'Permissions', 'Grant') || can(this.access.current(), 'access', 'Permissions', 'Revoke')),
   );
   readonly canReview = computed(() => this.canView() && can(this.access.current(), 'sakuna', 'Relief & logistics', 'Approve relief'));
-  readonly reviewed = signal(false);
   /** The review assignment check comes from whichever read finished first: the list or the open request. */
   readonly context = computed(() => this.list.context() ?? this.model.context());
   readonly hasOverall = computed(
@@ -280,6 +285,16 @@ export class ReliefIntakesPage {
   readonly rows = computed(() => (this.list.page() ?? this.lastPage())?.items ?? []);
   /** Requests by operation (22 Dec 2026): the Operation column shows when the server names each request's operation. */
   readonly opOn = computed(() => this.rows().some((r) => r.operation !== undefined));
+  /** G1.8: bumped when what step 2 saved for a request is read, so its row's Relief cell says it at once. */
+  private readonly giveRead = signal(0);
+  private readonly reliefCells = computed(() => {
+    this.giveRead();
+    return new Map(this.rows().map((r) => [r.intake.id, reliefCell(r)]));
+  });
+  /** A row's Relief cell (matrix G G1.8): never "Not chosen yet" once step 2 has saved what to give. */
+  cell(row: StaffQueue['items'][number]) {
+    return this.reliefCells().get(row.intake.id) ?? reliefCell(row);
+  }
   readonly nextCursor = computed(() => this.list.page()?.next_cursor ?? null);
   /** The list's page (Previous and Next over the server's pages, plan 8.4), and the cursor that opens each page. */
   readonly pageNo = signal(0);
@@ -370,6 +385,7 @@ export class ReliefIntakesPage {
       ...(f.program ? { program: f.program } : {}),
       ...(f.query.trim() ? { q: f.query.trim() } : {}),
       ...(f.cycle ? { cycle_id: f.cycle } : {}),
+      ...(this.fromHandout() ? { from: 'handout' } : {}),
     };
   });
   private decisionEpoch = 0;
@@ -392,7 +408,6 @@ export class ReliefIntakesPage {
         binding = JSON.stringify([this.access.signedIn(), this.access.current(), this.access.viewingAs(), this.access.scopeFilter()]);
       untracked(() => {
         void binding;
-        this.reviewed.set(false);
         this.model.destroy();
         this.decision.set(null);
         this.decisionFor.set('');
@@ -411,30 +426,24 @@ export class ReliefIntakesPage {
         void this.loadDecision(detail);
       });
     });
+    // Matrix G G2.10 (24 Dec 2026): which programs give relief comes from the relief pages' one shared read of the
+    // programs the person can open and their rules (CurrentRound, read once per session), not from a second read of every
+    // program's rules each time the request page or its list changes.
     effect(() => {
-      this.model.detail();
-      this.model.pending();
-      this.model.conflict();
-      untracked(() => this.reviewed.set(false));
-    });
-    effect(() => {
-      const programs = this.assignedPrograms();
+      const programs = this.assignedPrograms(),
+        read = this.current.rows() !== null,
+        summaries = this.current.summaries();
       untracked(() => {
-        this.reliefRead?.abort();
         if (!programs.length || !this.enabled) return;
-        const controller = (this.reliefRead = new AbortController());
-        // Only programs the server lets this person open: asking for another's rules is refused. If that list can't be
-        // read, every assigned program is tried, as before.
-        void openablePrograms(this.operations, controller.signal)
-          .catch(() => null)
-          .then((keys) => readProgramRules(this.operations, keys ? programs.filter((p) => keys.has(p.key)) : programs, controller.signal))
-          .then((list) => {
-            if (!controller.signal.aborted) this.reliefKeys.set(new Set(handOutPrograms(list).map((p) => p.key)));
-          });
+        if (!read) {
+          void this.current.load();
+          return;
+        }
+        const keys = new Set(programs.map((p) => p.key));
+        this.reliefKeys.set(new Set(handOutPrograms(summaries.filter((p) => keys.has(p.key))).map((p) => p.key)));
       });
     });
     inject(DestroyRef).onDestroy(() => {
-      this.reliefRead?.abort();
       this.decisionEpoch++;
       this.model.destroy();
       this.list.destroy();
@@ -456,6 +465,11 @@ export class ReliefIntakesPage {
     try {
       const decision = await this.coverageApi.decision(id);
       if (epoch === this.decisionEpoch) this.decision.set(decision);
+      const m = decision?.mapping;
+      if (m) {
+        rememberGive(id, `${m.line.item.label} · ${qtyUnit(m.line.quantity, m.line.item.unit.unit_code)}`);
+        this.giveRead.update((n) => n + 1);
+      }
     } catch (error) {
       if (epoch === this.decisionEpoch) {
         this.decision.set(null);
@@ -540,7 +554,6 @@ export class ReliefIntakesPage {
   /** Reloads the open request (or the list, when none is open). */
   refresh() {
     if (!this.canView() || !this.enabled) return;
-    this.reviewed.set(false);
     if (this.id()) this.decisionFor.set('');
     if (this.id()) void this.model.initialize(this.access.current().id, this.id());
     else void this.list.initialize(this.access.current().id, undefined, this.list.filter());
@@ -560,8 +573,12 @@ export class ReliefIntakesPage {
     if (this.stepParam() || this.badStep()) void this.router.navigate([BASE, id], { replaceUrl: true, queryParams: this.listQuery() });
     void this.samePage();
   }
+  /**
+   * FI-12 (24 Dec 2026): one press starts the review; the approval keeps one tick, on the decision. The family's words
+   * are on the card above the button.
+   */
   start() {
-    if (this.canReview() && this.reviewed() && this.model.canStart()) void this.model.start().then(() => this.afterStart());
+    if (this.canReview() && this.model.canStart()) void this.model.start().then(() => this.afterStart());
   }
   private afterStart() {
     if (this.model.original()) void this.firstPage();

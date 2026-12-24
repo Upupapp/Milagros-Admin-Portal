@@ -21,12 +21,13 @@ import { reasonText } from '../core/relief-reason-text';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../core/ui';
 import { reliefAppWord, reliefStageTone } from './relief-steps';
+import { keepProof, keptProof } from '../core/handout-desk';
 
 type CommandIntent = { [K in T.B2Kind]: { kind: K; fields: PhysicalFields<K> } }[T.B2Kind];
 export type PhysicalEditorIntent =
   | CommandIntent
   | { kind: 'handover'; reserve: PhysicalFields<'reserve'>; at: HandOverAt }
-  | { kind: 'refresh' | 'stock' | 'stock_more' | 'history' | 'recover' | 'compare' };
+  | { kind: 'refresh' | 'stock' | 'stock_load' | 'stock_more' | 'history' | 'recover' | 'compare' };
 type FormKind = Exclude<T.B2Kind, 'reserve'>;
 const physicalActionLabels: Record<FormKind, string> = {
   cancel: 'Cancel approved relief',
@@ -85,6 +86,8 @@ export class ReliefPhysicalEditor {
   /** Relief plan B8 (18 Dec 2026): the page shows the history once it is read, so this card's button then goes. */
   readonly historyShown = input(false);
   readonly embedded = input(false);
+  /** FI-13: the family member the scanned relief QR names; chosen for the hand-over when the family has them. */
+  readonly preferRecipient = input('');
   readonly action = output<PhysicalEditorIntent>();
   readonly kind = signal<FormKind | ''>('');
   readonly source = signal('');
@@ -332,13 +335,37 @@ export class ReliefPhysicalEditor {
   private readonly handDefaults = effect(() => {
     const rows = this.handRows(),
       people = this.context().recipients,
-      site = this.options()?.site_warehouse_id;
+      site = this.options()?.site_warehouse_id,
+      prefer = this.preferRecipient(),
+      person = this.context().actor.person_id;
     untracked(() => {
       if (!this.handLot() && rows.length) {
         const first = rows.find((r) => r.warehouse.id === site) ?? rows[0]!;
         this.handLot.set(first.lot_id + '|' + first.warehouse.id);
       }
-      if (!this.handRecipient() && people.length === 1) this.handRecipient.set(people[0]!.member_id);
+      // FI-13: the person the relief QR names comes first, so staff don't pick them again after a scan.
+      if (!this.handRecipient()) {
+        const pick = people.find((r) => r.member_id === prefer) ?? (people.length === 1 ? people[0] : undefined);
+        if (pick) this.handRecipient.set(pick.member_id);
+      }
+      // FI-13: the proof typed for the last family ("Logbook page 12") stays for the next one in this session.
+      if (!this.handSource()) this.handSource.set(keptProof(person));
+    });
+  });
+  /**
+   * FI-13: the batches are read as soon as the hand-over card shows, so a family at the counter needs no extra press.
+   * Once per request: if the read fails, "Choose the stock batch" tries again.
+   */
+  private stockAskedFor = '';
+  private readonly autoStock = effect(() => {
+    const id = this.context().intake.id,
+      offered = !this.handBlockers().length && !this.stepwise(),
+      have = !!this.stock(),
+      locked = this.locked();
+    untracked(() => {
+      if (!offered || have || locked || this.stockAskedFor === id) return;
+      this.stockAskedFor = id;
+      this.action.emit({ kind: 'stock_load' });
     });
   });
   readonly canHandOver = computed(
@@ -358,6 +385,7 @@ export class ReliefPhysicalEditor {
   setHand(field: 'lot' | 'recipient' | 'source', value: string) {
     if (this.locked()) return;
     (field === 'lot' ? this.handLot : field === 'recipient' ? this.handRecipient : this.handSource).set(value);
+    if (field === 'source') keepProof(this.context().actor.person_id, value);
     this.handSeen.set(false);
   }
   handOverNow() {
@@ -389,7 +417,7 @@ export class ReliefPhysicalEditor {
   acknowledgeRecorded() {
     this.handLot.set('');
     this.handRecipient.set('');
-    this.handSource.set('');
+    this.handSource.set(keptProof(this.context().actor.person_id));
     this.handSeen.set(false);
     this.clear();
     this.baseline = this.stamp();
@@ -440,8 +468,10 @@ export class ReliefPhysicalEditor {
     // receipt starts as everything released, usable. Staff change only what differs, then tick the checks.
     if (['release', 'deliver', 'receive'].includes(kind))
       this.occurredAt.set(reliefLocalTime(new Date(stepStart(this.context())).toISOString()));
-    const people = this.context().recipients;
-    if (people.length === 1) this.recipient.set(people[0]!.member_id);
+    const people = this.context().recipients,
+      prefer = people.find((r) => r.member_id === this.preferRecipient());
+    if (prefer) this.recipient.set(prefer.member_id);
+    else if (people.length === 1) this.recipient.set(people[0]!.member_id);
     const issued = this.context().release?.quantity;
     if (kind === 'receive' && issued) {
       this.usable.set(issued);

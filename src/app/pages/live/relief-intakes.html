@@ -28,7 +28,7 @@
      <!-- Owner, 19 Dec 2026: a request is what the family wrote in the app (and the needs it ticked), not a Tulong program. -->
      <td class="needcell" data-label="What they need"><span class="needtext" [attr.title]="row.intake.need">{{row.intake.need}}</span></td>
      <!-- Redesign brief (21 Dec 2026): the program staff chose in step 2, or that none is chosen yet. -->
-     <td class="progcell" data-label="Relief" [class.unset]="!row.program&&!row.intake.item">{{row.program?.label ?? row.intake.item?.label ?? 'Not chosen yet'}}</td>
+     <td class="progcell" data-label="Relief" [class.unset]="cell(row).unset">{{cell(row).text}}</td>
      <!-- Requests by operation (22 Dec 2026): the relief operation chosen in step 2, on a server that names it. -->
      @if(opOn()){<td class="progcell" data-label="Operation" [class.unset]="!row.operation">{{row.operation?.name ?? 'Not chosen yet'}}</td>}
      <td data-label="Status"><span class="pill" [class]="tone(row.intake.stage)">{{rowStatus(row.intake.stage,row.intake.eligible_from)}}</span></td>
@@ -46,7 +46,7 @@
   </aside>
   @if(id()){<div class="main">
    <!-- Beginner-clear pass (22 Dec 2026): on a laptop the list is hidden while a request is open; this leads back to it. -->
-   <a class="backall" routerLink="/sakuna/relief-and-logistics/needs" [queryParams]="listQuery()"><app-icon name="back" [size]="14"/>All requests</a>
+   @if(fromHandout()){<a class="backall" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="back" [size]="14"/>Hand out</a>}@else{<a class="backall" routerLink="/sakuna/relief-and-logistics/needs" [queryParams]="listQuery()"><app-icon name="back" [size]="14"/>All requests</a>}
    @if(badStep()){<app-not-here what="step" why="This request has no step at that address. The link may be wrong." [to]="['/sakuna/relief-and-logistics/needs',id()]" label="Back to the request"/>}
    @else{
    @if(model.error()){<p class="notice bad" role="alert">{{model.error()}}</p>@if(model.gone()){<a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Back to Requests</a>}@else{<button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}}
@@ -74,8 +74,7 @@
         @for(reason of detail.capabilities.start_assessment.reasons;track $index){<p class="notice">{{text(reason.code)}}</p>}
         @if(!detail.intake.history_complete){<p class="notice">Some history is missing. Reload the request before starting.</p>}
         @if(!canReview()){<p class="notice">Your role can read this request but not start the review.</p>}
-        <label class="choice"><input type="checkbox" [checked]="reviewed()" [disabled]="!canReview()||!model.canStart()" (change)="reviewed.set(checked($event))"/>I read what the family asked for.</label>
-        <div class="actions"><button type="button" class="btn primary" [disabled]="!canReview()||!reviewed()||!model.canStart()" (click)="start()">Start the review<app-icon name="arrow" [size]="16"/></button></div>
+        <div class="actions"><button type="button" class="btn primary" [disabled]="!canReview()||!model.canStart()" (click)="start()">Start the review<app-icon name="arrow" [size]="16"/></button></div>
         <p class="muted">The resident's app then shows Under review.</p>
        }@else{
         <ol class="checklist">@for(event of detail.intake.history;track event.id){<li class="ok"><span class="mark"><app-icon name="tick" [size]="14"/></span><span class="what"><b>{{historyLabel(event.kind)}}</b><span class="muted">{{event.recorded_at|manila:'exact'}}@if(event.kind==='under_review'){ · by {{assessmentActor(detail)}}}</span></span></li>}</ol>
@@ -88,7 +87,7 @@
      }</div>}
     </li>}</ol>
     @if(decidedCard();as card){<section class="card nextcard alldone"><div><h2>{{card.title}}</h2><p>{{card.line}}</p>@if(!nextRequest()){<p class="muted">No other request in this list.</p>}</div>@if(nextRequest();as next){<a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',next]" [queryParams]="listQuery()">Next request<app-icon name="arrow" [size]="16"/></a>}</section>}
-    @if(finished()){<section class="card nextcard alldone"><div><h2>{{detail.intake.stage==='declined'?'This request was declined':detail.intake.stage==='cancelled'?'This relief was cancelled':'All done for this family'}}</h2><p>The resident's app shows {{appWord(detail.intake.stage)}}.</p></div>@if(nextRequest();as next){<a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',next]" [queryParams]="listQuery()">Open the next request<app-icon name="arrow" [size]="16"/></a>}</section>}
+    @if(finished()){<section class="card nextcard alldone"><div><h2>{{detail.intake.stage==='declined'?'This request was declined':detail.intake.stage==='cancelled'?'This relief was cancelled':'All done for this family'}}</h2><p>The resident's app shows {{appWord(detail.intake.stage)}}.</p>@if(fromHandout()&&!nextRequest()){<p class="muted">No other family is ready to hand out.</p>}</div><div class="nextacts">@if(fromHandout()){<a class="btn" [class.primary]="!nextRequest()" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="qr" [size]="16"/>Back to Hand out</a>}@if(nextRequest();as next){<a class="btn primary" [routerLink]="['/sakuna/relief-and-logistics/needs',next]" [queryParams]="listQuery()">{{fromHandout()?'Next ready family':'Open the next request'}}<app-icon name="arrow" [size]="16"/></a>}</div></section>}
    }
    }
   </div>}

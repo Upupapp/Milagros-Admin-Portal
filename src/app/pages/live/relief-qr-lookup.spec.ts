@@ -350,7 +350,8 @@ describe('ReliefQrLookupPage', () => {
     const go = x.el().querySelector<HTMLAnchorElement>('app-relief-handout-waiting a.btn')!;
     expect(go.textContent!.trim()).toBe('Hand out');
     // Typhoon Ada run (21 Dec 2026): the hand-out is step 5 of the request's own page (there is no /handout page).
-    expect(go.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs/intake-1');
+    // FI-13: with the Approved list and the way back, so the request page ends on the next ready family.
+    expect(go.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs/intake-1?stage=approved&from=handout');
   });
 
   it('says what an app request gets when it names no program: the item staff chose (Typhoon Ada run, 21 Dec 2026)', async () => {
@@ -398,6 +399,50 @@ describe('ReliefQrLookupPage', () => {
     const cells = [...x.el().querySelectorAll('app-relief-handout-waiting tbody td')].map((d) => d.textContent!.trim());
     expect(cells).toContain('Sample typhoon relief (synthetic)');
     expect(cells).toContain('Not chosen yet');
+  });
+
+  it('FI-13: after a receipt the desk confirms the family in one line, counts it for today and is ready for the next', async () => {
+    const x = await setup();
+    await listed(x);
+    expect(x.render()).toContain('Today at this desk: 0 families');
+    const handed = {
+      intake: { id: 'intake-9', family_label: 'Sample Santos' },
+      approved: { item_label: 'Family food pack', unit: { unit_code: 'pack' } },
+      receipt: { usable_received_quantity: '1', occurred_at: '2026-12-24T07:30:00Z' },
+      variance: null,
+    };
+    Object.defineProperty(x.page, 'physical', { value: () => ({ model: { context: () => handed } }) });
+    x.page.model.reference.set(reference);
+    x.page.model.result.set({ intake: { id: 'intake-9' } } as never);
+    x.page.handedOut();
+    expect(x.page.model.result()).toBeNull();
+    expect(x.page.model.reference()).toBe('');
+    const text = x.render();
+    expect(text).toContain('Handed out to Sample Santos family · Family food pack: 1 pack · 3:30 PM.');
+    expect(text).toContain('Today at this desk: 1 family');
+    const open = [...x.el().querySelectorAll<HTMLAnchorElement>('.did-note a')].map((a) => a.getAttribute('href'));
+    expect(open).toEqual(['/sakuna/relief-and-logistics/needs/intake-9']);
+    const box = [...x.el().querySelectorAll('label')].find((l) => l.textContent?.includes('Relief QR code'))!.querySelector('input')!;
+    await until(
+      () => document.activeElement === box,
+      () => x.render(),
+    );
+    // The same family again (a second save on its request) is not counted twice.
+    x.page.model.result.set({ intake: { id: 'intake-9' } } as never);
+    x.page.handedOut();
+    expect(x.page.today()).toBe(1);
+  });
+
+  it('FI-13: a hand-out that stopped before the receipt keeps the family on screen', async () => {
+    const x = await setup();
+    await listed(x);
+    const partway = { intake: { id: 'intake-8', family_label: 'Sample Reyes' }, receipt: null };
+    Object.defineProperty(x.page, 'physical', { value: () => ({ model: { context: () => partway } }) });
+    x.page.model.result.set({ intake: { id: 'intake-8' } } as never);
+    x.page.handedOut();
+    expect(x.page.model.result()).not.toBeNull();
+    expect(x.page.last()).toBeNull();
+    expect(x.page.today()).toBe(0);
   });
 
   it('says plainly when no approved family is waiting', async () => {

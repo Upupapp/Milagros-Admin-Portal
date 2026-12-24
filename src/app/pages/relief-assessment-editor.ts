@@ -121,9 +121,6 @@ export class ReliefAssessmentEditor {
   readonly programKey = signal('');
   readonly itemId = signal('');
   readonly quantity = signal('');
-  readonly reviewed = signal(false);
-  /** Matrix G J28.2: the tick was cleared by a change, so the line under Save asks for it again by name. */
-  readonly untickedByChange = signal(false);
   readonly dirty = signal(false);
   readonly changed = signal(false);
   private baseline = '';
@@ -189,22 +186,8 @@ export class ReliefAssessmentEditor {
     if (!this.item()) return 'Choose an item.';
     if (!this.quantity().trim()) return 'Enter the quantity.';
     if (this.quantityProblem() || this.allowanceProblem()) return 'Fix the quantity above.';
-    if (!this.reviewed())
-      return this.untickedByChange()
-        ? 'Tick “I checked what the family wrote, the item and the quantity” again: a change clears it.'
-        : 'Tick “I checked what the family wrote, the item and the quantity”.';
     return '';
   });
-  /** Ticks or clears "I checked…"; a tick ends the "tick it again" line. */
-  setReviewed(on: boolean) {
-    this.reviewed.set(on);
-    if (on) this.untickedByChange.set(false);
-  }
-  /** A choice changed: the tick is cleared, and the line under Save says so when it had been ticked. */
-  private untick() {
-    if (this.reviewed()) this.untickedByChange.set(true);
-    this.reviewed.set(false);
-  }
   /** Edge matrix J28 (24 Dec 2026): why the quantity typed can't be saved, in words ('' while empty or when it can). */
   readonly quantityProblem = computed(() => {
     const item = this.item(),
@@ -244,7 +227,6 @@ export class ReliefAssessmentEditor {
       const stamp = JSON.stringify(this.context());
       untracked(() => {
         if (stamp === this.baseline) return;
-        this.reviewed.set(false);
         if (this.baseline && this.dirty()) {
           this.changed.set(true);
           return;
@@ -253,11 +235,6 @@ export class ReliefAssessmentEditor {
         this.clearDraft();
       });
     });
-    effect(() => {
-      this.uncertain();
-      this.conflict();
-      untracked(() => this.reviewed.set(false));
-    });
   }
   private clearDraft() {
     this.editing.set(false);
@@ -265,8 +242,6 @@ export class ReliefAssessmentEditor {
     this.cycleId.set('');
     this.itemId.set('');
     this.quantity.set('');
-    this.reviewed.set(false);
-    this.untickedByChange.set(false);
     this.dirty.set(false);
     this.changed.set(false);
     // Flow 3 walk (17 Dec 2026): with one program open, it is chosen already, and so is its item when it has one.
@@ -319,7 +294,6 @@ export class ReliefAssessmentEditor {
     this.pickNewest();
     this.quantity.set(this.ruleQuantity());
     this.dirty.set(true);
-    this.untick();
   }
   chooseOperation(value: string) {
     if (this.locked()) return;
@@ -328,27 +302,24 @@ export class ReliefAssessmentEditor {
     this.itemId.set(items.length === 1 ? items[0].id : items.some((i) => i.id === this.itemId()) ? this.itemId() : '');
     this.quantity.set(this.ruleQuantity());
     this.dirty.set(true);
-    this.untick();
   }
   chooseItem(value: string) {
     if (this.locked()) return;
     this.itemId.set(value);
     this.quantity.set(this.ruleQuantity());
     this.dirty.set(true);
-    this.untick();
   }
   changeQuantity(value: string) {
     if (this.locked()) return;
     this.quantity.set(value);
     this.dirty.set(true);
-    this.untick();
   }
   map() {
     const c = this.context(),
       program = this.program(),
       operation = this.operation(),
       item = this.item();
-    if (this.locked() || !c.capabilities.map || !this.valid() || !this.reviewed() || !program || !operation || !item) return;
+    if (this.locked() || !c.capabilities.map || !this.valid() || !program || !operation || !item) return;
     this.action.emit({
       kind: 'map',
       fields: {
