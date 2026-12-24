@@ -32,7 +32,19 @@
         <p>Transport entry event: @if(anchor()?.event;as event){ {{event.label}} }@else{ No associated event recorded }.</p><p>The original transport entry is kept and can't be changed. A later narrative update is separate from this occurrence.</p>
         <h3>2. The admission you recorded</h3>
         <p>Only the person who checked them in at the center, or recorded their arrival from a transfer, can link it here.</p>
-        <!-- Live test E2.26 (24 Dec 2026): pick from what you recorded instead of copying. The server has no list of a person's own arrivals yet, so this browser keeps the newest few. -->
+        <!-- Sakuna live test S3.18 (25 Dec 2026): the server lists what you recorded since the trip; pick one instead of copying a reference. This browser's own list (live test E2.26) is used only when the server's can't be read. -->
+        @if(sourcesLoading()){<p class="note" role="status">Looking up the check-ins and arrivals you recorded…</p>}
+        @else if(sources();as s){
+          @if(s.items.length){<p id="admission-recent-label">Check-ins and transfer arrivals you recorded since the trip. Choose the one for this trip:</p><div class="stack" role="radiogroup" aria-labelledby="admission-recent-label">
+            @for(r of s.items;track r.reference){<label class="check" [class.muted]="!r.usable"><input type="radio" name="admission-recent" [disabled]="!r.usable" [checked]="reference().trim()===r.reference" (change)="pick(r.reference)" />{{r.kind==='arrive'?'Check-in':'Arrival from a transfer'}} · {{r.family_reference}} · {{r.centre_label}} / {{r.room_label}} · {{people(r.selected_count)}} · {{when(r.recorded_at)}}@if(r.linked_here){ · linked to this report}@if(!r.usable){ · {{sourceWhy(r)}}}</label>}
+          </div>@if(!s.complete){<p class="muted">Only the newest 50 are listed. For an older one, paste its reference below.</p>}}
+          @else{<p class="note">You haven’t recorded a check-in or a transfer arrival since this trip. Check the family in at the center first, then come back here.</p>}
+          @if(canOpenEvacuees()){<div class="wrap"><a class="btn" routerLink="/sakuna/evacuee-monitoring/checkin">Check in a family</a><a class="btn" routerLink="/sakuna/evacuee-monitoring/receiving">Receiving inbox</a></div>}
+          <details class="pasteref"><summary>Paste a reference instead</summary><div class="stack">
+            <label class="field">Admission reference<input class="reference" maxlength="80" autocomplete="off" [ngModel]="reference()" (ngModelChange)="setReference($event)" placeholder="Paste ARRIVAL:… or TRANSFER:…" /></label>
+            <button class="btn" type="button" (click)="load(true)">Preview my recorded admission</button>
+          </div></details>
+        }@else{
         @if(choices().length){<p id="admission-recent-label">Recorded by you on this computer. Choose the one for this trip:</p><div class="stack" role="radiogroup" aria-labelledby="admission-recent-label">
           @for(r of choices();track r.reference){<label class="check"><input type="radio" name="admission-recent" [checked]="reference().trim()===r.reference" (change)="pick(r.reference)" />{{r.kind==='arrival'?'Check-in':'Arrival from a transfer'}} · {{r.centre_label}} / {{r.room_label}} · {{people(r.people)}} · {{when(r.recorded_at)}}</label>}
         </div>}
@@ -40,6 +52,7 @@
         @if(canOpenEvacuees()){<div class="wrap"><a class="btn" routerLink="/sakuna/evacuee-monitoring/checkin">Check in a family</a><a class="btn" routerLink="/sakuna/evacuee-monitoring/receiving">Receiving inbox</a></div>}
         <label class="field">Admission reference<span class="req-mark" aria-hidden="true">*</span><input class="reference" aria-required="true" maxlength="80" autocomplete="off" [ngModel]="reference()" (ngModelChange)="setReference($event)" placeholder="Paste ARRIVAL:… or TRANSFER:…" /></label>
         <button class="btn" type="button" (click)="load(true)">Preview my recorded admission</button>
+        }
         @if(preview();as p){
           <article class="member stack"><h3>Verified source preview · not yet linked</h3><p>{{p.family_reference}} · {{p.source.kind==='arrive'?'Physical arrival':'Destination receipt'}} · {{p.source.centre_label}} / {{p.source.room_label}}</p><p>Recorded {{time(p.source.recorded_at)}} by {{p.source.recorder_label}}. This record is kept as it was; the current status is checked separately.</p>
             <h4>3. People on this passenger list</h4><p>Select only the transported people covered by this original. Other family members are not added.</p>
@@ -60,6 +73,6 @@
       </fieldset>
     }
     @if(!c.authority.can_confirm&&c.authority.confirm_reason){<p class="note">Confirmation unavailable: {{w(c.authority.confirm_reason)}}</p>}
-    @if(bundle().incident.evacuees_transported){<aside class="note"><strong>MDRRMO closure review</strong><p>Use the existing independent closure review after a current, complete admission confirmation. Pending, partial, unavailable or review-needed evidence cannot close a transported incident.</p>@if(reviewRecorded()){<p>An MDRRMO reviewer has completed the closure review for this incident.</p>}@else{<p>Closure must be approved by a different person with an MDRRMO assignment and the Close permission.</p>@if(c.authority.review_reason){<p>{{w(c.authority.review_reason)}}</p>}}</aside>}
+    @if(bundle().incident.evacuees_transported){<aside class="note"><strong>MDRRMO closure review</strong><p>Use the existing independent closure review after a current, complete admission confirmation. Pending, partial, unavailable or review-needed evidence cannot close a transported incident.</p>@if(reviewRecorded()){<p>An MDRRMO reviewer has completed the closure review for this incident.</p>}@else{<p>Closure must be approved by a different person with an MDRRMO assignment and the Close permission.</p>@if(reviewWhy();as rw){<p>{{rw}}</p>}}</aside>}
   }
 </section>

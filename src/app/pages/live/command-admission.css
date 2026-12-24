@@ -36,3 +36,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Sakuna live test S3.18 (25 Dec 2026): the reference box, folded under the server's list of your admissions. */
+.pasteref summary {
+  cursor: pointer;
+  color: var(--brand-700);
+  font-weight: 500;
+}
+.pasteref > .stack {
+  margin-top: var(--s-2);
+}

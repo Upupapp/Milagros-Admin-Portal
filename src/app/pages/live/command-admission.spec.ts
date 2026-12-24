@@ -9,6 +9,9 @@ import {
   AdmissionCommand,
   AdmissionContext,
   AdmissionPreview,
+  AdmissionReviewState,
+  AdmissionSourceItem,
+  AdmissionSources,
   CommandAdmissionApi,
   RecentAdmission,
   admissionReference,
@@ -68,9 +71,13 @@ const context = (): AdmissionContext => ({
   canonical_trip: null,
 });
 /** `own`: the signed-in person, not viewing as anyone. `rendered`: with the real template. */
-async function setup({ own = false, rendered = false, person = actor() } = {}) {
+async function setup({ own = false, rendered = false, person = actor(), extra = {} as object } = {}) {
   const current = signal(person),
-    api = { get: vi.fn().mockResolvedValue(context()), confirm: vi.fn().mockResolvedValue({ incident: { id: 'case', version: 6 } }) };
+    api = {
+      get: vi.fn().mockResolvedValue(context()),
+      confirm: vi.fn().mockResolvedValue({ incident: { id: 'case', version: 6 } }),
+      ...extra,
+    };
   TestBed.configureTestingModule({
     imports: [CommandAdmissionPanel],
     providers: [
@@ -367,6 +374,104 @@ describe('transport admission: choosing what you recorded', () => {
     expect(links).toContainEqual(['Check in a family', '/sakuna/evacuee-monitoring/checkin']);
     expect(links).toContainEqual(['Receiving inbox', '/sakuna/evacuee-monitoring/receiving']);
   });
+  // Sakuna live test S3.18 (25 Dec 2026): the reference was kept only in the browser that did the check-in.
+  const listed = (over: Partial<AdmissionSourceItem> = {}): AdmissionSourceItem => ({
+    contract: 'S06-ARRIVAL-1',
+    kind: 'arrive',
+    original_command_uuid: uuid,
+    reference: 'ARRIVAL:' + uuid,
+    recorded_at: '2026-10-22T08:05:00Z',
+    centre_label: 'Synthetic center',
+    room_label: 'Synthetic room',
+    family_reference: 'Synthetic family',
+    selected_count: 1,
+    usable: true,
+    reason: null,
+    linked_here: false,
+    ...over,
+  });
+  const sourcesOf = (items: AdmissionSourceItem[]): AdmissionSources => ({
+    contract: 'S03-TRANSPORT-ADMISSION-1',
+    checked_at: '2026-10-22T08:10:00Z',
+    transport: { history_id: 'transport-history', people: 1, occurred_at: '2026-10-22T08:00:00Z' },
+    items,
+    complete: true,
+  });
+  it('S3.18: lists your admissions from the server, on any computer, with why one can’t be used', async () => {
+    const sources = vi.fn().mockResolvedValue(
+      sourcesOf([
+        listed(),
+        listed({
+          kind: 'receive',
+          contract: 'S06-TRANSFER-1',
+          original_command_uuid: later,
+          reference: 'TRANSFER:' + later,
+          family_reference: 'Other synthetic family',
+          selected_count: 2,
+          usable: false,
+          reason: 'LINKED_TO_ANOTHER_TRIP',
+        }),
+      ]),
+    );
+    const { fixture, p, api } = await setup({ own: true, rendered: true, extra: { sources } });
+    const el = fixture.nativeElement as HTMLElement,
+      text = () => el.textContent!.replace(/\s+/g, ' ');
+    await until(
+      () => text().includes('Check-ins and transfer arrivals you recorded since the trip'),
+      () => fixture.detectChanges(),
+    );
+    expect(sources).toHaveBeenCalledWith('case', expect.anything());
+    // The server's list wins over this browser's copy.
+    expect(text()).not.toContain('Recorded by you on this computer');
+    const radios = [...el.querySelectorAll<HTMLInputElement>('input[name=admission-recent]')];
+    expect(radios.map((r) => r.disabled)).toEqual([false, true]);
+    expect(text()).toContain('Check-in · Synthetic family · Synthetic center / Synthetic room · 1 person');
+    expect(text()).toContain('Arrival from a transfer · Other synthetic family');
+    expect(text()).toContain('linked to another trip');
+    // The reference box is still there, folded.
+    expect(el.querySelector('details.pasteref summary')!.textContent).toBe('Paste a reference instead');
+    // Picking it previews it; a family of exactly as many people as were transported is ticked already.
+    api.get.mockResolvedValue({ ...context(), mode: 'source_preview', preview: { ...preview(), members: [preview().members[0]] } });
+    radios[0].click();
+    await until(
+      () => !!p.preview(),
+      () => fixture.detectChanges(),
+    );
+    expect(p.selected()).toEqual(['one']);
+    expect(p.countMatches()).toBe(true);
+    expect(p.attested()).toBe(false);
+  });
+  it('S3.18: says why an admission covers too few people', async () => {
+    const { p } = await setup({
+      own: true,
+      extra: {
+        sources: vi
+          .fn()
+          .mockResolvedValue({
+            ...sourcesOf([]),
+            transport: { history_id: 'transport-history', people: 3, occurred_at: '2026-10-22T08:00:00Z' },
+          }),
+      },
+    });
+    await until(() => !!p.sources());
+    expect(p.sourceWhy(listed({ usable: false, reason: 'FEWER_THAN_TRANSPORTED', selected_count: 2 }))).toBe(
+      'has 2 people; 3 people were transported',
+    );
+  });
+  it('S3.18: an older server without the list leaves this computer’s copy and the reference box', async () => {
+    const sources = vi.fn().mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'Not found'));
+    const { p } = await setup({ own: true, extra: { sources } });
+    await until(() => sources.mock.calls.length > 0 && !p.sourcesLoading());
+    expect(p.sources()).toBeNull();
+    expect(p.choices().map((r) => r.reference)).toEqual(['ARRIVAL:' + uuid]);
+    expect(p.error()).toBe('');
+  });
+  it('S3.18: nobody else’s list is asked for while viewing as someone', async () => {
+    const sources = vi.fn().mockResolvedValue(sourcesOf([listed()]));
+    const { p } = await setup({ extra: { sources } });
+    await until(() => !!p.anchor());
+    expect(sources).not.toHaveBeenCalled();
+  });
   it('shows no evacuee links to someone who can’t open Evacuee monitoring', async () => {
     const { fixture } = await setup({ own: true, rendered: true });
     const el = fixture.nativeElement as HTMLElement;
@@ -375,5 +480,28 @@ describe('transport admission: choosing what you recorded', () => {
       () => fixture.detectChanges(),
     );
     expect([...el.querySelectorAll('a')].map((a) => a.getAttribute('href'))).not.toContain('/sakuna/evacuee-monitoring/checkin');
+  });
+});
+
+// Sakuna live test S3.19 (25 Dec 2026): who may approve the closure, known before anything is filled in.
+describe('transport admission: who may approve the closure', () => {
+  it('says why in everyday words and hands the server’s reasons to the review', async () => {
+    const review = {
+      allowed: false,
+      reasons: ['MDRRMO_ASSIGNMENT_SUPER_ADMIN' as const],
+      mdrrmo_assignment: { held: false, office_id: 'mdrrmo', can_assign: true },
+    };
+    const states: (AdmissionReviewState | null)[] = [];
+    const get = vi.fn().mockResolvedValue({ ...context(), authority: { ...context().authority, review } });
+    const { p } = await setup({ extra: { get } });
+    p.reviewState.subscribe((s) => states.push(s));
+    await p.load();
+    expect(p.reviewWhy()).toBe('A Super Admin can’t hold the MDRRMO assignment, so an MDRRMO officer approves it.');
+    expect(states.at(-1)).toMatchObject({ can_review: false, review });
+  });
+  it('on an older server says it in words, not the server’s own sentence', async () => {
+    const { p } = await setup();
+    await until(() => !!p.context());
+    expect(p.reviewWhy()).toBe('You don’t have a current MDRRMO review assignment for this incident.');
   });
 });

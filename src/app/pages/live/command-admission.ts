@@ -9,10 +9,13 @@ import {
   AdmissionCommand,
   AdmissionContext,
   AdmissionReviewState,
+  AdmissionSourceItem,
+  AdmissionSources,
   CommandAdmissionApi,
   RecentAdmission,
   parseAdmissionReference,
   recentAdmissions,
+  reviewReasonWords,
 } from '../../core/command-admission-api';
 import { dateTime, exactDateTime } from '../../core/dates';
 import { plural } from '../../core/overview';
@@ -43,8 +46,15 @@ export class CommandAdmissionPanel {
   readonly correction = signal('');
   readonly attested = signal(false);
   readonly correcting = signal(false);
-  /** Live test E2.26: arrivals and receipts this person recorded on this computer; the server has no such list yet. */
+  /** Live test E2.26: arrivals and receipts this person recorded on this computer, for a server without the list below. */
   readonly recent = signal<RecentAdmission[]>([]);
+  /**
+   * Sakuna live test S3.18 (25 Dec 2026): the closure of a transported incident asked for an ARRIVAL reference kept only in
+   * the browser that did the check-in. The server now lists the person's own check-ins and transfer arrivals since the
+   * trip; this browser's copy is used only when that list can't be read.
+   */
+  readonly sources = signal<AdmissionSources | null>(null);
+  readonly sourcesLoading = signal(false);
   readonly time = exactDateTime;
   readonly people = (n: number) => plural(n, 'person', 'people');
   readonly stateLabel = {
@@ -87,10 +97,27 @@ export class CommandAdmissionPanel {
     () => !!this.anchor() && !!this.preview() && Date.parse(this.preview()!.source.recorded_at) >= Date.parse(this.anchor()!.occurred_at),
   );
   readonly stale = computed(() => !!this.context() && this.context()!.case_version !== this.bundle().incident.version);
-  /** Only those recorded at or after the trip: an earlier one could never match it. */
+  /** Only those recorded at or after the trip: an earlier one could never match it. None once the server's list is in. */
   readonly choices = computed(() => {
     const a = this.anchor();
+    if (this.sources()) return [];
     return this.recent().filter((r) => !a || Date.parse(r.recorded_at) >= Date.parse(a.occurred_at));
+  });
+  /** Why a listed admission can't be linked here, in words. */
+  sourceWhy(r: AdmissionSourceItem): string {
+    if (r.reason === 'LINKED_TO_ANOTHER_TRIP') return 'linked to another trip';
+    const moved = this.sources()?.transport?.people ?? this.anchor()?.people;
+    return r.reason === 'FEWER_THAN_TRANSPORTED'
+      ? 'has ' + this.people(r.selected_count) + (moved ? '; ' + this.people(moved) + ' were transported' : '')
+      : 'can’t be used for this trip';
+  }
+  /** S3.19: why this person can't approve the closure, in words (the server's own sentence was jargon). */
+  readonly reviewWhy = computed(() => {
+    const a = this.context()?.authority;
+    if (!a || a.can_mdrrmo_review) return '';
+    return a.review?.reasons.length
+      ? a.review.reasons.map(reviewReasonWords).join(' ')
+      : 'You don’t have a current MDRRMO review assignment for this incident.';
   });
   readonly canOpenEvacuees = computed(() => canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring'));
   readonly canConfirm = computed(
@@ -129,6 +156,8 @@ export class CommandAdmissionPanel {
     this.controller?.abort();
     this.controller = new AbortController();
     this.context.set(null);
+    this.sources.set(null);
+    this.sourcesLoading.set(false);
     this.reference.set('');
     this.anchorId.set('');
     this.selected.set([]);
@@ -143,10 +172,29 @@ export class CommandAdmissionPanel {
     return parseAdmissionReference(this.reference());
   }
   /** Only the person's own, and never while viewing as someone else: the server checks the recorder too. */
+  private own() {
+    const p = this.access.current();
+    return this.access.signedIn?.()?.id === p.id && !this.access.viewingAs?.();
+  }
   private readRecent() {
-    const p = this.access.current(),
-      own = this.access.signedIn?.()?.id === p.id && !this.access.viewingAs?.();
-    this.recent.set(own ? recentAdmissions(p.id) : []);
+    this.recent.set(this.own() ? recentAdmissions(this.access.current().id) : []);
+  }
+  /**
+   * S3.18: the server's list of this person's own admissions since the trip. A server without it (404), or any failed
+   * read, leaves this browser's copy as the choice and the reference box; it never blocks the step.
+   */
+  private async loadSources(id: string, epoch: number) {
+    if (!this.own()) return;
+    this.sourcesLoading.set(true);
+    try {
+      const s = await Promise.resolve().then(() => this.api.sources(id, this.controller?.signal));
+      if (epoch !== this.epoch) return;
+      this.sources.set(s?.contract === 'S03-TRANSPORT-ADMISSION-1' && Array.isArray(s.items) ? s : null);
+    } catch {
+      if (epoch === this.epoch) this.sources.set(null);
+    } finally {
+      if (epoch === this.epoch) this.sourcesLoading.set(false);
+    }
   }
   async load(withPreview = false, id = this.bundle().incident.id) {
     if (this.busy() || (withPreview && this.locked())) return;
@@ -191,9 +239,16 @@ export class CommandAdmissionPanel {
           link.members.length === link.selected_count &&
           c.case_version === this.bundle().incident.version,
         can_review: c.authority.can_mdrrmo_review,
+        review: c.authority.review ?? null,
       });
       if (!c.anchors.some((a) => a.history_id === this.anchorId()))
         this.anchorId.set(c.anchors.length === 1 ? c.anchors[0].history_id : '');
+      // S3.18: when the admission lists exactly as many people as were transported, they are all on it; the recorder
+      // still checks them and ticks the confirmation.
+      const a = this.anchor();
+      if (withPreview && c.preview && a && c.preview.members.length === a.people)
+        this.selected.set(c.preview.members.map((m) => m.member_id));
+      if (!withPreview && c.anchors.length && c.authority.can_confirm && (!c.link || this.correcting())) void this.loadSources(id, epoch);
     } catch (e) {
       if (epoch !== this.epoch) return;
       this.context.set(null);
@@ -253,6 +308,7 @@ export class CommandAdmissionPanel {
     this.correction.set('');
     this.attested.set(false);
     this.context.update((c) => (c ? { ...c, preview: null } : null));
+    if (!this.sources()) void this.loadSources(this.bundle().incident.id, this.epoch);
   }
   confirm() {
     if (!this.canConfirm()) return;

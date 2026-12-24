@@ -9,6 +9,7 @@ import {
   parseAdmissionReference,
   recentAdmissions,
   rememberAdmission,
+  reviewReasonWords,
 } from './command-admission-api';
 describe('prospective admission transport', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -35,6 +36,30 @@ describe('prospective admission transport', () => {
     ).rejects.toMatchObject({ status: 401 });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(client.refreshSession).not.toHaveBeenCalled();
+  });
+  it('S3.18: reads your own admissions since the trip from the incident’s admission sources', async () => {
+    TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } }] });
+    const api = TestBed.inject(CommandAdmissionApi);
+    let url = '';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (u: string) => {
+        url = u;
+        return new Response('{"contract":"S03-TRANSPORT-ADMISSION-1","items":[],"complete":true}');
+      }),
+    );
+    const s = await api.sources('case');
+    expect(new URL(url).pathname).toBe('/api/v1/staff/command-incidents/case/admission/sources');
+    expect(s.complete).toBe(true);
+  });
+  it('S3.19: says in everyday words why someone can’t approve a transport’s closure', () => {
+    expect(reviewReasonWords('MDRRMO_ASSIGNMENT_SUPER_ADMIN')).toBe(
+      'A Super Admin can’t hold the MDRRMO assignment, so an MDRRMO officer approves it.',
+    );
+    expect(reviewReasonWords('INDEPENDENT_ADMISSION_REVIEW_REQUIRED')).toBe(
+      'You recorded the center admission, so someone else approves it.',
+    );
+    expect(reviewReasonWords('NEW_CODE' as never)).toBe('You can’t approve this closure.');
   });
 });
 
