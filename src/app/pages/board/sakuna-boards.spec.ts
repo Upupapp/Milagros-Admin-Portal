@@ -344,6 +344,96 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     ]);
   });
 
+  /** `total` advisories an hour apart, n1 the oldest: all ended but the newest, paged as the server does, oldest first. */
+  const manyAdvisories = (total: number) => {
+    const now = Date.now(),
+      at = (n: number) => now - (total - n) * HOUR;
+    const rows = Array.from({ length: total }, (_, i) => i + 1).map((n) => ({
+      id: 'n' + n,
+      version: 1,
+      // Every tenth one was withdrawn, so its end is read from its history.
+      state: n % 10 === 5 ? 'Withdrawn' : 'Published',
+      office_id: 'o1',
+      content_revision: 1,
+      published_at: iso(at(n) - 2 * HOUR),
+      updated_at: iso(at(n)),
+      content: {
+        office_id: 'o1',
+        title: 'TEST advisory ' + n,
+        authority: 'MDRRMO',
+        level: 'info',
+        audience: 'municipality_public',
+        community_ids: [],
+        body: 'Synthetic.',
+        issued_at: iso(at(n) - 2 * HOUR),
+        expires_at: iso(n === total ? now + HOUR : at(n)),
+      },
+    }));
+    return (c: Call) => {
+      if (c.path === '/staff/alert-advisories') {
+        const q = new URLSearchParams(c.search),
+          from = Number(q.get('cursor') ?? 0),
+          to = from + Math.min(50, Number(q.get('limit') ?? 25));
+        return { status: 200, body: { items: rows.slice(from, to), next_cursor: to < total ? String(to) : null } };
+      }
+      const id = /^\/staff\/alert-advisories\/(n\d+)\/history$/.exec(c.path)?.[1];
+      if (id) {
+        const items = [{ id: 'h' + id, advisory_id: id, action: 'withdraw', reason: 'Sample', recorded_at: iso(at(Number(id.slice(1)))) }];
+        return { status: 200, body: { items, next_cursor: null, withheld_scopes: false } };
+      }
+      return undefined;
+    };
+  };
+
+  for (const total of [126, 600])
+    it(
+      'Advisories (25 Dec 2026): with ' +
+        total +
+        ' on record the newest is live, History starts with the latest, and the oldest can be reached',
+      async () => {
+        const t = await open('/sakuna/advisories-and-alerts', manyAdvisories(total));
+        const titles = () => Array.from(t.body.querySelectorAll('.alist tbody tr .at')).map((x) => x.textContent),
+          range = () => t.body.querySelector('.alist app-pager .range')?.textContent ?? '',
+          router = TestBed.inject(Router);
+        await t.settle(() => titles().length === 1);
+        expect(titles()).toEqual(['TEST advisory ' + total]);
+        await t.harness.navigateByUrl('/sakuna/advisories-and-alerts?view=history');
+        await t.settle(() => titles().length === 20 && api.calls.filter((c) => c.path.endsWith('/history')).length === 2);
+        expect(titles()).toEqual(Array.from({ length: 20 }, (_, i) => 'TEST advisory ' + (total - 1 - i)));
+        expect(range()).toBe('1–20 of ' + (total - 1));
+        // The next page is in the address, for Back from an advisory and a reload.
+        t.body.querySelector<HTMLButtonElement>('.alist app-pager button:not(.back)')!.click();
+        await t.settle(() => router.url === '/sakuna/advisories-and-alerts?view=history&page=2');
+        expect(titles()[0]).toBe('TEST advisory ' + (total - 21));
+        // An old one is found by its title, from the first page of what matches.
+        const box = t.body.querySelector<HTMLInputElement>('.alist app-table-search input')!;
+        box.value = 'advisory 3';
+        box.dispatchEvent(new Event('input'));
+        await t.settle(() => router.url === '/sakuna/advisories-and-alerts?view=history&q=advisory%203');
+        expect(titles()[0]).toBe('TEST advisory ' + (total === 600 ? 399 : 39));
+        box.value = 'nothing like it';
+        box.dispatchEvent(new Event('input'));
+        await t.settle(() => titles().length === 0);
+        expect(t.text()).toContain('No advisory here has “nothing like it” in its title.');
+        // Straight to the last page, as a copied link opens it: the very first advisory.
+        const last = Math.ceil((total - 1) / 20);
+        await t.harness.navigateByUrl('/sakuna/advisories-and-alerts?view=history&page=' + last);
+        await t.settle(() => titles().at(-1) === 'TEST advisory 1');
+        expect(router.url).toBe('/sakuna/advisories-and-alerts?view=history&page=' + last);
+      },
+    );
+
+  it('Advisories (25 Dec 2026): a page past the last one opens the last one, and a short list has no search or pages', async () => {
+    const t = await open('/sakuna/advisories-and-alerts?view=history&page=9', manyAdvisories(30));
+    const titles = () => Array.from(t.body.querySelectorAll('.alist tbody tr .at')).map((x) => x.textContent);
+    await t.settle(() => TestBed.inject(Router).url === '/sakuna/advisories-and-alerts?view=history&page=2');
+    expect(titles()).toHaveLength(9);
+    expect(titles().at(-1)).toBe('TEST advisory 1');
+    await t.harness.navigateByUrl('/sakuna/advisories-and-alerts');
+    await t.settle(() => titles().length === 1);
+    expect(t.body.querySelector('.alist app-table-search')).toBeNull();
+  });
+
   /** Barangay Tawad staff with View on advisories: the server gives them only the advisories that go to Tawad alone. */
   const openAsTawad = (url: string, items: unknown[]) => {
     const me: StaffMe = structuredClone(STAFF_ME.tawad1);

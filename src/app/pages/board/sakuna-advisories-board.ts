@@ -4,7 +4,8 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advisory-scope';
 import { ScopeNote } from '../scope-note';
 import { ApiError, describeError } from '../../core/api-client';
-import { AlertsApi, AlertTask, CanonicalAlert } from '../../core/alerts-api';
+import { AlertsApi, AlertTask, CanonicalAlert, everyAdvisory } from '../../core/alerts-api';
+import { textHas } from '../../core/text-match';
 import { tabByKey } from '../../core/nav';
 import { dateTime, manilaDay } from '../../core/dates';
 import { printSheet } from '../../core/print';
@@ -12,8 +13,10 @@ import { Icon } from '../../core/ui';
 import { ListState } from '../live/live-bits';
 import { OfficeAssignmentHint } from '../live/office-access';
 import { BannerFigure, PageFrame } from '../page-frame';
+import { Pager, pageOf } from '../pager';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
 import { SAKUNA_BOARD_STYLES } from './sakuna-chips';
+import { TableSearch } from './table-tools';
 import { num } from '../../core/money';
 
 const LEVEL: Record<string, string> = { danger: 'Danger', warning: 'Warning', info: 'Information' };
@@ -25,6 +28,9 @@ const viewOf = (v: string | null | undefined) => (v && VIEWS.includes(v) ? v : '
 const stepOf = (v: string | null | undefined): Step | '' => (v === 'review' || v === 'approve' || v === 'publish' ? v : '');
 /** FI-19 (24 Dec 2026): a level figure opens Live now with that level only (`?level=danger|warning|info`). */
 const levelOf = (v: string | null | undefined) => (v && v in LEVEL ? v : '');
+/** Rows on one page of the list, and the page in the address (`?page=2` is the second). */
+const PAGE = 20;
+const pageIn = (v: string | null | undefined) => (/^[1-9]\d{0,4}$/.test(v ?? '') ? Number(v) - 1 : 0);
 
 /**
  * FE-01 Sakuna › Advisories & alerts board (API builds). The advisories are the canonical ones the advisory page
@@ -34,7 +40,7 @@ const levelOf = (v: string | null | undefined) => (v && v in LEVEL ? v : '');
  */
 @Component({
   selector: 'app-sakuna-advisories-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, OfficeAssignmentHint, ScopeNote],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, OfficeAssignmentHint, ScopeNote, Pager, TableSearch],
   template: `
     <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisories & alerts" [board]="true" [live]="true" icon="megaphone" [figures]="figures()" [desc]="desc">
       <app-scope-note inBanner />
@@ -83,19 +89,24 @@ const levelOf = (v: string | null | undefined) => (v && v in LEVEL ? v : '');
           </nav>
         </div>
       } @else {
-        <app-list-state [loading]="loading()" [error]="error()" [count]="list().length" what="advisories" [empty]="emptyText()" (retry)="load()" />
+        <app-list-state [loading]="loading()" [error]="error()" [count]="viewRows().length" what="advisories" [empty]="emptyText()" (retry)="load()" />
       }
       <!-- Owner (14 Dec 2026, canvas "Advisory section prototype"): one list for every advisory, in the tab it belongs to, in
            place of the small cards, the big card and the phone preview (the phone is on the advisory's own page now), and
            in place of the separate Advisory operations page. A row opens the advisory. -->
-      @if (list().length) {
+      @if (viewRows().length) {
         <section class="bcard alist" aria-label="Advisories">
+          <!-- Every advisory is listed (25 Dec 2026), so a long list has pages, and a search by title for the older ones. -->
+          @if (longList()) {
+            <div class="bhead ltools"><app-table-search label="Search advisories by title" placeholder="Search by title" [(value)]="find" /><app-pager [total]="list().length" [size]="pageSize" [page]="page()" (pageChange)="page.set($event)" label="Pages of advisories" /></div>
+          }
+          @if (!list().length) { <p class="bnote ltools" role="status">No advisory here has “{{ find().trim() }}” in its title.</p> } @else {
           <div class="tscroll">
             <!-- FI-57 (24 Dec 2026): below 60rem each row is a short card (styles.css, table.as-cards.wide). -->
             <table class="as-cards wide">
               <thead><tr><th scope="col">Advisory</th><th scope="col">Level</th><th scope="col">Status</th><th scope="col">Area</th><th scope="col">{{ whenHead() }}</th><th scope="col">{{ view() === 'followups' ? 'Follow-ups' : 'Did it get through?' }}</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
               <tbody>
-                @for (a of list(); track a.id) {
+                @for (a of paged().rows; track a.id) {
                   <tr (click)="open(a)">
                     <td><b class="at">{{ a.content.title }}</b>@if (a.content.authority) { <small>from {{ a.content.authority }}</small> }</td>
                     <!-- E2E (11 Dec 2026): a withdrawn or replaced advisory shows no level, as the app shows none for it. -->
@@ -110,6 +121,7 @@ const levelOf = (v: string | null | undefined) => (v && v in LEVEL ? v : '');
               </tbody>
             </table>
           </div>
+          }
         </section>
       }
     }
@@ -136,6 +148,7 @@ const levelOf = (v: string | null | undefined) => (v && v in LEVEL ? v : '');
     /* The list sits in a white card on the page's own background: nothing grey touches the background. */
     .bempty { background: var(--white); border: 1px solid var(--line); }
     .alist { padding: 0; overflow: hidden; }
+    .ltools { padding: var(--s-3); border-bottom: 1px solid var(--line); }
     .tscroll { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
     th { text-align: left; padding: var(--s-2) var(--s-3); font-size: var(--fs-xs); font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -180,6 +193,10 @@ export class SakunaAdvisoriesBoard {
   /** FI-19: Live now narrowed to one level, from a level figure (`?level=`). */
   protected readonly levelPick = signal(levelOf(this.route.snapshot.queryParamMap?.get('level')));
   protected readonly levelWord = computed(() => LEVEL[this.levelPick()] ?? '');
+  /** Words of the title looked for (`?q=`), and the page of the list (`?page=`), for Back from an advisory and a reload. */
+  protected readonly find = signal(this.route.snapshot.queryParamMap?.get('q') ?? '');
+  protected readonly page = signal(pageIn(this.route.snapshot.queryParamMap?.get('page')));
+  protected readonly pageSize = PAGE;
   private readonly router = inject(Router);
   /**
    * Test matrix F1.3 (24 Dec 2026): each advisory's open follow-ups and how many are overdue, read from its follow-up
@@ -204,6 +221,13 @@ export class SakunaAdvisoriesBoard {
   private readonly endedAsked = new Set<string>();
   private epoch = 0;
   private abort: AbortController | null = null;
+  /** What the page number counts through: the view, its step, level and search. */
+  private pagedFor = '';
+  /** The address this board wrote last (view, step, level, search and page). */
+  private sent: string | null = null;
+  private listKey() {
+    return [this.view(), this.step(), this.levelPick(), this.find()].join('|');
+  }
 
   private may(action: string) {
     const me = this.access.current();
@@ -276,7 +300,12 @@ export class SakunaAdvisoriesBoard {
   protected pickStep(s: Step | '') {
     this.step.set(s);
   }
-  protected readonly list = computed(() => {
+  /** The rows of the open view that have the words looked for in their title. */
+  protected readonly list = computed(() => this.viewRows().filter((a) => textHas(a.content.title, this.find())));
+  /** Search and pages show once the list is longer than a page, and while a search from the address is on. */
+  protected readonly longList = computed(() => this.viewRows().length > PAGE || !!this.find().trim());
+  protected readonly paged = computed(() => pageOf(this.list(), this.page(), PAGE));
+  protected readonly viewRows = computed(() => {
     const l = this.lists(),
       v = this.view(),
       s = this.step(),
@@ -405,30 +434,64 @@ export class SakunaAdvisoriesBoard {
     });
     // FI-37: the view and step follow the address (a figure's link, Back), and the address follows them.
     const sub = this.route.queryParamMap?.subscribe((q) => {
+      // The board's own change coming back is not read again: the person may have typed on since.
+      if (this.sent === ['view', 'step', 'level', 'q', 'page'].map((k) => q.get(k) ?? '').join('|')) return;
+      this.sent = null;
       this.view.set(viewOf(q.get('view')));
       this.step.set(stepOf(q.get('step')));
       this.levelPick.set(levelOf(q.get('level')));
+      this.find.set(q.get('q') ?? '');
+      this.page.set(pageIn(q.get('page')));
+      this.pagedFor = this.listKey();
+    });
+    // Another view, step, level or search starts at its first page; a page in the address is kept.
+    this.pagedFor = this.listKey();
+    effect(() => {
+      const key = this.listKey();
+      untracked(() => {
+        if (key === this.pagedFor) return;
+        this.pagedFor = key;
+        this.page.set(0);
+      });
     });
     effect(() => {
       const view = this.view(),
         step = this.view() === 'approvals' ? this.step() : '',
-        level = view === 'live' ? this.levelPick() : '';
+        level = view === 'live' ? this.levelPick() : '',
+        find = this.find().trim(),
+        // Until the list is read, the page asked for stays; after it, the page really shown.
+        at = this.loading() || this.error() ? this.page() : this.paged().page,
+        page = at ? String(at + 1) : '';
       untracked(() => {
         // FI-19: another view drops the level, so coming back to Live now shows every level.
         if (view !== 'live' && this.levelPick()) this.levelPick.set('');
         const q = this.route.snapshot.queryParamMap;
-        if ((q?.get('view') ?? 'live') === view && (q?.get('step') ?? '') === step && (q?.get('level') ?? '') === level) return;
+        if (
+          (q?.get('view') ?? 'live') === view &&
+          (q?.get('step') ?? '') === step &&
+          (q?.get('level') ?? '') === level &&
+          (q?.get('q') ?? '') === find &&
+          (q?.get('page') ?? '') === page
+        )
+          return;
+        this.sent = [view === 'live' ? '' : view, step, level, find, page].join('|');
         void this.router.navigate([], {
           relativeTo: this.route,
-          queryParams: { view: view === 'live' ? null : view, step: step || null, level: level || null },
+          queryParams: {
+            view: view === 'live' ? null : view,
+            step: step || null,
+            level: level || null,
+            q: find || null,
+            page: page || null,
+          },
           queryParamsHandling: 'merge',
           replaceUrl: true,
         });
       });
     });
-    // History: when each withdrawn or replaced advisory ended, for its row, in the order the rows show.
+    // History: when each withdrawn or replaced advisory ended, for the rows of the page shown (one read each).
     effect(() => {
-      const ended = this.view() === 'history' ? this.list().filter((a) => this.ended(a)) : [];
+      const ended = this.view() === 'history' ? this.paged().rows.filter((a) => this.ended(a)) : [];
       untracked(() => void this.loadEndedTimes(ended));
     });
     const tick = setInterval(() => this.now.set(Date.now()), 30_000);
@@ -466,14 +529,7 @@ export class SakunaAdvisoriesBoard {
       );
     }
     try {
-      const out: CanonicalAlert[] = [];
-      let cursor: string | undefined;
-      for (let page = 0; page < 5; page++) {
-        const r = await this.api.list({ cursor }, abort.signal);
-        out.push(...r.items);
-        if (!r.next_cursor) break;
-        cursor = r.next_cursor;
-      }
+      const out = await everyAdvisory(this.api, {}, abort.signal);
       if (epoch !== this.epoch) return;
       this.rows.set(out);
       this.now.set(Date.now());

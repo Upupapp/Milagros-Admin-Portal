@@ -41,7 +41,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   ADVISORY_TERMINAL: "This advisory was withdrawn or replaced, so it can't be brought back. Write a new advisory.",
   ALERT_ALREADY_ADOPTED: 'This advisory is already handled in Advisories & alerts. Open it there.',
   ALERT_ENDPOINT_REQUIRED: 'This advisory is handled in Advisories & alerts. Open it there.',
-  ALERT_LOCAL_SCAN_LIMIT: 'There are too many advisories to check at once. Narrow the list by office or date and try again.',
+  ALERT_LOCAL_SCAN_LIMIT: 'There are too many advisories to read at once. Ask the system administrator for help.',
   ALERT_OFFICE_UNASSIGNED: 'No advisory office is assigned to you. Ask the person who manages Access control to assign one.',
   ALLOCATION_INCONSISTENT:
     "This resource's assignment records don't agree, so it can't be changed now. Reload the page; if it still fails, ask the Super Admin.",

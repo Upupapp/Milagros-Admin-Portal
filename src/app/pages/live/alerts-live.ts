@@ -40,6 +40,7 @@ import {
   CanonicalAlert,
   deliveryReason,
   emptyAlertContent,
+  everyAdvisory,
   isSmsProvider,
   skippedNote,
 } from '../../core/alerts-api';
@@ -222,7 +223,6 @@ export class LiveAlertsPage {
   readonly ask = signal<'publish' | 'withdraw' | 'supersede' | null>(null);
   /** E2E (10 Dec 2026): the advisories that can replace this one (published, in effect, same office), for a picker. */
   readonly replacements = signal<CanonicalAlert[]>([]);
-  readonly replacementCursor = signal<string | null>(null);
   readonly replacementError = signal('');
   readonly completionSource = signal('');
   readonly now = signal(Date.now());
@@ -710,7 +710,6 @@ export class LiveAlertsPage {
     this.staleMembers.set({});
     this.ask.set(null);
     this.replacements.set([]);
-    this.replacementCursor.set(null);
     this.replacementError.set('');
     this.completionSource.set('');
     this.completeTried.set(false);
@@ -1746,25 +1745,22 @@ export class LiveAlertsPage {
    * E2E (10 Dec 2026): the advisories the server accepts as a replacement (REPLACEMENT_NOT_CURRENT otherwise): published,
    * from the same issuing office, in effect now, and not this one. Read for the picker instead of a typed ID.
    */
-  async loadReplacements(more = false) {
+  async loadReplacements() {
     const b = this.bundle(),
       epoch = this.epoch;
     if (!b || !this.permission('Publish') || this.isEnded(b.advisory.state)) return;
     this.replacementError.set('');
     try {
-      const r = await this.api.list(
-        { state: 'Published', office_id: b.advisory.office_id, cursor: more ? (this.replacementCursor() ?? undefined) : undefined },
-        this.controller?.signal,
-      );
+      // Every published one is read: the list starts with the oldest, and the one that replaces this is the newest.
+      const all = await everyAdvisory(this.api, { state: 'Published', office_id: b.advisory.office_id }, this.controller?.signal);
       if (epoch !== this.epoch || this.bundle()?.advisory.id !== b.advisory.id) return;
       const now = this.now(),
-        fit = r.items.filter(
-          (x) => x.id !== b.advisory.id && Date.parse(x.content.issued_at) <= now && Date.parse(x.content.expires_at) > now,
-        );
-      this.replacements.set(more ? [...this.replacements(), ...fit] : fit);
-      this.replacementCursor.set(r.next_cursor);
+        fit = all
+          .filter((x) => x.id !== b.advisory.id && Date.parse(x.content.issued_at) <= now && Date.parse(x.content.expires_at) > now)
+          .sort((x, y) => Date.parse(y.content.issued_at) - Date.parse(x.content.issued_at));
+      this.replacements.set(fit);
       // Matrix S S2.75: from the new advisory's page, the old one opens with the new one chosen and the reason written.
-      const wanted = more ? '' : (this.route.snapshot.queryParamMap?.get('replacement') ?? '').trim(),
+      const wanted = (this.route.snapshot.queryParamMap?.get('replacement') ?? '').trim(),
         found = wanted ? fit.find((x) => x.id === wanted) : undefined;
       if (wanted) this.more.set(true);
       if (found && !this.replacement()) {

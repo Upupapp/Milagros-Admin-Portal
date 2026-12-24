@@ -259,6 +259,35 @@ export const emptyAlertContent = (): AlertContent => ({
   push_text: '',
   sms_text: '',
 });
+export interface AdvisoryQuery {
+  state?: AlertStage;
+  office_id?: string;
+  level?: string;
+}
+/** The most advisories the server gives in one page. */
+const ADVISORY_PAGE = 50;
+/**
+ * Every advisory the person may see, however many there are. The server lists them oldest first, so reading only the first
+ * pages left out the newest: from the 126th on, a new advisory was missing from the board (25 Dec 2026). A page may come
+ * short or empty and still name a next one, so it is read until there is none.
+ */
+export async function everyAdvisory(
+  api: Pick<AlertsApi, 'list'>,
+  query: AdvisoryQuery = {},
+  signal?: AbortSignal,
+): Promise<CanonicalAlert[]> {
+  const found = new Map<string, CanonicalAlert>(),
+    asked = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const page: AlertPage<CanonicalAlert> = await api.list({ ...query, limit: ADVISORY_PAGE, cursor }, signal);
+    for (const a of page.items) found.set(a.id, a);
+    // A place already read ends the list, so an answer that repeats itself can't keep the page reading for ever.
+    cursor = page.next_cursor && !asked.has(page.next_cursor) ? page.next_cursor : undefined;
+    if (cursor) asked.add(cursor);
+  } while (cursor);
+  return [...found.values()];
+}
 @Injectable({ providedIn: 'root' })
 export class AlertsApi {
   private client = inject(ApiClient);
@@ -266,7 +295,8 @@ export class AlertsApi {
   context(signal?: AbortSignal) {
     return this.client.get<AlertContext>('/staff/alert-context', { signal });
   }
-  list(query: { state?: AlertStage; office_id?: string; level?: string; cursor?: string } = {}, signal?: AbortSignal) {
+  /** One page, oldest first (the server has no other order), so a page that needs the newest reads {@link everyAdvisory}. */
+  list(query: AdvisoryQuery & { cursor?: string; limit?: number } = {}, signal?: AbortSignal) {
     return this.client.get<AlertPage<CanonicalAlert>>(this.root, { query, signal });
   }
   get(id: string, signal?: AbortSignal) {
