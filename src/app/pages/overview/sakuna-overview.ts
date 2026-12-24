@@ -528,7 +528,8 @@ export class SakunaOverview {
           : null,
       evacuees: open('evacuee-monitoring') ? { path: '/sakuna/evacuee-monitoring' } : null,
       // FI-19 (24 Dec 2026): "Centers in use" opens the centers with people inside (the board's `?status=in-use`).
-      centres: open('evacuation-centres')
+      // Live run H2.ADM.2 (25 Dec 2026): in an API build that page is the center directory, which needs Center profiles.
+      centres: open(this.access.mode === 'local' ? 'evacuation-centres' : 'centre-profiles')
         ? { path: '/sakuna/evacuation-centres', query: { status: 'in-use' } }
         : open('evacuee-monitoring')
           ? { path: '/sakuna/evacuee-monitoring' }

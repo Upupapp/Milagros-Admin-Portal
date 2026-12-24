@@ -207,6 +207,20 @@ describe('damage review: the barangay’s other records (FI-34)', () => {
     expect(t.part('Incidents in this disaster')!.textContent).toContain('No incident recorded for this barangay in this disaster.');
   });
 
+  it('a part the server refuses says "Not in your access", with no Try again (live run H2.TGT.2, 25 Dec 2026)', async () => {
+    const t = setup(everything, {
+      relief: async () => {
+        throw new ApiError(403, 'NO_ACCESS', 'Relief is not in your access');
+      },
+    });
+    await t.settle(() => t.page.relief().state === 'denied');
+    t.fixture.detectChanges();
+    const relief = t.part('Relief in this disaster')!;
+    expect(relief.textContent).toContain('Not in your access.');
+    expect(relief.textContent).not.toContain('Try again');
+    expect(relief.querySelector('button')).toBeNull();
+  });
+
   it('hides relief from someone the server keeps relief figures from', async () => {
     const t = setup(everything, {
       relief: async () => {

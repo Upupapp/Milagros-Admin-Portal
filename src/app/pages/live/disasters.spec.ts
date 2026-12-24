@@ -465,6 +465,55 @@ describe('Sakuna step 2: Disasters', () => {
     expect((await setup({ url: '/sakuna/disasters/d1?tab=evacuation', one: hidden })).text()).not.toContain('Evacuees on record');
   });
 
+  it('the directory link only for someone who can open Center profiles (live run H2.ADM.2, 25 Dec 2026)', async () => {
+    const links = (s: { el: () => HTMLElement }) =>
+      Array.from(s.el().querySelectorAll('a')).filter((a) => a.textContent!.includes('See today’s counts'));
+    // The Admin role: Evacuation centres, not Center profiles; that page would refuse them.
+    const admin = await setup({
+      url: '/sakuna/disasters/d1?tab=evacuation',
+      who: person({ 'Incident reports': ['View'], 'Evacuation centres': ['View'] }),
+    });
+    await vi.waitFor(() => expect(admin.text()).toContain('Today’s counts aren’t in your access.'));
+    expect(links(admin)).toEqual([]);
+    TestBed.resetTestingModule();
+    const desk = await setup({
+      url: '/sakuna/disasters/d1?tab=evacuation',
+      who: person({ 'Incident reports': ['View'], 'Centre profiles': ['View'] }),
+    });
+    await vi.waitFor(() => expect(links(desk).length).toBe(1));
+    expect(links(desk)[0].getAttribute('href')).toBe('/sakuna/evacuation-centres');
+  });
+
+  it('a figure outside the person’s access says so, never "Not counted yet" (live run H2.ADM.3, 25 Dec 2026)', async () => {
+    const one = item(disaster(), null);
+    one.figures.damage = null;
+    const s = await setup({ url: '/sakuna/disasters/d1', one, who: person({ 'Incident reports': ['View'] }) });
+    const figs = (x: typeof s) => Array.from(x.el().querySelectorAll('.bfig')).map((f) => f.textContent!.replace(/\s+/g, ' ').trim());
+    await until(() => figs(s).length > 0);
+    expect(figs(s)).toContain('families affectedNot in your access');
+    expect(figs(s)).toContain('damage reports validatedNot in your access');
+    expect(figs(s).join(' ')).not.toContain('Not counted yet');
+    TestBed.resetTestingModule();
+    // In the person's access, but nobody has reported it: still "Not counted yet".
+    const none = await setup({ url: '/sakuna/disasters/d1', one: item(disaster(), null) });
+    await until(() => figs(none).length > 0);
+    expect(figs(none)).toContain('families affectedNot counted yet');
+    TestBed.resetTestingModule();
+    const list = await setup({ list: [one], who: person({ 'Incident reports': ['View'] }) });
+    await until(() => !!list.el().querySelector('.drow'));
+    expect(list.el().querySelector('[data-label="Damage reports"]')!.textContent!.trim()).toBe('Not in your access');
+    expect(list.el().querySelector('[data-label="Affected"]')!.textContent!.trim()).toBe('Not in your access');
+  });
+
+  it('linked reports the server refuses read as access, with no Try again (live run H2.TGT.2, 25 Dec 2026)', async () => {
+    const s = await setup({ url: '/sakuna/disasters/d1', who: person({ 'Incident reports': ['View'] }) });
+    s.register.list.mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'No access'));
+    await s.page.loadIncidents();
+    const card = () => s.el().querySelector('[aria-labelledby="dz-map-h"]')!;
+    expect(card().textContent).toContain('Not in your access.');
+    expect(card().textContent).not.toContain('Try again');
+  });
+
   it('says what is missing when the person cannot see damage or incidents', async () => {
     const one = item(disaster());
     one.figures.damage = null;
@@ -869,6 +918,7 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
       'Damage & needs': ['View'],
       'Evacuee monitoring': ['View'],
       'Evacuation centres': ['View'],
+      'Centre profiles': ['View'],
       'Relief & logistics': ['View'],
       'Advisories & alerts': ['View'],
     });

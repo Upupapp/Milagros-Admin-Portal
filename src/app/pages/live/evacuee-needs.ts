@@ -143,8 +143,9 @@ export class EvacueeNeeds {
         tone: 'tone-brand-soft',
         ...open,
         note: open.say === 'Not available' ? latest : 'With people checked in',
-        // FI-19 (24 Dec 2026): the centers with people inside, as counted (the board's ?status=in-use).
-        link: canOpenSub(this.access.current(), 'sakuna', 'evacuation-centres') ? '/sakuna/evacuation-centres' : null,
+        // FI-19 (24 Dec 2026): the centers with people inside, as counted (the board's ?status=in-use). The board opens
+        // with Center profiles only (centresEntryGuard; live run H2.ADM.2, 25 Dec 2026).
+        link: canOpenSub(this.access.current(), 'sakuna', 'centre-profiles') ? '/sakuna/evacuation-centres' : null,
         query: { status: 'in-use' } as Record<string, string> | null,
       },
       {
@@ -164,7 +165,7 @@ export class EvacueeNeeds {
         ...left,
         note: 'Places left in all approved centers',
         // FI-19: the centers that can take people now (FI-50's filter on the board).
-        link: canOpenSub(this.access.current(), 'sakuna', 'evacuation-centres') ? '/sakuna/evacuation-centres' : null,
+        link: canOpenSub(this.access.current(), 'sakuna', 'centre-profiles') ? '/sakuna/evacuation-centres' : null,
         query: { status: 'can-take' } as Record<string, string> | null,
       },
     ];

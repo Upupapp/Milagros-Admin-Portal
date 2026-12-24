@@ -9,6 +9,7 @@ import { fmtDate, manilaDay } from '../../core/dates';
 import { EvacuationApi } from '../../core/evacuation-api';
 import { IncidentRegisterApi, recordRoute, statusLabel } from '../../core/incident-register-api';
 import type { RegisterItem } from '../../core/incident-register-api';
+import { NOT_IN_ACCESS, failedState } from '../../core/refused-read';
 import { ReliefDistributionApi } from '../../core/relief-distribution-api';
 import { DAMAGE_STATUS } from '../../core/status';
 
@@ -21,7 +22,7 @@ const EVAC_PAGES = 4;
 /** Earlier disasters checked for this barangay's own report, newest first. */
 const EARLIER = 4;
 
-type Part<T> = { state: 'reading' } | { state: 'failed' } | { state: 'read'; value: T };
+type Part<T> = { state: 'reading' } | { state: 'failed' | 'denied' } | { state: 'read'; value: T };
 type Incidents = { rows: RegisterItem[]; more: boolean };
 type Evacuees = { families: { id: string; name: string; people: number }[]; people: number; more: boolean };
 type Earlier = { event: DamageEvent; report: DamageAssessment }[];
@@ -60,6 +61,9 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
               @case ('failed') {
                 <p class="muted">Couldn’t be read. <button type="button" class="linkbtn" (click)="readIncidents()">Try again</button></p>
               }
+              @case ('denied') {
+                <p class="muted">{{ denied }}.</p>
+              }
               @default {
                 @for (x of incidentRows(); track x.id) {
                   <p class="row">
@@ -97,6 +101,9 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
               @case ('failed') {
                 <p class="muted">Couldn’t be read. <button type="button" class="linkbtn" (click)="readEvacuees()">Try again</button></p>
               }
+              @case ('denied') {
+                <p class="muted">{{ denied }}.</p>
+              }
               @default {
                 @if (evacueeValue(); as v) {
                   @if (v.families.length) {
@@ -126,6 +133,9 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
             @case ('failed') {
               <p class="muted">Couldn’t be read. <button type="button" class="linkbtn" (click)="readEarlier()">Try again</button></p>
             }
+            @case ('denied') {
+              <p class="muted">{{ denied }}.</p>
+            }
             @default {
               @for (e of earlierRows(); track e.report.id) {
                 <p class="row">
@@ -154,6 +164,9 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
               }
               @case ('failed') {
                 <p class="muted">Couldn’t be read. <button type="button" class="linkbtn" (click)="readRelief()">Try again</button></p>
+              }
+              @case ('denied') {
+                <p class="muted">{{ denied }}.</p>
               }
               @default {
                 @if (reliefValue(); as r) {
@@ -210,6 +223,8 @@ export class DamageBarangayRecords {
   private readonly damage = inject(DamageApi);
   private readonly reliefApi = inject(ReliefDistributionApi);
   protected readonly shown = SHOWN;
+  /** A part the server refuses says so, as Overview and Reports do, with no "Try again" (live run H2.TGT.2). */
+  protected readonly denied = NOT_IN_ACCESS;
 
   readonly incidents = signal<Part<Incidents>>({ state: 'reading' });
   readonly evacuees = signal<Part<Evacuees>>({ state: 'reading' });
@@ -306,8 +321,8 @@ export class DamageBarangayRecords {
       // Only this barangay's rows, even from a server that ignores the filter.
       const rows = page.items.filter((x) => x.barangay_id === this.barangayId());
       this.incidents.set({ state: 'read', value: { rows, more: !!page.next_cursor } });
-    } catch {
-      if (!signal?.aborted) this.incidents.set({ state: 'failed' });
+    } catch (e) {
+      if (!signal?.aborted) this.incidents.set(failedState(e));
     }
   }
 
@@ -332,8 +347,8 @@ export class DamageBarangayRecords {
         more = i === EVAC_PAGES - 1;
       }
       this.evacuees.set({ state: 'read', value: { families, people: families.reduce((n, f) => n + f.people, 0), more } });
-    } catch {
-      if (!signal?.aborted) this.evacuees.set({ state: 'failed' });
+    } catch (e) {
+      if (!signal?.aborted) this.evacuees.set(failedState(e));
     }
   }
 
@@ -355,8 +370,8 @@ export class DamageBarangayRecords {
       );
       if (signal?.aborted) return;
       this.earlier.set({ state: 'read', value: found.filter((x): x is Earlier[number] => !!x) });
-    } catch {
-      if (!signal?.aborted) this.earlier.set({ state: 'failed' });
+    } catch (e) {
+      if (!signal?.aborted) this.earlier.set(failedState(e));
     }
   }
 
@@ -375,7 +390,7 @@ export class DamageBarangayRecords {
     } catch (e) {
       if (signal?.aborted) return;
       if (e instanceof ApiError && e.code === 'RELIEF_OFFICE_UNASSIGNED') this.reliefRefused.set(true);
-      else this.relief.set({ state: 'failed' });
+      else this.relief.set(failedState(e));
     }
   }
 

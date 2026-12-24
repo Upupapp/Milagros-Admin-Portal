@@ -41,6 +41,7 @@ import {
   disasterStartReady,
   firstDisasterStartError,
 } from '../../core/disaster-start';
+import { NOT_IN_ACCESS, isRefused, readProblem } from '../../core/refused-read';
 import { DisasterStartFields } from './disaster-start-fields';
 import { FinalReport, finalReports } from '../../core/final-reports';
 import { canImportSakuna } from '../../core/imports-api';
@@ -220,10 +221,10 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
               <tr class="drow">
                 <th scope="row"><a class="dname" [routerLink]="[base, i.disaster.id]">{{ i.disaster.name }}</a><span class="dmeta">{{ hazardLabel[i.disaster.hazard] }} · started {{ day(i.disaster.started_on) }}</span></th>
                 <td data-label="Status"><span class="tags"><span [class]="'tag tone-' + stateTone[i.disaster.state]">{{ stateLabel[i.disaster.state] }}</span>@if (showsLevel(i.disaster)) { <span [class]="'tag ' + levelTone(i.disaster.level)">{{ levelLabel[i.disaster.level] }}</span> }</span></td>
-                <td data-label="Open incidents" class="num"><span [class.nc]="i.figures.incidents?.open == null">{{ counted(i.figures.incidents?.open) }}</span></td>
-                <td data-label="Damage reports">@if (i.figures.damage; as dm) { <b class="fig">{{ dm.validated }} of {{ dm.assessments }}</b><span class="dmeta">validated</span> } @else { <span class="nc">Not counted yet</span> }</td>
+                <td data-label="Open incidents" class="num"><span [class.nc]="i.figures.incidents?.open == null">{{ counted(i.figures.incidents?.open, !!i.figures.incidents) }}</span></td>
+                <td data-label="Damage reports">@if (i.figures.damage; as dm) { <b class="fig">{{ dm.validated }} of {{ dm.assessments }}</b><span class="dmeta">validated</span> } @else { <span class="nc">{{ notInAccess }}</span> }</td>
                 <td data-label="Affected">
-                  @if (affected(i); as a) { <span>{{ a }}</span> } @else { <span class="nc">Not counted yet</span> }
+                  @if (affected(i); as a) { <span>{{ a }}</span> } @else { <span class="nc">{{ counted(null, !!i.figures.damage) }}</span> }
                   @if (onLists(i); as ev) { <span class="dmeta recorded"><a [routerLink]="[base, i.disaster.id, 'evacuee-lists']">{{ familiesText(ev.families) }} · {{ peopleText(ev.people) }}</a> on imported evacuee lists</span> }
                 </td>
                 <td data-label="SitRep">
@@ -289,6 +290,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
               <section class="bcard rise d1" aria-labelledby="dz-map-h">
                 <div class="bhead"><h2 id="dz-map-h">Incidents during this disaster</h2></div>
                 @if (!canIncidents()) { <p class="bempty">Incident figures need Incident reports access.</p> }
+                @else if (incRefused()) { <p class="bempty" role="status">{{ notInAccess }}.</p> }
                 @else if (incError()) { <p class="bempty" role="alert">{{ incError() }} <button type="button" class="btn small" (click)="loadIncidents()">Try again</button></p> }
                 @else {
                   <app-incident-map [name]="'Map of incidents linked to ' + it.disaster.name" [pins]="mapPins()" emptyText="No linked incident has a location.">
@@ -449,7 +451,8 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                   }</ul>
                 }
               } @else if (evacSay()) { <p class="bempty" role="status">{{ evacSay() }}</p> }
-              @if (opens('centre-profiles') || opens('evacuation-centres')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centers</a> }
+              <!-- Live run H2.ADM.2 (25 Dec 2026): the center directory opens with Center profiles only. -->
+              @if (opens('centre-profiles')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centers</a> }
               @if (opens('evacuee-monitoring')) { <a routerLink="/sakuna/evacuee-monitoring">Open Evacuee monitoring</a> }
               @if (it.figures.evacuees_recorded; as ev) { @if (ev.families > 0 || ev.people > 0) {
                 <h2 class="sub">Evacuees on record</h2>
@@ -889,19 +892,29 @@ export class Disasters {
       .filter((x): x is number => typeof x === 'number');
     return v.length ? num(v.reduce((a, b) => a + b, 0)) : null;
   }
-  /** A banner figure, or "Not counted yet" in small muted words (UI review FE-07). */
-  private fig(value: string | null, label: string): BannerFigure {
-    return value === null ? { value: 'Not counted yet', label, missing: true } : { value, label };
+  /**
+   * A banner figure, or in small muted words "Not counted yet" (UI review FE-07). Live run H2.ADM.3 (25 Dec 2026): the
+   * server leaves a block out for someone without access to it, so those figures read "Not in your access" instead.
+   */
+  private fig(value: string | null, label: string, mine: boolean): BannerFigure {
+    return value === null ? { value: this.counted(null, mine), label, missing: true } : { value, label };
+  }
+  protected readonly notInAccess = NOT_IN_ACCESS;
+  /** Whether the open disasters' figures of one kind came with the list; with no open disaster there is none to see. */
+  private seen(block: 'incidents' | 'damage') {
+    return !this.current().length || this.current().some((i) => !!i.figures[block]);
   }
   protected readonly dashFigures = computed<BannerFigure[]>(() => [
     { value: String(this.activeCount()), label: this.activeCount() === 1 ? 'active disaster' : 'active disasters', tone: 'danger' },
     this.fig(
       this.total((i) => i.figures.damage?.families),
       'families affected',
+      this.seen('damage'),
     ),
     this.fig(
       this.total((i) => i.figures.incidents?.open),
       'open incidents',
+      this.seen('incidents'),
     ),
   ]);
   protected readonly desc = computed(() => {
@@ -916,20 +929,28 @@ export class Disasters {
     // FI-19 (24 Dec 2026): each figure opens the list it counts, with the filter that made it, for those who can open it.
     const go = (b: BannerFigure, link: string | string[] | null, query: Record<string, string> | null = null): BannerFigure =>
       link && !b.missing ? { ...b, link, query } : b;
-    const damage = this.opens('damage-and-needs');
+    const damage = this.opens('damage-and-needs'),
+      seen = !!f.damage;
     const lists = wholeMunicipality(this.access.current()) && EVACUEE_LIST_SUBS.some((x) => this.opens(x));
     return [
       go(
-        this.fig(f.damage?.families == null ? null : shown(f.damage.families), 'families affected'),
+        this.fig(f.damage?.families == null ? null : shown(f.damage.families), 'families affected', seen),
         damage ? [BASE, id, 'affected'] : null,
       ),
-      go(this.fig(f.damage?.people == null ? null : shown(f.damage.people), 'people affected'), damage ? [BASE, id, 'affected'] : null),
-      go(this.fig(f.incidents ? `${f.incidents.open}` : null, 'open incidents'), this.canIncidents() ? '/sakuna/incident-reports' : null, {
-        event: id,
-        status: 'open',
-      }),
       go(
-        this.fig(f.damage ? `${f.damage.validated} of ${f.damage.assessments}` : null, 'damage reports validated'),
+        this.fig(f.damage?.people == null ? null : shown(f.damage.people), 'people affected', seen),
+        damage ? [BASE, id, 'affected'] : null,
+      ),
+      go(
+        this.fig(f.incidents ? `${f.incidents.open}` : null, 'open incidents', !!f.incidents),
+        this.canIncidents() ? '/sakuna/incident-reports' : null,
+        {
+          event: id,
+          status: 'open',
+        },
+      ),
+      go(
+        this.fig(f.damage ? `${f.damage.validated} of ${f.damage.assessments}` : null, 'damage reports validated', seen),
         damage ? '/sakuna/damage-and-needs' : null,
         { event: id, status: 'validated' },
       ),
@@ -953,9 +974,9 @@ export class Disasters {
   protected familiesText(n: number) {
     return shown(n) + (n === 1 ? ' family' : ' families');
   }
-  /** UI review FE-07: a figure, or "Not counted yet" when nobody has reported it. */
-  protected counted(v: number | null | undefined) {
-    return v === null || v === undefined ? 'Not counted yet' : shown(v);
+  /** UI review FE-07: a figure, or "Not counted yet" when nobody has reported it; "Not in your access" when it isn't the person's to see. */
+  protected counted(v: number | null | undefined, mine: boolean) {
+    return v === null || v === undefined ? (mine ? 'Not counted yet' : NOT_IN_ACCESS) : shown(v);
   }
   protected peopleText(n: number) {
     return shown(n) + (n === 1 ? ' person' : ' people');
@@ -1006,6 +1027,8 @@ export class Disasters {
   protected readonly incRows = signal<RegisterItem[] | null>(null);
   protected readonly incMore = signal(false);
   protected readonly incError = signal('');
+  /** The server refused the linked reports: said as access, with no "Try again" (live run H2.TGT.2, 25 Dec 2026). */
+  protected readonly incRefused = signal(false);
   protected readonly showClosed = signal(false);
   private readonly advReply = signal<object | null>(null);
   protected readonly advError = signal('');
@@ -1110,7 +1133,7 @@ export class Disasters {
     const reviewed = (rows ?? []).filter(reviewedNoTeam).length;
     const count = (k: string) =>
       rows ? String(rows.filter((x) => this.phaseKey(x) === k && !reviewedNoTeam(x)).length) + (this.incMore() ? '+' : '') : '';
-    const wait = !this.canIncidents() ? 'Not in your access' : this.incError() ? 'Could not load' : rows ? '' : 'Loading…';
+    const wait = !this.canIncidents() || this.incRefused() ? NOT_IN_ACCESS : this.incError() ? 'Could not load' : rows ? '' : 'Loading…';
     const adv = this.advState();
     const q = (extra: Record<string, string> = {}): Record<string, string> => ({ event: id, ...extra });
     return [
@@ -1173,6 +1196,7 @@ export class Disasters {
     const it = this.item(),
       epoch = ++this.incEpoch;
     this.incError.set('');
+    this.incRefused.set(false);
     if (!it || !this.canIncidents()) {
       this.incRows.set(null);
       return;
@@ -1189,7 +1213,8 @@ export class Disasters {
     } catch (e) {
       if (epoch === this.incEpoch) {
         this.incRows.set(null);
-        this.incError.set(describeError(e));
+        this.incRefused.set(isRefused(e));
+        this.incError.set(readProblem(e));
       }
     }
   }
@@ -1211,8 +1236,7 @@ export class Disasters {
       this.evac.set(m);
       this.evacSay.set(m ? '' : 'Today’s counts aren’t in your access.');
     } catch (e) {
-      if (epoch === this.evacEpoch)
-        this.evacSay.set(e instanceof ApiError && e.status === 403 ? 'Today’s counts aren’t in your access.' : describeError(e));
+      if (epoch === this.evacEpoch) this.evacSay.set(isRefused(e) ? 'Today’s counts aren’t in your access.' : describeError(e));
     }
   }
   async loadAdvisories() {
@@ -1225,7 +1249,7 @@ export class Disasters {
       const r = await this.analyticsApi.advisories({ ...last90(), event_id: id });
       if (epoch === this.advEpoch) this.advReply.set(r);
     } catch (e) {
-      if (epoch === this.advEpoch) this.advError.set(describeError(e));
+      if (epoch === this.advEpoch) this.advError.set(readProblem(e));
     }
   }
 
@@ -1304,7 +1328,7 @@ export class Disasters {
           num(people) +
           (people === 1 ? ' person is' : ' people are') +
           ' still in evacuation centers (all centers, not only for this disaster)',
-        link: this.opens('centre-profiles') || this.opens('evacuation-centres') ? '/sakuna/evacuation-centres' : null,
+        link: this.opens('centre-profiles') ? '/sakuna/evacuation-centres' : null,
         query: { status: 'in-use' },
       });
     // Matrix S S2.82 (25 Dec 2026): one open operation or one advisory is named and opens itself, not its list.
