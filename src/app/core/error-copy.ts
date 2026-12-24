@@ -88,6 +88,12 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   CENTRE_MANAGED: 'This evacuation centre has a managed profile. Open it from Center profiles and make the change there.',
   CENTRE_ORIGINAL_ROUTE_REQUIRED: "Original files for this record are uploaded and opened from the record's own page.",
   CENTRE_SAMPLE_DEMO_ONLY: 'Sample evacuation centre profiles are only available in the sample version.',
+  CENTRE_SHARING_CHECKED_IN_FUTURE: 'Details checked on: it can’t be later than now. Nothing was saved.',
+  CENTRE_SHARING_ENDED: 'Share until: choose a time after now. Nothing was saved.',
+  CENTRE_SHARING_TOO_LONG: 'Share until: 366 days from now at most. Check the year. Nothing was saved.',
+  // An older server gives this one answer for all three.
+  CENTRE_SHARING_WINDOW:
+    'Check the two dates: Details checked on can’t be later than now, and Share until must be after now. Nothing was saved.',
   CHECKOUT_COHORT_UNAVAILABLE: "The sample check-outs don't match the current sample arrivals. Start a new sample set.",
   CHECKOUT_COMMAND_UNRESOLVED:
     'The result of your earlier check-out is not known yet. It may already be saved; check the list before you send it again.',
