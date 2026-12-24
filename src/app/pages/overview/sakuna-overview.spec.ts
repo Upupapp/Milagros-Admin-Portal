@@ -516,6 +516,26 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Incident pipeline')).toContain('Received');
   });
 
+  it('Awaiting validation leaves out the reports already found a duplicate or not actionable, with either server', async () => {
+    const [first, ...rest] = INCIDENTS.active.items;
+    // The server's own count covers every active report, also past the ones listed, so it is not "at least".
+    const now = await render({ incidents: { ...INCIDENTS, active: { ...INCIDENTS.active, total: 260, awaiting_validation: 31 } } });
+    expect(now.tile('Awaiting validation')).toBe('Awaiting validation 31 Received, not yet validated');
+    expect(now.tile('Responding')).toContain('At least 1; the newest');
+    TestBed.resetTestingModule();
+    // No count sent: the received ones listed, less the ones reviewed.
+    for (const decision of ['duplicate', 'not_actionable']) {
+      const r = await render({ incidents: { ...INCIDENTS, active: { ...INCIDENTS.active, items: [{ ...first, decision }, ...rest] } } });
+      expect(r.tile('Awaiting validation'), decision).toBe('Awaiting validation 1 Received, not yet validated');
+      TestBed.resetTestingModule();
+    }
+    // One that needs more information, or has no decision yet, still waits.
+    const more = await render({
+      incidents: { ...INCIDENTS, active: { ...INCIDENTS.active, items: [{ ...first, decision: 'needs_information' }, ...rest] } },
+    });
+    expect(more.tile('Awaiting validation')).toBe('Awaiting validation 2 Received, not yet validated');
+  });
+
   it('board 1: with nothing active the map and queue say so', async () => {
     const { block } = await render({ incidents: { ...INCIDENTS, active: { total: 0, with_location: 0, items: [] } } });
     expect(block('Incident map')).toContain('No incidents are active now.');

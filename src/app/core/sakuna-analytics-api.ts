@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
 import { RegisterSource, filterQuery } from './incident-register-api';
 import { manilaDay } from './dates';
+import { noTeamOutcome } from './status';
 
 /**
  * Sakuna v2 §3 (API-CONTRACT §2): compact analytics from the server. Every block is one data source with its own
@@ -348,6 +349,8 @@ export interface ActiveIncident {
   type: string;
   barangay: string;
   phase: string;
+  /** What the review decided ("duplicate", "not_actionable"…), null before one; a server before 25 Dec 2026 leaves it out. */
+  decision?: string | null;
   lat: number | null;
   lng: number | null;
   updated_at: string;
@@ -357,9 +360,17 @@ export interface ActiveIncident {
 }
 export interface ActiveIncidents {
   total: number;
+  /** The received reports still to validate, over every active one (server of 25 Dec 2026): not the ones only to be closed. */
+  awaiting_validation?: number;
   with_location: number;
   items: ActiveIncident[];
 }
+/**
+ * The reports still to validate: the server's own count, or on an older server the received ones listed, without those
+ * already reviewed as a duplicate or not actionable (they only wait to be closed).
+ */
+export const awaitingValidation = (d: ActiveIncidents): number =>
+  d.awaiting_validation ?? d.items.filter((x) => x.phase === 'received' && !noTeamOutcome(x.decision)).length;
 /** An advisory in effect now (`GET …/advisories`, field `in_effect_items`), newest first, at most 20. */
 export interface AdvisoryInEffect {
   id: string;

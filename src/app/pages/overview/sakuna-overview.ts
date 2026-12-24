@@ -35,6 +35,7 @@ import {
   StepTiming,
   SupportNeeds,
   Timing,
+  awaitingValidation,
   duration,
   needsLatest,
   newField,
@@ -945,13 +946,14 @@ export class SakunaOverview {
       return k;
     };
     const ad = figuresOf(act);
+    // The server's own count covers every active report, so it is never "at least".
     const awaiting = atLeast(
       kpi('awaiting', 'Awaiting validation', act, {
         error: this.inc.error() ? 'x' : '',
-        value: phaseCount('received'),
+        value: awaitingValidation,
         link: this.links().awaiting,
       }),
-      ad,
+      ad?.awaiting_validation == null ? ad : null,
       'Received, not yet validated',
     );
     const responding = atLeast(
