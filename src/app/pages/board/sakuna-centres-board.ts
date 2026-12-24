@@ -304,8 +304,9 @@ export class SakunaCentresBoard {
   private epoch = 0;
   private abort: AbortController | null = null;
 
+  /** Edge matrix O9 (25 Dec 2026): the tab counts the centers of the ticked barangays, as "All (n)" beside it does. */
   protected readonly chips = computed(() =>
-    groupChips('evacuation-centres', this.access.current(), { '/sakuna/evacuation-centres': this.loading() ? null : this.cards().length }),
+    groupChips('evacuation-centres', this.access.current(), { '/sakuna/evacuation-centres': this.loading() ? null : this.inBrgy().length }),
   );
   protected readonly canCheckIn = computed(
     () =>
