@@ -131,6 +131,21 @@ export class TypedWork<T extends object = object> {
     this.owner = this.who();
     this.where = this.o.key?.() ?? '';
   }
+  /**
+   * Someone else saved the record first, and what was typed goes on top of their version (`core/keep-typed.ts`): it is
+   * still unsaved. Called before the newer record is put in, the answer once what was typed is back on it. `own` names
+   * what the record doesn't hold (a reason, a dispatch's instructions): the newer record says nothing about it.
+   */
+  carry(own: (keyof T & string)[] = []): () => void {
+    const dirty = this.dirty(),
+      was = (dirty ? JSON.parse(this.baseline) : this.plainNow()) as Plain;
+    return () => {
+      const base = JSON.parse(this.baseline || this.now()) as Plain;
+      for (const k of own) if (k in was) base[k] = was[k];
+      this.baseline = JSON.stringify(base);
+      if (dirty || this.now() !== this.baseline) this.touch();
+    };
+  }
   /** Before the page clears itself: what was typed is held for this person and this form. */
   keep() {
     if (this.dirty() && this.o.write && this.where)

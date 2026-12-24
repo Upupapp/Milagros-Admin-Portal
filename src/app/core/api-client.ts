@@ -131,7 +131,8 @@ const COPY: Record<string, string> = {
   CLOSURE_COUNT_REQUIRED: 'Some details need fixing. People assisted: enter a number, 0 if none.',
   RESPONSE_REQUIRED:
     'Closure can be proposed once the response has started, or for a received report reviewed as a duplicate or not actionable.',
-  NO_HANDOFF_REASON_REQUIRED: 'Some details need fixing. Why no receiving coordination applies: fill this in.',
+  NO_HANDOFF_REASON_REQUIRED:
+    'Some details need fixing. Why not (under “Did another office take in people from this incident?”): fill this in.',
   // Advisories: review and approval only work while the advisory is within its issue and expiry times.
   ADVISORY_NOT_CURRENT:
     'An advisory can be reviewed and approved only between its issue time and its expiry time. Wait until the issue time, or edit the draft so it starts now.',

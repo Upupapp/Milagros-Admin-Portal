@@ -7,6 +7,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, FieldLabels } from '../../core/api-client';
+import { keepTyped } from '../../core/keep-typed';
 import {
   AssessmentFields,
   FIELD_KEYS,
@@ -685,6 +686,36 @@ export class LivePreparednessPage {
     } else void this.load();
   }
   /**
+   * I2 (25 Dec 2026): what this person changed, put on the assessment as it is saved now, field by field and check by
+   * check. What they left alone takes the other person's values. Nothing is saved until they press Save again.
+   */
+  keepMine() {
+    const b = this.latest(),
+      was = this.bundle(),
+      d = this.draft();
+    if (!b || !was || !d || this.busy()) return;
+    const fields = keepTyped(assessmentFields(was.assessment), assessmentFields(d), assessmentFields(b.assessment)),
+      actions = b.assessment.actions.map((now) => {
+        const from = was.assessment.actions.find((x) => x.id === now.id),
+          mine = d.actions.find((x) => x.id === now.id);
+        return from && mine ? keepTyped(from, mine, now) : structuredClone(now);
+      }),
+      validation = this.validation === was.assessment.validation.state ? b.assessment.validation.state : this.validation,
+      source = this.source === was.assessment.validation.source ? b.assessment.validation.source : this.source,
+      stillTyped = this.typed.carry();
+    this.apply(b);
+    this.draft.set({ ...structuredClone(b.assessment), ...fields, actions });
+    this.validation = validation;
+    this.source = source;
+    stillTyped();
+    this.error.set('');
+    this.notice.set(
+      this.dirty()
+        ? 'What you typed is kept on the latest saved assessment. Check it, then press Save again.'
+        : 'This is the latest saved assessment. Nothing was saved.',
+    );
+  }
+  /**
    * FI-54: the first barangay in the "Waiting for validation" group other than this one, leaving out the ones this person
    * recorded (they may not validate their own). An older record that does not name its recorder is offered: the server
    * still decides. On a failed read the line is left out; the list page still has every barangay.
@@ -792,8 +823,8 @@ export class LivePreparednessPage {
       }
       if (this.denied(e)) return;
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+        // The card says it, with both ways on; "Reload it and try again" above it would contradict that.
         this.conflict.set(true);
-        this.error.set(preparednessError(e));
         return;
       }
       this.refuse(kind, preparednessError(e, this.labels()));

@@ -2,7 +2,7 @@ import type { Hazard, Level } from './disasters-api';
 import { Injectable, inject } from '@angular/core';
 import { ApiClient, ApiError, describeError, type FieldLabels } from './api-client';
 import { DISASTER_ENDED } from './error-copy';
-import { dateTime } from './dates';
+import { dateTime, fmtDate } from './dates';
 import { pesoText } from './money';
 export const DAMAGE_KINDS = ['housing', 'infrastructure', 'agriculture', 'livelihood'] as const;
 export const DAMAGE_LABELS = { housing: 'Housing', infrastructure: 'Infrastructure', agriculture: 'Agriculture', livelihood: 'Livelihood' };
@@ -213,13 +213,25 @@ export function damageFacts(
 /** A category with anything written in it; the server always keeps all four. */
 export const damageFilled = (c: DamageContent['categories'][number]) => c.estimate_php !== null || !!c.description || !!c.source;
 /**
+ * Date and time refused by the server (25 Dec 2026): it names the box and why, `IN_FUTURE` or `BEFORE_DISASTER_STARTED`
+ * with the disaster's first day. An older server names neither, so its refusal keeps the general line.
+ */
+export function damageDateRefused(error: unknown): { before: boolean; started_on: string | null } | null {
+  if (!(error instanceof ApiError) || error.code !== 'INVALID_DAMAGE_CONTENT') return null;
+  const d = (error.details ?? {}) as { field?: unknown; reason?: unknown; started_on?: unknown };
+  if (d.field !== 'observed_at' && !/observed/i.test(JSON.stringify(d))) return null;
+  return { before: d.reason === 'BEFORE_DISASTER_STARTED', started_on: typeof d.started_on === 'string' ? d.started_on : null };
+}
+/**
  * A damage refusal in plain words. With the report's box names (damage-checks.ts `damageFieldLabels`), a refused value
  * names its box; a date in the future names Date and time (matrix G J24).
  */
 export function damageError(error: unknown, labels?: FieldLabels) {
   if (error instanceof ApiError) {
-    if (error.code === 'INVALID_DAMAGE_CONTENT' && /observed/i.test(JSON.stringify(error.details ?? '')))
-      return 'Date and time can’t be later than now. Change it, then save again.';
+    const date = damageDateRefused(error);
+    if (date?.before)
+      return `Date and time can’t be before the disaster started${date.started_on ? ' (' + fmtDate(date.started_on) + ')' : ''}. Choose a time on or after that day, then save again.`;
+    if (date) return 'Date and time can’t be later than now. Change it, then save again.';
     const copy: Record<string, string> = {
       VERSION_CONFLICT:
         'Someone else saved this assessment while you were working. Your changes are still here. Compare the two before you save.',

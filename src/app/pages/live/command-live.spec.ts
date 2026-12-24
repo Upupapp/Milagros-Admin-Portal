@@ -1132,6 +1132,31 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Sample typhoon (test)');
     expect(fixture.componentInstance.bundle()!.incident.phase).toBe('closed');
   });
+  it('desk check I2 (25 Dec 2026): after someone else’s change both versions show, and what was typed can be kept', async () => {
+    const { fixture, el, page } = await render(['View', 'Edit'], caseAt('received', null));
+    page.fields.update((f) => ({ ...f, title: 'Sample: the title typed here' }));
+    page.editReason.set('Sample: the caller rang back.');
+    page.touchedForm();
+    const theirs = caseAt('validated', 'e-new', 2);
+    page.latest.set(bundleOf({ ...theirs, assessment: { ...theirs.assessment, description: 'Sample: words saved by the other desk' } }));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Someone updated this incident');
+    expect(el.textContent).toContain('Sample: words saved by the other desk');
+    const buttons = () => Array.from(el.querySelectorAll<HTMLButtonElement>('button'));
+    expect(buttons().some((b) => b.textContent!.trim() === 'Use their version instead')).toBe(true);
+    buttons()
+      .find((b) => b.textContent!.trim() === 'Keep what I typed')!
+      .click();
+    await until(
+      () => page.bundle()?.incident.version === 2 && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    expect(page.fields().title).toBe('Sample: the title typed here');
+    expect(page.fields().description).toBe('Sample: words saved by the other desk');
+    expect(page.editReason()).toBe('Sample: the caller rang back.');
+    expect(page.eventId()).toBe('e-new');
+    expect(el.textContent).not.toContain('Someone updated this incident');
+  });
   it('unlinks a report with null and says it is no longer linked', async () => {
     const { fixture, el, api, save } = await render(['View', 'Edit'], caseAt('responding', 'e-old'));
     expect(el.querySelector('#cl-disaster-now')!.textContent).toBe('Sample flood (test)');
@@ -3324,7 +3349,7 @@ describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back c
     page.setTriage('duplicates_checked', true);
     page.setDupRef('ir-2026-0010');
     await page.verify();
-    expect(list).toHaveBeenCalledWith({ q: 'ir-2026-0010' }, null, 10);
+    expect(list).toHaveBeenCalledWith({ q: 'ir-2026-0010', from: '2025-12-31' }, null, 10);
     expect((execute.mock.calls[0] as unknown[])[2]).toMatchObject({ triage: { duplicate_of: 'case-10' } });
     list.mockResolvedValue({ items: [] } as never);
     page.setDupRef('IR-2026-0999');

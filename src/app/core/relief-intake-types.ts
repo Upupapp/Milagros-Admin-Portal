@@ -126,6 +126,8 @@ export type StaffQueue = {
     assessment: Assessment | null;
     capabilities: { start_assessment: Capability };
   }[];
+  /** Edge cases L23 (25 Dec 2026): the stages the asked filter covers, on a server that says so; absent on an older one. */
+  stages?: string[];
   next_cursor: string | null;
   complete_page: true;
   server_time: string;

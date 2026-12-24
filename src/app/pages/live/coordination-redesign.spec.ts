@@ -393,7 +393,11 @@ describe('Section 33: the contact on one page', () => {
   });
 
   it('Verify again, Put in the app and Line status act on the saved contact', async () => {
-    const saved = { ...live(), publication_current: false } as CoordinationContact;
+    // Its source never runs out while these specs are in use: one that has is refused on the page (I18, 25 Dec 2026).
+    const saved = {
+      ...live('contact', { source_expires_at: '2099-06-08T03:59:00.000Z' }),
+      publication_current: false,
+    } as CoordinationContact;
     const { el, api, settle, button } = await setup('verify', { get: () => Promise.resolve(saved) });
     const receipt = { entity_id: 'contact', version: 2, command_uuid: 'r', recorded_at: 'now', content_revision: 1 };
     api.verify.mockResolvedValue(receipt);
@@ -412,7 +416,7 @@ describe('Section 33: the contact on one page', () => {
     expect(body).toMatchObject({
       attested: true,
       evidence: 'Checked against the source: Sample source',
-      expires_at: '2027-06-08T03:59:00.000Z',
+      expires_at: '2099-06-08T03:59:00.000Z',
     });
     expect(Date.parse(body.checked_at)).toBeGreaterThanOrEqual(Date.parse('2026-12-08T03:59:00.000Z'));
     // Publishing stays its own step, as before.

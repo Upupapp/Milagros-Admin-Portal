@@ -99,7 +99,9 @@ const stockData = (d: Stock) =>
   );
 /** The server's scope keys in plain words (demo copy sweep); an unknown key falls back to its words. */
 const SCOPE_WORDS: Record<string, string> = {
-  assigned_visible_readiness_centres: 'Centers assigned to you',
+  // 25 Dec 2026: an older server counts the centers assigned to the person, a newer one every center they manage or
+  // oversee; these words are true on both.
+  assigned_visible_readiness_centres: 'Centers you can see',
   scoped_warehouse_inventory: 'Warehouses in your area',
   visible_canonical_communities: 'Communities you can see',
 };

@@ -912,6 +912,26 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     expect(page.error()).not.toContain('/^');
     expect(page.error()).not.toContain('Data families');
   });
+  it('marks Date and time when the server refuses it (the start date was corrected meanwhile), until it is changed', async () => {
+    const { api, page, el, settle } = fresh({ id: true });
+    await settle(() => !!page.bundle() && !page.busy() && !!el.querySelector('input[name=observed]'));
+    const box = () => el.querySelector('input[name=observed]')!.getAttribute('aria-invalid');
+    page.set('observed_at', '2020-01-02T00:00:00.000Z');
+    await settle(() => box() !== 'true');
+    api.save.mockRejectedValueOnce(
+      new ApiError(400, 'INVALID_DAMAGE_CONTENT', 'x', {
+        field: 'observed_at',
+        reason: 'BEFORE_DISASTER_STARTED',
+        started_on: '2020-01-05',
+      }),
+    );
+    expect(await page.save()).toBe(false);
+    expect(page.error()).toContain('Date and time can’t be before the disaster started (5 Jan 2020).');
+    await settle(() => box() === 'true');
+    expect(page.draft()!.observed_at).toBe('2020-01-02T00:00:00.000Z');
+    page.set('observed_at', '2020-01-06T00:00:00.000Z');
+    await settle(() => box() !== 'true');
+  });
   it('matrix G J23: counts that cannot both be right warn before sending, and never block', async () => {
     const { page, el, settle } = fresh({ id: true });
     await settle(() => !!page.bundle() && !page.busy());

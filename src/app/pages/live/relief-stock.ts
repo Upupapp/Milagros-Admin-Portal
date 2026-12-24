@@ -124,7 +124,7 @@ const BATCH_LABELS: FieldLabels = {
   '/data/expiry_kind': 'Expiry',
   '/data/expires_on': 'Expiry date',
 };
-type NewBatch = { code: string; expiry: '' | 'known' | 'not_applicable'; date: string };
+type NewBatch = { code: string; expiry: '' | 'known' | 'unknown' | 'not_applicable'; date: string };
 /** The server said no for good: the request can be corrected and sent as a new one (as New empty batch decides). */
 const refusedForGood = (e: unknown) =>
   e instanceof ApiError &&
@@ -175,6 +175,11 @@ export class ReliefStockPage {
    * logged in one page. The code follows this item's last batch here, as on New empty batch.
    */
   readonly newBatch = signal<NewBatch>({ code: '', expiry: '', date: '' });
+  /**
+   * 25 Dec 2026: the server takes stock whose expiry isn't known yet and records the expiry later (its batches carry
+   * `record_expiry`), so "Not known yet" is offered. An older server refuses such a delivery, so there it is not.
+   */
+  readonly expiryLater = signal(false);
   readonly makingBatch = signal(false);
   readonly batchError = signal('');
   /** The request's reference: kept until the batch is made or refused, so pressing again never makes a second batch. */
@@ -461,6 +466,16 @@ export class ReliefStockPage {
       expiry: '',
       date: '',
     });
+    if (!this.expiryLater() && !this.lots().length) void this.checkExpiryLater();
+  }
+  /** With no batch of the item here to tell, any batch in the warehouse says whether the expiry can be recorded later. */
+  private async checkExpiryLater() {
+    try {
+      const page = await this.api.inventory(this.warehouse(), undefined, undefined, this.controller?.signal);
+      if (page.items.some((l) => l.record_expiry)) this.expiryLater.set(true);
+    } catch {
+      /* "Not known yet" just isn't offered */
+    }
   }
   setNewBatch<K extends keyof NewBatch>(key: K, value: NewBatch[K]) {
     if (this.makingBatch() || this.batchUnclear()) return;
@@ -478,7 +493,7 @@ export class ReliefStockPage {
         warehouse_id: w,
         item_id: i,
         lot_code: b.code.trim(),
-        expiry_kind: b.expiry as 'known' | 'not_applicable',
+        expiry_kind: b.expiry as 'known' | 'unknown' | 'not_applicable',
         expires_on: b.expiry === 'known' ? b.date : null,
       };
     this.batchRef.set(ref);
@@ -544,6 +559,7 @@ export class ReliefStockPage {
     const all = await readAllLots(this.api, w, i, this.controller?.signal);
     if (epoch !== this.epoch || w !== this.warehouse() || i !== this.item()) return;
     this.lots.set(all);
+    if (all.some((l) => l.record_expiry)) this.expiryLater.set(true);
   }
   /** With one batch of the item there, it is chosen for you. */
   private openSingle(epoch: number) {

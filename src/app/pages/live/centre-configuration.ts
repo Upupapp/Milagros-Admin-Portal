@@ -45,6 +45,7 @@ import {
   readChecklist,
   resultOf,
 } from '../../core/centre-configuration-api';
+import { keepRows, keepTyped } from '../../core/keep-typed';
 import { CentreOriginalsApi, OriginalIntent, ORIGINAL_MAX_BYTES, originalDigest, originalMime } from '../../core/centre-originals-api';
 import { CentreReadinessApi, RView, approvalEndsNote } from '../../core/centre-readiness-api';
 import { LiveConfigurationSummary } from './configuration-summary';
@@ -155,6 +156,26 @@ export class LiveCentreConfiguration {
   private readonly readinessApi = inject(CentreReadinessApi);
   /** On the full page, the center's readiness, read for the same note; null when this person can't open readiness. */
   readonly readiness = signal<RView | null>(null);
+  /**
+   * L16 (25 Dec 2026): whether the center is approved and can take people is its readiness, not this setup. The page said
+   * "Can't be approved yet" of every center, even an approved one with families inside. Null: not read, so nothing is said.
+   */
+  readonly standing = computed(() => {
+    const r = this.readiness();
+    if (!r) return null;
+    const counts = r.basis?.counts ?? r.counter?.counts;
+    return {
+      approved: !!approvalEndsNote(r),
+      receiving: r.applicability.available,
+      present: counts?.present ?? null,
+      reserved: counts?.reserved ?? null,
+    };
+  });
+  /** The center's Readiness page, for those who can open it. */
+  readonly opensReadiness = computed(() => {
+    const p = this.access.current();
+    return canOpenSub(p, 'sakuna', 'centre-readiness') && can(p, 'sakuna', 'Centre readiness', 'View');
+  });
   readonly embedded = computed(() => !!this.centre());
   private readonly routeView = toSignal(this.route.paramMap.pipe(map((p) => p.get('view') ?? 'overview')), { initialValue: 'overview' });
   private readonly routeQuery = toSignal(this.route.queryParamMap.pipe(map((p) => p.get('centre') ?? '')), { initialValue: '' });
@@ -263,6 +284,7 @@ export class LiveCentreConfiguration {
     this.destroy.onDestroy(() => {
       this.epoch++;
       this.controller.abort();
+      this.held = null;
       this.clearProtected();
       this.context.set(null);
       this.identity = '';
@@ -299,20 +321,58 @@ export class LiveCentreConfiguration {
       (!source || !this.record() || this.record()!.profile_matches)
     );
   }
+  /** Something typed is not saved: on the screen, or held until the connection is back. */
+  unsaved(): boolean {
+    return this.dirty() || !!this.held;
+  }
   @HostListener('window:beforeunload', ['$event']) beforeUnload(e: BeforeUnloadEvent) {
-    if (this.dirty()) {
+    if (this.unsaved()) {
       e.preventDefault();
       e.returnValue = '';
     }
   }
+  /**
+   * X5 (25 Dec 2026): a short Wi-Fi drop cleared the zones, rooms and limits being typed. They are no staff-only detail,
+   * so they wait here, off the screen, and come back for the same person and center once the setup is read again.
+   */
+  private held: { scope: string; centre: string; version: number; base: OInventory; inventory: OInventory } | null = null;
+  private bringBack(r: OView) {
+    const h = this.held;
+    this.held = null;
+    if (!h || h.scope !== this.scope || h.centre !== r.centre_id || !this.can('Edit configuration inventory')) return;
+    this.inventory = this.keepInventory(h.base, h.inventory, r.inventory);
+    // Saved after all, just before the signal dropped: nothing is left to save.
+    if (JSON.stringify(this.inventory) === JSON.stringify(r.inventory)) return;
+    this.dirty.set(true);
+    this.notice.set(
+      'You’re back online, and the zones and rooms you hadn’t saved are here again. Check them, then save.' +
+        (r.version === h.version ? '' : ' Someone else saved this setup meanwhile: the boxes you left alone show what they saved.'),
+    );
+  }
+  private keepInventory(base: OInventory, typed: OInventory, saved: OInventory): OInventory {
+    return { zones: keepRows(base.zones, typed.zones, saved.zones), rooms: keepRows(base.rooms, typed.rooms, saved.rooms) };
+  }
   @HostListener('window:offline') offline() {
+    const r = this.record();
+    if (r && this.dirty() && JSON.stringify(this.inventory) !== JSON.stringify(r.inventory))
+      this.held = {
+        scope: this.scope,
+        centre: r.centre_id,
+        version: r.version,
+        base: structuredClone(r.inventory),
+        inventory: structuredClone(this.inventory),
+      };
     this.online.set(false);
     this.epoch++;
     this.controller.abort();
     this.clearProtected();
     this.context.set(null);
     this.busy.set(false);
-    this.notice.set('You’re offline. Staff-only details and unsaved changes were cleared. Reconnect and reload before saving.');
+    this.notice.set(
+      this.held
+        ? 'You’re offline. The zones and rooms you hadn’t saved are kept and come back when you reconnect, so leave this page open. Staff-only details are hidden until then.'
+        : 'You’re offline. Staff-only details and unsaved changes were cleared. Reconnect and reload before saving.',
+    );
   }
   @HostListener('window:online') connected() {
     this.online.set(true);
@@ -481,6 +541,7 @@ export class LiveCentreConfiguration {
         if (!this.valid(n)) return;
         this.record.set(r);
         this.resetFrom(r);
+        this.bringBack(r);
       } else if (chosen) this.notice.set('This center hasn’t been set up. Opening this page doesn’t start it.');
       if (chosen) void this.readApproval(n);
       if (this.pending()) this.notice.set('An earlier save didn’t finish clearly. Check what was saved; new saves are blocked until then.');
@@ -571,7 +632,7 @@ export class LiveCentreConfiguration {
   /** N16: the address names a center that isn't one of this person's: said beside the choice, not left at "Choose one". */
   readonly centreUnknown = computed(() => !this.embedded() && !!this.routeQuery() && !!this.centres().length && !this.chosen());
   async pick(id: string, select?: HTMLSelectElement) {
-    if (this.dirty() && !confirm('Change center and discard unsaved inputs?')) {
+    if (this.unsaved() && !confirm('Change center and discard unsaved inputs?')) {
       if (select) select.value = this.selected();
       return;
     }
@@ -688,6 +749,32 @@ export class LiveCentreConfiguration {
     } finally {
       if (this.valid(n)) this.busy.set(false);
     }
+  }
+  /**
+   * I2 (25 Dec 2026): what was typed, put on the setup as it is saved now; discarding it was the only way on. Boxes and
+   * rooms left alone take what the other person saved. Nothing is saved until Save is pressed again.
+   */
+  keepMine() {
+    const was = this.record(),
+      now = this.latest();
+    if (!was || !now || !this.actorMatches() || !this.online() || this.busy() || this.pending()) return;
+    if (now.private_fields === 'included' && !this.can('View private configuration evidence')) return;
+    const before = was.policy ? this.policyFields(was.policy) : null,
+      after = now.policy ? this.policyFields(now.policy) : null,
+      lines = (mine: string, base: string[], saved: string[]) => (mine === base.join('\n') ? saved.join('\n') : mine);
+    this.inventory = this.keepInventory(was.inventory, this.inventory, now.inventory);
+    if (before && after) {
+      this.policy = keepTyped(before, this.policy, after);
+      this.roles = lines(this.roles, before.proposed_roles, after.proposed_roles);
+      this.approvers = lines(this.approvers, before.proposed_approver_ids, after.proposed_approver_ids);
+    }
+    if (this.editing) this.editing = now.evidence.find((e) => e.id === this.editing!.id) ?? null;
+    this.record.set(now);
+    this.latest.set(null);
+    this.conflict.set(false);
+    this.errors.set([]);
+    this.dirty.set(true);
+    this.notice.set('What you typed is kept on the latest saved setup. Check it, then save again.');
   }
   adopt() {
     if (
@@ -861,9 +948,8 @@ export class LiveCentreConfiguration {
   /** The full page reads the center's readiness for that note, when this person can open readiness; quietly none if not. */
   private async readApproval(n: number) {
     this.readiness.set(null);
-    const c = this.chosen(),
-      p = this.access.current();
-    if (this.embedded() || !c || !canOpenSub(p, 'sakuna', 'centre-readiness') || !can(p, 'sakuna', 'Centre readiness', 'View')) return;
+    const c = this.chosen();
+    if (this.embedded() || !c || !this.opensReadiness()) return;
     try {
       const r = await this.readinessApi.get(c.id, this.controller.signal);
       if (this.valid(n) && this.chosen()?.id === c.id) this.readiness.set(r);

@@ -4,14 +4,27 @@ import { plainKey } from '../../core/plain-words';
 import { CentreSummary } from './centre-summary';
 import { BarangayChips, BarangayFilter, BarangayFilterState, BarangayOption } from '../board/barangay-filter';
 import { LocationPicker, PickedLocation } from './location-picker';
-import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
 import { typedWork } from '../../core/typed-work';
-import { ApiError, FieldLabels, describeError, noSuchRecord } from '../../core/api-client';
+import { ApiError, FieldLabels, describeError, isStaleWrite, noSuchRecord } from '../../core/api-client';
+import { keepTyped } from '../../core/keep-typed';
 import {
   CentreProfilesApi,
   CentreProfile,
@@ -483,6 +496,7 @@ export class LiveCentreProfiles {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private destroy = inject(DestroyRef);
   readonly view = this.route.snapshot.data['view'] as 'registry' | 'profile' | 'map' | 'unavailable';
   private routeId = toSignal(this.route.paramMap.pipe(map((p) => p.get('id'))), { initialValue: this.route.snapshot.paramMap.get('id') });
@@ -586,7 +600,7 @@ export class LiveCentreProfiles {
       expires: this.expires(),
       reason: this.reviewReason(),
       // Setup, open in its box, asks for itself on Close; Back and a reload are asked about here.
-      setup: !!this.setupForm()?.dirty(),
+      setup: !!this.setupForm()?.unsaved(),
     }),
     write: (v) => {
       this.draft.set(v.profile);
@@ -723,17 +737,38 @@ export class LiveCentreProfiles {
     const g = this.generation;
     this.busy.set(true);
     this.error.set('');
+    this.nameTaken.set(false);
     try {
       await task(g);
     } catch (e) {
       if (g === this.generation) {
         this.error.set(describeError(e, PROFILE_LABELS));
-        if (e instanceof ApiError && e.status === 409) this.conflict.set(true);
+        // X1 (25 Dec 2026): only a newer saved version is a clash. A name another center has is about one box: it turns
+        // red and everything typed stays open to correct and save.
+        if (isStaleWrite(e)) {
+          this.conflict.set(true);
+          // The card says it; "Reload it and try again" above it would tell people to throw their typing away.
+          this.error.set('');
+        }
+        if (e instanceof ApiError && e.code === 'CENTRE_DUPLICATE') this.refuseName();
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.clearProtected();
       }
     } finally {
       if (g === this.generation) this.busy.set(false);
     }
+  }
+  /** X1: the name typed belongs to another center; the box is red, with the reason under it, until it is changed. */
+  readonly nameTaken = signal(false);
+  private refuseName() {
+    this.nameTaken.set(true);
+    afterNextRender(
+      () => {
+        const box = this.host.nativeElement.querySelector<HTMLElement>('.cform input[name="name"]');
+        box?.scrollIntoView?.({ block: 'center' });
+        box?.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
   }
   private async initial() {
     if (this.view === 'unavailable') return;
@@ -782,7 +817,10 @@ export class LiveCentreProfiles {
     if (!this.typed.bringBack()) return;
     if (this.dirty()) this.dialog.set('profile');
     else if (this.record() && this.shareEvidence()) this.dialog.set('share');
-    this.notice.set('What you typed before is back. Check it, then save it.');
+    const said = 'What you typed before is back. Check it, then save it.';
+    // Said in the profile box when it opens over the page, as `keepMine` does.
+    if (this.dialog() === 'profile') this.kept.set(said);
+    this.notice.set(said);
   }
   /** The readiness record and the setup, for the Readiness and Setup cards. Each is optional: a card says why it is empty. */
   private async loadOperations(g: number, id: string) {
@@ -915,6 +953,8 @@ export class LiveCentreProfiles {
     this.draft.set(structuredClone(c.state.profile));
     this.latest.set(null);
     this.conflict.set(false);
+    this.kept.set('');
+    this.nameTaken.set(false);
     this.readRequired.set(false);
     this.history.set([]);
     this.historyNext.set(null);
@@ -928,6 +968,10 @@ export class LiveCentreProfiles {
     this.typed.settled();
   }
   setText(key: 'name' | 'address' | 'manager' | 'contact' | 'location_source' | 'source_evidence' | 'barangay_id', value: string) {
+    if (key === 'name' && this.nameTaken()) {
+      this.nameTaken.set(false);
+      this.error.set('');
+    }
     this.draft.update((p) => ({ ...p, [key]: value }));
     this.attested.set(false);
   }
@@ -1101,7 +1145,9 @@ export class LiveCentreProfiles {
     ];
     return all.filter((m) => m[2]);
   });
-  readonly saveBad = computed<ReadonlySet<string>>(() => new Set(this.saveTried() ? this.saveMissing().map((m) => m[0]) : []));
+  readonly saveBad = computed<ReadonlySet<string>>(
+    () => new Set([...(this.saveTried() ? this.saveMissing().map((m) => m[0]) : []), ...(this.nameTaken() ? ['name'] : [])]),
+  );
   /** FI-1 (24 Dec 2026): Save pressed on a change that ends the readiness approval: asked first, in a dialog. */
   readonly confirmEnds = signal(false);
   /** FI-1: after that save, the center's readiness page opens, where it is sent for approval again. */
@@ -1180,6 +1226,28 @@ export class LiveCentreProfiles {
       this.notice.set('Latest saved profile loaded; your input was discarded and nothing was saved.');
       if (this.id !== c.id) void this.router.navigate(['/sakuna/centre-profiles/profile', c.id], { replaceUrl: true });
     }
+  }
+  /** Said in the form after Keep what I typed, until it is saved. */
+  readonly kept = signal('');
+  /**
+   * I2 (25 Dec 2026): what this person changed, put on the center as it is saved now. Boxes they left alone take the
+   * other person's values, so saving undoes nobody's work. The sharing details typed stay too. Nothing is saved yet.
+   */
+  keepMine() {
+    const c = this.latest(),
+      was = this.record();
+    if (!c || !was || c.id !== was.id || this.busy()) return;
+    const profile = keepTyped(was.state.profile, this.draft(), c.state.profile),
+      stillTyped = this.typed.carry(['evidence', 'checked', 'expires', 'reason', 'setup']);
+    this.apply(c);
+    this.draft.set(profile);
+    stillTyped();
+    this.error.set('');
+    const said = this.dirty()
+      ? 'What you typed is kept on the latest saved profile. Check it, then press Save privately.'
+      : 'This is the latest saved center. Nothing was saved.';
+    this.kept.set(said);
+    this.notice.set(said);
   }
   selectMap(id: string) {
     if (this.busy()) return;
@@ -1267,7 +1335,7 @@ export class LiveCentreProfiles {
     return canOpenSub(p, 'sakuna', 'centre-configuration') && can(p, 'sakuna', 'Centre configuration', 'View');
   }
   closeDialog() {
-    if (this.dialog() === 'setup' && this.setupForm()?.dirty() && !confirm('Close and discard unsaved setup changes?')) return;
+    if (this.dialog() === 'setup' && this.setupForm()?.unsaved() && !confirm('Close and discard unsaved setup changes?')) return;
     // N28: Esc, X, Cancel and a click beside the box all come here.
     if (this.dialog() === 'profile' && this.dirty() && !confirm('Close and discard unsaved profile changes?')) return;
     if (this.dialog() === 'review' && this.reviewReason().trim() && !confirm('Close and discard the reason you typed?')) return;
@@ -1487,7 +1555,7 @@ export class LiveCentreProfiles {
     if (!part || SETUP.findIndex(([k]) => k === part) > reach) part = first;
     if (this.dialog() === 'setup') {
       if (part === this.setupPart()) return;
-      if (this.setupForm()?.dirty() && !confirm('Open another part and discard unsaved changes?')) return;
+      if (this.setupForm()?.unsaved() && !confirm('Open another part and discard unsaved changes?')) return;
     }
     this.setupPart.set(part);
     this.sendError.set('');

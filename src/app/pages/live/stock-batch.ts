@@ -15,6 +15,7 @@ import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
 import { Pager, pageOf } from '../pager';
+import { BatchExpiry } from './batch-expiry';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { StockHistory } from './stock-history';
 import { STOCK_BASE } from './stock-list';
@@ -27,7 +28,7 @@ import { STOCK_BASE } from './stock-list';
  */
 @Component({
   selector: 'app-stock-batch',
-  imports: [RouterLink, Icon, BackLink, NotHere, Pager, ReliefTabs, StockHistory],
+  imports: [RouterLink, Icon, BackLink, BatchExpiry, NotHere, Pager, ReliefTabs, StockHistory],
   template: `
     @if (canView()) {
       <app-relief-tabs scope="none" active="stock" />
@@ -66,6 +67,9 @@ import { STOCK_BASE } from './stock-list';
       <p class="rhint" role="status" aria-live="polite">Reading the batch…</p>
     }
     @if (lot(); as l) {
+      @if (l.expiry_kind === 'unknown' && l.record_expiry) {
+        <app-batch-expiry [lot]="l" (changed)="load()" />
+      }
       <div class="bgrid">
         <section class="rcard" aria-labelledby="now-h">
           <h2 id="now-h">Stock now</h2>

@@ -5,8 +5,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
-import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, PinnedDisasters } from '../../core/disasters-api';
-import { Disasters, day, disasterViews } from './disasters';
+import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, PinnedDisasters, endBefore, rememberEnd } from '../../core/disasters-api';
+import { Disasters, day, disasterViews, endRefusal } from './disasters';
 import { IncidentRegisterApi, RegisterItem } from '../../core/incident-register-api';
 import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
 import { ReliefApi, ReliefCycle } from '../../core/relief-api';
@@ -549,7 +549,7 @@ describe('Sakuna step 2: Disasters', () => {
       .find((b) => b.textContent?.trim() === 'Generate SitRep')!
       .click();
     await new Promise((r) => setTimeout(r));
-    expect(s.api.createSitrep).toHaveBeenCalledWith('d1', expect.any(String));
+    expect(s.api.createSitrep).toHaveBeenCalledWith('d1', { client_uuid: expect.any(String), last_number: 2 });
     expect(go).toHaveBeenCalledWith(['/sakuna/disasters', 'd1', 'sitreps', 'new-sitrep']);
     TestBed.resetTestingModule();
     const none = await setup({
@@ -670,6 +670,23 @@ describe('Sakuna step 2: Disasters', () => {
     expect(link('Publish an advisory')!.getAttribute('href')).toBe(
       '/sakuna/advisories-and-alerts/compose?disaster=Sample%20typhoon&event=d1',
     );
+  });
+
+  it('Edge cases L9: a report already found a duplicate is not counted as awaiting validation', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      linked: [LINKED[0], LINKED[1], linkedRow('c4', 'received', { decision: 'duplicate' })],
+      who: person({ 'Reports & executive': ['View'], 'Incident reports': ['View'], 'Command & response': ['View'] }),
+    });
+    await until(() => s.text().includes('IR-2026-0433'));
+    const card = Array.from(s.el().querySelectorAll('.cards4 app-kpi-card'))
+      .map((c) => c.textContent!.replace(/\s+/g, ' ').trim())
+      .find((c) => c.includes('Awaiting validation'))!;
+    expect(card).toContain('Awaiting validation1');
+    expect(card).toContain('1 reviewed, to be closed');
+    // The linked list names what the review found.
+    const row = Array.from(s.el().querySelectorAll('table.q tbody tr')).find((r) => r.textContent!.includes('IR-2026-0436'))!;
+    expect(row.textContent).toContain('Duplicate');
   });
 
   it('board 6: once advisories carry their disaster, only this disaster’s are counted and listed', async () => {
@@ -805,18 +822,22 @@ describe('Sakuna step 2: Disasters', () => {
     button('Keep it open')!.click();
     s.harness.fixture.detectChanges();
     expect(button('Yes, mark as completed')).toBeUndefined();
+    const kind = s.el().querySelector<HTMLSelectElement>('#dz-hazard-edit')!;
+    kind.value = 'flood';
+    kind.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(s.api.update).toHaveBeenCalledWith('d1', expect.objectContaining({ hazard: 'flood' })));
+    await vi.waitFor(() => {
+      s.harness.fixture.detectChanges();
+      expect(button('Mark as completed')!.disabled).toBe(false);
+    });
     button('Mark as completed')!.click();
     s.harness.fixture.detectChanges();
     button('Yes, mark as completed')!.click();
     await vi.waitFor(() => expect(s.api.update).toHaveBeenCalledWith('d1', expect.objectContaining({ state: 'completed' })));
-    const kind = s.el().querySelector<HTMLSelectElement>('#dz-hazard-edit')!;
-    await vi.waitFor(() => {
-      s.harness.fixture.detectChanges();
-      expect(kind.disabled).toBe(false);
-    });
-    kind.value = 'flood';
-    kind.dispatchEvent(new Event('change'));
-    await vi.waitFor(() => expect(s.api.update).toHaveBeenCalledWith('d1', expect.objectContaining({ hazard: 'flood' })));
+    // Desk check L2 (25 Dec 2026): a completed disaster keeps its kind and signal level until it is marked active again.
+    await vi.waitFor(() => expect(s.text()).toContain('Mark it as active to change them.'));
+    expect(s.el().querySelector('#dz-hazard-edit')).toBeNull();
+    expect(s.el().querySelector('#dz-level-edit')).toBeNull();
   });
 
   it('S1 (25 Dec 2026): Mark as completed moves focus to the question, and Keep it open gives it back to the button', async () => {
@@ -1016,6 +1037,170 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     button(s, 'Yes, mark as completed')!.click();
     await until(() => s.api.update.mock.calls.length > 0);
     expect(s.api.update).toHaveBeenCalledWith('d1', expect.objectContaining({ state: 'completed' }));
+  });
+
+  const press = (s: { el: () => HTMLElement }, t: string) => button(s, t)!.click();
+  const setEnd = (s: { el: () => HTMLElement }, v: string) => {
+    const box = s.el().querySelector<HTMLInputElement>('#dz-ended')!;
+    box.value = v;
+    box.dispatchEvent(new Event('input'));
+  };
+
+  it('desk check L3 (25 Dec 2026): opening a completed disaster again asks first and says what happens to its dates', async () => {
+    const ended = disaster({ id: 'l3', state: 'completed', ended_on: '2026-09-30', level: 'none' });
+    const s = await setup({ url: '/sakuna/disasters/l3', one: item(ended) });
+    press(s, 'Mark as active');
+    expect(s.api.update).not.toHaveBeenCalled();
+    const q = () => s.el().querySelector('[aria-labelledby="dz-back-q"]')?.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(q()).toContain('It is completed and ended on 30 Sep 2026. That end date is taken off while it is open.');
+    expect(q()).toContain('their due dates count from the end date you give then; 30 Sep 2026 is filled in for you.');
+    press(s, 'Keep it completed');
+    expect(q()).toBe('');
+    // The older server takes the end date off and says nothing about it: this page still holds it.
+    const open = disaster({ id: 'l3', version: 2, state: 'active', ended_on: null, level: 'none' });
+    s.api.update.mockResolvedValueOnce(open);
+    s.api.get.mockResolvedValue(item(open));
+    press(s, 'Mark as active');
+    press(s, 'Yes, mark as active');
+    await until(() => s.text().includes('It had ended on 30 Sep 2026 before it was opened again.'));
+    expect(s.api.update).toHaveBeenCalledWith('l3', { expected_version: 1, state: 'active' });
+    await until(() => button(s, 'Mark as completed')?.disabled === false);
+    press(s, 'Mark as completed');
+    await until(() => !!s.el().querySelector('#dz-ended'));
+    expect(s.el().querySelector<HTMLInputElement>('#dz-ended')!.value).toBe('2026-09-30');
+    expect(s.el().querySelector('#dz-done-finals')!.textContent).toContain('An end date of 30 Sep 2026 starts the final reports');
+    s.api.update.mockResolvedValueOnce(disaster({ id: 'l3', version: 3, state: 'completed', ended_on: '2026-09-30' }));
+    press(s, 'Yes, mark as completed');
+    await until(() => s.api.update.mock.calls.length === 2);
+    expect(s.api.update).toHaveBeenLastCalledWith('l3', { expected_version: 2, state: 'completed', ended_on: '2026-09-30' });
+  });
+
+  it('L3: the question takes the focus, and Escape or Keep it completed gives it back to the button that asked', async () => {
+    const ended = disaster({ id: 'l3', state: 'completed', ended_on: '2026-09-30', level: 'none' });
+    const s = await setup({ url: '/sakuna/disasters/l3', one: item(ended) });
+    const question = () => s.el().querySelector<HTMLElement>('[aria-labelledby="dz-back-q"]');
+    const focused = (id: string) =>
+      until(
+        () => document.activeElement?.id === id,
+        () => s.harness.fixture.detectChanges(),
+      );
+    press(s, 'Mark as active');
+    await focused('dz-back-q');
+    question()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await focused('dz-to-active');
+    expect(question()).toBeNull();
+    press(s, 'Mark as monitoring');
+    await focused('dz-back-q');
+    press(s, 'Keep it completed');
+    await focused('dz-to-monitoring');
+    expect(s.api.update).not.toHaveBeenCalled();
+  });
+
+  it('L3: the earlier end date comes from the server when it keeps one', () => {
+    expect(endBefore(disaster({ id: 'x1', previous_ended_on: '2026-10-02' }))).toBe('2026-10-02');
+    rememberEnd(disaster({ id: 'x2', state: 'completed', ended_on: '2026-10-03' }));
+    expect(endBefore(disaster({ id: 'x2' }))).toBe('2026-10-03');
+    expect(endBefore(disaster({ id: 'x2', previous_ended_on: null }))).toBeNull();
+    expect(endBefore(disaster({ id: 'x2', state: 'completed', ended_on: '2026-10-03' }))).toBeNull();
+  });
+
+  it('L3: an end date that can’t be right is said under its box, and the question stays open', async () => {
+    const s = await setup({ url: '/sakuna/disasters/d1' });
+    press(s, 'Mark as completed');
+    await until(() => !!s.el().querySelector('#dz-ended'));
+    setEnd(s, '2026-09-01');
+    press(s, 'Yes, mark as completed');
+    expect(s.el().querySelector('#dz-ended-err')!.textContent).toContain('It started on 24 Sep 2026');
+    expect(s.api.update).not.toHaveBeenCalled();
+    s.api.update.mockRejectedValueOnce(
+      new ApiError(409, 'RECORDS_AFTER_END', 'x', { field: 'ended_on', latest: '2026-10-05', records: { damage_reports: 2, sitreps: 1 } }),
+    );
+    setEnd(s, '2026-10-01');
+    press(s, 'Yes, mark as completed');
+    await until(() => !!s.el().querySelector('#dz-ended-err'));
+    expect(s.el().querySelector('#dz-ended-err')!.textContent).toBe(
+      'It has 2 damage reports and 1 SitRep up to 5 Oct 2026, after this end date. Give 5 Oct 2026 or a later day.',
+    );
+    expect(s.el().querySelector<HTMLInputElement>('#dz-ended')!.value).toBe('2026-10-01');
+    expect(endRefusal(new ApiError(409, 'VERSION_CONFLICT', 'x'))).toBeNull();
+  });
+
+  it('desk check L4 (25 Dec 2026): the question asked about one disaster closes when the next one opens', async () => {
+    const s = await setup({ url: '/sakuna/disasters/d1', who: everyone(), relief: [op('o1')] });
+    press(s, 'Mark as completed');
+    await until(() => s.text().includes('Sample relief o1, its relief operation'));
+    s.api.get.mockResolvedValue(item(disaster({ id: 'd2', name: 'Sample storm two' })));
+    await s.go('/sakuna/disasters/d2');
+    await until(() => s.text().includes('Sample storm two'));
+    expect(button(s, 'Yes, mark as completed')).toBeUndefined();
+    s.relief.cycles.mockReturnValue(new Promise(() => undefined));
+    press(s, 'Mark as completed');
+    expect(s.text()).toContain('Mark Sample storm two as completed?');
+    expect(s.text()).not.toContain('Sample relief o1');
+  });
+
+  describe('desk check X2 (25 Dec 2026): Generate never makes a second SitRep by accident', () => {
+    const sitreps = async () => {
+      const s = await setup({
+        url: '/sakuna/disasters/d1?tab=sitreps',
+        who: person({ 'Reports & executive': ['View', 'Generate reports', 'Manage disasters'] }),
+      });
+      const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      return { ...s, go };
+    };
+    it('after a lost answer the same request is sent again', async () => {
+      const s = await sitreps();
+      s.api.createSitrep.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+      press(s, 'Generate SitRep');
+      await until(() => !!button(s, 'Check and generate') && !button(s, 'Check and generate')!.disabled);
+      expect(s.text()).toContain('this SitRep may already be made');
+      press(s, 'Check and generate');
+      await until(() => s.go.mock.calls.length > 0);
+      const [first, second] = s.api.createSitrep.mock.calls;
+      expect(second).toEqual(first);
+      expect(s.go).toHaveBeenCalledWith(['/sakuna/disasters', 'd1', 'sitreps', 'new-sitrep']);
+    });
+    it('a SitRep filed from another tab is shown, and one more press makes the next on purpose', async () => {
+      const s = await sitreps();
+      s.api.createSitrep.mockRejectedValueOnce(
+        new ApiError(409, 'SITREP_ALREADY_MADE', 'x', {
+          count: 3,
+          latest: { id: 'r3', number: 3, by_name: 'MDRRMO Staff 2', cutoff_at: '2026-09-24T04:00:00Z' },
+        }),
+      );
+      s.api.get.mockResolvedValue(item(disaster(), 120, sitrep({ count: 3 })));
+      press(s, 'Generate SitRep');
+      await until(() => s.text().includes('SitRep 3 was made by MDRRMO Staff 2'));
+      expect(s.el().querySelector('.note.warn a')!.getAttribute('href')).toBe('/sakuna/disasters/d1/sitreps/r3');
+      expect(s.go).not.toHaveBeenCalled();
+      await until(() => !button(s, 'Generate SitRep')!.disabled);
+      press(s, 'Generate SitRep');
+      await until(() => s.go.mock.calls.length > 0);
+      const [first, second] = s.api.createSitrep.mock.calls;
+      expect(second[1].last_number).toBe(3);
+      expect(second[1].client_uuid).not.toBe(first[1].client_uuid);
+    });
+    it('an older server, which doesn’t know the number, is asked for a newer SitRep first, then sent the same reference', async () => {
+      const s = await sitreps();
+      const old = () => new ApiError(400, 'VALIDATION_FAILED', 'x');
+      s.api.createSitrep.mockRejectedValueOnce(old());
+      press(s, 'Generate SitRep');
+      await until(() => s.go.mock.calls.length > 0);
+      const [first, second] = s.api.createSitrep.mock.calls;
+      expect(second).toEqual(['d1', { client_uuid: first[1].client_uuid }]);
+      // Someone filed SitRep 3 meanwhile: it is shown and nothing is made.
+      s.go.mockClear();
+      s.api.createSitrep.mockClear();
+      s.api.createSitrep.mockRejectedValueOnce(old());
+      s.api.get.mockResolvedValue(
+        item(disaster(), 120, sitrep({ count: 3, reports: [{ id: 'r3', number: 3, created_at: '2026-09-24T04:00:00Z', kind: 'sitrep' }] })),
+      );
+      await until(() => !button(s, 'Generate SitRep')!.disabled);
+      press(s, 'Generate SitRep');
+      await until(() => s.text().includes('SitRep 3 was made'));
+      expect(s.api.createSitrep).toHaveBeenCalledTimes(1);
+      expect(s.go).not.toHaveBeenCalled();
+    });
   });
 
   it('FI-21: with nothing open the person can see, it says so', async () => {

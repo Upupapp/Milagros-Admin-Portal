@@ -2,7 +2,7 @@ import { Component, ElementRef, computed, effect, inject, signal, untracked } fr
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { RegisterItem, residentStatus } from '../../core/incident-register-api';
+import { RegisterItem, residentStatus, reviewedNoTeam } from '../../core/incident-register-api';
 import { Icon } from '../../core/ui';
 import { ExportButtons } from '../live/export-buttons';
 import { IncidentSummary } from '../live/incident-summary';
@@ -18,7 +18,7 @@ import { IncidentPanel, IncidentPanelView, incidentSeverity } from './incident-p
 import { IncidentProgress, StepProgress, statusStepStates } from '../step-progress';
 import { load, save } from '../../core/persist';
 import { mapPoint } from '../../core/centre-map';
-import { RESIDENT_PHASE, phaseTone } from '../../core/status';
+import { phaseTone, residentView } from '../../core/status';
 import { RowOpen } from '../row-open';
 
 const TYPE_ICON: Record<string, string> = {
@@ -176,7 +176,7 @@ const TYPE_ICON: Record<string, string> = {
                     <!-- DR-17 (24 Dec 2026): the urgency beside each report here too (the staff rating once reviewed, else as reported), as "List only" shows it. -->
                     <td class="sev" data-label="Urgency">@if (severity(x)) { <span [class]="'tag tone-' + sevTone(x)">{{ severity(x) }}</span> } @else { <span class="s">Not given</span> }</td>
                     <td class="disaster" data-label="Disaster">{{ disasterLabel(x) }}</td>
-                    <td data-label="Step">@if (x.kind === 'command') { <app-incident-progress compact [phase]="x.phase" [app]="residentStatus(x)" /> } @else { <app-step-progress compact label="Status of this older-app report" [steps]="legacyStatuses" [states]="legacyStates(x)" doneLabel="Closed" /> }</td>
+                    <td data-label="Step">@if (x.kind === 'command') { <app-incident-progress compact [phase]="x.phase" [decision]="x.decision" [app]="residentStatus(x)" /> } @else { <app-step-progress compact label="Status of this older-app report" [steps]="legacyStatuses" [states]="legacyStates(x)" doneLabel="Closed" /> }</td>
                     <td class="r" data-label="Updated"><a [routerLink]="route(x)" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + x.ref">{{ waited(x.updated_at) }} ago</a></td>
                   </tr>
                 }</tbody>
@@ -209,7 +209,7 @@ const TYPE_ICON: Record<string, string> = {
                   <td class="rp"><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.title || 'Untitled' }}</span></button>
                     <span class="s"><a class="ref" [routerLink]="route(x)" (click)="$event.stopPropagation()">{{ x.ref }}</a> · {{ x.barangay || 'Barangay not recorded' }} · {{ typeLabel(x.type) }} · {{ sourceLabel(x) }}</span></td>
                   <td class="disaster" data-label="Disaster">{{ disasterLabel(x) }}</td>
-                  <td class="stp" data-label="Step">@if (x.kind === 'command') { <app-incident-progress compact [phase]="x.phase" [app]="residentStatus(x)" /> } @else { <app-step-progress compact label="Status of this older-app report" [steps]="legacyStatuses" [states]="legacyStates(x)" doneLabel="Closed" /> }</td>
+                  <td class="stp" data-label="Step">@if (x.kind === 'command') { <app-incident-progress compact [phase]="x.phase" [decision]="x.decision" [app]="residentStatus(x)" /> } @else { <app-step-progress compact label="Status of this older-app report" [steps]="legacyStatuses" [states]="legacyStates(x)" doneLabel="Closed" /> }</td>
                   <td class="r" data-label="Waiting">@if (x.phase !== 'closed' && x.phase !== 'legacy_closed' && x.legacy_status !== 'Closed') { <span class="w">{{ waited(x.received_at) }}</span> }@if (severity(x)) { <span [class]="'tag tone-' + sevTone(x)">{{ severity(x) }}</span> }</td>
                 </tr>
               }</tbody>
@@ -290,7 +290,7 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
    * on a call hear "mine says Processing" and see it here. The incident page itself also reads a staff review's outcome.
    */
   protected residentView(x: RegisterItem) {
-    return residentStatus(x) && x.phase ? (RESIDENT_PHASE[x.phase] ?? null) : null;
+    return residentStatus(x) && x.phase ? residentView(x.phase, x.decision) : null;
   }
   /** How many of the Filters panel's filters are on (type, disaster, each date). */
   protected readonly panelOn = computed(() => {
@@ -408,6 +408,7 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
         this.waited(x.received_at) + ' ago',
       ].join(' · '),
       phase: x.kind === 'command' ? x.phase : null,
+      decision: x.decision ?? null,
       app: this.residentView(x)?.status ?? null,
       legacy: x.kind === 'legacy' ? { statuses: this.legacyStatuses, status: x.legacy_status } : null,
       facts: [
@@ -421,7 +422,11 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
       location: x.location?.description
         ? { text: x.location.description, unverified: x.location.mode === 'manual' || x.location.mode === 'device_approximate' }
         : null,
-      primary: this.canValidate(x) ? { label: 'Validate report', link: ['/sakuna/command-and-response/validate', x.id] } : null,
+      primary: this.canValidate(x)
+        ? { label: 'Validate report', link: ['/sakuna/command-and-response/validate', x.id] }
+        : this.canCloseReviewed(x)
+          ? { label: 'Close the incident', link: ['/sakuna/command-and-response/closure', x.id] }
+          : null,
       open: { label: 'Open report', link: this.route(x), sr: x.ref },
     };
   });
@@ -431,8 +436,14 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
     return (
       x.kind === 'command' &&
       x.phase === 'received' &&
+      !reviewedNoTeam(x) &&
       canOpenSub(me, 'sakuna', 'command-and-response') &&
       can(me, 'sakuna', 'Command & response', 'Verify')
     );
+  }
+  /** Edge cases (25 Dec 2026): a report found a duplicate or not actionable only needs closing, as the queue's panel offers it. */
+  protected canCloseReviewed(x: RegisterItem) {
+    const me = this.who.current();
+    return reviewedNoTeam(x) && canOpenSub(me, 'sakuna', 'command-and-response') && can(me, 'sakuna', 'Command & response', 'Respond');
   }
 }

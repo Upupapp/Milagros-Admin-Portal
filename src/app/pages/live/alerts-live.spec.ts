@@ -399,6 +399,76 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
       .find((b) => b.textContent!.trim() === text)!
       .click();
 
+  it('a short connection drop keeps the typed draft and never says someone saved a newer version (I45, 25 Dec 2026)', async () => {
+    const { page, api, el, fixture } = await render(undefined, 'a');
+    page.setField('title', 'Typed title');
+    window.dispatchEvent(new Event('offline'));
+    fixture.detectChanges();
+    expect(page.bundle()).toBeNull();
+    expect(el.textContent).toContain('You are offline. What you typed is kept');
+    window.dispatchEvent(new Event('online'));
+    await until(
+      () => !!page.bundle(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    expect(page.conflict()).toBe(false);
+    expect(page.error()).toBe('');
+    expect(el.textContent).not.toContain('Someone saved a newer version');
+    expect(page.draft().title).toBe('Typed title');
+    expect(el.querySelector('.cform')).not.toBeNull();
+    expect(api.edit).not.toHaveBeenCalled();
+  });
+  it('a real change is compared, and Keep what I typed saves on the newer version (I2, 25 Dec 2026)', async () => {
+    const { page, api, el, fixture } = await render(undefined, 'a');
+    const first = await api.get('a');
+    page.setField('title', 'Typed title');
+    page.typed.touch();
+    const theirs = structuredClone(first);
+    theirs.advisory.version = 5;
+    theirs.advisory.content.body = 'Their message';
+    api.get.mockResolvedValue(theirs);
+    window.dispatchEvent(new Event('offline'));
+    window.dispatchEvent(new Event('online'));
+    await until(
+      () => !!page.latest(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    expect(page.conflict()).toBe(true);
+    click(el, 'Keep what I typed');
+    await until(
+      () => !!page.bundle() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    expect(page.conflict()).toBe(false);
+    expect(page.bundle()!.advisory.version).toBe(5);
+    expect(page.draft()).toMatchObject({ title: 'Typed title', body: 'Their message' });
+    expect(page.typed.dirty()).toBe(true);
+    // Published meanwhile: its words can't change, so keeping them isn't offered.
+    const live = structuredClone(theirs);
+    live.advisory.version = 6;
+    live.advisory.state = 'Published';
+    live.advisory.published_at = new Date().toISOString();
+    api.get.mockResolvedValue(live);
+    await page.refreshAuthority();
+    fixture.detectChanges();
+    expect(page.conflict()).toBe(true);
+    expect(Array.from(el.querySelectorAll('button')).map((b) => b.textContent!.trim())).not.toContain('Keep what I typed');
+    expect(el.textContent).toContain('its words can’t be changed any more');
+    expect(page.draft().title).toBe('Typed title');
+  });
+  it('a draft saved on the New advisory page is never saved as a second one while its copy can’t be read (I45)', async () => {
+    const { page, api } = await render();
+    page.setField('title', 'Typed title');
+    page.currentId.set('a');
+    api.get.mockRejectedValue(new ApiError(0, 'NETWORK', 'offline'));
+    await page.save();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(page.error()).toContain('What you typed is kept');
+    expect(page.draft().title).toBe('Typed title');
+  });
   it('turns the provider sentence into two chips and the long paragraph into an "i"', async () => {
     const { el } = await render();
     expect(Array.from(el.querySelectorAll('.chead .pchips .pill')).map((p) => p.textContent)).toEqual([
@@ -2066,6 +2136,22 @@ describe('Edge cases N27 and N29 (25 Dec 2026): a typed advisory is not lost wit
     expect(page.draft().body).toBe('Saved message');
     expect(page.error()).toContain('What you typed is still here.');
     expect(page.typed.dirty()).toBe(true);
+  });
+  it('a draft first saved on this page is read again after a refused save, so the next Save can’t make a second advisory', async () => {
+    const { page, api, fixture, type } = await open(null);
+    page['apply'](saved());
+    fixture.detectChanges();
+    type('New title');
+    api.edit.mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'Refused'));
+    await page.save();
+    await until(() => !page.busy() && !!page.bundle());
+    expect(page.bundle()!.advisory.id).toBe('a1');
+    expect(page.draft().title).toBe('New title');
+    expect(page.typed.dirty()).toBe(true);
+    api.edit.mockResolvedValue(saved());
+    await page.save();
+    expect(api.edit).toHaveBeenCalledTimes(2);
+    expect(api.create).not.toHaveBeenCalled();
   });
   it('when the advisory can no longer be read, nothing of it stays on the page', async () => {
     const { page, api, type } = await open('a1');

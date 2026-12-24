@@ -529,7 +529,7 @@ describe('isStaleWrite (QA, 10 Dec 2026)', () => {
       describeError(new ApiError(409, 'RESPONSE_REQUIRED', 'Record response, or reviewed duplicate/not-actionable exception')),
     ).toContain('once the response has started');
     expect(describeError(new ApiError(400, 'NO_HANDOFF_REASON_REQUIRED', 'Explain why receiving handoff does not apply'))).toContain(
-      'Why no receiving coordination applies: fill this in.',
+      'Why not (under “Did another office take in people from this incident?”): fill this in.',
     );
   });
 });

@@ -817,6 +817,40 @@ describe('relief plan (19 Dec 2026): Receive stock names only what the person ca
     expect(page.input().confirmed).toBe(false);
   });
 
+  it('offers “Not known yet” only on a server that records the expiry later (25 Dec 2026)', async () => {
+    const old = await newBatch();
+    const kinds = (el: HTMLElement) => [...box(el, 'Expiry')!.querySelectorAll('option')].map((o) => o.textContent!.trim());
+    expect(kinds(old.el)).not.toContain('Not known yet');
+    expect(old.el.textContent).toContain('stock with no expiry date can’t be received');
+    old.page.expiryLater.set(true);
+    old.fixture.detectChanges();
+    expect(kinds(old.el)).toContain('Not known yet');
+    expect(old.el.textContent).toContain('until its expiry is recorded on the batch’s page');
+    pick(box(old.el, 'Expiry')!, 'unknown');
+    old.fixture.detectChanges();
+    press(old.el, 'Make the batch').click();
+    await until(
+      () => old.batches.create.mock.calls.length === 1,
+      () => old.fixture.detectChanges(),
+    );
+    expect(old.batches.create.mock.calls[0]![0].data).toMatchObject({ expiry_kind: 'unknown', expires_on: null });
+  });
+
+  it('learns from the batches read whether the expiry can be recorded later', async () => {
+    const { page, api } = await receive(['View', 'Receive stock', 'Manage relief catalogue']);
+    expect(page.expiryLater()).toBe(false);
+    // An item with no batch here yet: any batch in the warehouse says it.
+    page.lots.set([]);
+    api.inventory.mockResolvedValue({
+      items: [{ ...lot(), record_expiry: { allowed: false, reasons: ['EXPIRY_ALREADY_RECORDED'] } }],
+      next_cursor: null,
+      server_time: serverTime,
+    });
+    await page.pickBatch('new');
+    await until(() => page.expiryLater());
+    expect(api.inventory).toHaveBeenLastCalledWith('warehouse', undefined, undefined, expect.anything());
+  });
+
   it('FI-59: a reply that never came back is checked by its reference first, so a second press never makes two', async () => {
     const { el, page, fixture, api, batches, made } = await newBatch();
     pick(box(el, 'Expiry')!, 'not_applicable');

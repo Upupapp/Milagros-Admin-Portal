@@ -8,6 +8,7 @@ import { tabByKey } from '../../core/nav';
 import { ReliefStockApi, InventoryContext, StockLot } from '../../core/relief-stock-api';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { ReliefIntakeApi, ASSESSMENT_CONTRACT } from '../../core/relief-intake-api';
+import { notReceivedYet } from '../../core/relief-intake-assessment';
 import { plainQty, unitFor } from '../../core/relief-qty';
 import { ReliefByBarangay, ReliefByItem, SakunaOverviewApi, SakunaSummary, newField, usable } from '../../core/sakuna-analytics-api';
 import { BARANGAYS, bareBarangay } from '../../core/barangays';
@@ -567,9 +568,12 @@ export class ReliefBoard {
     const r = this.ready();
     if (r?.state !== 'counted') return [];
     const n = (label: string) => r.byBarangay.find((b) => b.label === label)?.n ?? 0;
+    // Edge cases L23: packs released and not received yet, once the server lists them under Approved.
+    const left = n('Left the warehouse');
     return [
       { label: 'Approved', n: n('Approved'), tone: 'gr' },
       { label: 'Stock held', n: n('Stock held'), tone: 'b' },
+      ...(left ? [{ label: 'Left the warehouse', n: left, tone: 'b' }] : []),
     ];
   });
   /**
@@ -634,7 +638,8 @@ export class ReliefBoard {
         if (epoch !== this.epoch) return;
         count += r.items.length;
         for (const i of r.items) {
-          const b = i.intake?.stage === 'reserved' ? 'Stock held' : 'Approved';
+          const s = i.intake?.stage,
+            b = s === 'reserved' ? 'Stock held' : notReceivedYet(s) ? 'Left the warehouse' : 'Approved';
           by.set(b, (by.get(b) ?? 0) + 1);
         }
         cursor = r.next_cursor ?? undefined;

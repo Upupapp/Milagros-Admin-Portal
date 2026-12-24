@@ -1,13 +1,26 @@
 import { PlainRecord } from '../plain-record';
 import { DidNote } from '../../core/did-note';
-import { Component, DestroyRef, ElementRef, HostListener, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  HostListener,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { opensFromPerson } from '../../core/guards';
-import { ApiError, badRecordId, describeError } from '../../core/api-client';
+import { ApiError, badRecordId, describeError, isStaleWrite } from '../../core/api-client';
+import { keepTyped } from '../../core/keep-typed';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
 import {
@@ -69,6 +82,16 @@ type DirFilter = 'all' | 'app' | 'staff' | 'due';
 const DAY = 86_400_000;
 /** Codes that mean the contact is outside what this person may open (403s from the directory's scope checks). */
 const OUTSIDE = ['DIRECTORY_OBJECT_SCOPE', 'DIRECTORY_OFFICE_SCOPE'];
+const CHECKED_LATER = 'Checked on can’t be later than today. Choose the day the number was checked.';
+/** The box a refusal is about (X1, I18, 25 Dec 2026): it turns red and stays open, so the value can be corrected and saved. */
+const REFUSED_BOX: Partial<Record<string, keyof CoordinationData>> = {
+  DIRECTORY_CHANNEL_CONFLICT: 'phone',
+  DIRECTORY_LEGACY_ADOPTION_REQUIRED: 'phone',
+  DIRECTORY_PHONE_UNSAFE: 'phone',
+  DIRECTORY_WEBSITE_UNSAFE: 'website',
+  DIRECTORY_SOURCE_NOT_CURRENT: 'source_checked_at',
+  DIRECTORY_SOURCE_WINDOW: 'source_checked_at',
+};
 @Component({
   selector: 'app-coordination-live',
   imports: [
@@ -307,6 +330,7 @@ export class LiveCoordinationPage {
     this.error.set('');
     this.notice.set('');
     this.conflict.set(false);
+    this.refused.set(null);
     this.clearActionInputs();
   }
   private async run(task: (generation: number) => Promise<void>) {
@@ -314,6 +338,7 @@ export class LiveCoordinationPage {
     const generation = this.generation;
     this.busy.set(true);
     this.error.set('');
+    this.refused.set(null);
     try {
       await task(generation);
     } catch (e) {
@@ -322,7 +347,15 @@ export class LiveCoordinationPage {
         // N13: an id the server can't read is a link that leads to no contact, like a 404.
         this.failCode.set(badRecordId(e) ? 'NOT_FOUND' : e instanceof ApiError ? e.code : '');
         this.failText.set(describeError(e));
-        if (e instanceof ApiError && e.status === 409) this.conflict.set(true);
+        // X1 (25 Dec 2026): only a newer saved version is a clash. A number another contact has, or a check that has run
+        // out, is about one box: that box turns red and everything typed stays open to correct and save.
+        if (isStaleWrite(e)) {
+          this.conflict.set(true);
+          // The card says it; "Reload it and try again" above it would tell people to throw their typing away.
+          if (this.view === 'verify') this.error.set('');
+        }
+        const box = e instanceof ApiError && this.view === 'verify' ? REFUSED_BOX[e.code] : undefined;
+        if (box) this.goToRefused(box);
         if (e instanceof ApiError && e.status === 401) this.ownScope.set(null);
         if (e instanceof ApiError && [401, 403].includes(e.status)) {
           this.contact.set(null);
@@ -790,8 +823,30 @@ export class LiveCoordinationPage {
     this.formFromDraft();
     this.latest.set(null);
     this.conflict.set(false);
+    this.refused.set(null);
     this.clearActionInputs();
     this.pending = null;
+  }
+  /** The box the last refusal was about: red, with the reason under it, until it is changed. */
+  readonly refused = signal<keyof CoordinationData | null>(null);
+  /** The same for a value the page itself can tell is wrong. */
+  private refuseBox(box: keyof CoordinationData, why: string) {
+    this.error.set(why);
+    this.goToRefused(box);
+  }
+  /** Marks the box and goes to it once the form is open again. */
+  private goToRefused(box: keyof CoordinationData) {
+    this.refused.set(box);
+    const name = box === 'source_checked_at' ? 'checked_on' : box;
+    if (box === 'website') this.extras.update((s) => new Set([...s, 'website' as const]));
+    afterNextRender(
+      () => {
+        const el = this.host.nativeElement.querySelector<HTMLElement>(`[name="${name}"]`);
+        el?.scrollIntoView?.({ block: 'center' });
+        el?.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
   }
   /** The page's choices read back from the saved contact: Source and link, Same as the office, Covers. */
   private formFromDraft() {
@@ -805,6 +860,11 @@ export class LiveCoordinationPage {
   }
   /** Any change to the contact clears "I checked this number…": the check was of the saved contact. */
   private change(patch: Partial<CoordinationData>) {
+    const refused = this.refused();
+    if (refused && refused in patch) {
+      this.refused.set(null);
+      this.error.set('');
+    }
     this.draft.update((d) => ({ ...d, ...patch }));
     this.attested.set(false);
   }
@@ -881,6 +941,14 @@ export class LiveCoordinationPage {
     if (!at) return;
     const months = this.goodFor() || 6;
     this.change({ source_checked_at: at, source_expires_at: this.addMonths(at, months) });
+    // I18 (25 Dec 2026): a typed day can still be past the calendar's last one; the server refuses it only at Verify.
+    if (this.checkedLater()) {
+      this.error.set(CHECKED_LATER);
+      this.refused.set('source_checked_at');
+    }
+  }
+  private checkedLater() {
+    return this.checkedDay() > manilaDay();
   }
   /** Good for: 6, 12 or 24 months after Checked on; 0 when the saved dates are some other length. */
   readonly goodFor = computed(() => {
@@ -1224,7 +1292,10 @@ export class LiveCoordinationPage {
     ];
     return all.filter((m) => m[2]);
   });
-  readonly bad = computed<ReadonlySet<string>>(() => new Set(this.tried() ? this.missing().map((m) => m[0]) : []));
+  readonly bad = computed<ReadonlySet<string>>(() => {
+    const refused = this.refused();
+    return new Set([...(this.tried() ? this.missing().map((m) => m[0]) : []), ...(refused ? [refused] : [])]);
+  });
   save() {
     const data = structuredClone(this.draft()),
       c = this.contact();
@@ -1236,6 +1307,10 @@ export class LiveCoordinationPage {
       return Promise.resolve();
     }
     this.tried.set(false);
+    if (this.checkedLater()) {
+      this.refuseBox('source_checked_at', CHECKED_LATER);
+      return Promise.resolve();
+    }
     return this.write('save', data, (key) =>
       c ? this.api.edit(c.id, { ...key, data }) : this.api.create({ client_uuid: key.client_uuid, data }),
     );
@@ -1250,6 +1325,19 @@ export class LiveCoordinationPage {
     const d = c.state.data,
       from = Date.parse(d.source_checked_at),
       now = Date.now() - 60_000;
+    // I18: a source that has run out, or was "checked" after today, is refused here in words that say what to change.
+    const until = Date.parse(d.source_expires_at);
+    if (this.checkedLater() || (Number.isFinite(until) && until <= Date.now())) {
+      this.refuseBox(
+        'source_checked_at',
+        this.checkedLater()
+          ? CHECKED_LATER
+          : 'The last check of this number ran out on ' +
+              fmtDate(d.source_expires_at) +
+              '. Check the number again, set Checked on to that day and save. Then verify it.',
+      );
+      return Promise.resolve();
+    }
     const body = {
       attested: true as const,
       evidence: 'Checked against the source: ' + (d.public_source_label || 'the saved source'),
@@ -1283,6 +1371,29 @@ export class LiveCoordinationPage {
       this.apply(c);
       this.notice.set('Latest contact loaded. Your input was discarded; nothing was saved.');
     }
+  }
+  /**
+   * I2 (25 Dec 2026): what this person changed, put on the contact as it is saved now. Boxes they left alone take the
+   * other person's values, so Save changes undoes nobody's work. Nothing is saved until they press it.
+   */
+  keepMine() {
+    const c = this.latest(),
+      was = this.contact();
+    if (!c || !was || this.busy()) return;
+    const data = keepTyped(was.state.data, this.draft(), c.state.data),
+      reason = this.reason(),
+      takeOut = this.takeOut();
+    this.apply(c);
+    this.draft.set(data);
+    this.formFromDraft();
+    this.reason.set(reason);
+    this.takeOut.set(takeOut);
+    this.error.set('');
+    this.notice.set(
+      this.dirty()
+        ? 'What you typed is kept on the latest saved contact. Check it, then press Save changes.'
+        : 'This is the latest saved contact. Nothing was saved.',
+    );
   }
   loadAssignment(compare = false) {
     const person = this.person().trim();

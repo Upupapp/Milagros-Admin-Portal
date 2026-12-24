@@ -581,6 +581,14 @@ describe('Handed out, counted (owner, 22 Dec 2026)', () => {
     expect(queue.mock.calls[0]![0]).toMatchObject({ stage: 'given_out', cycle_id: old, limit: 20 });
     expect(queue.mock.calls[1]![0]).toMatchObject({ cursor: 'p2' });
   });
+  it('Edge cases L23: a pack released from the warehouse and not received yet is not counted', async () => {
+    const at = (stage: string, f: string) => ({ intake: { stage }, family: { family_id: f }, operation: { id: old } });
+    const queue = vi.fn().mockResolvedValue({
+      items: [at('received', 'a'), at('released', 'b'), at('delivery_recorded', 'c'), at('received', 'd')],
+      next_cursor: null,
+    });
+    expect(await countHandedOut({ queue } as never, old)).toEqual({ n: 2, more: false });
+  });
   it('stops after ten pages and says there are more', async () => {
     let i = 0;
     const queue = vi.fn(async () => page(['f' + i++], 'more'));

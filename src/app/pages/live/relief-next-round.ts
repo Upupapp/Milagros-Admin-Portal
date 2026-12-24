@@ -17,7 +17,16 @@ import {
   firstDisasterStartError,
 } from '../../core/disaster-start';
 import { DisasterStartFields } from './disaster-start-fields';
-import { ReliefApi, reliefStageC, type ReliefCycle, type ReliefCycleData, type ReliefOfficeOption } from '../../core/relief-api';
+import {
+  ReliefApi,
+  reliefStageC,
+  type ReliefCycle,
+  type ReliefCycleData,
+  type ReliefOfficeOption,
+  type ReliefReferenceCreate,
+  type ReliefReferenceEdit,
+} from '../../core/relief-api';
+import { noAnswer } from '../../core/lost-answer';
 import { PlanStock, fromSites, fromUnits, planError, planProblem, toSites, toUnits, type PlanRow } from '../../core/relief-plan';
 import { unitFor } from '../../core/relief-qty';
 import { ReliefStockApi } from '../../core/relief-stock-api';
@@ -38,6 +47,17 @@ import { ReliefPlanEditor } from './relief-plan-editor';
 import { ReliefUnfinished } from './relief-unfinished-note';
 
 type Kind = 'regular' | 'disaster';
+/** One save of the operation as it was sent: a new one (no id yet), or a change to the one already made. */
+type SentOperation = { form: string } & (
+  { id: null; body: ReliefReferenceCreate<ReliefCycleData> } | { id: string; body: ReliefReferenceEdit<ReliefCycleData> }
+);
+/** What a start that stopped part way already made or sent; `form` is the form the operation was saved with. */
+interface StartedOperation {
+  event: { key: string; client_uuid: string; id: string | null } | null;
+  sent: SentOperation | null;
+  round: ReliefCycle | null;
+  form: string;
+}
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const manila = (t: number) => new Date(t + 8 * 3600_000);
 /**
@@ -560,6 +580,12 @@ export class ReliefNextRoundPage {
         this.started.round.name +
           ' was made, but moving its programs didn’t finish. Press Start the operation again to carry on, or finish the move from Operations. Leave anyway?',
       );
+    if (this.started?.sent && !this.done())
+      return confirm(
+        'It isn’t clear whether ' +
+          (this.name().trim() || 'the new operation') +
+          ' was made. Press the button again to check: it never makes a second one. Leave anyway?',
+      );
     if (!this.unsaved()) return true;
     const draft = this.draftOf();
     return confirm(
@@ -944,13 +970,16 @@ export class ReliefNextRoundPage {
    * Manila, and never later than today (the server refuses a future day). Kept as the chosen disaster, so trying again
    * after a later step fails does not record it twice.
    */
-  private async recordDisaster(me: string): Promise<string> {
+  private async recordDisaster(me: string, started: StartedOperation): Promise<string> {
+    const body = { ...disasterStartBody(this.newEvent()), source: 'Recorded in the admin portal by ' + me },
+      key = JSON.stringify(body);
+    // The same details keep the same reference, so a lost answer never records the disaster twice.
+    if (started.event?.key !== key) started.event = { key, client_uuid: crypto.randomUUID(), id: null };
+    const event = started.event;
+    if (event.id) return event.id;
     try {
-      const saved = await this.damage.createEvent({
-        client_uuid: crypto.randomUUID(),
-        ...disasterStartBody(this.newEvent()),
-        source: 'Recorded in the admin portal by ' + me,
-      });
+      const saved = await this.damage.createEvent({ client_uuid: event.client_uuid, ...body });
+      event.id = saved.id;
       this.disasters.update((list) => [saved, ...(list ?? [])]);
       this.disaster.set(saved.id);
       return saved.id;
@@ -970,10 +999,44 @@ export class ReliefNextRoundPage {
   }
   /** Makes the round, then moves each relief program's rule to it: save the rule with the new round, then publish it. */
   /**
-   * What a start that stopped part way already made (the disaster record, the operation), kept for the same form, so
-   * pressing Start again carries on instead of making a second one (audit 21 Dec 2026).
+   * What a start that stopped part way already made (the disaster record, the operation), so pressing Start again
+   * carries on instead of making a second one (audit 21 Dec 2026). Desk check X3 (25 Dec 2026): a request whose answer
+   * was lost is kept as it was sent and settled first, and a form changed since is saved on that same operation.
    */
-  private started: { form: string; eventId: string | null; round: ReliefCycle | null } | null = null;
+  private started: StartedOperation | null = null;
+  /** Finds out what became of the last save with no clear answer: read by its reference, else sent again as it was. */
+  private async settle(started: StartedOperation, form: string) {
+    const sent = started.sent;
+    if (!sent) return;
+    if (sent.id === null) {
+      // The server uses the reference as the operation's id. A server before 25 Dec 2026 refuses the same create twice.
+      const made = await this.relief.cycle(sent.body.client_uuid).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      });
+      if (made) {
+        Object.assign(started, { round: made, form: sent.form, sent: null });
+        return;
+      }
+    }
+    try {
+      await this.send(started, sent);
+    } catch (e) {
+      // Refused for good, and the form has changed since: nothing was made, so the new details go as a new save.
+      if (noAnswer(e) || sent.form === form) throw e;
+    }
+  }
+  private async send(started: StartedOperation, sent: SentOperation): Promise<ReliefCycle> {
+    started.sent = sent;
+    try {
+      const round = sent.id === null ? await this.relief.createCycle(sent.body) : await this.relief.editCycle(sent.id, sent.body);
+      Object.assign(started, { round, form: sent.form, sent: null });
+      return round;
+    } catch (e) {
+      if (!noAnswer(e)) started.sent = null;
+      throw e;
+    }
+  }
   /**
    * Relief stage C: `asDraft` saves the operation as a draft (no program moves, it takes no requests); a draft opened to
    * finish is edited, not made again, and starting it moves the programs only after the server has started it.
@@ -1008,52 +1071,57 @@ export class ReliefNextRoundPage {
         draft?.id,
         this.rows(),
       ]);
-      if (this.started?.form !== form) this.started = { form, eventId: null, round: null };
-      const started = this.started;
+      const started = (this.started ??= { event: null, sent: null, round: null, form: '' });
       let eventId: string | null = null;
       if (kind === 'disaster') {
-        eventId = recordNew ? (started.eventId ??= await this.recordDisaster(me)) : this.disaster();
+        eventId = recordNew ? await this.recordDisaster(me, started) : this.disaster();
         if (recordNew) tick(0);
       }
-      const existing: { code: string; name: string; opens_at: string }[] = [];
-      for (let cursor: string | undefined, i = 0; i < 10 && !draft; i++) {
-        const page = await this.relief.cycles({ office_id: office, cursor, limit: 50 });
-        existing.push(...page.items);
-        if (!page.next_cursor) break;
-        cursor = page.next_cursor;
-      }
-      const data: ReliefCycleData = {
-        office_id: office,
+      await this.settle(started, form);
+      let round = started.round;
+      if (!round || started.form !== form) {
+        // Already made by an earlier press: its details are changed, never a second operation made.
+        const at = round ?? draft;
+        const existing: { code: string; name: string; opens_at: string }[] = [];
+        for (let cursor: string | undefined, i = 0; i < 10 && !draft; i++) {
+          const page = await this.relief.cycles({ office_id: office, cursor, limit: 50 });
+          existing.push(...page.items);
+          if (!page.next_cursor) break;
+          cursor = page.next_cursor;
+        }
         // Matrix S S2.79, S7.14: the code starts with the disaster's hazard (TYPHOON-2026-12-R1), not always FLOOD.
-        code:
-          draft?.code ??
-          nextOperationCode(
-            existing,
-            operationWord(
-              kind,
-              recordNew ? this.newEvent().hazard : this.disasterHazards().get(eventId ?? ''),
-              recordNew ? this.newEvent().name : (this.disasters()?.find((e) => e.id === eventId)?.name ?? ''),
-            ),
-          ),
-        name: this.name().trim(),
-        opens_at: this.opens(),
-        closes_at: this.closes(),
-        // A disaster operation names its damage event (plan 4.1); the server refuses one without it.
-        event_id: eventId,
-        active: true,
-        kind,
-        provenance: draft?.provenance ?? {
-          source: 'Started in the admin portal by ' + me,
-          checked_at: new Date(Date.now() - 60_000).toISOString(),
-          expires_at: this.closes(),
-        },
-        ...(draft?.barangay_ids?.length ? { barangay_ids: draft.barangay_ids } : {}),
-        // Relief stage C: sent only to a server that keeps them (an older one refuses unknown fields).
-        ...(this.stageC() ? { draft: asDraft, sites: toSites(this.rows()) } : {}),
-      };
-      const round = (started.round ??= draft
-        ? await this.relief.editCycle(draft.id, { client_uuid: crypto.randomUUID(), expected_version: draft.version, data })
-        : await this.relief.createCycle({ client_uuid: crypto.randomUUID(), data }));
+        const word = operationWord(
+          kind,
+          recordNew ? this.newEvent().hazard : this.disasterHazards().get(eventId ?? ''),
+          recordNew ? this.newEvent().name : (this.disasters()?.find((e) => e.id === eventId)?.name ?? ''),
+        );
+        const data: ReliefCycleData = {
+          office_id: office,
+          code: draft?.code ?? (round?.code.startsWith(word + '-') ? round.code : nextOperationCode(existing, word)),
+          name: this.name().trim(),
+          opens_at: this.opens(),
+          closes_at: this.closes(),
+          // A disaster operation names its damage event (plan 4.1); the server refuses one without it.
+          event_id: eventId,
+          active: true,
+          kind,
+          provenance: draft?.provenance ?? {
+            source: 'Started in the admin portal by ' + me,
+            checked_at: new Date(Date.now() - 60_000).toISOString(),
+            expires_at: this.closes(),
+          },
+          ...(draft?.barangay_ids?.length ? { barangay_ids: draft.barangay_ids } : {}),
+          // Relief stage C: sent only to a server that keeps them (an older one refuses unknown fields).
+          ...(this.stageC() ? { draft: asDraft, sites: toSites(this.rows()) } : {}),
+        };
+        const client_uuid = crypto.randomUUID();
+        round = await this.send(
+          started,
+          at
+            ? { form, id: at.id, body: { client_uuid, expected_version: at.version, data } }
+            : { form, id: null, body: { client_uuid, data } },
+        );
+      }
       tick(first);
       for (const [i, p] of programs.entries()) {
         const model = new ReliefRuleModel(
@@ -1120,7 +1188,15 @@ export class ReliefNextRoundPage {
       // page no longer waits on every program's allowance before saying so.
       if (!asDraft) void this.current.load(true);
     } catch (e) {
-      this.error.set(planError(e, this.plan.look()) ?? (e instanceof Error && !('code' in e) ? e.message : describeError(e as never)));
+      const round = this.started?.round;
+      this.error.set(
+        this.started?.sent
+          ? 'No clear answer came back, so this operation may already be made. Press the button again when the signal is back: it carries on with that one and never makes a second.'
+          : round && e instanceof ApiError && e.code === 'RELIEF_CYCLE_IN_USE'
+            ? round.name +
+              ' was already made and is in use, so these changes can’t be saved on it here. Put them back as they were to carry on, or change it from Operations.'
+            : (planError(e, this.plan.look()) ?? (e instanceof Error && !('code' in e) ? e.message : describeError(e as never))),
+      );
     } finally {
       this.busy.set(false);
     }

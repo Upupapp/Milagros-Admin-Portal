@@ -52,10 +52,24 @@ type SitrepRow = { number: number; created_at: string; kind: string };
  * day it ended is taken as the completing itself, so a SitRep before it is from before. A last change on a later day may
  * be the completing (with an earlier end day given) or a correction after it, so a SitRep made between the day it ended
  * and that change is to check (`check`), as it is when the moment isn't known.
+ *
+ * A server from 25 Dec 2026 keeps the moment itself (`completed_at`), which no later correction moves: with it, a SitRep
+ * is the final one when it was made then or later, and there is nothing to check. Null or missing (an older server, or a
+ * disaster completed before it kept the moment, or imported): the rule above.
  */
-export function finalSitrep(endedOn: string, reports: SitrepRow[] = [], changedAt = ''): { made?: string; check?: string } {
+export function finalSitrep(
+  endedOn: string,
+  reports: SitrepRow[] = [],
+  changedAt = '',
+  completedAt: string | null = null,
+): { made?: string; check?: string } {
   const sitreps = reports.filter((r) => r.kind === 'sitrep').sort((a, b) => b.number - a.number),
-    after = Date.parse(changedAt),
+    completed = Date.parse(completedAt ?? '');
+  if (Number.isFinite(completed)) {
+    const final = sitreps.find((r) => Date.parse(r.created_at) >= completed);
+    return final ? { made: 'SitRep ' + final.number } : {};
+  }
+  const after = Date.parse(changedAt),
     known = Number.isFinite(after),
     made = known ? sitreps.find((r) => Date.parse(r.created_at) >= after) : undefined;
   if (made) return { made: 'SitRep ' + made.number };
@@ -64,8 +78,8 @@ export function finalSitrep(endedOn: string, reports: SitrepRow[] = [], changedA
   return maybe ? { check: 'SitRep ' + maybe.number } : {};
 }
 
-export function finalReports(endedOn: string, reports: SitrepRow[] = [], changedAt = ''): FinalReport[] {
-  const { made, check } = finalSitrep(endedOn, reports, changedAt);
+export function finalReports(endedOn: string, reports: SitrepRow[] = [], changedAt = '', completedAt: string | null = null): FinalReport[] {
+  const { made, check } = finalSitrep(endedOn, reports, changedAt, completedAt);
   return [
     {
       key: 'sitrep',

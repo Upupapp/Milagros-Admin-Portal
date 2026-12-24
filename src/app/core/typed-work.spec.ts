@@ -107,6 +107,33 @@ describe('One question before typed work is lost (edge cases N24, N25, N27 to N2
     expect(ask).not.toHaveBeenCalled();
   });
 
+  it('text kept on top of a newer record still counts as unsaved, and typing it back asks nothing', async () => {
+    const { page, ask, type, router } = await open();
+    type('Typed');
+    const stillTyped = page.typed.carry(['reason']);
+    // Someone else saved first: their version is put in, and what was typed stays on it.
+    page.choice.set('Their choice');
+    page.typed.settled();
+    expect(page.typed.dirty()).toBe(false);
+    stillTyped();
+    expect(page.typed.dirty()).toBe(true);
+    expect(await router.navigateByUrl('/elsewhere')).toBe(false);
+    expect(ask).toHaveBeenCalledOnce();
+    expect(page.reason()).toBe('Typed');
+    type('');
+    expect(page.typed.dirty()).toBe(false);
+  });
+  it('a newer record under a page where nothing was typed asks nothing', async () => {
+    const { page, ask, router } = await open();
+    page.reason.set('Filled by the page');
+    const stillTyped = page.typed.carry(['reason']);
+    page.choice.set('Their choice');
+    page.typed.settled();
+    stillTyped();
+    expect(page.typed.dirty()).toBe(false);
+    expect(await router.navigateByUrl('/elsewhere')).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+  });
   it('asks once when the way out goes through a redirect', async () => {
     const { ask, type, router } = await open();
     type('Sample reason');

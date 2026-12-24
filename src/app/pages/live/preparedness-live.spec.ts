@@ -126,6 +126,48 @@ describe('S02 versioned workflow boundaries', () => {
     });
     expect(api.publish).not.toHaveBeenCalled();
   });
+  it('Keep what I typed puts this person’s fields and checks on the newer version (I2, 25 Dec 2026)', async () => {
+    const theirs = recorded('someone-else', 9);
+    theirs.assessment.actions[0] = { ...theirs.assessment.actions[0], owner: 'Their owner' };
+    const api = {
+      get: vi.fn().mockResolvedValue(bundle()),
+      history: noHistory(),
+      identity: signedInAs(null),
+      save: vi
+        .fn()
+        .mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'changed'))
+        .mockResolvedValue(recorded('me', 10)),
+    };
+    const { h, page, text } = await setup(api);
+    const el = h.routeNativeElement as HTMLElement;
+    const press = (label: string) =>
+      Array.from(el.querySelectorAll('button'))
+        .find((b) => b.textContent!.trim() === label)!
+        .click();
+    page.draft.update((d) => ({ ...d!, gaps: 'No boat at the hall' }));
+    page.typed.touch();
+    await page.save('evidence');
+    expect(page.conflict()).toBe(true);
+    api.get.mockResolvedValue(theirs);
+    h.detectChanges();
+    expect(text()).toContain('Someone saved a newer version');
+    press('Compare with their version');
+    await until(
+      () => !!page.latest() && !page.busy(),
+      () => h.detectChanges(),
+    );
+    h.detectChanges();
+    expect(text()).toContain('Yours: No boat at the hall');
+    press('Keep what I typed');
+    h.detectChanges();
+    expect(page.conflict()).toBe(false);
+    expect(page.bundle()!.assessment.version).toBe(9);
+    expect(page.draft()).toMatchObject({ gaps: 'No boat at the hall', hazard: 'Synthetic flood' });
+    expect(page.draft()!.actions[0].owner).toBe('Their owner');
+    expect(page.dirtyFields()).toBe(true);
+    expect(page.dirtyChecks()).toBe(false);
+    expect(page.typed.dirty()).toBe(true);
+  });
   it('does not silently discard the other edited form while saving evidence', async () => {
     const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null), save: vi.fn() };
     const { page } = await setup(api);

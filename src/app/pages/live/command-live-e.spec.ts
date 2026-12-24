@@ -214,12 +214,16 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       await tick();
       expect(s.page.bundle()!.incident.phase).toBe('validated');
       expect(s.page.notice()).toContain('someone changed this incident');
-      // Changed while something is typed: the typing stays, and Show the latest is offered.
+      // Changed while something is typed: the typing stays, and the two can be compared.
       s.page.touchedForm();
       s.api.get.mockResolvedValueOnce(bundle({ version: 3, phase: 'dispatched', updated_at: '2026-12-24T02:20:00Z' }));
       await tick();
       expect(s.page.bundle()!.incident.version).toBe(2);
       expect(s.page.caseMoved()).toContain('What you typed is kept');
+      s.api.get.mockResolvedValueOnce(bundle({ version: 3, phase: 'dispatched', updated_at: '2026-12-24T02:20:00Z' }));
+      await s.page.compare();
+      expect(s.page.latest()!.incident.version).toBe(3);
+      expect(s.page.bundle()!.incident.version).toBe(2);
     });
     it('keeps the overview’s last totals while it reloads', async () => {
       const totals = { phases: { received: 4 } } as unknown as CommandOverview;
@@ -235,6 +239,131 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       finish({ phases: { received: 5 } } as unknown as CommandOverview);
       await again;
       expect(s.page.overview()!.phases['received']).toBe(5);
+    });
+  });
+
+  describe('Desk check (25 Dec 2026): someone else’s change never costs the typing', () => {
+    const stale = () => new ApiError(409, 'VERSION_CONFLICT', 'x', { expected: 1, actual: 2 });
+    it('I2: a closure being written is kept on the newer incident, and the message is said once', async () => {
+      const s = await loaded(setup('closure'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      s.page['applyCase'](bundle({ phase: 'responding' }));
+      s.page.closure.update((c) => ({ ...c, summary: 'Sample: two families brought to the school.', people: 9 }));
+      s.page.publicMessage.set('Sample: the road is open.');
+      s.page.touchedForm();
+      s.page.typed.touch();
+      s.page.error.set('x');
+      s.page['clash']('closure', s.page.bundle()!, stale());
+      expect(s.page.conflict()).toBe(true);
+      expect(s.page.error()).toBe('');
+      const now = bundle({ phase: 'responding', version: 2, event_id: 'ev1' });
+      s.api.get.mockResolvedValueOnce(now);
+      await s.page.compare();
+      expect(s.page.keepable(now)).toBe(true);
+      await s.page.keepMine();
+      expect(s.page.bundle()!.incident.version).toBe(2);
+      expect(s.page.closure()).toMatchObject({ summary: 'Sample: two families brought to the school.', people: 9 });
+      expect(s.page.publicMessage()).toBe('Sample: the road is open.');
+      expect(s.page.conflict()).toBe(false);
+      expect(s.page.latest()).toBeNull();
+      expect(s.page.notice()).toContain('What you typed is kept');
+      // Still not saved, so leaving the page still asks.
+      expect(s.page.typed.dirty()).toBe(true);
+    });
+    it('I2: the checks are asked again when the report itself changed; a step someone finished can’t be kept', async () => {
+      const s = await loaded(setup('validate'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      s.page['applyCase'](bundle({ content_revision: 1 }));
+      s.page.triage.update((t) => ({ ...t, notes: 'Sample: checked by radio.', source_checked: true, duplicates_checked: true }));
+      s.page.touchedForm();
+      s.page.latest.set(bundle({ version: 2, content_revision: 2 }));
+      await s.page.keepMine();
+      expect(s.page.triage()).toMatchObject({ notes: 'Sample: checked by radio.', source_checked: false, duplicates_checked: false });
+      expect(s.page.notice()).toContain('tick the checks again');
+      const done = bundle({ version: 3, content_revision: 2, phase: 'validated' });
+      s.page.latest.set(done);
+      expect(s.page.keepable(done)).toBe(false);
+      await s.page.keepMine();
+      expect(s.page.bundle()!.incident.version).toBe(2);
+    });
+    const ready = (id: string, over: Record<string, unknown> = {}, status: Record<string, unknown> = {}) =>
+      team(id, over, { readiness_current: true, ...status });
+    const dispatching = async (getResource: (id: string) => Promise<CommandResourceBundle>) => {
+      const s = await loaded(setup('dispatch'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      Object.assign(s.api, { getResource: vi.fn(getResource) });
+      s.page['applyCase'](bundle({ phase: 'validated' }));
+      s.page.resources.set([ready('a'), ready('b')]);
+      s.page.selectedResources.set([
+        { resource_id: 'a', expected_version: 4, quantity: 1 },
+        { resource_id: 'b', expected_version: 4, quantity: 1 },
+      ]);
+      s.page.dispatchInstructions.set('Sample: bring the rubber boat.');
+      s.page.suitability.set(true);
+      return s;
+    };
+    it('I3: a team changed by another desk is named; the free ones stay ticked and the instructions stay', async () => {
+      const s = await dispatching(async (id) =>
+        id === 'a' ? ready('a', { version: 5 }) : ready('b', { version: 6, reserved_quantity: 1 }, { available_quantity: 0 }),
+      );
+      s.api.get.mockResolvedValueOnce(bundle({ phase: 'validated' }));
+      await s.page['teamClash']('dispatch', s.page.bundle()!);
+      expect(s.page.conflict()).toBe(false);
+      expect(s.page.latest()).toBeNull();
+      expect(s.page.error()).toContain('Sample Team A changed since you picked it.');
+      expect(s.page.error()).toContain('Sample Team B can’t be sent now');
+      expect(s.page.selectedResources()).toEqual([{ resource_id: 'a', expected_version: 5, quantity: 1 }]);
+      expect(s.page.dispatchInstructions()).toBe('Sample: bring the rubber boat.');
+      expect(s.page.suitability()).toBe(false);
+      expect(s.page.busy()).toBe(false);
+    });
+    it('I3: when the incident is what changed, both versions are offered', async () => {
+      const s = await dispatching(async (id) => ready(id));
+      s.api.get.mockResolvedValueOnce(bundle({ phase: 'validated', version: 2 }));
+      await s.page['teamClash']('dispatch', s.page.bundle()!);
+      expect(s.page.conflict()).toBe(true);
+      expect(s.page.latest()!.incident.version).toBe(2);
+      expect(s.page.selectedResources()).toHaveLength(2);
+    });
+    it('I2: instructions typed for a dispatch still count as unsaved on the newer incident', async () => {
+      const s = await dispatching(async (id) => ready(id));
+      s.page.typed.touch();
+      s.page.latest.set(bundle({ phase: 'validated', version: 2 }));
+      await s.page.keepMine();
+      expect(s.page.bundle()!.incident.version).toBe(2);
+      expect(s.page.dispatchInstructions()).toBe('Sample: bring the rubber boat.');
+      expect(s.page.typed.dirty()).toBe(true);
+    });
+    it('I14: a blank “Why not” is named before anything is sent', async () => {
+      const s = await loaded(setup('closure'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      s.page['applyCase'](bundle({ phase: 'responding' }));
+      const closure = vi.fn();
+      Object.assign(s.api, { closure });
+      s.page.closure.update((c) => ({ ...c, summary: 'Sample: done.', people: 0, handoff_required: false, no_handoff_reason: ' ' }));
+      s.page.proposeClosure();
+      expect(s.page.error()).toContain('Why not: say why no other office took in people.');
+      expect(s.page.whyNotMissing()).toBe(true);
+      expect(closure).not.toHaveBeenCalled();
+    });
+    it('the team page shows what differs and keeps what was typed on the newer team', async () => {
+      const s = await loaded(setup('resource-edit'));
+      Object.assign(s.api, { resourceHistory: vi.fn().mockResolvedValue({ items: [], next_cursor: null }) });
+      s.page.people.set({ 'o1|p1': 'MDRRMO Staff 3' });
+      const was = team('a');
+      s.page['applyResource'](was.resource, was);
+      s.page.setResource('name', 'Sample Team Alpha');
+      s.page.resourceConflict.set(true);
+      s.page.latestResource.set(team('a', { version: 5, notes: 'Sample: now has two boats.' }));
+      expect(s.page.resourceCompare()).toEqual([
+        { label: 'Name', mine: 'Sample Team Alpha', theirs: 'Sample Team A' },
+        { label: 'About it', mine: 'Sample team.', theirs: 'Sample: now has two boats.' },
+      ]);
+      await s.page.keepResource();
+      expect(s.page.resource()!.version).toBe(5);
+      expect(s.page.resourceFields()).toMatchObject({ name: 'Sample Team Alpha', notes: 'Sample: now has two boats.' });
+      expect(s.page.resourceConflict()).toBe(false);
+      expect(s.page.resourceDirty()).toBe(true);
     });
   });
 

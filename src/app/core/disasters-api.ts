@@ -17,6 +17,10 @@ export interface Disaster {
   name: string;
   started_on: string;
   ended_on: string | null;
+  /** The end date it had before it was opened again (server of 25 Dec 2026; absent on an older one, see `endBefore`). */
+  previous_ended_on?: string | null;
+  /** When it was marked completed; a later correction doesn't move it. Null when not known, absent on an older server. */
+  completed_at?: string | null;
   /** Where the record comes from; optional since 23 Nov 2026 (null when none was given). */
   source: string | null;
   hazard: Hazard;
@@ -285,6 +289,20 @@ export const canManageDisasters = (p: Person) =>
   (p.scope === 'lgu' &&
     (can(p, 'sakuna', 'Reports & executive', 'Manage disasters') || can(p, 'sakuna', 'Damage & needs', 'Consolidate assessments')));
 
+const endsSeen = new Map<string, string>();
+/** L3 (25 Dec 2026): the end date of a completed disaster this browser has shown, kept while the portal is open. */
+export function rememberEnd(d: Disaster) {
+  if (d.state === 'completed' && d.ended_on) endsSeen.set(d.id, d.ended_on);
+}
+/**
+ * The end date an open disaster had before it was opened again, or null. The server keeps it (`previous_ended_on`); an
+ * older one erases it, so the date this browser showed is used.
+ */
+export function endBefore(d: Disaster): string | null {
+  if (d.state === 'completed') return null;
+  return d.previous_ended_on !== undefined ? d.previous_ended_on : (endsSeen.get(d.id) ?? null);
+}
+
 @Injectable({ providedIn: 'root' })
 export class DisastersApi {
   private readonly api = inject(ApiClient);
@@ -323,8 +341,12 @@ export class DisastersApi {
   exportAffected(id: string, part: 'sectors' | 'farmers') {
     return this.api.download('/staff/disasters/' + encodeURIComponent(id) + '/affected/export', { query: { part } });
   }
-  createSitrep(id: string, client_uuid: string) {
-    return this.api.post<DisasterSitrepSnapshot>('/staff/disasters/' + encodeURIComponent(id) + '/sitreps', { client_uuid });
+  /**
+   * The same `client_uuid` sent again gives back the SitRep it made. `last_number` is the count the page shows: when another
+   * was filed since, the server refuses (SITREP_ALREADY_MADE). A server before 25 Dec 2026 refuses the field itself (400).
+   */
+  createSitrep(id: string, body: { client_uuid: string; last_number?: number }) {
+    return this.api.post<DisasterSitrepSnapshot>('/staff/disasters/' + encodeURIComponent(id) + '/sitreps', body);
   }
   sitrep(id: string, signal?: AbortSignal) {
     return this.api.get<DisasterSitrepSnapshot>('/staff/disaster-sitreps/' + encodeURIComponent(id), { signal });

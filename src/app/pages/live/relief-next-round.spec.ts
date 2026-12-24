@@ -792,6 +792,71 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
   });
 });
 
+describe('Desk check X3 (25 Dec 2026): Start pressed again after a lost answer never makes a second operation', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+  });
+  const lost = () => new ApiError(0, 'NETWORK', 'Network error');
+  /** The page with Start pressed once and its answer lost. */
+  const cutOff = async () => {
+    const s = await setup();
+    await vi.waitFor(() => expect(s.page.office()).toBe(office));
+    s.page.choose('regular');
+    s.api.createCycle.mockRejectedValueOnce(lost());
+    await s.page.start();
+    expect(s.page.done()).toBeNull();
+    expect(s.page.error()).toContain('this operation may already be made');
+    return { ...s, sent: s.api.createCycle.mock.calls[0]![0] };
+  };
+
+  it('carries on with the operation that was made, read by its reference', async () => {
+    const { page, api, sent } = await cutOff();
+    api.cycle.mockResolvedValueOnce({ id: sent.client_uuid, version: 1, ...sent.data });
+    await page.start();
+    expect(api.cycle).toHaveBeenCalledWith(sent.client_uuid);
+    expect(api.createCycle).toHaveBeenCalledTimes(1);
+    expect(page.done()).toMatchObject({ id: sent.client_uuid });
+    expect(page.error()).toBe('');
+  });
+
+  it('sends the very same request again when it wasn’t made', async () => {
+    const { page, api, sent } = await cutOff();
+    api.cycle.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'x'));
+    await page.start();
+    expect(api.createCycle).toHaveBeenCalledTimes(2);
+    expect(api.createCycle.mock.calls[1]![0]).toEqual(sent);
+    expect(page.done()).toMatchObject({ id: sent.client_uuid });
+  });
+
+  it('saves details changed since on that same operation', async () => {
+    const { page, api, sent } = await cutOff();
+    api.cycle.mockResolvedValueOnce({ id: sent.client_uuid, version: 1, ...sent.data });
+    page.name.set('Sample relief, second name');
+    await page.start();
+    expect(api.createCycle).toHaveBeenCalledTimes(1);
+    expect(api.editCycle).toHaveBeenCalledWith(
+      sent.client_uuid,
+      expect.objectContaining({ expected_version: 1, data: expect.objectContaining({ name: 'Sample relief, second name' }) }),
+    );
+    expect(page.done()).toMatchObject({ id: sent.client_uuid, name: 'Sample relief, second name' });
+  });
+
+  it('asks before leaving while it isn’t clear, and a definite no starts a new request', async () => {
+    const { page, api, sent } = await cutOff();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(page.leavePage()).toBe(false);
+    expect(ask.mock.calls[0]![0]).toContain('it never makes a second one');
+    api.cycle.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'x'));
+    api.createCycle.mockRejectedValueOnce(new ApiError(422, 'RELIEF_CYCLE_WINDOW', 'Cycle closing must follow opening'));
+    await page.start();
+    expect(page.done()).toBeNull();
+    await page.start();
+    expect(api.createCycle).toHaveBeenCalledTimes(3);
+    expect(api.createCycle.mock.calls[2]![0].client_uuid).not.toBe(sent.client_uuid);
+  });
+});
+
 describe('Leaving New operation mid-step (end-to-end run, 22 Dec 2026)', () => {
   afterEach(() => {
     vi.restoreAllMocks();

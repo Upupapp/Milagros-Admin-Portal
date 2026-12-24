@@ -24,7 +24,10 @@ const contact = (version = 1) => ({
   publication_current: false,
 });
 type Fn = ReturnType<typeof vi.fn>;
-async function setup(view = 'verify', opts: { query?: Record<string, string>; api?: { list?: Fn; audit?: Fn; history?: Fn } } = {}) {
+async function setup(
+  view = 'verify',
+  opts: { query?: Record<string, string>; api?: { list?: Fn; audit?: Fn; history?: Fn; create?: Fn } } = {},
+) {
   const params = new BehaviorSubject(new Map([['id', 'contact']]));
   const signedIn = signal({ id: 'actor', superAdmin: true });
   const viewingAs = signal(false);
@@ -124,6 +127,115 @@ describe('S10 connected screen boundaries', () => {
     expect(page.reason()).toBe('');
     expect(page.takeOut()).toBeNull();
     expect(page.contact()?.version).toBe(3);
+    expect(page.conflict()).toBe(false);
+  });
+  it('Keep what I typed puts this person’s boxes on the newer version, and Save sends that version (I2, 25 Dec 2026)', async () => {
+    const { page, api, fixture } = await setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const press = (label: string) =>
+      Array.from(el.querySelectorAll('button'))
+        .find((b) => b.textContent!.trim() === label)!
+        .click();
+    page.setField('name', 'Front desk');
+    page.reason.set('Typed reason');
+    api.edit.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
+    page.save();
+    await until(() => page.conflict() && !page.busy());
+    const theirs = contact(3);
+    theirs.state.data = { ...theirs.state.data, phone: '09180000000' };
+    api.get.mockResolvedValue(theirs);
+    fixture.detectChanges();
+    press('Compare with their version');
+    await until(() => !!page.latest() && !page.busy());
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Use their version instead');
+    press('Keep what I typed');
+    fixture.detectChanges();
+    expect(page.conflict()).toBe(false);
+    // Theirs where this person changed nothing, this person's where they typed.
+    expect(page.draft()).toMatchObject({ name: 'Front desk', phone: '09180000000' });
+    expect(page.reason()).toBe('Typed reason');
+    expect(page.notice()).toContain('What you typed is kept');
+    expect(api.edit).toHaveBeenCalledTimes(1);
+    api.edit.mockResolvedValue({ entity_id: 'contact', version: 4, command_uuid: 'r', recorded_at: 'now', content_revision: 3 });
+    page.save();
+    await until(() => api.edit.mock.calls.length === 2 && !page.busy());
+    expect(api.edit.mock.calls[1][1]).toMatchObject({ expected_version: 3, data: { name: 'Front desk', phone: '09180000000' } });
+  });
+  it('a phone another contact has marks Phone and keeps a new contact open to correct (X1, 25 Dec 2026)', async () => {
+    const create = vi.fn();
+    const { page, api, fixture, params } = await setup('verify', { api: { create } });
+    const el = fixture.nativeElement as HTMLElement;
+    params.next(new Map([['id', 'new']]));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await until(() => !page.busy() && page.goodFor() === 6);
+    page.setField('name', 'Second desk');
+    page.setField('office_id', 'o1');
+    page.setField('organization', 'Sample office');
+    page.setField('phone', '09170000000');
+    create.mockRejectedValueOnce(new ApiError(409, 'DIRECTORY_CHANNEL_CONFLICT', 'taken'));
+    page.save();
+    await until(() => page.refused() === 'phone' && !page.busy());
+    fixture.detectChanges();
+    expect(page.conflict()).toBe(false);
+    expect(el.textContent).not.toContain('Someone saved a newer version');
+    const phone = Array.from(el.querySelectorAll('label'))
+      .find((l) => l.textContent!.trim().startsWith('Phone'))!
+      .querySelector('input')!;
+    expect(phone.getAttribute('aria-invalid')).toBe('true');
+    expect(phone.closest('fieldset')!.disabled).toBe(false);
+    // Said once, under the box.
+    const alerts = Array.from(el.querySelectorAll('[role=alert]')).map((x) => x.textContent!.trim());
+    expect(alerts.length).toBe(1);
+    expect(alerts[0]).toContain('already has this phone number');
+    expect(page.draft().name).toBe('Second desk');
+    // Corrected, the mark goes and the same form saves.
+    phone.value = '09180000000';
+    phone.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(page.refused()).toBeNull();
+    expect(page.error()).toBe('');
+    create.mockResolvedValue({ entity_id: 'contact', version: 1, command_uuid: 'r', recorded_at: 'now', content_revision: 1 });
+    page.save();
+    await until(() => create.mock.calls.length === 2 && !page.busy());
+    expect(create.mock.calls[1][0].data).toMatchObject({ name: 'Second desk', phone: '09180000000' });
+    expect(api.edit).not.toHaveBeenCalled();
+  });
+  it('a check that has run out, or is dated after today, marks Checked on and never says someone changed it (I18, 25 Dec 2026)', async () => {
+    const { page, api, fixture } = await setup();
+    const day = 86_400_000;
+    // Dated after today: said at once, and Save sends nothing.
+    page.setCheckedOn(new Date(Date.now() + 3 * day).toISOString().slice(0, 10));
+    expect(page.refused()).toBe('source_checked_at');
+    page.save();
+    expect(api.edit).not.toHaveBeenCalled();
+    expect(page.error()).toContain('can’t be later than today');
+    const adopt = async (version: number, checked: number, until_: number) => {
+      const c = contact(version);
+      c.state.data = {
+        ...c.state.data,
+        source_checked_at: new Date(Date.now() + checked * day).toISOString(),
+        source_expires_at: new Date(Date.now() + until_ * day).toISOString(),
+      };
+      api.get.mockResolvedValue(c);
+      page.compare();
+      await until(() => page.latest()?.version === version && !page.busy());
+      page.adoptLatest();
+      page.attested.set(true);
+    };
+    // Run out: Verify says when, and what to do.
+    await adopt(2, -200, -10);
+    await page.verify();
+    expect(api.verify).not.toHaveBeenCalled();
+    expect(page.error()).toContain('ran out on');
+    // The server's own refusal of the dates is about the box too, never a clash.
+    await adopt(3, -1, 100);
+    api.verify.mockRejectedValue(new ApiError(409, 'DIRECTORY_SOURCE_NOT_CURRENT', 'dates'));
+    await page.verify();
+    await until(() => !page.busy());
+    fixture.detectChanges();
+    expect(page.refused()).toBe('source_checked_at');
     expect(page.conflict()).toBe(false);
   });
   it('discards a delayed response when the actual actor changes', async () => {

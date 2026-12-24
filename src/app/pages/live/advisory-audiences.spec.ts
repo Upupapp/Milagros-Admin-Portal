@@ -310,6 +310,69 @@ describe('Advisory audiences (FE-24), API build', () => {
     );
   });
 
+  describe('desk check X4 (25 Dec 2026): Create never makes a second audience', () => {
+    const filled = async (name = 'Sample audience') => {
+      const s = setup();
+      await until(
+        () => s.text().includes('Tawad creekside households (sample)'),
+        () => s.f.detectChanges(),
+      );
+      s.button('New audience').click();
+      s.f.detectChanges();
+      const box = (label: string) =>
+        [...s.el.querySelectorAll('aside label.field')]
+          .find((l) => l.textContent!.trim().startsWith(label))!
+          .querySelector<HTMLInputElement | HTMLSelectElement>('input, select')!;
+      const set = (label: string, value: string) => {
+        box(label).value = value;
+        box(label).dispatchEvent(new Event(box(label).tagName === 'SELECT' ? 'change' : 'input'));
+      };
+      set('Name', name);
+      set('Barangay', 'b-tawad');
+      set('Checked against', 'Sample household list');
+      s.f.detectChanges();
+      return { ...s, box, set };
+    };
+    it('after a lost answer, sends the very same request again and holds the boxes until it is settled', async () => {
+      const { f, api, text, button, box } = await filled();
+      api.createCommunity.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+      button('Create audience').click();
+      await until(
+        () => !!button('Check and create') && !button('Check and create').disabled,
+        () => f.detectChanges(),
+      );
+      expect(text()).toContain('this audience may already be made');
+      expect((box('Name') as HTMLInputElement).readOnly).toBe(true);
+      const made = community({ id: 'c9', name: 'Sample audience', member_count: 0 });
+      api.createCommunity.mockResolvedValueOnce(made);
+      api.communities.mockResolvedValue({ items: [community(), made], next_cursor: null });
+      button('Check and create').click();
+      await until(
+        () => text().includes('Sample audience was created.'),
+        () => f.detectChanges(),
+      );
+      const [first, second] = api.createCommunity.mock.calls;
+      expect(second[0]).toEqual(first[0]);
+    });
+    it('a name the barangay already has marks the box, with that audience one press away', async () => {
+      const { f, api, el, button, set } = await filled('tawad creekside households (sample)');
+      button('Create audience').click();
+      f.detectChanges();
+      expect(api.createCommunity).not.toHaveBeenCalled();
+      expect(el.querySelector('#aud-same')!.textContent).toContain('Brgy. Tawad already has an audience with this name.');
+      set('Name', 'Tawad riverside (sample)');
+      f.detectChanges();
+      expect(el.querySelector('#aud-same')).toBeNull();
+      set('Name', 'Tawad creekside households (sample)');
+      f.detectChanges();
+      button('Create audience').click();
+      f.detectChanges();
+      button('Open it').click();
+      f.detectChanges();
+      expect(el.querySelector('#side-h')!.textContent).toBe('Tawad creekside households (sample)');
+    });
+  });
+
   it('edge matrix I27 (24 Dec 2026): after someone else saved first, Save changes again sends the version just read', async () => {
     const { f, api, text, button } = setup();
     await until(

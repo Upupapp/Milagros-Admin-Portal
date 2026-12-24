@@ -26,6 +26,7 @@ import {
   DamageFact,
   allDamageAssessments,
   allDamageEvents,
+  damageDateRefused,
   damageFacts,
   damageFilled,
   damageError,
@@ -533,8 +534,11 @@ export class LiveDamagePage {
   needKey(index: number) {
     return this.needKeys[index] ?? String(index);
   }
-  /** The box holds a value the server would refuse (J22/J24). */
+  /** The Date and time the server refused; its box stays marked until it is changed. */
+  private readonly refusedDate = signal<string | null>(null);
+  /** The box holds a value the server would refuse (J22/J24), or just refused. */
   badBox(box: string) {
+    if (box === 'observed' && this.refusedDate() && this.refusedDate() === this.draft()?.observed_at) return true;
     return this.valueProblems().some((p) => p.box === box);
   }
   /** The office that hands a listed need out (G-DATA-3). */
@@ -1078,6 +1082,7 @@ export class LiveDamagePage {
     } catch (e) {
       if (epoch === this.epoch && !this.denied(e)) {
         this.error.set(damageError(e, damageFieldLabels(data)));
+        this.refusedDate.set(damageDateRefused(e) ? data.observed_at : null);
         if (e instanceof ApiError && e.code === 'ASSESSMENT_ALREADY_EXISTS') await this.findExisting(epoch, event, barangay);
         else if (damageVersionClash(e)) this.conflict.set(true);
       }

@@ -4,6 +4,7 @@ import { map } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
+import { noAnswer } from '../../core/lost-answer';
 import {
   Disaster,
   DisasterItem,
@@ -24,7 +25,9 @@ import {
   canManageDisasters,
   canReadDisasters,
   canSetSitrepSchedule,
+  endBefore,
   opensReports,
+  rememberEnd,
   untilText,
   lateText,
   showsLevel,
@@ -50,7 +53,15 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { ListState } from './live-bits';
 import { dayTime, manilaDay, fmtDate } from '../../core/dates';
 import { Toasts } from '../../core/toast';
-import { IncidentRegisterApi, RegisterItem, recordRoute, typeLabel } from '../../core/incident-register-api';
+import {
+  IncidentRegisterApi,
+  RegisterItem,
+  recordRoute,
+  reviewedNoTeam,
+  statusLabel,
+  statusTone,
+  typeLabel,
+} from '../../core/incident-register-api';
 import {
   AdvisoryInEffect,
   CentreAnalytics,
@@ -64,7 +75,7 @@ import { KpiCard } from '../kpi-card';
 import { waited } from '../board/board-kit';
 import { IncidentMap, MapPin, isClosed } from './incident-map';
 import { num } from '../../core/money';
-import { DISASTER_STATE_LABEL, DISASTER_STATE_TONE, phaseLabel, phaseTone } from '../../core/status';
+import { DISASTER_STATE_LABEL, DISASTER_STATE_TONE } from '../../core/status';
 import { printSheet } from '../../core/print';
 import { ReliefApi, type ReliefCycle } from '../../core/relief-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
@@ -123,6 +134,22 @@ export function disasterViews(
   if (opens('reports-and-executive'))
     v.push({ label: 'Reports', link: '/sakuna/reports-and-executive', ...(id ? { query: { event: id } } : {}) });
   return v;
+}
+/** One press of Generate SitRep: the disaster and the request sent, kept until the server answers it. */
+type SitrepTry = { disaster: string; body: { client_uuid: string; last_number?: number } };
+/** The server's no to an end date, said under its box; null for any other refusal (server rules of 25 Dec 2026). */
+export function endRefusal(e: unknown): string | null {
+  if (!(e instanceof ApiError)) return null;
+  if (e.code === 'INVALID_END_DATE') return describeError(e);
+  if (e.code !== 'RECORDS_AFTER_END') return null;
+  const d = (e.details ?? {}) as { latest?: string; records?: { damage_reports?: number; sitreps?: number } },
+    n = (v: number | undefined, one: string, many: string) => (v ? v + ' ' + (v === 1 ? one : many) : ''),
+    what = [n(d.records?.damage_reports, 'damage report', 'damage reports'), n(d.records?.sitreps, 'SitRep', 'SitReps')]
+      .filter(Boolean)
+      .join(' and ');
+  return d.latest && what
+    ? `It has ${what} up to ${day(d.latest)}, after this end date. Give ${day(d.latest)} or a later day.`
+    : describeError(e);
 }
 /** The start form's fields, for a VALIDATION_FAILED that names one. */
 const FORM_LABELS = { ...DISASTER_START_LABELS, '/state': 'State' } as const;
@@ -323,21 +350,32 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
               </section>
             </div>
               <section class="bcard state rise d3" aria-labelledby="dz-state-h">
-                <h2 id="dz-state-h">{{ showsLevel(it.disaster) ? 'Signal level and state' : 'Kind and state' }}</h2>
+                <h2 id="dz-state-h" tabindex="-1">{{ showsLevel(it.disaster) ? 'Signal level and state' : 'Kind and state' }}</h2>
                 <p class="tags">@if (showsLevel(it.disaster)) { <span [class]="'tag ' + levelTone(it.disaster.level)">{{ levelLabel[it.disaster.level] }}</span> }<span [class]="'tag tone-' + stateTone[it.disaster.state]">{{ stateLabel[it.disaster.state] }}</span></p>
                 <p class="bnote">{{ hazardLabel[it.disaster.hazard] }} · started {{ day(it.disaster.started_on) }}@if (it.disaster.ended_on) { · ended {{ day(it.disaster.ended_on) }}}@if (it.disaster.source) { · source: {{ it.disaster.source }}}</p>
+                @if (endBefore(it.disaster); as was) { <p class="bnote">It had ended on {{ day(was) }} before it was opened again.</p> }
                 @if (canManage()) {
+                  <!-- L2 (25 Dec 2026): a finished record keeps its kind and signal level; they could be changed at once, without asking. -->
+                  @if (it.disaster.state === 'completed') { <p class="bnote kept">{{ showsLevel(it.disaster) ? 'Its kind and signal level stay as they were when it was completed. Mark it as active to change them.' : 'Its kind stays as it was when it was completed. Mark it as active to change it.' }}</p> } @else {
                   <div class="kl">
                     <label class="field">Kind<select id="dz-hazard-edit" [disabled]="saving()" (change)="change({ hazard: $any($event.target).value })">@for (h of hazards; track h) { <option [value]="h" [selected]="h === it.disaster.hazard">{{ hazardLabel[h] }}</option> }</select></label>
                     @if (showsLevel(it.disaster)) { <label class="field">Change signal level<select id="dz-level-edit" [disabled]="saving()" (change)="change({ level: $any($event.target).value })">@for (l of levels; track l) { <option [value]="l" [selected]="l === it.disaster.level">{{ levelLabel[l] }}</option> }</select></label> }
-                  </div>
+                  </div> }
                   <div class="acts">
-                    @if (it.disaster.state !== 'active') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'active' })">Mark as active</button> }
-                    @if (it.disaster.state !== 'monitoring') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'monitoring' })">Mark as monitoring</button> }
+                    @if (it.disaster.state !== 'active' && !askBack()) { <button type="button" id="dz-to-active" class="btn" [disabled]="saving()" (click)="mark('active')">Mark as active</button> }
+                    @if (it.disaster.state !== 'monitoring' && !askBack()) { <button type="button" id="dz-to-monitoring" class="btn" [disabled]="saving()" (click)="mark('monitoring')">Mark as monitoring</button> }
                     @if (it.disaster.state !== 'completed' && !askDone()) { <button type="button" id="dz-done-btn" class="btn" [disabled]="saving()" (click)="ask()">Mark as completed</button> }
                   </div>
+                  @if (askBack() && it.disaster.state === 'completed') {
+                    <div class="note warn confirm" role="group" aria-labelledby="dz-back-q" (keydown.escape)="keepCompleted()">
+                      <p id="dz-back-q" tabindex="-1">Open {{ it.disaster.name }} again and mark it as {{ askBack() }}?@if (it.disaster.ended_on) { It is completed and ended on <b>{{ day(it.disaster.ended_on) }}</b>. That end date is taken off while it is open. }</p>
+                      <p class="bnote">It goes back to the open disasters and the sidebar, and SitReps fall due for it again. SitReps and reports already saved stay as they are.</p>
+                      <p class="bnote">The final reports to file leave this page. When you complete it again, their due dates count from the end date you give then@if (it.disaster.ended_on) {; {{ day(it.disaster.ended_on) }} is filled in for you}.</p>
+                      <div class="acts"><button type="button" class="btn" [disabled]="saving()" (click)="keepCompleted()">Keep it completed</button><button type="button" class="btn primary" [disabled]="saving()" (click)="change({ state: askBack()! })">Yes, mark as {{ askBack() }}</button></div>
+                    </div>
+                  }
                   @if (askDone() && it.disaster.state !== 'completed') {
-                    <div class="note warn confirm" role="group" aria-labelledby="dz-done-q">
+                    <div class="note warn confirm" role="group" aria-labelledby="dz-done-q" (keydown.escape)="keepOpen()">
                       <p id="dz-done-q" tabindex="-1">Mark {{ it.disaster.name }} as completed? It leaves the open disasters and the sidebar, and no more SitReps fall due for it.</p>
                       <!-- FI-21 (24 Dec 2026): what is still open, each a link to its list; completing anyway stays possible. -->
                       @if (checking()) { <p class="bnote" role="status">Checking what is still open…</p> }
@@ -348,8 +386,11 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                         <p class="bnote">They stay open after the disaster is completed: close them on their own pages.</p>
                       } @else { <p class="bnote">Nothing you can see is still open.</p> }
                       <!-- Matrix S S2.82: the final reports and their due dates are said while deciding, not only after. -->
+                      <!-- L3 (25 Dec 2026): the day it ended can be given; an earlier end date is filled in again. -->
+                      <label class="field">Ended on<span class="req-mark" aria-hidden="true">*</span><input id="dz-ended" type="date" aria-required="true" [min]="it.disaster.started_on" [max]="today" [disabled]="saving()" [value]="endDraft()" [attr.aria-invalid]="!!endError() || null" [attr.aria-describedby]="endError() ? 'dz-ended-err' : null" (input)="setEnd($any($event.target).value)" /></label>
+                      @if (endError()) { <p class="ferr" id="dz-ended-err" role="alert">{{ endError() }}</p> }
                       <p class="bnote" id="dz-done-finals">{{ finalsAhead() }}</p>
-                      <div class="acts"><button type="button" class="btn" [disabled]="saving()" (click)="keepOpen()">Keep it open</button><button type="button" class="btn primary" [disabled]="saving()" (click)="askDone.set(false); change({ state: 'completed' })">Yes, mark as completed</button></div>
+                      <div class="acts"><button type="button" class="btn" [disabled]="saving()" (click)="keepOpen()">Keep it open</button><button type="button" class="btn primary" [disabled]="saving()" (click)="complete()">Yes, mark as completed</button></div>
                     </div>
                   }
                   @if (formError()) { <p class="note bad" role="alert">{{ formError() }}</p> }
@@ -360,7 +401,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
               @if (it.disaster.state === 'completed' && it.disaster.ended_on) {
                 <section class="bcard finals rise d3" id="dz-finals" tabindex="-1" aria-labelledby="dz-finals-h">
                   <h2 id="dz-finals-h">Final reports to file</h2>
-                  <ul class="flist">@for (f of finals(it.disaster.ended_on, it.sitrep?.reports, it.disaster.updated_at); track f.key) {
+                  <ul class="flist">@for (f of finals(it.disaster.ended_on, it.sitrep?.reports, it.disaster.updated_at, it.disaster.completed_at); track f.key) {
                     <li>
                       <div class="fh"><b>{{ f.title }}</b>@if (f.made) { <span class="tag tone-green">Made: {{ f.made }}</span> } @else if (f.check) { <span class="tag tone-gold">Check {{ f.check }}</span> } @else { <span [class]="'tag ' + (f.due && f.due < today ? 'tone-rose' : 'tone-gold')">{{ f.due ? (f.due < today ? 'Was due ' : 'Due ') + day(f.due) : 'Make it now' }}</span> }</div>
                       <span class="bnote">To {{ f.to }}. {{ f.basis }}</span>
@@ -376,7 +417,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                 @if (it.sitrep; as sr) {
                   <section class="bcard rise d1" aria-labelledby="dz-sr-h">
                     <div class="bhead"><div><h2 id="dz-sr-h">SitReps</h2><p class="bnote">@if (sr.every_hours) { Due every {{ hours(sr.every_hours) }} · {{ showsLevel(it.disaster) ? levelLabel[it.disaster.level] : hazardLabel[it.disaster.hazard] }}{{ it.disaster.state === 'monitoring' ? ' (monitoring)' : '' }} } @else if (it.disaster.state === 'completed') { None due: this disaster is completed. A final SitRep saves its figures at the close. } @else { None due }</p></div>
-                      @if (canMake()) { <button type="button" class="btn primary" [disabled]="saving()" (click)="makeSitrep()">{{ it.disaster.state === 'completed' ? 'Generate final SitRep' : 'Generate SitRep' }}</button> }</div>
+                      @if (canMake()) { <button type="button" class="btn primary" [disabled]="saving()" (click)="makeSitrep()">{{ sitrepUnsure() ? 'Check and generate' : it.disaster.state === 'completed' ? 'Generate final SitRep' : 'Generate SitRep' }}</button> }</div>
                     @if (sr.next_due_at; as due) {
                       <p [class]="'due big ' + (sr.overdue ? 'late' : '')" role="status">{{ sr.overdue ? 'Overdue: SitRep ' + (sr.count + 1) + ' ' + lateSentence(due) : 'SitRep ' + (sr.count + 1) + ' is due ' + until(due) + ', at ' + short(due) }}</p>
                     }
@@ -385,6 +426,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                         <li>@if (r.kind === 'sitrep') { <a [routerLink]="[base, it.disaster.id, 'sitreps', r.id]">SitRep {{ r.number }}</a> } @else { <a routerLink="/sakuna/reports-and-executive/library" [queryParams]="{ snapshot: r.id }">SitRep {{ r.number }}</a> }<span>{{ short(r.created_at) }}</span></li>
                       }</ol>
                     } @else { <p class="bempty">No SitRep is filed for this disaster yet.</p> }
+                    @if (sitrepOther(); as o) { <p class="note warn" role="status">{{ o.text }} @if (o.id) { <a [routerLink]="[base, it.disaster.id, 'sitreps', o.id]">Open SitRep {{ o.number }}</a>, or press the button again to make one more. } @else { Press the button again to make one more. }</p> }
                     @if (sitrepError()) { <p class="note bad" role="alert">{{ sitrepError() }}</p> }
                     @if (canGenerate() && it.disaster.state !== 'completed') { <p class="bnote">A SitRep saves this disaster’s own figures now. For a fuller report, <a routerLink="/sakuna/reports-and-executive/library" [queryParams]="{ make: 'situation', event: it.disaster.id, from: sr.last_at ?? it.disaster.created_at }">build a situation report</a>.</p> }
                   </section>
@@ -478,7 +520,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
     .flist .fh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-2); }
     .flist .btn { margin-top: auto; align-self: flex-start; }
     .state > h2, .state > .tags, .state > .bnote { grid-column: 1; } .state > .kl, .state > .acts, .state > .note { grid-column: 2; }
-    .state > .kl { grid-row: 1 / 3; align-self: end; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); } .state > .acts { grid-row: 3; }
+    .state > .kl { grid-row: 1 / 3; align-self: end; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); } .state > .acts { grid-row: 3; } .state > .kept { grid-column: 2; grid-row: 1 / 3; align-self: end; }
     .bcard > .btn.small { align-self: flex-start; }
     .confirm { display: flex; flex-direction: column; gap: var(--s-2); } .confirm p { margin: 0; }
     .confirm .left { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); }
@@ -551,20 +593,95 @@ export class Disasters {
   /** Sakuna step 5b: generate the disaster's own SitRep in one click (the server's canGenerateSitrep). */
   protected readonly canMake = computed(() => canMakeSitrep(this.access.current()));
   protected readonly sitrepError = signal('');
+  /** The last Generate got no clear answer: the button checks with the same request. */
+  protected readonly sitrepUnsure = signal(false);
+  /** A SitRep someone else, or another tab, filed after this page was read. */
+  protected readonly sitrepOther = signal<{ id: string | null; number: number | null; text: string } | null>(null);
+  /** X2 (25 Dec 2026): the request still without an answer. Sent again as it was, it never makes a second SitRep. */
+  private sitrepTry: SitrepTry | null = null;
   protected async makeSitrep() {
     const it = this.item();
     if (!it || this.saving()) return;
+    const id = it.disaster.id;
+    const req: SitrepTry =
+      this.sitrepTry?.disaster === id
+        ? this.sitrepTry
+        : { disaster: id, body: { client_uuid: crypto.randomUUID(), last_number: it.sitrep?.count ?? 0 } };
+    this.sitrepTry = req;
     this.saving.set(true);
     this.sitrepError.set('');
+    this.sitrepOther.set(null);
     try {
-      const s = await this.api.createSitrep(it.disaster.id, crypto.randomUUID());
+      const s = await this.sendSitrep(req);
+      if (!s) return;
+      this.sitrepTry = null;
+      this.sitrepUnsure.set(false);
       this.toasts.success('SitRep generated for ' + it.disaster.name + '.');
-      await this.router.navigate([BASE, it.disaster.id, 'sitreps', s.id]);
+      await this.router.navigate([BASE, id, 'sitreps', s.id]);
     } catch (e) {
-      this.sitrepError.set(describeError(e));
+      if (this.id() !== id) return;
+      if (noAnswer(e)) {
+        this.sitrepUnsure.set(true);
+        this.sitrepError.set(
+          'No clear answer came back, so this SitRep may already be made. Press Check and generate when the signal is back: it opens that SitRep if it was made, and never makes a second one.',
+        );
+        return;
+      }
+      this.sitrepTry = null;
+      this.sitrepUnsure.set(false);
+      if (e instanceof ApiError && e.code === 'SITREP_ALREADY_MADE') await this.showOtherSitrep(id, e.details);
+      else this.sitrepError.set(describeError(e));
     } finally {
       this.saving.set(false);
     }
+  }
+  /** Sends the request; null when another SitRep was filed since the page was read (then it is shown instead). */
+  private async sendSitrep(req: SitrepTry) {
+    try {
+      return await this.api.createSitrep(req.disaster, req.body);
+    } catch (e) {
+      const seen = req.body.last_number;
+      if (seen === undefined || !(e instanceof ApiError && e.status === 400 && e.code === 'VALIDATION_FAILED')) throw e;
+      // An older server doesn't know the number, so the page looks for a newer SitRep itself, then sends without it.
+      const now = await this.api.get(req.disaster),
+        count = now.sitrep?.count ?? 0;
+      if (count > seen) {
+        const last = now.sitrep?.reports.find((r) => r.kind === 'sitrep' && r.number > seen);
+        this.sitrepTry = null;
+        this.sitrepUnsure.set(false);
+        await this.showOtherSitrep(req.disaster, { count, latest: last ? { ...last, cutoff_at: last.created_at } : null }, now);
+        return null;
+      }
+      req.body = { client_uuid: req.body.client_uuid };
+      return await this.api.createSitrep(req.disaster, req.body);
+    }
+  }
+  private async showOtherSitrep(id: string, details: unknown, read?: DisasterItem) {
+    const d = (details ?? {}) as {
+        count?: number;
+        latest?: { id: string; number: number; by_name?: string; cutoff_at?: string } | null;
+      },
+      last = d.latest;
+    const now = read ?? (await this.api.get(id).catch(() => null));
+    if (this.id() !== id) return;
+    // The list and the count follow, so one more press makes the next one on purpose.
+    if (now) this.item.set(now);
+    else
+      this.item.update((i) =>
+        i?.sitrep && typeof d.count === 'number' ? { ...i, sitrep: { ...i.sitrep, count: Math.max(i.sitrep.count, d.count) } } : i,
+      );
+    this.sitrepOther.set({
+      id: last?.id ?? null,
+      number: last?.number ?? null,
+      text: last
+        ? 'SitRep ' +
+          last.number +
+          ' was made' +
+          (last.by_name ? ' by ' + last.by_name : '') +
+          (last.cutoff_at ? ' on ' + this.short(last.cutoff_at) : '') +
+          ', after you opened this page, so no other was made now.'
+        : 'Another SitRep was filed for this disaster after you opened this page, so none was made now. It is in the list above.',
+    });
   }
   protected readonly tiers = ['highest', 'middle', 'monitoring'] as const;
   protected readonly tierLabel = TIER_LABEL;
@@ -630,6 +747,48 @@ export class Disasters {
   protected readonly tried = signal(false);
   /** "Mark as completed" asks once before it ends the disaster. */
   protected readonly askDone = signal(false);
+  /** L3 (25 Dec 2026): opening a completed disaster again asks first, as its end date is taken off. */
+  protected readonly askBack = signal<'active' | 'monitoring' | null>(null);
+  /** The day it ended, asked when it is completed: today, or the end date it had before it was opened again. */
+  protected readonly endDraft = signal('');
+  protected readonly endError = signal('');
+  protected readonly endBefore = endBefore;
+  protected setEnd(v: string) {
+    this.endDraft.set(v);
+    this.endError.set('');
+  }
+  protected mark(state: 'active' | 'monitoring') {
+    this.formError.set('');
+    if (this.item()?.disaster.state === 'completed') {
+      this.askBack.set(state);
+      this.focusOn('dz-back-q');
+    } else void this.change({ state });
+  }
+  /** Keep it completed, or Escape: the question goes and the focus is back on the button that asked it. */
+  protected keepCompleted() {
+    const state = this.askBack();
+    if (!state || this.saving()) return;
+    this.askBack.set(null);
+    this.focusOn('dz-to-' + state);
+  }
+  protected async complete() {
+    const it = this.item(),
+      on = this.endDraft(),
+      today = manilaToday();
+    if (!it || this.saving()) return;
+    this.endError.set(
+      !on
+        ? 'Give the day it ended.'
+        : on > today
+          ? 'The end date can’t be later than today.'
+          : on < it.disaster.started_on
+            ? 'It started on ' + day(it.disaster.started_on) + ', so it can’t have ended before that.'
+            : '',
+    );
+    // Today is left to the server, which uses the day it is saved.
+    if (!this.endError()) await this.change({ state: 'completed', ...(on === today ? {} : { ended_on: on }) });
+    if (this.endError()) afterNextRender(() => document.getElementById('dz-ended')?.focus(), { injector: this.injector });
+  }
   private readonly errorsOf = computed(() => disasterStartErrors(this.draft(), this.today));
   protected readonly current = computed(() => this.items().filter((i) => i.disaster.state !== 'completed'));
   protected readonly activeCount = computed(() => this.current().filter((i) => i.disaster.state === 'active').length);
@@ -703,12 +862,15 @@ export class Disasters {
   protected readonly finals = finalReports;
   /** Matrix S S2.82: what completing it today starts, said in the question. */
   protected finalsAhead() {
-    const [, dromic, ocd] = finalReports(this.today);
+    const on = this.endDraft() || this.today,
+      [, dromic, ocd] = finalReports(on),
+      by = (d: string) => this.day(d) + (d < this.today ? ' (already past)' : '');
     return (
-      'Completing it today starts the final reports: the final SitRep now, the DROMIC terminal report by ' +
-      this.day(dromic.due!) +
+      (on === this.today ? 'Completing it today' : 'An end date of ' + this.day(on)) +
+      ' starts the final reports: the final SitRep now, the DROMIC terminal report by ' +
+      by(dromic.due!) +
       ' and the lessons-learned report by ' +
-      this.day(ocd.due!) +
+      by(ocd.due!) +
       '.'
     );
   }
@@ -871,10 +1033,10 @@ export class Disasters {
     return typeLabel(t);
   }
   protected phaseOf(x: RegisterItem) {
-    return phaseLabel(x.kind === 'command' ? x.phase : x.legacy_status);
+    return statusLabel(x);
   }
   protected phasePill(x: RegisterItem) {
-    return 'tone-' + phaseTone(x.kind === 'command' ? x.phase : x.legacy_status);
+    return 'tone-' + statusTone(x);
   }
   private phaseKey(x: RegisterItem) {
     return (x.kind === 'command' ? x.phase : x.legacy_status) ?? '';
@@ -960,7 +1122,10 @@ export class Disasters {
       rows = this.incRows(),
       inc = it?.figures.incidents;
     const list = this.canIncidents() ? '/sakuna/incident-reports' : null;
-    const count = (k: string) => (rows ? String(rows.filter((x) => this.phaseKey(x) === k).length) + (this.incMore() ? '+' : '') : '');
+    // Edge cases (25 Dec 2026): a report already found a duplicate or not actionable waits for closing, not for validation.
+    const reviewed = (rows ?? []).filter(reviewedNoTeam).length;
+    const count = (k: string) =>
+      rows ? String(rows.filter((x) => this.phaseKey(x) === k && !reviewedNoTeam(x)).length) + (this.incMore() ? '+' : '') : '';
     const wait = !this.canIncidents() ? 'Not in your access' : this.incError() ? 'Could not load' : rows ? '' : 'Loading…';
     const adv = this.advState();
     const q = (extra: Record<string, string> = {}): Record<string, string> => ({ event: id, ...extra });
@@ -981,7 +1146,7 @@ export class Disasters {
         tone: 'tone-gold',
         value: count('received'),
         say: wait,
-        note: 'Received, not yet validated',
+        note: 'Received, not yet validated' + (reviewed ? ' · ' + reviewed + ' reviewed, to be closed' : ''),
         link: list,
         query: q({ phase: 'received' }),
       },
@@ -1122,6 +1287,9 @@ export class Disasters {
   /** Mark as completed: asks, and reads what is still open while the question shows. */
   protected readonly checking = signal(false);
   protected async ask() {
+    const d = this.item()?.disaster;
+    this.endDraft.set((d && endBefore(d)) ?? manilaToday());
+    this.endError.set('');
     this.askDone.set(true);
     // S1 (25 Dec 2026): the pressed button makes way for the question, so focus moves to the question, and back on Keep it open.
     this.focusOn('dz-done-q');
@@ -1133,6 +1301,7 @@ export class Disasters {
     }
   }
   protected keepOpen() {
+    if (this.saving()) return;
     this.askDone.set(false);
     this.focusOn('dz-done-btn');
   }
@@ -1274,6 +1443,9 @@ export class Disasters {
   constructor() {
     const route = inject(ActivatedRoute);
     route.paramMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((p) => {
+      // L4 (25 Dec 2026): this page is used again for the next disaster; a question, message or list left open here was the
+      // last one's ("Mark as completed?" named the next disaster and still listed the first one's relief operation).
+      if (p.get('id') !== this.id()) this.forget();
       this.id.set(p.get('id'));
       void this.load();
     });
@@ -1304,6 +1476,19 @@ export class Disasters {
     if (this.askedToStart() && this.canManage()) this.openForm();
   }
 
+  private forget() {
+    this.askDone.set(false);
+    this.askBack.set(null);
+    this.endError.set('');
+    this.formError.set('');
+    this.sitrepTry = null;
+    this.sitrepUnsure.set(false);
+    this.sitrepOther.set(null);
+    this.sitrepError.set('');
+    this.reliefEpoch++;
+    this.reliefOps.set(null);
+    this.reliefSay.set('');
+  }
   async load() {
     const epoch = ++this.epoch;
     const id = this.id();
@@ -1317,6 +1502,7 @@ export class Disasters {
     try {
       if (id) {
         const it = await this.api.get(id);
+        rememberEnd(it.disaster);
         if (epoch === this.epoch) this.item.set(it);
       } else {
         const me = this.access.current();
@@ -1403,15 +1589,19 @@ export class Disasters {
       this.saving.set(false);
     }
   }
-  protected async change(body: { hazard?: Hazard; level?: Level; state?: DisasterState }) {
+  protected async change(body: { hazard?: Hazard; level?: Level; state?: DisasterState; ended_on?: string }) {
     const it = this.item();
     if (!it || this.saving()) return;
     this.saving.set(true);
     this.formError.set('');
     try {
       const saved: Disaster = await this.api.update(it.disaster.id, { expected_version: it.disaster.version, ...body });
-      this.item.set({ ...it, disaster: saved });
+      rememberEnd(saved);
       void this.pinned.refresh(true);
+      if (this.id() !== it.disaster.id) return;
+      this.item.set({ ...it, disaster: saved });
+      this.askDone.set(false);
+      this.askBack.set(null);
       // DR-74: completing says where the final reports are, and brings them into view.
       // Matrix S S2.69: raising or lifting the signal leaves the advisories in effect as they were; one naming the old
       // signal is said here (and marked in Advisories on this page).
@@ -1426,8 +1616,8 @@ export class Disasters {
                   ' the old signal: publish a new one.'
                 : ''),
       );
-      if (saved.state === 'completed' && body.state)
-        afterNextRender(() => document.getElementById('dz-finals')?.focus(), { injector: this.injector });
+      // The pressed button is gone once the state changed: the focus goes to the final reports, or to the state's own heading.
+      if (body.state) this.focusOn(saved.state === 'completed' ? 'dz-finals' : 'dz-state-h');
       // FE-40: the signal level and state set how often a SitRep is due, so read the disaster again; keeping the old
       // SitRep line showed "Every 6 hours at Signal no. 3" until the page was reloaded.
       try {
@@ -1437,6 +1627,13 @@ export class Disasters {
         /* the saved disaster stays shown */
       }
     } catch (e) {
+      if (this.id() !== it.disaster.id) return;
+      this.askBack.set(null);
+      const wrongEnd = body.state === 'completed' ? endRefusal(e) : null;
+      if (wrongEnd) {
+        this.endError.set(wrongEnd);
+        return;
+      }
       this.formError.set(describeError(e));
       void this.load();
     } finally {

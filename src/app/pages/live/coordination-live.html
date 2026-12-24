@@ -16,26 +16,26 @@
 </header>
 @if(busy()&&!contact()&&id!=='new'){
 <p role="status" class="muted">Loading…</p>
-}@if(error()){
+}@if(error()&&!refused()){
 <p class="note bad" role="alert">{{error()}}</p>
 }@if(notice()){
 <p [appDidNote]="notice()" role="status">{{notice()}}</p>
 } @if(conflict()){
 <section class="note warn">
   <h2>Someone saved a newer version</h2>
-  <p>Your input is kept until you choose.</p>
-  <button class="btn" [disabled]="busy()" (click)="compare()">Read the latest</button>@if(latest();as c){
-  <h3>Latest saved</h3>
-  <details>
-    <summary>Latest contact</summary>
+  <p>What you typed is kept. Compare the two, then keep yours or use theirs.</p>
+  <button class="btn" [disabled]="busy()" (click)="compare()">Compare with their version</button>@if(latest();as c){
+  <details open>
+    <summary>Their version</summary>
     <app-plain-record [value]="c.state.data" />
   </details>
-  <h3>Your input</h3>
-  <details>
-    <summary>Your input</summary>
+  <details open>
+    <summary>What you typed</summary>
     <app-plain-record [value]="draft()" />
   </details>
-  <button class="btn" (click)="adoptLatest()">Discard input and use the latest</button>}
+  <p>Keeping yours changes only the boxes you changed. The rest stays as they saved it.</p>
+  <button class="btn primary" [disabled]="busy()" (click)="keepMine()">Keep what I typed</button>
+  <button class="btn" [disabled]="busy()" (click)="adoptLatest()">Use their version instead</button>}
 </section>
 } @if(contact()||id==='new'){ @if(context()&&!allowed('Edit')){
 <p class="viewonly">
@@ -74,7 +74,10 @@
                 [attr.aria-invalid]="bad().has('phone')||null"
                 [ngModel]="draft().phone??''"
                 (ngModelChange)="setField('phone',$event)"
-              /><span class="phint">Or a website, if there is no phone.</span></label
+                [attr.aria-describedby]="refused()==='phone'?'c-refused':null"
+              />@if(refused()==='phone'){<span class="ferr" id="c-refused" role="alert">{{error()}}</span>}@else{<span class="phint"
+                >Or a website, if there is no phone.</span
+              >}</label
             >
             @if(officeOptions().length){<label class="field"
               >Office in charge<span class="req-mark" aria-hidden="true">*</span
@@ -246,8 +249,12 @@
               >Website@if(!draft().phone){<span class="req-mark" aria-hidden="true">*</span>}<input
                 name="website"
                 [attr.aria-required]="!draft().phone"
+                [attr.aria-invalid]="bad().has('website')||null"
+                [attr.aria-describedby]="refused()==='website'?'c-refused':null"
                 [ngModel]="draft().website??''"
-                (ngModelChange)="setField('website',$event)" /></label
+                (ngModelChange)="setField('website',$event)" />@if(refused()==='website'){<span class="ferr" id="c-refused" role="alert"
+                >{{error()}}</span
+              >}</label
             >}@if(shows('public_location')){<label class="field"
               >Location residents see<input
                 name="public_location"
@@ -304,9 +311,12 @@
                 type="date"
                 aria-required="true"
                 [max]="today"
+                [attr.aria-invalid]="bad().has('source_checked_at')||null"
+                [attr.aria-describedby]="refused()==='source_checked_at'?'c-refused':null"
                 [ngModel]="checkedDay()"
                 (ngModelChange)="setCheckedOn($event)"
-            /></label>
+              />@if(refused()==='source_checked_at'){<span class="ferr" id="c-refused" role="alert">{{error()}}</span>}</label
+            >
             <div class="field">
               <span class="flabel" id="gf-l">Good for<span class="req-mark" aria-hidden="true">*</span></span>
               <div class="seg fill" role="radiogroup" aria-labelledby="gf-l">
