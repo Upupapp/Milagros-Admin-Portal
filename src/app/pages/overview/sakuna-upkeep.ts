@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
-import { AlertsApi, CanonicalAlert } from '../../core/alerts-api';
+import { AlertsApi, CanonicalAlert, everyAdvisory } from '../../core/alerts-api';
 import { ApiError, describeError } from '../../core/api-client';
 import { canManageAudiences } from '../../core/audiences';
 import { bareBarangay, barangayShort } from '../../core/barangays';
@@ -497,14 +497,7 @@ export class UpkeepReader {
    * are made before it is published. The 30 most recently changed advisories are read.
    */
   private async readFollowups(s: AbortSignal, today: string, limit: string) {
-    const published: CanonicalAlert[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < 4; page++) {
-      const p = await this.alerts.list({ cursor }, s);
-      published.push(...p.items);
-      if (!p.next_cursor) break;
-      cursor = p.next_cursor;
-    }
+    const published = await everyAdvisory(this.alerts, {}, s);
     const changed = (a: CanonicalAlert) => a.updated_at ?? a.published_at ?? '';
     const want = [...published].sort((a, b) => changed(b).localeCompare(changed(a))).slice(0, 30);
     let unread = 0;

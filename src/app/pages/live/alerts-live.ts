@@ -38,10 +38,15 @@ import {
   AlertsApi,
   AlertCoverage,
   AlertOwner,
+  AlertSmsNeeds,
   CanonicalAlert,
+  RETRY_MAX,
   deliveryReason,
   emptyAlertContent,
+  everyAdvisory,
   isSmsProvider,
+  sendAgainTakes,
+  sentCount,
   skippedNote,
 } from '../../core/alerts-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
@@ -50,7 +55,7 @@ import { ComposeStash } from '../../core/audiences';
 import { typedWork } from '../../core/typed-work';
 import { PageParts } from '../page-parts';
 import { Icon } from '../../core/ui';
-import { dateTime, dayTime, manilaDay, ManilaPipe } from '../../core/dates';
+import { dateTime, dayTime, manilaDay, manilaMidnight, ManilaPipe } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { InfoTip } from '../info-tip';
 import { ConfirmDialog } from './live-bits';
@@ -210,6 +215,8 @@ export class LiveAlertsPage {
   readonly deliveries = signal<AlertDelivery[]>([]);
   readonly deliveryCursor = signal<string | null>(null);
   readonly selectedDeliveries = signal<string[]>([]);
+  /** The texts a send needs against the day's limit; null when an older server doesn't say, or nothing can be sent. */
+  readonly smsNeeds = signal<AlertSmsNeeds | null>(null);
   readonly channels = signal<('push' | 'sms')[]>([]);
   readonly replacement = signal('');
   readonly outreachDraft = signal({ community_id: '', source: '', occurred_at: '' });
@@ -237,7 +244,6 @@ export class LiveAlertsPage {
   readonly ask = signal<'publish' | 'withdraw' | 'supersede' | null>(null);
   /** E2E (10 Dec 2026): the advisories that can replace this one (published, in effect, same office), for a picker. */
   readonly replacements = signal<CanonicalAlert[]>([]);
-  readonly replacementCursor = signal<string | null>(null);
   readonly replacementError = signal('');
   readonly completionSource = signal('');
   readonly now = signal(Date.now());
@@ -621,7 +627,51 @@ export class LiveAlertsPage {
   /** Board AdvRev-B: Withdraw and Replace fold under "More" at the track's head. */
   readonly more = signal(false);
   /** Board Push-B: Retry shows only when an attempt can be retried. */
-  readonly retryable = computed(() => this.deliveries().some((d) => d.state === 'failed' && d.retry_eligible));
+  readonly retryable = computed(() => this.deliveries().some((d) => this.canRetry(d)));
+  /** One Retry takes this many ticked attempts at most. */
+  protected readonly retryMax = RETRY_MAX;
+  /** A new send takes this attempt up by itself (25 Dec 2026), on a server that does so: the one that also counts the texts. */
+  takenUp(d: AlertDelivery) {
+    return !!this.smsNeeds() && sendAgainTakes(d);
+  }
+  canRetry(d: AlertDelivery) {
+    return d.state === 'failed' && d.retry_eligible && !this.takenUp(d);
+  }
+  protected readonly someTakenUp = computed(() => this.deliveries().some((d) => this.takenUp(d)));
+  /**
+   * Before a send (25 Dec 2026): how many texts it needs and how many are left today, and what happens to the rest when
+   * there aren't enough. Null on an older server, which doesn't say.
+   */
+  readonly smsLine = computed<{ text: string; short: boolean } | null>(() => {
+    const n = this.smsNeeds();
+    if (!n) return null;
+    const need = n.texts_needed,
+      left = n.texts_left_today,
+      limit = n.daily_limit === null ? '' : ` (the limit is ${num(n.daily_limit)} a day)`,
+      needs = `This needs ${num(need)} ${need === 1 ? 'text' : 'texts'}`;
+    if (!need) return { short: false, text: 'There are no new texts to send now.' };
+    if (left === null) return { short: false, text: needs + '. There is no daily limit.' };
+    const are = `${num(left)} ${left === 1 ? 'is' : 'are'} left`;
+    if (left >= need) return { short: false, text: `${needs}. ${are} today${limit}.` };
+    return left > 0
+      ? {
+          short: true,
+          text: `Not enough texts are left today. ${needs} and ${are}${limit}, so about ${num(need - left)} won’t go out today. ${this.restWords(need - left, 'the rest')}`,
+        }
+      : { short: true, text: `No texts are left today${limit}. ${needs}. ${this.restWords(need, 'them')}` };
+  });
+  /** What to do for the texts today's limit stops: send again once the day turns, unless the advisory ends before then. */
+  private restWords(count: number, who: string): string {
+    const ends = this.bundle()?.advisory.content.expires_at,
+      midnight = Date.parse(manilaMidnight(this.now())) + 86_400_000,
+      limit = this.smsNeeds()?.daily_limit ?? null;
+    if (ends && Date.parse(ends) <= midnight)
+      return `This advisory ends ${this.when(ends)}, before the limit starts over at midnight. To text ${who} tomorrow, publish a replacement that ends later.`;
+    return (
+      (limit !== null && count > limit ? 'Send again each day until everyone is texted.' : `Send again tomorrow to text ${who}.`) +
+      ' Nobody is texted twice.'
+    );
+  }
   /** Board AHist-A: an icon and a tone for each recorded action, by its key. */
   historyIcon(action: string) {
     const k = action.toLowerCase();
@@ -715,6 +765,7 @@ export class LiveAlertsPage {
     this.deliveries.set([]);
     this.deliveryCursor.set(null);
     this.selectedDeliveries.set([]);
+    this.smsNeeds.set(null);
     this.channels.set([]);
     this.replacement.set('');
     this.outreachDraft.set({ community_id: '', source: '', occurred_at: '' });
@@ -728,7 +779,6 @@ export class LiveAlertsPage {
     this.staleMembers.set({});
     this.ask.set(null);
     this.replacements.set([]);
-    this.replacementCursor.set(null);
     this.replacementError.set('');
     this.completionSource.set('');
     this.completeTried.set(false);
@@ -1799,25 +1849,22 @@ export class LiveAlertsPage {
    * E2E (10 Dec 2026): the advisories the server accepts as a replacement (REPLACEMENT_NOT_CURRENT otherwise): published,
    * from the same issuing office, in effect now, and not this one. Read for the picker instead of a typed ID.
    */
-  async loadReplacements(more = false) {
+  async loadReplacements() {
     const b = this.bundle(),
       epoch = this.epoch;
     if (!b || !this.permission('Publish') || this.isEnded(b.advisory.state)) return;
     this.replacementError.set('');
     try {
-      const r = await this.api.list(
-        { state: 'Published', office_id: b.advisory.office_id, cursor: more ? (this.replacementCursor() ?? undefined) : undefined },
-        this.controller?.signal,
-      );
+      // Every published one is read: the list starts with the oldest, and the one that replaces this is the newest.
+      const all = await everyAdvisory(this.api, { state: 'Published', office_id: b.advisory.office_id }, this.controller?.signal);
       if (epoch !== this.epoch || this.bundle()?.advisory.id !== b.advisory.id) return;
       const now = this.now(),
-        fit = r.items.filter(
-          (x) => x.id !== b.advisory.id && Date.parse(x.content.issued_at) <= now && Date.parse(x.content.expires_at) > now,
-        );
-      this.replacements.set(more ? [...this.replacements(), ...fit] : fit);
-      this.replacementCursor.set(r.next_cursor);
+        fit = all
+          .filter((x) => x.id !== b.advisory.id && Date.parse(x.content.issued_at) <= now && Date.parse(x.content.expires_at) > now)
+          .sort((x, y) => Date.parse(y.content.issued_at) - Date.parse(x.content.issued_at));
+      this.replacements.set(fit);
       // Matrix S S2.75: from the new advisory's page, the old one opens with the new one chosen and the reason written.
-      const wanted = more ? '' : (this.route.snapshot.queryParamMap?.get('replacement') ?? '').trim(),
+      const wanted = (this.route.snapshot.queryParamMap?.get('replacement') ?? '').trim(),
         found = wanted ? fit.find((x) => x.id === wanted) : undefined;
       if (wanted) this.more.set(true);
       if (found && !this.replacement()) {
@@ -2042,6 +2089,13 @@ export class LiveAlertsPage {
       this.error.set('Only a published advisory can be sent. Check that it is still published.');
       return;
     }
+    const ticked = this.selectedDeliveries().length;
+    if (retry && ticked > RETRY_MAX) {
+      this.error.set(
+        `Retry takes ${RETRY_MAX} at a time and ${num(ticked)} are ticked. Untick ${num(ticked - RETRY_MAX)}. Nothing was sent.`,
+      );
+      return;
+    }
     const payload = {
         expected_version: b.advisory.version,
         channels: [...this.channels()],
@@ -2055,9 +2109,17 @@ export class LiveAlertsPage {
       if (epoch !== this.epoch) return;
       sent = true;
       this.justPublished.set(false);
-      this.toasts.success('Sending requested for ' + r.deliveries.length + (r.deliveries.length === 1 ? ' delivery.' : ' deliveries.'));
+      // The reply lists 200 at most, so the count is the server's own; an older server lists them all.
+      const count = sentCount(r),
+        over = r.over_daily_limit_count ?? 0;
+      this.toasts.success('Sending requested for ' + num(count) + (count === 1 ? ' delivery.' : ' deliveries.'));
       this.notice.set(
-        ['Sending was requested for ' + r.deliveries.length + '.', skippedNote(r.skipped), 'Each attempt is in the Delivery log.']
+        [
+          'Sending was requested for ' + num(count) + '.',
+          over ? `About ${num(over)} won’t go out today: the daily text limit is reached. ${this.restWords(over, 'the rest')}` : '',
+          skippedNote(r.skipped),
+          'Each attempt is in the Delivery log.',
+        ]
           .filter(Boolean)
           .join(' '),
       );
@@ -2143,6 +2205,9 @@ export class LiveAlertsPage {
         if (hidden) {
           this.error.set('');
           void this.supporting();
+        } else {
+          // Back on this page the next day, the texts left are the new day's.
+          void this.loadSmsNeeds();
         }
       }
     } catch (e) {
@@ -2197,7 +2262,7 @@ export class LiveAlertsPage {
     await Promise.all([
       this.loadHistory(),
       this.loadTasks(),
-      ...(this.permission('Send advisory') ? [this.loadDeliveries()] : []),
+      ...(this.permission('Send advisory') ? [this.loadDeliveries(), this.loadSmsNeeds()] : []),
       ...(this.view === 'review' && this.permission('Publish') ? [this.loadReplacements()] : []),
     ]);
   }
@@ -2248,6 +2313,32 @@ export class LiveAlertsPage {
       }
     } catch (e) {
       if (epoch === this.epoch) {
+        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.handle(e);
+        else this.supportingError.set(describeError(e));
+      }
+    }
+  }
+  /** Reads the texts a send needs and those left today, while this person can send this advisory by text. */
+  async loadSmsNeeds() {
+    const b = this.bundle(),
+      epoch = this.epoch;
+    if (
+      !b ||
+      this.view !== 'review' ||
+      !this.permission('Send advisory') ||
+      b.advisory.state !== 'Published' ||
+      !this.approvedNow() ||
+      !this.sendChannels(b).includes('sms')
+    ) {
+      this.smsNeeds.set(null);
+      return;
+    }
+    try {
+      const r = await this.api.audience(b.advisory.id, this.controller?.signal);
+      if (epoch === this.epoch && this.bundle()?.advisory.version === b.advisory.version) this.smsNeeds.set(r.sms ?? null);
+    } catch (e) {
+      if (epoch === this.epoch) {
+        this.smsNeeds.set(null);
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.handle(e);
         else this.supportingError.set(describeError(e));
       }

@@ -105,6 +105,15 @@ const PROFILE_LABELS: FieldLabels = {
 };
 /** Edge check J9: the most people one center can be recorded for; more is a typing slip. */
 const CAPACITY_MAX = 100_000;
+/** The longest a center is shared before someone checks its details again (the server's own limit, 25 Dec 2026). */
+const SHARE_MAX_DAYS = 366;
+/** Which box each refused sharing date belongs to; an older server gives one code for every date mistake. */
+const SHARE_REFUSALS: Record<string, string[] | undefined> = {
+  CENTRE_SHARING_CHECKED_IN_FUTURE: ['checked'],
+  CENTRE_SHARING_ENDED: ['expires'],
+  CENTRE_SHARING_TOO_LONG: ['expires'],
+  CENTRE_SHARING_WINDOW: ['checked', 'expires'],
+};
 const PROFILE_ACTIONS: Record<string, string> = {
   create: 'Center added',
   edit: 'Profile updated',
@@ -694,6 +703,7 @@ export class LiveCentreProfiles {
   private clearActions() {
     this.shareFor = '';
     this.shareTried.set(false);
+    this.shareRefused.set(null);
     this.shareEvidence.set('');
     // "Source checked at" starts at now, to the minute.
     this.checked.set(this.fromLocal(this.local(new Date().toISOString())));
@@ -1207,8 +1217,8 @@ export class LiveCentreProfiles {
     return all.filter((m) => m[2]);
   });
   /**
-   * Edge check J11 (25 Dec 2026): the server answers three date mistakes with one line, "The source for these details has
-   * expired", so each is checked here first and named by its box. A year ahead at most: longer is a slip of the year.
+   * Edge check J11 (25 Dec 2026): each date mistake is checked here first and named by its box, with the server's own
+   * limits. An older server answered all three with one line, "The source for these details has expired".
    */
   private readonly shareWrong = computed(() => {
     const now = this.clock.now(),
@@ -1217,13 +1227,26 @@ export class LiveCentreProfiles {
     const all: [string, string, boolean][] = [
       ['checked', 'Details checked on: it can’t be later than now.', checked > now],
       ['expires', 'Share until: choose a time after now.', until <= now],
-      ['expires', 'Share until: a year from now at most. Check the year.', until > now + 366 * 86_400_000],
+      ['expires', `Share until: ${SHARE_MAX_DAYS} days from now at most. Check the year.`, until > now + SHARE_MAX_DAYS * 86_400_000],
     ];
     return all.filter((m) => m[2]);
   });
-  readonly shareBad = computed<ReadonlySet<string>>(
-    () => new Set(this.shareTried() ? [...this.shareMissing(), ...this.shareWrong()].map((m) => m[0]) : []),
-  );
+  /** The boxes the server refused, with the two dates it refused them for: they stay red until a date changes. */
+  private readonly shareRefused = signal<{ boxes: string[]; dates: string } | null>(null);
+  private readonly shareDates = computed(() => this.checked() + '|' + this.expires());
+  readonly shareBad = computed<ReadonlySet<string>>(() => {
+    const refused = this.shareRefused();
+    return new Set([
+      ...(this.shareTried() ? [...this.shareMissing(), ...this.shareWrong()].map((m) => m[0]) : []),
+      ...(refused?.dates === this.shareDates() ? refused.boxes : []),
+    ]);
+  });
+  /** What the two pickers allow: checked up to now, shared from now to the last day the server takes. */
+  protected readonly shareLimits = computed(() => {
+    const now = this.clock.now(),
+      last = new Date(now + SHARE_MAX_DAYS * 86_400_000).toISOString();
+    return { now: this.local(new Date(now).toISOString()), last: this.local(last), lastWords: dateTime(last), days: SHARE_MAX_DAYS };
+  });
   share() {
     const c = this.record();
     if (!c || !this.canShare() || this.dirty() || !this.attested()) return;
@@ -1248,7 +1271,16 @@ export class LiveCentreProfiles {
       checked_at: manilaOffset(this.local(this.checked())) ?? this.checked(),
       expires_at: manilaOffset(this.local(this.expires())) ?? this.expires(),
     };
-    this.write('share', a, (key, guard) => this.api.share(c.id, key, a, guard));
+    this.shareRefused.set(null);
+    this.write('share', a, async (key, guard) => {
+      try {
+        return await this.api.share(c.id, key, a, guard);
+      } catch (e) {
+        const boxes = e instanceof ApiError ? SHARE_REFUSALS[e.code] : undefined;
+        if (boxes) this.shareRefused.set({ boxes, dates: this.shareDates() });
+        throw e;
+      }
+    });
   }
   withdraw() {
     const c = this.record();

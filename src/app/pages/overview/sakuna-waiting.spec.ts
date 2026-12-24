@@ -282,6 +282,32 @@ describe('FI-29 Waiting for me', () => {
     for (const gone of ['Sample Center B', 'IR-2026-0104', 'Sample Lopez family']) expect(text).not.toContain(gone);
   });
 
+  it('Advisories (25 Dec 2026): each step this person holds is read whole, so a new draft past the first pages is listed', async () => {
+    const a = apis();
+    const draft = (n: number) => ({
+      id: 'd' + n,
+      state: 'Draft',
+      content: { title: 'Sample draft ' + n, audience: 'municipality_public' },
+      review: null,
+      approval: null,
+      updated_at: ago(1),
+    });
+    const list = vi.fn(async (q: { state?: string; cursor?: string }) => {
+      if (q.state !== 'Draft') return { items: [], next_cursor: null };
+      const from = Number(q.cursor ?? 0);
+      return {
+        items: Array.from({ length: Math.min(50, 126 - from) }, (_, i) => draft(from + i + 1)),
+        next_cursor: from + 50 < 126 ? String(from + 50) : null,
+      };
+    });
+    Object.assign(a.alerts, { list });
+    const r = await renderList(ADMIN, a);
+    const options = Array.from(r.el.querySelectorAll('select option')).map((o) => o.textContent?.trim() ?? '');
+    expect(options.find((o) => o.startsWith('Everything'))).toBe('Everything (133)');
+    expect([...new Set(list.mock.calls.map((c) => c[0].state))].sort()).toEqual(['Approved', 'Draft', 'In_review']);
+    expect(r.el.textContent).not.toContain('only the most recent ones were read');
+  });
+
   it('Show narrows the list to one kind or what has waited over a day, and the choice stays in the address', async () => {
     const r = await renderList();
     const options = Array.from(r.el.querySelectorAll('select option')).map((o) => o.textContent?.trim());

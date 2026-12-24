@@ -2547,6 +2547,19 @@ export class LiveCommandPage {
   residentSees(i: Pick<CommandCase, 'phase' | 'triage'>) {
     return residentView(i.phase, i.triage?.decision);
   }
+  /**
+   * Edge check U4 (25 Dec 2026): what the resident's app says about the report that is open here, word for word. Opening
+   * it is what marks it as seen in the app, except while viewing the portal as someone else. Null for a report staff
+   * wrote down or imported, which is in nobody's app.
+   */
+  residentReads(i: CommandCase) {
+    if (i.intake_source !== 'citizen' || !i.owner_user_id) return null;
+    return residentView(i.phase, i.triage?.decision, {
+      updates: (i.public_updates ?? []).map((u) => u.phase),
+      seenAt: i.seen_at,
+      opened: !this.access.viewingAs(),
+    });
+  }
   /** A sentence without its closing full stop, so the page can end it once. */
   noStop(text: string | null | undefined) {
     return (text ?? '').trim().replace(/[.\s]+$/, '');

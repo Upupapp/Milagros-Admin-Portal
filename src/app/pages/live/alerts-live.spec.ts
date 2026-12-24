@@ -4,7 +4,7 @@ import { signal } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
-import { AlertBundle, AlertTask, AlertsApi, emptyAlertContent } from '../../core/alerts-api';
+import { AlertBundle, AlertDelivery, AlertSmsNeeds, AlertTask, AlertsApi, emptyAlertContent } from '../../core/alerts-api';
 import { dateTime } from '../../core/dates';
 import { LiveAlertsPage } from './alerts-live';
 import { API_CONFIG } from '../../core/api-config';
@@ -1138,7 +1138,7 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
     expect(text(el.querySelectorAll('.chans .chan')[2])).toContain('Not connected');
     expect(el.querySelector('.chans')!.hasAttribute('disabled')).toBe(true);
     // Sending follows publication: nothing to press before then.
-    expect(text(el.querySelector('#rv-log'))).not.toContain('Request provider send');
+    expect(el.querySelector('#rv-log .csend')).toBeNull();
   });
 
   it('the history opens to the locked timeline', async () => {
@@ -1752,6 +1752,7 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     first: AlertBundle,
     actions = ['View', 'Edit advisory', 'Review advisory', 'Approve advisory', 'Publish', 'Record outreach', 'Manage advisory followup'],
     query: Record<string, string> = {},
+    more: Record<string, unknown> = {},
   ) {
     const current = signal(actor(actions));
     const task = {
@@ -1786,6 +1787,7 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
       outreach: vi.fn(),
       review: vi.fn(),
       approve: vi.fn(),
+      ...more,
     };
     TestBed.configureTestingModule({
       imports: [LiveAlertsPage],
@@ -1813,6 +1815,188 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     return { page, api, el, fixture, task };
   }
   const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  describe('texting against the day’s limit (25 Dec 2026)', () => {
+    // 25 Dec 2026, 10:00 AM in Milagros, by the server's clock.
+    const NOW = '2026-12-25T02:00:00Z';
+    /** Published and in effect until `ends`, with a text service connected. */
+    const published = (ends = '2026-12-27T02:00:00Z') => {
+      const b = live('Published', { provider: { state: 'semaphore', delivery_proven: false }, server_time: NOW });
+      b.advisory.content = { ...b.advisory.content, issued_at: '2026-12-25T01:00:00Z', expires_at: ends };
+      return b;
+    };
+    const attempt = (id: string, state: AlertDelivery['state'], error: string | null, retry_eligible = false) =>
+      ({
+        id,
+        channel: 'sms',
+        state,
+        error,
+        retry_eligible,
+        attempt_number: 1,
+        attempt_started_at: NOW,
+        provider_ref: null,
+      }) as unknown as AlertDelivery;
+    /** `sms` null: an older server, whose audience answer has no text counts. */
+    async function texting(sms: Partial<AlertSmsNeeds> | null, rows: AlertDelivery[] = [], ends?: string) {
+      const audience = vi
+          .fn()
+          .mockResolvedValue(sms ? { sms: { texts_needed: 0, texts_left_today: null, daily_limit: null, parts_per_text: 1, ...sms } } : {}),
+        send = vi.fn();
+      const s = await open(
+        'review',
+        published(ends),
+        ['View', 'Publish', 'Send advisory'],
+        {},
+        {
+          audience,
+          send,
+          deliveries: vi.fn().mockResolvedValue({ items: rows, next_cursor: null }),
+        },
+      );
+      const button = (label: string) =>
+        Array.from(s.el.querySelectorAll<HTMLButtonElement>('#rv-log .csend button')).find((b) => text(b) === label);
+      return { ...s, audience, send, button, line: () => s.el.querySelector('#sms-needs') };
+    }
+
+    it('says the texts needed and those left today before the Send button', async () => {
+      const { audience, line, button } = await texting({ texts_needed: 120, texts_left_today: 880, daily_limit: 1000 });
+      expect(audience).toHaveBeenCalledWith('a', expect.anything());
+      expect(text(line())).toBe('This needs 120 texts. 880 are left today (the limit is 1,000 a day).');
+      expect(line()!.classList.contains('warn')).toBe(false);
+      const send = button('Send')!;
+      expect(send.getAttribute('aria-describedby')).toBe('sms-needs');
+      expect(line()!.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+    it('says so when there is no daily limit, or nothing new to send', async () => {
+      const free = await texting({ texts_needed: 1 });
+      expect(text(free.line())).toBe('This needs 1 text. There is no daily limit.');
+      TestBed.resetTestingModule();
+      const none = await texting({ texts_needed: 0, texts_left_today: 5, daily_limit: 1000 });
+      expect(text(none.line())).toBe('There are no new texts to send now.');
+    });
+    it('warns with the numbers when there aren’t enough, points to Send again tomorrow, and still sends', async () => {
+      const { page, line, button, send } = await texting({ texts_needed: 1234, texts_left_today: 880, daily_limit: 1000 });
+      expect(line()!.classList.contains('warn')).toBe(true);
+      expect(text(line())).toBe(
+        'Not enough texts are left today. This needs 1,234 texts and 880 are left (the limit is 1,000 a day), so about 354 won’t go out today. ' +
+          'Send again tomorrow to text the rest. Nobody is texted twice.',
+      );
+      expect(button('Send')!.matches(':disabled')).toBe(false);
+      send.mockResolvedValue({
+        advisory_version: 3,
+        queued_count: 1234,
+        over_daily_limit_count: 354,
+        deliveries: Array.from({ length: 200 }, (_, i) => attempt('d' + i, 'queued', null)),
+        skipped: {},
+      });
+      page.chooseChannel('sms', true);
+      await page.send();
+      expect(page.notice()).toBe(
+        'Sending was requested for 1,234. About 354 won’t go out today: the daily text limit is reached. ' +
+          'Send again tomorrow to text the rest. Nobody is texted twice. Each attempt is in the Delivery log.',
+      );
+    });
+    it('says none are left today, that a big send takes days, and that an advisory ending first can’t wait for tomorrow', async () => {
+      const none = await texting({ texts_needed: 40, texts_left_today: 0, daily_limit: 1000 });
+      expect(text(none.line())).toBe(
+        'No texts are left today (the limit is 1,000 a day). This needs 40 texts. Send again tomorrow to text them. Nobody is texted twice.',
+      );
+      TestBed.resetTestingModule();
+      const town = await texting({ texts_needed: 9000, texts_left_today: 1000, daily_limit: 1000 });
+      expect(text(town.line())).toContain('Send again each day until everyone is texted.');
+      TestBed.resetTestingModule();
+      // It ends at 6:00 PM today, before the limit starts over at midnight in Milagros.
+      const ending = await texting({ texts_needed: 40, texts_left_today: 10, daily_limit: 1000 }, [], '2026-12-25T10:00:00Z');
+      expect(text(ending.line())).toContain('This advisory ends 25 Dec 2026, 6:00 PM, before the limit starts over at midnight.');
+      expect(text(ending.line())).not.toContain('Send again');
+    });
+    it('Send again takes up what the limit stopped or a lost access cancelled, so only other failures are ticked', async () => {
+      const { el, page, button } = await texting({ texts_needed: 2, texts_left_today: 880, daily_limit: 1000 }, [
+        attempt('capped', 'failed', 'SMS_DAILY_CAP_REACHED', true),
+        attempt('cancelled', 'cancelled', 'ADVISORY_SENDER_REVOKED'),
+        attempt('busy', 'failed', 'SEMAPHORE_RATE_LIMITED', true),
+      ]);
+      expect(button('Send again')).toBeDefined();
+      expect(button('Send')).toBeUndefined();
+      const rows = Array.from(el.querySelectorAll('#rv-log .drow'));
+      expect(rows.map((r) => !!r.querySelector('input[type="checkbox"]'))).toEqual([false, false, true]);
+      expect(text(rows[0])).toContain('Send again takes it up once the limit starts over at midnight.');
+      expect(text(rows[1])).toContain('Not sent: the sender lost access before it went. Send again takes it up.');
+      expect(text(el.querySelector('#taken-up'))).toContain('Send again takes them all up, and nobody is texted twice.');
+      expect(page.retryable()).toBe(true);
+    });
+    it('a double press sends once, and after a lost answer the very same request goes again, also once the page was read again', async () => {
+      const { page, button, send, fixture } = await texting({ texts_needed: 2, texts_left_today: 880, daily_limit: 1000 }, [
+        attempt('first', 'provider_accepted', null),
+      ]);
+      page.chooseChannel('sms', true);
+      fixture.detectChanges();
+      let lose!: (e: unknown) => void;
+      send.mockImplementationOnce(() => new Promise((_, no) => (lose = no)));
+      const again = button('Send again')!;
+      again.click();
+      again.click();
+      await page.send();
+      expect(send).toHaveBeenCalledOnce();
+      lose(new ApiError(0, 'NETWORK_ERROR', 'No reply'));
+      await until(
+        () => !page.writing(),
+        () => fixture.detectChanges(),
+      );
+      // Back on the page, the advisory is read again; the press after it repeats the request the server may already have.
+      await page.refreshAuthority();
+      send.mockResolvedValue({ advisory_version: 3, queued_count: 2, deliveries: [], skipped: {} });
+      await page.send();
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+      expect(page.notice()).toContain('Sending was requested for 2.');
+    });
+    it('Retry takes 100 ticked ones at most, and says how many to untick', async () => {
+      const { el, page, button, fixture, send } = await texting({ texts_needed: 0 }, [
+        attempt('busy', 'failed', 'SEMAPHORE_RATE_LIMITED', true),
+      ]);
+      const retry = button('Retry selected safe failed attempts')!;
+      page.selectedDeliveries.set(Array.from({ length: 100 }, (_, i) => 'd' + i));
+      fixture.detectChanges();
+      expect(retry.disabled).toBe(false);
+      expect(el.querySelector('#retry-many')).toBeNull();
+      page.selectedDeliveries.update((all) => [...all, 'd100']);
+      fixture.detectChanges();
+      expect(retry.disabled).toBe(true);
+      expect(text(el.querySelector('#retry-many'))).toBe('Retry takes 100 at a time and 101 are ticked. Untick 1.');
+      await page.send(true);
+      expect(send).not.toHaveBeenCalled();
+      expect(page.error()).toContain('Untick 1.');
+    });
+    it('an older server: no text counts, its list is the count, and a text the limit stopped is retried by its tick', async () => {
+      const { el, page, line, button, send } = await texting(null, [
+        attempt('capped', 'failed', 'SMS_DAILY_CAP_REACHED', true),
+        attempt('cancelled', 'cancelled', 'ADVISORY_SENDER_REVOKED'),
+      ]);
+      expect(line()).toBeNull();
+      expect(el.querySelector('#taken-up')).toBeNull();
+      expect(button('Send again')!.getAttribute('aria-describedby')).toBeNull();
+      const rows = Array.from(el.querySelectorAll('#rv-log .drow'));
+      expect(rows.map((r) => !!r.querySelector('input[type="checkbox"]'))).toEqual([true, false]);
+      expect(text(rows[0])).toContain('It can be retried tomorrow');
+      expect(text(rows[1])).not.toContain('Send again');
+      send.mockResolvedValue({
+        advisory_version: 3,
+        deliveries: [attempt('x', 'queued', null), attempt('y', 'queued', null), attempt('z', 'queued', null)],
+        skipped: { missing_phone: 1 },
+      });
+      page.chooseChannel('sms', true);
+      await page.send();
+      expect(page.notice()).toBe('Sending was requested for 3. Not sent: no mobile number (1). Each attempt is in the Delivery log.');
+    });
+    it('is not asked for someone who can’t send, or with no text service connected', async () => {
+      const audience = vi.fn();
+      await open('review', published(), ['View', 'Publish'], {}, { audience });
+      TestBed.resetTestingModule();
+      await open('review', live('Published'), ['View', 'Publish', 'Send advisory'], {}, { audience });
+      expect(audience).not.toHaveBeenCalled();
+    });
+  });
 
   it('F1.4-F1.8: Complete with no evidence names the box and sends nothing; a good one clears the old error, says it in plain words and reads the list again', async () => {
     const { page, api, el, fixture, task } = await open('coverage', live('Withdrawn'));

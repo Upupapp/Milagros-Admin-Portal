@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
-import { AlertsApi, CanonicalAlert } from '../../core/alerts-api';
+import { AlertsApi, CanonicalAlert, everyAdvisory } from '../../core/alerts-api';
 import { ApiError, describeError } from '../../core/api-client';
 import { bareBarangay, barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
@@ -267,25 +267,28 @@ export class WaitingReader {
    */
   private async readAdvisories(s: AbortSignal, me: Person) {
     const signed = this.access.signedIn()?.id ?? me.id,
+      may = (action: string) => can(me, 'sakuna', 'Advisories & alerts', action),
+      review = may('Review advisory'),
+      approve = may('Approve advisory'),
+      publish = may('Publish'),
       step = (a: CanonicalAlert) =>
-        a.state === 'Draft' && can(me, 'sakuna', 'Advisories & alerts', 'Review advisory')
+        a.state === 'Draft' && review
           ? 'Advisory to review'
-          : a.state === 'In_review' && can(me, 'sakuna', 'Advisories & alerts', 'Approve advisory') && a.review?.acting_person_id !== signed
+          : a.state === 'In_review' && approve && a.review?.acting_person_id !== signed
             ? 'Advisory to approve'
-            : a.state === 'Approved' && can(me, 'sakuna', 'Advisories & alerts', 'Publish')
+            : a.state === 'Approved' && publish
               ? 'Approved, to publish'
               : '';
-    const all: CanonicalAlert[] = [];
-    let cursor: string | undefined,
-      more = false;
-    for (let page = 0; page < 5; page++) {
-      const p = await this.alerts.list({ cursor }, s);
-      all.push(...p.items);
-      if (!p.next_cursor) break;
-      cursor = p.next_cursor;
-      more = page === 4;
-    }
-    const rows: WaitingRow[] = all
+    // Only the steps this person holds, each read whole: a list of every advisory starts with the oldest.
+    const steps = [
+      ...(review ? ['Draft' as const] : []),
+      ...(approve ? ['In_review' as const] : []),
+      ...(publish ? ['Approved' as const] : []),
+    ];
+    const lists = await Promise.all(steps.map((state) => everyAdvisory(this.alerts, { state }, s)));
+    // One that moved a step between two reads is in both; it is listed once, at the later step.
+    const all = new Map(lists.flat().map((a) => [a.id, a]));
+    const rows: WaitingRow[] = [...all.values()]
       .filter((a) => !!step(a))
       .map((a) => ({
         key: 'advisories:' + a.id,
@@ -297,7 +300,7 @@ export class WaitingReader {
         since: (a.state === 'In_review' ? a.review?.recorded_at : a.state === 'Approved' ? a.approval?.recorded_at : null) ?? a.updated_at,
         link: ['/sakuna/advisories-and-alerts', 'review', a.id],
       }));
-    return { rows, note: more ? 'Advisories: only the most recent ones were read.' : '' };
+    return { rows };
   }
 
   /** Centers sent for approval that this person may approve (the server's answer per center), not prepared by them. */

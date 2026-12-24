@@ -293,8 +293,56 @@ describe('S05-A1 connected center screens', () => {
     expect(page.error()).toBe('Share until: choose a time after now. Nothing was saved.');
     expect(red()).toEqual([null, 'true']);
     share('2026-12-10T07:31:00.000Z', '2036-12-17T07:31:00.000Z');
-    expect(page.error()).toBe('Share until: a year from now at most. Check the year. Nothing was saved.');
+    expect(page.error()).toBe('Share until: 366 days from now at most. Check the year. Nothing was saved.');
+    // One minute past the limit is refused here, as the server would; the limit itself is sent.
+    share('2026-12-10T07:31:00.000Z', '2027-12-11T08:01:00.000Z');
+    expect(page.error()).toContain('Share until: 366 days from now at most.');
     expect(api.share).not.toHaveBeenCalled();
+    api.share.mockResolvedValue({ entity_id: 'centre', version: 2 });
+    share('2026-12-10T07:31:00.000Z', '2027-12-11T08:00:00.000Z');
+    await vi.waitFor(() => expect(api.share).toHaveBeenCalledTimes(1));
+  });
+  it('says how far ahead Share until goes, and its picker stops there (25 Dec 2026)', async () => {
+    pin();
+    const { page, fixture } = await setup();
+    page.dialog.set('share');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement,
+      [checked, until] = Array.from(el.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]'));
+    // Pinned at 10 Dec 2026, 4:00 PM in Milagros.
+    expect(checked.max).toBe('2026-12-10T16:00');
+    expect([until.min, until.max]).toEqual(['2026-12-10T16:00', '2027-12-11T16:00']);
+    const hint = el.querySelector('#' + until.getAttribute('aria-describedby'))!.textContent!;
+    expect(hint).toContain('at most 366 days from now');
+    expect(hint).toContain('11 Dec 2027');
+  });
+  it.each([
+    ['CENTRE_SHARING_CHECKED_IN_FUTURE', 'Details checked on: it can’t be later than now.', ['true', null]],
+    ['CENTRE_SHARING_ENDED', 'Share until: choose a time after now.', [null, 'true']],
+    ['CENTRE_SHARING_TOO_LONG', 'Share until: 366 days from now at most.', [null, 'true']],
+    // An older server: one code for all three, so both dates are pointed at.
+    ['CENTRE_SHARING_WINDOW', 'Check the two dates:', ['true', 'true']],
+  ])('a sharing date the server refuses turns its own box red: %s (25 Dec 2026)', async (code, words, boxes) => {
+    pin();
+    const { page, fixture, api } = await setup();
+    page.dialog.set('share');
+    page.checked.set('2026-12-10T07:31:00.000Z');
+    page.expires.set('2026-12-17T07:31:00.000Z');
+    page.shareEvidence.set('Called the barangay captain');
+    page.attested.set(true);
+    api.share.mockRejectedValue(new ApiError(422, code, 'server words'));
+    page.share();
+    await vi.waitFor(() => expect(page.error()).toContain(words));
+    const red = () => {
+      fixture.detectChanges();
+      return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('input[type="datetime-local"]')).map((i) =>
+        i.getAttribute('aria-invalid'),
+      );
+    };
+    expect(red()).toEqual(boxes);
+    // Picking another date clears it.
+    page.expires.set('2026-12-18T07:31:00.000Z');
+    expect(red()).toEqual([null, null]);
   });
   it('edge check J9 (25 Dec 2026): a capacity slip is named and not sent; a large number already on record can stay', async () => {
     const { page, api } = await setup();

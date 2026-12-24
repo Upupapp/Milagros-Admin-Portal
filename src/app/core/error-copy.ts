@@ -41,7 +41,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   ADVISORY_TERMINAL: "This advisory was withdrawn or replaced, so it can't be brought back. Write a new advisory.",
   ALERT_ALREADY_ADOPTED: 'This advisory is already handled in Advisories & alerts. Open it there.',
   ALERT_ENDPOINT_REQUIRED: 'This advisory is handled in Advisories & alerts. Open it there.',
-  ALERT_LOCAL_SCAN_LIMIT: 'There are too many advisories to check at once. Narrow the list by office or date and try again.',
+  ALERT_LOCAL_SCAN_LIMIT: 'There are too many advisories to read at once. Ask the system administrator for help.',
   ALERT_OFFICE_UNASSIGNED: 'No advisory office is assigned to you. Ask the person who manages Access control to assign one.',
   ALLOCATION_INCONSISTENT:
     "This resource's assignment records don't agree, so it can't be changed now. Reload the page; if it still fails, ask the Super Admin.",
@@ -89,6 +89,15 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   CENTRE_MANAGED: 'This evacuation centre has a managed profile. Open it from Center profiles and make the change there.',
   CENTRE_ORIGINAL_ROUTE_REQUIRED: "Original files for this record are uploaded and opened from the record's own page.",
   CENTRE_SAMPLE_DEMO_ONLY: 'Sample evacuation centre profiles are only available in the sample version.',
+  CENTRE_SHARING_CHECKED_IN_FUTURE: 'Details checked on: it can’t be later than now. Nothing was saved.',
+  CENTRE_SHARING_ENDED: 'Share until: choose a time after now. Nothing was saved.',
+  CENTRE_SHARING_TOO_LONG: {
+    template: 'Share until: {max_days} days from now at most. Check the year. Nothing was saved.',
+    else: 'Share until: 366 days from now at most. Check the year. Nothing was saved.',
+  },
+  // An older server gives this one answer for all three.
+  CENTRE_SHARING_WINDOW:
+    'Check the two dates: Details checked on can’t be later than now, and Share until must be after now. Nothing was saved.',
   CHECKOUT_COHORT_UNAVAILABLE: "The sample check-outs don't match the current sample arrivals. Start a new sample set.",
   CHECKOUT_COMMAND_UNRESOLVED:
     'The result of your earlier check-out is not known yet. It may already be saved; check the list before you send it again.',

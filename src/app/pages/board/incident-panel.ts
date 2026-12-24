@@ -106,6 +106,8 @@ export function incidentSeverity(reviewed?: string | null, reported?: string | n
     .loc { display: flex; gap: var(--s-2); align-items: flex-start; padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); color: var(--muted); }
     .said { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); }
     .said p { margin: 0; font-size: var(--fs-sm); color: var(--text); white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+    /* What a resident wrote is for the screen only: the browser's own Print leaves it out, as every export does. */
+    @media print { .said { display: none; } }
     .loc > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); min-width: 0; }
     .lt { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .loc p { flex: 1 1 100%; margin: 0; font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }

@@ -1720,6 +1720,49 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     // The steps lead on to closure, not to Validate report.
     expect(el.querySelector('li.cstep.now .stx h2')!.textContent).toContain('Close the incident');
   });
+  describe('the incident page says what the resident’s app shows (edge check U4, 25 Dec 2026)', () => {
+    const update = (phase: string) => ({ phase, message: '', occurred_at: '2026-11-09T00:00:00Z', recorded_at: '2026-11-09T00:00:00Z' });
+    const fromApp = (phase: string, more: object = {}) =>
+      ({
+        ...caseAt(phase, null),
+        owner_user_id: 'resident',
+        intake_source: 'citizen',
+        public_updates: [update('received')],
+        ...more,
+      }) as unknown as CommandCase;
+    const shown = (el: HTMLElement) => {
+      const row = Array.from(el.querySelectorAll('#cl-rail dl > div')).find(
+        (d) => d.querySelector('dt')!.textContent!.trim() === 'Resident’s app shows',
+      );
+      return row ? row.querySelector('dd')!.textContent!.replace(/\s+/g, ' ').trim() : null;
+    };
+    it('seen, with the time when the server gives it and without one when it doesn’t', async () => {
+      const timed = await render(['View'], fromApp('received', { seen_at: '2026-11-09T01:05:00Z' }));
+      expect(shown(timed.el)).toBe('SubmittedSeen by the MDRRMO on 9 Nov 2026, 9:05 AM. Staff have not checked it yet.');
+      TestBed.resetTestingModule();
+      const older = await render(['View'], fromApp('received'));
+      expect(shown(older.el)).toBe('SubmittedSeen by the MDRRMO. Staff have not checked it yet.');
+      TestBed.resetTestingModule();
+      // The server says nobody has opened it yet (as when viewing the portal as someone else).
+      const unseen = await render(['View'], fromApp('received', { seen_at: null }));
+      expect(shown(unseen.el)).toBe('SubmittedReport received. Staff have not checked it yet.');
+    });
+    it('a reopened report is back in the queue', async () => {
+      const { el } = await render(
+        ['View'],
+        fromApp('received', { public_updates: ['received', 'validated', 'closed', 'received'].map(update) }),
+      );
+      expect(shown(el)).toBe('SubmittedYour report is back in the MDRRMO queue for another look.');
+    });
+    it('a later phase has its own line, and a report staff wrote down has none', async () => {
+      const later = await render(['View'], fromApp('responding'));
+      expect(shown(later.el)).toBe('ProcessingResponders are working on your report.');
+      TestBed.resetTestingModule();
+      const call = await render(['View'], caseAt('received', null));
+      expect(call.el.querySelector('#cl-rail')).not.toBeNull();
+      expect(shown(call.el)).toBeNull();
+    });
+  });
   it('E2E (11 Dec 2026): closing a report no team was sent to asks why there is no proof before the send', async () => {
     const reviewed = { ...caseAt('received', null), triage: { decision: 'not_actionable' } } as unknown as CommandCase;
     const { fixture, el, page } = await render(['View', 'Respond'], reviewed, 'closure', '#closure-exception-why');
