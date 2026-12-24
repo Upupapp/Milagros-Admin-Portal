@@ -19,6 +19,8 @@ export interface Disaster {
   ended_on: string | null;
   /** The end date it had before it was opened again (server of 25 Dec 2026; absent on an older one, see `endBefore`). */
   previous_ended_on?: string | null;
+  /** When it was marked completed; a later correction doesn't move it. Null when not known, absent on an older server. */
+  completed_at?: string | null;
   /** Where the record comes from; optional since 23 Nov 2026 (null when none was given). */
   source: string | null;
   hazard: Hazard;

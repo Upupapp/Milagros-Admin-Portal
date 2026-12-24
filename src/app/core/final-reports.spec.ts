@@ -55,4 +55,22 @@ describe('DR-74: the final reports of a completed disaster', () => {
     // Without the moment of its last change, only the day is known: never "made".
     expect(finalSitrep('2026-09-30', reports)).toEqual({ check: 'SitRep 3' });
   });
+
+  it('goes by the moment it was completed when the server keeps it, whatever was corrected since (25 Dec 2026)', () => {
+    const reports = [
+      { number: 4, created_at: '2026-09-30T06:00:00Z', kind: 'sitrep' },
+      { number: 3, created_at: '2026-09-30T01:00:00Z', kind: 'sitrep' },
+    ];
+    const corrected = '2026-10-02T03:00:00Z',
+      completed = '2026-09-30T05:00:00Z';
+    // The type was corrected on 2 Oct: SitRep 4 is still the final one, and there is nothing to check.
+    expect(finalSitrep('2026-09-30', reports, corrected, completed)).toEqual({ made: 'SitRep 4' });
+    expect(finalReports('2026-09-30', reports, corrected, completed)[0]).toMatchObject({ made: 'SitRep 4' });
+    expect(finalSitrep('2026-09-30', reports.slice(1), corrected, completed)).toEqual({});
+    expect(finalSitrep('2026-09-30', [{ number: 5, created_at: completed, kind: 'sitrep' }], corrected, completed)).toEqual({
+      made: 'SitRep 5',
+    });
+    // Not known (completed before the server kept it): the rule above stays.
+    expect(finalSitrep('2026-09-30', reports, corrected, null)).toEqual({ check: 'SitRep 4' });
+  });
 });
