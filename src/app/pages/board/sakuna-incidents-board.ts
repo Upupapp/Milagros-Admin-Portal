@@ -265,10 +265,10 @@ const TYPE_ICON: Record<string, string> = {
       .toolbar .fp select { min-width: 0; }
       .toolbar .layout { flex: 1 1 100%; margin-left: 0; } .toolbar .layout button { flex: 1 1 0; justify-content: center; }
     }
-    .mapsplit { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s-4); align-items: stretch; } .mapsplit.solo, .mapsplit.few, .bsplit.few { grid-template-columns: minmax(0, 1fr); }
+    .mapsplit { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s-4); align-items: stretch; } .mapsplit.solo, .mapsplit.few { grid-template-columns: minmax(0, 1fr); }
     /* The map is as tall as the list beside it, up to the window's height, and stays in view while a longer list scrolls. */
     .mapcard { position: sticky; top: var(--s-4); max-height: calc(100vh - 2 * var(--s-4)); }
-    .few > .mapcard, .few > .bpanel { position: static; max-height: none; }
+    .few > .mapcard { position: static; max-height: none; }
     @media (max-width: 1100px) { .mapsplit { grid-template-columns: minmax(0, 1fr); } .mapcard { position: static; max-height: none; } }
     .blist.compact td { padding: var(--s-2); } .blist.compact .t { font-size: var(--fs-sm); white-space: nowrap; } .t2 { display: block; color: var(--ink); }
     .blist.compact td.r a { color: var(--muted); font-size: var(--fs-xs); }

@@ -798,6 +798,10 @@ describe('family identity registry: the selected family’s next step', () => {
     ]);
     expect(links().map((a) => a.classList.contains('primary'))).toEqual([true, false, false]);
     expect(fixture.nativeElement.querySelector('.bpanel .loc')!.textContent).toBe('2 of 4 members checked in');
+    // Live run H1.16: the panel names the family, and under a short list it takes the page's width.
+    const named = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.bpanel .mlist li .t')).map((x) => x.textContent);
+    expect(named).toEqual(['Juan Sample', 'Ana Sample', 'Liza Sample', 'Teo Sample']);
+    expect(fixture.nativeElement.querySelector('.bsplit.few > .bpanel')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('.bhead button')!.textContent).toBe('Refresh');
     // Without Manage evacuation only the family's page is offered.
     current.set(person('actor', ['View']));

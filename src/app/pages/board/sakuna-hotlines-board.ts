@@ -194,7 +194,7 @@ const CONTACT = '/sakuna/hotlines/verify/';
              filled from the same public list the app reads, GET /coordination-contacts. -->
         <!-- Proposal section 2 (Kim, 19 Dec 2026): the owner's "Grouped" design (8 Dec), as contact_list_parts.dart
              draws it at 7d3d868: the 911 bar, the search, one card per group, one footnote. -->
-        <app-phone-frame title="Emergency contacts" [refresh]="true">
+        <app-phone-frame title="Emergency contacts" [refresh]="true" [fit]="true">
           <div class="sos">
             <div><b>Life in danger?</b><span>National emergency line</span></div>
             <span class="sosbtn"><app-icon name="phone" [size]="14" />Call 911</span>
@@ -247,7 +247,6 @@ const CONTACT = '/sakuna/hotlines/verify/';
     .howto ol { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: var(--s-3); margin: 0; padding-left: var(--s-5); }
     .howto li span { display: block; font-size: var(--fs-sm); color: var(--muted); }
     .howto .btn { align-self: flex-start; }
-    @media (max-width: 1100px) { .hsplit { grid-template-columns: minmax(0, 1fr); } }
     .list { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .list h2.bnote { font-weight: 400; font-size: var(--fs-sm); }
     .hcard { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
@@ -298,10 +297,18 @@ const CONTACT = '/sakuna/hotlines/verify/';
     .pnote app-icon { flex: none; margin-top: 1px; }
     .pmuted { color: var(--muted); }
     .preview { display: flex; flex-direction: column; gap: var(--s-2); position: sticky; top: var(--s-4); }
+    /* On a tablet the phone stays beside the list, so neither side of it is blank; a contact's buttons go under its number. */
+    @media (max-width: 1100px) {
+      .hsplit { grid-template-columns: minmax(0, 1fr) minmax(240px, 280px); }
+      .hcard { grid-template-columns: auto auto minmax(0, 1fr); }
+      .acts { grid-column: 1 / -1; justify-content: flex-start; }
+    }
+    @media (max-width: 700px) {
+      .hsplit { grid-template-columns: minmax(0, 1fr); }
+    }
     @media (max-width: 640px) {
       .hcard { grid-template-columns: auto minmax(0, 1fr); }
       .hcard .ico { display: none; }
-      .acts { grid-column: 1 / -1; justify-content: flex-start; }
     }
   `,
 })

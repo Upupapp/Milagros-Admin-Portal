@@ -15,7 +15,7 @@ import { Icon } from '../../core/ui';
   selector: 'app-phone-frame',
   imports: [Icon],
   template: `
-    <div class="phone" [attr.role]="label() ? 'img' : null" [attr.aria-label]="label() || null" [attr.aria-hidden]="label() ? null : 'true'">
+    <div class="phone" [class.fit]="fit()" [attr.role]="label() ? 'img' : null" [attr.aria-label]="label() || null" [attr.aria-hidden]="label() ? null : 'true'">
       <div class="screen" [class.lock]="lock()">
         <span class="island"></span>
         @if (title() && !lock()) {
@@ -36,6 +36,7 @@ import { Icon } from '../../core/ui';
   styles: `
     :host { display: block; }
     .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); margin: 0 auto; padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; }
+    .phone.fit { aspect-ratio: auto; max-height: calc(var(--phone-w) / (var(--phone-ratio))); }
     .screen { position: relative; flex: 1; min-height: 0; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); padding-top: var(--s-7); }
     .screen.lock { background: linear-gradient(var(--brand-800), var(--brand-900)); color: var(--white); }
     .island { position: absolute; top: var(--s-2); left: 50%; transform: translateX(-50%); width: 84px; height: var(--s-5); border-radius: var(--r-pill); background: var(--ink); }
@@ -56,6 +57,8 @@ export class PhoneFrame {
   readonly center = input(false);
   /** The app's round refresh button at the right of the bar. */
   readonly refresh = input(false);
+  /** A screen that can be short (a list of a few contacts): the phone ends where the screen does, never half empty, and is never taller than the one size. */
+  readonly fit = input(false);
   /** A lock screen: dark, no app bar. */
   readonly lock = input(false);
   /** A text label when the preview stands on its own; otherwise the frame is hidden from assistive technology. */

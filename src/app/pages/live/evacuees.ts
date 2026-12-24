@@ -213,10 +213,9 @@ function arrivable(c: EvacBundle) {
     BOARD_STYLES + SAKUNA_BOARD_STYLES + OPS_BOARD_STYLES + '.fam .btn{min-height:var(--ctl)}',
     // FI-51: the families list's filters, one row under its heading.
     ROW_FILTER_CSS + '.evf { padding-bottom: var(--s-3); } .evf .btn.small { min-height: var(--ctl-sm); }',
-    // Registry (Kim, 16 Dec 2026): both cards the same height; the family stays in view beside a long list.
-    `.bsplit { align-items: stretch; }
-    .bsplit > .bpanel { position: static; align-self: stretch; }
-    .pin { position: sticky; top: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); }
+    // Registry (Kim, 16 Dec 2026): the family stays in view beside a long list. Its card is as tall as what it says (live
+    // run H1.16): stretched to the list's height it was more than half empty.
+    `.pin { display: flex; flex-direction: column; gap: var(--s-3); }
     .next .btn { flex: 1; justify-content: center; text-align: center; }
     .bhead .btn.small { min-height: var(--ctl); }
     .bhead .find { flex: 0 1 16rem; } .bhead .find input { min-height: var(--ctl); }
@@ -421,6 +420,8 @@ export class LiveEvacuees {
   });
   /** The registry's selected row (the first shown until one is picked). */
   readonly pickedId = signal('');
+  /** The side panel names this many of the family; the family's own page has everyone. */
+  readonly namesShown = 6;
   readonly picked = computed(() => this.shownRows().find((c) => c.aggregate.id === this.pickedId()) ?? this.shownRows()[0] ?? null);
   stateText(c: EvacBundle) {
     return physicalStateLine(c.aggregate.state, c.display.members.length);
