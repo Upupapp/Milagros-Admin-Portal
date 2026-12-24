@@ -186,14 +186,15 @@ export const SAKUNA_GROUPS: Group[] = [
         mode: 'api',
         match: /^\/sakuna\/evacuation-centres\/family-profiling(\/|$)/,
       },
-      // The server decides centre reviews only for an ordinary named person (REVIEW_AUTHORITY: no Super Admin or
-      // view-as), so the Super Admin is not shown a link it cannot use.
+      // Live run H2.DRRM.3 (25 Dec 2026): this is a practice review with sample policy; it approves nothing for real and
+      // the staging server has no policy to read. Like the practice arrival and checkout below, it is not linked.
       {
         label: 'Administrative review',
         path: '/sakuna/centre-administrative-review',
         subs: ['centre-administrative-review'],
         mode: 'api',
         notSuperAdmin: true,
+        unlinked: true,
         match: /^\/sakuna\/centre-administrative-review(\/|$)/,
       },
     ],

@@ -123,7 +123,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           'No. A list shows only what your offices, barangays and assignment let you see, and what has loaded so far. An empty list does not mean there are no incidents, history events, needs or ledger movements: there may be records outside your access, private drafts, or a read that failed.',
           'A loaded page is not a municipality-wide total. Use Load more for the next page.',
         ],
-        where: 'Incident queue, Submitted relief needs, Relief stock ledger, Damage & needs, Center administrative review',
+        where: 'Incident queue, Submitted relief needs, Relief stock ledger, Damage & needs',
       },
       {
         id: 'as-of',
@@ -149,7 +149,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         a: [
           'No. A past event is not the current status. A previous review kept as history does not approve a closure now, and old decision text alone does not show that a decision still applies. Open the record to see its current state.',
         ],
-        where: 'Incident closure, Center readiness, Center administrative review',
+        where: 'Incident closure, Center readiness',
       },
       {
         id: 'summed',
@@ -255,7 +255,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           "No. File details alone do not count as checking or reviewing evidence; open the original. A file's identity does not establish its authenticity or safety, an assessor's qualification or any authority to admit people, and a file on its own is not a qualification. A virus scan result does not prove that a file is clean.",
           'Original files stay private and their history is kept. Copies from the older app are labeled as copies. Saved proposal inputs and original files are administrative evidence only.',
         ],
-        where: 'Incident evidence, Original evidence, Center administrative review',
+        where: 'Incident evidence, Original evidence',
       },
     ],
   },
@@ -279,7 +279,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           'No. Approving a readiness declaration does not admit, move or reserve anyone; arrivals are still recorded in the arrival screen. [[Center configuration]] is administrative only: it is not official approval or certification, and usable capacity and physical admission are not part of it.',
           'Saving or binding evidence does not certify a claim or verify its authority. A practice administrative review does not open a center, admit people, reserve capacity, place members, or change stock or the app.',
         ],
-        where: 'Center readiness, Center configuration, Center administrative review',
+        where: 'Center readiness, Center configuration',
       },
       {
         id: 'capacity',
@@ -720,8 +720,7 @@ export const FAQ_PAGES: Record<string, string[]> = {
   'Evacuee monitoring': ['/sakuna/evacuee-monitoring'],
   'Receiving inbox': ['/sakuna/evacuee-monitoring/receiving'],
   'Evacuee family profiling': ['/sakuna/evacuation-centres/family-profiling'],
-  'Center administrative review': ['/sakuna/centre-administrative-review'],
-  // Evacuation planning is a rehearsal with sample figures, not a Sakuna tab: it stays plain words, not a link.
+  // Evacuation planning and Administrative review are rehearsals with sample figures, not Sakuna tabs: neither is a link.
   'Advisories & alerts': ['/sakuna/advisories-and-alerts'],
   'Barangay preparedness': ['/sakuna/barangay-preparedness'],
   'Relief & logistics': ['/sakuna/relief-and-logistics'],
