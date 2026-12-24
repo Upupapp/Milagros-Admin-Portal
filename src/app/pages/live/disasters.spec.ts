@@ -1116,28 +1116,32 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     });
     expect(Array.from(reader.el().querySelectorAll('#dz-finals a')).map((a) => a.textContent)).toEqual(['Open SitReps']);
     TestBed.resetTestingModule();
-    // Matrix S S7.21: once the final SitRep is made, the list says so instead of "Make it now".
-    const made = await setup({
-      url: '/sakuna/disasters/d1',
-      who: person({ 'Reports & executive': ['View'] }),
-      one: item(
-        disaster({ state: 'completed', ended_on: '2026-09-30' }),
-        120,
-        sitrep({
-          tier: null,
-          every_hours: null,
-          next_due_at: null,
-          reports: [
-            { id: 'r3', number: 3, created_at: '2026-09-30T06:00:00Z', kind: 'sitrep' },
-            { id: 'r2', number: 2, created_at: '2026-09-24T03:00:00Z', kind: 'sitrep' },
-          ],
-        }),
-      ),
-    });
-    const first = made.el().querySelector('#dz-finals li')!.textContent!.replace(/\s+/g, ' ');
-    expect(first).toContain('Made: SitRep 3');
-    expect(first).not.toContain('Make it now');
-    TestBed.resetTestingModule();
+    // Matrix S S7.21: once the final SitRep is made, the list says so instead of "Make it now". Review (25 Dec 2026): made
+    // after the moment it was completed (30 Sep 1:00 PM in Manila), not only on that day.
+    const finalsWith = async (reports: { id: string; number: number; created_at: string; kind: 'sitrep' }[]) => {
+      const s = await setup({
+        url: '/sakuna/disasters/d1',
+        who: person({ 'Reports & executive': ['View'] }),
+        one: item(
+          disaster({ state: 'completed', ended_on: '2026-09-30', updated_at: '2026-09-30T05:00:00Z' }),
+          120,
+          sitrep({ tier: null, every_hours: null, next_due_at: null, reports }),
+        ),
+      });
+      const first = s.el().querySelector('#dz-finals li')!.textContent!.replace(/\s+/g, ' ');
+      TestBed.resetTestingModule();
+      return first;
+    };
+    const made = await finalsWith([
+      { id: 'r3', number: 3, created_at: '2026-09-30T06:00:00Z', kind: 'sitrep' },
+      { id: 'r2', number: 2, created_at: '2026-09-24T03:00:00Z', kind: 'sitrep' },
+    ]);
+    expect(made).toContain('Made: SitRep 3');
+    expect(made).not.toContain('Make it now');
+    // The scheduled SitRep that morning (9:00 AM) came before it was completed: the final one is still to make.
+    const morning = await finalsWith([{ id: 'r3', number: 3, created_at: '2026-09-30T01:00:00Z', kind: 'sitrep' }]);
+    expect(morning).toContain('Make it now');
+    expect(morning).not.toContain('Made');
     const open = await setup({ url: '/sakuna/disasters/d1' });
     expect(open.el().querySelector('#dz-finals')).toBeNull();
   });

@@ -297,8 +297,8 @@ describe('Test matrix E and flow improvements on Command & response', () => {
         ...f,
         type: 'road',
         title: 'Sample: motorcycle crash',
-        description: 'Sample: the driver is injured.',
-        people: 1,
+        description: 'Sample: the driver and his passenger are injured.',
+        people: 2,
       }));
       s.page.callConfirmed.set(true);
       expect(s.page.callNeeds()).toEqual(['medical', 'transport']);
@@ -309,11 +309,66 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       s.api.verify.mockResolvedValue(bundle({ version: 2, phase: 'validated', triage: { decision: 'validate' } }));
       await s.page.create();
       await until(() => s.api.verify.mock.calls.length === 1);
+      // Review (25 Dec 2026): one person per person involved; transport is one vehicle, as teams record it.
       expect(s.api.verify.mock.calls[0][1].triage.requirements).toEqual([
-        { capability: 'rescue', quantity: 1, unit: 'persons' },
-        { capability: 'medical', quantity: 1, unit: 'persons' },
-        { capability: 'transport', quantity: 1, unit: 'persons' },
+        { capability: 'rescue', quantity: 2, unit: 'persons' },
+        { capability: 'medical', quantity: 2, unit: 'persons' },
+        { capability: 'transport', quantity: 1, unit: 'units' },
       ]);
+    });
+    it('review (25 Dec 2026): transport and fire start in units, so a team’s vehicle meets them and nothing is looked for elsewhere', async () => {
+      const s = await loaded(setup('validate'));
+      const crash = bundle({
+        assessment: {
+          ...emptyCommandFields(),
+          type: 'road',
+          title: 'Sample: car crash',
+          description: 'Sample: two hurt, the car is on fire.',
+          people: 2,
+        },
+      });
+      expect(s.page.callTriage(crash.incident, ['medical', 'transport', 'fire']).requirements).toEqual([
+        { capability: 'medical', quantity: 2, unit: 'persons' },
+        { capability: 'transport', quantity: 1, unit: 'units' },
+        { capability: 'fire', quantity: 1, unit: 'units' },
+      ]);
+      // Validate starts with the same needs.
+      s.page.bundle.set(crash);
+      s.page.setTriage('decision', 'validate');
+      expect(s.page.triage().requirements).toEqual([
+        { capability: 'medical', quantity: 2, unit: 'persons' },
+        { capability: 'transport', quantity: 1, unit: 'units' },
+        { capability: 'fire', quantity: 1, unit: 'units' },
+      ]);
+      // A line added starts on the next need not listed: rescue in persons, then transport in units.
+      s.page.removeNeed('triage', 2);
+      s.page.removeNeed('triage', 1);
+      s.page.addNeed('triage');
+      s.page.addNeed('triage');
+      expect(s.page.triage().requirements.slice(1)).toEqual([
+        { capability: 'rescue', quantity: 1, unit: 'persons' },
+        { capability: 'transport', quantity: 1, unit: 'units' },
+      ]);
+      // On Dispatch, the barangay's ambulance team (medics and one vehicle) covers medical and transport.
+      const needs = [
+        { capability: 'medical', quantity: 2, unit: 'persons' },
+        { capability: 'transport', quantity: 1, unit: 'units' },
+      ];
+      s.page.bundle.set(bundle({ phase: 'validated', triage: { decision: 'validate', requirements: needs } }));
+      const ambulance = team(
+        'amb',
+        {
+          capabilities: [
+            { capability: 'medical', quantity: 2, unit: 'persons' },
+            { capability: 'transport', quantity: 1, unit: 'units' },
+          ],
+        },
+        { readiness_current: true },
+      );
+      s.page.resources.set([ambulance]);
+      expect(s.page.uncoveredNeeds()).toEqual([]);
+      s.page.selectedResources.set([{ resource_id: 'amb', expected_version: 4, quantity: 1 }]);
+      expect(s.page.coverageShortfalls()).toEqual([]);
     });
     it('S2.39: with every need unticked, nothing is saved and the box is named', async () => {
       const s = await loaded(setup('intake'));
@@ -419,6 +474,79 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       expect(execute).not.toHaveBeenCalled();
       expect(s.page.cancelTried()).toBe(true);
       expect(s.page.error()).toBe('Fill in the box in red: Why cancel it. Nothing was sent.');
+    });
+    it('review (25 Dec 2026): on an older server, a team out that no longer serves the barangay is read for the cancel only; sending it again asks no reason and sends none', async () => {
+      const s = await loaded(setup('dispatch'));
+      // Sample Team X went out from Tawad and serves only Bacolod now; it isn't on Tawad's list.
+      const x = team('x', { barangay_ids: ['b1'] }, { readiness_current: true });
+      Object.assign(s.api, { getResource: vi.fn().mockResolvedValue(x) });
+      s.api.resources.mockResolvedValue({ items: [team('a')], next_cursor: null });
+      s.page.barangayId.set('b2');
+      s.page.bundle.set(out);
+      s.page.assignments.set([
+        {
+          id: 'as1',
+          state: 'active',
+          created_at: '2026-12-24T02:00:00Z',
+          resources: [{ resource_id: 'x', quantity: 1, snapshot: { name: 'Sample Team X', capabilities: x.resource.capabilities } }],
+        },
+      ] as never);
+      s.page.resources.set([team('a')]);
+      s.page.cancelReason.set('Sample: sent to the wrong purok.');
+      const execute = vi.spyOn(s.page, 'executeCase').mockResolvedValue();
+      await s.page.cancel();
+      expect(execute.mock.calls[0][2]).toEqual({ reason: 'Sample: sent to the wrong purok.', resource_versions: { x: 4 } });
+      // The cancel went through: the report is validated again, and the team out is ticked to go back.
+      s.page.bundle.set(bundle({ phase: 'validated', triage: out.incident.triage }));
+      s.page.selectedResources.set([{ resource_id: 'x', expected_version: 4, quantity: 1 }]);
+      s.page.setDispatch('instructions', 'Sample: go back to Purok 2.');
+      s.page.suitability.set(true);
+      expect(s.page.outsideDispatch()).toBe(false);
+      expect(s.page.outsideTicked()).toEqual([]);
+      expect(s.page.dispatchProblems()).toEqual([]);
+      execute.mockClear();
+      s.page.dispatch();
+      expect(execute.mock.calls[0][2]).toMatchObject({ resources: [{ resource_id: 'x', expected_version: 4, quantity: 1 }] });
+      expect((execute.mock.calls[0][2] as { resources: object[] }).resources[0]).not.toHaveProperty('outside_area_reason');
+      // It was read for the cancel only: a reload of Tawad's list doesn't keep it.
+      await s.page.loadResources();
+      expect(s.page.resources().map((r) => r.resource.id)).toEqual(['a']);
+    });
+    it('review (25 Dec 2026): on a newer server, a team it recorded as sent outside its barangays stays on the list after the cancel, and its reason is asked again', async () => {
+      const s = await loaded(setup('dispatch'));
+      const x = team('x', { barangay_ids: ['b1'] }, { readiness_current: true });
+      Object.assign(s.api, { getResource: vi.fn().mockResolvedValue(x) });
+      s.api.resources.mockResolvedValue({ items: [team('a')], next_cursor: null });
+      s.page.barangayId.set('b2');
+      s.page.bundle.set(out);
+      s.page.assignments.set([
+        {
+          id: 'as1',
+          state: 'active',
+          created_at: '2026-12-24T02:00:00Z',
+          resources: [{ resource_id: 'x', quantity: 1, snapshot: { name: 'Sample Team X', capabilities: x.resource.capabilities } }],
+          outside_area: [{ resource_id: 'x', reason: 'Sample: nearest team.' }],
+        },
+      ] as never);
+      s.page.resources.set([team('a')]);
+      s.page.cancelReason.set('Sample: sent to the wrong purok.');
+      const execute = vi.spyOn(s.page, 'executeCase').mockResolvedValue();
+      await s.page.cancel();
+      expect(execute.mock.calls[0][2]).toEqual({ reason: 'Sample: sent to the wrong purok.', resource_versions: { x: 4 } });
+      expect(s.page.outsideDispatch()).toBe(true);
+      await s.page.loadResources();
+      expect(s.page.resources().map((r) => r.resource.id)).toEqual(['a', 'x']);
+      s.page.bundle.set(bundle({ phase: 'validated', triage: out.incident.triage }));
+      s.page.selectedResources.set([{ resource_id: 'x', expected_version: 4, quantity: 1 }]);
+      s.page.setDispatch('instructions', 'Sample: go back to Purok 2.');
+      s.page.suitability.set(true);
+      expect(s.page.dispatchProblems()).toEqual(['Why send Sample Team X outside its barangays: fill this in.']);
+      s.page.outsideReason.set('Sample: still the nearest team.');
+      execute.mockClear();
+      s.page.dispatch();
+      expect(execute.mock.calls[0][2]).toMatchObject({
+        resources: [{ resource_id: 'x', expected_version: 4, quantity: 1, outside_area_reason: 'Sample: still the nearest team.' }],
+      });
     });
     it('a refusal for the disaster names who isn’t assigned to it', async () => {
       const s = setup('dispatch', ALL);

@@ -185,7 +185,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
             }
             @if (offices(); as list) {
               <label class="rfield"
-                >Office<span class="req-mark" aria-hidden="true">*</span><select name="round-office" aria-required="true" [ngModel]="office()" (ngModelChange)="office.set($event)" [disabled]="busy()">
+                >Office<span class="req-mark" aria-hidden="true">*</span><select name="round-office" aria-required="true" [ngModel]="office()" (ngModelChange)="office.set($event); touched.set(true)" [disabled]="busy()">
                   <option value="">Choose the office</option>
                   @for (o of list; track o.id) {
                     <option [value]="o.id">{{ o.name ?? 'An office with no name recorded' }}</option>
@@ -519,10 +519,24 @@ export class ReliefNextRoundPage {
     return [...by].map(([op, names]) => `${op} stops taking new requests for ${names.join(', ')}: they go into the new operation.`);
   });
   /**
-   * End-to-end run (22 Dec 2026): a reload mid-step lost the name and plan with no word. Once a kind, name or plan row is
-   * in, a reload or closing the tab asks first (as Add resident does); after the operation is made nothing is lost.
+   * Review (25 Dec 2026): what the page filled in by itself, as it was: a draft's name and plan (`?draft=`). The name made
+   * from the kind and disaster is `autoName`.
    */
-  readonly unsaved = computed(() => !this.done() && (!!this.name().trim() || this.rows().length > 0));
+  private readonly filled = signal({ name: '', rows: '[]' });
+  /** The person changed a choice: the kind, disaster, dates, office, new disaster or programs (not what fills in by itself). */
+  protected readonly touched = signal(false);
+  /**
+   * End-to-end run (22 Dec 2026): a reload mid-step lost the name and plan with no word. Once something is chosen or typed,
+   * a reload or closing the tab asks first (as Add resident does); after the operation is made nothing is lost. Review
+   * (25 Dec 2026): only what the person changed counts, not a saved draft opened (`?draft=`) or the name filled in from a
+   * disaster's link (`?event=`).
+   */
+  readonly unsaved = computed(() => {
+    if (this.done()) return false;
+    const name = this.name().trim(),
+      f = this.filled();
+    return this.touched() || (name !== f.name.trim() && name !== this.autoName().trim()) || JSON.stringify(this.rows()) !== f.rows;
+  });
   @HostListener('window:beforeunload', ['$event']) protected unload(e: BeforeUnloadEvent) {
     if (this.unsaved() || this.busy()) e.preventDefault();
   }
@@ -546,7 +560,13 @@ export class ReliefNextRoundPage {
         this.started.round.name +
           ' was made, but moving its programs didn’t finish. Press Start the operation again to carry on, or finish the move from Operations. Leave anyway?',
       );
-    return !this.unsaved() || confirm('The new operation isn’t started or saved. Leave this page and discard it?');
+    if (!this.unsaved()) return true;
+    const draft = this.draftOf();
+    return confirm(
+      draft
+        ? 'Your changes to ' + draft.name + ' aren’t saved. Leave this page and discard them?'
+        : 'The new operation isn’t started or saved. Leave this page and discard it?',
+    );
   }
   /** With no relief program yet, the first operation's office is chosen here (null while the offices are read). */
   readonly offices = signal<ReliefOfficeOption[] | null>(null);
@@ -577,7 +597,7 @@ export class ReliefNextRoundPage {
   });
   /** The operation's disaster is recorded when it starts: chosen as new, or none is recorded yet. */
   readonly newDisaster = computed(() => this.kind() === 'disaster' && (this.disaster() === 'new' || this.disasters()?.length === 0));
-  private autoName = '';
+  private readonly autoName = signal('');
   readonly programs = computed(() => this.current.rows() ?? []);
   /** Programs staff unticked (Ella, 22 Dec 2026): they keep their operation. Every program starts ticked. */
   readonly left = signal<ReadonlySet<string>>(new Set());
@@ -656,7 +676,7 @@ export class ReliefNextRoundPage {
         // FI-32 (matrix G): from a disaster's operations or its damage summary, the new operation starts on that disaster.
         if (!draft && !this.kind() && (q?.get('kind') === 'disaster' || q?.get('event'))) {
           this.wantEvent = q?.get('event') ?? '';
-          this.choose('disaster');
+          this.choose('disaster', true);
         }
       });
     });
@@ -712,6 +732,8 @@ export class ReliefNextRoundPage {
       this.endless.set(kind === 'regular' && this.openEnded(c));
       if (!this.programs().length) this.office.set(c.office_id);
       this.rows.set(fromSites(c.sites));
+      // Saved as it is: leaving it unchanged asks nothing.
+      this.filled.set({ name: c.name, rows: JSON.stringify(this.rows()) });
       if (kind === 'disaster') {
         this.disaster.set(c.event_id ?? '');
         void this.readDisasters();
@@ -796,10 +818,13 @@ export class ReliefNextRoundPage {
     if (on) next.delete(key);
     else next.add(key);
     this.left.set(next);
+    this.touched.set(true);
     void this.countWaiting();
   }
-  choose(kind: Kind) {
+  /** The kind chosen; `auto` when the address chose it (`?event=`), which leaves nothing unsaved. */
+  choose(kind: Kind, auto = false) {
     if (this.busy()) return;
+    if (!auto) this.touched.set(true);
     this.kind.set(kind);
     const now = Math.floor((Date.now() - 60_000) / 60_000) * 60_000,
       closes = kind === 'regular' && !this.endless() ? addMonths(now, 3) : untilClosedEnd(now);
@@ -861,6 +886,7 @@ export class ReliefNextRoundPage {
   }
   setDisaster(v: string) {
     this.disaster.set(v);
+    this.touched.set(true);
     this.fillName();
   }
   /** The new disaster's name changed (the operation's name follows it). */
@@ -871,10 +897,12 @@ export class ReliefNextRoundPage {
   setNewEvent(v: DisasterStart) {
     this.newEvent.set(v);
     this.eventTried.set(true);
+    this.touched.set(true);
     this.fillName();
   }
   setTime(which: 'opens' | 'closes', v: string) {
     (which === 'opens' ? this.opens : this.closes).set(reliefTimeFromPHT(v));
+    this.touched.set(true);
     // With no end date, the far-off end follows the opening, so it always reads "until closed".
     const o = Date.parse(this.opens());
     if (which === 'opens' && this.untilClosed() && Number.isFinite(o)) this.closes.set(new Date(untilClosedEnd(o)).toISOString());
@@ -884,6 +912,7 @@ export class ReliefNextRoundPage {
   setEndless(on: boolean) {
     if (this.busy() || this.kind() !== 'regular') return;
     this.endless.set(on);
+    this.touched.set(true);
     const o = Date.parse(this.opens()),
       from = Number.isFinite(o) ? o : Math.floor((Date.now() - 60_000) / 60_000) * 60_000;
     this.closes.set(new Date(on ? untilClosedEnd(from) : addMonths(from, 3)).toISOString());
@@ -903,8 +932,8 @@ export class ReliefNextRoundPage {
                 this.newDisaster() ? 0 : (this.opsPerEvent().get(this.disaster()) ?? 0),
               )
             : '';
-    if (!this.name().trim() || this.name() === this.autoName) this.name.set(n);
-    this.autoName = n;
+    if (!this.name().trim() || this.name() === this.autoName()) this.name.set(n);
+    this.autoName.set(n);
   }
   /** The disaster's name the operation's name is made from: the one typed for a new disaster, else the chosen one's. */
   disasterName() {

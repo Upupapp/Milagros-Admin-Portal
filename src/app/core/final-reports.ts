@@ -9,7 +9,7 @@
  *   and says so; working days skip Saturdays and Sundays, not holidays.
  * - Final report with lessons learned (OCD): within 2 weeks. OCD MC 079 s.2011 (the review's [OCD079]); the review could
  *   not confirm it is still in force.
- * - The final SitRep: made on the disaster's SitReps tab when it is completed.
+ * - The final SitRep: made on the disaster's SitReps tab when it is completed (see `finalSitrep`).
  */
 export interface FinalReport {
   key: 'sitrep' | 'dromic' | 'ocd';
@@ -20,6 +20,8 @@ export interface FinalReport {
   basis: string;
   /** Matrix S S7.21 (25 Dec 2026): the final SitRep once made ("SitRep 3"), so the list stops asking for it. */
   made?: string;
+  /** Review (25 Dec 2026): a SitRep made on the day it ended that may be from before it was completed ("SitRep 3"). */
+  check?: string;
 }
 
 import { manilaDay } from './dates';
@@ -41,25 +43,39 @@ export function addWorkingDays(from: string, n: number): string {
 }
 export const addDays = (from: string, n: number) => iso(at(from) + n * DAY);
 
+type SitrepRow = { number: number; created_at: string; kind: string };
 /**
- * A SitRep made on or after the day the disaster was completed is its final SitRep (the SitReps list keeps only the
- * day it was completed, not the hour).
+ * Matrix S S7.21, review (25 Dec 2026): the final SitRep is one made after the disaster was marked completed. Both servers
+ * keep only the day it ended (`ended_on`, which staff may also set to an earlier day), so a scheduled SitRep made that
+ * morning proved nothing. The disaster's `updated_at` is the moment of its last change: completing it is one, and a later
+ * correction only moves it later, so a SitRep made at or after it surely is the final one (`made`). A last change on the
+ * day it ended is taken as the completing itself, so a SitRep before it is from before. A last change on a later day may
+ * be the completing (with an earlier end day given) or a correction after it, so a SitRep made between the day it ended
+ * and that change is to check (`check`), as it is when the moment isn't known.
  */
-export function finalSitrep(endedOn: string, reports: { number: number; created_at: string; kind: string }[] = []) {
-  const made = reports.filter((r) => r.kind === 'sitrep' && manilaDay(r.created_at) >= endedOn).sort((a, b) => b.number - a.number)[0];
-  return made ? 'SitRep ' + made.number : '';
+export function finalSitrep(endedOn: string, reports: SitrepRow[] = [], changedAt = ''): { made?: string; check?: string } {
+  const sitreps = reports.filter((r) => r.kind === 'sitrep').sort((a, b) => b.number - a.number),
+    after = Date.parse(changedAt),
+    known = Number.isFinite(after),
+    made = known ? sitreps.find((r) => Date.parse(r.created_at) >= after) : undefined;
+  if (made) return { made: 'SitRep ' + made.number };
+  if (known && manilaDay(after) <= endedOn) return {};
+  const maybe = sitreps.find((r) => manilaDay(r.created_at) >= endedOn);
+  return maybe ? { check: 'SitRep ' + maybe.number } : {};
 }
 
-export function finalReports(endedOn: string, reports: { number: number; created_at: string; kind: string }[] = []): FinalReport[] {
-  const made = finalSitrep(endedOn, reports);
+export function finalReports(endedOn: string, reports: SitrepRow[] = [], changedAt = ''): FinalReport[] {
+  const { made, check } = finalSitrep(endedOn, reports, changedAt);
   return [
     {
       key: 'sitrep',
       title: 'Final SitRep',
       to: 'NDRRMC, through the provincial DRRM office',
       due: null,
-      basis: 'Saves the disaster’s figures at the close.',
-      ...(made ? { made } : {}),
+      basis:
+        'Saves the disaster’s figures at the close.' +
+        (check ? ' ' + check + ' may have been made before it was marked completed. If so, make the final SitRep now.' : ''),
+      ...(made ? { made } : check ? { check } : {}),
     },
     {
       key: 'dromic',

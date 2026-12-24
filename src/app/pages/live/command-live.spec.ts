@@ -2000,7 +2000,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(text()).toContain('No response teams or assets serve this barangay yet.');
     expect(text()).toContain('A team is sent only to the barangays it serves. Add Brgy. Tawad to one of these');
     expect(text()).toContain('Serves Bara · can do medical');
-    expect(resources).toHaveBeenCalledWith('b2', undefined, expect.anything());
+    // Bara's teams were read on their own (by barangay, whatever else the call carries).
+    expect(resources.mock.calls.map(([b]) => b)).toContain('b2');
     // The team's own page, which comes back to this dispatch.
     const open = card().querySelector<HTMLAnchorElement>('.othert a[aria-label="Open Rescue Team Alpha"]')!;
     expect(open.getAttribute('href')).toBe('/sakuna/command-and-response/resource-edit/t9?from=a');
@@ -2043,7 +2044,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     );
     expect(page.outsideDispatch()).toBe(true);
     // The server listed them itself: no read barangay by barangay.
-    expect(resources).not.toHaveBeenCalledWith('b2', undefined, expect.anything());
+    expect(resources.mock.calls.map(([b]) => b)).not.toContain('b2');
     expect(el.querySelector('.othert')!.textContent).toContain('Send a ready one here as it is');
     send()!.click();
     fixture.detectChanges();

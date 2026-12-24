@@ -136,20 +136,8 @@
                 }
               </div>
             </div>
-            <!-- Test matrix S6.10 (25 Dec 2026): the room picked lacks help someone needs; the server takes them, so warn and point to a room that gives it. -->
-            @if (roomWarning(); as warn) { <p class="note warn" role="status">{{ warn }}</p>
-              @if (suitingCentres().length) {
-                <div class="sec others" aria-labelledby="ci-suits">
-                  <h3 id="ci-suits">Other centers with a room that gives that help</h3>
-                  <ul class="list">@for (c of suitingCentres(); track c.id) {
-                    <li class="opt">
-                      <span class="t grow">@if (canOpenCentre()) { <a class="cname" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a> } @else { <b>{{ c.name }}</b> }<span>{{ c.suits }}{{ c.free === null ? '' : ' · ' + plural(c.free, 'place', 'places') + ' free' }}</span></span>
-                      <button type="button" class="btn small" [attr.aria-label]="'Check in there: ' + c.name" (click)="chooseCentre(c.id)">Check in there</button>
-                    </li>
-                  }</ul>
-                </div>
-              }
-            }
+            <!-- Test matrix S6.10 (25 Dec 2026): a room that lacks help someone needs can't be picked (the server refuses it); the room chosen earlier was, so say which room is used instead. -->
+            @if (roomWarning(); as warn) { <p class="note warn" role="status">{{ warn }}</p> }
             @if (noRoom(); as why) { <p class="note bad" role="status">{{ why }}</p>
               @if (!reading()) {
                 <div class="sec others" aria-labelledby="ci-others">
@@ -157,7 +145,7 @@
                   @if (otherCentres().length) {
                     <ul class="list">@for (c of otherCentres(); track c.id) {
                       <li class="opt">
-                        <span class="t grow">@if (canOpenCentre()) { <a class="cname" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a> } @else { <b>{{ c.name }}</b> }<span>{{ c.free === null ? 'Has room for them' : plural(c.free, 'place', 'places') + ' free' }}</span></span>
+                        <span class="t grow">@if (canOpenCentre()) { <a class="cname" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a> } @else { <b>{{ c.name }}</b> }<span>{{ centreLine(c) }}</span></span>
                         <button type="button" class="btn small" [attr.aria-label]="'Check in there: ' + c.name" (click)="chooseCentre(c.id)">Check in there</button>
                       </li>
                     }</ul>

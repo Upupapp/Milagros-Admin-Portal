@@ -793,7 +793,10 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
 });
 
 describe('Leaving New operation mid-step (end-to-end run, 22 Dec 2026)', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+  });
 
   it('asks before a reload once a kind or plan is in, and not after the operation is made', async () => {
     const { page } = await setup({ stageC: true });
@@ -809,6 +812,81 @@ describe('Leaving New operation mid-step (end-to-end run, 22 Dec 2026)', () => {
     expect(asks()).toBe(true);
     page.done.set({ id: 'op-1', name: page.name(), kind: 'regular', opens: '', closes: '', programs: '', draft: false, plan: '' });
     expect(asks()).toBe(false);
+  });
+
+  // Review (25 Dec 2026): Back asked "isn’t started or saved… discard it?" on a saved draft opened as it was, and on a
+  // page whose name the disaster's link filled in.
+  const asks = () => {
+    const e = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  it('a saved draft opened and left as it is leaves without asking; a change to its plan or name asks, naming the draft', async () => {
+    const draft = {
+      id: '00000000-0000-4000-8000-0000000000dd',
+      version: 3,
+      created_at: '2026-12-21T00:00:00Z',
+      updated_at: '2026-12-21T00:00:00Z',
+      office_id: office,
+      code: 'SAMPLE-2026-12-D',
+      name: 'Sample draft operation',
+      opens_at: '2026-12-22T00:00:00.000Z',
+      closes_at: '2027-03-22T00:00:00.000Z',
+      event_id: null,
+      active: true,
+      kind: 'regular',
+      provenance: { source: 'Sample (synthetic)', checked_at: '2026-12-21T00:00:00Z', expires_at: '2027-03-22T00:00:00Z' },
+      status: 'draft',
+      draft: true,
+      sites: [
+        {
+          id: '00000000-0000-4000-8000-0000000000d1',
+          barangay_id: BARA,
+          warehouse_id: W_A,
+          item_id: ITEM,
+          planned_quantity: '40',
+          starts_at: null,
+          ends_at: null,
+        },
+      ],
+    } as ReliefCycle;
+    const { page } = await setup({ draft });
+    await vi.waitFor(() => expect(page.draftOf()?.id).toBe(draft.id));
+    await vi.waitFor(() => expect(page.plan.giveable()).not.toBeNull());
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(page.unsaved()).toBe(false);
+    expect(page.leave()).toBe(true);
+    expect(asks()).toBe(false);
+    expect(ask).not.toHaveBeenCalled();
+    // A quantity changed in the plan: Back asks, naming the draft.
+    page.rows.update((rows) => rows.map((r) => ({ ...r, planned_quantity: '60' })));
+    expect(page.leave()).toBe(false);
+    expect(ask.mock.calls[0]![0]).toBe('Your changes to Sample draft operation aren’t saved. Leave this page and discard them?');
+    expect(asks()).toBe(true);
+    // Put back as it was, nothing is left to lose; a new name is.
+    page.rows.update((rows) => rows.map((r) => ({ ...r, planned_quantity: '40' })));
+    expect(page.unsaved()).toBe(false);
+    page.name.set('Sample draft operation, renamed');
+    expect(page.unsaved()).toBe(true);
+  });
+  it('a page opened from a disaster’s link, its name filled in, leaves without asking; a name typed or a choice made asks', async () => {
+    const ben = damageEvent('00000000-0000-4000-8000-0000000000e4', 'Typhoon Ben', '2026-11-20');
+    const { page } = await setup({ who: recorder(), events: [ben], query: { kind: 'disaster', event: ben.id } });
+    await vi.waitFor(() => expect(page.disaster()).toBe(ben.id));
+    expect(page.name()).toMatch(/^Typhoon Ben relief, /);
+    const filled = page.name();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    expect(page.leave()).toBe(true);
+    expect(asks()).toBe(false);
+    expect(ask).not.toHaveBeenCalled();
+    page.name.set('Sample: Typhoon Ben relief for Tawad');
+    expect(page.leave()).toBe(true);
+    expect(ask.mock.calls[0]![0]).toBe('The new operation isn’t started or saved. Leave this page and discard it?');
+    // The name as it was filled in, but another opening time chosen: that counts too.
+    page.name.set(filled);
+    expect(page.unsaved()).toBe(false);
+    page.setTime('opens', '2026-12-26T08:00');
+    expect(page.unsaved()).toBe(true);
   });
 });
 

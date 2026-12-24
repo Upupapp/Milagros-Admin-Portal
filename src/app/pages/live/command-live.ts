@@ -273,6 +273,18 @@ export function suggestedNeeds(
   if (out.size > 1) out.delete('general');
   return [...out];
 }
+/**
+ * Review (25 Dec 2026): a suggested need started as "transport, 2 persons", while teams record vehicles in units ("units
+ * (vehicles or equipment)"); the server counts a need only from the same unit, so no team's vehicle ever met it and
+ * Dispatch looked for teams elsewhere. Transport and fire start as one unit (a vehicle, a fire truck); rescue, medical,
+ * assessment and general help as one person for each person involved.
+ */
+const IN_UNITS: readonly CommandNeed['capability'][] = ['transport', 'fire'];
+export function suggestedNeed(capability: CommandNeed['capability'], people = 1): CommandNeed {
+  return IN_UNITS.includes(capability)
+    ? { capability, quantity: 1, unit: 'units' }
+    : { capability, quantity: Math.max(1, people), unit: 'persons' };
+}
 /** One line of an incident's timeline (Timeline A, 16 Dec 2026). */
 export interface TimelineEvent {
   id: string;
@@ -3528,12 +3540,9 @@ export class LiveCommandPage {
       source_checked: true,
       needs_reviewed: true,
       duplicates_checked: true,
-      // S2.39: one line per need ticked; how many people each is for is what the caller said (at least 1).
-      requirements: (needs.length ? needs : suggestedNeeds(a)).map((capability) => ({
-        capability,
-        quantity: Math.max(1, a.people ?? 1),
-        unit: 'persons' as const,
-      })),
+      // S2.39: one line per need ticked; how many people each is for is what the caller said (at least 1). Transport and
+      // fire are one vehicle (suggestedNeed).
+      requirements: (needs.length ? needs : suggestedNeeds(a)).map((capability) => suggestedNeed(capability, a.people ?? 1)),
     };
   }
   private async validateFromCall(r: CommandBundle) {
@@ -3627,11 +3636,7 @@ export class LiveCommandPage {
     if (key === 'decision' && value === 'validate' && i && !this.triage().requirements.length)
       this.triage.update((t) => ({
         ...t,
-        requirements: suggestedNeeds(i.assessment).map((capability) => ({
-          capability,
-          quantity: Math.max(1, i.assessment?.people ?? 1),
-          unit: 'persons' as const,
-        })),
+        requirements: suggestedNeeds(i.assessment).map((capability) => suggestedNeed(capability, i.assessment?.people ?? 1)),
       }));
   }
   /** The "Some details need fixing" message is already listed above the step's button, so the top of the page skips it. */
@@ -3653,9 +3658,9 @@ export class LiveCommandPage {
   }
   addNeed(target: 'triage' | 'resource') {
     this.invalidateChecks(target);
-    // S2.39: a new line starts on a need not listed yet (it always started as General).
+    // S2.39: a new line starts on a need not listed yet (it always started as General); transport and fire in units.
     const listed = (target === 'triage' ? this.triage().requirements : this.resourceFields().capabilities).map((n) => n.capability),
-      need: CommandNeed = { capability: this.capabilities.find((c) => !listed.includes(c)) ?? 'general', quantity: 1, unit: 'persons' };
+      need = suggestedNeed(this.capabilities.find((c) => !listed.includes(c)) ?? 'general');
     if (target === 'triage') this.triage.update((t) => ({ ...t, requirements: [...t.requirements, need] }));
     else this.resourceFields.update((r) => ({ ...r, capabilities: [...r.capabilities, need] }));
   }
@@ -3984,11 +3989,17 @@ export class LiveCommandPage {
   isOutside(r: CommandResourceBundle) {
     return !!this.barangayId() && !r.resource.barangay_ids.includes(this.barangayId());
   }
-  /** The ticked teams that don't serve this barangay, by name. */
+  /**
+   * The ticked teams that don't serve this barangay, by name: they need "Why send it outside its barangays". Review (25
+   * Dec 2026): only on a server that listed outside teams itself; an older one refuses `outside_area_reason` (its dispatch
+   * takes no other field), so there it is neither asked for nor sent, and that server decides on the team itself.
+   */
   readonly outsideTicked = computed(() =>
-    this.selectedResources()
-      .map((s) => this.resources().find((r) => r.resource.id === s.resource_id))
-      .filter((r): r is CommandResourceBundle => !!r && this.isOutside(r)),
+    !this.outsideDispatch()
+      ? []
+      : this.selectedResources()
+          .map((s) => this.resources().find((r) => r.resource.id === s.resource_id))
+          .filter((r): r is CommandResourceBundle => !!r && this.isOutside(r)),
   );
   outsideNames(): string {
     return listWords(this.outsideTicked().map((r) => r.resource.name));
@@ -4132,10 +4143,7 @@ export class LiveCommandPage {
   }
   addDraftNeed() {
     const listed = this.needsDraft().map((n) => n.capability);
-    this.needsDraft.update((d) => [
-      ...d,
-      { capability: this.capabilities.find((c) => !listed.includes(c)) ?? 'general', quantity: 1, unit: 'persons' },
-    ]);
+    this.needsDraft.update((d) => [...d, suggestedNeed(this.capabilities.find((c) => !listed.includes(c)) ?? 'general')]);
   }
   setDraftNeed(index: number, key: keyof CommandNeed, value: string | number) {
     this.needsDraft.update((d) => d.map((n, i) => (i === index ? { ...n, [key]: key === 'quantity' ? Number(value) : value } : n)));
@@ -4318,7 +4326,10 @@ export class LiveCommandPage {
     }
     const a = this.assignments().find((a) => a.id === b.incident.active_assignment_id),
       versions: Record<string, number> = {};
-    // S2.39: a team sent from outside this barangay isn't on its team list; it is read on its own.
+    // S2.39: a team sent from outside this barangay isn't on its team list; it is read on its own, for its version.
+    // Review (25 Dec 2026): it joins the list for now. Only a team the server itself recorded as sent outside its
+    // barangays (`outside_area`, which an older server never sends) stays among the outside teams chosen, with the reason
+    // asked again on the next send; an older server refuses that reason.
     const missing = (a?.resources ?? []).filter((r) => !this.resources().some((x) => x.resource.id === r.resource_id));
     if (a && missing.length) {
       const epoch = this.epoch,
@@ -4330,8 +4341,15 @@ export class LiveCommandPage {
           ),
         );
       if (epoch !== this.epoch) return;
-      const found = got.filter((r): r is CommandResourceBundle => !!r);
-      this.outsideChosen.update((list) => [...list, ...found]);
+      const found = got.filter((r): r is CommandResourceBundle => !!r),
+        sentOutside = found.filter((r) => a.outside_area?.some((o) => o.resource_id === r.resource.id));
+      if (sentOutside.length) {
+        this.outsideDispatch.set(true);
+        this.outsideChosen.update((list) => [
+          ...list.filter((x) => !sentOutside.some((r) => r.resource.id === x.resource.id)),
+          ...sentOutside,
+        ]);
+      }
       this.resources.update((list) => [...list, ...found.filter((r) => !list.some((x) => x.resource.id === r.resource.id))]);
     }
     if (!a || a.resources.some((r) => !this.resources().some((x) => x.resource.id === r.resource_id))) {

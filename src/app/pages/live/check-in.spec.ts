@@ -13,7 +13,7 @@ import { EvacIdentity, EvacuationApi } from '../../core/evacuation-api';
 import { NAArriveBody, NADraft, NADraftBody, NAKey, NASelection, NormalArrivalApi } from '../../core/normal-arrival-api';
 import { VulnerabilityApi } from '../../core/vulnerability-api';
 import { CheckInPage } from './check-in';
-import { blockingReasons, checkInReason, matchParts, roomLacks, supportGap } from './check-in-copy';
+import { blockingReasons, checkInReason, matchParts, roomLacks, roomUnrecorded, supportGap } from './check-in-copy';
 
 const actor = { user_id: 'staff-user', person_id: 'staff-person' },
   stamp = '2026-12-16T02:00:00.000Z',
@@ -736,14 +736,15 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(text()).not.toContain('Other centers that can take them');
   });
 
-  it('S6.10: someone who needs help moving gets the accessible room first, marked, and a warning on another', async () => {
+  it('S6.10: someone who needs help moving gets the accessible room; one whose access is not recorded can’t be picked, and says so', async () => {
     api.s.needs.set('juan', { medical: none, mobility: { status: 'required', help: 'Walks with a cane' }, assisted: none });
     const real = api.arrivals.options.getMockImplementation()!;
     api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
       const o = await real(id, ids),
         [hall] = o.items,
         [room] = hall.rooms;
-      // The server takes them in either room; only the classroom is accessible, and the floor has more space.
+      // Only the classroom is recorded as accessible; the floor has more space, but its access is not recorded, which the
+      // server counts as not accessible (it refuses Juan there).
       return {
         ...o,
         items: [
@@ -761,13 +762,44 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     page.tick('juan', true);
     await until(() => !page.reading() && page.room()?.id === 'room-2', tick);
     tick();
-    const options = [...el().querySelectorAll<HTMLOptionElement>('select[name=ci-room] option')].map((o) => o.text);
-    expect(options).toEqual(['Classroom A · 9 free · accessible', 'Court floor · 30 free · not accessible for Juan']);
+    const options = () => [...el().querySelectorAll<HTMLOptionElement>('select[name=ci-room] option')].map((o) => [o.text, o.disabled]);
+    expect(options()).toEqual([
+      ['Classroom A · 9 free · accessible', false],
+      ['Court floor · access not recorded (Juan needs it)', true],
+    ]);
     expect(page.roomWarning()).toBe('');
+    expect(text()).not.toContain('not accessible');
+    // Chosen before Juan was ticked: the classroom is used, and the desk is told why.
     page.chooseRoom('room-1');
     tick();
-    expect(page.roomWarning()).toBe('Court floor is not accessible for Juan. Choose Classroom A instead (accessible).');
-    expect(text()).toContain('Court floor is not accessible for Juan.');
+    expect(page.room()?.id).toBe('room-2');
+    expect(page.roomWarning()).toBe(
+      'Court floor can’t take them: access not recorded (Juan needs it). Classroom A is used instead (accessible).',
+    );
+    expect(text()).toContain('Classroom A is used instead');
+  });
+  it('review (25 Dec 2026): a room whose access is not recorded is never used for someone who needs help moving; Record arrival says why', async () => {
+    api.s.needs.set('juan', { medical: none, mobility: { status: 'required', help: 'Walks with a cane' }, assisted: none });
+    const real = api.arrivals.options.getMockImplementation()!;
+    api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
+      const o = await real(id, ids),
+        [hall] = o.items,
+        [room] = hall.rooms;
+      return { ...o, items: [{ ...hall, rooms: [{ ...room, label: 'Court floor', accessible: 'unknown', person_limit: 30 }] }] };
+    });
+    await openFamily();
+    page.tick('juan', true);
+    const why =
+      'No room here can take them: access not recorded (Juan needs it). If a room does give that help, it has to be recorded in the center’s readiness and approved by the MDRRMO.';
+    await shows(why);
+    expect(page.room()).toBeNull();
+    expect(text()).toContain('No room can take them');
+    page.chooseCheck('Barangay ID shown');
+    page.inPerson.set(true);
+    await page.record();
+    expect(page.problem()).toBe(why);
+    expect(api.arrivals.draft).not.toHaveBeenCalled();
+    expect(api.arrivals.arrive).not.toHaveBeenCalled();
   });
   it('S6.10: when no room here is accessible, the centers with an accessible room are one click away', async () => {
     api.s.needs.set('juan', { medical: none, mobility: { status: 'required', help: 'Walks with a cane' }, assisted: none });
@@ -786,14 +818,27 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
             label: 'Sample day care',
             rooms: [{ ...room, room_id: 'room-2', label: 'Classroom A', person_limit: 9 }],
           },
+          // It has more room, but none of it accessible: not offered.
+          {
+            ...hall,
+            centre_id: 'centre-3',
+            label: 'Sample chapel',
+            person_limit: 40,
+            rooms: [{ ...room, room_id: 'room-3', label: 'Nave', accessible: 'no', person_limit: 40 }],
+          },
         ],
       };
     });
     await openFamily();
     page.tick('juan', true);
-    await shows('Court floor is not accessible for Juan. No room here gives that help.');
-    await shows('Other centers with a room that gives that help');
-    expect(page.suitingCentres().map((c) => [c.name, c.suits])).toEqual([['Sample day care', 'Classroom A']]);
+    // Review (25 Dec 2026): the server refuses Juan there, so the floor can't be picked.
+    await shows('No room here can take them: not accessible for Juan.');
+    expect(page.room()).toBeNull();
+    await shows('Other centers that can take them');
+    expect(page.otherCentres().map((c) => [c.name, c.suits])).toEqual([['Sample day care', 'Classroom A']]);
+    const others = el().querySelector('[aria-labelledby="ci-others"]')!.textContent!;
+    expect(others).toContain('Classroom A · 10 places free');
+    expect(others).not.toContain('Sample chapel');
     button('Check in there')!.click();
     await until(() => page.room()?.id === 'room-2', tick);
     expect(page.centreId()).toBe('centre-2');
@@ -994,5 +1039,12 @@ describe('check-in wording', () => {
     ];
     expect(supportGap(['medical', 'mobility'], people)).toBe('no medical support for Juan and Ana, not accessible for Ana');
     expect(supportGap(['assisted'], people)).toBe('');
+    // Review (25 Dec 2026): a fact not recorded is said so, never as refused.
+    const summary = 'Ready for use · Access not recorded · No medical support · Assisted-evacuation support not recorded';
+    expect(roomUnrecorded(summary)).toEqual(['mobility', 'assisted']);
+    expect(supportGap(roomLacks(summary), people, roomUnrecorded(summary))).toBe(
+      'no medical support for Juan and Ana, access not recorded (Ana needs it)',
+    );
+    expect(supportGap(['medical'], people, ['medical'])).toBe('medical support not recorded (Juan and Ana need it)');
   });
 });

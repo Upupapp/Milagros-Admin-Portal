@@ -44,31 +44,49 @@ export type NeedKind = 'medical' | 'mobility' | 'assisted';
 /**
  * FI-6 (24 Dec 2026): which needs a room can't give, from its approved facts as `roomSupportText` words them
  * ("Medical support", "Accessible", "Assisted-evacuation support"); a fact not recorded counts as missing, as the server
- * counts it.
+ * counts it (normal-arrival/authority.ts refuses unless the fact is yes).
  */
+const FACTS = [
+  ['medical', 'Medical support', 'No medical support'],
+  ['mobility', 'Accessible', 'Not accessible'],
+  ['assisted', 'Assisted-evacuation support', 'No assisted-evacuation support'],
+] as const;
 export function roomLacks(summary: string): NeedKind[] {
   const facts = summary.split(' · ');
-  return (
-    [
-      ['medical', 'Medical support'],
-      ['mobility', 'Accessible'],
-      ['assisted', 'Assisted-evacuation support'],
-    ] as const
-  )
-    .filter(([, fact]) => !facts.includes(fact))
-    .map(([kind]) => kind);
+  return FACTS.filter(([, yes]) => !facts.includes(yes)).map(([kind]) => kind);
+}
+/** Review (25 Dec 2026): the needs a room's facts neither give nor refuse ("Access not recorded"); they count as lacking. */
+export function roomUnrecorded(summary: string): NeedKind[] {
+  const facts = summary.split(' · ');
+  return FACTS.filter(([, yes, no]) => !facts.includes(yes) && !facts.includes(no)).map(([kind]) => kind);
 }
 const GAP: Record<NeedKind, string> = {
   medical: 'no medical support for ',
   mobility: 'not accessible for ',
   assisted: 'no assisted-evacuation support for ',
 };
-/** "no medical support for Juan, not accessible for Ana": what a room lacks for the people ticked, by name. */
-export function supportGap(lacks: readonly NeedKind[], people: readonly { name: string; needs: readonly NeedKind[] }[]): string {
+const UNRECORDED: Record<NeedKind, string> = {
+  medical: 'medical support not recorded',
+  mobility: 'access not recorded',
+  assisted: 'assisted-evacuation support not recorded',
+};
+/**
+ * "no medical support for Juan, not accessible for Ana": what a room lacks for the people ticked, by name. A fact not
+ * recorded says so ("access not recorded (Ana needs it)"), never that the room refuses it.
+ */
+export function supportGap(
+  lacks: readonly NeedKind[],
+  people: readonly { name: string; needs: readonly NeedKind[] }[],
+  unrecorded: readonly NeedKind[] = [],
+): string {
   return lacks
     .map((k) => ({ k, who: people.filter((p) => p.needs.includes(k)).map((p) => p.name) }))
     .filter((x) => x.who.length)
-    .map((x) => GAP[x.k] + nameOf(x.who))
+    .map((x) =>
+      unrecorded.includes(x.k)
+        ? UNRECORDED[x.k] + ' (' + nameOf(x.who) + (x.who.length === 1 ? ' needs' : ' need') + ' it)'
+        : GAP[x.k] + nameOf(x.who),
+    )
     .join(', ');
 }
 function nameOf(names: string[]): string {
