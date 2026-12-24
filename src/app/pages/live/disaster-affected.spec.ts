@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { ApiError } from '../../core/api-client';
 import { Affected, DisasterSitrepSnapshot, DisastersApi } from '../../core/disasters-api';
 import { DisasterAffectedPage } from './disaster-affected';
 import { DisasterSitrepPage } from './disaster-sitrep';
@@ -48,10 +49,10 @@ const sitrep: DisasterSitrepSnapshot = {
   },
 };
 
-async function open<T>(url: string, page: Type<T>, data: { affected?: Affected; sitrep?: DisasterSitrepSnapshot }) {
+async function open<T>(url: string, page: Type<T>, data: { affected?: Affected; sitrep?: DisasterSitrepSnapshot; fail?: ApiError }) {
   const api = {
-    affected: vi.fn().mockResolvedValue(data.affected ?? affected()),
-    sitrep: vi.fn().mockResolvedValue(data.sitrep ?? sitrep),
+    affected: data.fail ? vi.fn().mockRejectedValue(data.fail) : vi.fn().mockResolvedValue(data.affected ?? affected()),
+    sitrep: data.fail ? vi.fn().mockRejectedValue(data.fail) : vi.fn().mockResolvedValue(data.sitrep ?? sitrep),
     exportAffected: vi.fn().mockResolvedValue({
       blob: new Blob(['x']),
       headers: new Headers({ 'content-disposition': 'attachment; filename="affected-by-sector-sample.csv"' }),
@@ -141,6 +142,25 @@ describe('Sakuna step 5b: affected people and the disaster SitRep', () => {
     expect(s.text()).not.toContain('Evacuees on record');
     // An older SitRep (or server) has no check-ins: no card for them.
     expect(s.text()).not.toContain('Checked in at evacuation centers');
+  });
+
+  it('N4 (25 Dec 2026): a link to no disaster or SitRep shows the way back, never "Id: enter a valid ID" with a Try again', async () => {
+    const bad = new ApiError(400, 'VALIDATION_FAILED', 'Invalid', [{ path: '/id', message: 'Invalid UUID' }]);
+    const gone = new ApiError(404, 'NOT_FOUND', 'Not found');
+    for (const fail of [bad, gone]) {
+      const a = await open('/sakuna/disasters/abc/affected', DisasterAffectedPage, { fail });
+      expect(a.text()).toContain('That disaster is not here');
+      expect(a.text()).not.toMatch(/enter a valid ID|Try again|Export sector report/);
+      expect(a.el().querySelector('a')!.getAttribute('href')).toBe('/sakuna/disasters');
+      TestBed.resetTestingModule();
+      const s = await open('/sakuna/disasters/d1/sitreps/abc', DisasterSitrepPage, { fail });
+      expect(s.text()).toContain('That SitRep is not here');
+      expect(s.text()).not.toMatch(/enter a valid ID|Try again|Download/);
+      TestBed.resetTestingModule();
+    }
+    // Not reached, or not in this person's access: still said, with Try again.
+    const down = await open('/sakuna/disasters/d1/affected', DisasterAffectedPage, { fail: new ApiError(0, 'NETWORK', '') });
+    expect(down.text()).toContain('Try again');
   });
 
   it("N3 (24 Dec 2026): a SitRep opened under another disaster's address moves to its own disaster", async () => {

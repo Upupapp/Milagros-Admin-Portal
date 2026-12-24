@@ -1614,6 +1614,15 @@ describe('Edge matrix N17-N18 (24 Dec 2026): an advisory link that does not open
     expect(api.edit).not.toHaveBeenCalled();
     expect(page.error()).toBe('This advisory couldn’t be loaded, so nothing was saved. Go back to Advisories & alerts and open it again.');
   });
+  it('N18: an id the server can’t read is the same panel, not "enter a valid ID" with a Retry', async () => {
+    const { page, el } = await open(
+      'review',
+      new ApiError(400, 'VALIDATION_FAILED', 'Invalid', [{ path: '/id', message: 'Invalid uuid' }]),
+    );
+    expect(el.querySelector('app-not-here')!.textContent).toContain('It may have been removed, or the link may be wrong.');
+    expect(page.error()).toBe('');
+    expect(el.textContent).not.toContain('Retry');
+  });
   it('Review on an advisory outside the person’s access names the reason in the not-here panel', async () => {
     const { el, page } = await open('review', new ApiError(403, 'OUT_OF_SCOPE', 'Out of scope'));
     expect(page.missing()).toBe(describeError(new ApiError(403, 'OUT_OF_SCOPE', 'Out of scope')));

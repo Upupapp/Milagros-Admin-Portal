@@ -11,6 +11,7 @@ import { CentreReadinessApi, RView } from '../../core/centre-readiness-api';
 import { recentAdmissions } from '../../core/command-admission-api';
 import { EvacIdentity, EvacuationApi } from '../../core/evacuation-api';
 import { NAArriveBody, NADraft, NADraftBody, NAKey, NASelection, NormalArrivalApi } from '../../core/normal-arrival-api';
+import { load } from '../../core/persist';
 import { VulnerabilityApi } from '../../core/vulnerability-api';
 import { CheckInPage } from './check-in';
 import { blockingReasons, checkInReason, matchParts, roomLacks, roomUnrecorded, supportGap } from './check-in-copy';
@@ -387,6 +388,28 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(page.centreId()).toBe('centre-1');
   });
 
+  it('N16: a link to a center that is not theirs says so and does not replace the one they last used', async () => {
+    await open();
+    await until(
+      () => page.centresRead() && page.centreId() === 'centre-1',
+      () => f.detectChanges(),
+    );
+    const key = 'checkin-center.' + current().id;
+    expect(load(key, '')).toBe('centre-1');
+    f.destroy();
+    TestBed.resetTestingModule();
+    await open({ center: 'bogus' });
+    await until(
+      () => page.centresRead() && page.stage() === 'center',
+      () => f.detectChanges(),
+    );
+    f.detectChanges();
+    expect(el().textContent).toContain('The center in that link isn’t one of yours. Choose where you are.');
+    expect(load(key, '')).toBe('centre-1');
+    page.chooseCentre('centre-2');
+    expect(page.linkNote()).toBe('');
+    expect(load(key, '')).toBe('centre-2');
+  });
   it('finds a family by any member, marks the match, registers it and opens it in one click', async () => {
     await open();
     await until(() => page.officesRead(), tick);

@@ -16,6 +16,7 @@
   @switch (stage()) {
     @case ('center') {
       <section class="card">
+        @if (linkNote()) { <p class="fine" role="status">{{ linkNote() }}</p> }
         <label class="field">Which center are you at?<select name="ci-center" [ngModel]="centreId()" (ngModelChange)="chooseCentre($event)"><option value="" disabled>Choose a center</option>@for (c of centres(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
         <div class="row"><p class="fine grow">This computer remembers it for next time.</p>@if (choosing() && centreId()) { <button type="button" class="btn" (click)="choosing.set(false)">Cancel</button> }</div>
       </section>

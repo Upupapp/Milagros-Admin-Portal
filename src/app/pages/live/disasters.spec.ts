@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { ApiError } from '../../core/api-client';
 import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, PinnedDisasters } from '../../core/disasters-api';
 import { Disasters, day, disasterViews } from './disasters';
 import { IncidentRegisterApi, RegisterItem } from '../../core/incident-register-api';
@@ -816,6 +817,51 @@ describe('Sakuna step 2: Disasters', () => {
     kind.value = 'flood';
     kind.dispatchEvent(new Event('change'));
     await vi.waitFor(() => expect(s.api.update).toHaveBeenCalledWith('d1', expect.objectContaining({ hazard: 'flood' })));
+  });
+
+  it('S1 (25 Dec 2026): Mark as completed moves focus to the question, and Keep it open gives it back to the button', async () => {
+    const s = await setup({ url: '/sakuna/disasters/d1' });
+    const button = (t: string) => Array.from(s.el().querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === t);
+    button('Mark as completed')!.click();
+    await until(
+      () => document.activeElement?.id === 'dz-done-q',
+      () => s.harness.fixture.detectChanges(),
+    );
+    button('Keep it open')!.click();
+    await until(
+      () => document.activeElement?.textContent?.trim() === 'Mark as completed',
+      () => s.harness.fixture.detectChanges(),
+    );
+  });
+
+  it('S2, N5 (25 Dec 2026): Cancel returns focus to the button and drops ?start=1; someone who can’t start one is told who can', async () => {
+    const s = await setup({ url: '/sakuna/disasters?start=1' });
+    expect(s.el().querySelector('#dz-form')).not.toBeNull();
+    Array.from(s.el().querySelectorAll<HTMLButtonElement>('#dz-form button'))
+      .find((b) => b.textContent!.trim() === 'Cancel')!
+      .click();
+    await until(
+      () => TestBed.inject(Router).url === '/sakuna/disasters' && document.activeElement?.id === 'dz-start-btn',
+      () => s.harness.fixture.detectChanges(),
+    );
+    TestBed.resetTestingModule();
+    const reader = await setup({ url: '/sakuna/disasters?start=1', who: person({ 'Reports & executive': ['View'] }) });
+    expect(reader.el().querySelector('#dz-form')).toBeNull();
+    expect(reader.text()).toContain('The MDRRMO head, or staff who manage disasters, can start one.');
+  });
+
+  it('N1 (25 Dec 2026): a link that leads to no disaster shows a panel with the way back, not a Try again that can’t help', async () => {
+    const bad = new ApiError(400, 'VALIDATION_FAILED', 'Invalid', [{ path: '/id', message: 'Invalid UUID' }]);
+    for (const e of [bad, new ApiError(404, 'NOT_FOUND', 'Not found')]) {
+      TestBed.resetTestingModule();
+      const s = await setup();
+      s.api.get.mockRejectedValue(e);
+      await s.go('/sakuna/disasters/abc');
+      expect(s.text()).toContain('That disaster is not here');
+      expect(s.text()).not.toMatch(/enter a valid ID|Try again/);
+      const back = Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent!.trim() === 'Back to disasters')!;
+      expect(back.getAttribute('href')).toBe('/sakuna/disasters');
+    }
   });
 
   it('Test matrix A (23 Dec 2026): a state chip with nothing in it says so, with Show all', async () => {

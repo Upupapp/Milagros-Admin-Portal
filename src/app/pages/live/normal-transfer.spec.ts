@@ -370,3 +370,61 @@ describe('normal transfer counts', () => {
     expect(counted(null, 'family', 'families')).toBe('Unknown families');
   });
 });
+
+describe('Edge case N15 (25 Dec 2026): a transfer link that leads nowhere', () => {
+  afterEach(() => sessionStorage.clear());
+  async function open(id: string) {
+    const p = person(['View', 'Manage evacuation']);
+    const api = { context: vi.fn().mockResolvedValue({ actor }), current: vi.fn() };
+    TestBed.configureTestingModule({
+      imports: [NormalTransferPage],
+      providers: [
+        {
+          provide: AccessService,
+          useValue: {
+            current: signal(p),
+            signedIn: signal<Person | null>(p),
+            scopeFilter: signal('ALL'),
+            viewingAs: signal<string | null>(null),
+          },
+        },
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: '/api/v1' } },
+        { provide: NormalTransferApi, useValue: api },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: new BehaviorSubject(convertToParamMap({ id })),
+            queryParamMap: new BehaviorSubject(convertToParamMap({ transfer: 'gone', phase: 'receive' })),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(NormalTransferPage);
+    return { fixture, page: fixture.componentInstance, api };
+  }
+  it('an id that can’t be a family shows the not-here panel, not "Refresh and review current records"', async () => {
+    const { fixture, page, api } = await open('abc');
+    await until(
+      () => api.context.mock.calls.length > 0 && !page.starting(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(page.model.error()).toBe('');
+    expect(api.current).not.toHaveBeenCalled();
+    expect(el.querySelector('app-not-here')!.textContent).toContain('That family is not here');
+    expect(el.querySelector('app-not-here a')!.getAttribute('href')).toBe('/sakuna/evacuee-monitoring');
+    expect(el.querySelector('a[href="/sakuna/evacuee-monitoring/family/abc"]')).toBeNull();
+  });
+  it('a transfer in the link that this family doesn’t have is said, not passed over', async () => {
+    const { fixture, page } = await open('00000000-0000-4000-8000-000000000090');
+    const review = vi.spyOn(page.model, 'reviewTransfer');
+    vi.spyOn(page.model, 'initialize').mockImplementation(async () => {
+      page.model.current.set({ transfers: [], drafts: [] } as never);
+    });
+    page.refresh();
+    await until(() => page.linkNote() !== '');
+    expect(page.linkNote()).toBe('The transfer in that link isn’t one of this family’s. Their recorded transfers are below.');
+    expect(review).not.toHaveBeenCalled();
+  });
+});

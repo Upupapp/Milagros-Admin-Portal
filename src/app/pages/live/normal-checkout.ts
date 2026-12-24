@@ -15,13 +15,14 @@ import { NavHistory } from '../../core/nav-history';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
+import { NotHere } from '../not-here';
 import { givenName, nameList } from './centre-inside';
 const LEFT_WAYS = ['Saw them leave', 'Checked their names on the list', 'Saw who picked them up', 'Checked that their space is empty'];
 const OTHER_WAY = 'Others';
 
 @Component({
   selector: 'app-normal-checkout',
-  imports: [BackLink, FormsModule, RouterLink, Icon],
+  imports: [BackLink, FormsModule, RouterLink, Icon, NotHere],
   templateUrl: './normal-checkout.html',
   styleUrl: './normal-checkout.css',
 })
@@ -84,6 +85,8 @@ export class NormalCheckoutPage {
       can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'View'),
   );
   readonly canManage = computed(() => this.actual() && can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Manage evacuation'));
+  /** N14: the address leads to no family (and no unfinished save waits to be checked): `app-not-here` in place of the page. */
+  readonly gone = computed(() => this.model.missing() && !this.model.pending());
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.aggregate_id !== this.aggregateId());
   readonly pendingFamilyRoute = computed(() => ['/sakuna/evacuee-monitoring/checkout', this.model.pending()?.aggregate_id ?? '']);
   readonly selectedSource = computed(() => this.model.options()?.source ?? this.model.draft()?.selection.source ?? null);

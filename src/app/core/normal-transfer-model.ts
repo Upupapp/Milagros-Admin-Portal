@@ -1,5 +1,5 @@
 import { computed, signal } from '@angular/core';
-import { ApiError, describeError } from './api-client';
+import { ApiError, describeError, noSuchRecord } from './api-client';
 import { canonicalCheckoutJSON as canonicalJSON, checkoutRequestHash as requestHash } from './normal-checkout-model';
 import { NormalTransferApi } from './normal-transfer-api';
 import { NORMAL_TRANSFER_CONTRACT as C } from './normal-transfer-types';
@@ -188,6 +188,7 @@ export class NormalTransferModel {
     this.comparison.set(null);
     this.busy.set(false);
     this.error.set('');
+    this.missing.set(false);
     this.conflict.set(false);
     this.storageError.set(false);
     this.actor = null;
@@ -198,8 +199,13 @@ export class NormalTransferModel {
     this.destroy();
     this.actor = structuredClone(actor);
     this.aggregate = aggregateId;
-    if (!uuid(actor.user_id) || !actor.person_id || !uuid(aggregateId)) throw mismatch();
+    if (!uuid(actor.user_id) || !actor.person_id) throw mismatch();
+    if (!uuid(aggregateId)) {
+      this.missing.set(true);
+      return;
+    }
     const epoch = this.epoch;
+    let opening = false;
     this.busy.set(true);
     try {
       const context = providedContext ?? (await this.api.context(this.controller.signal));
@@ -222,12 +228,16 @@ export class NormalTransferModel {
         throw mismatch();
       this.context.set(context);
       this.readPending();
+      opening = true;
       const current = await this.api.current(aggregateId, this.controller.signal);
+      opening = false;
       if (epoch !== this.epoch) return;
       this.checkCurrent(current);
       this.current.set(current);
     } catch (error) {
-      if (epoch === this.epoch) this.fail(error);
+      if (epoch !== this.epoch) return;
+      if (opening && noSuchRecord(error)) this.missing.set(true);
+      else this.fail(error);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

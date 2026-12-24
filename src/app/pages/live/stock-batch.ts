@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiError, describeError, fieldProblems } from '../../core/api-client';
+import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
 import { fmtDate } from '../../core/dates';
 import { barangayName, barangayShort } from '../../core/barangays';
 import { ReliefApi, type ReliefItem, type ReliefWarehouse } from '../../core/relief-api';
@@ -25,13 +25,6 @@ import { STOCK_BASE } from './stock-list';
  * to a page (what Stock movements showed). Its tasks are buttons here, each shown only to someone who can do it. Back
  * returns to the table as it was left (its filters are in its address).
  */
-/** The server could not read the batch id in the address: a 400 or 422 about the id, or about nothing else. */
-function badId(e: ApiError) {
-  if (e.status !== 400 && e.status !== 422) return false;
-  const paths = fieldProblems(e).map((p) => p.path.replace(/^\//, '').toLowerCase());
-  return !paths.length || paths.some((p) => p === 'id' || p === 'lot_id' || p.endsWith('/id'));
-}
-
 @Component({
   selector: 'app-stock-batch',
   imports: [RouterLink, Icon, BackLink, NotHere, Pager, ReliefTabs, StockHistory],
@@ -349,7 +342,7 @@ export class StockBatchPage {
       if (epoch !== this.epoch) return;
       // Matrix G N22.b: a link whose batch id the server can't read (/inventory/bogus, /stock-ledger?lot=X) is a batch
       // that is not here, with the way back, not "Id: enter a valid ID" and a Try again that can't help.
-      if (e instanceof ApiError && ([403, 404].includes(e.status) || badId(e))) this.notHere.set(true);
+      if ((e instanceof ApiError && e.status === 403) || noSuchRecord(e, 'lot_id')) this.notHere.set(true);
       else this.error.set(describeError(e));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);

@@ -1,3 +1,4 @@
+@if(gone()){<app-not-here what="family" why="It may have been removed, or the link may be wrong." to="/sakuna/evacuee-monitoring" label="Back to evacuees" />}@else{
 <div class="transfer-page">
   <header class="page-heading">
     <div><h1>Transfer selected family members</h1>
@@ -27,6 +28,7 @@
         @if(receipt.counter_results.length){<h3>Counts when this was recorded</h3>@for(counter of receipt.counter_results;track counter.centre_id){<article class="counter"><h4>{{centreName(counter.centre_id)}}</h4><p>Present {{counted(counter.counts.present,'person','people')}} / {{counted(counter.counts.present_families,'family','families')}} · Reserved {{counted(counter.counts.reserved,'person','people')}} / {{counted(counter.counts.reserved_families,'family','families')}}</p></article>}}@else{<p>Drafts and in-person checks don’t change who is checked in or any reservation.</p>}
         </section>}
 
+      @if(linkNote()){<p class="notice" role="status">{{linkNote()}}</p>}
       <section class="card"><h2>Recorded transfers</h2>
         @for (transfer of current.transfers; track transfer.id) {
           <article class="transfer-record"><h3>{{transfer.source.centre_label}} → {{transfer.destination.centre_label}}</h3>
@@ -111,3 +113,4 @@
     }
   }
 </div>
+}

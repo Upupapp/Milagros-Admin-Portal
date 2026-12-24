@@ -13,7 +13,7 @@ import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { BarangayIds } from '../../core/incident-register-api';
 import { searchWords } from '../../core/text-match';
-import { ApiError, FieldLabels, describeError, isStaleWrite } from '../../core/api-client';
+import { ApiError, FieldLabels, describeError, isStaleWrite, noSuchRecord } from '../../core/api-client';
 import { plural } from '../../core/overview';
 import { familyNeeds } from '../../core/family-needs';
 /**
@@ -56,6 +56,7 @@ import { givenName } from './centre-inside';
 import { OfficeAssignmentHint } from './office-access';
 import { tabByKey } from '../../core/nav';
 import { Icon, ROW_FILTER_CSS } from '../../core/ui';
+import { NotHere } from '../not-here';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
@@ -205,7 +206,7 @@ function arrivable(c: EvacBundle) {
 
 @Component({
   selector: 'app-live-evacuees',
-  imports: [DidNote, FormsModule, RouterLink, OfficeAssignmentHint, CentreSummary, EvacueeNeeds, PageFrame, BoardTabs, Icon],
+  imports: [DidNote, NotHere, FormsModule, RouterLink, OfficeAssignmentHint, CentreSummary, EvacueeNeeds, PageFrame, BoardTabs, Icon],
   templateUrl: './evacuees.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
   styles: [
@@ -681,7 +682,10 @@ export class LiveEvacuees {
     this.receipt.set(null);
     this.clearActions();
   }
+  /** N14: the address leads to no family: `app-not-here` in place of the page, with the way back to the families. */
+  readonly missing = signal(false);
   private reset() {
+    this.missing.set(false);
     this.generation++;
     this.controller.abort();
     this.controller = new AbortController();
@@ -812,8 +816,16 @@ export class LiveEvacuees {
       this.assistance.set([]);
       this.requests.set([]);
     }
-    const c = await this.api.get(id, this.controller.signal);
+    let c: EvacBundle;
+    try {
+      c = await this.api.get(id, this.controller.signal);
+    } catch (e) {
+      if (this.record() || !noSuchRecord(e)) throw e;
+      if (g === this.generation) this.missing.set(true);
+      return;
+    }
     if (g !== this.generation) return;
+    this.missing.set(false);
     const [a, r] = await Promise.all([
       this.api.assistance(id, undefined, this.controller.signal),
       this.api.requests(id, undefined, this.controller.signal),

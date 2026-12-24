@@ -96,7 +96,7 @@ const preparation = (): EvacPreparation => ({
   confirmation_evidence: null,
   consumed_at: null,
 });
-async function setup(view = 'family') {
+async function setup(view = 'family', read?: ApiError) {
   sessionStorage.setItem(API_SESSION_KEY, JSON.stringify({ token: 'synthetic-unit-session', sessionId: 'session-a' }));
   const params = new BehaviorSubject(new Map([['id', 'registry-a']])),
     current = signal(person()),
@@ -123,7 +123,7 @@ async function setup(view = 'family') {
       admission_authorized: false,
     }),
     list: vi.fn().mockResolvedValue({ items: [family()], next_cursor: null }),
-    get: vi.fn().mockResolvedValue(family()),
+    get: read ? vi.fn().mockRejectedValue(read) : vi.fn().mockResolvedValue(family()),
     assistance: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
     requests: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
     history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
@@ -1104,5 +1104,22 @@ describe('FI-51 (24 Dec 2026): the families list narrows by center, barangay, gr
       [],
       expect.objectContaining({ queryParams: { center: null, barangay: null, group: null, status: null } }),
     );
+  });
+});
+
+describe('Edge case N14 (25 Dec 2026): a link to a family that is not there', () => {
+  beforeEach(() => sessionStorage.clear());
+  it('says so in place of the page, with the way back to the families', async () => {
+    const { page, fixture } = await setup(
+      'family',
+      new ApiError(400, 'VALIDATION_FAILED', 'Invalid', [{ path: '/id', message: 'Invalid uuid' }]),
+    );
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(page.missing()).toBe(true);
+    expect(page.error()).toBe('');
+    expect(el.querySelector('app-not-here')!.textContent).toContain('That family is not here');
+    expect(el.querySelector('app-not-here a')!.getAttribute('href')).toBe('/sakuna/evacuee-monitoring');
+    expect(el.querySelector('app-page-frame')).toBeNull();
   });
 });

@@ -27,7 +27,7 @@ import { map } from 'rxjs';
 import { AccessService, can, canOpenSub, canReadIncidentChat } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { CommandPendingReference, commandActionWords, commandPendingKey, readCommandPending } from '../../core/command-pending';
-import { ApiError, FieldLabels, describeError, isStaleWrite } from '../../core/api-client';
+import { ApiError, FieldLabels, describeError, isStaleWrite, noSuchRecord } from '../../core/api-client';
 import {
   CommandSeverity,
   CommandApi,
@@ -75,6 +75,7 @@ import { IncidentPanel, IncidentPanelView, incidentSeverity } from '../board/inc
 import { IncidentProgress } from '../step-progress';
 import { RequestChat } from '../request-chat';
 import { statusTone } from '../../core/incident-register-api';
+import { NotHere } from '../not-here';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BackLink } from '../back-link';
 import { DupSubject, PossibleDuplicates } from './possible-duplicates';
@@ -472,6 +473,7 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
   selector: 'app-live-command',
   imports: [
     DidNote,
+    NotHere,
     PersonPick,
     RowOpen,
     PlainRecord,
@@ -595,6 +597,8 @@ export class LiveCommandPage {
   readonly resourceConflict = signal(false);
   readonly resourceRequiresReload = signal(false);
   readonly error = signal('');
+  /** N10: the address leads to no report (or response team): `app-not-here` in place of the page, with the way back. */
+  readonly missing = signal(false);
   readonly notice = signal('');
   /**
    * E2E (10 Dec 2026): the last action's result, shown in the card where it was done (a toast alone was missed: a
@@ -2730,6 +2734,7 @@ export class LiveCommandPage {
       if ((prefix && String(m.name).startsWith(prefix)) || (!prefix && typeof m.model === 'boolean')) m.control.setValue(false);
   }
   private clear() {
+    this.missing.set(false);
     this.queueRead = null;
     this.queueCycle = 0;
     this.queueSize = null;
@@ -2961,7 +2966,10 @@ export class LiveCommandPage {
     // FI-7 (24 Dec 2026): the overview keeps its last totals (greyed) while it reloads; a change of person still clears
     // them, and so does a failed read (owner: old figures must never pass for current ones).
     this.error.set('');
+    this.missing.set(false);
     this.busy.set(true);
+    // N10: true only while the report or team in the address is being read, so only that read can say it is not there.
+    let opening = false;
     try {
       const [context, events] = await Promise.all([
         this.api.context(this.controller?.signal),
@@ -2998,14 +3006,17 @@ export class LiveCommandPage {
         if (only && !this.eventId() && !this.route.snapshot.queryParamMap?.get('event')) this.eventId.set(only);
       }
       if (this.id()) {
+        opening = true;
         if (this.view === 'resource-edit') {
           const r = await this.api.getResource(this.id()!, this.controller?.signal);
           if (epoch !== this.epoch) return;
+          opening = false;
           this.applyResource(r.resource, r);
           await this.loadResourceHistory();
         } else {
           const b = await this.api.get(this.id()!, this.controller?.signal);
           if (epoch !== this.epoch) return;
+          opening = false;
           this.applyCase(b);
           if (this.view === 'dispatch') this.restoreDispatchDraft(b.incident.id);
           // QA (10 Dec 2026): the incident and its step open as soon as the incident loads; its history, teams and
@@ -3033,7 +3044,8 @@ export class LiveCommandPage {
     } catch (e) {
       if (epoch === this.epoch && (e as Error)?.name !== 'AbortError') {
         if (this.view === 'command') this.overview.set(null);
-        this.handle(e);
+        if (opening && noSuchRecord(e)) this.missing.set(true);
+        else this.handle(e);
       }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);

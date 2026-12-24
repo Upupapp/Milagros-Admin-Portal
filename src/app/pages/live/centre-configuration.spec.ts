@@ -137,6 +137,24 @@ async function setup(created = false, view = 'overview') {
   return { f, c: f.componentInstance, api, actor, as, params, query };
 }
 beforeEach(() => sessionStorage.clear());
+describe('Edge case N16 (25 Dec 2026): a Setup link the page can’t use', () => {
+  it('a part that isn’t one opens the Overview, marked in the tabs', async () => {
+    const { f, c } = await setup(true, 'xyz');
+    expect(c.view()).toBe('overview');
+    expect(f.nativeElement.querySelector('.utabs [aria-current="page"]')!.textContent).toContain('Overview');
+    expect(f.nativeElement.querySelector('.ov')).not.toBeNull();
+  });
+  it('a center that isn’t theirs is said beside the choice', async () => {
+    const { f, c, query } = await setup(true);
+    query.next(convertToParamMap({ centre: 'bogus' }));
+    await until(
+      () => c.centreUnknown() && !c.busy(),
+      () => f.detectChanges(),
+    );
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('The center in that link isn’t one of yours. Choose a center above.');
+  });
+});
 describe('S05-O frozen API integration safety', () => {
   it('GET-only null configuration is an honest not-created state and does not call create', async () => {
     const { f, c, api } = await setup();

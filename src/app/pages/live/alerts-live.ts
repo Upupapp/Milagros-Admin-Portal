@@ -21,7 +21,7 @@ import { ActivatedRoute, RouterLink, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiError, FieldLabels, describeError, isStaleWrite } from '../../core/api-client';
+import { ApiError, FieldLabels, badRecordId, describeError, isStaleWrite } from '../../core/api-client';
 import { plainKey } from '../../core/plain-words';
 import {
   AlertBundle,
@@ -739,8 +739,13 @@ export class LiveAlertsPage {
     this.now.set(Date.now() + this.offset);
   }
   private handle(e: unknown, labels?: FieldLabels) {
+    const opened = !!this.bundle();
+    // N18: an id the server can't read never opened anything, so no "Id: enter a valid ID" with a Retry that can't help.
+    if (this.id() && !opened && badRecordId(e)) {
+      this.missing.set('It may have been removed, or the link may be wrong.');
+      return;
+    }
     if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
-      const opened = !!this.bundle();
       this.clear();
       // N17: an advisory link that can't be opened (gone, or refused before it ever opened) says so in place of the
       // page; the line above it would repeat it. A refused action on an open advisory keeps its own line.

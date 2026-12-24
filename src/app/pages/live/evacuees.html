@@ -1,8 +1,8 @@
-<app-page-frame [tab]="tab" active="evacuee-monitoring" [board]="true" [live]="true" [title]="title" [figures]="figures()" icon="home"
+@if(missing()){<app-not-here what="family" why="It may have been removed, or the link may be wrong." to="/sakuna/evacuee-monitoring" label="Back to evacuees" />}@else{<app-page-frame [tab]="tab" active="evacuee-monitoring" [board]="true" [live]="true" [title]="title" [figures]="figures()" icon="home"
   desc="Family identities, preparation and assistance.">
   @if(can('Register evacuees')){<a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring/checkin"><app-icon name="plus" [size]="16" />Check in a family</a>}
 </app-page-frame>
-<app-board-tabs label="Evacuation centers sections" [tabs]="chips()" selected="/sakuna/evacuee-monitoring" />
+<app-board-tabs label="Evacuation centers sections" [tabs]="chips()" selected="/sakuna/evacuee-monitoring" />}
 @if(working()){<p role="status">Working…</p>}@if(error()){<p class="note bad" role="alert">{{error()}}</p>}@if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}
 @if(view==='unavailable'){<section class="card stack"><h2>Arrival, transfer and checkout aren’t done on this page</h2><p>Use Check in a family, or open a family for Review family transfer or Check out.</p></section>}
 @if(pendingRef();as p){<section class="note warn stack"><h2>{{conflict()?'Someone saved a newer version · your changes are kept':'An earlier save didn’t finish clearly · check it before saving again'}}</h2><p class="reference">{{w(p.kind)}}</p><p>What you type here stays only on this screen. Reloading or switching accounts clears it. Only the reference number is remembered in this tab.</p>@if(canRetry()){<button class="btn" [disabled]="busy()" (click)="retry()">Try the same save again</button>}@if(recoverySupported()){<button class="btn" [disabled]="busy()||access.viewingAs()" (click)="recover()">Check what was saved</button>}@else{<p>A save reference can only check assistance. A registration or plan can be saved again with the same details before you leave this page. If those details were cleared, check the family registry or the saved plan with an administrator.</p>}</section>}
@@ -42,7 +42,7 @@
     </div>}@else{<p class="bempty">Choose a family to see its status and next steps.</p>}
   </aside>}
 </div>}
-@if(view==='family'||view==='preparation'){
+@if((view==='family'||view==='preparation')&&!missing()){
 <!-- Owner's pick (Family registry A, 8 Dec 2026): the family card with its members and the three next steps on the left; assistance, requests and history stacked on the right. -->
 <div class="fsplit">@if(record();as c){<aside class="bcard fam" aria-labelledby="fam-h"><div class="lhead"><h2 id="fam-h">{{c.display.family_name}}</h2><button type="button" class="btn small" [disabled]="busy()" (click)="refreshFamily()" title="Reloads saved information and clears unsaved input.">Refresh</button></div>
  <p class="fine">{{c.office.name}} · last checked {{when(c.server_time)}}</p>

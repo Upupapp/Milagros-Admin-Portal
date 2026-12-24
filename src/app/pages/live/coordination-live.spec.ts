@@ -201,6 +201,14 @@ describe('S10 connected screen boundaries', () => {
     expect(page.takeOut()).toBeNull();
     expect(page.receipt()?.version).toBe(2);
   });
+  it('N13: an id the server cannot read reads as a link to no contact, not "enter a valid ID"', async () => {
+    const { page, api, current, fixture } = await setup();
+    api.get.mockRejectedValue(new ApiError(400, 'VALIDATION_FAILED', 'Invalid', [{ path: '/id', message: 'Invalid uuid' }]));
+    current.set({ id: 'other', superAdmin: false });
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(page.notHere()).toBe(true));
+    expect(page.notHereWhy()).toBe('It may have been removed, or the link may be wrong. Nothing was changed.');
+  });
   it('a contact outside the scope still says what the person can see (live Flow 4, 15 Dec 2026)', async () => {
     const { page, api, current, fixture } = await setup();
     api.context.mockResolvedValue({

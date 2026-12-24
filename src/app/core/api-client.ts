@@ -38,6 +38,24 @@ export function fieldProblems(err: ApiError): FieldProblem[] {
     }));
 }
 
+/**
+ * The server could not read the record's id in the address (/disasters/abc): a 400 or 422 about the id, or about nothing
+ * else. `names` are the ids the read sends besides `id` ("lot_id").
+ */
+export function badRecordId(err: unknown, ...names: string[]): boolean {
+  if (!(err instanceof ApiError) || (err.status !== 400 && err.status !== 422)) return false;
+  const paths = fieldProblems(err).map((p) => p.path.replace(/^\//, '').toLowerCase());
+  return !paths.length || paths.some((p) => p === 'id' || p.endsWith('/id') || names.includes(p));
+}
+
+/**
+ * A link that leads to no record (edge cases N1 to N18, 25 Dec 2026): nothing there, or an id the server can't read. The
+ * page shows `app-not-here` with a way back to its list, never "Id: enter a valid ID" with a Try again that can't help.
+ * A 403 is each page's own: it may name the access that is missing.
+ */
+export const noSuchRecord = (err: unknown, ...names: string[]): boolean =>
+  (err instanceof ApiError && err.status === 404) || badRecordId(err, ...names);
+
 /** What a person reads for an error code. Copy is the portal's own; the server's message is only a last resort. */
 const COPY: Record<string, string> = {
   // Matrix G M11 (24 Dec 2026): the barangay chosen at the top isn't one this page can find (the page sets this code).

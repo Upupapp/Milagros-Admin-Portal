@@ -152,6 +152,12 @@ const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 describe('Sakuna history imports: a disaster’s evacuee lists', () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it('N4: a link to no disaster shows the not-here panel with the way back, not a Try again', async () => {
+    const s = await open({ reply: () => Promise.reject(new ApiError(404, 'NOT_FOUND', 'Not found')) });
+    expect(s.text()).toContain('That disaster is not here');
+    expect(s.text()).not.toContain('Try again');
+    expect(s.el().querySelector('app-not-here a')!.getAttribute('href')).toBe('/sakuna/disasters');
+  });
   it('shows the figures, the by-centre table and the people with their notes', async () => {
     const s = await open();
     expect(s.api.evacueeRecords).toHaveBeenCalledWith('d1', { centre: undefined, q: undefined, cursor: null, limit: 50 });

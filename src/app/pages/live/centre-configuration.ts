@@ -158,7 +158,12 @@ export class LiveCentreConfiguration {
   readonly embedded = computed(() => !!this.centre());
   private readonly routeView = toSignal(this.route.paramMap.pipe(map((p) => p.get('view') ?? 'overview')), { initialValue: 'overview' });
   private readonly routeQuery = toSignal(this.route.queryParamMap.pipe(map((p) => p.get('centre') ?? '')), { initialValue: '' });
-  readonly view = computed(() => (this.embedded() ? this.part() : this.routeView()));
+  /** N16: a part in the address that isn't one opens the Overview, never tabs with nothing marked over an empty page. */
+  readonly view = computed(() => {
+    if (this.embedded()) return this.part();
+    const asked = this.routeView();
+    return this.tabs.some(([key]) => key === asked) ? asked : 'overview';
+  });
   readonly query = computed(() => this.centre() || this.routeQuery());
   readonly context = signal<OContext | null>(null);
   readonly centres = signal<OCentre[]>([]);
@@ -563,6 +568,8 @@ export class LiveCentreConfiguration {
       expires: p.expires,
     };
   }
+  /** N16: the address names a center that isn't one of this person's: said beside the choice, not left at "Choose one". */
+  readonly centreUnknown = computed(() => !this.embedded() && !!this.routeQuery() && !!this.centres().length && !this.chosen());
   async pick(id: string, select?: HTMLSelectElement) {
     if (this.dirty() && !confirm('Change center and discard unsaved inputs?')) {
       if (select) select.value = this.selected();

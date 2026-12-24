@@ -11,6 +11,7 @@
 <span class="sp"></span>
 @if(record();as r){<span class="fine">Checked {{time(r.server_time)}}</span><button type="button" class="linkbtn" (click)="refresh()" [disabled]="busy()||!online()"><app-icon name="rotate" [size]="14"/>Reload</button>}
 </div>}
+@if(centreUnknown()&&!busy()){<p class="note warn" role="status">The center in that link isn’t one of yours. Choose a center above.</p>}
 @if(!centres().length&&!busy()){<section class="card blank"><h2>No centers in your area</h2></section>}
 @if(pending();as p){<section class="card note warn col"><b>Your last save didn’t finish clearly</b><p>{{w(p.kind)}} · {{centreName(p.centre_id)}}. Saving again is blocked until you check what was saved.</p><button class="btn small" (click)="recover()" [disabled]="busy()||!online()">Check what was saved</button></section>}
 @if(invalidRef()){<p class="note bad">The record of your last save can’t be read. Saving is blocked until an administrator checks what was saved.</p>}

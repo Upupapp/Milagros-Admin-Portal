@@ -1,7 +1,7 @@
 import { ContentApi } from './content-api';
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG, resolveApiConfig } from './api-config';
-import { ApiClient, ApiError, describeError, fieldLabel, fieldProblems, isStaleWrite, toApiError } from './api-client';
+import { ApiClient, ApiError, describeError, fieldLabel, fieldProblems, isStaleWrite, noSuchRecord, toApiError } from './api-client';
 import { ResidentsApi } from './residents-api';
 import { ReliefReviewApi } from './relief-review-api';
 
@@ -531,5 +531,22 @@ describe('isStaleWrite (QA, 10 Dec 2026)', () => {
     expect(describeError(new ApiError(400, 'NO_HANDOFF_REASON_REQUIRED', 'Explain why receiving handoff does not apply'))).toContain(
       'Why no receiving coordination applies: fill this in.',
     );
+  });
+});
+
+describe('A link that leads to no record (edge cases N1 to N18, 25 Dec 2026)', () => {
+  const about = (path: string, status = 400) => new ApiError(status, 'VALIDATION_FAILED', 'Invalid', [{ path, message: 'Invalid uuid' }]);
+  it('is a record that is not there, or an id the server cannot read', () => {
+    expect(noSuchRecord(new ApiError(404, 'NOT_FOUND', ''))).toBe(true);
+    expect(noSuchRecord(about('/id'))).toBe(true);
+    expect(noSuchRecord(about('/params/id', 422))).toBe(true);
+    expect(noSuchRecord(new ApiError(400, 'VALIDATION_FAILED', ''))).toBe(true);
+    expect(noSuchRecord(about('/lot_id'), 'lot_id')).toBe(true);
+  });
+  it('is never a refused field, a missing access, a lost connection or a server fault', () => {
+    expect(noSuchRecord(about('/title'))).toBe(false);
+    expect(noSuchRecord(about('/lot_id'))).toBe(false);
+    for (const status of [0, 401, 403, 409, 500]) expect(noSuchRecord(new ApiError(status, 'X', ''))).toBe(false);
+    expect(noSuchRecord(new Error('x'))).toBe(false);
   });
 });

@@ -10,7 +10,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
-import { ApiError, FieldLabels, describeError } from '../../core/api-client';
+import { ApiError, FieldLabels, describeError, noSuchRecord } from '../../core/api-client';
 import {
   CentreProfilesApi,
   CentreProfile,
@@ -60,6 +60,7 @@ import { destinationUrl, mapPoint, viewportTiles } from '../../core/centre-map';
 import { load as loadPref, save as savePref } from '../../core/persist';
 import { fmtDate } from '../../core/dates';
 import { PhoneFrame } from '../board/phone-frame';
+import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
 
 /** What a profile history entry did, in words. */
@@ -190,6 +191,7 @@ export function centreCommandCopy(
   selector: 'app-live-centre-profiles',
   imports: [
     DidNote,
+    NotHere,
     BackLink,
     PlainRecord,
     FormsModule,
@@ -674,10 +676,13 @@ export class LiveCentreProfiles {
     this.clearActions();
     this.clearPublic();
   }
+  /** N14: the address leads to no center: `app-not-here` in place of the page, with the way back to the list. */
+  readonly missing = signal(false);
   private reset() {
     this.generation++;
     this.controller?.abort();
     this.controller = new AbortController();
+    this.missing.set(false);
     this.clearProtected();
     this.barangays.set([]);
     this.receipt.set(null);
@@ -730,7 +735,14 @@ export class LiveCentreProfiles {
           );
       }
       if (this.id && this.id !== 'new' && this.view !== 'registry' && this.view !== 'map') {
-        const c = await this.api.get(this.id, this.controller?.signal);
+        let c: Awaited<ReturnType<CentreProfilesApi['get']>>;
+        try {
+          c = await this.api.get(this.id, this.controller?.signal);
+        } catch (e) {
+          if (!noSuchRecord(e)) throw e;
+          if (g === this.generation) this.missing.set(true);
+          return;
+        }
         if (g === this.generation) {
           this.apply(c);
           void this.loadOperations(g, c.id);

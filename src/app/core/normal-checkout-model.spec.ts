@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { checkoutDeparture, checkoutRequestHash, validCheckoutCounters, NormalCheckoutModel, NCStorage } from './normal-checkout-model';
 import { NCCounters, NormalCheckoutApi } from './normal-checkout-api';
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -492,6 +492,33 @@ describe('checkout of a walk-in family', () => {
     const m = f.model();
     await m.initialize(f.actor, f.aggregateId);
     expect(m.current()).toBeNull();
+    expect(m.error()).not.toBe('');
+    m.destroy();
+  });
+});
+
+describe('Edge case N14 (25 Dec 2026): a checkout link that leads to no family', () => {
+  it('an id that can’t be a family is missing, with no error line', async () => {
+    const f = checkoutFixture(),
+      m = f.model();
+    await m.initialize(f.actor, 'abc');
+    expect(m.missing()).toBe(true);
+    expect(m.error()).toBe('');
+    await m.initialize(f.actor, f.aggregateId);
+    expect(m.missing()).toBe(false);
+    expect(m.current()).not.toBeNull();
+    m.destroy();
+  });
+  it('a family that is gone is missing; a lost connection is not', async () => {
+    const f = checkoutFixture(),
+      m = f.model();
+    vi.spyOn(f.api, 'current').mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'x'));
+    await m.initialize(f.actor, f.aggregateId);
+    expect(m.missing()).toBe(true);
+    expect(m.error()).toBe('');
+    vi.spyOn(f.api, 'current').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    await m.initialize(f.actor, f.aggregateId);
+    expect(m.missing()).toBe(false);
     expect(m.error()).not.toBe('');
     m.destroy();
   });

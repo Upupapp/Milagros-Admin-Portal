@@ -3378,3 +3378,55 @@ describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back c
     expect(page.closure().evidence_ids).toEqual([]);
   });
 });
+
+describe('Edge case N10 (25 Dec 2026): a link to a report or a team that is not there', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
+  async function render(view: string, error: ApiError) {
+    const current = signal(person(['View', 'Edit', 'Respond']));
+    const read = vi.fn().mockRejectedValue(error);
+    const api = {
+      context: vi.fn().mockResolvedValue({ person_id: 'staff', offices: [], barangays: [], event_ids: null, server_time: '' }),
+      events: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      get: read,
+      getResource: read,
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveCommandPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+        { provide: CommandApi, useValue: api },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap({ id: 'abc' })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveCommandPage);
+    await until(
+      () => read.mock.calls.length > 0 && !fixture.componentInstance.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    return { page: fixture.componentInstance, el: fixture.nativeElement as HTMLElement };
+  }
+  it('an id the server can’t read says the report isn’t here, with the way back and no "enter a valid ID"', async () => {
+    const { el, page } = await render(
+      'validate',
+      new ApiError(400, 'VALIDATION_FAILED', 'Invalid', [{ path: '/id', message: 'Invalid uuid' }]),
+    );
+    expect(page.missing()).toBe(true);
+    expect(page.error()).toBe('');
+    expect(el.querySelector('app-not-here')!.textContent).toContain('That report is not here');
+    expect(el.querySelector('app-not-here a')!.getAttribute('href')).toBe('/sakuna/incident-reports');
+    expect(el.querySelectorAll('h1').length).toBe(1);
+  });
+  it('a team that is gone leads back to the teams', async () => {
+    const { el } = await render('resource-edit', new ApiError(404, 'NOT_FOUND', 'Not found'));
+    expect(el.querySelector('app-not-here')!.textContent).toContain('That response team or asset is not here');
+    expect(el.querySelector('app-not-here a')!.getAttribute('href')).toBe('/sakuna/command-and-response/resources');
+  });
+  it('a lost connection keeps the page and says so', async () => {
+    const { page } = await render('incident', new ApiError(0, 'NETWORK', 'offline'));
+    expect(page.missing()).toBe(false);
+    expect(page.error()).not.toBe('');
+  });
+});

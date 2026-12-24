@@ -7,7 +7,7 @@ import { map } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { opensFromPerson } from '../../core/guards';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiError, badRecordId, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
 import {
@@ -303,7 +303,8 @@ export class LiveCoordinationPage {
     } catch (e) {
       if (generation === this.generation) {
         this.error.set(describeError(e, CONTACT_FIELD_LABELS));
-        this.failCode.set(e instanceof ApiError ? e.code : '');
+        // N13: an id the server can't read is a link that leads to no contact, like a 404.
+        this.failCode.set(badRecordId(e) ? 'NOT_FOUND' : e instanceof ApiError ? e.code : '');
         this.failText.set(describeError(e));
         if (e instanceof ApiError && e.status === 409) this.conflict.set(true);
         if (e instanceof ApiError && e.status === 401) this.ownScope.set(null);

@@ -1,3 +1,4 @@
+@if(gone()){<app-not-here what="family" why="It may have been removed, or the link may be wrong." [to]="exit().url" [label]="exit().button" />}@else{
 <header class="chead"><div class="ctitle">@if(enabled&&canView()&&actual()){<a class="back" [appBackLink]="exit().url" [backAlways]="true">‹ {{exit().label}}</a>}<div class="trow"><h1>Record departures@if(model.current();as c){ · {{c.display.family_name}}}</h1>@if(enabled&&canView()&&actual()&&!canManage()){<span class="pill plain tone-slate">View only</span>}</div>@if(model.current();as c){<p class="fine">Checked {{when(c.server_time)}}</p>}@else{<p class="fine">Only the people you select leave; others stay as they are.</p>}</div></header>
 @if(!enabled){<section class="card"><h2>Normal checkout connection unavailable</h2><p>These screens are a proposal. No departure can be recorded here yet.</p></section>}
 @else if(!canView()||!actual()){<section class="card"><h2>Checkout access unavailable</h2><p>Needs your own account with family-view access; viewing as someone else can't record.</p></section>}
@@ -80,6 +81,7 @@
 @if(departed()&&model.receipt();as r){<p class="notice" role="status">Departures recorded {{when(r.recorded_at)}}.</p>}
 </aside>
 </div>
+}
 }
 }
 }

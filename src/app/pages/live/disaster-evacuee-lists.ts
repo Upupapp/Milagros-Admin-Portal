@@ -2,15 +2,16 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
-import { ApiError } from '../../core/api-client';
+import { ApiError, noSuchRecord } from '../../core/api-client';
 import { DisastersApi, EvacueeRecord, EvacueeTotals } from '../../core/disasters-api';
 import { canImportSakuna } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
+import { NotHere } from '../not-here';
 import { BannerFigure, PageFrame } from '../page-frame';
-import { day, disasterViews, wholeMunicipality, shown } from './disasters';
+import { BASE, day, disasterViews, wholeMunicipality, shown } from './disasters';
 import { CursorPager, ListState } from './live-bits';
 import { personName } from '../../core/names';
 
@@ -37,8 +38,11 @@ const notesOf = (r: EvacueeRecord) =>
  */
 @Component({
   selector: 'app-disaster-evacuee-lists',
-  imports: [PageFrame, BoardTabs, Icon, ListState, CursorPager, RouterLink],
+  imports: [PageFrame, BoardTabs, Icon, ListState, CursorPager, RouterLink, NotHere],
   template: `
+    @if (missing()) {
+      <app-not-here what="disaster" why="There is no disaster record at this link." [to]="base" label="Back to disasters" />
+    } @else {
     <app-page-frame [tab]="tab" active="disasters" title="Evacuee lists" [board]="true" [live]="true" icon="users" [figures]="figures()"
       [desc]="name() ? 'Lists from the Pre-Disaster Profile form for ' + name() + '.' : 'Lists from the Pre-Disaster Profile form.'" />
     <app-board-tabs label="Disaster views" [tabs]="views()" selected="evacuee-lists" />
@@ -94,6 +98,7 @@ const notesOf = (r: EvacueeRecord) =>
     } @else {
       <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="0" what="evacuee lists" empty="" (retry)="list.retry()" />
     }
+    }
   `,
   styles:
     BOARD_STYLES +
@@ -129,6 +134,9 @@ export class DisasterEvacueeListsPage {
   protected readonly name = signal('');
   protected readonly totals = signal<EvacueeTotals | null>(null);
   protected readonly denied = signal(false);
+  /** N4: the address leads to no disaster: a panel with the way back to the list. */
+  protected readonly missing = signal(false);
+  protected readonly base = BASE;
   protected readonly centre = signal<string | null>(null);
   protected readonly typed = signal('');
   private readonly query = signal('');
@@ -169,6 +177,10 @@ export class DisasterEvacueeListsPage {
         this.denied.set(true);
         return { items: [], next_cursor: null };
       }
+      if (noSuchRecord(e)) {
+        this.missing.set(true);
+        return { items: [], next_cursor: null };
+      }
       throw e;
     }
   }, 50);
@@ -191,6 +203,7 @@ export class DisasterEvacueeListsPage {
             );
         this.totals.set(null);
         this.denied.set(false);
+        this.missing.set(false);
         this.centre.set(null);
         this.typed.set('');
         this.query.set('');

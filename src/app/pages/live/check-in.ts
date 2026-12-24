@@ -484,9 +484,12 @@ export class CheckInPage {
     this.centresRead.set(false);
     this.choosing.set(false);
     this.opening.set('');
+    this.linkNote.set('');
     this.useCentre('');
     if (!this.enabled || !allowed) return;
-    this.useCentre(this.query()?.get('center') || load<string>(this.centreKey(), ''));
+    // N16: a center is remembered only once it is known to be one of this person's: a bad link used to replace the one
+    // they last used.
+    this.useCentre(this.query()?.get('center') || load<string>(this.centreKey(), ''), false);
     const family = this.params()?.get('id');
     if (family) void this.openRegistration(family);
     if (this.canSearch()) void this.readOffices();
@@ -533,7 +536,13 @@ export class CheckInPage {
     this.centres.set(found.sort((a, b) => a.name.localeCompare(b.name)));
     this.centresRead.set(true);
     // The remembered center may be gone; with one center there is nothing to choose.
-    if (this.centreId() && found.length && !found.some((c) => c.id === this.centreId())) this.useCentre('');
+    if (found.some((c) => c.id === this.centreId())) save(this.centreKey(), this.centreId());
+    else if (this.centreId() && found.length) {
+      this.linkNote.set(
+        this.centreId() === this.query()?.get('center') ? 'The center in that link isn’t one of yours. Choose where you are.' : '',
+      );
+      this.useCentre('');
+    }
     if (!this.centreId() && found.length === 1) this.useCentre(found[0].id);
   }
   chooseCentre(id: string) {
@@ -550,7 +559,9 @@ export class CheckInPage {
     this.continued.set(this.centreId());
     this.focusSearch();
   }
-  private useCentre(id: string) {
+  /** N16: why the page is back at the choice of center when its link named one. */
+  readonly linkNote = signal('');
+  private useCentre(id: string, remember = true) {
     const epoch = ++this.centreEpoch;
     this.centreId.set(id);
     this.profile.set(null);
@@ -559,7 +570,8 @@ export class CheckInPage {
     this.limit.set(null);
     this.hereAll.set(false);
     if (!id) return;
-    save(this.centreKey(), id);
+    this.linkNote.set('');
+    if (remember) save(this.centreKey(), id);
     if (this.canOpenCentre())
       void this.injector
         .get(CentreProfilesApi)

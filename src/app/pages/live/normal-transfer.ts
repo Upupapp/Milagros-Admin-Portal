@@ -13,11 +13,12 @@ import { counterText, physicalStageText, transferReasonText, transferStateText }
 import type { Phase, Kind, TransferState } from '../../core/normal-transfer-types';
 import { plainKey } from '../../core/plain-words';
 import { plural } from '../../core/overview';
+import { NotHere } from '../not-here';
 import { AdmissionReference } from './admission-reference';
 
 @Component({
   selector: 'app-normal-transfer',
-  imports: [AdmissionReference, FormsModule, RouterLink, ManilaPipe],
+  imports: [AdmissionReference, FormsModule, RouterLink, ManilaPipe, NotHere],
   templateUrl: './normal-transfer.html',
   styleUrl: './normal-transfer.css',
 })
@@ -105,6 +106,10 @@ export class NormalTransferPage {
     const r = this.model.receipt();
     return r?.kind === 'receive' && r.transfer_state === 'received' ? admissionReference('transfer', r.client_uuid) : '';
   });
+  /** N15: the address leads to no family (and no unfinished save waits to be checked): `app-not-here` in place of the page. */
+  readonly gone = computed(() => this.model.missing() && !this.model.pending());
+  /** N15: the link names a transfer this family doesn't have: said above the list, never passed over in silence. */
+  readonly linkNote = signal('');
   private epoch = 0;
 
   constructor() {
@@ -158,6 +163,7 @@ export class NormalTransferPage {
     const epoch = ++this.epoch;
     this.model.destroy();
     this.clearPhysical();
+    this.linkNote.set('');
     this.starting.set(false);
     if (!allowed || !this.enabled || !this.aggregateId()) return;
     this.starting.set(true);
@@ -167,10 +173,12 @@ export class NormalTransferPage {
       if (!this.actual() || context.actor.person_id !== this.access.current().id)
         throw Error('Transfer access could not be verified for this staff account.');
       await this.model.initialize(context.actor, this.aggregateId(), context);
-      if (epoch !== this.epoch || this.model.pending() || this.model.error()) return;
+      if (epoch !== this.epoch || this.model.missing() || this.model.pending() || this.model.error()) return;
       const transferId = this.query()?.get('transfer'),
         phase = this.query()?.get('phase');
-      if (transferId && ['depart', 'receive', 'cancel'].includes(phase ?? ''))
+      if (transferId && !this.model.current()?.transfers.some((t) => t.id === transferId))
+        this.linkNote.set('The transfer in that link isn’t one of this family’s. Their recorded transfers are below.');
+      else if (transferId && ['depart', 'receive', 'cancel'].includes(phase ?? ''))
         await this.model.reviewTransfer(transferId, phase as 'depart' | 'receive' | 'cancel');
     } catch (error) {
       if (epoch === this.epoch) this.model.error.set(describeError(error));

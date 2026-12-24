@@ -16,7 +16,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
 import {
   CentreReadinessApi,
   isReadinessPhysicalExecution,
@@ -34,6 +34,7 @@ import { plural } from '../../core/overview';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
+import { NotHere } from '../not-here';
 
 type Step = 'declaration' | 'opening' | 'review' | 'decision' | 'history';
 type Fact = 'unknown' | 'yes' | 'no';
@@ -161,7 +162,7 @@ export function readinessSubmitBlockers(reasons: readonly string[]): string[] {
 const localDate = (s: string | null) => (s ? manilaInput(s) : '');
 @Component({
   selector: 'app-live-centre-readiness',
-  imports: [DidNote, BackLink, FormsModule, RouterLink, Icon],
+  imports: [DidNote, BackLink, NotHere, FormsModule, RouterLink, Icon],
   templateUrl: './centre-readiness.html',
   styleUrls: ['../readiness-opening.css', './centre-readiness.css'],
 })
@@ -309,7 +310,10 @@ export class LiveCentreReadiness {
   private storageKey() {
     return 'milagros.readiness.pending.v1:' + encodeURIComponent(this.config.baseUrl ?? 'none') + ':' + encodeURIComponent(this.actor());
   }
+  /** N14: the address leads to no center this person is assigned: said beside the list, with the way back. */
+  readonly missing = signal(false);
   private reset() {
+    this.missing.set(false);
     this.epoch++;
     this.controller.abort();
     this.controller = new AbortController();
@@ -419,6 +423,7 @@ export class LiveCentreReadiness {
     this.busy.set(true);
     this.error.set('');
     this.diagnosticCode.set('');
+    this.missing.set(false);
     try {
       const d = await this.api.get(id, this.controller.signal);
       if (epoch !== this.epoch) return;
@@ -430,7 +435,9 @@ export class LiveCentreReadiness {
           this.notice.set('Private access is unavailable. Prior source, member and unsaved material have been cleared.');
       }
     } catch (e) {
-      if (epoch === this.epoch) this.fail(e);
+      if (epoch !== this.epoch) return;
+      if (!this.detail() && noSuchRecord(e)) this.missing.set(true);
+      else this.fail(e);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

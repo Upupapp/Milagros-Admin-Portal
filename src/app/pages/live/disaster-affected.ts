@@ -2,13 +2,14 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
-import { describeError } from '../../core/api-client';
+import { describeError, noSuchRecord } from '../../core/api-client';
 import { Affected, DisastersApi, SECTORS, SECTOR_LABEL, SectorCell } from '../../core/disasters-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
+import { NotHere } from '../not-here';
 import { BannerFigure, PageFrame } from '../page-frame';
-import { disasterViews, wholeMunicipality } from './disasters';
+import { BASE, disasterViews, wholeMunicipality } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
 import { ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
@@ -26,8 +27,11 @@ const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === 
  */
 @Component({
   selector: 'app-disaster-affected',
-  imports: [PageFrame, BoardTabs, Icon, ListState, RouterLink],
+  imports: [PageFrame, BoardTabs, Icon, ListState, RouterLink, NotHere],
   template: `
+    @if (missing()) {
+      <app-not-here what="disaster" why="There is no disaster record at this link." [to]="base" label="Back to disasters" />
+    } @else {
     <app-page-frame [tab]="tab" active="disasters" title="Affected people" [board]="true" [live]="true" icon="users" [figures]="figures()" [desc]="desc()">
       @if (data()) { <button inBanner type="button" class="btn light" [disabled]="busyExport()" (click)="exportPart('sectors')"><app-icon name="download" [size]="16" />Export sector report</button> }
     </app-page-frame>
@@ -63,6 +67,7 @@ const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === 
         } @else { <p class="bnote">Names are shown to municipal staff who consolidate damage assessments or manage disasters.</p> }
       </section>
     }
+    }
   `,
   styles:
     BOARD_STYLES +
@@ -89,6 +94,9 @@ export class DisasterAffectedPage {
   protected readonly data = signal<Affected | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  /** N4: the address leads to no disaster: a panel with the way back to the list. */
+  protected readonly missing = signal(false);
+  protected readonly base = BASE;
   protected readonly busyExport = signal(false);
   protected readonly note = signal('');
   private epoch = 0;
@@ -145,11 +153,16 @@ export class DisasterAffectedPage {
     if (!this.id()) return;
     this.busy.set(true);
     this.error.set('');
+    this.missing.set(false);
     try {
       const a = await this.api.affected(this.id());
       if (epoch === this.epoch) this.data.set(a);
     } catch (e) {
-      if (epoch === this.epoch) this.error.set(describeError(e));
+      if (epoch !== this.epoch) return;
+      if (noSuchRecord(e)) {
+        this.data.set(null);
+        this.missing.set(true);
+      } else this.error.set(describeError(e));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

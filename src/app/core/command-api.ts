@@ -288,10 +288,10 @@ export type CommandResultLookup =
 export class CommandApi {
   private api = inject(ApiClient);
   private incident(id: string) {
-    return '/staff/command-incidents/' + id;
+    return '/staff/command-incidents/' + encodeURIComponent(id);
   }
   private resource(id: string) {
-    return '/staff/command-resources/' + id;
+    return '/staff/command-resources/' + encodeURIComponent(id);
   }
   context(signal?: AbortSignal) {
     return this.api.get<CommandContext>('/staff/command-context', { signal });

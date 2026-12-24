@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
-import { describeError } from '../../core/api-client';
+import { describeError, noSuchRecord } from '../../core/api-client';
 import {
   DisasterSitrepSnapshot,
   DisastersApi,
@@ -16,6 +16,7 @@ import {
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
+import { NotHere } from '../not-here';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BASE, disasterViews, wholeMunicipality } from './disasters';
 import { fileNameOf, saveBlob } from './export-buttons';
@@ -36,8 +37,11 @@ const fmt = (v: number | string | null | undefined) =>
  */
 @Component({
   selector: 'app-disaster-sitrep',
-  imports: [PageFrame, BoardTabs, Icon, ListState, RouterLink],
+  imports: [PageFrame, BoardTabs, Icon, ListState, RouterLink, NotHere],
   template: `
+    @if (missing()) {
+      <app-not-here what="SitRep" why="There is no saved SitRep at this link." [to]="base" label="Back to disasters" />
+    } @else {
     <app-page-frame [tab]="tab" active="disasters" [title]="s() ? 'SitRep ' + s()!.number : 'SitRep'" [board]="true" [live]="true" icon="doc" [figures]="figures()" [desc]="desc()">
       @if (s()) { <button inBanner type="button" class="btn light" [disabled]="!!exporting()" (click)="download('pdf')"><app-icon name="download" [size]="16" />{{ exporting() === 'pdf' ? 'Preparing PDF…' : 'Download PDF' }}</button> }
       @if (s()) { <button inBanner type="button" class="btn light" [disabled]="!!exporting()" (click)="download('xlsx')"><app-icon name="download" [size]="16" />{{ exporting() === 'xlsx' ? 'Preparing Excel…' : 'Download Excel' }}</button> }
@@ -85,6 +89,7 @@ const fmt = (v: number | string | null | undefined) =>
         <section class="bcard" aria-labelledby="sr-r"><h2 id="sr-r">Relief</h2><dl class="figs"><div><dt>Relief cycles</dt><dd>{{ fmt(r.content.relief?.cycles) }}</dd></div></dl></section>
       </div>
     }
+    }
   `,
   styles:
     BOARD_STYLES +
@@ -115,6 +120,8 @@ export class DisasterSitrepPage {
   protected readonly s = signal<DisasterSitrepSnapshot | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  /** N4: the address leads to no SitRep: a panel with the way back. */
+  protected readonly missing = signal(false);
   protected readonly exporting = signal<SitrepFormat | ''>('');
   protected readonly note = signal('');
   private epoch = 0;
@@ -155,6 +162,7 @@ export class DisasterSitrepPage {
     if (!this.sid()) return;
     this.busy.set(true);
     this.error.set('');
+    this.missing.set(false);
     try {
       const r = await this.api.sitrep(this.sid());
       if (epoch !== this.epoch) return;
@@ -166,7 +174,11 @@ export class DisasterSitrepPage {
       }
       this.s.set(r);
     } catch (e) {
-      if (epoch === this.epoch) this.error.set(describeError(e));
+      if (epoch !== this.epoch) return;
+      if (noSuchRecord(e)) {
+        this.s.set(null);
+        this.missing.set(true);
+      } else this.error.set(describeError(e));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

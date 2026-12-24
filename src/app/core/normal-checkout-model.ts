@@ -1,5 +1,5 @@
 import { computed, signal } from '@angular/core';
-import { ApiError } from './api-client';
+import { ApiError, noSuchRecord } from './api-client';
 import {
   NORMAL_CHECKOUT_CONTRACT as C,
   NormalCheckoutApi,
@@ -238,6 +238,8 @@ export class NormalCheckoutModel {
   readonly pending = signal<NCPending | null>(null);
   readonly outcomes = signal<NCOutcome[]>([]);
   readonly error = signal('');
+  /** N14: the address leads to no family (an id that can't be one, or nothing there): the page shows `app-not-here`. */
+  readonly missing = signal(false);
   readonly busy = signal(false);
   readonly conflict = signal(false);
   readonly storageError = signal(false);
@@ -307,6 +309,7 @@ export class NormalCheckoutModel {
     this.busy.set(false);
     this.conflict.set(false);
     this.storageError.set(false);
+    this.missing.set(false);
     this.error.set('');
   }
   async initialize(actor: NCActor, aggregateId: string) {
@@ -314,8 +317,12 @@ export class NormalCheckoutModel {
     this.controller = new AbortController();
     this.actor = structuredClone(actor);
     this.aggregate = aggregateId;
-    if (!keys(actor, 'user_id,person_id') || !id(actor.user_id) || !text(actor.person_id) || !id(aggregateId)) {
-      this.error.set('Actual checkout identity is unavailable.');
+    if (!keys(actor, 'user_id,person_id') || !id(actor.user_id) || !text(actor.person_id)) {
+      this.error.set('Your staff account couldn’t be checked, so nothing can be recorded. Sign out, sign in again, then open this page.');
+      return;
+    }
+    if (!id(aggregateId)) {
+      this.missing.set(true);
       return;
     }
     try {
@@ -502,6 +509,7 @@ export class NormalCheckoutModel {
   async refresh() {
     if (this.busy()) return;
     const epoch = this.epoch;
+    let opening = false;
     this.busy.set(true);
     try {
       const ctx = await this.api.context(this.controller.signal);
@@ -519,10 +527,13 @@ export class NormalCheckoutModel {
         !(ctx.office_ids === null || (Array.isArray(ctx.office_ids) && ctx.office_ids.every(id)))
       )
         throw bad();
+      opening = true;
       const c = await this.api.current(this.aggregate, this.controller.signal);
+      opening = false;
       if (epoch !== this.epoch) return;
       await this.checkCurrent(c);
       if (epoch !== this.epoch) return;
+      this.missing.set(false);
       if (!this.pending()) this.error.set('');
       this.context.set(ctx);
       this.current.set(c);
@@ -533,7 +544,9 @@ export class NormalCheckoutModel {
       this.departure.set(blank());
       this.conflict.set(false);
     } catch (e) {
-      if (epoch === this.epoch) this.fail(e);
+      if (epoch !== this.epoch) return;
+      if (opening && noSuchRecord(e)) this.missing.set(true);
+      else this.fail(e);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

@@ -30,7 +30,7 @@ const centre = (version = 1) => ({
   location_review: 'unconfirmed',
   operational_authority: 'unavailable',
 });
-async function setup() {
+async function setup(read?: ApiError) {
   const params = new BehaviorSubject(new Map([['id', 'centre']])),
     current = signal({ id: 'actor', superAdmin: true }),
     signedIn = signal({ id: 'actor', superAdmin: true }),
@@ -40,7 +40,7 @@ async function setup() {
       actions: ['View', 'Edit centre profiles', 'Share centre profiles', 'View centre private', 'View centre history'],
     }),
     barangays: vi.fn().mockResolvedValue({ items: [{ id: 'barangay', name: 'Test barangay' }] }),
-    get: vi.fn().mockResolvedValue(centre()),
+    get: read ? vi.fn().mockRejectedValue(read) : vi.fn().mockResolvedValue(centre()),
     edit: vi.fn(),
     share: vi.fn(),
     withdraw: vi.fn(),
@@ -1141,5 +1141,28 @@ describe('Test matrix B (23 Dec 2026): Save with empty boxes', () => {
     expect([...page.saveBad()]).toEqual(['name', 'manager']);
     page.setText('name', 'Sample center');
     expect([...page.saveBad()]).toEqual(['manager']);
+  });
+});
+
+describe('Edge case N14 (25 Dec 2026): a link to a center that is not there', () => {
+  it.each([
+    new ApiError(404, 'NOT_FOUND', 'Not found'),
+    new ApiError(400, 'VALIDATION_FAILED', 'Invalid', [{ path: '/id', message: 'Invalid uuid' }]),
+  ])('says so in place of the page, with the way back to the centers', async (error) => {
+    const { page, fixture } = await setup(error);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(page.error()).toBe('');
+    expect(el.querySelector('app-not-here')!.textContent).toContain('That center is not here');
+    expect(el.querySelector('app-not-here a')!.getAttribute('href')).toBe('/sakuna/centre-profiles');
+    expect(el.querySelectorAll('h1').length).toBe(1);
+  });
+  it('a read that failed for another reason says it in plain words and offers Try again', async () => {
+    const { fixture } = await setup(new ApiError(500, 'INTERNAL', 'x'));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-not-here')).toBeNull();
+    expect(el.textContent).toContain('This center’s profile couldn’t be read just now.');
+    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Try again')).toBe(true);
   });
 });

@@ -851,13 +851,18 @@ describe('center readiness summary and tabs', () => {
 
 /** Owner's pick (Readiness B, round 5, 8 Dec 2026): the list on the left with its empty state; the guide on the right until a center is chosen. */
 describe('center readiness list and guide', () => {
-  async function render(items: { id: string; name: string; barangay: string }[], directory: boolean, routeId: string | null = null) {
+  async function render(
+    items: { id: string; name: string; barangay: string }[],
+    directory: boolean,
+    routeId: string | null = null,
+    error?: ApiError,
+  ) {
     sessionStorage.clear();
     const me = person();
     if (directory) me.tabs['sakuna'].subs.push('centre-profiles');
     const api = {
       centres: vi.fn().mockResolvedValue({ items, next_cursor: null }),
-      get: vi.fn().mockResolvedValue(view()),
+      get: error ? vi.fn().mockRejectedValue(error) : vi.fn().mockResolvedValue(view()),
       history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
       save: vi.fn(),
       submit: vi.fn(),
@@ -877,7 +882,7 @@ describe('center readiness list and guide', () => {
     const fixture = TestBed.createComponent(LiveCentreReadiness);
     const page = fixture.componentInstance;
     await until(
-      () => page.loaded() && !page.busy() && !page.listBusy() && (!routeId || !!page.detail()),
+      () => page.loaded() && !page.busy() && !page.listBusy() && (!routeId || !!error || !!page.detail()),
       () => fixture.detectChanges(),
     );
     fixture.detectChanges();
@@ -899,6 +904,19 @@ describe('center readiness list and guide', () => {
       'MDRRMO decision',
     ]);
     expect(el.querySelector('.rlist a[href="/sakuna/centre-profiles"]')).not.toBeNull();
+  });
+  it('N14: a link to a center that is not theirs says so beside the list, with the way back', async () => {
+    const { el, page } = await render(
+      [{ id: 'c1', name: 'Sample hall', barangay: 'Bara' }],
+      false,
+      'abc',
+      new ApiError(404, 'NOT_FOUND', 'x'),
+    );
+    expect(page.error()).toBe('');
+    expect(txt(el.querySelector('.rright app-not-here'))).toContain('That center is not here');
+    expect(txt(el.querySelector('.rright app-not-here'))).toContain('It may not be assigned to you, or the link may be wrong.');
+    expect(el.querySelector('.rguide')).toBeNull();
+    expect(txt(el.querySelector('.rcentres'))).toContain('Sample hall');
   });
   it('a search with no match names the search and offers Clear search and the directory', async () => {
     const { fixture, page, api, el } = await render([], true);

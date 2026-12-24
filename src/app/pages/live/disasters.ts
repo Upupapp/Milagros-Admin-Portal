@@ -3,7 +3,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
 import {
   Disaster,
   DisasterItem,
@@ -44,6 +44,7 @@ import { canImportSakuna } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
+import { NotHere } from '../not-here';
 import { Pager, pageOf } from '../pager';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { ListState } from './live-bits';
@@ -140,13 +141,15 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
  */
 @Component({
   selector: 'app-disasters',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, KpiCard, IncidentMap, Pager, DisasterStartFields],
+  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, KpiCard, IncidentMap, Pager, DisasterStartFields, NotHere],
   template: `
     @if (!id()) {
       <app-page-frame [tab]="tab" active="disasters" title="Disasters" [board]="true" [live]="true" icon="alert" [figures]="dashFigures()" [desc]="dashDesc">
-        @if (canManage()) { <button inBanner type="button" class="btn light" (click)="openForm()" [attr.aria-expanded]="formOpen()" aria-controls="dz-form"><app-icon name="plus" [size]="16" />Start a disaster record</button> }
+        @if (canManage()) { <button inBanner type="button" id="dz-start-btn" class="btn light" (click)="openForm()" [attr.aria-expanded]="formOpen()" aria-controls="dz-form"><app-icon name="plus" [size]="16" />Start a disaster record</button> }
         @if (canImport()) { <a inBanner class="btn light" routerLink="/sakuna/imports">Import past records</a> }
       </app-page-frame>
+      <!-- N5: a link that asks to start one, opened by someone who can't, says who can. -->
+      @if (askedToStart() && !canManage()) { <p class="bnote" role="status">You can’t start a disaster record with your access. The MDRRMO head, or staff who manage disasters, can start one.</p> }
       @if (formOpen()) {
         <!-- Test matrix C7.2: novalidate, so an empty Name gets the page's red line, not the browser's pop-up. -->
         <form id="dz-form" class="bcard form rise" novalidate (submit)="$event.preventDefault(); create()" aria-labelledby="dz-form-h">
@@ -331,11 +334,11 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                   <div class="acts">
                     @if (it.disaster.state !== 'active') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'active' })">Mark as active</button> }
                     @if (it.disaster.state !== 'monitoring') { <button type="button" class="btn" [disabled]="saving()" (click)="change({ state: 'monitoring' })">Mark as monitoring</button> }
-                    @if (it.disaster.state !== 'completed' && !askDone()) { <button type="button" class="btn" [disabled]="saving()" (click)="ask()">Mark as completed</button> }
+                    @if (it.disaster.state !== 'completed' && !askDone()) { <button type="button" id="dz-done-btn" class="btn" [disabled]="saving()" (click)="ask()">Mark as completed</button> }
                   </div>
                   @if (askDone() && it.disaster.state !== 'completed') {
                     <div class="note warn confirm" role="group" aria-labelledby="dz-done-q">
-                      <p id="dz-done-q">Mark {{ it.disaster.name }} as completed? It leaves the open disasters and the sidebar, and no more SitReps fall due for it.</p>
+                      <p id="dz-done-q" tabindex="-1">Mark {{ it.disaster.name }} as completed? It leaves the open disasters and the sidebar, and no more SitReps fall due for it.</p>
                       <!-- FI-21 (24 Dec 2026): what is still open, each a link to its list; completing anyway stays possible. -->
                       @if (checking()) { <p class="bnote" role="status">Checking what is still open…</p> }
                       @else if (stillOpen().length) {
@@ -346,7 +349,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                       } @else { <p class="bnote">Nothing you can see is still open.</p> }
                       <!-- Matrix S S2.82: the final reports and their due dates are said while deciding, not only after. -->
                       <p class="bnote" id="dz-done-finals">{{ finalsAhead() }}</p>
-                      <div class="acts"><button type="button" class="btn" [disabled]="saving()" (click)="askDone.set(false)">Keep it open</button><button type="button" class="btn primary" [disabled]="saving()" (click)="askDone.set(false); change({ state: 'completed' })">Yes, mark as completed</button></div>
+                      <div class="acts"><button type="button" class="btn" [disabled]="saving()" (click)="keepOpen()">Keep it open</button><button type="button" class="btn primary" [disabled]="saving()" (click)="askDone.set(false); change({ state: 'completed' })">Yes, mark as completed</button></div>
                     </div>
                   }
                   @if (formError()) { <p class="note bad" role="alert">{{ formError() }}</p> }
@@ -416,6 +419,8 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
             </section>
           }
         }
+      } @else if (missing()) {
+        <app-not-here what="disaster" why="There is no disaster record at this link." [to]="base" label="Back to disasters" />
       } @else {
         <app-page-frame [tab]="tab" active="disasters" title="Disaster" [board]="true" [live]="true" icon="alert" desc="" />
         <app-list-state [loading]="busy()" [error]="error()" [count]="0" what="disaster" empty="This disaster can’t be found." (retry)="load()" />
@@ -529,6 +534,8 @@ export class Disasters {
   protected readonly item = signal<DisasterItem | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  /** N1: the address leads to no disaster (none there, or an id that isn't one): a panel with the way back to the list. */
+  protected readonly missing = signal(false);
   protected readonly saving = signal(false);
   protected readonly formOpen = signal(false);
   protected readonly formError = signal('');
@@ -1116,12 +1123,21 @@ export class Disasters {
   protected readonly checking = signal(false);
   protected async ask() {
     this.askDone.set(true);
+    // S1 (25 Dec 2026): the pressed button makes way for the question, so focus moves to the question, and back on Keep it open.
+    this.focusOn('dz-done-q');
     this.checking.set(true);
     try {
       await Promise.all([this.loadRelief(), this.canCentres() && !this.evac() ? this.loadEvacuation() : null]);
     } finally {
       this.checking.set(false);
     }
+  }
+  protected keepOpen() {
+    this.askDone.set(false);
+    this.focusOn('dz-done-btn');
+  }
+  private focusOn(id: string) {
+    afterNextRender(() => document.getElementById(id)?.focus(), { injector: this.injector });
   }
   /** FI-21: open incidents, people in centers, open relief operations and advisories in effect, each with its list. */
   protected readonly stillOpen = computed(() => {
@@ -1252,6 +1268,8 @@ export class Disasters {
 
   /** `?then=evacuees`: the form was opened from the evacuee list import, which it returns to after the start. */
   private then: string | null = null;
+  /** N5: the address asks to start a disaster (`?start=1`). */
+  protected readonly askedToStart = signal(false);
 
   constructor() {
     const route = inject(ActivatedRoute);
@@ -1282,7 +1300,8 @@ export class Disasters {
     // `?start=1` (the import's "Start a disaster record") opens the start form on the list.
     const q = route.snapshot.queryParamMap;
     this.then = q.get('then');
-    if (!route.snapshot.paramMap.get('id') && q.get('start') === '1' && this.canManage()) this.openForm();
+    this.askedToStart.set(!route.snapshot.paramMap.get('id') && q.get('start') === '1');
+    if (this.askedToStart() && this.canManage()) this.openForm();
   }
 
   async load() {
@@ -1294,6 +1313,7 @@ export class Disasters {
     }
     this.busy.set(true);
     this.error.set('');
+    this.missing.set(false);
     try {
       if (id) {
         const it = await this.api.get(id);
@@ -1312,7 +1332,8 @@ export class Disasters {
       }
     } catch (e) {
       if (epoch === this.epoch) {
-        this.error.set(describeError(e));
+        if (id && noSuchRecord(e)) this.missing.set(true);
+        else this.error.set(describeError(e));
         if (id) this.item.set(null);
       }
     } finally {
@@ -1339,6 +1360,14 @@ export class Disasters {
     if (this.then === 'damage' && this.opens('damage-and-needs')) void this.router.navigate(['/sakuna/damage-and-needs']);
     else if (this.then === 'evacuees' && this.canImport())
       void this.router.navigate(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees' } });
+    else {
+      // S2: focus goes back to the button that opened the form. N5: a reload doesn't open the canceled form again.
+      this.focusOn('dz-start-btn');
+      if (this.askedToStart()) {
+        this.askedToStart.set(false);
+        void this.router.navigate([BASE], { queryParams: { start: null, then: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      }
+    }
   }
   protected async create() {
     if (this.saving()) return;
