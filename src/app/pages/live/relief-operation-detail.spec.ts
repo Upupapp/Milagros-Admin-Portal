@@ -204,7 +204,8 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     );
     expect(x.disasters.get).toHaveBeenCalledWith('ev-ben', expect.anything());
     expect(x.el.querySelector('a[href="/sakuna/disasters/ev-ben"]')!.textContent!.trim()).toBe('Typhoon Ben');
-    const requests = [...x.el.querySelectorAll('a')].find((a) => a.textContent!.trim() === 'Requests')!;
+    // The operation's own button, not the relief tabs' Requests tab (that one opens every request).
+    const requests = [...x.el.querySelectorAll('.racts a')].find((a) => a.textContent!.trim() === 'Requests')!;
     expect(requests.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs?cycle_id=' + id + '&stage=all');
     TestBed.resetTestingModule();
     // Without a disaster page to open, the kind stays plain words.

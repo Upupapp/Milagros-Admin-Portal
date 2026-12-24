@@ -79,6 +79,16 @@ function setup(get: () => Promise<DamageBundle>, view = 'capture', rows: DamageH
   const fixture = TestBed.createComponent(LiveDamagePage);
   return { actor, fixture, page: fixture.componentInstance };
 }
+/**
+ * A box in one row of the form, found by the row's name and the box's label. A bound [name] on an ngModel box goes to
+ * ngModel, not to the page, so `input[name=estimate-0]` is never in the page.
+ */
+function boxIn(el: HTMLElement, row: string, label: string) {
+  const field = [...el.querySelectorAll(`[role=group][aria-label="${row}"] label.field`)].find(
+    (l) => l.firstElementChild?.textContent?.trim() === label,
+  );
+  return field?.querySelector<HTMLInputElement | HTMLSelectElement>('input, select') ?? null;
+}
 describe('connected damage actor boundary', () => {
   it('shows a short visible lock line on a submitted assessment, with the longer reason in the "i"', async () => {
     const b = bundle();
@@ -875,7 +885,7 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     expect(api.save).not.toHaveBeenCalled();
     await settle(() => step() === 'Damage and needs' && !!note());
     expect(note()).toBe('Housing estimate: pesos only, like 1500 or 1500.50, no ₱ or commas.');
-    expect(el.querySelector('input[name=estimate-0]')!.getAttribute('aria-invalid')).toBe('true');
+    expect(boxIn(el, 'Housing damage', 'Estimate (₱)')!.getAttribute('aria-invalid')).toBe('true');
     expect(el.textContent).not.toContain('/^');
     page.category(0, 'estimate_php', '1500.50');
     expect(await page.save()).toBe(true);
@@ -974,7 +984,7 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     page.addNeed();
     page.pickNeed(0, 'Food packs');
     expect(page.draft()!.needs[0].unit).toBe('packs');
-    const unit = () => el.querySelector<HTMLSelectElement>('select[name=need-unit-0]');
+    const unit = () => boxIn(el, 'Need 1', 'Unit');
     await settle(() => el.querySelector('.hand')?.textContent === 'Handed out by the MSWDO' && !!unit()?.disabled);
     page.pickNeed(0, 'Others');
     await settle(() => !!unit() && !unit()!.disabled && !el.querySelector('.hand'));

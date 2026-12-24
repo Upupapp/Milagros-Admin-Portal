@@ -21,6 +21,12 @@ const person = (actions = ['View'], id = 'staff-person'): Person => ({
   scope: 'lgu',
   tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': actions } } },
 });
+/** A list row as the server sends it (with its family), for tests that render the list beside an open request. */
+const listRow = (id: string, stage = 'approved') => ({
+  intake: { id, need: 'Sample need', stage, history: [] },
+  family: { family_id: 'f-' + id, family_name: 'Sample family ' + id, members: [] },
+  program: null,
+});
 async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'api' | 'local'; url?: string; scope?: string } = {}) {
   const who = opts.who ?? person(),
     current = signal(who),
@@ -187,11 +193,13 @@ describe('ReliefIntakesPage', () => {
       { key: 'tulong_burial', label: 'Burial Assistance', state: 'none', summary: '', cycleId: null },
     ]);
     round.rows.set([]);
+    // A context as the server sends it: with its capabilities, which the page reads as it renders.
     const assigned = {
       assignments: [
         { scope: { kind: 'program', program: { key: 'tulong_food', label: 'Food / Relief Assistance' } } },
         { scope: { kind: 'program', program: { key: 'tulong_burial', label: 'Burial Assistance' } } },
       ],
+      capabilities: { view_queue: { allowed: true, reasons: [] } },
     };
     x.page.list.context.set(assigned as never);
     x.render();
@@ -365,7 +373,7 @@ describe('ReliefIntakesPage', () => {
     x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
     x.page.list.applied.set({ stage: 'approved', program: '', query: '' });
     expect(x.page.listQuery()).toEqual({ stage: 'approved', from: 'handout' });
-    x.page.list.page.set({ items: [{ intake: { id: 'i2' } }, { intake: { id: 'i3' } }], next_cursor: null } as never);
+    x.page.list.page.set({ items: [listRow('i2'), listRow('i3')], next_cursor: null } as never);
     x.page.model.detail.set({
       intake: { id: 'i2', stage: 'received', history: [], need: 'Sample need', dependency: { reasons: [], status: 'available' } },
       family: { family_name: 'Sample family', members: [] },
@@ -387,7 +395,7 @@ describe('ReliefIntakesPage', () => {
       'Next ready family': '/sakuna/relief-and-logistics/needs/i3?stage=approved&from=handout',
     });
     // The last ready family: only the way back, and it says so.
-    x.page.list.page.set({ items: [{ intake: { id: 'i2' } }], next_cursor: null } as never);
+    x.page.list.page.set({ items: [listRow('i2')], next_cursor: null } as never);
     expect(x.render()).toContain('No other family is ready to hand out.');
     expect(Object.keys(links())).toEqual(['Back to Hand out']);
   });
@@ -396,7 +404,7 @@ describe('ReliefIntakesPage', () => {
     const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i2' });
     expect(x.page.fromHandout()).toBe(false);
     x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
-    x.page.list.page.set({ items: [{ intake: { id: 'i2' } }, { intake: { id: 'i3' } }], next_cursor: null } as never);
+    x.page.list.page.set({ items: [listRow('i2', 'received'), listRow('i3', 'under_review')], next_cursor: null } as never);
     x.page.model.detail.set({
       intake: { id: 'i2', stage: 'received', history: [], need: 'Sample need', dependency: { reasons: [], status: 'available' } },
       family: { family_name: 'Sample family', members: [] },

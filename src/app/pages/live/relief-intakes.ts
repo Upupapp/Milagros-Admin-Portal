@@ -513,7 +513,10 @@ export class ReliefIntakesPage {
       if (epoch === this.decisionEpoch) this.decisionFor.set(id);
     }
   }
-  /** The list's filter named in the address; a stage the list has no chip for is left out. */
+  /**
+   * The list's filter named in the address; a stage the list has no chip for is left out, and so is no stage at all (To
+   * review's chip has the empty key, but an address without ?stage= names nothing).
+   */
   private urlFilter(): Partial<AssessmentFilter> {
     const q = this.route.snapshot.queryParamMap,
       stage = q.get('stage') ?? '',
@@ -521,7 +524,7 @@ export class ReliefIntakesPage {
       query = (q.get('q') ?? '').slice(0, 100),
       cycle = q.get('cycle_id') ?? '';
     return {
-      ...(this.stageChips.some((c) => c.key === stage) ? { stage: stage as AssessmentFilter['stage'] } : {}),
+      ...(stage && this.stageChips.some((c) => c.key === stage) ? { stage: stage as AssessmentFilter['stage'] } : {}),
       ...(program ? { program } : {}),
       ...(query ? { query } : {}),
       // FI-32: an operation's Requests button opens its own requests.

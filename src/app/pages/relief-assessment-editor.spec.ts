@@ -356,6 +356,9 @@ describe('Ella (20 Dec 2026): staff choose the relief operation, the newest pick
     const { el } = await setup(context());
     expect([...el.querySelectorAll('label.field')].some((l) => l.textContent?.startsWith('Relief operation'))).toBe(false);
     expect(el.querySelector('.cyclefrom')!.textContent).toContain('Relief operation: SYNTHETIC cycle');
-    expect(el.querySelector('p.notice[role="status"]')).toBeNull();
+    // Nothing about past relief. The one status line is why Save waits (matrix G: this item has no amount to fill in).
+    expect([...el.querySelectorAll('p.notice[role="status"]')].map((p) => p.textContent!.trim())).toEqual([
+      'Not ready to save: Enter the quantity.',
+    ]);
   });
 });

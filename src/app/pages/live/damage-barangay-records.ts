@@ -34,6 +34,8 @@ type Relief = { releases: number; families: number; test: boolean };
  * reports in earlier disasters, and the relief hand-outs report. Each part shows only to someone who can open where it
  * leads; each row opens its record.
  */
+type ReliefLink = { link: string[]; query: Record<string, string>; words: string };
+
 @Component({
   selector: 'app-damage-barangay-records',
   imports: [RouterLink],
@@ -251,16 +253,20 @@ export class DamageBarangayRecords {
     return p.state === 'read' ? p.value : null;
   });
   /** Relief given opens Reports' Relief given on the disaster's days and this barangay; without Reports, the handed-out requests. */
-  protected readonly reliefLink = computed<{ link: string[]; query: Record<string, string>; words: string } | null>(() => {
+  protected readonly reliefLink = computed<ReliefLink | null>(() => {
     if (this.canReports())
       return {
         link: ['/sakuna/reports-and-executive'],
         query: { period: 'custom', from: this.from() || manilaDay(), to: manilaDay(), event: this.eventId(), barangay: this.barangay() },
         words: 'See these hand-outs in Reports',
       };
-    return this.canNeeds()
-      ? { link: ['/sakuna/relief-and-logistics/needs'], query: { stage: 'given_out' }, words: 'See the handed-out requests' }
-      : null;
+    if (!this.canNeeds()) return null;
+    const link: ReliefLink = {
+      link: ['/sakuna/relief-and-logistics/needs'],
+      query: { stage: 'given_out' },
+      words: 'See the handed-out requests',
+    };
+    return link;
   });
 
   private controller: AbortController | null = null;
