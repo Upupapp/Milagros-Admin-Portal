@@ -698,6 +698,57 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.text()).toContain('TEST draft still in time');
   });
 
+  it('Edge check R2 (25 Dec 2026): a follow-up falls overdue on a board left open past midnight, with no reload', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-24T15:59:45Z')); // 24 Dec, 11:59:45 PM in Milagros
+      const now = Date.now();
+      const live = {
+        id: 'a1',
+        version: 1,
+        state: 'Published',
+        office_id: 'o1',
+        content_revision: 1,
+        published_at: iso(now - HOUR),
+        content: {
+          office_id: 'o1',
+          title: 'TEST synthetic live advisory',
+          authority: 'MDRRMO',
+          level: 'info',
+          audience: 'municipality_public',
+          community_ids: [],
+          body: 'Synthetic.',
+          issued_at: iso(now - HOUR),
+          expires_at: iso(now + 24 * HOUR),
+        },
+      };
+      const task = { id: 't1', community_id: 'c1', state: 'open', due_on: '2026-12-24', finding: 'x', action: 'x' };
+      let reads = 0;
+      const t = await open('/sakuna/advisories-and-alerts', (c) => {
+        if (c.path === '/staff/alert-advisories') return { status: 200, body: { items: [live], next_cursor: null } };
+        if (c.path === '/staff/alert-advisories/a1/followups') {
+          reads++;
+          return { status: 200, body: { items: [task], next_cursor: null } };
+        }
+        return undefined;
+      });
+      const figure = () =>
+        Array.from(t.body.querySelectorAll('.bfigs .bfig'))
+          .find((x) => x.textContent!.includes('Open follow-ups'))
+          ?.textContent!.replace(/\s+/g, ' ')
+          .trim() ?? '';
+      await t.settle(() => figure() !== '');
+      expect(figure()).toBe('Open follow-ups1');
+      const before = reads;
+      vi.advanceTimersByTime(30_000);
+      await t.settle(() => figure().includes('overdue'));
+      expect(figure()).toBe('Open follow-ups, 1 overdue1');
+      expect(reads).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('QA-04 L7: the advisory composer opens only with Edit advisory, even by typed address', async () => {
     const t = await open('/sakuna/advisories-and-alerts/compose', () => undefined, 'viewer');
     expect(TestBed.inject(Router).url).toBe('/no-access');
