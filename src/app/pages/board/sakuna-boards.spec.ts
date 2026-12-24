@@ -537,9 +537,13 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     const fig = Array.from(t.body.querySelectorAll('.bfigs .bfig')).find((x) => x.textContent!.includes('Open follow-ups'))!;
     expect(fig.textContent!.replace(/\s+/g, ' ').trim()).toBe('Open follow-ups, 1 overdue2');
     expect(fig.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts?view=followups');
-    Array.from(t.body.querySelectorAll<HTMLButtonElement>('app-board-tabs button'))
-      .find((b) => b.textContent!.includes('Follow-ups'))!
-      .click();
+    // Matrix S S2.13: the tab counts advisories, the banner counts follow-ups; one word, one number on the screen.
+    const tab = Array.from(t.body.querySelectorAll<HTMLButtonElement>('app-board-tabs button')).find((b) =>
+      b.textContent!.includes('Needs follow-up'),
+    )!;
+    expect(tab.textContent!.replace(/\s+/g, ' ').trim()).toBe('Needs follow-up 1');
+    expect(Array.from(t.body.querySelectorAll('app-board-tabs button')).some((b) => b.textContent!.includes('Follow-ups'))).toBe(false);
+    tab.click();
     await t.settle(
       () => t.text().includes('TEST synthetic withdrawn with a follow-up') && TestBed.inject(Router).url.includes('view=followups'),
     );

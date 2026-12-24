@@ -299,8 +299,11 @@ export class SakunaAdvisoriesBoard {
       ...(this.canAudiences() ? [{ label: 'Audiences', link: BASE + '/audiences' }] : []),
       { label: 'Approvals', value: 'approvals', count: this.noOffice() ? null : n(l.approvals) },
       { label: 'History', value: 'history', count: this.noOffice() ? null : n(l.history) },
-      // F1.3: open follow-ups have their own view while any are open.
-      ...(l.followups.length || this.view() === 'followups' ? [{ label: 'Follow-ups', value: 'followups', count: n(l.followups) }] : []),
+      // F1.3: open follow-ups have their own view while any are open. Matrix S S2.13 (25 Dec 2026): it counts advisories,
+      // so it isn't named like the banner's "Open follow-ups", which counts the follow-ups themselves.
+      ...(l.followups.length || this.view() === 'followups'
+        ? [{ label: 'Needs follow-up', value: 'followups', count: n(l.followups) }]
+        : []),
     ];
   });
   protected readonly figures = computed<BannerFigure[]>(() => {
