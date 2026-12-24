@@ -24,6 +24,8 @@ describe('the top barangay filter is never ignored silently (matrix G M11)', () 
   });
 
   it('shows beside the title once a barangay is chosen, and goes when the filter is back on all', () => {
+    // A person left signed in by another spec would read as staff limited to their barangays.
+    sessionStorage.clear();
     TestBed.configureTestingModule({});
     const access = TestBed.inject(AccessService);
     access.scopeFilter.set('ALL');
