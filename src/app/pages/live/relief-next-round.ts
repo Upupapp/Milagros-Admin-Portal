@@ -986,6 +986,8 @@ export class ReliefNextRoundPage {
       const saved = await this.damage.createEvent({ client_uuid: event.client_uuid, ...body });
       event.id = saved.id;
       this.disasters.update((list) => [saved, ...(list ?? [])]);
+      // Its hazard too: the operation's code starts with it, and a second press works the code out again.
+      this.disasterHazards.update((all) => new Map(all).set(saved.id, body.hazard));
       this.disaster.set(saved.id);
       return saved.id;
     } catch (e) {
@@ -1066,23 +1068,25 @@ export class ReliefNextRoundPage {
     ]);
     const tick = (i: number) => this.progress.update((list) => list.map((s, j) => (j === i ? { ...s, done: true } : s)));
     try {
-      const form = JSON.stringify([
-        kind,
-        office,
-        this.name().trim(),
-        this.opens(),
-        this.closes(),
-        recordNew || this.disaster(),
-        asDraft,
-        draft?.id,
-        this.rows(),
-      ]);
       const started = (this.started ??= { event: null, sent: null, round: null, form: '' });
       let eventId: string | null = null;
       if (kind === 'disaster') {
         eventId = recordNew ? await this.recordDisaster(me, started) : this.disaster();
         if (recordNew) tick(0);
       }
+      // Made after the disaster is recorded, with its id: pressed again, the page has it as the chosen disaster, and the
+      // form is still the same one (a new code is refused once a program uses the operation).
+      const form = JSON.stringify([
+        kind,
+        office,
+        this.name().trim(),
+        this.opens(),
+        this.closes(),
+        eventId,
+        asDraft,
+        draft?.id,
+        this.rows(),
+      ]);
       await this.settle(started, form);
       let round = started.round;
       if (!round || started.form !== form) {

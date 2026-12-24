@@ -1094,6 +1094,42 @@ describe('Matrix S S7.11 (25 Dec 2026): a start left part way never leaves a pro
     expect(page.progress().every((p) => p.done)).toBe(true);
   });
 
+  it.each([1, 2])(
+    'a new disaster, and program %i can’t be moved: Start again carries on with the same operation and its own code',
+    async (stops) => {
+      const { page, api, damage } = await setup({
+        who: recorder(),
+        rows: [row('tulong_food', 'Food / Relief Assistance'), row('tulong_hygiene', 'Hygiene kits')],
+      });
+      await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
+      page.choose('disaster');
+      await vi.waitFor(() => expect(page.disasters()).toEqual([]));
+      page.setNewEvent({ ...page.newEvent(), name: 'Bagyong Sample', hazard: 'typhoon' });
+      vi.spyOn(ReliefRuleModel.prototype, 'initialize').mockImplementation(async function (this: ReliefRuleModel) {
+        this.context.set({ head: head('round-1'), draft_pending: null } as never);
+      });
+      vi.spyOn(ReliefRuleModel.prototype, 'canMoveInOneStep').mockReturnValue(true);
+      const move = vi.spyOn(ReliefRuleModel.prototype, 'move').mockResolvedValue(true);
+      for (let i = 1; i < stops; i++) move.mockResolvedValueOnce(true);
+      move.mockResolvedValueOnce(false);
+      await page.start();
+      expect(page.done()).toBeNull();
+      const made = api.createCycle.mock.calls[0]![0] as unknown as { client_uuid: string; data: { code: string } };
+      expect(made.data.code).toMatch(/^TYPHOON-/);
+      // The disaster just recorded is the chosen one now.
+      expect(page.disaster()).toBe(newEvent);
+      expect(page.newDisaster()).toBe(false);
+      await page.start();
+      expect(page.error()).toBe('');
+      expect(page.done()).toMatchObject({ id: made.client_uuid });
+      expect(damage.createEvent).toHaveBeenCalledTimes(1);
+      expect(api.createCycle).toHaveBeenCalledTimes(1);
+      expect(api.editCycle).not.toHaveBeenCalled();
+      // A detail changed before the third press would be saved on it with the same code, never DISASTER-.
+      expect(page['disasterHazards']().get(newEvent)).toBe('typhoon');
+    },
+  );
+
   it('a refused one-step move names the program and the change waiting, in plain words', async () => {
     const { page } = await setup({ rows: [row('tulong_food', 'Food / Relief Assistance')] });
     await vi.waitFor(() => expect(page.waitingPacks()).toBe(0));
