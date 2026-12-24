@@ -66,7 +66,7 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     expect(closed).toHaveBeenCalledOnce();
   });
 
-  it('goes on from what is saved when one person is refused: nobody is added twice', async () => {
+  it('goes on from what is saved when no answer comes for one person: nobody is added twice', async () => {
     const { page, registry, residents, done } = open();
     page.setHead({ first: 'Juan', born: '1950-01-02', sex: 'Male' });
     page.addOther();
@@ -83,7 +83,7 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
       .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'))
       .mockRejectedValueOnce(new ApiError(409, 'MEMBER_EXISTS', 'already listed'));
     await page.save();
-    expect(page.problem()).toContain('Ben Sample wasn’t added');
+    expect(page.problem()).toContain('Ben Sample may have been added');
     expect(done).toEqual([]);
     await page.save();
     expect(registry.addResident).toHaveBeenCalledTimes(1);
@@ -263,8 +263,36 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     page.setOther(0, { first: 'Ben', born: '1995-01-02', sex: 'Male', relation: 'Spouse' });
     residents.addMember.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
     await page.save();
-    expect(page.problem()).toContain('Ben Sample wasn’t added');
+    expect(page.problem()).toContain('Ben Sample may have been added');
     expect(page.refused()).toBe('');
+  });
+
+  it.each([
+    ['502', new ApiError(502, 'BAD_GATEWAY', 'x')],
+    ['504', new ApiError(504, 'GATEWAY_TIMEOUT', 'x')],
+    ['a timeout', new ApiError(408, 'TIMEOUT', 'x')],
+  ])('%s is no answer either: the baby may be saved, and pressing again checks them in with the family', async (_what, lost) => {
+    const { page, residents, done, handed } = open();
+    page.setHead({ first: 'Ana', born: '1998-01-02', sex: 'Female' });
+    page.addOther();
+    page.setOther(0, { first: 'Ben', born: '2026-12-01', sex: 'Male', relation: 'Child' });
+    residents.addMember.mockRejectedValueOnce(lost).mockRejectedValueOnce(new ApiError(409, 'MEMBER_EXISTS', 'already listed'));
+    await page.save();
+    expect(page.problem()).toBe(
+      'No answer came, so Ben Sample may have been added. Press Add and check in again to go on; nobody is added twice.',
+    );
+    expect(page.refused()).toBe('');
+    await page.save();
+    expect(page.problem()).toBe('');
+    expect(done).toEqual(['family']);
+    expect(handed[0]).toMatchObject({ people: 2 });
+  });
+  it('a head whose answer was lost with a 502 is searched for first, never said to be refused', async () => {
+    const { page, registry } = open();
+    page.setHead({ first: 'Ana', born: '1998-01-02', sex: 'Female' });
+    registry.addResident.mockRejectedValueOnce(new ApiError(502, 'BAD_GATEWAY', 'x'));
+    await page.save();
+    expect(page.problem()).toContain('Ana Sample may have been added. Close this and search for them');
   });
 
   it('without Edit on Households it adds the head only, and says who adds the others', () => {

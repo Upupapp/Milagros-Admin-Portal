@@ -2,6 +2,7 @@ import { Component, ElementRef, Injector, computed, inject, input, linkedSignal,
 import { FormsModule } from '@angular/forms';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
+import { noAnswer } from '../../core/lost-answer';
 import { BARANGAYS, barangayShort } from '../../core/barangays';
 import { Clock } from '../../core/clock';
 import { RegistryApi } from '../../core/registry-api';
@@ -315,7 +316,7 @@ export class AddFamily {
         } catch (e) {
           // The last try got no answer but was saved: the server lists them already, so go on.
           const saved = e instanceof ApiError && e.code === 'MEMBER_EXISTS' && this.unsure === this.added();
-          if (e instanceof ApiError && e.status === 0) this.unsure = this.added();
+          if (noAnswer(e)) this.unsure = this.added();
           if (!saved) throw e;
         }
         this.added.update((n) => n + 1);
@@ -335,7 +336,7 @@ export class AddFamily {
         return this.finish('');
       this.problem.set(this.refusal(e, stage, at));
       // Not when no answer came: they may be saved, so pressing Add again checks.
-      if (stage === 'member' && !(e instanceof ApiError && e.status === 0)) this.refused.set(at);
+      if (stage === 'member' && !noAnswer(e)) this.refused.set(at);
       this.reveal();
     } finally {
       this.saving.set(false);
@@ -343,10 +344,12 @@ export class AddFamily {
     }
   }
   private refusal(e: unknown, stage: string, at: string): string {
-    if (!this.account() && e instanceof ApiError && e.status === 0)
+    if (!this.account() && noAnswer(e))
       return 'No answer came, so ' + at + ' may have been added. Close this and search for them before adding them again.';
     if (!this.account() && e instanceof ApiError && e.code === 'ALREADY_IN_REGISTRY')
       return at + ' is in the records already. Close this and search for them by name to check them in.';
+    if (stage === 'member' && noAnswer(e))
+      return 'No answer came, so ' + at + ' may have been added. Press Add and check in again to go on; nobody is added twice.';
     // J12: an older server counts its days in UTC, so until 8:00 AM it refuses a baby born today.
     const born = stage === 'member' ? this.others()[this.added()]?.born : '';
     if (e instanceof ApiError && e.code === 'INVALID_BIRTHDATE' && born === this.today())
