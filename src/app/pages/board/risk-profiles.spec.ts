@@ -253,6 +253,42 @@ describe('Barangay risk profile page (A2)', () => {
     expect(hrefs(el)).not.toContain('/sakuna/advisories-and-alerts/compose');
   });
 
+  it('P9 (25 Dec 2026): Print makes a clean sheet of every card, and says which parts the person can’t see', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const el = await open(person({ sakuna: prep }), row('Synthetic A'), {
+      trend: { bucket: 'month', points: [{ start: '2026-12-01', count: 2 }] },
+      detail: {
+        disasters: [{ id: 'e1', name: 'Typhoon sample A', started_on: '2026-10-14', families_affected: 3, evacuated: null }],
+        incidents: null,
+        centres: [{ id: 'c1', name: 'Sample hall', capacity: 40, services: [], status: 'open' }],
+        teams: null,
+        contacts: 2,
+      },
+    });
+    const button = Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === 'Print')!;
+    expect(el.textContent).not.toContain('Export PDF');
+    button.click();
+    expect(print).toHaveBeenCalledOnce();
+    const sheet = document.querySelector('body > .print-sheet')!;
+    expect(sheet.querySelector('h1')!.textContent).toBe('Barangay Synthetic A: risk profile');
+    expect(Array.from(sheet.querySelectorAll('h2')).map((h) => h.textContent)).toEqual([
+      'Preparedness readiness',
+      'Vulnerable sectors',
+      'Recorded risk',
+      'Resources',
+      'Past disasters',
+      'Incidents by month, last 12',
+    ]);
+    const rows = Array.from(sheet.querySelectorAll('tbody tr')).map((r) => Array.from(r.querySelectorAll('td')).map((d) => d.textContent));
+    expect(rows).toContainEqual(['Typhoon sample A', 'Oct 2026', '<5', 'Not recorded']);
+    expect(rows).toContainEqual(['Response teams', 'Not in your access.']);
+    expect(rows).toContainEqual(['Coordination contacts', '2 listed']);
+    expect(rows).toContainEqual(['Dec 2026', '2']);
+    sheet.remove();
+    document.body.classList.remove('printing');
+    print.mockRestore();
+  });
+
   it('offers to continue a draft to a person who may edit it', async () => {
     const el = await open(person({ sakuna: { ...prep, items: { 'Barangay preparedness': ['View', 'Edit'] } } }), row('Synthetic E'));
     const go = el.querySelector('.pphead .btn')!;

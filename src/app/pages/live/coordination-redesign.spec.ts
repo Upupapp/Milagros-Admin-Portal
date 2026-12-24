@@ -174,6 +174,37 @@ const live = (id = 'contact', over: Partial<CoordinationData> = {}): Coordinatio
 };
 
 describe('Section 33: the directory as tiles, service chips and rows', () => {
+  it('P3 (25 Dec 2026): prints the contacts on the screen and names the filters, never a search not made yet', async () => {
+    vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const { page, settle } = await setup('directory', {
+      list: () =>
+        Promise.resolve({
+          items: [contact('a', { name: 'Sample Rescue Desk' }), contact('b', { name: 'Sample Health Desk', group: 'Hospital' })],
+          next_cursor: null,
+        }),
+    });
+    await settle(() => page.rows().length === 2);
+    const sheet = () => {
+      page.print();
+      const all = document.querySelectorAll('body > .print-sheet');
+      const s = all[all.length - 1];
+      const out = {
+        lines: Array.from(s.querySelectorAll('.ps-line')).map((l) => l.textContent),
+        names: Array.from(s.querySelectorAll('tbody tr')).map((r) => r.querySelector('td, th')!.textContent),
+      };
+      s.remove();
+      return out;
+    };
+    page.search.set('typed, not searched');
+    expect(sheet()).toEqual({ lines: ['All contacts', '2 contacts'], names: ['Sample Rescue Desk', 'Sample Health Desk'] });
+    page.filter.set('staff');
+    page.service.set('MDRRMO');
+    expect(sheet()).toEqual({ lines: ['Staff only · Service: MDRRMO', '1 contact'], names: ['Sample Rescue Desk'] });
+    page.filter.set('app');
+    expect(sheet().names).toEqual(['No contacts match these filters.']);
+    document.body.classList.remove('printing');
+  });
+
   it('searches on Enter, reads again from the arrow, prints from beside the title and loads more at the foot', async () => {
     const { page, api, el, text, button, settle } = await setup('directory');
     api.list.mockResolvedValueOnce({ items: [contact('a', { name: 'Sample Rescue Desk' })], next_cursor: 'c2' });

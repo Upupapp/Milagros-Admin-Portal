@@ -219,6 +219,45 @@ describe('Reports & executive: Overview (API mode)', () => {
     ]);
   });
 
+  it('N7 and P4 (25 Dec 2026): an ended disaster can be chosen, marked, and every sheet and file names it', async () => {
+    const disaster = (id: string, name: string, state: string, started_on: string) => ({
+      disaster: { id, version: 1, name, state, started_on, ended_on: state === 'completed' ? '2026-12-20' : null, hazard: 'typhoon' },
+      figures: {},
+      sitrep: null,
+    });
+    api.on((c) =>
+      c.path === '/staff/disasters'
+        ? {
+            status: 200,
+            body: {
+              items: [
+                disaster('ev-carina', 'Typhoon Carina', 'completed', '2026-12-10'),
+                disaster('ev-ben', 'Typhoon Ben', 'active', '2026-11-01'),
+              ],
+            },
+          }
+        : undefined,
+    );
+    const t = await open(undefined, '/sakuna/reports-and-executive?event=ev-carina');
+    const pick = () => t.main().querySelector('select[aria-label="Disaster"]') as HTMLSelectElement;
+    await t.settle(() => pick()?.options.length === 3 && !!button(t.main(), 'Print'));
+    expect(Array.from(pick().options).map((o) => o.textContent)).toEqual(['All', 'Typhoon Ben', 'Typhoon Carina (ended)']);
+    expect(pick().value).toBe('ev-carina');
+    const lines = () => Array.from(sheet()!.querySelectorAll('.ps-head .ps-line')).map((l) => l.textContent);
+    await t.settle(() => words(t.card('rb-r')).includes('Sample food pack'));
+    (Array.from(t.card('rb-r').querySelectorAll('button')) as HTMLButtonElement[]).find((b) => b.textContent!.trim() === 'Print')!.click();
+    expect(sheet()!.querySelector('h1')!.textContent).toBe('Relief distribution');
+    expect(lines()).toContain('Disaster: Typhoon Carina (ended)');
+    button(t.main(), 'Print this page')!.click();
+    expect(sheet()!.querySelector('h1')!.textContent).toBe('Sakuna report');
+    expect(lines()).toContain('Disaster: Typhoon Carina (ended)');
+    pick().value = '';
+    pick().dispatchEvent(new Event('change'));
+    await t.settle(() => button(t.main(), 'Print this page')?.disabled === false && !asked.at(-1)!.includes('event_id'));
+    button(t.main(), 'Print this page')!.click();
+    expect(lines()).toContain('Every disaster');
+  });
+
   it('without relief access the card keeps its place and says why, never 0', async () => {
     const t = await open(() => envelope(403, 'RELIEF_OFFICE_UNASSIGNED'));
     await t.settle(() => words(t.card('rb-r')).includes('no relief office is assigned to you'));

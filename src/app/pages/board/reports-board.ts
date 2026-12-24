@@ -3,9 +3,10 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub, visibleBarangays } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
-import { dateTime, dayTime, manilaDay } from '../../core/dates';
+import { dateTime, dayTime, manilaDay, realDate } from '../../core/dates';
+import { NO_STATES, eventChoice, openFirst } from '../../core/disaster-states';
 import { PinnedDisasters } from '../../core/disasters-api';
-import { exportFileName } from '../../core/file-names';
+import { exportFileName, nameFor } from '../../core/file-names';
 import { BarangayIds, RegisterSource, filterQuery } from '../../core/incident-register-api';
 import { num } from '../../core/money';
 import { tabByKey } from '../../core/nav';
@@ -44,7 +45,6 @@ interface Bar {
 const DASH = '–';
 const DAY = 86400_000;
 const show = (v: number | null | undefined) => (v === null || v === undefined ? DASH : num(v));
-const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z'));
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /**
@@ -81,8 +81,8 @@ export function periodRange(v: string, today: string): { from: string; to: strin
         @if (disasters().length || eventId()) {
           <label class="vfield"><span>Disaster</span><select aria-label="Disaster" (change)="eventId.set($any($event.target).value)">
             <option value="" [selected]="!eventId()">All</option>
-            @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="d.id === eventId()">{{ d.name }}</option> }
-            @if (eventId() && !knownEvent()) { <option [value]="eventId()" selected>This disaster</option> }
+            @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="d.id === eventId()">{{ d.label }}</option> }
+            @if (eventId() && !knownEvent()) { <option [value]="eventId()" selected>{{ unnamed }}</option> }
           </select></label>
         }
         @if (period() === 'custom') {
@@ -306,8 +306,17 @@ export class ReportsBoard {
       ...(name ? { barangay: name } : {}),
     };
   });
-  protected readonly disasters = computed(() => this.pinned.ordered());
+  /** N7 (25 Dec 2026): the ones going on first, then the ended ones, marked: a report is mostly made after a disaster ends. */
+  protected readonly disasters = computed(() =>
+    openFirst(this.pinned.every(), NO_STATES).map((d) => ({ id: d.id, name: d.name, label: eventChoice(d, NO_STATES) })),
+  );
   protected readonly knownEvent = computed(() => this.disasters().some((d) => d.id === this.eventId()));
+  /** A wrong link, or a list this person can't read. */
+  protected readonly unnamed = 'A disaster not in your list';
+  /** The line every sheet names its disaster with (P4). */
+  private readonly disasterLine = computed(() =>
+    this.eventId() ? 'Disaster: ' + (this.disasters().find((d) => d.id === this.eventId())?.label ?? this.unnamed) : 'Every disaster',
+  );
   readonly query = computed(() => ({
     from: this.from(),
     to: this.to(),
@@ -592,7 +601,7 @@ export class ReportsBoard {
   }
   private startPeriod() {
     const v = this.asked?.get('period') ?? '';
-    if (v === 'custom') return isDay(this.asked?.get('from') ?? '') && isDay(this.asked?.get('to') ?? '') ? v : '90';
+    if (v === 'custom') return realDate(this.asked?.get('from') ?? '') && realDate(this.asked?.get('to') ?? '') ? v : '90';
     return this.periods.some((p) => p.value === v) ? v : '90';
   }
   private startDay(k: 'from' | 'to') {
@@ -658,7 +667,8 @@ export class ReportsBoard {
       const r = await this.client.download('/staff/sakuna-exports/relief-distribution', {
         query: { ...filterQuery(this.reliefQuery()), format },
       });
-      const name = fileNameOf(r.headers, exportFileName('sakuna-relief-distribution', format));
+      const chosen = this.disasters().find((d) => d.id === this.eventId())?.name ?? '';
+      const name = nameFor(fileNameOf(r.headers, exportFileName('sakuna-relief-distribution', format)), chosen);
       saveBlob(r.blob, name);
       this.toasts.success('Downloaded ' + name + '.');
     } catch (e) {
@@ -680,7 +690,6 @@ export class ReportsBoard {
       prep = this.ready(),
       st = this.stock(),
       rel = this.relief();
-    const disaster = this.eventId() ? (this.disasters().find((d) => d.id === this.eventId())?.name ?? 'The chosen disaster') : '';
     const sections: PrintSection[] = [
       {
         title: 'Incidents',
@@ -777,7 +786,7 @@ export class ReportsBoard {
       title: 'Sakuna report',
       lines: [
         this.rangeWords(),
-        disaster ? 'Disaster: ' + disaster : 'Every disaster',
+        this.disasterLine(),
         this.barangay() ? 'Barangay: ' + this.names().join(', ') : 'Every barangay in your access',
       ],
       heads: [],
@@ -796,6 +805,7 @@ export class ReportsBoard {
       title: 'Relief distribution',
       lines: [
         rangeText(d.range.from, d.range.to),
+        this.disasterLine(),
         this.barangay() ? 'Barangay: ' + this.names().join(', ') : 'Every barangay in your access',
         plural(d.totals.releases, 'release', 'releases') +
           ' · ' +

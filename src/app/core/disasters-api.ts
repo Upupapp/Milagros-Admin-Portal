@@ -350,12 +350,14 @@ export class PinnedDisasters {
   private readonly api = inject(DisastersApi);
   private readonly access = inject(AccessService);
   readonly items = signal<Disaster[]>([]);
+  /** Every disaster, ended ones too, newest start first: reports are mostly made after one ends (N7, 25 Dec 2026). */
+  readonly every = signal<Disaster[]>([]);
   private loadedFor = '';
   /** Load once per signed-in person (API builds only); `force` after a disaster is started or changed. */
   async refresh(force = false) {
     const me = this.access.current();
     if (this.access.mode !== 'api' || !canReadDisasters(me)) {
-      this.items.set([]);
+      this.set([]);
       this.loadedFor = '';
       return;
     }
@@ -369,6 +371,7 @@ export class PinnedDisasters {
   }
   set(all: Disaster[]) {
     this.items.set(all.filter((d) => d.state !== 'completed'));
+    this.every.set([...all].sort((a, b) => b.started_on.localeCompare(a.started_on)));
   }
   /** Open disasters for the sidebar (designer, 9 Dec 2026): active first, then monitoring; newest start first in each. */
   readonly ordered = computed(() =>

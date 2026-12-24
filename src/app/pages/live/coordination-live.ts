@@ -142,6 +142,8 @@ export class LiveCoordinationPage {
   readonly notice = signal('');
   readonly conflict = signal(false);
   readonly search = signal('');
+  /** The search the list was read with: words typed since and not searched yet are not in it. */
+  private readonly searched = signal('');
   readonly person = signal('');
   readonly auditId = signal('');
   /** "I checked this number against its source today": Verify again needs it, and any change to the contact clears it. */
@@ -349,8 +351,10 @@ export class LiveCoordinationPage {
       this.offices.set(context.choices?.offices ?? []);
       this.events.set(context.choices?.events ?? []);
       if (this.view === 'directory') {
-        const page = await this.api.list({ search: this.search() }, this.controller?.signal);
+        const search = this.search();
+        const page = await this.api.list({ search }, this.controller?.signal);
         if (g === this.generation) {
+          this.searched.set(search.trim());
           this.rows.set(page.items);
           this.next.set(page.next_cursor);
         }
@@ -1157,11 +1161,10 @@ export class LiveCoordinationPage {
   }
   refresh(more = false) {
     void this.run(async (g) => {
-      const page = await this.api.list(
-        { search: this.search(), cursor: more ? (this.next() ?? undefined) : undefined },
-        this.controller?.signal,
-      );
+      const search = more ? this.searched() : this.search();
+      const page = await this.api.list({ search, cursor: more ? (this.next() ?? undefined) : undefined }, this.controller?.signal);
       if (g === this.generation) {
+        this.searched.set(search.trim());
         this.rows.set(more ? [...this.rows(), ...page.items] : page.items);
         this.next.set(page.next_cursor);
       }
@@ -1336,9 +1339,18 @@ export class LiveCoordinationPage {
   json(value: unknown) {
     return JSON.stringify(value, null, 2);
   }
-  /** FE-27: the contacts loaded here (this search) as an A4 list. Internal contacts are not public, so the sheet is confidential. */
+  /**
+   * FE-27: the contacts on the screen as an A4 list. Internal contacts are not public, so the sheet is confidential.
+   * P3 (25 Dec 2026): the tile, service, disaster and search in use narrow the sheet as they do the screen, and are named on it.
+   */
   print() {
-    const rows = this.rows().map((c) => {
+    const filters = [
+      this.filter() === 'all' ? '' : (this.tiles.find((t) => t.key === this.filter())?.label ?? ''),
+      this.service() ? 'Service: ' + this.service() : '',
+      this.disaster() ? 'Disaster: ' + this.disasterName() : '',
+      this.searched() ? 'Search: ' + this.searched() : '',
+    ].filter(Boolean);
+    const rows = this.shown().map((c) => {
       const d = c.state.data;
       return [
         d.name,
@@ -1353,10 +1365,10 @@ export class LiveCoordinationPage {
       title: 'Emergency coordination directory',
       by: this.access.current().role,
       confidential: true,
-      empty: 'No contacts loaded for this search and access scope.',
+      empty: filters.length ? 'No contacts match these filters.' : 'No contacts to show.',
       lines: [
-        (this.search().trim() ? 'Search: ' + this.search().trim() + ' · ' : '') +
-          rows.length +
+        filters.join(' · ') || 'All contacts',
+        rows.length +
           (rows.length === 1 ? ' contact' : ' contacts') +
           (this.next() ? '. More contacts are not loaded: use Load more contacts first to print them too.' : ''),
       ],

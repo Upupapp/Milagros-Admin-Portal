@@ -639,7 +639,8 @@ export class SakunaCentresBoard {
     printSheet({
       title: 'Evacuation centers',
       by: this.access.current().role,
-      empty: s ? 'No center matches this filter.' : 'No center profiles yet.',
+      // P8 (25 Dec 2026): barangays chosen are a filter too: an empty one doesn't mean there are no centers.
+      empty: s || this.brgyNote() ? 'No center matches these filters.' : 'No center profiles yet.',
       lines: [
         (this.brgyNote() ? this.brgyNote() + ' · ' : '') +
           (s ? (isReadyFilter(s) ? 'Showing: ' : 'Status: ') + this.filterLabel() + ' · ' : '') +

@@ -12,6 +12,7 @@ import { EvacueeProfilingApi } from '../../core/evacuee-profiling-api';
 import { Call, fakeBackend } from '../../../testing/fake-api';
 import { until } from '../../../testing/until';
 import { FamilyProfiling } from '../live/family-profiling';
+import { BarangayFilterState } from './barangay-filter';
 
 /**
  * FE-27 (owner, 18 Nov 2026): the Sakuna lists staff print before a storm. Each sheet holds what the page read, in the
@@ -130,6 +131,11 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
       ['TEST Center Two', 'Tawad', 'Standby', 'Not recorded', 'Not counted', 'Not recorded'],
     ]);
     expect(sheet()!.querySelector('tfoot td')!.textContent).toMatch(/^Printed .+ by Super Admin$/);
+    // P8 (25 Dec 2026): a barangay with no center is a filter with nothing in it, not "no center profiles yet".
+    TestBed.inject(BarangayFilterState).picked.set(new Set());
+    t.harness.detectChanges();
+    button(t.main(), 'Print')!.click();
+    expect(cells()).toEqual([['No center matches these filters.']]);
   });
 
   it("Hotlines: 911 first, the staff list in the app's order with its state, then any live contact outside the staff list", async () => {

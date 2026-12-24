@@ -33,3 +33,12 @@ export function templateFileName(what: string, ext: string): string {
 export function oneBarangay(allowed: readonly string[] | null | undefined): string | null {
   return allowed?.length === 1 ? allowed[0] : null;
 }
+
+/**
+ * P4 (25 Dec 2026): the disaster a file is for, put into the name it came with, before the day:
+ * "milagros-relief-distribution-typhoon-ben-2026-12-25.pdf". A name that already says it is left as it is.
+ */
+export function nameFor(file: string, disaster: string): string {
+  const slug = fileSlug(disaster);
+  return !slug || file.includes(slug) ? file : file.replace(/(-\d{4}-\d{2}-\d{2})?(\.[a-z0-9]+)$/i, `-${slug}$1$2`);
+}
