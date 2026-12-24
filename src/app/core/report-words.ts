@@ -14,6 +14,15 @@ const NOTES: [RegExp, string][] = [
     'As recorded at the cut-off time. Not checked against later changes.',
   ],
   [/Current source access unavailable/, 'Your access does not include these records.'],
+  // Matrix S S7-DATA-2 (25 Dec 2026): the Damage & needs report carries the needs; the server's own export words.
+  [
+    /needs add up only for the same need/,
+    'Totals add up what each barangay reported. People are not matched between reports, and losses are not added together. A need adds up only with the same need in the same unit.',
+  ],
+  [
+    /^Needs stated on the damage assessments/,
+    'The needs written on the damage reports. The same need in the same unit is added up. Not checked against relief given.',
+  ],
   [
     /^Flow counts, historical/,
     'Totals add up what each barangay reported. People are not matched between reports. Kinds of damage can overlap, so use the total cost as a guide.',
@@ -77,6 +86,9 @@ const FIGURE_LABELS: Record<string, string> = {
   comparable_current_approved_centres: 'Approved centers counted',
   evaluated_centres: 'Centers looked at',
   recorded_present_people: 'People checked in at centers',
+  // Matrix S S2.84 (25 Dec 2026): who came to the centers in the report's period, whoever has left since.
+  people_checked_in_in_period: 'People checked in during this time',
+  families_checked_in_in_period: 'Families checked in during this time',
   recorded_reserved_people: 'Places held for people on their way',
   assisted_none_families: 'Families not helped yet',
   assisted_required_families: 'Families that need help',

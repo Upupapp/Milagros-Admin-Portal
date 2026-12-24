@@ -87,4 +87,22 @@ describe('Test matrix F4.10 (24 Dec 2026): All figures in staff words', () => {
       'Standby (centers)',
     ]);
   });
+
+  it('matrix S S2.84, S7-DATA-2 (25 Dec 2026): the check-ins in the period and the needs are said in plain words', () => {
+    const rows = reportFigures([
+      metric({ domain: 'evacuation', metric: 'people_checked_in_in_period', label: 'people checked in in period', unit: 'persons' }),
+      metric({ domain: 'evacuation', metric: 'families_checked_in_in_period', label: 'families checked in in period', unit: 'families' }),
+    ]);
+    expect(rows.map((r) => r.label)).toEqual(['People checked in during this time', 'Families checked in during this time']);
+    expect(
+      reportNote(
+        'Flow counts, historical canonical population deduplication and combined economic loss are unavailable; needs add up only for the same need in the same unit; no invented aggregate',
+      ),
+    ).toBe(
+      'Totals add up what each barangay reported. People are not matched between reports, and losses are not added together. A need adds up only with the same need in the same unit.',
+    );
+    expect(
+      reportNote('Needs stated on the damage assessments; the same need in the same unit is added up; not checked against relief given'),
+    ).toBe('The needs written on the damage reports. The same need in the same unit is added up. Not checked against relief given.');
+  });
 });

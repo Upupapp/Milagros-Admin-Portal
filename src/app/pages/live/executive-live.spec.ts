@@ -630,7 +630,7 @@ describe('Reports: six cards, one place to make a report', () => {
     const r = saved('r', 'damage', 1);
     const none = await library([r], { snapshot: 'r' });
     const card = () => none.el.querySelector('section[aria-labelledby="rp-n"]');
-    expect(words(card())).toContain('Needs are not in saved reports yet, so this report lists none.');
+    expect(words(card())).toContain('No need is written on the damage reports in this report.');
     // Without Damage & needs, no link to it.
     expect(card()!.querySelector('a')).toBeNull();
     const actor = TestBed.inject(AccessService).current as unknown as WritableSignal<Person>;
@@ -642,8 +642,8 @@ describe('Reports: six cards, one place to make a report', () => {
     withNeeds.manifest.metrics = [
       {
         domain: 'damage',
-        metric: 'need:drinking_water',
-        label: 'Drinking water',
+        metric: 'need:drinking water',
+        label: 'Need: drinking water',
         kind: 'Snapshot',
         unit: 'litres',
         validation: 'Validated',

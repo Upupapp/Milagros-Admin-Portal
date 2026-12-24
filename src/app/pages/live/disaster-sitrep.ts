@@ -69,6 +69,15 @@ const fmt = (v: number | string | null | undefined) =>
         <section class="bcard" aria-labelledby="sr-t"><h2 id="sr-t">Center teams</h2><dl class="figs">
           <div><dt>Centers with a team</dt><dd>{{ r.content.teams.with_team }} of {{ r.content.teams.centres }}</dd></div>
           <div><dt>Without a team leader</dt><dd>{{ r.content.teams.without_leader }}</dd></div><div><dt>Officers assigned</dt><dd>{{ r.content.teams.officers }}</dd></div></dl></section>
+        <!-- Matrix S S2.51 (25 Dec 2026): the check-ins at the centers, beside the imported lists (0 against 12 before). -->
+        @if (r.content.evacuees_checked_in; as ci) {
+          <section class="bcard" aria-labelledby="sr-c"><h2 id="sr-c">Checked in at evacuation centers</h2><dl class="figs">
+            <div><dt>People inside now</dt><dd>{{ fmt(ci.inside_now.people) }}</dd></div><div><dt>Families inside now</dt><dd>{{ fmt(ci.inside_now.families) }}</dd></div>
+            <div><dt>Centers with people inside</dt><dd>{{ fmt(ci.inside_now.centres) }}</dd></div>
+            <div><dt>People since it started</dt><dd>{{ ci.since_start ? fmt(ci.since_start.people) : 'Too many to count' }}</dd></div>
+            <div><dt>Families since it started</dt><dd>{{ ci.since_start ? fmt(ci.since_start.families) : 'Too many to count' }}</dd></div></dl>
+            <p class="bnote">All centers in the municipality: a check-in does not name a disaster.</p></section>
+        }
         @if (r.content.evacuees_recorded; as ev) {
           <section class="bcard" aria-labelledby="sr-e"><h2 id="sr-e">Evacuees on record (imported lists)</h2><dl class="figs">
             <div><dt>Families</dt><dd>{{ fmt(ev.families) }}</dd></div><div><dt>People</dt><dd>{{ fmt(ev.people) }}</dd></div></dl></section>

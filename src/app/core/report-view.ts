@@ -99,7 +99,16 @@ export interface ReportView {
    * `centres`: test matrix F4.4 (24 Dec 2026), which centers the places count when the report leaves some out (test centers,
    * centers whose readiness is not approved), so its figure reads beside the Evacuation centers page's; '' when none is left out.
    */
-  relief: { items: ItemCard[]; people: string; places: string; left: string; share: number | null; centres: string } | null;
+  relief: {
+    items: ItemCard[];
+    people: string;
+    places: string;
+    left: string;
+    share: number | null;
+    centres: string;
+    /** Matrix S S2.84 (25 Dec 2026): who checked in during the report's period, whoever has left since; '' when not sent. */
+    came: string;
+  } | null;
   ready: { cells: Cell[]; old: number } | null;
   /**
    * Matrix S S7-DATA-2 (25 Dec 2026): Damage & needs (for the RDANA) only. `items` are the needs the report holds; with
@@ -299,6 +308,14 @@ function vulnerability(f: Figures, chosen: number): ReportView {
   };
 }
 
+/** "40 people in 12 families checked in during this time, counting those who have left since"; '' when not counted. */
+export function cameWords(people: string | null, families: string | null): string {
+  if (people === null) return '';
+  const p = Number(people),
+    fam = families === null ? '' : ' in ' + amount(families) + (Number(families) === 1 ? ' family' : ' families');
+  return amount(people) + (p === 1 ? ' person' : ' people') + fam + ' checked in during this time, counting those who have left since.';
+}
+
 function evacuation(f: Figures): ReportView {
   const key = (x: ExecutiveMetric) => JSON.stringify([x.dimensions?.warehouse_id, x.dimensions?.item_id, x.dimensions?.unit_code]);
   const stock = f.metrics.filter((x) => x.domain === 'relief' && x.dimensions),
@@ -343,6 +360,10 @@ function evacuation(f: Figures): ReportView {
         valueOf(f.find('evacuation', 'comparable_current_approved_centres')),
         valueOf(f.find('evacuation', 'evaluated_centres')),
       ),
+      came: cameWords(
+        valueOf(f.find('evacuation', 'people_checked_in_in_period')),
+        valueOf(f.find('evacuation', 'families_checked_in_in_period')),
+      ),
     },
     numbers: [
       { icon: 'box', value: String(items.length), label: items.length === 1 ? 'relief item' : 'relief items', up: '' },
@@ -377,30 +398,38 @@ const NEED_UNITS: Record<string, [string, string]> = {
   units: ['unit', 'units'],
   packs: ['pack', 'packs'],
 };
-/** A report's need rows: domain damage, metric "need" or "need:<what>" (Backend B9 adds them; none before it). */
+/** A report's need rows: domain damage, metric "need:<words>" (the server adds them from 25 Dec 2026; none before). */
 export const isNeed = (x: ExecutiveMetric) => x.domain === 'damage' && /^needs?($|[:._])/.test(x.metric);
+/** A report made before reports carried the needs (its note still says the needs are unavailable). */
 export const NO_NEEDS_SAY =
-  'Needs are not in saved reports yet, so this report lists none. Each damage report in Damage & needs lists what its barangay needs.';
+  'This report holds no needs: it was made before reports carried them. Each damage report in Damage & needs lists what its barangay needs.';
+/** A report that carries needs, from damage reports that named none. */
+export const NONE_NAMED_SAY = 'No need is written on the damage reports in this report.';
 /**
  * Matrix S S7-DATA-2 (25 Dec 2026): the Damage & needs report made for the RDANA held no needs (drinking water was
- * missing), and its other figures are the Damage summary's. The needs are listed when the report holds them, validated
- * first; until the server adds them, the report says so and where they are.
+ * missing), and its other figures are the Damage summary's. The server now adds one figure per need and unit ("Need:
+ * drinking water", in litres); they are listed validated first. An older report says it was made before they were added.
  */
-function needsOf(f: Figures): { items: NeedRow[]; say: string } {
+function needsOf(f: Figures, dependencies: { domain: string; reason: string }[]): { items: NeedRow[]; say: string } {
   const rows = f.metrics
     .filter(isNeed)
     .sort((a, b) => Number(b.validation === 'Validated') - Number(a.validation === 'Validated') || a.label.localeCompare(b.label));
   const items = rows.map((x) => {
     const n = Number(x.value),
       words = NEED_UNITS[x.unit] ?? [plainKey(x.unit), plainKey(x.unit)],
-      where = x.coverage.length === 1 ? '1 barangay' : num(x.coverage.length) + ' barangays';
+      what = x.label.replace(/^needs?:\s*/i, '').trim() || plainKey(x.metric.replace(/^needs?[:._]/, '')),
+      where = x.coverage.length === 1 ? '1 barangay' : num(x.coverage.length) + ' barangays',
+      // A report that named the need without an amount is counted apart, so the total is not read as the whole.
+      unknown = x.value !== null && x.unknown > 0 ? ' · ' + num(x.unknown) + ' without an amount' : '';
     return {
-      label: x.label,
+      label: what.charAt(0).toUpperCase() + what.slice(1),
       value: x.value === null ? 'Not recorded' : amount(x.value) + ' ' + (n === 1 ? words[0] : words[1]),
-      where: where + (x.validation === 'Validated' ? '' : ' · not validated yet'),
+      where: where + unknown + (x.validation === 'Validated' ? '' : ' · not validated yet'),
     };
   });
-  return { items, say: items.length ? '' : NO_NEEDS_SAY };
+  // The server's note on a report made before the needs were added says "needs-unit totals ... are unavailable".
+  const older = dependencies.some((d) => d.domain === 'damage' && /needs-unit totals/i.test(d.reason));
+  return { items, say: items.length ? '' : older ? NO_NEEDS_SAY : NONE_NAMED_SAY };
 }
 
 /** Damage & needs, Executive and After-action: validated reports count, the rest are said apart. */
@@ -410,6 +439,7 @@ function damage(
   barangays: string[],
   nameOf: (id: string) => string,
   improvements: { open: number; done: number } | null,
+  dependencies: { domain: string; reason: string }[] = [],
 ): ReportView {
   const all = f.metrics.filter((x) => x.domain === 'damage' && x.unit !== 'unavailable' && !isNeed(x)),
     good = (metric: string) => f.find('damage', metric, 'Validated'),
@@ -478,7 +508,7 @@ function damage(
   return {
     ...blank(),
     damage: cards,
-    needs: kind === 'damage' ? needsOf(f) : null,
+    needs: kind === 'damage' ? needsOf(f, dependencies) : null,
     empty: closed,
     numbers: [
       { icon: 'users', value: text('families'), label: families === '1' ? 'family' : 'families', up: f.up(good('families')) },
@@ -501,5 +531,5 @@ export function reportView(
   if (kind === 'situation') return situation(f);
   if (kind === 'vulnerability') return vulnerability(f, barangays.length);
   if (kind === 'evacuation') return evacuation(f);
-  return damage(f, kind, barangays, nameOf, improvements);
+  return damage(f, kind, barangays, nameOf, improvements, r.manifest.dependencies ?? []);
 }

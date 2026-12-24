@@ -144,6 +144,14 @@ export interface DisasterSitrepSnapshot {
     relief: { cycles: number } | null;
     /** Null on SitReps saved before evacuee lists could be imported, or when the person could not read them. */
     evacuees_recorded?: { families: number; people: number } | null;
+    /**
+     * Matrix S S2.51 (25 Dec 2026): the check-ins at the centers (whole municipality; test centers left out): inside at the
+     * cut-off, and each person once from the disaster's first day (null past 5000). Not on older SitReps or servers.
+     */
+    evacuees_checked_in?: {
+      inside_now: { people: number; families: number; centres: number };
+      since_start: { people: number; families: number } | null;
+    } | null;
   };
 }
 /**

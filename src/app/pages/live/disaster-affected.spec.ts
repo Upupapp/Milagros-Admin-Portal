@@ -139,6 +139,8 @@ describe('Sakuna step 5b: affected people and the disaster SitRep', () => {
     expect(s.text()).toContain('2 of 7');
     expect(s.text()).toContain('Not available: the person who generated it does not open Damage & needs.');
     expect(s.text()).not.toContain('Evacuees on record');
+    // An older SitRep (or server) has no check-ins: no card for them.
+    expect(s.text()).not.toContain('Checked in at evacuation centers');
   });
 
   it("N3 (24 Dec 2026): a SitRep opened under another disaster's address moves to its own disaster", async () => {
@@ -173,6 +175,32 @@ describe('Sakuna step 5b: affected people and the disaster SitRep', () => {
         (d) => d.querySelector('dt')!.textContent + ' ' + d.querySelector('dd')!.textContent,
       ),
     ).toEqual(['Families 40', 'People 1,520']);
+  });
+
+  it('matrix S S2.51 (25 Dec 2026): a SitRep that counted the check-ins at the centers shows them in plain words', async () => {
+    const s = await open('/sakuna/disasters/d1/sitreps/s1', DisasterSitrepPage, {
+      sitrep: {
+        ...sitrep,
+        content: {
+          ...sitrep.content,
+          evacuees_checked_in: { inside_now: { people: 12, families: 5, centres: 2 }, since_start: null },
+        },
+      },
+    });
+    const card = Array.from(s.el().querySelectorAll('section.bcard')).find(
+      (c) => c.querySelector('h2')?.textContent === 'Checked in at evacuation centers',
+    )!;
+    expect(
+      Array.from(card.querySelectorAll('.figs > div')).map(
+        (d) => d.querySelector('dt')!.textContent + ' ' + d.querySelector('dd')!.textContent,
+      ),
+    ).toEqual([
+      'People inside now 12',
+      'Families inside now 5',
+      'Centers with people inside 2',
+      'People since it started Too many to count',
+      'Families since it started Too many to count',
+    ]);
   });
 
   it('Test matrix F5.9 (24 Dec 2026): with no family named yet, the sectors read "None named yet", not 0', async () => {
