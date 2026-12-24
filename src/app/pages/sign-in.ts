@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { resetAll } from '../core/persist';
 import { AccessService } from '../core/access';
 import { pageAsked } from '../core/guards';
+import { lastPerson } from '../core/session';
 import { ApiClient, ApiError, describeError } from '../core/api-client';
 import { TABS } from '../core/nav';
 import { initials } from '../core/ui';
@@ -47,6 +48,8 @@ export class SignIn implements OnInit {
   private readonly client = inject(ApiClient);
   /** N31: the page asked for before signing in (`authGuard`, or where the session ended); '' after Sign out. */
   private readonly next = pageAsked(this.router.currentNavigation()?.extras.state?.['next']);
+  /** Whose session ended here: the page asked for is theirs. '' when nobody was signed in, so a link opens for anyone. */
+  private readonly before = this.access.mode === 'api' ? lastPerson() : '';
   protected readonly api = this.access.mode === 'api';
   protected readonly busy = signal(false);
   /** Shows the password as text while on. */
@@ -159,7 +162,7 @@ export class SignIn implements OnInit {
 
   /** The page they asked for, or their first page when there is none or they can't open it. */
   private async openPortal() {
-    if (!this.next) return this.router.navigateByUrl('/');
+    if (!this.next || (this.before && this.before !== this.access.signedIn()?.id)) return this.router.navigateByUrl('/');
     const moved = await this.router.navigateByUrl(this.next);
     if (moved && !/^\/(no-access|not-found)(?![\w-])/.test(this.router.url)) return true;
     return this.router.navigateByUrl('/', { replaceUrl: true });

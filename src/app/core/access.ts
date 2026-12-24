@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { ApiClient, ApiError } from './api-client';
 import { load, save } from './persist';
 import { TABS, TAB_ITEMS, Tab, tabByKey } from './nav';
-import { StoredSession, isExpired, loadApiSession, newSessionId, saveApiSession } from './session';
+import { StoredSession, isExpired, loadApiSession, newSessionId, saveApiSession, saveLastPerson } from './session';
 import { REFRESH_SYNC, Rotation } from './refresh-sync';
 
 /**
@@ -960,7 +960,9 @@ export class AccessService {
   private async loadSelf() {
     const me = await this.api.get<StaffMe>('/staff/me');
     this.me.set(me);
-    this.self.set(personFromServer(me));
+    const self = personFromServer(me);
+    this.self.set(self);
+    saveLastPerson(self.id);
     await this.loadRoster();
   }
 
@@ -1006,6 +1008,7 @@ export class AccessService {
       // is dropped here. The person is signed out on this screen at once, whether or not the call gets through.
       if (this.session) void this.api.post('/auth/sign-out', {}).catch(() => {});
       this.clear();
+      saveLastPerson(null);
       this.endedReason.set(null);
       this.scopeFilter.set('ALL');
       return;

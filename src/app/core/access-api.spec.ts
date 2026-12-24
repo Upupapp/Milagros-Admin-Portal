@@ -18,7 +18,7 @@ import {
 } from './access';
 import { API_CONFIG } from './api-config';
 import { ApiError } from './api-client';
-import { API_SESSION_KEY } from './session';
+import { API_SESSION_KEY, lastPerson } from './session';
 
 const tabKeys = (a: AccessService) => a.tabs().map((t) => t.key);
 
@@ -317,6 +317,60 @@ describe('access from the server (API mode)', () => {
     expect(access.viewingAs()).toBe(false);
     expect(access.current().id).toBe('sa');
     expect(body.querySelector('header.top .me b')!.textContent).toBe('Super Admin');
+  });
+
+  describe('the page a session ended on opens again only for the same person (shared computers, 25 Dec 2026)', () => {
+    const PAGE = '/search?q=Zzsample';
+    async function open(url: string, as?: string) {
+      const access = setup(),
+        router = TestBed.inject(Router);
+      if (as) await access.signInWithPassword(as + '@milagros-admin.test', 'demo');
+      const harness = await RouterTestingHarness.create(url);
+      const signIn = async (id: string) => {
+        const form = () => harness.routeNativeElement?.ownerDocument.querySelector<HTMLFormElement>('form') ?? null;
+        await until(
+          () => router.url === '/sign-in' && !!form(),
+          () => harness.detectChanges(),
+        );
+        const [who, password] = form()!.querySelectorAll('input');
+        who.value = id + '@milagros-admin.test';
+        password.value = 'demo';
+        form()!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await until(
+          () => access.signedIn()?.id === id && router.url !== '/sign-in' && !router.currentNavigation(),
+          () => harness.detectChanges(),
+        );
+      };
+      return { access, router, signIn };
+    }
+    const end = async (access: AccessService) => {
+      api.expireAll();
+      await access.refresh().catch(() => {});
+      await until(() => !access.signedIn());
+    };
+
+    it('someone else starts on their own first page, with nothing of the last person', async () => {
+      const { access, router, signIn } = await open(PAGE, 'sa');
+      expect(router.url).toBe(PAGE);
+      await end(access);
+      await signIn('mswdo2');
+      expect(router.url).toBe('/dashboard/my-work-queue');
+      // From now on it is the new person's own pages that open again.
+      expect(lastPerson()).toBe('mswdo2');
+    });
+    it('the same person finds their page again', async () => {
+      const { access, router, signIn } = await open(PAGE, 'sa');
+      await end(access);
+      await signIn('sa');
+      expect(router.url).toBe(PAGE);
+    });
+    it('a link opened while signed out opens after signing in, and Sign out keeps nobody', async () => {
+      const { access, router, signIn } = await open(PAGE);
+      await signIn('sa');
+      expect(router.url).toBe(PAGE);
+      access.signOut();
+      expect(lastPerson()).toBe('');
+    });
   });
 
   it('takes the barangay limit from the server’s sidebar', async () => {

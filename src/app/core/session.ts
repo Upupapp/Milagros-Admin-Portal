@@ -82,3 +82,25 @@ export function saveApiSession(s: StoredSession | null) {
     // Blocked storage only means signing in again after a reload.
   }
 }
+
+/**
+ * The staff member signed in on this tab, or whose session ended here without Sign out. The page the sign-in screen was
+ * reached from opens only for them: on a shared computer the next person starts on their own first page, not on what the
+ * last one was looking at (25 Dec 2026). An id only, for this tab only; Sign out clears it, and the next sign-in replaces it.
+ */
+const LAST_PERSON_KEY = 'milagros-admin.last-person.v1';
+export function lastPerson(): string {
+  try {
+    return sessionStorage.getItem(LAST_PERSON_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+export function saveLastPerson(id: string | null) {
+  try {
+    if (id) sessionStorage.setItem(LAST_PERSON_KEY, id);
+    else sessionStorage.removeItem(LAST_PERSON_KEY);
+  } catch {
+    // Blocked storage: a reload forgets the session too.
+  }
+}
