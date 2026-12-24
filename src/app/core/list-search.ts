@@ -7,8 +7,8 @@ import { NavHistory } from './nav-history';
  * What staff type to find a person is a person's name, and the municipality's computers are shared (25 Dec 2026). So a
  * list of people never puts its search in its address, where it would stay in the browser's history and travel in a
  * copied link, nor in the browser's storage. It is held here, in memory only: Back from a record brings it back, opening
- * the list afresh starts empty, and signing out or another person taking over forgets it. The list's filters, status and
- * page stay in its address (`core/address-filters.ts`).
+ * the list afresh (its own menu link too, `core/menu-link.ts`) starts empty, and signing out or another person taking
+ * over forgets it. The list's filters, status and page stay in its address (`core/address-filters.ts`).
  */
 @Injectable({ providedIn: 'root' })
 export class ListSearches {

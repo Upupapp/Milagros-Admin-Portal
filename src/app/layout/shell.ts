@@ -1,6 +1,15 @@
-import { Component, DestroyRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, Injector, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
+import {
+  ChildrenOutletContexts,
+  NavigationEnd,
+  NavigationSkipped,
+  NavigationSkippedCode,
+  NavigationStart,
+  Router,
+  RouterLink,
+  RouterOutlet,
+} from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
 import { AccessService, canOpenChats, canOpenSub } from '../core/access';
 import type { ChatSample } from '../core/chat-sample';
@@ -12,6 +21,7 @@ import { PinnedDisasters } from '../core/disasters-api';
 import { Mode, SAKUNA_FAQ_ENTRY, groupOfUrl, sakunaEntries, tabOfUrl, visibleTabs, visibleTools } from '../core/sakuna-groups';
 import { RecordTab, residentEntries, residentGroupOfUrl } from '../core/resident-groups';
 import { GroupBar } from '../core/group-bar';
+import { MENU_LINK, fromMenu, openAfresh } from '../core/menu-link';
 import { hiddenInNav } from '../core/guards';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
@@ -42,13 +52,13 @@ import { Toasts } from '../core/toast';
             </button>
             @if (c.open) {
               @for (t of c.tabs; track t.key) {
-                <a class="tab" [class.active]="t.key === activeTab()" [routerLink]="t.firstPath" [attr.aria-current]="t.key === activeTab() ? 'page' : null">
+                <a class="tab" [class.active]="t.key === activeTab()" [routerLink]="t.firstPath" [info]="menuLink" [attr.aria-current]="t.key === activeTab() ? 'page' : null">
                   <app-icon [name]="t.icon" /><span>{{ t.label }}</span>
                 </a>
                 @if (t.key === activeTab()) {
                   <ul>
                     @for (s of t.links; track s.key) {
-                      <li [class.pin]="!!s.pin" [class.more]="!!s.more"><a [routerLink]="s.path" [class.active]="s.key === activeEntry()" [attr.aria-current]="s.key === activeEntry() ? 'page' : null" [attr.title]="s.pin ? s.label : null">@if (s.pin) { <span [class]="'pdot ' + s.pin" aria-hidden="true"></span> }<span class="lbl">{{ s.label }}</span>@if (s.pin) { <span class="sr-only">, {{ s.pin === 'active' ? 'active' : 'monitoring' }}</span> }@if (s.count) { <span class="ncount" aria-hidden="true">{{ s.count }}</span><span class="sr-only">, {{ s.count }} open</span> }</a></li>
+                      <li [class.pin]="!!s.pin" [class.more]="!!s.more"><a [routerLink]="s.path" [info]="menuLink" [class.active]="s.key === activeEntry()" [attr.aria-current]="s.key === activeEntry() ? 'page' : null" [attr.title]="s.pin ? s.label : null">@if (s.pin) { <span [class]="'pdot ' + s.pin" aria-hidden="true"></span> }<span class="lbl">{{ s.label }}</span>@if (s.pin) { <span class="sr-only">, {{ s.pin === 'active' ? 'active' : 'monitoring' }}</span> }@if (s.count) { <span class="ncount" aria-hidden="true">{{ s.count }}</span><span class="sr-only">, {{ s.count }} open</span> }</a></li>
                     }
                   </ul>
                 }
@@ -120,7 +130,7 @@ import { Toasts } from '../core/toast';
             @if (!boardPage() && !bar.owner()) {
             <nav class="grouptabs segbar" [attr.aria-label]="row.label + ' sections'">
               @for (t of row.tabs; track t.path) {
-                <a [routerLink]="t.path" [class.active]="t === row.current" [attr.aria-current]="t === row.current ? 'page' : null">{{ t.label }}</a>
+                <a [routerLink]="t.path" [info]="menuLink" [class.active]="t === row.current" [attr.aria-current]="t === row.current ? 'page' : null">{{ t.label }}</a>
               }
             </nav>
             }
@@ -133,7 +143,7 @@ import { Toasts } from '../core/toast';
               <nav class="drills" aria-label="Training and drills">
                 <span class="dt">Training and drills</span><span class="dpill">Practice only</span>
                 @for (t of row.tools; track t.path) {
-                  <a [routerLink]="t.path" [class.active]="t === row.current" [attr.aria-current]="t === row.current ? 'page' : null" [title]="t.note || ''">{{ t.label }}</a>
+                  <a [routerLink]="t.path" [info]="menuLink" [class.active]="t === row.current" [attr.aria-current]="t === row.current ? 'page' : null" [title]="t.note || ''">{{ t.label }}</a>
                 }
               </nav>
             }
@@ -229,6 +239,9 @@ export class Shell {
   private readonly toasts = inject(Toasts);
   private readonly shut = signal<Record<string, boolean>>({});
   protected readonly menuOpen = signal(false);
+  protected readonly menuLink = MENU_LINK;
+  private readonly outlet = viewChild(RouterOutlet);
+  private readonly outlets = inject(ChildrenOutletContexts);
   private readonly url = toSignal(
     this.router.events.pipe(
       filter((e) => e instanceof NavigationEnd),
@@ -427,8 +440,11 @@ export class Shell {
     let path = pathOf(this.router.url);
     this.router.events.pipe(takeUntilDestroyed()).subscribe((e) => {
       if (e instanceof NavigationStart) trigger = e.navigationTrigger ?? 'imperative';
+      if (e instanceof NavigationSkipped && e.code === NavigationSkippedCode.IgnoredSameUrlNavigation && fromMenu(this.router))
+        return void this.openAgain();
       if (!(e instanceof NavigationEnd)) return;
       const next = pathOf(e.urlAfterRedirects);
+      if (next === path && fromMenu(this.router)) void this.openAgain();
       if (next !== path && trigger !== 'popstate' && canScroll()) window.scrollTo({ top: 0, left: 0 });
       path = next;
     });
@@ -447,6 +463,16 @@ export class Shell {
       if (f === 'ALL' || !this.access.current().id) return;
       if (!this.barangays().includes(f)) untracked(() => this.access.scopeFilter.set('ALL'));
     });
+  }
+
+  /** The open page's own menu link was pressed: it opens afresh, with no filter and no search (core/menu-link.ts). */
+  private async openAgain() {
+    this.menuOpen.set(false);
+    const outlet = this.outlet();
+    if (!outlet || !(await openAfresh(outlet, this.outlets, this.router)) || this.gone) return;
+    // A tab inside the page went away with it. A link of the side menu keeps the focus.
+    if (document.activeElement === document.body) document.getElementById('main')?.focus({ preventScroll: true });
+    if (canScroll()) window.scrollTo({ top: 0, left: 0 });
   }
 
   private async openReliefToSuperAdmin(url: string) {

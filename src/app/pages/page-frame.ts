@@ -3,6 +3,7 @@ import { Title } from '@angular/platform-browser';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { GroupBar } from '../core/group-bar';
+import { MENU_LINK } from '../core/menu-link';
 import { Tab } from '../core/nav';
 import { Icon } from '../core/ui';
 import { AccessTabs } from './access-tabs';
@@ -97,7 +98,7 @@ export interface BannerFigure {
       <div class="viewrow">
         <nav class="grouptabs segbar" [attr.aria-label]="row.label + ' sections'">
           @for (t of row.tabs; track t.path) {
-            <a [routerLink]="t.path" [attr.aria-current]="t === row.current ? 'page' : null">{{ t.label }}</a>
+            <a [routerLink]="t.path" [info]="menuLink" [attr.aria-current]="t === row.current ? 'page' : null">{{ t.label }}</a>
           }
         </nav>
         <ng-container [ngTemplateOutlet]="besideTabsSlot" />
@@ -163,6 +164,7 @@ export interface BannerFigure {
 })
 export class PageFrame implements OnInit, OnDestroy {
   private readonly bar = inject(GroupBar);
+  protected readonly menuLink = MENU_LINK;
   /** The open Sakuna or Residents group's tabs, when this banner is the one that draws them (core/group-bar.ts). */
   protected readonly groupRow = computed(() => (this.bar.owner() === this ? this.bar.row() : null));
   ngOnInit() {

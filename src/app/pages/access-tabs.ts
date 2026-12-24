@@ -4,6 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { AccessService, canOpenSub } from '../core/access';
 import { hiddenInNav } from '../core/guards';
+import { MENU_LINK } from '../core/menu-link';
 
 /**
  * The one tab row of an Access control section (owner, 17 Dec 2026: "tidy up this ui"). Staff permissions, Office
@@ -32,7 +33,7 @@ const SECTIONS: Record<string, { label: string; link: string; sub?: string }[]> 
     @if (tabs().length > 1) {
       <nav class="segbar" [attr.aria-label]="label()">
         @for (t of tabs(); track t.link) {
-          <a [routerLink]="t.link" [class.on]="t.link === here()" [attr.aria-current]="t.link === here() ? 'page' : null">{{ t.label }}</a>
+          <a [routerLink]="t.link" [info]="menuLink" [class.on]="t.link === here()" [attr.aria-current]="t.link === here() ? 'page' : null">{{ t.label }}</a>
         }
       </nav>
     }
@@ -42,6 +43,7 @@ const SECTIONS: Record<string, { label: string; link: string; sub?: string }[]> 
 export class AccessTabs {
   /** The Access control section: roles, admin-users, permissions or audit-log. */
   readonly section = input.required<string>();
+  protected readonly menuLink = MENU_LINK;
   private readonly router = inject(Router);
   private readonly url = toSignal(
     this.router.events.pipe(
