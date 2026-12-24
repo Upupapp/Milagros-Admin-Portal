@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { reasonText } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
+import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advisory-scope';
 import { INCIDENT_TYPE_LABELS } from '../../core/incident-register-api';
 import {
   BlockState,
@@ -163,7 +164,7 @@ const SECTION_ICON: Record<string, string> = {
       </app-overview-block>
 
       <app-overview-block heading="Advisories in effect" span="one" subject="Advisories in effect" [state]="advItemsState()" [source]="advItemsSrc()" [error]="adv.error()" [notes]="advNotes()" (retry)="adv.retry()"
-        emptyText="No advisories are in effect now." [link]="advisoriesLink()">
+        [emptyText]="noAdvisories()" [link]="advisoriesLink()">
         <ul class="advs">@for (a of advItems(); track a.id) {
           <li>@if (a.link) { <a [routerLink]="a.link"><span class="t">{{ a.title }}</span><span class="s"><span [class]="'pill plain ' + a.tone">{{ a.level }}</span> {{ a.area }}</span></a> }
             @else { <span class="t">{{ a.title }}</span><span class="s"><span [class]="'pill plain ' + a.tone">{{ a.level }}</span> {{ a.area }}</span> }</li>
@@ -484,6 +485,8 @@ export class SakunaOverview {
     [
       this.note(this.advMState(), 'Advisories', this.advManaged()),
       this.note(this.advLState(), 'Older-app advisories', this.advLegacy()),
+      // M8: with some listed, a limited person is told what the list leaves out (an empty one says it in its own line).
+      this.ownArea() && this.advItems().length ? advisoriesLeftOut(this.ownArea()) : '',
     ].filter(Boolean),
   );
   readonly reliefNotes = computed(() =>
@@ -927,7 +930,8 @@ export class SakunaOverview {
             ' Warning · ' +
             adv.lv('info') +
             ' Info' +
-            (al?.in_effect_now ? ' · ' + formatCount(al.in_effect_now) + ' older-app not counted' : ''),
+            (al?.in_effect_now ? ' · ' + formatCount(al.in_effect_now) + ' older-app not counted' : '') +
+            (this.ownArea() ? ' · town-wide ones not counted' : ''),
           link: this.links().advisories,
         };
 
@@ -1004,6 +1008,9 @@ export class SakunaOverview {
     return [active, awaiting, responding, inEffect, open, families, people, releases];
   });
 
+  /** Edge matrix M8 (25 Dec 2026): a limited person isn't given the town-wide advisories, so no figure here speaks for them. */
+  private readonly ownArea = computed(() => limitedArea(this.access.current()));
+  protected readonly noAdvisories = computed(() => noAdvisoryLine(this.ownArea(), 'No advisories are in effect now.'));
   /** QA-04 M3: advisories in effect as the board counts them: the managed ones only. */
   protected readonly advCount = computed(() => {
     const src = this.am();
@@ -1470,7 +1477,7 @@ export class SakunaOverview {
         const { now, lv } = this.advCount();
         return {
           value: formatCount(now),
-          sub: 'In effect · ' + lv('danger') + ' danger',
+          sub: 'In effect · ' + lv('danger') + ' danger' + (this.ownArea() ? ' · town-wide ones not counted' : ''),
           mini: {
             kind: 'segments',
             parts: [

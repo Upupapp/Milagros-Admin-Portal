@@ -76,6 +76,7 @@ import { IncidentProgress } from '../step-progress';
 import { RequestChat } from '../request-chat';
 import { statusTone } from '../../core/incident-register-api';
 import { BannerFigure, PageFrame } from '../page-frame';
+import { ScopeNote } from '../scope-note';
 import { BackLink } from '../back-link';
 import { DupSubject, PossibleDuplicates } from './possible-duplicates';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from '../board/board-kit';
@@ -492,6 +493,7 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
     LiveUpdates,
     OfficeAssignmentHint,
     PageFrame,
+    ScopeNote,
     BoardTabs,
     BackLink,
     Icon,
@@ -5293,6 +5295,7 @@ export class LiveCommandPage {
   readonly shiftRows = computed(() => this.resources().filter((r) => !r.resource.reserved_quantity));
   readonly shiftOut = computed(() => this.resources().filter((r) => r.resource.reserved_quantity > 0));
   readonly shiftOutNames = computed(() => listWords(this.shiftOut().map((r) => r.resource.name)));
+  /** Who records readiness checks: Verify, for the whole municipality (edge matrix M13: Dispatch's button asks the same). */
   canCheckShift() {
     return this.municipal() && this.permission('Verify');
   }

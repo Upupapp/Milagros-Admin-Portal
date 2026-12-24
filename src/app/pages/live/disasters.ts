@@ -1,8 +1,10 @@
 import { Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
+import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advisory-scope';
 import { ApiError, describeError } from '../../core/api-client';
 import { Clock } from '../../core/clock';
 import {
@@ -312,7 +314,8 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
               </section>
               <section class="bcard rise d2" aria-labelledby="dz-adv-h">
                 <h2 id="dz-adv-h">{{ advLinked() ? 'Advisories for this disaster' : 'Advisories in effect' }}</h2>
-                @if (advState() === 'ok' && !advLinked()) { <p class="bnote">Advisories aren’t linked to a disaster yet; these are all the advisories in effect now.</p> }
+                @if (advState() === 'ok' && !advLinked()) { <p class="bnote">Advisories aren’t linked to a disaster yet; these are all the advisories in effect now{{ ownArea() ? ' that you are given' : '' }}.</p> }
+                @if (advList().length && ownArea()) { <p class="bnote">{{ leftOut(ownArea()) }}</p> }
                 @if (!canAdvisories()) { <p class="bempty">Advisories need Advisories &amp; alerts access.</p> }
                 @else if (advState() === 'latest') { <p class="bempty" role="status">Advisories for a disaster need the latest server.</p> }
                 @else if (advState() === 'error') { <p class="bempty" role="alert">{{ advError() }}</p> }
@@ -320,7 +323,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                   <ul class="advs">@for (a of advList(); track a.id) {
                     <li><a [routerLink]="['/sakuna/advisories-and-alerts/review', a.id]"><span class="t">{{ a.title }}</span><span class="s"><span [class]="'tag ' + a.tone">{{ a.level }}</span> Published {{ short(a.published_at) }}</span>@if (a.outdated) { <span class="o">{{ a.outdated }}. Publish a new one, then withdraw this one.</span> }</a></li>
                   }</ul>
-                } @else if (advState() === 'ok') { <p class="bempty">{{ advLinked() ? 'No advisory linked to this disaster is in effect.' : 'No advisories are in effect now.' }}</p> }
+                } @else if (advState() === 'ok') { <p class="bempty">{{ noAdvisory() }}</p> }
                 @if (canPublish()) { <a class="btn small" routerLink="/sakuna/advisories-and-alerts/compose" [queryParams]="{ disaster: it.disaster.name, event: it.disaster.id }">Publish an advisory</a> }
               </section>
             </div>
@@ -397,7 +400,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
           @case ('evacuation') {
             <section class="bcard rise d1" aria-labelledby="dz-ev-h">
               <h2 id="dz-ev-h">People in evacuation centers</h2>
-              <p class="bnote">People in centers are counted for the whole municipality, not per disaster.</p>
+              <p class="bnote">{{ evacScope() }}</p>
               <!-- Connected modules (23 Dec 2026): today's figures here, not only links away. -->
               @if (evac(); as m) {
                 <dl class="evnums">
@@ -657,6 +660,11 @@ export class Disasters {
     this.openPage.set(0);
     this.donePage.set(0);
   }
+  /** Edge matrix O1 (25 Dec 2026): the list's search and state chip, from its address (`?q=`, `?state=`). */
+  private readList(p: ParamMap) {
+    this.find(p.get('q') ?? '');
+    this.pick(this.showOptions().find((o) => o.key === p.get('state'))?.key ?? 'all');
+  }
   private matches(i: DisasterItem) {
     return textHas(i.disaster.name, this.q());
   }
@@ -852,6 +860,15 @@ export class Disasters {
   private readonly analyticsApi = inject(SakunaAnalyticsApi);
   protected readonly canIncidents = computed(() => this.opens('incident-reports') || this.opens('command-and-response'));
   protected readonly canAdvisories = computed(() => this.opens('advisories-and-alerts'));
+  /** Edge matrix M5 and M8 (25 Dec 2026): the barangays a limited person sees, in words; '' for whole-town staff. */
+  protected readonly ownArea = computed(() => limitedArea(this.access.current()));
+  protected readonly leftOut = advisoriesLeftOut;
+  protected noAdvisory() {
+    return noAdvisoryLine(
+      this.ownArea(),
+      this.advLinked() ? 'No advisory linked to this disaster is in effect.' : 'No advisories are in effect now.',
+    );
+  }
   /** Linking happens on the case itself (Command & response, Edit): the list opens on the reports not linked yet. */
   protected readonly canLink = computed(
     () => this.opens('command-and-response') && can(this.access.current(), 'sakuna', 'Command & response', 'Edit'),
@@ -1016,8 +1033,10 @@ export class Disasters {
           adv === 'latest'
             ? 'This needs the latest server'
             : this.advLinked()
-              ? 'Linked to this disaster'
-              : 'All in effect now, not by disaster',
+              ? 'Linked to this disaster' + (this.ownArea() ? '; town-wide ones not counted' : '')
+              : this.ownArea()
+                ? 'Only to ' + this.ownArea() + '; town-wide ones not counted'
+                : 'All in effect now, not by disaster',
         link: this.canAdvisories() ? '/sakuna/advisories-and-alerts' : null,
         query: null,
       },
@@ -1047,7 +1066,16 @@ export class Disasters {
       }
     }
   }
-  /** Today's center figures for the Evacuation tab (whole municipality; the server does not split them by disaster). */
+  /**
+   * Edge matrix M5 (25 Dec 2026): whose centers the Evacuation tab counts. Staff limited to some barangays are given
+   * their own centers only, and read Tawad's number as the town's.
+   */
+  protected readonly evacScope = computed(() =>
+    this.ownArea()
+      ? 'Only the centers in ' + this.ownArea() + ' are counted, not the whole municipality, and not per disaster.'
+      : 'People in centers are counted for the whole municipality, not per disaster.',
+  );
+  /** Today's center figures for the Evacuation tab, for the person's barangays (the server does not split them by disaster). */
   protected readonly evac = signal<NonNullable<CentreAnalytics['managed']['data']> | null>(null);
   protected readonly evacSay = signal('');
   protected readonly evacTop = computed(() =>
@@ -1154,7 +1182,9 @@ export class Disasters {
         text:
           num(people) +
           (people === 1 ? ' person is' : ' people are') +
-          ' still in evacuation centers (all centers, not only for this disaster)',
+          ' still in evacuation centers (' +
+          (this.ownArea() ? 'only the centers in ' + this.ownArea() + ', and' : 'all centers,') +
+          ' not only for this disaster)',
         link: this.opens('centre-profiles') || this.opens('evacuation-centres') ? '/sakuna/evacuation-centres' : null,
         query: { status: 'in-use' },
       });
@@ -1177,7 +1207,11 @@ export class Disasters {
       });
     const advs = this.advState() === 'ok' ? this.advList() : [],
       adv = advs.length,
-      all = this.advLinked() ? '' : ' (all advisories, not only for this disaster)';
+      all = this.advLinked()
+        ? ''
+        : this.ownArea()
+          ? ' (not only for this disaster; ones for the whole municipality aren’t listed)'
+          : ' (all advisories, not only for this disaster)';
     if (adv === 1)
       out.push({
         key: 'advisories',
@@ -1251,6 +1285,7 @@ export class Disasters {
                 ? 'Advisories for a disaster need the latest server.'
                 : this.advError() || 'The advisories could not be read.',
             advLinked: this.advLinked(),
+            ownArea: this.ownArea(),
           },
           this.access.current().role,
         ),
@@ -1292,6 +1327,13 @@ export class Disasters {
     // `?start=1` (the import's "Start a disaster record") opens the start form on the list.
     const q = route.snapshot.queryParamMap;
     this.then = q.get('then');
+    if (!route.snapshot.paramMap.get('id')) {
+      this.readList(q);
+      keepInAddress(
+        () => ({ q: this.q().trim() || null, state: this.show() === 'all' ? null : this.show() }),
+        (p) => this.readList(p),
+      );
+    }
     if (!route.snapshot.paramMap.get('id') && q.get('start') === '1' && this.canManage()) this.openForm();
   }
 

@@ -14,11 +14,12 @@ import { RegisterItem, typeLabel } from '../../core/incident-register-api';
 import { num } from '../../core/money';
 import type { PrintSection, PrintSheet } from '../../core/print';
 import type { ReliefCycle } from '../../core/relief-api';
+import { noAdvisoryLine } from '../../core/advisory-scope';
 import { DISASTER_STATE_LABEL, phaseLabel } from '../../core/status';
 import { isClosed } from './incident-map';
 import { operationStatus } from './relief-operations';
 
-/** Centers now, for the whole municipality (the server does not split them by disaster). */
+/** Centers now, for the person's barangays (the server does not split them by disaster). */
 export interface CentresNow {
   people: number | null;
   families: number | null;
@@ -52,6 +53,8 @@ export interface Situation {
   advisories: AdvisoryNow[] | null;
   advSay: string;
   advLinked: boolean;
+  /** The barangays a limited person's centers and advisories are for (core/advisory-scope.ts); '' for whole-town staff. */
+  ownArea?: string;
 }
 
 /** The signal number an advisory's title names ("Signal no. 2", "Signal #2", "signal 2"), or 0 when it names none. */
@@ -155,7 +158,8 @@ function centresPart(s: Situation): PrintSection {
             num(c.open) +
             (c.open === 1 ? ' open center' : ' open centers') +
             (c.left === null ? '' : ' · ' + fig(c.left, 'place', 'places') + ' left'),
-          'All centers in the municipality, not only for this disaster. Fullest first:',
+          (s.ownArea ? 'Only the centers in ' + s.ownArea + ', not the whole municipality, and' : 'All centers in the municipality,') +
+            ' not only for this disaster. Fullest first:',
         ]
       : [],
     heads: ['Center', 'People inside', 'Capacity'],
@@ -164,7 +168,11 @@ function centresPart(s: Situation): PrintSection {
       x.present === null ? 'Not counted' : num(x.present),
       x.capacity === null ? 'Not set' : num(x.capacity),
     ]),
-    empty: c ? 'No one is in a center now.' : s.centresSay || NOT_IN_ACCESS,
+    empty: c
+      ? s.ownArea
+        ? 'No one is in a center in ' + s.ownArea + ' now.'
+        : 'No one is in a center now.'
+      : s.centresSay || NOT_IN_ACCESS,
   };
 }
 
@@ -215,6 +223,9 @@ function advisoryPart(s: Situation, now: number): PrintSection {
     title: s.advLinked ? 'Advisories for this disaster' : 'Advisories in effect',
     lines: [
       ...(a && !s.advLinked && a.length ? ['Every advisory in effect now: advisories are not linked to a disaster yet'] : []),
+      ...(a?.length && s.ownArea
+        ? ['Only those that go to ' + s.ownArea + ' and nowhere else; ones for the whole municipality are not listed']
+        : []),
       // Matrix S S2.69: an advisory naming another signal is said, so the Mayor does not read it as today's.
       ...(a ?? []).filter(old).map((x) => `Out of date: “${x.title}”. ${old(x)}; a new advisory is needed.`),
     ],
@@ -225,7 +236,7 @@ function advisoryPart(s: Situation, now: number): PrintSection {
       x.area || 'Not recorded',
       dayTime(x.published_at, now),
     ]),
-    empty: a ? 'No advisory is in effect.' : s.advSay || NOT_IN_ACCESS,
+    empty: a ? noAdvisoryLine(s.ownArea ?? '') : s.advSay || NOT_IN_ACCESS,
   };
 }
 

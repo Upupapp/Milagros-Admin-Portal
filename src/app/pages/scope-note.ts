@@ -7,10 +7,12 @@ import { Icon } from '../core/ui';
 export type ScopeMode = 'whole' | 'applied';
 
 /** The words for the top barangay filter on a page, or '' when the filter shows every barangay the person has. */
-export function scopeWords(filter: string, mode: ScopeMode, partial = ''): string {
+export function scopeWords(filter: string, mode: ScopeMode, partial = '', limited = false): string {
   if (!filter || filter === 'ALL') return '';
   if (partial) return barangayName(filter) + ': ' + partial;
-  return mode === 'applied' ? barangayName(filter) + ' only' : 'Whole town: this page doesn’t filter by barangay';
+  return mode === 'applied'
+    ? barangayName(filter) + ' only'
+    : (limited ? 'All your barangays' : 'Whole town') + ': this page doesn’t filter by barangay';
 }
 
 /**
@@ -36,5 +38,7 @@ export class ScopeNote {
   readonly partial = input('');
   private readonly access = inject(AccessService);
   // A page's test may stand in a person without the filter: that reads as every barangay.
-  protected readonly text = computed(() => scopeWords(this.access.scopeFilter?.() ?? 'ALL', this.mode(), this.partial()));
+  protected readonly text = computed(() =>
+    scopeWords(this.access.scopeFilter?.() ?? 'ALL', this.mode(), this.partial(), Array.isArray(this.access.current?.()?.scope)),
+  );
 }

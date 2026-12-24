@@ -493,6 +493,17 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Advisories in effect')).toContain('Open Advisories & alerts');
   });
 
+  it('Edge matrix M8 (25 Dec 2026): staff limited to a barangay are told that town-wide advisories are not in the figure or the list', async () => {
+    const me = { superAdmin: false, scope: ['Tawad'], tabs: { sakuna: { subs: ['advisories-and-alerts'], items: {} } } };
+    const some = await render({}, me);
+    expect(some.tile('Advisories in effect')).toContain('town-wide ones not counted');
+    expect(some.block('Advisories in effect')).toContain('You see only the advisories that go to Barangay Tawad and nowhere else.');
+    TestBed.resetTestingModule();
+    const none = await render({ advisories: { ...ADVISORIES, in_effect_items: [] } }, me);
+    expect(none.block('Advisories in effect')).toContain('No advisory that goes only to Barangay Tawad is in effect.');
+    expect(none.block('Advisories in effect')).not.toContain('No advisories are in effect now.');
+  });
+
   it('board 1: an older server without the new fields says so calmly, and the rest of the page works', async () => {
     const { active: _a, ...oldInc } = INCIDENTS;
     const { in_effect_items: _i, ...oldAdv } = ADVISORIES;

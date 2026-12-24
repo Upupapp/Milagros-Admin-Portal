@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { WritableSignal, signal } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
@@ -1351,6 +1351,43 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     expect(card.querySelector('.sendhead .muted')!.textContent).toBe('1 team · Sample medical team');
     expect(card.querySelector('.sendpart button.primary')!.textContent!.trim()).toBe('Send the team');
+  });
+  it('Edge matrix M13 (25 Dec 2026): limited staff with Verify are told why they can’t check a team on Dispatch, before pressing', async () => {
+    const { fixture, el, page } = await render(['View', 'Dispatch', 'Verify'], caseAt('validated', null), 'dispatch');
+    page.resources.set([
+      {
+        resource: {
+          id: 't1',
+          name: 'Sample rescue boat',
+          kind: 'team',
+          office_id: 'office',
+          quantity: 1,
+          reserved_quantity: 0,
+          capabilities: [{ capability: 'medical', quantity: 4, unit: 'persons' }],
+          lead_person_id: '',
+          member_person_ids: [],
+          barangay_ids: [],
+          notes: '',
+          readiness: null,
+        },
+        readiness_current: false,
+        reason: 'readiness_missing_or_expired',
+        available_quantity: 1,
+      },
+    ] as never);
+    fixture.detectChanges();
+    const check = () => el.querySelector<HTMLButtonElement>('details.tfold button.btn')!;
+    expect(check().textContent!.trim()).toBe('Check readiness');
+    expect(check().disabled).toBe(false);
+    const words = 'Readiness checks are done by staff who cover the whole municipality.';
+    expect(el.textContent).not.toContain(words);
+    const me = TestBed.inject(AccessService).current as unknown as WritableSignal<Person>;
+    me.update((p) => ({ ...p, scope: ['Tawad'] }));
+    await until(
+      () => check().disabled,
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector('details.tfold')!.textContent).toContain(words);
   });
   it('Close-B: the closure review shows the report on the left and the decision in the side column, the map one press away', async () => {
     const proposed = {

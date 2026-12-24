@@ -7,6 +7,7 @@ import { AUDIENCE_LABELS, ComposeStash, audienceSource, canManageAudiences } fro
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
+import { ScopeNote } from '../scope-note';
 import { Pager, pageOf } from '../pager';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
@@ -34,10 +35,10 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
  */
 @Component({
   selector: 'app-advisory-audiences',
-  imports: [BackLink, PageFrame, ListState, ConfirmDialog, Pager, Icon],
+  imports: [BackLink, PageFrame, ScopeNote, ListState, ConfirmDialog, Pager, Icon],
   template: `
     <a class="back" [appBackLink]="backLink()" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label(backLabel()) }}</a>
-    <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisory audiences" desc="Groups of residents an advisory can go to." [live]="live" [action]="canManage() ? 'New audience' : ''" (act)="startNew()" />
+    <app-page-frame [tab]="tab" active="advisories-and-alerts" title="Advisory audiences" desc="Groups of residents an advisory can go to." [live]="live" [action]="canManage() ? 'New audience' : ''" (act)="startNew()"><app-scope-note inBanner /></app-page-frame>
     @if (!canManage()) {
       <section class="card stack"><h2>Audiences are not in your access</h2><p class="muted">Setting up audiences needs {{ live ? 'Manage advisory targeting' : 'Publish' }} on Advisories & alerts.</p></section>
     } @else {

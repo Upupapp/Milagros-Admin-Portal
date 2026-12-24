@@ -17,6 +17,7 @@ import {
   SECTION_KEY,
   Source,
   barangayChoices,
+  barangayLinkProblem,
   compareWords,
   daysIn,
   deniedSource,
@@ -87,8 +88,11 @@ export class OverviewController {
   readonly words = computed(() => compareWords(this.filters().preset, daysIn(this.filters().from, this.filters().to)));
   readonly rangeLine = computed(() => rangeText(this.filters().from, this.filters().to) + ' (Manila)');
   readonly presetLabel = computed(() => PRESETS.find((p) => p.key === this.filters().preset)!.label);
-  /** QA2-20: dates in the address that can't be used are said, not silently replaced. */
-  readonly addressProblem = computed(() => {
+  /** QA2-20 and edge matrix M10: dates or a barangay in the address that can't be used are said, not silently replaced. */
+  readonly addressProblem = computed(() =>
+    [this.dateProblem(), barangayLinkProblem(this.query()['barangay'], this.choices())].filter(Boolean).join(' '),
+  );
+  private readonly dateProblem = computed(() => {
     const q = this.query(),
       from = q['from'] ?? '',
       to = q['to'] ?? '';

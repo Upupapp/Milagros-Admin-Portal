@@ -441,6 +441,70 @@ describe('Sakuna step 2: Disasters', () => {
     await vi.waitFor(() => expect(none.text()).toContain('Today’s counts aren’t in your access.'));
   });
 
+  it('Edge matrix O1 (25 Dec 2026): the list’s search and state chip are in its address, for Back and a reload', async () => {
+    const list = [
+      item(disaster()),
+      item(disaster({ id: 'd2', name: 'Sample flood', hazard: 'flood', level: 'none', state: 'monitoring' }), null),
+      item(disaster({ id: 'd3', name: 'Sample quake', state: 'monitoring' }), null),
+    ];
+    const s = await setup({ list, url: '/sakuna/disasters?state=monitoring&q=flood' });
+    const router = TestBed.inject(Router),
+      box = () => s.el().querySelector<HTMLInputElement>('input[placeholder="Find a disaster by name"]')!,
+      on = () => Array.from(s.el().querySelectorAll('button[aria-pressed="true"]')).map((b) => b.textContent!.trim().split(/\s/)[0]);
+    await until(() => s.text().includes('Sample flood'));
+    expect(box().value).toBe('flood');
+    expect(on()).toEqual(['Monitoring']);
+    expect(s.text()).not.toContain('Sample quake');
+    box().value = 'quake';
+    box().dispatchEvent(new Event('input'));
+    await until(() => s.text().includes('Sample quake') && router.url === '/sakuna/disasters?state=monitoring&q=quake');
+    // The menu's own link starts over.
+    await s.go('/sakuna/disasters');
+    await until(() => box().value === '' && on().join() === 'All');
+    expect(router.url).toBe('/sakuna/disasters');
+  });
+
+  it('Edge matrix M5 and M8 (25 Dec 2026): staff limited to Tawad read whose centers and advisories they see, never the town’s', async () => {
+    const managed = {
+      status: 'available',
+      reasons: [],
+      complete: true,
+      checked_at: '',
+      data: { reported_open_centres: 1, present_people: 5, present_families: 2, capacity_residual_people: 35, by_centre: [] },
+    };
+    const tawad = person(
+      { 'Reports & executive': ['View'], 'Evacuation centres': ['View'], 'Advisories & alerts': ['View'] },
+      { scope: ['Tawad'] },
+    );
+    const s = await setup({
+      url: '/sakuna/disasters/d1?tab=evacuation',
+      who: tawad,
+      centres: { managed },
+      advisories: { ...ADVISORIES, managed: { ...ADVISORIES.managed, data: { in_effect_now: 0 } }, in_effect_items: [] },
+    });
+    await until(() => s.text().includes('People inside'));
+    expect(s.text()).toContain('Only the centers in Barangay Tawad are counted, not the whole municipality, and not per disaster.');
+    expect(s.text()).not.toContain('counted for the whole municipality');
+    await s.go('/sakuna/disasters/d1');
+    await until(() => s.text().includes('No advisory that goes only to Barangay Tawad is in effect.'));
+    expect(s.text()).toContain('One for the whole municipality may be: it isn’t listed here, and residents see it in the app.');
+    expect(s.text()).not.toContain('No advisories are in effect now.');
+    // The printed page says the same.
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    Array.from(s.el().querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Print situation now')!
+      .click();
+    await until(() => print.mock.calls.length > 0);
+    const sheet = document.querySelector('body > .print-sheet')!.textContent!;
+    expect(sheet).toContain('Only the centers in Barangay Tawad, not the whole municipality, and not only for this disaster.');
+    expect(sheet).toContain('No advisory that goes only to Barangay Tawad is in effect.');
+    TestBed.resetTestingModule();
+    // With some listed, the page still says what the list leaves out.
+    const some = await setup({ url: '/sakuna/disasters/d1', who: tawad });
+    await until(() => some.text().includes('Sample flood advisory'));
+    expect(some.text()).toContain('You see only the advisories that go to Barangay Tawad and nowhere else.');
+  });
+
   it('shows the evacuees on record from imported lists on the Overview, linked to the lists, only when there are some', async () => {
     const one = item(disaster());
     one.figures.evacuees_recorded = { families: 12, people: 1234 };

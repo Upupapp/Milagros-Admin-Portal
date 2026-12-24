@@ -19,6 +19,8 @@ describe('the top barangay filter is never ignored silently (matrix G M11)', () 
     expect(scopeWords('Tawad', 'whole')).toBe('Whole town: this page doesn’t filter by barangay');
     expect(scopeWords('Tawad', 'applied')).toBe('Barangay Tawad only');
     expect(scopeWords('Tawad', 'whole', 'requests only')).toBe('Barangay Tawad: requests only');
+    // Staff with two barangays never had the whole town (25 Dec 2026).
+    expect(scopeWords('Tawad', 'whole', '', true)).toBe('All your barangays: this page doesn’t filter by barangay');
   });
 
   it('shows beside the title once a barangay is chosen, and goes when the filter is back on all', () => {

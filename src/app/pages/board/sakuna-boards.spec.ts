@@ -3,9 +3,10 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { appContactSections } from './sakuna-hotlines-board';
 import { routes } from '../../app.routes';
-import { AccessService } from '../../core/access';
+import { AccessService, StaffMe } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { Call, fakeBackend } from '../../../testing/fake-api';
+import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { until } from '../../../testing/until';
 import { dateTime } from '../../core/dates';
 
@@ -295,6 +296,101 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(ended('TEST synthetic advisory drill')).toBe('Withdrawn ' + dateTime(drillWithdrawnAt));
     expect(ended('TEST synthetic expired advisory')).toBe('Ended ' + dateTime(old.content.expires_at));
     expect(t.text()).not.toContain('ends in');
+    // Edge matrix O11 (25 Dec 2026): the one that ended last is first, whatever its level or its planned end.
+    const order = [
+      ['TEST synthetic withdrawn advisory', withdrawnAt],
+      ['TEST synthetic advisory drill', drillWithdrawnAt],
+      ['TEST synthetic expired advisory', old.content.expires_at],
+    ]
+      .sort((a, b) => Date.parse(b[1]) - Date.parse(a[1]))
+      .map((x) => x[0]);
+    expect(Array.from(t.body.querySelectorAll('.alist tbody tr .at')).map((x) => x.textContent)).toEqual(order);
+  });
+
+  it('Edge matrix O11 (25 Dec 2026): History starts with the advisory that ended last, not the most serious one', async () => {
+    const now = Date.now();
+    const row = (id: string, title: string, level: string, ended: number) => ({
+      id,
+      version: 2,
+      state: 'Published',
+      office_id: 'o1',
+      content_revision: 1,
+      published_at: iso(now - 90 * HOUR),
+      content: {
+        office_id: 'o1',
+        title,
+        authority: 'MDRRMO',
+        level,
+        audience: 'municipality_public',
+        community_ids: [],
+        body: 'Synthetic.',
+        issued_at: iso(now - 90 * HOUR),
+        expires_at: iso(ended),
+      },
+    });
+    const items = [
+      row('a', 'TEST old danger', 'danger', now - 60 * HOUR),
+      row('b', 'TEST newest information', 'info', now - 2 * HOUR),
+      row('c', 'TEST middle warning', 'warning', now - 30 * HOUR),
+    ];
+    const t = await open('/sakuna/advisories-and-alerts?view=history', (c) =>
+      c.path === '/staff/alert-advisories' ? { status: 200, body: { items, next_cursor: null } } : undefined,
+    );
+    await t.settle(() => t.body.querySelectorAll('.alist tbody tr').length === 3);
+    expect(Array.from(t.body.querySelectorAll('.alist tbody tr .at')).map((x) => x.textContent)).toEqual([
+      'TEST newest information',
+      'TEST middle warning',
+      'TEST old danger',
+    ]);
+  });
+
+  /** Barangay Tawad staff with View on advisories: the server gives them only the advisories that go to Tawad alone. */
+  const openAsTawad = (url: string, items: unknown[]) => {
+    const me: StaffMe = structuredClone(STAFF_ME.tawad1);
+    me.person.tabs['sakuna'].subs.push('advisories-and-alerts');
+    me.person.tabs['sakuna'].items['Advisories & alerts'] = ['View'];
+    me.sidebar.find((x) => x.key === 'sakuna')!.subs.push({ label: 'Advisories & alerts', slug: 'advisories-and-alerts' });
+    return open(
+      url,
+      (c) => {
+        if (c.path === '/staff/me') return { status: 200, body: me };
+        if (c.path === '/staff/alert-advisories') return { status: 200, body: { items, next_cursor: null } };
+        return undefined;
+      },
+      'tawad1',
+    );
+  };
+
+  it('Edge matrix M8 (25 Dec 2026): staff limited to Tawad never read that no advisory is in effect', async () => {
+    const t = await openAsTawad('/sakuna/advisories-and-alerts', []);
+    await t.settle(() => t.text().includes('No advisory only for Barangay Tawad is live'));
+    expect(t.text()).toContain('One for the whole municipality may be in effect, and residents see it in the app.');
+    expect(t.text()).not.toContain('No advisory is in effect');
+    expect(t.text()).not.toContain('All quiet');
+  });
+
+  it('Edge matrix M8 and M11 (25 Dec 2026): with one live, the board says what the list leaves out and that it doesn’t follow the barangay at the top', async () => {
+    const now = Date.now();
+    const content = {
+      office_id: 'o1',
+      title: 'TEST synthetic Tawad advisory',
+      authority: 'MDRRMO',
+      level: 'warning',
+      audience: 'communities',
+      community_ids: ['c1'],
+      body: 'Synthetic.',
+      issued_at: iso(now - HOUR),
+      expires_at: iso(now + HOUR),
+    };
+    const row = { id: 'd1', version: 1, state: 'Published', office_id: 'o1', content_revision: 1, published_at: iso(now - HOUR), content };
+    // Asking for another level than the one live doesn't read as none for the town either.
+    const t = await openAsTawad('/sakuna/advisories-and-alerts?level=danger', [row]);
+    await t.settle(() => t.text().includes('No Danger advisory that goes only to Barangay Tawad is in effect.'));
+    expect(t.text()).toContain('You see only the advisories that go to Barangay Tawad and nowhere else.');
+    // M11: the barangay chosen at the top doesn't change this page, and it says so.
+    expect(t.text()).not.toContain('this page doesn’t filter by barangay');
+    TestBed.inject(AccessService).scopeFilter.set('Tawad');
+    await t.settle(() => t.text().includes('All your barangays: this page doesn’t filter by barangay'));
   });
 
   it('E2E round 9 (11 Dec 2026): History shows no level on a withdrawn advisory, and its time line names when it was withdrawn', async () => {
@@ -552,6 +648,54 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     );
     expect(t.text()).toContain('2 open · 1 overdue');
     expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/coverage/w1?step=Follow-up');
+  });
+
+  it('Edge matrix Q8 (25 Dec 2026): a draft past its end time says to change its dates and is not counted as waiting', async () => {
+    const now = Date.now();
+    const row = (id: string, state: string, title: string, expires: number) => ({
+      id,
+      version: 1,
+      state,
+      office_id: 'o1',
+      content_revision: 1,
+      published_at: null,
+      content: {
+        office_id: 'o1',
+        title,
+        authority: 'MDRRMO',
+        level: 'info',
+        audience: 'municipality_public',
+        community_ids: [],
+        body: 'Synthetic.',
+        issued_at: iso(now - 5 * HOUR),
+        expires_at: iso(expires),
+      },
+    });
+    const items = [
+      row('d1', 'Draft', 'TEST draft still in time', now + HOUR),
+      row('d2', 'Draft', 'TEST draft past its end', now - HOUR),
+      row('p1', 'Approved', 'TEST approved past its end', now - 2 * HOUR),
+    ];
+    const t = await open('/sakuna/advisories-and-alerts?view=approvals', (c) =>
+      c.path === '/staff/alert-advisories' ? { status: 200, body: { items, next_cursor: null } } : undefined,
+    );
+    await t.settle(() => t.body.querySelectorAll('.alist tbody tr').length === 3);
+    const statusOf = (title: string) =>
+      Array.from(t.body.querySelectorAll('.alist tbody tr'))
+        .find((r) => r.textContent!.includes(title))!
+        .querySelectorAll('td')[2]
+        .textContent!.trim();
+    expect(statusOf('TEST draft still in time')).toBe('Draft');
+    expect(statusOf('TEST draft past its end')).toBe('Expired, change the dates');
+    expect(statusOf('TEST approved past its end')).toBe('Expired, change the dates');
+    expect(t.text()).toContain('2 ended before they were published, so they aren’t counted as waiting. Open each one to change its dates.');
+    const chips = Array.from(t.body.querySelectorAll<HTMLButtonElement>('.steps .stepchip'));
+    expect(chips.map((b) => b.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['All 3', 'To review 1', 'To approve 0', 'To publish 0']);
+    const tab = Array.from(t.body.querySelectorAll('app-board-tabs button')).find((b) => b.textContent!.includes('Approvals'))!;
+    expect(tab.querySelector('.n')!.textContent!.trim()).toBe('1');
+    chips[1].click();
+    await t.settle(() => t.body.querySelectorAll('.alist tbody tr').length === 1);
+    expect(t.text()).toContain('TEST draft still in time');
   });
 
   it('QA-04 L7: the advisory composer opens only with Edit advisory, even by typed address', async () => {

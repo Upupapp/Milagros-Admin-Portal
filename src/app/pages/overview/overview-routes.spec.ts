@@ -230,6 +230,11 @@ describe('DB-03: section overview routes and the sidebar (API mode)', () => {
     expect(body.textContent).toContain(
       "The dates in this link can't be used, so the page shows Last 7 days. Choose a start and an end date.",
     );
+    // Edge matrix M10 (25 Dec 2026): so is a barangay the page can't show.
+    await harness.navigateByUrl('/sakuna/overview?barangay=Nowhere');
+    harness.detectChanges();
+    expect(body.textContent).toContain('The barangay in this link isn’t one in Milagros, so the page shows every barangay.');
+    expect(body.textContent).not.toContain("The dates in this link can't be used");
     await harness.navigateByUrl('/dokyu');
     harness.detectChanges();
     expect(body.querySelector('.crumbs')).toBeNull();
