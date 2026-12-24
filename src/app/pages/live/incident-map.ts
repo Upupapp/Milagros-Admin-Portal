@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, model, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { fitPoints, mapPoint, relativePoint, viewportTiles } from '../../core/centre-map';
@@ -52,6 +52,7 @@ const wordList = (words: string[]) =>
 export const isClosed = (p: string | null | undefined) => CLOSED.has(p ?? '');
 
 const W = 768;
+/** The drawing's height for its 768 units of width. A `tall` map is redrawn to the room its card has once it is measured. */
 const SHAPE = { wide: 320, tall: 600 } as const;
 const PAD = 28;
 
@@ -65,6 +66,7 @@ const PAD = 28;
 @Component({
   selector: 'app-incident-map',
   imports: [RouterLink],
+  host: { '[class.tall]': "shape() === 'tall'" },
   template: `
     <div class="im">
       <div class="top">
@@ -73,7 +75,7 @@ const PAD = 28;
         </ul>
         <ng-content select="[mapTools]" />
       </div>
-      <div class="map" role="group" [attr.aria-label]="name()" [style.aspect-ratio]="ratio()" (keydown.escape)="selected.set('')">
+      <div #frame class="map" role="group" [attr.aria-label]="name()" [style.aspect-ratio]="ratio()" (keydown.escape)="selected.set('')">
         <svg [attr.viewBox]="'0 0 ' + w + ' ' + h()" preserveAspectRatio="none" aria-hidden="true">
           <rect class="bg" [attr.width]="w" [attr.height]="h()" />
           @for (x of gridX(); track x) { <path class="grid" [attr.d]="'M' + x + ' 0V' + h()" /> }
@@ -119,6 +121,9 @@ const PAD = 28;
   styles: `
     :host { display: block; min-width: 0; }
     .im { display: flex; flex-direction: column; gap: var(--s-2); }
+    /* Tall: the map takes the height its card has (the list beside it), so no blank is left under it. */
+    :host(.tall) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+    :host(.tall) .im { flex: 1 1 auto; min-height: 0; } :host(.tall) .map { flex: 1 1 auto; min-height: 20rem; } :host(.tall) .plist { min-height: 0; overflow-y: auto; }
     .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-3); }
     .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); color: var(--text); }
     .legend li { display: inline-flex; align-items: center; gap: var(--s-1); }
@@ -149,7 +154,7 @@ export class IncidentMap {
   readonly pins = input<MapPin[]>([]);
   /** The group's accessible name ("Map of active incidents"). */
   readonly name = input('Map of incidents');
-  /** `wide` (the overview and a disaster) or `tall` (beside the Incident reports list). */
+  /** `wide` (the overview and a disaster) or `tall` (beside the Incident reports list: it fills its card's height). */
   readonly shape = input<'wide' | 'tall'>('wide');
   readonly emptyText = input('No incident with a location to show.');
   /** Offer the street map (OpenStreetMap tiles). */
@@ -157,8 +162,11 @@ export class IncidentMap {
   /** The selected pin's id ('' for none); a page can follow it (the Incident reports list selects the same row). */
   readonly selected = model('');
   protected readonly w = W;
-  protected readonly h = computed(() => SHAPE[this.shape()]);
-  protected readonly ratio = computed(() => W + ' / ' + this.h());
+  private readonly frame = viewChild<ElementRef<HTMLElement>>('frame');
+  /** A tall map's height for its width as drawn on the screen; 0 until it is measured. */
+  private readonly measured = signal(0);
+  protected readonly h = computed(() => (this.shape() === 'tall' && this.measured()) || SHAPE[this.shape()]);
+  protected readonly ratio = computed(() => (this.shape() === 'tall' ? null : W + ' / ' + this.h()));
   protected readonly gridX = computed(() => Array.from({ length: 7 }, (_, i) => Math.round(((i + 1) * W) / 8)));
   protected readonly gridY = computed(() => Array.from({ length: 3 }, (_, i) => Math.round(((i + 1) * this.h()) / 4)));
   protected readonly listOpen = signal(false);
@@ -205,6 +213,16 @@ export class IncidentMap {
     effect(() => {
       const key = this.streetKey();
       untracked(() => this.street.set(load<boolean>(key, false) === true));
+    });
+    effect((onCleanup) => {
+      const el = this.frame()?.nativeElement;
+      if (!el || this.shape() !== 'tall' || typeof ResizeObserver === 'undefined') return;
+      const ro = new ResizeObserver((e) => {
+        const { width, height } = e[0].contentRect;
+        if (width > 0 && height > 0) this.measured.set(Math.round((W * height) / width));
+      });
+      ro.observe(el);
+      onCleanup(() => ro.disconnect());
     });
   }
   protected setStreet(on: boolean) {
