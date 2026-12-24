@@ -11,6 +11,7 @@ import { NormalCheckoutModel } from '../../core/normal-checkout-model';
 import { plainKey } from '../../core/plain-words';
 import { dateTime, timeLeft, timeOfDay } from '../../core/dates';
 import { plural } from '../../core/overview';
+import { typedWork } from '../../core/typed-work';
 import { NavHistory } from '../../core/nav-history';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
@@ -360,8 +361,29 @@ export class NormalCheckoutPage {
       this.model.destroy();
     });
   }
+  /**
+   * N24, N25 (25 Dec 2026): who was ticked, the notes and how it was checked. Leaving asks first (`core/typed-work.ts`).
+   * Put back, the people and the notes are; how it was checked is asked again, as it is whenever the room is read again.
+   */
+  readonly typed = typedWork({
+    read: () => ({
+      people: this.model.selected(),
+      departure: this.model.departure(),
+      ways: this.ways(),
+      how: this.wayText(),
+      in_person: this.physicalDeparture(),
+    }),
+    write: (v) => {
+      for (const id of v.people) this.model.toggleMember(id, true);
+      this.model.departure.set(v.departure);
+      this.readRoomSoon();
+    },
+    key: () => 'checkout:' + this.aggregateId(),
+    ask: 'This departure isn’t recorded yet. Leave this page and discard what you entered?',
+  });
   private async start(allowed: boolean) {
     const epoch = ++this.epoch;
+    this.typed.keep();
     this.placeNames.set({});
     this.roomsRead.clear();
     this.model.destroy();
@@ -377,7 +399,12 @@ export class NormalCheckoutPage {
       if (epoch !== this.epoch) return;
       if (c.contract !== 'S06-CHECKOUT-1' || c.actor.person_id !== this.access.current().id || !this.actual())
         throw Error('Checkout access does not match the actual signed-in staff identity.');
+      this.model.beforeClear = () => this.typed.keep();
       await this.model.initialize(c.actor, this.aggregateId());
+      if (epoch !== this.epoch) return;
+      this.typed.settled();
+      if (this.model.current() && this.typed.bringBack())
+        this.say('What you chose before is back', 'Check who is leaving and the notes, then confirm again.');
     } catch (e) {
       if (epoch === this.epoch) this.startError.set(describeError(e));
     } finally {
@@ -700,6 +727,7 @@ export class NormalCheckoutPage {
     const c = this.model.current(),
       r = this.model.receipt();
     if (!c || !r) return;
+    this.typed.settled();
     // Test matrix D6.7: back to the center they left, even when someone of the family is at another center, and "still
     // here" names only the people still at that center.
     const from = r.selection.source?.centre_id ?? this.centreId(),

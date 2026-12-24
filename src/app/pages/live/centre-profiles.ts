@@ -10,6 +10,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
+import { typedWork } from '../../core/typed-work';
 import { ApiError, FieldLabels, describeError, noSuchRecord } from '../../core/api-client';
 import {
   CentreProfilesApi,
@@ -574,6 +575,27 @@ export class LiveCentreProfiles {
     const c = this.record();
     return c ? { ...c.state.profile, id: c.id, version: c.version } : null;
   });
+  /** N28: the profile box, the sharing details and a review's reason, asked about before they are lost. */
+  readonly typed = typedWork({
+    read: () => ({
+      profile: this.draft(),
+      evidence: this.shareEvidence(),
+      checked: this.checked(),
+      expires: this.expires(),
+      reason: this.reviewReason(),
+      // Setup, open in its box, asks for itself on Close; Back and a reload are asked about here.
+      setup: !!this.setupForm()?.dirty(),
+    }),
+    write: (v) => {
+      this.draft.set(v.profile);
+      this.shareEvidence.set(v.evidence);
+      this.checked.set(v.checked);
+      this.expires.set(v.expires);
+      this.reviewReason.set(v.reason);
+    },
+    key: () => 'centre-profile:' + this.id,
+    ask: 'What you typed about this center isn’t saved. Leave this page and discard it?',
+  });
   private generation = 0;
   private controller?: AbortController;
   private pending: { fingerprint: string; uuid: string } | null = null;
@@ -659,6 +681,7 @@ export class LiveCentreProfiles {
     this.attested.set(false);
   }
   private clearProtected() {
+    this.typed.keep();
     this.context.set(null);
     this.rows.set([]);
     this.next.set(null);
@@ -748,7 +771,16 @@ export class LiveCentreProfiles {
           void this.loadOperations(g, c.id);
         }
       }
+      if (this.view === 'profile') this.bringBack();
     });
+  }
+  /** What was typed before the session ended or an access was refused, back in the box it was typed in. */
+  private bringBack() {
+    if (!this.canEdit() && !this.canShare()) return;
+    if (!this.typed.bringBack()) return;
+    if (this.dirty()) this.dialog.set('profile');
+    else if (this.record() && this.shareEvidence()) this.dialog.set('share');
+    this.notice.set('What you typed before is back. Check it, then save it.');
   }
   /** The readiness record and the setup, for the Readiness and Setup cards. Each is optional: a card says why it is empty. */
   private async loadOperations(g: number, id: string) {
@@ -891,6 +923,7 @@ export class LiveCentreProfiles {
     else this.attested.set(false);
     this.shareFor = c.id;
     this.clearPublic();
+    this.typed.settled();
   }
   setText(key: 'name' | 'address' | 'manager' | 'contact' | 'location_source' | 'source_evidence' | 'barangay_id', value: string) {
     this.draft.update((p) => ({ ...p, [key]: value }));
@@ -971,6 +1004,7 @@ export class LiveCentreProfiles {
         if (g === this.generation) {
           this.toasts.success(centreCommandCopy(kind, receipt, null, wasShared, this.canShare()).toast);
           this.record.set(null);
+          this.typed.settled();
           this.notice.set('Command recorded; current profile could not be loaded. Read the saved result before another action.');
         }
         throw e;
@@ -1232,7 +1266,11 @@ export class LiveCentreProfiles {
   }
   closeDialog() {
     if (this.dialog() === 'setup' && this.setupForm()?.dirty() && !confirm('Close and discard unsaved setup changes?')) return;
+    // N28: Esc, X, Cancel and a click beside the box all come here.
+    if (this.dialog() === 'profile' && this.dirty() && !confirm('Close and discard unsaved profile changes?')) return;
+    if (this.dialog() === 'review' && this.reviewReason().trim() && !confirm('Close and discard the reason you typed?')) return;
     if (this.dialog() === 'profile' && this.record()) this.draft.set(structuredClone(this.record()!.state.profile));
+    if (this.dialog() === 'review') this.reviewReason.set('');
     this.dialog.set('');
     this.error.set('');
     this.sendError.set('');
@@ -1825,6 +1863,7 @@ export class LiveCentreProfiles {
   private accepted(out: ROutcome, toast: string) {
     this.readiness.set(out.current);
     this.dialog.set('');
+    this.reviewReason.set('');
     this.toasts.success(toast);
   }
   /** A refusal names what to fix; anything else reads the center again so the card shows what was saved. */

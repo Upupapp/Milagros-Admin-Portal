@@ -46,6 +46,7 @@ import {
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { OfficeAssignmentHint } from './office-access';
 import { ComposeStash } from '../../core/audiences';
+import { typedWork } from '../../core/typed-work';
 import { PageParts } from '../page-parts';
 import { Icon } from '../../core/ui';
 import { dateTime, dayTime, manilaDay, ManilaPipe } from '../../core/dates';
@@ -169,6 +170,16 @@ export class LiveAlertsPage {
   readonly bundle = signal<AlertBundle | null>(null);
   readonly draft = signal(emptyAlertContent());
   readonly reason = signal('');
+  /** N27: what was typed on Compose, asked about before it is lost, and kept when the page has to clear itself (N29). */
+  readonly typed = typedWork({
+    read: () => ({ draft: this.draft(), reason: this.reason() }),
+    write: (v) => {
+      this.draft.set(v.draft);
+      this.reason.set(v.reason);
+    },
+    key: () => 'advisory:' + (this.id() ?? ''),
+    ask: 'This advisory isn’t saved. Leave this page and discard what you typed?',
+  });
   readonly checks = signal({ audience: false, action: false, equivalence: false });
   readonly reviewSource = signal('');
   readonly latest = signal<AlertBundle | null>(null);
@@ -671,6 +682,7 @@ export class LiveAlertsPage {
     return ['/sakuna/advisories-and-alerts', view, ...(id ? [id] : [])];
   }
   private clear() {
+    this.typed.keep();
     this.epoch++;
     this.listSequence++;
     this.controller?.abort();
@@ -746,7 +758,14 @@ export class LiveAlertsPage {
       return;
     }
     if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+      // N29: a refused save on Compose reads the page again under the access held now and puts what was typed back.
+      const typing = this.view === 'compose' && e.status !== 401 && this.typed.dirty();
       this.clear();
+      if (typing && this.canView()) {
+        this.error.set(describeError(e, labels) + ' What you typed is still here.');
+        void this.load();
+        return;
+      }
       // N17: an advisory link that can't be opened (gone, or refused before it ever opened) says so in place of the
       // page; the line above it would repeat it. A refused action on an open advisory keeps its own line.
       if (this.id() && (e.status === 404 || (e.status === 403 && !opened))) {
@@ -802,6 +821,7 @@ export class LiveAlertsPage {
     if (!same) this.resetChecks();
     this.selectedDeliveries.set([]);
     this.ownerError.set('');
+    this.typed.settled();
   }
   async load() {
     const epoch = this.epoch;
@@ -826,8 +846,10 @@ export class LiveAlertsPage {
       if (this.view === 'compose') {
         const kept = this.stash.take<AlertContent>('api:' + (this.id() ?? ''));
         if (kept) {
+          this.typed.settled();
           this.draft.set(kept.draft);
           this.reason.set(kept.reason);
+          if (kept.typed) this.typed.touch();
         }
         // QA (10 Dec 2026): a new advisory starts now and runs 24 hours, so it can be reviewed and approved at once
         // (the server reviews only between the issue and expiry times). Both stay editable.
@@ -843,6 +865,7 @@ export class LiveAlertsPage {
             expires_at: d.expires_at || new Date(start + 24 * 3_600_000).toISOString(),
           }));
         }
+        if (!kept && this.typed.bringBack() && !this.error()) this.notice.set('What you typed before is back. Check it, then save it.');
         for (const id of this.draft().community_ids) void this.loadStale(id);
         void this.loadCentres();
       }
@@ -2155,7 +2178,8 @@ export class LiveAlertsPage {
   }
   /** FE-24: the header's "Audiences" (owner, 14 Dec 2026; was "Manage audiences") keeps this draft for the way back; the audiences are read again on return. */
   keepDraft() {
-    this.stash.keep('api:' + (this.id() ?? ''), this.draft(), this.reason());
+    this.stash.keep('api:' + (this.id() ?? ''), this.draft(), this.reason(), this.typed.dirty());
+    this.typed.settled();
   }
   /**
    * E2E (10 Dec 2026): who the advisory reaches, each figure named for what it counts. The server's

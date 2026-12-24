@@ -273,6 +273,8 @@ export class NormalCheckoutModel {
       this.confirmation()!.token_id === this.draft()?.confirmation?.token_id &&
       Date.parse(this.confirmation()!.expires_at) > Date.now(),
   );
+  /** The page's chance to hold what was ticked and typed before a refused read clears it (edge case N25). */
+  beforeClear: () => void = () => {};
   private actor: NCActor | null = null;
   private aggregate = '';
   private epoch = 0;
@@ -358,7 +360,10 @@ export class NormalCheckoutModel {
     );
     if (reasons(actionable) && Array.isArray(actionable) && actionable.length)
       this.error.update((v) => v + ' ' + actionable.map((r) => r.detail).join(' '));
-    if (e instanceof ApiError && [401, 403].includes(e.status)) this.clear();
+    if (e instanceof ApiError && [401, 403].includes(e.status)) {
+      this.beforeClear();
+      this.clear();
+    }
   }
   private async checkCurrent(c: NCCurrent) {
     const a = c?.aggregate;

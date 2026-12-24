@@ -10,6 +10,7 @@ import { OfficeAccessApi } from '../../core/office-access-api';
 import { until } from '../../../testing/until';
 import { LiveCommandPage } from './command-live';
 import { leaveCommandResource } from './command-leave';
+import { leaveTyped } from '../../core/typed-work';
 import { routes } from '../../app.routes';
 import { apiMode } from '../../core/guards';
 
@@ -814,5 +815,86 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       expect(s.navigate).toHaveBeenCalledWith(['/sakuna/command-and-response', 'resource-edit', 'new'], { replaceUrl: true });
       expect(s.page.resourceDirty()).toBe(false);
     });
+  });
+});
+
+describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before typed work is lost', () => {
+  afterEach(() => vi.restoreAllMocks());
+  type Setup = ReturnType<typeof setup>;
+  /** Someone types in the page (its template is left out here): the change is made by a key press inside it. */
+  const typing = (s: Setup, change: () => void, how: 'input' | 'click' = 'input') => {
+    const box = document.createElement('input');
+    (s.fixture.nativeElement as HTMLElement).append(box);
+    box.addEventListener(how, change);
+    box.dispatchEvent(new Event(how, { bubbles: true }));
+    box.remove();
+  };
+  const note = (s: Setup, notes: string) => s.page.triage.update((t) => ({ ...t, notes }));
+
+  it('Validate: nothing to ask as it opens or after a save; typed notes ask, naming the report', async () => {
+    const s = await loaded(setup('validate'));
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    s.page['applyCase'](bundle());
+    expect(s.page.typed.leave()).toBe(true);
+    typing(s, () => note(s, 'Called the reporter back'));
+    expect(s.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('What you entered for IR-2026-0101 isn’t saved. Leave this page and discard it?');
+    s.page['applyCase'](bundle({ version: 2 }));
+    expect(s.page.typed.leave()).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+  it('a choice made with a button is kept when someone else changes the incident', async () => {
+    const s = await loaded(setup('response'));
+    s.page['applyCase'](bundle());
+    typing(s, () => s.page.setResponse('notes', 'On the way'), 'click');
+    s.api.get.mockResolvedValue(bundle({ version: 2, updated_at: '2026-12-24T02:00:00Z' }));
+    await s.page['pollCase']();
+    expect(s.page.response().notes).toBe('On the way');
+    expect(s.page.caseMoved()).toContain('What you typed is kept');
+  });
+  it('a refused read clears the page and keeps the typed notes for when it opens again', async () => {
+    const s = await loaded(setup('validate'));
+    typing(s, () => note(s, 'Called the reporter back'));
+    s.page['handle'](new ApiError(403, 'NO_ACCESS', 'x'));
+    expect(s.page.triage().notes).toBe('');
+    expect(s.page.context()).toBeNull();
+    await s.page.load();
+    expect(s.page.triage().notes).toBe('Called the reporter back');
+    expect(s.page.notice()).toBe('What you typed before is back. Check it, then save it.');
+    expect(s.page.typed.dirty()).toBe(true);
+  });
+  it('Dispatch: opening a team’s page asks nothing, as what was typed is kept for the way back', async () => {
+    const s = await loaded(setup('dispatch'));
+    s.page['applyCase'](bundle({ phase: 'validated' }));
+    typing(s, () => s.page.dispatchInstructions.set('Bring the boat'));
+    expect(s.page.typed.dirty()).toBe(true);
+    s.page.keepDispatchDraft();
+    expect(s.page.typed.dirty()).toBe(false);
+  });
+  it('Add a report: what the page filled in asks nothing, a typed title does, and a new form after a save starts clean', async () => {
+    const s = await loaded(setup('intake'));
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(s.page.officeId()).not.toBe('');
+    expect(s.page.typed.leave()).toBe(true);
+    typing(s, () => s.page.setFields({ ...s.page.fields(), title: 'Flood at the market' }));
+    expect(s.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This report isn’t saved yet. Leave this page and discard it?');
+    s.page['applyCase'](bundle());
+    typing(s, () => s.page.newIntake());
+    expect(s.page.typed.leave()).toBe(true);
+  });
+  it('choosing a disaster or a phase on the queue is not typed work', async () => {
+    const s = await loaded(setup('queue'));
+    typing(s, () => s.page.eventId.set('ev1'));
+    expect(s.page.typed.dirty()).toBe(false);
+  });
+  it('the question is on every step, the intake and the inbox, not on the lists or the chat', () => {
+    const shell = routes.find((r) => r.path === '' && r.children)!;
+    const own = (path: string) =>
+      shell.children!.find((r) => r.path === 'sakuna/command-and-response' + path && r.canMatch?.includes(apiMode))!;
+    for (const view of ['incident', 'validate', 'dispatch', 'response', 'closure', 'closure-review'])
+      expect(own('/' + view + '/:id').canDeactivate).toEqual([leaveTyped]);
+    for (const path of ['', '/command', '/intake']) expect(own(path).canDeactivate).toEqual([leaveTyped]);
+    for (const path of ['/queue', '/resources', '/chat/:id']) expect(own(path).canDeactivate).toBeUndefined();
   });
 });

@@ -36,6 +36,7 @@ export class NavHistory {
   private readonly router = inject(Router);
   private readonly trail = signal<VisitedPage[]>([]);
   private goingBackTo: string | null = null;
+  private turn = 0;
   private opened = false;
 
   constructor() {
@@ -54,8 +55,7 @@ export class NavHistory {
   back(): boolean {
     const prev = this.previous();
     if (!prev) return false;
-    this.goingBackTo = prev.url;
-    void this.router.navigateByUrl(prev.url);
+    this.go(prev.url);
     return true;
   }
 
@@ -66,9 +66,17 @@ export class NavHistory {
       .map((p) => path(p.url))
       .lastIndexOf(path(url));
     if (at < 0) return false;
-    this.goingBackTo = this.trail()[at].url;
-    void this.router.navigateByUrl(this.goingBackTo);
+    this.go(this.trail()[at].url);
     return true;
+  }
+
+  /** N25: a page that asks before typed work is lost may keep the person on it; the next page they open is then a new one. */
+  private go(url: string): void {
+    const turn = ++this.turn;
+    this.goingBackTo = url;
+    void Promise.resolve(this.router.navigateByUrl(url)).then((moved) => {
+      if (moved === false && turn === this.turn) this.goingBackTo = null;
+    });
   }
 
   private record(url: string): void {

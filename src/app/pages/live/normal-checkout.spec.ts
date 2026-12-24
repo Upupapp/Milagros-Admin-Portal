@@ -750,6 +750,18 @@ describe('normal checkout page deliberate staff boundaries', () => {
       // Notes left blank are recorded as not known, never as text.
       expect(page.model.departure().reported_destination).toEqual({ status: 'not_known_or_not_provided', detail: '' });
     });
+    it('N24, N25: leaving asks once someone ticked or typed here, never about what the page filled in', async () => {
+      await ready();
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(false),
+        el = fixture.nativeElement as HTMLElement;
+      expect(page.typed.leave()).toBe(true);
+      expect(ask).not.toHaveBeenCalled();
+      el.querySelector<HTMLInputElement>('input[name="checked-how"]')!.click();
+      expect(page.ways()).toHaveLength(1);
+      expect(page.typed.leave()).toBe(false);
+      expect(ask).toHaveBeenCalledWith('This departure isn’t recorded yet. Leave this page and discard what you entered?');
+      ask.mockRestore();
+    });
     it.each(['save', 'attest'] as const)('stops when %s is refused, and sends nothing after it', async (refuse) => {
       await ready();
       const sent = steps(refuse);

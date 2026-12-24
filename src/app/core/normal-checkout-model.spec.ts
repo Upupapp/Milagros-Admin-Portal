@@ -524,6 +524,21 @@ describe('Edge case N14 (25 Dec 2026): a checkout link that leads to no family',
   });
 });
 
+describe('Edge case N25 (25 Dec 2026): a refused read', () => {
+  it('lets the page hold who was ticked before it clears the records', async () => {
+    const f = checkoutFixture(),
+      m = await ready(f);
+    let held: string[] = [];
+    m.beforeClear = () => (held = m.selected());
+    vi.spyOn(f.api, 'options').mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'x'));
+    await m.reviewOptions();
+    expect(held).toEqual(f.members.slice(0, 1));
+    expect(m.selected()).toEqual([]);
+    expect(m.current()).toBeNull();
+    m.destroy();
+  });
+});
+
 describe('checkout exact staff journey', () => {
   it.each([1, 2])('records %i selected people with correct partial or last-member family count', async (n) => {
     const f = checkoutFixture(),

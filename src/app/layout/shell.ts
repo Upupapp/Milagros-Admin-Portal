@@ -538,8 +538,8 @@ export class Shell {
   }
 
   protected signOut() {
-    this.access.signOut();
-    void this.router.navigateByUrl('/sign-in');
+    // The sign-in route signs the person out (`guestGuard`), after the page has asked about work not saved.
+    void this.router.navigateByUrl('/sign-in', { info: { signOut: true } });
   }
 
   /** A problem from the server while switching view (API mode), shown in the bar under the top bar. */

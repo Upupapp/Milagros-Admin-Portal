@@ -1166,3 +1166,85 @@ describe('Edge case N14 (25 Dec 2026): a link to a center that is not there', ()
     expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Try again')).toBe(true);
   });
 });
+
+describe('Edge case N28 (25 Dec 2026): the profile box asks before typed changes are dropped', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const button = (root: ParentNode, name: string) =>
+    Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => (b.getAttribute('aria-label') ?? b.textContent!.trim()) === name,
+    )!;
+  /** The box opened from Edit profile, and the center's name as its first text box holds it. */
+  async function box() {
+    const s = await setup();
+    s.page.dialog.set('profile');
+    s.fixture.detectChanges();
+    await s.fixture.whenStable();
+    const dlg = () => (s.fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[role="dialog"]');
+    const name = Array.from(dlg()!.querySelectorAll('label'))
+      .find((l) => l.textContent!.trim().startsWith('Center name'))!
+      .querySelector('input')!;
+    const type = (value: string) => {
+      name.value = value;
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+      s.fixture.detectChanges();
+    };
+    return { ...s, dlg, type };
+  }
+  it('closes with no question when nothing was changed', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { page, dlg } = await box();
+    dlg()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(ask).not.toHaveBeenCalled();
+    expect(page.dialog()).toBe('');
+  });
+  it('Esc, X and Cancel ask once something was typed; staying keeps it, leaving puts the saved profile back', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { page, dlg, type } = await box();
+    type('Sample center B');
+    dlg()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    button(dlg()!, 'Close').click();
+    button(dlg()!, 'Cancel').click();
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(page.dialog()).toBe('profile');
+    expect(page.draft().name).toBe('Sample center B');
+    ask.mockReturnValue(true);
+    button(dlg()!, 'Close').click();
+    expect(page.dialog()).toBe('');
+    expect(page.draft().name).toBe('Sample center');
+    expect(page.typed.dirty()).toBe(false);
+  });
+  it('leaving the page asks too, and a save leaves nothing to ask about', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { page, api, type } = await box();
+    type('Sample center B');
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledOnce();
+    const saved = centre(2);
+    saved.state.profile.name = 'Sample center B';
+    api.edit.mockResolvedValue({ entity_id: 'centre', version: 2, recorded_at: '2026-12-25T01:00:00Z' });
+    api.get.mockResolvedValue(saved);
+    page.save();
+    await until(() => !page.busy());
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).toHaveBeenCalledOnce();
+  });
+  it('an access refused while typing clears the page but gives the typed name back when the person opens it again', async () => {
+    const { page, api, type, params } = await box();
+    type('Sample center B');
+    api.edit.mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'No'));
+    page.save();
+    await until(() => !page.busy());
+    expect(page.record()).toBeNull();
+    expect(page.draft().name).toBe('');
+    params.next(new Map([['id', 'other']]));
+    TestBed.tick();
+    await until(() => !page.busy());
+    expect(page.draft().name).toBe('Sample center');
+    params.next(new Map([['id', 'centre']]));
+    TestBed.tick();
+    await until(() => !page.busy());
+    expect(page.draft().name).toBe('Sample center B');
+    expect(page.dialog()).toBe('profile');
+    expect(page.notice()).toBe('What you typed before is back. Check it, then save it.');
+  });
+});

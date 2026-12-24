@@ -37,6 +37,7 @@ import { PREPAREDNESS_CHECK_TONE, PREPAREDNESS_STATE_TONE } from '../../core/sta
 import { Icon, ROW_FILTER_CSS } from '../../core/ui';
 import { Pager, pageOf } from '../pager';
 import { ConfirmDialog } from './live-bits';
+import { typedWork } from '../../core/typed-work';
 import { revealAlert } from '../reveal-alert';
 import { EVIDENCE_KEYS, EVIDENCE_PARTS, PREPAREDNESS_STEPS, stepValues } from '../../core/preparedness-steps';
 import { BackLink } from '../back-link';
@@ -317,7 +318,8 @@ export class LivePreparednessPage {
   }
   private firstStep() {
     const n = Number(this.route.snapshot.queryParamMap.get('step'));
-    return n >= 1 && n <= STEPS.length ? n - 1 : 0;
+    // N19: "?step=2.5" is no step: the first one opens, never an empty page.
+    return Number.isInteger(n) && n >= 1 && n <= STEPS.length ? n - 1 : 0;
   }
   go(i: number) {
     this.step.set(Math.min(Math.max(0, i), STEPS.length - 1));
@@ -387,9 +389,16 @@ export class LivePreparednessPage {
     const left = this.evidenceCount - this.supplied();
     return left ? `Save all ${this.evidenceCount} evidence fields to continue (${left} left).` : '';
   }
+  /** Cancel asks only when something was changed. */
+  cancelEdit() {
+    if (this.typed.dirty()) this.leaving.set(true);
+    else this.leave();
+  }
   /** Confirmed Cancel: back to the barangay's own page, where the profile was opened from. */
   leave() {
     this.leaving.set(false);
+    // Cancel's own question was the answer: leaving does not ask again.
+    this.typed.settled();
     const id = this.id();
     void this.router.navigate(id ? this.link('risk', id) : ['/sakuna/barangay-preparedness']);
   }
@@ -479,7 +488,28 @@ export class LivePreparednessPage {
       d = this.draft();
     return !!b && !!d && JSON.stringify(b.assessment.actions) !== JSON.stringify(d.actions);
   }
+  /** N24, N25: evidence, planning checks and the validation being typed; leaving asks first (`core/typed-work.ts`). */
+  readonly typed = typedWork({
+    read: () => {
+      const d = this.draft();
+      return {
+        fields: d ? assessmentFields(d) : null,
+        checks: Object.fromEntries((d?.actions ?? []).map((a) => [a.id, { owner: a.owner, evidence: a.evidence, status: a.status }])),
+        validation: this.validation,
+        source: this.source,
+      };
+    },
+    write: (v) => {
+      this.draft.update((d) => d && { ...d, ...v.fields, actions: d.actions.map((a) => ({ ...a, ...v.checks[a.id] })) });
+      this.validation = v.validation;
+      this.source = v.source;
+    },
+    key: () => 'preparedness:' + this.id(),
+    ask: 'What you typed on this preparedness profile isn’t saved. Leave this page and discard it?',
+  });
   private clear() {
+    // What was typed stays in memory for this person, the record itself does not.
+    this.typed.keep();
     this.epoch++;
     this.controller?.abort();
     this.busy.set(false);
@@ -502,8 +532,12 @@ export class LivePreparednessPage {
     this.nextUp.set(undefined);
     this.source = '';
   }
-  private denied(e: unknown) {
-    if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+  /**
+   * Lost access clears the page. A 404 does only when the record itself was being opened (`opening`): a history that
+   * can't be read, or a refused save, must not take the typed evidence with it (edge cases N25, N29).
+   */
+  private denied(e: unknown, opening = false) {
+    if (e instanceof ApiError && ([401, 403].includes(e.status) || (opening && e.status === 404))) {
       this.clear();
       this.error.set(preparednessError(e));
       return true;
@@ -519,7 +553,13 @@ export class LivePreparednessPage {
     this.conflict.set(false);
     this.validation = b.assessment.validation.state;
     // The saved validation source stays in its field, so what was saved is seen; a source being typed is kept.
-    if (!this.source.trim()) this.source = b.assessment.validation.source;
+    const typing = this.source.trim() ? this.source : '';
+    this.source = b.assessment.validation.source;
+    this.typed.settled();
+    if (typing) {
+      this.source = typing;
+      this.typed.touch();
+    }
     // Owner (13 Dec 2026): every area starts closed; Edit opens one.
     this.closeCheck();
   }
@@ -536,6 +576,7 @@ export class LivePreparednessPage {
         const [b] = await Promise.all([this.api.get(this.id()!, signal), this.loadMe(epoch, signal)]);
         if (epoch !== this.epoch) return;
         this.apply(b);
+        if (this.typed.bringBack()) this.notice.set('What you typed before is back. Check it, then save it.');
         await this.loadHistory(epoch);
       } else {
         const cursor = more ? (this.cursor() ?? undefined) : undefined;
@@ -576,7 +617,7 @@ export class LivePreparednessPage {
         }
       }
     } catch (e) {
-      if (epoch === this.epoch && !signal.aborted && !this.denied(e)) this.error.set(preparednessError(e));
+      if (epoch === this.epoch && !signal.aborted && !this.denied(e, true)) this.error.set(preparednessError(e));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
@@ -729,6 +770,7 @@ export class LivePreparednessPage {
       this.apply(r);
       // The saved validation stays visible after saving (Validate and publish A).
       this.source = r.assessment.validation.source;
+      this.typed.settled();
       // Test matrix F3.3 (24 Dec 2026): one "saved" line (the toast), not a second notice saying the same, and no
       // "Working…" left above it while the history reads again.
       this.toasts.success('Preparedness record saved.');

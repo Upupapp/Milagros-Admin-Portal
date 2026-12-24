@@ -1951,3 +1951,153 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/review/old1');
   });
 });
+
+describe('Edge cases N27 and N29 (25 Dec 2026): a typed advisory is not lost without a question', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const saved = (): AlertBundle => {
+    const b = bundle();
+    return {
+      ...b,
+      advisory: {
+        ...b.advisory,
+        id: 'a1',
+        state: 'Draft',
+        content: {
+          ...b.advisory.content,
+          title: 'Saved title',
+          body: 'Saved message',
+          push_text: 'Saved message',
+          sms_text: 'Saved title: Saved message',
+          authority: 'Sample office',
+          office_id: 'o1',
+        },
+      },
+    } as AlertBundle;
+  };
+  async function open(id: string | null) {
+    const current = signal(actor(['View', 'Edit advisory']));
+    const signedIn = signal<Person | null>(current());
+    const page = { items: [], next_cursor: null };
+    const api = {
+      context: vi.fn().mockImplementation(async () => ({
+        offices: [{ id: 'o1', name: 'Sample office' }],
+        barangays: [],
+        provider: 'unavailable',
+        server_time: new Date().toISOString(),
+        notice: 'Sample notice.',
+      })),
+      communities: vi.fn().mockResolvedValue(page),
+      history: vi.fn().mockResolvedValue(page),
+      tasks: vi.fn().mockResolvedValue(page),
+      deliveries: vi.fn().mockResolvedValue(page),
+      get: vi.fn().mockImplementation(async () => saved()),
+      create: vi.fn(),
+      edit: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      imports: [LiveAlertsPage],
+      providers: [
+        provideRouter([]),
+        { provide: AccessService, useValue: { current, signedIn, viewingAs: () => false, mode: 'api' } },
+        { provide: AlertsApi, useValue: api },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { data: { view: 'compose' } }, paramMap: of(convertToParamMap(id ? { id } : {})) },
+        },
+      ],
+    });
+    const make = async () => {
+      const fixture = TestBed.createComponent(LiveAlertsPage);
+      const page = fixture.componentInstance;
+      await until(
+        () => !page.busy() && !!page.context(),
+        () => fixture.detectChanges(),
+      );
+      const el = fixture.nativeElement as HTMLElement;
+      /** Types into the title box, as a person does. */
+      const type = (value: string) => {
+        const box = Array.from(el.querySelectorAll('label'))
+          .find((l) => fieldName(l) === 'Title')!
+          .querySelector<HTMLInputElement>('input')!;
+        box.value = value;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+      };
+      return { fixture, page, el, type };
+    };
+    return { ...(await make()), make, api, current, signedIn };
+  }
+  it('asks only once something was typed: never for the times and office the page filled in', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { page, el, type } = await open(null);
+    expect(page.draft().issued_at).not.toBe('');
+    el.querySelector<HTMLElement>('h1')!.click();
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    type('Boil water');
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This advisory isn’t saved. Leave this page and discard what you typed?');
+  });
+  it('stepping out to Audiences keeps the draft and does not ask; back on Compose, leaving asks again', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { page, fixture, type, make } = await open(null);
+    type('Boil water');
+    page.keepDraft();
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    fixture.destroy();
+    const back = await make();
+    expect(back.page.draft().title).toBe('Boil water');
+    expect(back.page.typed.leave()).toBe(false);
+  });
+  it.each([
+    [403, 'FORBIDDEN'],
+    [404, 'NOT_FOUND'],
+  ])('a save refused with %i says why and keeps what was typed, over the advisory read again', async (status, code) => {
+    const { page, api, type } = await open('a1');
+    type('New title');
+    api.edit.mockRejectedValue(new ApiError(status, code, 'Refused'));
+    api.get.mockClear();
+    await page.save();
+    await until(() => !page.busy() && !!page.bundle());
+    expect(api.get).toHaveBeenCalled();
+    expect(page.missing()).toBe('');
+    expect(page.draft().title).toBe('New title');
+    expect(page.draft().body).toBe('Saved message');
+    expect(page.error()).toContain('What you typed is still here.');
+    expect(page.typed.dirty()).toBe(true);
+  });
+  it('when the advisory can no longer be read, nothing of it stays on the page', async () => {
+    const { page, api, type } = await open('a1');
+    type('New title');
+    api.edit.mockRejectedValue(new ApiError(403, 'OUT_OF_SCOPE', 'Refused'));
+    api.get.mockRejectedValue(new ApiError(403, 'OUT_OF_SCOPE', 'Refused'));
+    await page.save();
+    await until(() => !page.busy() && !!page.missing());
+    expect(page.bundle()).toBeNull();
+    expect(page.draft()).toEqual(emptyAlertContent());
+  });
+  it('the session ending clears the page, and the same person finds the typed text again; another person does not', async () => {
+    const { page, fixture, type, make, signedIn, current } = await open('a1');
+    const me = current();
+    type('New title');
+    signedIn.set(null);
+    current.set({ ...actor(), id: '' });
+    fixture.detectChanges();
+    expect(page.draft().title).toBe('');
+    fixture.destroy();
+    current.set(me);
+    signedIn.set(me);
+    const again = await make();
+    expect(again.page.draft().title).toBe('New title');
+    expect(again.page.notice()).toBe('What you typed before is back. Check it, then save it.');
+    signedIn.set(null);
+    current.set({ ...actor(), id: '' });
+    again.fixture.detectChanges();
+    again.fixture.destroy();
+    current.set({ ...me, id: 'other' });
+    signedIn.set(current());
+    const other = await make();
+    expect(other.page.draft().title).toBe('Saved title');
+  });
+});

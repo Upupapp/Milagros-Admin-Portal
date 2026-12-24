@@ -66,6 +66,7 @@ import { CommandOriginal } from './command-original';
 import { CommandAdmissionPanel } from './command-admission';
 import { ASSIGNMENT_REASONS, AdmissionCommand, AdmissionReviewState, reviewReasonWords } from '../../core/command-admission-api';
 import { OFFICE_ACCESS_PATH, OfficeAssignmentHint } from './office-access';
+import { typedWork } from '../../core/typed-work';
 import { PageParts } from '../page-parts';
 import { CommandFieldsSummary, filesCount, outcomeWord, queuePeople, queueWaiting, urgencyWord } from './command-fields';
 import { revealAlert } from '../reveal-alert';
@@ -1018,6 +1019,8 @@ export class LiveCommandPage {
       instructions: this.dispatchInstructions(),
       destination: this.destination(),
     });
+    // Kept for the way back, so leaving for the team's page asks nothing.
+    this.typed.settled();
   }
   /** "Back to dispatch IR-2026-0004" on a resource opened from an incident's Dispatch screen. */
   backToDispatch(): string {
@@ -2108,7 +2111,7 @@ export class LiveCommandPage {
       if (epoch !== this.epoch || this.bundle() !== b || this.busy() || this.writing() || this.uploading()) return true;
       if (fresh.incident.version === b.incident.version) return this.liveOk();
       const when = timeOfDay(fresh.incident.updated_at);
-      if (this.formTouched) {
+      if (this.formTouched || this.typed.dirty()) {
         this.caseMoved.set(
           `Someone changed this incident at ${when}. What you typed is kept here; Show the latest replaces it with the saved incident.`,
         );
@@ -2733,7 +2736,73 @@ export class LiveCommandPage {
     for (const m of this.models())
       if ((prefix && String(m.name).startsWith(prefix)) || (!prefix && typeof m.model === 'boolean')) m.control.setValue(false);
   }
+  /**
+   * N25 (25 Dec 2026): what staff typed, ticked or chose on an incident's step, the intake or the inbox and have not saved.
+   * Leaving asks first (`core/typed-work.ts`); a page that has to clear itself keeps it in memory for the same person.
+   */
+  readonly typed = typedWork({
+    read: () => ({
+      fields: this.fields(),
+      edit_reason: this.editReason(),
+      triage: this.triage(),
+      dispatch: {
+        lead: this.dispatchLead(),
+        instructions: this.dispatchInstructions(),
+        destination: this.destination(),
+        teams: this.selectedResources().map((s) => ({ resource_id: s.resource_id, quantity: s.quantity })),
+        cancel_reason: this.cancelReason(),
+      },
+      response: this.response(),
+      handoff: this.handoffDraft(),
+      acknowledgement: this.acknowledgement(),
+      closure: this.closure(),
+      public_message: this.publicMessage(),
+      review: { decision: this.reviewDecision(), reason: this.reviewReason() },
+      // The queue and the teams' page narrow their lists with these same fields: only the forms count them.
+      event: this.view === 'intake' || this.caseView ? this.eventId() : null,
+      intake:
+        this.view === 'intake'
+          ? { office: this.officeId(), barangay: this.barangayId(), reporter: this.reporter(), source: this.intakeSource() }
+          : null,
+      // Dispatch fills these in for its own readiness check, so only the team's page counts them.
+      resource: this.view === 'resource-edit' ? this.resourceFields() : null,
+    }),
+    write: (v) => {
+      this.fields.set(v.fields);
+      this.editReason.set(v.edit_reason);
+      this.triage.set(v.triage);
+      this.dispatchLead.set(v.dispatch.lead);
+      this.dispatchInstructions.set(v.dispatch.instructions);
+      this.destination.set(v.dispatch.destination);
+      // The teams are ticked again once the list has loaded, if they can still go.
+      if (v.dispatch.teams.length) this.restoreSelection = v.dispatch.teams;
+      this.cancelReason.set(v.dispatch.cancel_reason);
+      this.response.set(v.response);
+      this.handoffDraft.set(v.handoff);
+      this.acknowledgement.set(v.acknowledgement);
+      this.closure.set(v.closure);
+      this.publicMessage.set(v.public_message);
+      this.reviewDecision.set(v.review.decision);
+      this.reviewReason.set(v.review.reason);
+      this.eventId.set(v.event);
+      if (v.intake) {
+        this.officeId.set(v.intake.office);
+        this.barangayId.set(v.intake.barangay);
+        this.reporter.set(v.intake.reporter);
+        this.intakeSource.set(v.intake.source);
+      }
+      if (v.resource) this.resourceFields.set(v.resource);
+    },
+    key: () => 'command:' + this.view + ':' + (this.id() ?? ''),
+    ask: () =>
+      (this.view === 'intake' && !this.bundle()
+        ? 'This report isn’t saved yet.'
+        : 'What you entered' + (this.bundle() ? ' for ' + this.bundle()!.incident.ref : '') + ' isn’t saved.') +
+      ' Leave this page and discard it?',
+  });
   private clear() {
+    // What was typed stays in memory for this person; the records do not.
+    this.typed.keep();
     this.missing.set(false);
     this.queueRead = null;
     this.queueCycle = 0;
@@ -3040,6 +3109,10 @@ export class LiveCommandPage {
         void this.phaseTotals();
         await this.loadCases();
       } else if (this.view === 'resources') await this.openOnResources(epoch);
+      if (epoch === this.epoch && this.typed.bringBack()) {
+        this.formTouched = true;
+        this.notice.set('What you typed before is back. Check it, then save it.');
+      }
       if (this.view === 'resource-edit' && epoch === this.epoch) void this.loadStaffChoices(epoch);
     } catch (e) {
       if (epoch === this.epoch && (e as Error)?.name !== 'AbortError') {
@@ -3131,6 +3204,7 @@ export class LiveCommandPage {
     // An uploaded file is attached once its step is sent; a reload drops what was not sent. Only uploads still waiting
     // or refused stay, to retry.
     this.uploads.update((rows) => (rows.some((j) => j.state === 'uploaded') ? rows.filter((j) => j.state !== 'uploaded') : rows));
+    this.typed.settled();
   }
   async supporting() {
     const epoch = this.epoch;
@@ -3255,6 +3329,7 @@ export class LiveCommandPage {
     this.destination.set(d.destination);
     this.dispatchLead.set(d.lead);
     this.restoreSelection = d.resources;
+    this.typed.touch();
   }
   /** The kept draft's teams, once the list has loaded: each one still ready and free, at most as many as are free. */
   private applyKeptSelection() {
@@ -3601,6 +3676,7 @@ export class LiveCommandPage {
     this.keys.clear();
     this.error.set('');
     this.notice.set('New staff intake started. The earlier saved record is unchanged.');
+    this.typed.settled();
   }
   saveFields() {
     const b = this.bundle();
@@ -4922,6 +4998,7 @@ export class LiveCommandPage {
     this.resourceStatus.set(status);
     this.resourceFields.set(resourceFields(r));
     this.resourceBaseline.set(JSON.stringify(this.resourceFields()));
+    if (this.view === 'resource-edit') this.typed.settled();
     this.resourceTried.set(false);
     this.readiness.set(savedReadiness(r));
     this.latestResource.set(null);

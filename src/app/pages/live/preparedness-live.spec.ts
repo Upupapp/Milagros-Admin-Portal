@@ -659,6 +659,9 @@ describe('Owner, 13 Dec 2026: Record evidence asks before leaving and leads on o
     const { h, text } = await setup(api);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const el = h.routeNativeElement as HTMLElement;
+    const hazard = el.querySelector<HTMLInputElement>('input[name=hazard]')!;
+    hazard.value = 'Synthetic flood';
+    hazard.dispatchEvent(new Event('input', { bubbles: true }));
     button(el, 'Cancel').click();
     h.detectChanges();
     expect(text()).toContain('Leave without saving?');
@@ -811,5 +814,78 @@ describe('Test matrix F3.8 (24 Dec 2026): an evidence fix says what it undid', (
   });
   it('says nothing when the change undid nothing', () => {
     expect(reopenedWords(assessment('pending', ['open', 'open', 'open']), assessment('pending', ['open', 'open', 'open']))).toBe('');
+  });
+});
+
+describe('Edge cases N19, N24, N25 and N29 (25 Dec 2026): typed evidence is not lost', () => {
+  const sample = (over: object = {}) => ({
+    get: vi.fn().mockResolvedValue(bundle()),
+    history: noHistory(),
+    identity: signedInAs(null),
+    save: vi.fn(),
+    ...over,
+  });
+  const typeHazard = (el: HTMLElement, text: string) => {
+    const box = el.querySelector<HTMLInputElement>('input[name=hazard]')!;
+    box.value = text;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  afterEach(() => vi.restoreAllMocks());
+  it('leaving asks only once something was typed; Cancel on an untouched form just goes back', async () => {
+    const { h, page, text } = await setup(sample());
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const el = h.routeNativeElement as HTMLElement;
+    expect(page.typed.leave()).toBe(true);
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Cancel')!
+      .click();
+    h.detectChanges();
+    expect(text()).not.toContain('Leave without saving?');
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(ask).not.toHaveBeenCalled();
+    typeHazard(el, 'Synthetic flood');
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(1);
+    // Cancel has its own question, so its Leave is not asked twice.
+    page.leave();
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+  it('after the evidence is saved, leaving asks nothing', async () => {
+    const { h, page } = await setup(sample({ save: vi.fn().mockResolvedValue(recorded('recorder-user', 8)) }));
+    typeHazard(h.routeNativeElement as HTMLElement, 'Synthetic flood');
+    await page.save('evidence');
+    expect(page.typed.dirty()).toBe(false);
+  });
+  it('a refused save keeps what was typed for when the profile opens again; a history that can’t be read takes nothing', async () => {
+    const api = sample({ save: vi.fn().mockRejectedValue(new ApiError(403, 'MISSING_ACTION', '')) });
+    const { h, page } = await setup(api);
+    typeHazard(h.routeNativeElement as HTMLElement, 'Synthetic flood');
+    page.historyCursor.set('c2');
+    api.history.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', ''));
+    await page.olderHistory();
+    expect(page.draft()!.hazard).toBe('Synthetic flood');
+    expect(page.historyError()).not.toBe('');
+    await page.save('evidence');
+    expect(page.bundle()).toBeNull();
+    expect(page.draft()).toBeNull();
+    await page.load();
+    expect(page.draft()!.hazard).toBe('Synthetic flood');
+    expect(page.notice()).toBe('What you typed before is back. Check it, then save it.');
+    expect(page.typed.dirty()).toBe(true);
+  });
+  it('a step in the address that is not a whole number opens the first one', async () => {
+    const current = signal(actor);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'edit/:id', component: LivePreparednessPage, data: { view: 'edit' } }]),
+        { provide: AccessService, useValue: { current, viewingAs: signal(false) } },
+        { provide: PreparednessApi, useValue: sample() },
+      ],
+    });
+    const h = await RouterTestingHarness.create();
+    const page = await h.navigateByUrl('/edit/barangay?step=2.5', LivePreparednessPage);
+    expect(page.step()).toBe(0);
   });
 });

@@ -393,7 +393,7 @@
     <p class="missing" role="status">Fill in {{ missing.join(', ') }} to {{ part() < parts.length - 1 ? 'continue' : 'save' }}.</p>
     }
     <div class="pact">
-      <button type="button" class="btn" (click)="leaving.set(true)">Cancel</button>
+      <button type="button" class="btn" (click)="cancelEdit()">Cancel</button>
       @if (part() > 0) {
       <button type="button" class="btn" (click)="part.set(part() - 1)">‹ Back: {{ parts[part() - 1].title }}</button>
       } @if (part() < parts.length - 1) {

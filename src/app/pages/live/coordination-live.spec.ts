@@ -403,7 +403,7 @@ describe('Test matrix E6.3 (24 Dec 2026): leaving a contact edit with unsaved ch
   it('asks first through the route guard, and leaves without asking when nothing changed or the change is saved', async () => {
     const { page, api, fixture } = await setup();
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    const guard = () => leaveContactEdit(page, null as never, null as never, null as never);
+    const guard = () => TestBed.runInInjectionContext(() => leaveContactEdit(page, null as never, null as never, null as never));
     // Nothing typed: leaving asks nothing.
     expect(guard()).toBe(true);
     expect(ask).not.toHaveBeenCalled();

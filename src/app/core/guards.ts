@@ -1,23 +1,42 @@
 import { Injector, inject } from '@angular/core';
-import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
+import { CanActivateFn, CanMatchFn, RedirectCommand, Router } from '@angular/router';
 import { API_SAKUNA_SUBS, AccessService, apiHidden, apiHiddenPage, can, canManageChats, canOpenChats, canOpenSub } from './access';
 import { tabByKey } from './nav';
 import { canOpenOverview, isOverviewTab } from './overview';
 import { SAKUNA_GROUPS, canOpenSakunaFaq, landingTabs } from './sakuna-groups';
+import { TypedKeep } from './typed-work';
+
+/**
+ * N31 (25 Dec 2026): the page asked for before signing in, opened after it. Only an address inside this portal: never
+ * another site, nor sign-in or a refusal page. It travels with the navigation, never in the link itself. '' for none.
+ */
+export function pageAsked(url: unknown): string {
+  if (typeof url !== 'string' || !/^\/[^/\\]/.test(url) || url.includes('\\')) return '';
+  return /^\/(sign-in|no-access|not-found)(?![\w-])/.test(url) ? '' : url;
+}
 
 /** The portal needs a signed-in person. In API mode a saved session is checked with the server first. */
-export const authGuard: CanActivateFn = async () => {
+export const authGuard: CanActivateFn = async (_route, state) => {
   const access = inject(AccessService);
   const router = inject(Router);
   await access.ready();
-  return access.signedIn() ? true : router.createUrlTree(['/sign-in']);
+  if (access.signedIn()) return true;
+  const next = pageAsked(state.url);
+  return new RedirectCommand(router.createUrlTree(['/sign-in']), next ? { state: { next } } : undefined);
 };
 
 /** Someone already signed in skips the sign-in screen. */
 export const guestGuard: CanActivateFn = async () => {
   const access = inject(AccessService);
   const router = inject(Router);
+  const typed = inject(TypedKeep);
+  // Sign out (shell.ts) comes here still signed in, so a page with typed work has asked first and the person may stay.
+  const leaving = (router.currentNavigation()?.extras.info as { signOut?: boolean } | undefined)?.signOut;
   await access.ready();
+  if (leaving) {
+    access.signOut();
+    typed.drop();
+  }
   return access.signedIn() ? router.createUrlTree(['/']) : true;
 };
 

@@ -122,4 +122,30 @@ describe('NavHistory', () => {
     await router.navigateByUrl('/list');
     expect(history.previous()).toBeNull();
   });
+
+  it('N25 (25 Dec 2026): staying on a page that asked about typed work leaves the trail as it was', async () => {
+    let stay = true,
+      asked = 0;
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'list', component: Blank, title: 'List · Milagros Admin' },
+          { path: 'form', component: Blank, title: 'Form · Milagros Admin', canDeactivate: [() => (asked++, !stay)] },
+          { path: 'other', component: Blank, title: 'Other · Milagros Admin' },
+        ]),
+      ],
+    });
+    const history = TestBed.inject(NavHistory),
+      router = TestBed.inject(Router);
+    await router.navigateByUrl('/list');
+    await router.navigateByUrl('/form');
+    history.back();
+    await until(() => asked === 1 && !router.currentNavigation());
+    expect(router.url).toBe('/form');
+    expect(history.previous()?.title).toBe('List');
+    stay = false;
+    // The list opened from a link this time, not by going back: the form stays on the trail.
+    await router.navigateByUrl('/list');
+    expect(history.previous()?.title).toBe('Form');
+  });
 });

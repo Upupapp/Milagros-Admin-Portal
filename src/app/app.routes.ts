@@ -20,6 +20,7 @@ import {
   personPageGuard,
 } from './core/guards';
 import { leaveConfiguration } from './core/configuration-guard';
+import { leaveTyped } from './core/typed-work';
 import { leaveBalitaCompose } from './pages/live/balita-leave';
 import { leaveAddResident } from './pages/live/add-resident-leave';
 import { leaveCentreTeams } from './pages/live/centre-teams-leave';
@@ -260,6 +261,7 @@ export const routes: Routes = [
           ...(view === 'compose' ? { item: 'Advisories & alerts', action: 'Edit advisory' } : {}),
         },
         title: title + ' · Milagros Admin',
+        ...(view === 'compose' ? { canDeactivate: [leaveTyped] } : {}),
         loadComponent: () => import('./pages/live/alerts-live').then((m) => m.LiveAlertsPage),
       })),
       ...[
@@ -300,8 +302,13 @@ export const routes: Routes = [
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: [subGuard],
-        // Test matrix E1.17 (24 Dec 2026): leaving a half-filled team or asset asks first.
-        ...(view === 'resource-edit' ? { canDeactivate: [leaveCommandResource] } : {}),
+        // Test matrix E1.17 (24 Dec 2026): leaving a half-filled team or asset asks first; N25 (25 Dec 2026): so does every
+        // step of an incident, the intake and the inbox.
+        ...(view === 'resource-edit'
+          ? { canDeactivate: [leaveCommandResource] }
+          : ['queue', 'resources', 'chat'].includes(view)
+            ? {}
+            : { canDeactivate: [leaveTyped] }),
         data: {
           tab: 'sakuna',
           sub: 'command-and-response',
@@ -584,6 +591,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'centre-readiness', view },
         title: 'Center readiness · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/centre-readiness').then((m) => m.LiveCentreReadiness),
       })),
       // One page for both (Kim, 16 Dec 2026): `:id/arrival` opens it with that family already chosen.
@@ -612,6 +620,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuee-monitoring' },
         title: 'Record departures · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/normal-checkout').then((m) => m.NormalCheckoutPage),
       },
       ...[
@@ -721,6 +730,7 @@ export const routes: Routes = [
         canActivate: [path === 'sakuna/evacuation-centres' ? centresEntryGuard : subGuard],
         data: { tab: 'sakuna', sub: 'centre-profiles', view, ...(path === 'sakuna/evacuation-centres' ? { board: true } : {}) },
         title: path === 'sakuna/evacuation-centres' ? 'Evacuation centers · Milagros Admin' : 'Center profiles · Milagros Admin',
+        ...(view === 'profile' ? { canDeactivate: [leaveTyped] } : {}),
         loadComponent:
           path === 'sakuna/evacuation-centres'
             ? () => import('./pages/board/sakuna-centres-board').then((m) => m.SakunaCentresBoard)
@@ -825,6 +835,8 @@ export const routes: Routes = [
         pathMatch: 'full',
         canMatch: [apiMode],
         canActivate: [subGuard],
+        // N24 (25 Dec 2026): typed evidence, checks or a validation ask before they are lost.
+        canDeactivate: [leaveTyped],
         data: { tab: 'sakuna', sub: 'barangay-preparedness', view },
         title: 'Preparedness · Milagros Admin',
         loadComponent: () => import('./pages/live/preparedness-live').then((m) => m.LivePreparednessPage),

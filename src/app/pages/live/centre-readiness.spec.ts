@@ -258,6 +258,33 @@ describe('normal center readiness boundaries', () => {
     fixture?.destroy();
     sessionStorage.clear();
   });
+  it('N24, N25: typed material asks before it is lost, and a refused list keeps it for when the center opens again', async () => {
+    await mount();
+    await vi.waitFor(() => expect(page.detail()).not.toBeNull());
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    const box = document.createElement('input');
+    (fixture.nativeElement as HTMLElement).append(box);
+    box.addEventListener('input', () => page.update('source', 'Typed source'));
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('What you entered for this center’s readiness isn’t saved. Leave this page and discard it?');
+    api.centres.mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'x'));
+    await page.load();
+    expect(page.detail()).toBeNull();
+    expect(page.draft().source).toBe('');
+    await page.open(id);
+    expect(page.draft().source).toBe('Typed source');
+    expect(page.notice()).toBe('What you typed before is back. Check it, then review it again.');
+    expect(page.typed.dirty()).toBe(true);
+    // The newest details replace it only when the person asks for them, and then it still counts as typed.
+    page.latest.set(view());
+    page.adopt();
+    expect(page.draft().source).toBe('Typed source');
+    expect(page.typed.dirty()).toBe(true);
+    ask.mockRestore();
+  });
 
   it('accepts arrival-only current support without turning approval into admission or another operation', async () => {
     const d = view();

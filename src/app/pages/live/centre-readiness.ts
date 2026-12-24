@@ -31,6 +31,7 @@ import {
 } from '../../core/centre-readiness-api';
 import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
 import { plural } from '../../core/overview';
+import { typedWork } from '../../core/typed-work';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
@@ -355,7 +356,20 @@ export class LiveCentreReadiness {
     if (id) void this.open(id);
     void this.load();
   }
+  /** N24, N25 (25 Dec 2026): the material being filled in and the decision's reason; leaving asks first (`core/typed-work.ts`). */
+  readonly typed = typedWork({
+    read: () => ({ material: this.draft(), reason: this.reason() }),
+    write: (v) => {
+      this.draft.set(v.material);
+      this.reason.set(v.reason);
+      this.dirty.set(true);
+    },
+    key: () => 'readiness:' + (this.params()?.get('id') ?? ''),
+    ask: 'What you entered for this center’s readiness isn’t saved. Leave this page and discard it?',
+  });
   private clearPrivate() {
+    // What was typed stays in memory for this person, the center's records do not.
+    this.typed.keep();
     this.detail.set(null);
     this.latest.set(null);
     this.draft.set(blank());
@@ -430,7 +444,10 @@ export class LiveCentreReadiness {
       this.validateView(d, id);
       if (compare && d.capabilities.view_private) this.latest.set(d);
       else {
+        if (!d.capabilities.view_private) this.typed.keep();
         this.apply(d);
+        if (d.capabilities.view_private && this.typed.bringBack())
+          this.notice.set('What you typed before is back. Check it, then review it again.');
         if (compare && !d.capabilities.view_private)
           this.notice.set('Private access is unavailable. Prior source, member and unsaved material have been cleared.');
       }
@@ -466,6 +483,7 @@ export class LiveCentreReadiness {
     this.reviewTried.set(false);
     this.fillDraft(d);
     this.step.set(d.declaration?.state === 'submitted' ? 'decision' : 'declaration');
+    this.typed.settled();
   }
   private fillDraft(d: RView) {
     const m = d.declaration?.material,
@@ -883,6 +901,7 @@ export class LiveCentreReadiness {
         non_overlap: false,
       });
       this.dirty.set(true);
+      this.typed.touch();
     }
     this.notice.set(
       'Current details loaded. Your input is kept; recheck the evidence, all members and reservations, and the current saved material before reviewing.',
@@ -900,6 +919,7 @@ export class LiveCentreReadiness {
       if (epoch !== this.epoch || this.detail()?.centre.id !== d.centre.id) return;
       this.validateView(current, d.centre.id);
       if (!current.capabilities.view_private) {
+        this.typed.keep();
         this.apply(current);
         this.step.set('history');
         this.historyBusy.set(true);
