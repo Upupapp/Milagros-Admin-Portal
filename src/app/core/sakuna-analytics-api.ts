@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { ApiClient } from './api-client';
+import { ApiClient, ApiError } from './api-client';
+import { Person, canOpenSub } from './access';
 import { RegisterSource, filterQuery } from './incident-register-api';
 import { manilaDay } from './dates';
 
@@ -198,11 +199,43 @@ export class SakunaAnalyticsApi {
   }
 }
 
+/**
+ * The Sakuna sub functions each figures route answers for (the server's own gate: 403 NO_ACCESS without one of them).
+ * With none of them a page doesn't ask (QA-04 L1, live run H2.TGT.4); its figures read as not in the person's access.
+ */
+const FIGURES_FOR = {
+  incidents: ['incident-reports', 'command-and-response'],
+  centres: ['evacuation-centres', 'centre-profiles', 'centre-readiness', 'evacuee-monitoring'],
+  advisories: ['advisories-and-alerts'],
+  summary: ['damage-and-needs', 'relief-and-logistics', 'barangay-preparedness', 'reports-and-executive'],
+  relief: ['relief-and-logistics'],
+} as const;
+export function askFigures<T>(who: Person, route: keyof typeof FIGURES_FOR, read: () => Promise<T>): Promise<T> {
+  return FIGURES_FOR[route].some((sub) => canOpenSub(who, 'sakuna', sub))
+    ? read()
+    : Promise.reject(new ApiError(403, 'NO_ACCESS', 'Not in your access'));
+}
+
 /** A block's data only when the server could read all of it; otherwise null (shown as "not available", never 0). */
 export function usable<T>(b: RegisterSource<T> | null | undefined): T | null {
   if (!b || !(b.status === 'available' || b.status === 'partial') || !b.data) return null;
   // A filter that rules the whole source out (e.g. "older app" only) leaves nothing to show for it.
   return (b.data as { excluded_by_filter?: boolean }).excluded_by_filter ? null : b.data;
+}
+
+/**
+ * The banner line over the figures: how many reports are still open, and for which disaster. It names the reports, not
+ * an "active event": a disaster marked Completed can still have a report waiting for its closure review (live run H3.4).
+ */
+export function openReportsLine(events: { name: string; active_cases: number }[] | null | undefined): string {
+  if (!events?.length) return '';
+  const [first] = events;
+  if (events.length === 1) return `${first.active_cases} ${first.active_cases === 1 ? 'report' : 'reports'} still open: ${first.name}`;
+  const named = events
+    .slice(0, 2)
+    .map((e) => `${e.name} (${e.active_cases})`)
+    .join(', ');
+  return 'Reports still open: ' + named + (events.length > 2 ? ' and ' + (events.length - 2) + ' more' : '');
 }
 
 /** A block's state for a figure: readable, ruled out by the person's own filter, or not in their access (or not available). */
