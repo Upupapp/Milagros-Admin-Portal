@@ -132,6 +132,113 @@ async function render(actions: string[], caps: Partial<InventoryContext['capabil
   return { fixture, page, el, text, stock };
 }
 
+describe('a batch received before its expiry was known (25 Dec 2026)', () => {
+  const later = (allowed = true): StockLot => ({
+    ...structuredClone(lot),
+    expiry_kind: 'unknown',
+    expires_on: null,
+    record_expiry: { allowed, reasons: allowed ? [] : ['ACTION_REQUIRED'] },
+  });
+  /** A box found by the words of its label (before its required mark). */
+  const box = (el: HTMLElement, words: string) =>
+    [...el.querySelectorAll('app-batch-expiry label')]
+      .find((l) => (l.firstChild?.textContent ?? '').trim() === words)!
+      .querySelector<HTMLInputElement | HTMLSelectElement>('input, select')!;
+  const type = (control: HTMLInputElement | HTMLSelectElement, value: string) => {
+    control.value = value;
+    control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? 'change' : 'input'));
+  };
+  const save = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('app-batch-expiry button[type="submit"]')!;
+
+  it('records the expiry on the batch’s page; a lost answer sends the very same details again', async () => {
+    let read: StockLot = later();
+    const { fixture, el, text, stock } = await render(['View', 'Adjust stock'], {}, async () => read);
+    const recordExpiry = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'No reply'))
+      .mockResolvedValue({ current: lot });
+    Object.assign(stock, { recordExpiry });
+    expect(text()).toContain('Record when this batch expires');
+    expect(save(el).disabled).toBe(true);
+    type(box(el, 'Expiry'), 'known');
+    fixture.detectChanges();
+    type(box(el, 'How you know'), 'Printed on the box');
+    // The date's box has just appeared: it is typed until the form has taken it.
+    await until(
+      () => {
+        type(box(el, 'Expiry date'), '2027-03-31');
+        fixture.detectChanges();
+        return !save(el).disabled;
+      },
+      () => fixture.detectChanges(),
+    );
+    save(el).click();
+    await until(
+      () => save(el).textContent!.trim() === 'Check and save' && !save(el).disabled,
+      () => fixture.detectChanges(),
+    );
+    expect(text()).toContain('It isn’t clear whether the expiry was saved.');
+    read = structuredClone(lot);
+    save(el).click();
+    await until(
+      () => !el.querySelector('app-batch-expiry'),
+      () => fixture.detectChanges(),
+    );
+    expect(recordExpiry).toHaveBeenCalledTimes(2);
+    expect(recordExpiry.mock.calls[1]).toEqual(recordExpiry.mock.calls[0]);
+    expect(recordExpiry.mock.calls[0]).toEqual([
+      'lot-1',
+      {
+        client_uuid: expect.any(String),
+        expected_version: 3,
+        expiry_kind: 'known',
+        expires_on: '2027-03-31',
+        reason: 'Printed on the box',
+      },
+    ]);
+    expect(text()).toContain('31 Mar 2027');
+  });
+
+  it('keeps what was typed when the batch changed meanwhile, and sends it with the newest version', async () => {
+    let read: StockLot = later();
+    const { fixture, el, text, stock } = await render(['View', 'Adjust stock'], {}, async () => read);
+    const recordExpiry = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'stale'))
+      .mockResolvedValue({ current: lot });
+    Object.assign(stock, { recordExpiry });
+    type(box(el, 'Expiry'), 'not_applicable');
+    type(box(el, 'How you know'), 'Water container');
+    fixture.detectChanges();
+    read = { ...later(), lot_version: 4 };
+    save(el).click();
+    await until(
+      () => text().includes('What you typed is kept') && !save(el).disabled && stock.balance.mock.calls.length === 2,
+      () => fixture.detectChanges(),
+    );
+    await until(
+      () => fixture.componentInstance.lot()?.lot_version === 4,
+      () => fixture.detectChanges(),
+    );
+    expect((box(el, 'How you know') as HTMLInputElement).value).toBe('Water container');
+    save(el).click();
+    await until(
+      () => recordExpiry.mock.calls.length === 2,
+      () => fixture.detectChanges(),
+    );
+    expect(recordExpiry.mock.calls[1]![1]).toMatchObject({ expected_version: 4, expiry_kind: 'not_applicable', expires_on: null });
+  });
+
+  it('says who can record it to someone who can’t, and nothing on a server that can’t record it later', async () => {
+    const { el } = await render(['View'], {}, async () => later(false));
+    expect(el.querySelector('app-batch-expiry form')).toBeNull();
+    expect(el.querySelector('app-batch-expiry')!.textContent).toContain('can correct stock counts');
+    TestBed.resetTestingModule();
+    const old = await render(['View'], {}, async () => ({ ...later(), record_expiry: undefined }));
+    expect(old.el.querySelector('app-batch-expiry')).toBeNull();
+  });
+});
+
 describe('a batch’s own page (master table, Ella, 22 Dec 2026)', () => {
   afterEach(() => vi.restoreAllMocks());
 

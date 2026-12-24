@@ -494,6 +494,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   RELIEF_CYCLE_WINDOW: 'The relief cycle must close after it opens. Check the dates.',
   RELIEF_EXECUTION_NOT_AVAILABLE:
     'This relief action is paused on this server right now. Any draft you saved is kept. Ask the Super Admin.',
+  RELIEF_EXPIRY_ALREADY_RECORDED: "This batch's expiry was already recorded, so it can't be changed. Refresh the batch to see it.",
   RELIEF_EXPIRY_REQUIRED: 'Enter the expiry date when it is known. Leave it empty when the expiry is unknown or does not apply.',
   RELIEF_IDENTITY_CHANGED: 'The family changed. Edit the draft to refresh the family before you review it.',
   RELIEF_NEGATIVE_BUFFER: "The buffer can't be less than 0. Enter 0 or more.",

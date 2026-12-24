@@ -70,6 +70,11 @@ export interface StockLot {
   adjust?: { allowed: boolean; reasons: string[] };
   /** Relief stage B: whether this batch can be moved to another warehouse now, and why not. */
   transfer?: { allowed: boolean; reasons: string[] };
+  /**
+   * 25 Dec 2026: a batch whose expiry isn't known yet can be received into, and its expiry recorded later, once. Absent on
+   * an older server, which refuses to receive into such a batch.
+   */
+  record_expiry?: { allowed: boolean; reasons: string[] };
   server_time: string;
 }
 export interface LotBalance {
@@ -113,6 +118,13 @@ export interface ReceiveStock {
     follow_up: string;
     condition: 'usable';
   };
+}
+export interface RecordExpiry {
+  client_uuid: ID;
+  expected_version: number;
+  expiry_kind: 'known' | 'not_applicable';
+  expires_on: string | null;
+  reason: string;
 }
 export interface StockReceipt {
   command_uuid: ID;
@@ -290,6 +302,10 @@ export class ReliefStockApi {
       retryUnauthorized: false,
       dispatchGuard,
     });
+  }
+  /** The expiry of a batch made before it was known; the same `client_uuid` sent again gives the first answer. */
+  recordExpiry(lot: string, body: RecordExpiry): Promise<{ current: StockLot }> {
+    return this.client.post('/staff/relief-lots/' + encodeURIComponent(lot) + '/expiry', body, { retryUnauthorized: false });
   }
   recover(uuid: string, signal?: AbortSignal): Promise<StockOutcome> {
     return this.client.get('/staff/relief-stock-commands/' + encodeURIComponent(uuid), { signal });
