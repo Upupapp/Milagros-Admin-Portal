@@ -250,14 +250,15 @@ describe('normal checkout page deliberate staff boundaries', () => {
   }
   it('desk check L18 (25 Dec 2026): a place reserved elsewhere names the center and links the transfer', async () => {
     await setup(true, false, true);
-    const c = remainingCurrent(),
-      who = c.aggregate.state.stays[0].member_id;
+    // Two people inside with checked counts; only the child has a place reserved at another center.
+    const c = presentCurrent(),
+      who = 'b';
     c.aggregate.state.transfers = [
       {
         id: 'transfer-1',
         family_id: c.aggregate.family_id,
         member_ids: [who],
-        source: c.aggregate.state.stays[0].placement!,
+        source: c.aggregate.state.stays[1].placement!,
         destination: { centre_id: 'centre-b', room_id: 'room-b' },
         state: 'reserved',
         receiver_user_id: null,
@@ -269,10 +270,12 @@ describe('normal checkout page deliberate staff boundaries', () => {
     const el = fixture.nativeElement as HTMLElement,
       note = [...el.querySelectorAll('.warning')].find((p) => p.textContent!.includes('a place is reserved'))!;
     expect(note.textContent).toContain(
-      'Generated remaining member: a place is reserved for them at Sample Center B. Cancel that transfer first, or record it',
+      'Sample child: a place is reserved for them at Sample Center B. Cancel that transfer first, or record it',
     );
     expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/evacuee-monitoring/transfer/' + c.aggregate.id);
-    expect(el.querySelector('.member .r')!.textContent).toContain('Recorded present · place reserved at Sample Center B');
+    const line = (name: string) => [...el.querySelectorAll('.member')].find((m) => m.textContent!.includes(name))!.querySelector('.r')!;
+    expect(line('Sample child').textContent).toContain('Recorded present · place reserved at Sample Center B');
+    expect(line('Sample head').textContent).not.toContain('place reserved');
     c.aggregate.state.transfers[0].state = 'in_transit';
     page.model.current.set({ ...c });
     fixture.detectChanges();
