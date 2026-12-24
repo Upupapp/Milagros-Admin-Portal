@@ -63,31 +63,33 @@
 <p [appDidNote]="notice()" role="status">{{ notice() }}</p>
 } @if (conflict()) {
 <section class="card stack">
-  <h2>Newer assessment · draft preserved</h2>
-  <p>No change was applied. Compare saved evidence and checks before deliberately replacing your draft.</p>
-  <button class="btn" [disabled]="busy()" (click)="compare()">Load latest for comparison</button>
+  <h2>Someone saved a newer version</h2>
+  <p>What you typed is kept. Compare the two, then keep yours or use theirs.</p>
+  <button class="btn" [disabled]="busy()" (click)="compare()">Compare with their version</button>
   @if (latest(); as current) { @if (draft(); as local) {
   <section class="stack" aria-label="Assessment conflict comparison">
-    <h3>Latest server versus your draft</h3>
-    @for (field of fields; track field) {
+    <h3>What differs</h3>
+    @for (field of fields; track field) { @if (value(current.assessment, field) !== value(local, field)) {
     <p>
-      <strong>{{ fieldLabels[field] }}</strong><br />Latest server: {{ value(current.assessment, field) }}<br />Your draft: {{ value(local,
-      field) }}
+      <strong>{{ fieldLabels[field] }}</strong><br />Saved now: {{ value(current.assessment, field) }}<br />Yours: {{ value(local, field) }}
     </p>
-    } @for (check of current.assessment.actions; track check.id) { @for (proposed of local.actions; track proposed.id) { @if (proposed.id
-    === check.id) {
+    } } @for (check of current.assessment.actions; track check.id) { @for (proposed of local.actions; track proposed.id) { @if (proposed.id
+    === check.id && (proposed.status !== check.status || proposed.owner !== check.owner || proposed.evidence !== check.evidence)) {
     <p>
-      <strong>{{ w(check.domain) }}</strong><br />Latest server: {{ w(check.status) }} · {{ check.owner || 'Unassigned' }} · {{
-      check.evidence || 'Evidence not recorded' }}<br />Your draft: {{ w(proposed.status) }} · {{ proposed.owner || 'Unassigned' }} · {{
-      proposed.evidence || 'Evidence not recorded' }}
+      <strong>{{ w(check.domain) }}</strong><br />Saved now: {{ w(check.status) }} · {{ check.owner || 'Unassigned' }} · {{ check.evidence
+      || 'Evidence not recorded' }}<br />Yours: {{ w(proposed.status) }} · {{ proposed.owner || 'Unassigned' }} · {{ proposed.evidence ||
+      'Evidence not recorded' }}
     </p>
     } } }
     <p>
-      Latest validation {{ w(current.assessment.validation.state) }} · publication {{ current.assessment.publication ? 'Recorded' : 'Not
-      published' }} · {{ w(current.freshness) }}
+      Saved validation: {{ w(current.assessment.validation.state) }} · {{ current.assessment.publication ? 'published' : 'not published' }}
     </p>
   </section>
-  <button class="btn" [disabled]="busy()" (click)="discard()">Discard draft and load latest</button>
+  <p>Keeping yours changes only the boxes you changed. The rest stays as they saved it.</p>
+  <div class="row wrap">
+    <button class="btn primary" [disabled]="busy()" (click)="keepMine()">Keep what I typed</button>
+    <button class="btn" [disabled]="busy()" (click)="discard()">Use their version instead</button>
+  </div>
   } }
 </section>
 } @if (!id()) { @if (view === 'registry') {

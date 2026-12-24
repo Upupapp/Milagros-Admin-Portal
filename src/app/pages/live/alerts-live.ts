@@ -22,6 +22,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, FieldLabels, describeError, isStaleWrite } from '../../core/api-client';
+import { keepTyped, sameBoxes } from '../../core/keep-typed';
 import { plainKey } from '../../core/plain-words';
 import {
   AlertBundle,
@@ -62,6 +63,9 @@ import { ContentApi } from '../../core/content-api';
 /** "1 resident", "1,204 residents". */
 const people = (k: number) => num(k) + (k === 1 ? ' resident' : ' residents');
 
+/** Said while there is no connection (I45, 25 Dec 2026); it goes by itself once the page has read the advisory again. */
+const OFFLINE =
+  'You are offline. What you typed is kept, and the page reads the saved advisory again once you are back. Nothing you just sent is confirmed yet.';
 /** QA (1 Dec 2026): what a saved action means and what comes next, in place of "Reload before another action". */
 const NEXT_STEP: Record<string, string> = {
   save: 'Draft saved. Next, review and publish it in Review & publication.',
@@ -435,24 +439,25 @@ export class LiveAlertsPage {
       this.writing.set(false);
       this.busy.set(false);
       this.rows.set([]);
-      this.bundle.set(null);
       this.latest.set(null);
-      this.history.set([]);
-      this.deliveries.set([]);
-      this.tasks.set([]);
-      this.error.set(
-        'Authority unavailable while offline. Reconnect and explicitly load current data; no publication or send is confirmed.',
-      );
+      this.hideBundle();
+      this.error.set(OFFLINE);
+    };
+    // I45 (25 Dec 2026): back online, the page reads the advisory (or the list) again by itself and the line goes.
+    const online = () => {
+      if (this.error() === OFFLINE) this.error.set('');
+      if (this.view === 'registry' && this.canView() && !this.rows().length && !this.busy()) void this.loadList();
+      fresh();
     };
     window.addEventListener('offline', offline);
-    window.addEventListener('online', fresh);
+    window.addEventListener('online', online);
     document.addEventListener('visibilitychange', fresh);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(tick);
       this.epoch++;
       this.controller?.abort();
       window.removeEventListener('offline', offline);
-      window.removeEventListener('online', fresh);
+      window.removeEventListener('online', online);
       document.removeEventListener('visibilitychange', fresh);
     });
   }
@@ -683,6 +688,7 @@ export class LiveAlertsPage {
     this.communities.set([]);
     this.communityCursor.set(null);
     this.bundle.set(null);
+    this.lastRead = null;
     this.draft.set(emptyAlertContent());
     this.starter.set('');
     this.reason.set('');
@@ -782,6 +788,7 @@ export class LiveAlertsPage {
   }
   private apply(b: AlertBundle) {
     const before = this.bundle();
+    this.lastRead = null;
     this.currentId.set(b.advisory.id);
     this.bundle.set(structuredClone(b));
     this.clock(b.server_time);
@@ -1305,6 +1312,16 @@ export class LiveAlertsPage {
       this.error.set('This advisory couldn’t be loaded, so nothing was saved. Go back to Advisories & alerts and open it again.');
       return;
     }
+    // I45: a draft first saved on this page has no id in its link. While its saved copy is hidden, Save would make a
+    // second advisory, so it is read again first.
+    if (this.currentId() && !this.bundle()) {
+      await this.refreshAuthority();
+      if (!this.bundle()) {
+        if (!this.conflict())
+          this.error.set('The saved draft couldn’t be read just now, so nothing was saved. What you typed is kept. Try again in a moment.');
+        return;
+      }
+    }
     if (!this.allowed('Edit advisory')) return;
     const miss = this.draftMissing();
     if (miss.length) {
@@ -1400,7 +1417,11 @@ export class LiveAlertsPage {
     } catch (e) {
       if (epoch === this.epoch) {
         this.handle(e, labels);
-        if (isStaleWrite(e)) this.conflict.set(true);
+        if (isStaleWrite(e)) {
+          this.conflict.set(true);
+          // I2: the card says it, with both ways on; "Reload it and try again" above it would lose the typing.
+          if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') this.error.set('');
+        }
         // QA (10 Dec 2026): the message is at the top of a long form; take the reader to it.
         revealAlert(this.host, this.injector);
       }
@@ -2042,34 +2063,85 @@ export class LiveAlertsPage {
       if (epoch === this.epoch) wait.set(false);
     }
   }
+  /**
+   * I45 (25 Dec 2026): the advisory as it was last read, kept while the page hides it (offline, a read that failed, a
+   * newer version to compare). Without it, every short drop of the connection read as someone else's change.
+   */
+  private lastRead: AlertBundle | null = null;
+  /** Hides the advisory until it is read again; what was typed stays, and so does the copy to compare it with. */
+  private hideBundle() {
+    this.lastRead = this.bundle() ?? this.lastRead;
+    this.bundle.set(null);
+    this.history.set([]);
+    this.tasks.set([]);
+    this.deliveries.set([]);
+  }
   async refreshAuthority() {
     const id = this.currentId() || this.bundle()?.advisory.id || this.id(),
       epoch = this.epoch;
     if (!id || this.busy() || this.writing() || !this.canView()) return;
+    // A newer version is already being compared: it stays open until the person chooses.
+    if (this.conflict() && this.latest()) return;
     try {
       const b = await this.api.get(id, this.controller?.signal);
       if (epoch !== this.epoch) return;
-      if (this.bundle()?.advisory.version !== b.advisory.version || this.bundle()?.audience.fingerprint !== b.audience.fingerprint) {
+      const hidden = !this.bundle(),
+        known = this.bundle() ?? this.lastRead,
+        moved = !!known && (known.advisory.version !== b.advisory.version || known.audience.fingerprint !== b.audience.fingerprint);
+      if (!known || (moved && this.view === 'compose' && sameBoxes(this.draft(), b.advisory.content))) {
+        // Never read before, or saved just before the connection dropped: nothing typed differs, so nothing to compare.
+        this.apply(b);
+        this.error.set('');
+        if (moved) this.notice.set('This is the advisory as it is saved now.');
+        void this.supporting();
+      } else if (moved) {
+        this.hideBundle();
         this.latest.set(b);
         this.conflict.set(true);
-        this.bundle.set(null);
-        this.history.set([]);
-        this.tasks.set([]);
-        this.deliveries.set([]);
-        this.notice.set('Authority changed. Compare the latest with your draft and accept it before you act.');
+        this.error.set('');
+        this.notice.set('');
       } else {
         this.bundle.set(b);
         this.clock(b.server_time);
+        if (hidden) {
+          this.error.set('');
+          void this.supporting();
+        }
       }
     } catch (e) {
       if (epoch === this.epoch) {
-        this.bundle.set(null);
-        this.history.set([]);
-        this.tasks.set([]);
-        this.deliveries.set([]);
+        this.hideBundle();
         this.handle(e);
       }
     }
+  }
+  /** "Try again" where the advisory could not be shown: read again beside what was typed, never over it. */
+  readAgain() {
+    return this.lastRead ? this.refreshAuthority() : this.reload();
+  }
+  /** What was typed can still be saved: the newer version is not published or ended. */
+  keepable(b: AlertBundle) {
+    return this.view !== 'compose' || (!b.advisory.published_at && !this.isEnded(b.advisory.state));
+  }
+  /**
+   * I2, I45 (25 Dec 2026): what this person changed, put on the advisory as it is saved now. Boxes they left alone take
+   * the other person's words. The reason, the outreach and the follow-up being written stay as they are. Nothing is saved
+   * until they press the button again.
+   */
+  async keepMine() {
+    const b = this.latest(),
+      was = this.bundle() ?? this.lastRead;
+    if (!b || !was || !this.keepable(b) || this.busy() || this.writing()) return;
+    const content = keepTyped(was.advisory.content, this.draft(), b.advisory.content);
+    this.apply(b);
+    this.draft.set(content);
+    if (!sameBoxes(content, b.advisory.content)) this.resetChecks();
+    this.requiresReload.set(false);
+    this.keys.clear();
+    this.savedDraft.set('');
+    this.error.set('');
+    this.notice.set('What you typed is kept on the latest saved advisory. Check it, then save or continue.');
+    await this.supporting();
   }
   async adopt() {
     const b = this.latest();
