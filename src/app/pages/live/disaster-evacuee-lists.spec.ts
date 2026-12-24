@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { API_CONFIG } from '../../core/api-config';
 import { DisastersApi, EvacueeRecord, EvacueeRecords } from '../../core/disasters-api';
 import { DisasterEvacueeListsPage } from './disaster-evacuee-lists';
+import { until } from '../../../testing/until';
 
 // Sakuna history imports (Kim, 20 Nov 2026): the past evacuee lists imported for a disaster. Sample data only.
 const person = (items: Record<string, string[]>): Person => ({
@@ -114,7 +115,7 @@ const empty = (): EvacueeRecords => ({
   },
 });
 
-async function open(opts: { who?: Person; reply?: () => Promise<EvacueeRecords> } = {}) {
+async function open(opts: { who?: Person; reply?: () => Promise<EvacueeRecords>; query?: string } = {}) {
   const who = opts.who ?? person({ 'Evacuee monitoring': ['View'] });
   const api = { evacueeRecords: vi.fn().mockImplementation(opts.reply ?? (async () => page())) };
   TestBed.configureTestingModule({
@@ -129,7 +130,7 @@ async function open(opts: { who?: Person; reply?: () => Promise<EvacueeRecords> 
     ],
   });
   const harness = await RouterTestingHarness.create();
-  await harness.navigateByUrl('/sakuna/disasters/d1/evacuee-lists', DisasterEvacueeListsPage);
+  await harness.navigateByUrl('/sakuna/disasters/d1/evacuee-lists' + (opts.query ?? ''), DisasterEvacueeListsPage);
   await new Promise((r) => setTimeout(r));
   const el = () => {
     harness.fixture.detectChanges();
@@ -190,6 +191,21 @@ describe('Sakuna history imports: a disaster’s evacuee lists', () => {
     s.el().querySelector<HTMLSelectElement>('#ev-centre')!.value = 'all';
     s.el().querySelector<HTMLSelectElement>('#ev-centre')!.dispatchEvent(new Event('change'));
     await tick();
+    expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: undefined, q: 'Mother', cursor: null, limit: 50 });
+  });
+
+  it('Edge matrix O7 (25 Dec 2026): the center and the search stay in the address, “No center named” too', async () => {
+    const s = await open({ query: '?center=&q=Mother' });
+    expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: '', q: 'Mother', cursor: null, limit: 50 });
+    const select = s.el().querySelector<HTMLSelectElement>('#ev-centre')!;
+    expect(select.selectedOptions[0].textContent!.trim()).toBe('No center named');
+    expect(s.el().querySelector<HTMLInputElement>('input[type=search]')!.value).toBe('Mother');
+    select.value = 'all';
+    select.dispatchEvent(new Event('change'));
+    await until(
+      () => TestBed.inject(Router).url === '/sakuna/disasters/d1/evacuee-lists?q=Mother',
+      () => s.el(),
+    );
     expect(s.api.evacueeRecords).toHaveBeenLastCalledWith('d1', { centre: undefined, q: 'Mother', cursor: null, limit: 50 });
   });
 

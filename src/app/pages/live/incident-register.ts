@@ -1,6 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { CommandApi } from '../../core/command-api';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
@@ -30,13 +29,28 @@ import { CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
 import { IncidentAnalytics, SakunaAnalyticsApi, blockState, last90, usable } from '../../core/sakuna-analytics-api';
 import { IncidentSummary } from './incident-summary';
 import { ExportButtons } from './export-buttons';
+import { keepInAddress, recallPages, rememberPages } from '../../core/address-filters';
 import { readOverviewQuery } from '../../core/list-filters';
+import { realDate } from '../../core/overview';
 import { fmtDate } from '../../core/dates';
 import { importedIncidentRange } from './import-kinds';
 import { LEGACY_STATUSES, PHASE_LABELS } from '../../core/status';
 
 /** Rows a page (docs/STYLE.md: tables show 10 rows a page). */
 const REGISTER_PAGE = 10;
+/**
+ * Edge matrix Q3 (25 Dec 2026): with no dates the server lists the last 90 days, so a report open longer than that was
+ * counted on the Overview and missing from its list. A list of open reports with no dates asks from this day instead,
+ * before the first report this portal could hold.
+ */
+const OPEN_SINCE = '2000-01-01';
+const CLOSED_STEPS = ['closed', 'legacy_closed'];
+/** Open reports, no dates chosen, and no disaster (whose reports the server already lists from any day). */
+const openAnyDay = (f: RegisterFilters) =>
+  !f.from &&
+  !f.to &&
+  (!f.event_id || f.event_id === 'none') &&
+  (!!f.open_only || (!!f.phase && !CLOSED_STEPS.includes(f.phase)) || (!!f.legacy_status && f.legacy_status !== 'Closed'));
 /** How long typing pauses before the search is sent. */
 const SEARCH_PAUSE_MS = 350;
 /** Pages of disaster names read for the Disaster filter (50 a page). */
@@ -181,7 +195,11 @@ export class LiveIncidentRegister {
   readonly analyticsQuery = signal<object>({});
   /** The top-bar barangay as its server id, once resolved, for the list export. */
   private readonly scopeId = signal<string | undefined>(undefined);
-  readonly exportQuery = computed(() => ({ ...this.filters(), barangay_id: this.scopeId() }));
+  readonly exportQuery = computed(() => ({ ...this.asked(this.filters()), barangay_id: this.scopeId() }));
+  /** The filters as the server is asked: open reports with no dates are listed from any day. */
+  private asked(f: RegisterFilters): RegisterFilters {
+    return openAnyDay(f) ? { ...f, from: OPEN_SINCE } : { ...f };
+  }
   /** Record exports need Export reports on the sub that owns the rows (API-CONTRACT §3); the server checks it per store. */
   readonly canExport = computed(() => {
     const me = this.access.current();
@@ -231,7 +249,8 @@ export class LiveIncidentRegister {
   /** The figures use the dates, source, type and barangay; the status and search filters apply to the list only (QA R3). */
   readonly figuresIgnore = computed(() =>
     this.listOnly()
-      ? 'The figures above count the dates, source, type and barangay only. The status, disaster and search filters narrow the list below, not the figures.'
+      ? 'The figures above count the dates, source, type and barangay only. The status, disaster and search filters narrow the list below, not the figures.' +
+        (openAnyDay(this.filters()) ? ' The figures cover the last 90 days; the list has open reports from any day.' : '')
       : '',
   );
   /** Filters the list applies but the figures and the summary do not. */
@@ -264,25 +283,57 @@ export class LiveIncidentRegister {
     const me = this.access.current();
     return !!this.access.signedIn() && (canOpenSub(me, 'sakuna', 'incident-reports') || canOpenSub(me, 'sakuna', 'command-and-response'));
   });
-  /** §9: dates, incident type and barangay from an overview tile's link, so the list shows the same reports. */
-  private readonly fromOverview = readOverviewQuery(inject(ActivatedRoute), this.access, 'sakuna');
-  /** `?source=imported` (an import's "See the imported incident reports"), or another of the source filter's values. */
-  private readonly sourceParam = (inject(ActivatedRoute).snapshot?.queryParamMap?.get('source') ?? '') as NonNullable<
-    RegisterFilters['source']
-  >;
-  /** `?phase=received` (the overview's Awaiting validation and Responding figures): the list on that command phase. */
-  private readonly phaseParam = inject(ActivatedRoute).snapshot?.queryParamMap?.get('phase') ?? '';
-  readonly filters = signal<RegisterFilters>({
-    source: ['resident', 'staff', 'legacy', 'imported'].includes(this.sourceParam) ? this.sourceParam : '',
-    ...(this.sourceParam === 'imported' ? importedIncidentRange() : {}),
-    ...(this.phaseParam in PHASE_LABELS && this.phaseParam !== 'legacy_closed' ? { phase: this.phaseParam } : {}),
-    // Test matrix C3.4: `?status=open` (the overview's Active incidents) lists the reports not closed yet.
-    ...(!this.phaseParam && inject(ActivatedRoute).snapshot?.queryParamMap?.get('status') === 'open' ? { open_only: 'true' as const } : {}),
-    ...(this.fromOverview.from && this.fromOverview.to && this.fromOverview.from <= this.fromOverview.to
-      ? { from: this.fromOverview.from, to: this.fromOverview.to }
-      : {}),
-    ...(this.fromOverview.type in INCIDENT_TYPE_LABELS ? { type: this.fromOverview.type } : {}),
-  });
+  private readonly routeNow = inject(ActivatedRoute);
+  readonly filters = signal<RegisterFilters>(this.readAddress(this.routeNow.snapshot?.queryParamMap));
+  /**
+   * The filters an address asks for: an overview tile's link, an import's "See the imported incident reports"
+   * (`?source=imported`), a disaster's Incidents tab (`?event=<id>` or `none`), or this list's own address (edge matrix
+   * O2, 25 Dec 2026: Back from a report opened the first page with no filters). Anything it can't use is left out.
+   */
+  private readAddress(q: ParamMap | null | undefined): RegisterFilters {
+    const g = (k: string) => (q?.get(k) ?? '').trim();
+    const source = g('source') as NonNullable<RegisterFilters['source']>,
+      phase = g('phase'),
+      older = g('older'),
+      event = g('event'),
+      words = g('q').slice(0, 100);
+    const day = (k: string) => (realDate(g(k)) ? g(k) : '');
+    let from = day('from'),
+      to = day('to');
+    if (from && to && from > to) from = to = '';
+    // Imported reports are past ones: with no dates asked for, the list looks back 10 years.
+    if (source === 'imported' && !from && !to) ({ from, to } = importedIncidentRange());
+    return {
+      source: ['resident', 'staff', 'legacy', 'imported'].includes(source) ? source : '',
+      ...(phase in PHASE_LABELS && phase !== 'legacy_closed'
+        ? { phase }
+        : (LEGACY_STATUSES as readonly string[]).includes(older)
+          ? { legacy_status: older }
+          : // Test matrix C3.4: `?status=open` (the overview's Active incidents) lists the reports not closed yet.
+            !phase && g('status') === 'open'
+            ? { open_only: 'true' as const }
+            : {}),
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
+      ...(g('type') in INCIDENT_TYPE_LABELS ? { type: g('type') } : {}),
+      ...(/^[A-Za-z0-9-]{1,64}$/.test(event) ? { event_id: event } : {}),
+      ...(words ? { q: words } : {}),
+    };
+  }
+  /** The same filters as an address keeps them; null leaves one out. */
+  private asAddress(f: RegisterFilters): Record<string, string | null> {
+    return {
+      source: f.source || null,
+      phase: f.phase || null,
+      older: f.legacy_status || null,
+      status: f.open_only ? 'open' : null,
+      type: f.type || null,
+      from: f.from || null,
+      to: f.to || null,
+      event: f.event_id || null,
+      q: f.q?.trim() || null,
+    };
+  }
   readonly loading = signal(false);
   readonly error = signal('');
   readonly denied = signal('');
@@ -295,6 +346,20 @@ export class LiveIncidentRegister {
   /** More than one page: the pager shows the range ("1–20 of 45"), so the count beside it is not repeated. */
   readonly paged = computed(() => this.page() > 0 || !!this.next());
   private cursor: string | null = null;
+  /** Whose list this is: the person, the barangay chosen at the top and the filters. The page number belongs to it. */
+  private listKey() {
+    return JSON.stringify([
+      'incident-reports',
+      this.access.current().id,
+      this.access.signedIn()?.id ?? '',
+      this.access.scopeFilter(),
+      this.asAddress(this.filters()),
+    ]);
+  }
+  private firstPage() {
+    this.trail.set([]);
+    this.cursor = null;
+  }
 
   readonly filtered = computed(() => {
     const f = this.filters();
@@ -450,6 +515,7 @@ export class LiveIncidentRegister {
   readonly rangeText = computed(() => {
     const r = this.result()?.range;
     if (!r) return '';
+    if (openAnyDay(this.filters())) return 'Reports received on any day.';
     const span =
       r.from && r.to
         ? fmtDate(r.from) + ' to ' + fmtDate(r.to)
@@ -494,16 +560,15 @@ export class LiveIncidentRegister {
     // A work-queue or bookmark link `?open=<ref>` goes straight to that record.
     const open = inject(ActivatedRoute).snapshot.queryParamMap.get('open');
     if (open && /^[A-Za-z0-9-]+$/.test(open)) void this.router.navigate(['/sakuna/incident-reports', open], { replaceUrl: true });
-    // Sakuna step 6: `?event=<id>` (a disaster's Incidents tab) or `?event=none` opens the list on that disaster.
-    let lastEvent: string | null = null;
-    inject(ActivatedRoute)
-      .queryParamMap.pipe(takeUntilDestroyed())
-      .subscribe((q) => {
-        const e = q.get('event');
-        if (e === lastEvent) return;
-        lastEvent = e;
-        if (e && /^[A-Za-z0-9-]{1,64}$/.test(e)) this.set({ event_id: e });
-      });
+    // §9: the barangay from an overview tile's link; `readAddress` reads the rest of the address.
+    readOverviewQuery(this.routeNow, this.access, 'sakuna');
+    // O2: Back or a reload opens the page of the list the address names, when this tab has been on it.
+    let list = untracked(() => this.listKey());
+    const pages = recallPages(list, Number(this.routeNow.snapshot?.queryParamMap?.get('page')));
+    if (pages) {
+      this.trail.set(pages.slice(0, -1));
+      this.cursor = pages[pages.length - 1];
+    }
     effect(() => {
       this.access.current();
       this.access.signedIn();
@@ -515,12 +580,26 @@ export class LiveIncidentRegister {
       this.access.scopeFilter();
       this.filters();
       untracked(() => {
-        this.trail.set([]);
-        this.cursor = null;
+        // Another list starts on its first page; the same list read again stays where it is.
+        const next = this.listKey();
+        if (next !== list) this.firstPage();
+        list = next;
         void this.load();
         void this.loadAnalytics();
       });
     });
+    keepInAddress(
+      () => ({ ...this.asAddress(this.filters()), page: this.page() ? String(this.page() + 1) : null }),
+      (q) => {
+        // A link to this list while it is open (the side menu, an overview tile): the list it asks for.
+        const asked = this.readAddress(q);
+        if (JSON.stringify(this.asAddress(asked)) !== JSON.stringify(this.asAddress(this.filters()))) this.filters.set(asked);
+        else if (this.page() && !q.get('page')) {
+          this.firstPage();
+          void this.load();
+        }
+      },
+    );
     inject(DestroyRef).onDestroy(() => {
       this.dEpoch++;
       this.epoch++;
@@ -571,6 +650,7 @@ export class LiveIncidentRegister {
     if (!n) return;
     this.trail.update((t) => [...t, this.cursor]);
     this.cursor = n;
+    rememberPages(this.listKey(), [...this.trail(), n]);
     void this.load();
   }
   prev() {
@@ -649,7 +729,7 @@ export class LiveIncidentRegister {
       epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && scope === this.access.scopeFilter();
     this.loading.set(true);
     try {
-      const filters: RegisterFilters = { ...this.filters() };
+      const filters: RegisterFilters = this.asked(this.filters());
       if (scope !== 'ALL') {
         const id = (await this.ids.byName()).get(scope);
         if (!id) throw new ApiError(0, 'BARANGAY_UNKNOWN', 'Barangay not found');
@@ -657,6 +737,11 @@ export class LiveIncidentRegister {
       }
       this.scopeId.set(filters.barangay_id);
       const page = await this.api.list(filters, this.cursor, REGISTER_PAGE, abort.signal);
+      // The reports of a later page have left this list since: its first page, not an empty one.
+      if (current() && !page.items.length && this.page()) {
+        this.firstPage();
+        return void (await this.load());
+      }
       if (current()) this.result.set(page);
     } catch (e) {
       if (!current() || abort.signal.aborted) return;

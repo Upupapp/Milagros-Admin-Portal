@@ -139,8 +139,9 @@ const TYPE_ICON: Record<string, string> = {
       @for (n of sourceNotes(); track n) { <p class="notice warn" role="status">{{ n }}</p> }
       @if (layout() === 'map') {
         <!-- With no report to map (15 Dec 2026), the empty tall map is dropped and the list takes the row: no empty card. -->
-        <div class="mapsplit" [class.solo]="!loading() && !rows().length">
-          @if (loading() || rows().length) {
+        <!-- Edge matrix O5 (25 Dec 2026): nor a tall empty map for a page of reports with no location; one line says so. -->
+        <div class="mapsplit" [class.solo]="!mapShown()">
+          @if (mapShown()) {
           <section class="bcard" aria-labelledby="ir-map-h">
             <h2 id="ir-map-h" class="sr-only">Map of the reports on this page</h2>
             <app-incident-map name="Map of the reports on this page" shape="tall" [pins]="pins()" [(selected)]="pickedKey" emptyText="No report on this page has a location.">
@@ -151,6 +152,7 @@ const TYPE_ICON: Record<string, string> = {
           <section class="bcard" aria-labelledby="ir-h2" [attr.aria-busy]="loading()">
             <div class="bhead"><h2 id="ir-h2">Reports @if (!paged()) { <span class="bnote">{{ countText() }}</span> }</h2><ng-container [ngTemplateOutlet]="views" /><app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" /></div>
             @if (rangeText()) { <p class="bnote" role="status">{{ rangeText() }}</p> }
+            @if (rows().length && !mapShown()) { <p class="bnote" role="status">{{ locatedLine() }}, so there is no map.</p> }
             @if (filters().event_id === 'none') { <p class="notice link-how" role="note">These reports are not linked to a disaster. @if (canBulkLink()) { Tick the ones that belong to {{ linkName() }}, then link them all at once; older-app reports are linked on their own pages. } @else { To link one, open it, choose the disaster in its Disaster box, then press Save. }</p> }
             <ng-container [ngTemplateOutlet]="linkbar" />
             @if (chosenDisaster(); as dn) { <p class="bnote dfor" role="status">Reports linked to {{ dn }}. <button type="button" class="btn small" (click)="setDisaster('')">Show all reports</button></p> }
@@ -344,6 +346,8 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
       w = this.rows().filter((x) => this.hasPlace(x)).length;
     return n ? w + ' of ' + n + (n === 1 ? ' report on this page has' : ' reports on this page have') + ' a location' : '';
   });
+  /** The map has a pin to show, or the first reports are still on their way. */
+  protected readonly mapShown = computed(() => (this.rows().length ? this.rows().some((x) => this.hasPlace(x)) : this.loading()));
   protected readonly picked = computed(() => this.rows().find((r) => r.kind + r.id === this.pickedKey()) ?? null);
 
   constructor() {

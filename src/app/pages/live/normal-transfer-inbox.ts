@@ -1,8 +1,9 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ManilaPipe } from '../../core/dates';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
 import { API_CONFIG } from '../../core/api-config';
 import { describeError } from '../../core/api-client';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
@@ -52,7 +53,27 @@ export class NormalTransferInbox {
   private epoch = 0;
   private controller = new AbortController();
 
+  /** Edge matrix O10 (25 Dec 2026): the center named in the address, until the person's own centers are read. */
+  private readonly asked = signal('');
+  private readAddress(q: ParamMap | undefined) {
+    const stage = q?.get('stage');
+    this.asked.set(q?.get('center') ?? '');
+    this.state.set(stage === 'reserved' || stage === 'in_transit' ? stage : '');
+  }
+
   constructor() {
+    this.readAddress(inject(ActivatedRoute).snapshot?.queryParamMap);
+    keepInAddress(
+      () => ({
+        // Someone with one center has nothing to choose, so the address stays plain.
+        center: this.context()?.receiving_centre_ids.length === 1 ? null : this.centre() || this.asked() || null,
+        stage: this.state() || null,
+      }),
+      (q) => {
+        this.readAddress(q);
+        void this.start();
+      },
+    );
     effect(() => {
       const allowed = this.canView();
       this.access.scopeFilter();
@@ -94,8 +115,10 @@ export class NormalTransferInbox {
       )
         throw Error('Unverified receiving assignments');
       this.context.set(context);
-      if (ids.length === 1) {
-        this.centre.set(ids[0]);
+      const first = ids.length === 1 ? ids[0] : ids.includes(this.asked()) ? this.asked() : '';
+      this.asked.set('');
+      if (first) {
+        this.centre.set(first);
         await this.loadPage(null, epoch);
       }
     } catch (error) {

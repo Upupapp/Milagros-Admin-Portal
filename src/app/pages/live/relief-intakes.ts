@@ -345,12 +345,15 @@ export class ReliefIntakesPage {
   nextPage() {
     const c = this.nextCursor();
     if (!c || this.list.busy()) return;
+    // Edge matrix O14 (25 Dec 2026): a search typed without Enter is applied, from its first page; there is no Apply button.
+    if (this.list.filtersChanged()) return this.search();
     this.cursors[this.pageNo() + 1] = c;
     this.pageNo.update((n) => n + 1);
     void this.list.loadQueue(c);
   }
   prevPage() {
     if (!this.pageNo() || this.list.busy()) return;
+    if (this.list.filtersChanged()) return this.search();
     this.pageNo.update((n) => n - 1);
     void this.list.loadQueue(this.cursors[this.pageNo()]);
   }
@@ -565,6 +568,10 @@ export class ReliefIntakesPage {
   }
   /** FI-11: after a save the list is read again at the page the reviewer was on, not from page 1. */
   private samePage() {
+    if (this.list.filtersChanged()) {
+      this.syncUrl();
+      return this.firstPage();
+    }
     return this.list.loadQueue(this.cursors[this.pageNo()]);
   }
   /** The list's Refresh button: reads it again from its first page, keeping the filter. */

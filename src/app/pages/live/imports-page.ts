@@ -1,7 +1,8 @@
 import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { AccessService } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
 import { dateTime } from '../../core/dates';
 import { Import, ImportKind, ImportsApi } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
@@ -88,11 +89,10 @@ export class ImportsPage {
   protected readonly kindParam = computed(() => this.query().get('kind'));
   /** `?event=`: the disaster an evacuee list is for (after Start a disaster record on the Disasters page). */
   protected readonly eventParam = computed(() => this.query().get('event'));
-  protected readonly kind = signal<ImportKind>(
-    this.area.kinds.includes(this.route.snapshot.queryParamMap.get('kind') as ImportKind)
-      ? (this.route.snapshot.queryParamMap.get('kind') as ImportKind)
-      : this.area.kinds[0],
-  );
+  protected readonly kind = signal<ImportKind>(this.kindIn(this.route.snapshot.queryParamMap));
+  private kindIn(q: ParamMap): ImportKind {
+    return this.area.kinds.find((k) => k === q.get('kind')) ?? this.area.kinds[0];
+  }
   protected readonly title = computed(() =>
     this.view() === 'new' ? 'New import' : this.view() === 'summary' ? 'Import summary' : this.area.title,
   );
@@ -117,7 +117,14 @@ export class ImportsPage {
       this.kind();
       if (this.view() === 'list') untracked(() => void this.list.reload());
     });
-    if (this.view() === 'list' && this.area.kinds.length > 1) void this.countTabs();
+    if (this.view() === 'list' && this.area.kinds.length > 1) {
+      void this.countTabs();
+      // Edge matrix O7 (25 Dec 2026): the kind chosen stays on reload and on Back from an import.
+      keepInAddress(
+        () => ({ kind: this.kind() === this.area.kinds[0] ? null : this.kind() }),
+        (q) => this.kind.set(this.kindIn(q)),
+      );
+    }
   }
 
   private async countTabs() {

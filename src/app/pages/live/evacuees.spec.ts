@@ -979,6 +979,19 @@ describe('FI-51 (24 Dec 2026): the families list narrows by center, barangay, gr
     });
   });
 
+  it('Edge matrix O10 (25 Dec 2026): the name search stays in the address beside the filters', async () => {
+    const x = await mount({ q: 'f2' });
+    expect(x.el.querySelector<HTMLInputElement>('.bhead input[type="search"]')!.value).toBe('f2');
+    expect(x.page.shownRows().map((r) => r.aggregate.id)).toEqual(['f2']);
+    const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    x.page.query.set('f4 ');
+    await until(
+      () => go.mock.calls.length > 0,
+      () => x.fixture.detectChanges(),
+    );
+    expect(go.mock.lastCall![1]).toMatchObject({ queryParams: { q: 'f4' }, queryParamsHandling: 'merge', replaceUrl: true });
+  });
+
   async function mount(query: Record<string, string>) {
     sessionStorage.setItem(API_SESSION_KEY, JSON.stringify({ token: 'synthetic-unit-session', sessionId: 'session-a' }));
     const who: Person = {

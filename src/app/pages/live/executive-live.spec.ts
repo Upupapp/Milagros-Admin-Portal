@@ -521,11 +521,16 @@ describe('Reports: six cards, one place to make a report', () => {
         success_measure: 'Sample measure',
       },
     }) as unknown as ExecutiveImprovement;
-  async function library(items: ExecutiveReport[], query: Record<string, string> = {}, plans: ExecutiveImprovement[] = []) {
+  async function library(
+    items: ExecutiveReport[],
+    query: Record<string, string> = {},
+    plans: ExecutiveImprovement[] = [],
+    has: Partial<ExecutiveContext> = {},
+  ) {
     const actor = signal(structuredClone(person)),
       params = new BehaviorSubject(convertToParamMap(query));
     const api = {
-      context: async () => ({ ...context, roles: [{ id: 'role', title: 'Sample role', office: 'Synthetic office' }] }),
+      context: async () => ({ ...context, ...has, roles: [{ id: 'role', title: 'Sample role', office: 'Synthetic office' }] }),
       list: vi.fn(async () => ({ items, next_cursor: null as string | null })),
       get: vi.fn(async (id: string) => items.find((r) => r.id === id)!),
       improvements: vi.fn(async () => ({ items: plans, next_cursor: null })),
@@ -711,6 +716,28 @@ describe('Reports: six cards, one place to make a report', () => {
     await page.compare('');
     await settle();
     expect(words(el)).not.toContain('No change to show.');
+  });
+  it('Edge matrix O8 (25 Dec 2026): the disaster and the barangay chosen stay in the address', async () => {
+    const has = {
+      events: [
+        { id: 'event', name: 'Synthetic event', started_on: '2026-10-15' },
+        { id: 'older', name: 'Synthetic older event', started_on: '2026-09-01' },
+      ],
+      barangays: [
+        { id: 'barangay', name: 'Synthetic barangay' },
+        { id: 'other', name: 'Synthetic other' },
+      ],
+    };
+    const { page, went, settle } = await library([], { event: 'older', barangay: 'Synthetic other' }, [], has);
+    expect(page.scope()).toMatchObject({ event_id: 'older', barangay_ids: ['other'] });
+    const last = () => went.mock.calls.at(-1)![1];
+    page.pickArea('');
+    expect(last()).toEqual({ queryParams: { event: 'older' }, replaceUrl: true });
+    page.pickEvent('event');
+    expect(last()).toEqual({ queryParams: {}, replaceUrl: true });
+    page.pickArea('other');
+    expect(last()).toEqual({ queryParams: { barangay: 'Synthetic other' }, replaceUrl: true });
+    await settle();
   });
   it('an address with ?make opens the pop-up with that kind, and closing it takes it off the address', async () => {
     const { page, el, went, settle } = await library([], { make: 'vulnerability' });

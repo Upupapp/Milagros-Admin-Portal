@@ -142,7 +142,8 @@ export class ReliefIntakeAssessmentModel {
   /** The request in the link is not there (a wrong link, or removed): retrying can't help. */
   readonly gone = signal(false);
   readonly locked = computed(() => this.busy() || !!this.pending() || this.conflict() || this.storageError() || !this.context());
-  readonly filtersChanged = computed(() => !same(this.filter(), this.applied()));
+  /** The filters differ from the ones the list was read with (a typed search not applied yet; spaces around it don't count). */
+  readonly filtersChanged = computed(() => !same({ ...this.filter(), query: this.filter().query.trim() }, this.applied()));
   readonly canStart = computed(() => {
     const context = this.context(),
       detail = this.detail();

@@ -131,6 +131,18 @@ describe('Historical imports: entry points, guard and labels', () => {
       () => h.detectChanges(),
     );
     expect(s.querySelector('a[href="/sakuna/imports/new?kind=evacuees"]')).toBeTruthy();
+    // Edge matrix O7 (25 Dec 2026): the kind is in the address, so a reload keeps it; the menu's own link starts over.
+    const router = TestBed.inject(Router);
+    await until(
+      () => router.url === '/sakuna/imports?kind=evacuees',
+      () => h.detectChanges(),
+    );
+    await h.navigateByUrl('/sakuna/imports');
+    await until(
+      () => !!s.querySelector('a[href="/sakuna/imports/new?kind=disasters"]'),
+      () => h.detectChanges(),
+    );
+    expect(router.url).toBe('/sakuna/imports');
   });
 
   it('resident registry: Import residents for importers only; an Imported filter and chip', async () => {

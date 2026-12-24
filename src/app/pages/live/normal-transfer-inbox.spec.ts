@@ -6,7 +6,8 @@ import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NormalTransferInbox, RECEIVING_NEEDS } from './normal-transfer-inbox';
 import { ApiError } from '../../core/api-client';
 import { missingAccessText } from '../../core/normal-transfer-presentation';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { until } from '../../../testing/until';
 import type { Context, Inbox } from '../../core/normal-transfer-types';
 const actor = { user_id: '00000000-0000-4000-8000-000000000080', person_id: 'generated-staff' },
@@ -43,6 +44,7 @@ describe('receiving inbox assignment and completeness', () => {
     TestBed.configureTestingModule({
       imports: [NormalTransferInbox],
       providers: [
+        provideRouter([]),
         {
           provide: AccessService,
           useValue: { current: signal(p), signedIn: signal<Person | null>(p), scopeFilter: signal('ALL'), viewingAs },
@@ -68,6 +70,50 @@ describe('receiving inbox assignment and completeness', () => {
     expect(page.page()?.items).toEqual([]);
     expect(page.error()).toBe('');
     expect(api.inbox).toHaveBeenCalledWith({ contract: 'S06-TRANSFER-1', centre_id: centre, limit: 20 }, expect.any(AbortSignal));
+  });
+  it('Edge matrix O10 (25 Dec 2026): the center and the stage chosen stay in the address, for Back and a reload', async () => {
+    const other = '00000000-0000-4000-8000-000000000006',
+      p: Person = { id: actor.person_id, name: 'Generated staff', role: 'Test', superAdmin: true, scope: 'lgu', tabs: {} };
+    const api = {
+      context: vi.fn().mockResolvedValue({
+        ...structuredClone(context),
+        receiving_centre_ids: [centre, other],
+        receiving_centres: [...context.receiving_centres, { id: other, label: 'Generated second center' }],
+      }),
+      inbox: vi.fn().mockImplementation(async (q: { centre_id: string }) => ({ ...structuredClone(empty), centre_id: q.centre_id })),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'receiving', component: NormalTransferInbox }]),
+        {
+          provide: AccessService,
+          useValue: {
+            current: signal(p),
+            signedIn: signal<Person | null>(p),
+            scopeFilter: signal('ALL'),
+            viewingAs: signal<string | null>(null),
+            mode: 'api',
+          },
+        },
+        { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: '/api/v1' } },
+        { provide: NormalTransferApi, useValue: api },
+      ],
+    });
+    const h = await RouterTestingHarness.create(),
+      page = await h.navigateByUrl('/receiving?center=' + other + '&stage=in_transit', NormalTransferInbox),
+      router = TestBed.inject(Router);
+    await until(
+      () => !page.busy() && !!page.page(),
+      () => h.detectChanges(),
+    );
+    expect(api.inbox).toHaveBeenLastCalledWith(expect.objectContaining({ centre_id: other, state: 'in_transit' }), expect.any(AbortSignal));
+    expect(router.url).toBe('/receiving?center=' + other + '&stage=in_transit');
+    await page.selectState('');
+    await page.selectCentre(centre);
+    await until(
+      () => router.url === '/receiving?center=' + centre,
+      () => h.detectChanges(),
+    );
   });
   it('refuses to query a client-selected unassigned center', async () => {
     const { page, api } = await setup();

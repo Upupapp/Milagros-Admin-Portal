@@ -1,8 +1,9 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
 import { ApiError } from '../../core/api-client';
+import { barangayName } from '../../core/barangays';
 import { fmtDate } from '../../core/dates';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
@@ -53,7 +54,7 @@ const DAY_MS = 86_400_000;
         <app-kpi-card class="rise d1" label="High risk · validated" icon="alert" tone="tone-rose" [value]="'' + highValidated()" note="Validated and still current" [chart]="false" [side]="true">
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(riskMix())"><span class="kseg">@for (m of riskMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of riskMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
-        <app-kpi-card class="rise d1" label="Open planning checks" icon="check" tone="tone-gold" [value]="'' + openChecks()" note="Across all barangays" [chart]="false" [side]="true">
+        <app-kpi-card class="rise d1" label="Open planning checks" icon="check" tone="tone-gold" [value]="'' + openChecks()" [note]="acrossWords()" [chart]="false" [side]="true">
           <span kpiSide class="kb" role="img" [attr.aria-label]="mixWords(checkMix())"><span class="kseg">@for (m of checkMix(); track m.label) { <i [class]="m.tone" [style.flex-grow]="m.n"></i> }</span>@for (m of checkMix(); track m.label) { <span class="kr"><i [class]="'d ' + m.tone"></i><span class="kl">{{ m.label }}</span><b>{{ m.n }}</b></span> }</span>
         </app-kpi-card>
         <app-kpi-card class="rise d1" label="Exposed households" icon="home" tone="tone-brand-soft" [value]="exposed().total.toLocaleString('en-PH')" [note]="'In ' + exposed().n + ' of ' + rows().length + ' assessments'" [chart]="false" [side]="true">
@@ -230,6 +231,12 @@ export class RiskProfilesBoard {
     const f = this.access.scopeFilter();
     return f === 'ALL' ? this.all() : this.all().filter((r) => r.barangay === f);
   });
+  /** Edge matrix Q7 (25 Dec 2026): which barangays the figure is for, so it doesn't claim all of them when one is chosen above. */
+  protected readonly acrossWords = computed(() => {
+    const f = this.access.scopeFilter();
+    if (f !== 'ALL') return 'In ' + barangayName(f);
+    return Array.isArray(this.access.current().scope) ? 'Across your barangays' : 'Across all barangays';
+  });
   /** The search box: part of a barangay's name or its hazard (owner, 12 Dec 2026). */
   protected readonly find = signal('');
   protected readonly shown = computed(() => {
@@ -342,34 +349,43 @@ export class RiskProfilesBoard {
       untracked(() => void this.load());
     });
     // FI-54 (24 Dec 2026): the filters live in the address (`?group=pending`, `?risk=`, `?checks=`), so a count in the
-    // banner opens its group, and a reload or a shared link keeps the same list.
-    this.route.queryParamMap?.pipe(takeUntilDestroyed()).subscribe((q) => {
-      const pick = (k: string, ok: readonly string[]) => {
-        const v = q.get(k) ?? '';
-        return ok.includes(v) ? v : 'all';
-      };
-      this.risk.set(pick('risk', RISK_ORDER));
-      this.group.set(pick('group', this.groups));
-      this.checks.set(pick('checks', ['open', 'complete']));
-    });
+    // banner opens its group, and a reload or a shared link keeps the same list. Edge matrix O12 (25 Dec 2026): so do the
+    // sort, the search and the page.
+    const q = this.route.snapshot?.queryParamMap;
+    if (q) this.readAddress(q);
+    keepInAddress(
+      () => ({
+        risk: this.risk() === 'all' ? null : this.risk(),
+        group: this.group() === 'all' ? null : this.group(),
+        checks: this.checks() === 'all' ? null : this.checks(),
+        sort: this.sort() === 'name' ? 'name' : null,
+        q: this.find().trim() || null,
+        page: this.page() ? String(this.page() + 1) : null,
+      }),
+      (p) => this.readAddress(p),
+    );
+    // Another choice starts at its first page; the page in the address is kept as the board opens.
+    let before = '';
     effect(() => {
-      const want: Record<string, string> = { risk: this.risk(), group: this.group(), checks: this.checks() };
+      const now = JSON.stringify([this.risk(), this.group(), this.checks(), this.sort(), this.find(), this.access.scopeFilter()]);
       untracked(() => {
-        const q = this.route.snapshot?.queryParamMap;
-        if (!q || Object.keys(want).every((k) => (q.get(k) ?? 'all') === want[k])) return;
-        const queryParams = Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v === 'all' ? null : v]));
-        void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true });
+        if (before && now !== before) this.page.set(0);
+        before = now;
       });
     });
-    effect(() => {
-      this.risk();
-      this.group();
-      this.checks();
-      this.sort();
-      this.find();
-      this.access.scopeFilter();
-      untracked(() => this.page.set(0));
-    });
+  }
+  private readAddress(q: ParamMap) {
+    const pick = (k: string, ok: readonly string[]) => {
+        const v = q.get(k) ?? '';
+        return ok.includes(v) ? v : 'all';
+      },
+      page = Number(q.get('page'));
+    this.risk.set(pick('risk', RISK_ORDER));
+    this.group.set(pick('group', this.groups));
+    this.checks.set(pick('checks', ['open', 'complete']));
+    this.sort.set(q.get('sort') === 'name' ? 'name' : 'attention');
+    this.find.set(q.get('q') ?? '');
+    this.page.set(Number.isInteger(page) && page > 1 ? page - 1 : 0);
   }
 
   async load() {
@@ -382,6 +398,8 @@ export class RiskProfilesBoard {
       const r = await this.api.list();
       if (epoch !== this.epoch) return;
       this.all.set(r.items);
+      // A page past the end (fewer barangays since the link was made) opens the last one.
+      this.page.update((p) => Math.min(p, Math.max(0, Math.ceil(this.shown().length / 10) - 1)));
       this.asOfDay.set(r.as_of);
     } catch (e) {
       if (epoch === this.epoch)

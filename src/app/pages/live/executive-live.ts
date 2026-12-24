@@ -494,11 +494,13 @@ export class LiveExecutivePage {
         NO_STATES,
       );
       this.context.set({ ...context, events, barangays: [...context.barangays].sort((a, b) => a.name.localeCompare(b.name)) });
-      const asked = this.query().get('event');
+      const asked = this.query().get('event'),
+        // Edge matrix O8 (25 Dec 2026): the disaster and the barangay chosen stay on reload and on Back.
+        area = context.barangays.find((b) => b.name === this.query().get('barangay'));
       this.scope.set({
         event_id: events.find((e) => e.id === asked)?.id ?? events[0]?.id ?? '',
         office_ids: context.offices.map((o) => o.id),
-        barangay_ids: context.barangays.map((b) => b.id),
+        barangay_ids: area ? [area.id] : context.barangays.map((b) => b.id),
       });
       this.params.update((p) => ({ ...p, ...this.scope()! }));
       if (this.queryId()) await this.open(this.queryId()!);
@@ -527,7 +529,21 @@ export class LiveExecutivePage {
   }
   /** Puts a report (or, with none, the six cards) in the address; the page follows it. */
   show(id: string | null, replace = this.query().has('make')) {
-    void this.router.navigate([REPORTS_LIBRARY], { queryParams: id ? { snapshot: id } : {}, replaceUrl: replace });
+    void this.router.navigate([REPORTS_LIBRARY], {
+      queryParams: { ...(id ? { snapshot: id } : {}), ...this.where() },
+      replaceUrl: replace,
+    });
+  }
+  /** O8: the disaster and barangay on show, for the address; nothing for the ones the library opens on by itself. */
+  private where(): Record<string, string> {
+    const c = this.context(),
+      s = this.scope();
+    if (!c || !s) return {};
+    const one = c.barangays.length > 1 && s.barangay_ids.length === 1 && c.barangays.find((b) => b.id === s.barangay_ids[0]);
+    return {
+      ...(s.event_id && s.event_id !== c.events[0]?.id ? { event: s.event_id } : {}),
+      ...(one ? { barangay: one.name } : {}),
+    };
   }
   /**
    * Opens the New report pop-up. It starts with the kind asked for (or the open report's), the disaster and area on show,
@@ -587,6 +603,7 @@ export class LiveExecutivePage {
     this.scope.update((s) => (s ? { ...s, ...change } : s));
     this.reports.set([]);
     void this.loadLibrary();
+    this.show(this.queryId(), true);
   }
   pickMakeArea(value: string) {
     this.several.set(value === 'some');

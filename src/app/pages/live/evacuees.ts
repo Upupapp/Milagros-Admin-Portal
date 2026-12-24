@@ -11,6 +11,7 @@ import { barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { keepInAddress } from '../../core/address-filters';
 import { BarangayIds } from '../../core/incident-register-api';
 import { textHas } from '../../core/text-match';
 import { ApiError, FieldLabels, describeError, isStaleWrite } from '../../core/api-client';
@@ -318,7 +319,7 @@ export class LiveEvacuees {
    * Test matrix D10.2 (24 Dec 2026): a name search on the families list. It looks through the families loaded on screen
    * (family name or any member's name); Show more families loads the next ones.
    */
-  readonly query = signal('');
+  readonly query = signal(this.route.snapshot?.queryParamMap?.get('q') ?? '');
   // ── FI-51: center, barangay, group and status, from the address ──
   readonly statuses = EVAC_STATUSES;
   readonly brgyShort = barangayShort;
@@ -574,6 +575,12 @@ export class LiveEvacuees {
   /** What the assistance form says under its fields: what is missing, or why the server refused it (nothing was saved). */
   readonly aidProblem = signal('');
   constructor() {
+    // Edge matrix O10 (25 Dec 2026): the name search stays in the address beside the filters.
+    if (this.view === 'registry')
+      keepInAddress(
+        () => ({ q: this.query().trim() || null }),
+        (q) => this.query.set(q.get('q') ?? ''),
+      );
     // M5: the barangays this list may show follow the person's access and the header's choice.
     effect(() => {
       const names = this.access.barangaysFor(this.tab);
