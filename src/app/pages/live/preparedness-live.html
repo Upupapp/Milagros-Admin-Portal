@@ -245,8 +245,9 @@
 <section class="card list" aria-labelledby="pc-h">
   <h2 id="pc-h" class="sr-only">Planning checks</h2>
   @if (actions().length) {
+  <!-- FI-57 (24 Dec 2026): below 60rem each check is a short card (styles.css, table.as-cards.wide). -->
   <div class="scroll-x">
-    <table>
+    <table class="as-cards wide">
       <caption class="sr-only">
         Planning checks
       </caption>
@@ -264,12 +265,12 @@
         @for (check of actions(); track check.id) {
         <tr>
           <th scope="row">{{ short(check.barangay) }}</th>
-          <td>{{ w(check.domain) }}</td>
-          <td>
+          <td data-label="Area">{{ w(check.domain) }}</td>
+          <td data-label="Status">
             <span class="pill plain" [class]="checkTone(check.status)">{{ w(check.status) }}</span>
           </td>
-          <td [class.none]="!check.owner">{{ check.owner || 'Unassigned' }}</td>
-          <td [class.none]="!check.evidence">{{ check.evidence || 'Not recorded' }}</td>
+          <td data-label="Owner" [class.none]="!check.owner">{{ check.owner || 'Unassigned' }}</td>
+          <td data-label="Evidence" [class.none]="!check.evidence">{{ check.evidence || 'Not recorded' }}</td>
           <td class="act">
             <a class="go" [routerLink]="link(canEdit() ? 'edit' : 'profile', check.barangay_id)" [queryParams]="{ step: 2 }"
               >Review {{ short(check.barangay) }} ›</a

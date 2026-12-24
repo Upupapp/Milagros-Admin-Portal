@@ -21,6 +21,8 @@ type Step = 'review' | 'approve' | 'publish';
 const VIEWS = ['live', 'approvals', 'history', 'followups'];
 const viewOf = (v: string | null | undefined) => (v && VIEWS.includes(v) ? v : 'live');
 const stepOf = (v: string | null | undefined): Step | '' => (v === 'review' || v === 'approve' || v === 'publish' ? v : '');
+/** FI-19 (24 Dec 2026): a level figure opens Live now with that level only (`?level=danger|warning|info`). */
+const levelOf = (v: string | null | undefined) => (v && v in LEVEL ? v : '');
 
 /**
  * FE-01 Sakuna › Advisories & alerts board (API builds). The advisories are the canonical ones the advisory page
@@ -47,6 +49,9 @@ const stepOf = (v: string | null | undefined): Step | '' => (v === 'review' || v
         }
       </nav>
       @if (step() === 'approve' && mineLeftOut()) { <p class="bnote">{{ mineLeftOut() }} you reviewed {{ mineLeftOut() === 1 ? 'is' : 'are' }} left out: someone else approves {{ mineLeftOut() === 1 ? 'it' : 'them' }}.</p> }
+    }
+    @if (view() === 'live' && levelPick() && canView() && !noOffice() && !loading() && !quiet()) {
+      <p class="bnote" role="status">Showing {{ levelWord() }} advisories only. <button type="button" class="btn small" (click)="levelPick.set('')">Show all live advisories</button></p>
     }
     @if (!canView()) {
       <p class="bempty" role="status">Your access does not include advisories.</p>
@@ -166,6 +171,9 @@ export class SakunaAdvisoriesBoard {
   protected readonly view = signal(viewOf(this.route.snapshot.queryParamMap?.get('view')));
   /** FI-37: Approvals by the step each advisory waits for (`?step=review|approve|publish`), or all of them. */
   protected readonly step = signal(stepOf(this.route.snapshot.queryParamMap?.get('step')));
+  /** FI-19: Live now narrowed to one level, from a level figure (`?level=`). */
+  protected readonly levelPick = signal(levelOf(this.route.snapshot.queryParamMap?.get('level')));
+  protected readonly levelWord = computed(() => LEVEL[this.levelPick()] ?? '');
   private readonly router = inject(Router);
   /**
    * Test matrix F1.3 (24 Dec 2026): each advisory's open follow-ups and how many are overdue, read from its follow-up
@@ -252,8 +260,13 @@ export class SakunaAdvisoriesBoard {
       return [...l.followups].sort(
         (a, b) => (f.get(b.id)?.overdue ?? 0) - (f.get(a.id)?.overdue ?? 0) || (f.get(b.id)?.open ?? 0) - (f.get(a.id)?.open ?? 0),
       );
+    const lv = this.levelPick();
     const rows =
-      v === 'approvals' ? l.approvals.filter((a) => !s || (this.stepFor(a) === s && !this.mine(a))) : v === 'history' ? l.history : l.live;
+      v === 'approvals'
+        ? l.approvals.filter((a) => !s || (this.stepFor(a) === s && !this.mine(a)))
+        : v === 'history'
+          ? l.history
+          : l.live.filter((a) => !lv || a.content.level === lv);
     const rank: Record<string, number> = { danger: 0, warning: 1, info: 2 };
     return [...rows].sort(
       (a, b) =>
@@ -293,12 +306,19 @@ export class SakunaAdvisoriesBoard {
   protected readonly figures = computed<BannerFigure[]>(() => {
     if (this.loading() || this.error() || !this.canView() || this.noOffice()) return [];
     const l = this.lists().live,
-      c = (lv: string) => String(l.filter((a) => a.content.level === lv).length);
+      n = (lv: string) => l.filter((a) => a.content.level === lv).length;
     const f = this.followupTotals();
+    // FI-19: a level with advisories live opens Live now with that level only.
+    const fig = (lv: 'danger' | 'warning' | 'info'): BannerFigure => ({
+      value: String(n(lv)),
+      label: LEVEL[lv],
+      tone: lv,
+      ...(n(lv) ? { link: BASE, query: { level: lv } } : {}),
+    });
     return [
-      { value: c('danger'), label: 'Danger', tone: 'danger' },
-      { value: c('warning'), label: 'Warning', tone: 'warning' },
-      { value: c('info'), label: 'Information', tone: 'info' },
+      fig('danger'),
+      fig('warning'),
+      fig('info'),
       // F1.3: the open follow-ups, overdue ones named, opening their list; only once some are open.
       ...(f.open
         ? [
@@ -323,12 +343,14 @@ export class SakunaAdvisoriesBoard {
           ? 'No advisory has ended, been withdrawn or been replaced yet.'
           : this.view() === 'followups'
             ? 'No follow-up is open.'
-            : 'No advisory is in effect.',
+            : this.levelPick()
+              ? 'No ' + this.levelWord() + ' advisory is in effect.'
+              : 'No advisory is in effect.',
   );
 
   /** Live now with nothing in effect, read without error, for someone with an advisory office: the quiet board. */
   protected readonly quiet = computed(
-    () => this.view() === 'live' && !this.loading() && !this.error() && !this.noOffice() && !this.list().length,
+    () => this.view() === 'live' && !this.loading() && !this.error() && !this.noOffice() && !this.lists().live.length,
   );
 
   constructor() {
@@ -342,16 +364,20 @@ export class SakunaAdvisoriesBoard {
     const sub = this.route.queryParamMap?.subscribe((q) => {
       this.view.set(viewOf(q.get('view')));
       this.step.set(stepOf(q.get('step')));
+      this.levelPick.set(levelOf(q.get('level')));
     });
     effect(() => {
       const view = this.view(),
-        step = this.view() === 'approvals' ? this.step() : '';
+        step = this.view() === 'approvals' ? this.step() : '',
+        level = view === 'live' ? this.levelPick() : '';
       untracked(() => {
+        // FI-19: another view drops the level, so coming back to Live now shows every level.
+        if (view !== 'live' && this.levelPick()) this.levelPick.set('');
         const q = this.route.snapshot.queryParamMap;
-        if ((q?.get('view') ?? 'live') === view && (q?.get('step') ?? '') === step) return;
+        if ((q?.get('view') ?? 'live') === view && (q?.get('step') ?? '') === step && (q?.get('level') ?? '') === level) return;
         void this.router.navigate([], {
           relativeTo: this.route,
-          queryParams: { view: view === 'live' ? null : view, step: step || null },
+          queryParams: { view: view === 'live' ? null : view, step: step || null, level: level || null },
           queryParamsHandling: 'merge',
           replaceUrl: true,
         });

@@ -4,9 +4,12 @@ import { CentreSummary } from './centre-summary';
 import { EvacueeNeeds } from './evacuee-needs';
 import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink, convertToParamMap } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { map } from 'rxjs';
+import { map, of } from 'rxjs';
+import { barangayShort } from '../../core/barangays';
+import { CentreProfilesApi } from '../../core/centre-profiles-api';
+import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { BarangayIds } from '../../core/incident-register-api';
 import { searchWords } from '../../core/text-match';
@@ -52,12 +55,12 @@ import {
 import { givenName } from './centre-inside';
 import { OfficeAssignmentHint } from './office-access';
 import { tabByKey } from '../../core/nav';
-import { Icon } from '../../core/ui';
+import { Icon, ROW_FILTER_CSS } from '../../core/ui';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { OPS_BOARD_STYLES } from '../board/ops-board';
-import { dateTime, manilaOffset } from '../../core/dates';
+import { dateTime, manilaInput, manilaOffset } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { revealAlert, revealPart } from '../reveal-alert';
 type Kind = 'assistance' | 'complete' | 'preparation';
@@ -66,10 +69,12 @@ interface PendingRef {
   kind: Kind;
 }
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** FI-14 (24 Dec 2026): "When" starts at this minute, Manila time, so a desk logging food just given needs no typing. */
+export const aidNow = (now = Date.now()) => manilaInput(Math.floor(now / 60_000) * 60_000);
 const blankAid = (): EvacAssistanceFields => ({
   kind: '',
   provider: '',
-  occurred_at: '',
+  occurred_at: aidNow(),
   follow_up: '',
   citizen_summary: '',
   private_note: '',
@@ -116,6 +121,76 @@ export function physicalStateLine(state: EvacBundle['aggregate']['state'], membe
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'A transfer is on record';
 }
+/**
+ * FI-51 (24 Dec 2026): the families list narrows by center, barangay, group and status, kept in the address
+ * (`?center=`, `?barangay=`, `?group=`, `?status=`), so a figure elsewhere can open it on the families it counts.
+ */
+export const EVAC_STATUSES = [
+  { key: 'inside', label: 'Checked in' },
+  { key: 'transit', label: 'In transit' },
+  { key: 'left', label: 'Checked out' },
+  { key: 'none', label: 'Not checked in yet' },
+  { key: 'changed', label: 'Family details changed' },
+] as const;
+/** The groups the family needs record names (the resident app's Senior citizen, Person with disability, Infant). */
+export const EVAC_GROUPS = [
+  { key: 'senior', label: 'Senior citizens' },
+  { key: 'pwd', label: 'Persons with disability' },
+  { key: 'pregnant', label: 'Pregnant' },
+  { key: 'infant', label: 'Infants' },
+] as const;
+export interface EvacFilter {
+  center: string;
+  barangay: string;
+  group: string;
+  status: string;
+}
+export function evacFilterOf(m: ParamMap): EvacFilter {
+  const pick = (k: string, keys: readonly { key: string }[]) => {
+    const v = m.get(k) ?? '';
+    return keys.some((x) => x.key === v) ? v : '';
+  };
+  return {
+    center: m.get('center') ?? '',
+    barangay: m.get('barangay') ?? '',
+    group: pick('group', EVAC_GROUPS),
+    status: pick('status', EVAC_STATUSES),
+  };
+}
+/** The groups the family's members belong to (answered Yes on its needs record); empty without a readable record. */
+export function familyGroups(needs: unknown): Set<string> {
+  const members = (needs as { members?: unknown } | null)?.members,
+    out = new Set<string>();
+  if (!Array.isArray(members)) return out;
+  for (const m of members as Record<string, unknown>[]) for (const g of EVAC_GROUPS) if (m?.[g.key] === 'yes') out.add(g.key);
+  return out;
+}
+/** The centers where someone of the family is checked in now. */
+export function centresOf(c: EvacBundle): string[] {
+  const ids = (c.aggregate.state.stays as { state?: string; placement?: { centre_id?: string } | null }[])
+    .filter((s) => s.state === 'present' && !!s.placement?.centre_id)
+    .map((s) => s.placement!.centre_id!);
+  return [...new Set(ids)];
+}
+/** Whether a family is in a status: someone checked in or in transit, all out, never checked in, or details changed. */
+export function inStatus(c: EvacBundle, status: string): boolean {
+  const n = physicalCounts(c.aggregate.state);
+  switch (status) {
+    case 'inside':
+      return n.present > 0;
+    case 'transit':
+      return n.inTransit > 0;
+    case 'left':
+      return n.departed > 0 && !n.present && !n.inTransit;
+    case 'none':
+      return n.none;
+    case 'changed':
+      return !c.identity_current;
+    default:
+      return true;
+  }
+}
+
 /** The members who can be checked in: at no center, and not on the way to one (the arrival's own rule). */
 function arrivable(c: EvacBundle) {
   const s = c.aggregate.state,
@@ -136,6 +211,8 @@ function arrivable(c: EvacBundle) {
   styles: [
     'pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0}.reference{overflow-wrap:anywhere} input,textarea,select{max-width:100%}.btn{white-space:normal;overflow-wrap:anywhere;min-width:0}',
     BOARD_STYLES + SAKUNA_BOARD_STYLES + OPS_BOARD_STYLES + '.fam .btn{min-height:var(--ctl)}',
+    // FI-51: the families list's filters, one row under its heading.
+    ROW_FILTER_CSS + '.evf { padding-bottom: var(--s-3); } .evf .btn.small { min-height: var(--ctl-sm); }',
     // Registry (Kim, 16 Dec 2026): both cards the same height; the family stays in view beside a long list.
     `.bsplit { align-items: stretch; }
     .bsplit > .bpanel { position: static; align-self: stretch; }
@@ -242,11 +319,103 @@ export class LiveEvacuees {
    * (family name or any member's name); Show more families loads the next ones.
    */
   readonly query = signal('');
+  // ── FI-51: center, barangay, group and status, from the address ──
+  readonly statuses = EVAC_STATUSES;
+  readonly brgyShort = barangayShort;
+  readonly filter = toSignal((this.route.queryParamMap ?? of(convertToParamMap({}))).pipe(map(evacFilterOf)), {
+    initialValue: evacFilterOf(this.route.snapshot?.queryParamMap ?? convertToParamMap({})),
+  });
+  readonly filtering = computed(() => Object.values(this.filter()).some(Boolean));
+  /** Barangay id → name and center id → name, for the filters' choices; read once the list is on screen. */
+  private readonly brgyNames = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly centreNames = signal<Readonly<Record<string, string>>>({});
+  readonly centreOptions = computed(() => {
+    const names = this.centreNames(),
+      ids = new Set(this.rows().flatMap(centresOf));
+    if (this.filter().center) ids.add(this.filter().center);
+    return [...ids].map((id) => ({ id, name: names[id] ?? 'A center not in your list' })).sort((a, b) => a.name.localeCompare(b.name));
+  });
+  readonly barangayOptions = computed(() => {
+    const names = this.brgyNames(),
+      all = new Set(
+        this.rows()
+          .map((c) => names.get(c.aggregate.barangay_id) ?? '')
+          .filter(Boolean),
+      );
+    if (this.filter().barangay) all.add(this.filter().barangay);
+    return [...all].sort((a, b) => a.localeCompare(b));
+  });
+  /** Groups are offered only to someone who sees the families' needs, and Pregnant only once the records carry it. */
+  readonly groupOptions = computed(() => {
+    const rows = this.rows();
+    if (!rows.some((c) => c.private_needs !== null)) return [];
+    const has = new Set(rows.flatMap((c) => [...familyGroups(c.private_needs)]));
+    return EVAC_GROUPS.filter((g) => g.key !== 'pregnant' || has.has('pregnant') || this.filter().group === 'pregnant');
+  });
+  /** The loaded families inside the filters, before the name search. */
+  readonly narrowed = computed(() => {
+    const f = this.filter(),
+      names = this.brgyNames();
+    return this.rows().filter(
+      (c) =>
+        (!f.center || centresOf(c).includes(f.center)) &&
+        (!f.barangay || names.get(c.aggregate.barangay_id) === f.barangay) &&
+        (!f.group || familyGroups(c.private_needs).has(f.group)) &&
+        inStatus(c, f.status),
+    );
+  });
+  setFilter(key: keyof EvacFilter, value: string) {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { [key]: value || null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+  clearFilters() {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { center: null, barangay: null, group: null, status: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+  /** The names the filters show: barangays for everyone, centers through the centers list the person can open. */
+  private async readFilterNames(g: number) {
+    try {
+      const byName = await this.barangayIds.byName();
+      if (g === this.generation) this.brgyNames.set(new Map([...byName].map(([name, id]) => [id, name])));
+    } catch {
+      // Without the names the barangay filter is left out; the list still shows.
+    }
+    if (!this.rows().some((c) => centresOf(c).length)) return;
+    const me = this.access.current(),
+      found: Record<string, string> = {};
+    try {
+      for (let cursor: string | undefined, n = 0; n < 10; n++) {
+        let next: string | null = null;
+        if (canOpenSub(me, 'sakuna', 'centre-profiles')) {
+          const p = await this.injector.get(CentreProfilesApi).list(cursor, this.controller.signal);
+          for (const c of p.items) found[c.id] = c.state.profile.name;
+          next = p.next_cursor;
+        } else if (canOpenSub(me, 'sakuna', 'centre-readiness')) {
+          const p = await this.injector.get(CentreReadinessApi).centres('', cursor, this.controller.signal);
+          for (const c of p.items) found[c.id] = c.name;
+          next = p.next_cursor;
+        }
+        if (!next || next === cursor) break;
+        cursor = next;
+      }
+    } catch {
+      // A center whose name can't be read is offered as "A center not in your list".
+    }
+    if (g === this.generation) this.centreNames.set(found);
+  }
   readonly shownRows = computed(() => {
     // Edge matrix K5 (24 Dec 2026): accents and case don't matter ("nino" finds "Niño"), as on Check in a family.
     const q = searchWords(this.query());
-    if (!q) return this.rows();
-    return this.rows().filter(
+    if (!q) return this.narrowed();
+    return this.narrowed().filter(
       (c) => searchWords(c.display.family_name).includes(q) || c.display.members.some((m) => searchWords(m.name).includes(q)),
     );
   });
@@ -301,11 +470,16 @@ export class LiveEvacuees {
   readonly figures = computed<BannerFigure[]>(() => {
     const more = (n: number, next: string | null) => String(n) + (next ? '+' : '');
     if (this.view === 'registry') {
-      const changed = this.rows().filter((c) => !c.identity_current).length;
+      // FI-19 (24 Dec 2026): each figure opens the list on the families it counts (the FI-51 status filter).
+      const count = (status: string) => this.rows().filter((c) => inStatus(c, status)).length,
+        changed = count('changed'),
+        to = (status: string) => ({ link: '/sakuna/evacuee-monitoring', query: { status } });
       return this.context() && this.listed()
         ? [
             { label: 'Registered identities', value: more(this.rows().length, this.next()) },
-            { label: 'Identity changed', value: String(changed), tone: changed ? 'warning' : undefined },
+            { label: 'Checked in now', value: more(count('inside'), this.next()), ...to('inside') },
+            { label: 'In transit', value: more(count('transit'), this.next()), ...to('transit') },
+            { label: 'Identity changed', value: String(changed), tone: changed ? 'warning' : undefined, ...to('changed') },
           ]
         : [];
     }
@@ -382,7 +556,7 @@ export class LiveEvacuees {
   private pending: { ref: PendingRef; execute: () => Promise<unknown> } | null = null;
   private knownConflict = false;
   /** The assistance form opens by itself while it holds typed input, so retained input is never hidden. */
-  readonly aidStarted = computed(() => Object.values(this.aid()).some((v) => !!String(v ?? '').trim()));
+  readonly aidStarted = computed(() => Object.entries(this.aid()).some(([k, v]) => k !== 'occurred_at' && !!String(v ?? '').trim()));
   /**
    * Save assistance pressed with boxes empty: they turn red and one line names them as the form labels them, and nothing
    * is sent (test matrix D7.1, 24 Dec 2026: the form sent blanks and the server named its own fields).
@@ -593,6 +767,7 @@ export class LiveEvacuees {
           this.loaded.set(p.items);
           this.next.set(p.next_cursor);
           this.listed.set(true);
+          void this.readFilterNames(g);
         }
       } else if (this.id) {
         await this.loadFamily(g);
@@ -869,6 +1044,7 @@ export class LiveEvacuees {
         this.loaded.set(more ? [...this.loaded(), ...p.items] : p.items);
         this.next.set(p.next_cursor);
         this.listed.set(true);
+        void this.readFilterNames(g);
       }
     });
   }

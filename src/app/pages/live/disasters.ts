@@ -184,7 +184,7 @@ const manilaToday = () => manilaDay(Date.now());
              easy to scan and compare. On a phone each row becomes a small card (table.as-cards). -->
         <section class="bcard rise" aria-labelledby="dz-open-h">
           <div class="bhead"><h2 id="dz-open-h">Open disasters</h2>@if (openShown().length <= 10) { <span class="bnote">{{ openShown().length }}</span> }<app-pager [total]="openShown().length" [size]="10" [(page)]="openPage" label="Pages of open disasters" /></div>
-          <div class="scroll-x fit" tabindex="0" role="region" aria-label="Open disasters; scroll sideways if needed"><table class="as-cards dtable"><caption class="sr-only">Active and monitoring disasters</caption>
+          <div class="scroll-x fit" tabindex="0" role="region" aria-label="Open disasters; scroll sideways if needed"><table class="as-cards wide dtable"><caption class="sr-only">Active and monitoring disasters</caption>
             <thead><tr><th scope="col">Disaster</th><th scope="col">Status</th><th scope="col" class="num">Open incidents</th><th scope="col">Damage reports</th><th scope="col">Affected</th><th scope="col">SitRep</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
             <tbody>@for (i of openPaged().rows; track i.disaster.id) {
               <tr class="drow">
@@ -211,14 +211,15 @@ const manilaToday = () => manilaDay(Date.now());
       @if (doneShown().length) {
         <section class="bcard rise" aria-labelledby="dz-done-h">
           <div class="bhead"><h2 id="dz-done-h">Completed disasters</h2>@if (doneShown().length <= 10) { <span class="bnote">{{ doneShown().length }}@if (q().trim()) { of {{ done().length }} }</span> }<app-pager [total]="doneShown().length" [size]="10" [(page)]="donePage" label="Pages of completed disasters" /></div>
-          <div class="scroll-x" tabindex="0" aria-label="Completed disasters; scroll sideways if needed"><table><caption class="sr-only">Completed disasters</caption>
+          <!-- FI-57 (24 Dec 2026): below 60rem each disaster is a short card (styles.css, table.as-cards.wide). -->
+          <div class="scroll-x" tabindex="0" aria-label="Completed disasters; scroll sideways if needed"><table class="as-cards wide"><caption class="sr-only">Completed disasters</caption>
             <thead><tr><th scope="col">Name</th><th scope="col">Dates</th><th scope="col" class="num">Families affected</th>@if (listsShown()) { <th scope="col" class="num">Families on imported evacuee lists</th> }<th scope="col" class="num">Incidents</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
             <tbody>@for (i of donePaged().rows; track i.disaster.id) {
-              <tr><td>{{ i.disaster.name }}</td><td>{{ day(i.disaster.started_on) }} to {{ day(i.disaster.ended_on) }}</td>
-                <td class="num">{{ shown(i.figures.damage?.families) }}</td>
-                @if (listsShown()) { <td class="num">@if (onLists(i); as ev) { <a [routerLink]="[base, i.disaster.id, 'evacuee-lists']">{{ shown(ev.families) }}</a> } @else { {{ shown(i.figures.evacuees_recorded?.families) }} }</td> }
-                <td class="num">{{ shown(i.figures.incidents?.total) }}</td>
-                <td><a [routerLink]="[base, i.disaster.id]">Open</a></td></tr>
+              <tr><td>{{ i.disaster.name }}</td><td data-label="Dates">{{ day(i.disaster.started_on) }} to {{ day(i.disaster.ended_on) }}</td>
+                <td class="num" data-label="Families affected">{{ shown(i.figures.damage?.families) }}</td>
+                @if (listsShown()) { <td class="num" data-label="Families on imported evacuee lists">@if (onLists(i); as ev) { <a [routerLink]="[base, i.disaster.id, 'evacuee-lists']">{{ shown(ev.families) }}</a> } @else { {{ shown(i.figures.evacuees_recorded?.families) }} }</td> }
+                <td class="num" data-label="Incidents">{{ shown(i.figures.incidents?.total) }}</td>
+                <td><a [routerLink]="[base, i.disaster.id]" [attr.aria-label]="'Open ' + i.disaster.name">Open</a></td></tr>
             }</tbody>
           </table></div>
         </section>

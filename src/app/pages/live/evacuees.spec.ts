@@ -2,13 +2,24 @@ import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
-import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { API_SESSION_KEY } from '../../core/session';
 import { EvacuationApi, EvacBundle, EvacAssistance, EvacPreparation } from '../../core/evacuation-api';
 import { BarangayIds } from '../../core/incident-register-api';
-import { LiveEvacuees, aidTime, physicalCounts, physicalStateLine } from './evacuees';
+import { CentreReadinessApi } from '../../core/centre-readiness-api';
+import {
+  LiveEvacuees,
+  aidNow,
+  aidTime,
+  centresOf,
+  evacFilterOf,
+  familyGroups,
+  inStatus,
+  physicalCounts,
+  physicalStateLine,
+} from './evacuees';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 import { until } from '../../../testing/until';
 const actions = ['View', 'Register evacuees', 'Manage evacuation', 'Record evacuee assistance', 'View evacuee needs'];
@@ -418,6 +429,7 @@ describe('S06-I connected staff workflow', () => {
       () => fixture.detectChanges(),
     );
     page.setAid('kind', 'Food pack');
+    page.setAid('occurred_at', '');
     page.saveAssistance();
     fixture.detectChanges();
     expect(api.recordAssistance).not.toHaveBeenCalled();
@@ -906,6 +918,193 @@ describe('Edge matrix M5 (24 Dec 2026): the families list keeps to the person’
     await until(
       () => page.rows().length === 0 && text().includes('No families registered in your area yet.'),
       () => fixture.detectChanges(),
+    );
+  });
+});
+
+describe('FI-14 (24 Dec 2026): When starts at this minute', () => {
+  it('is the Manila date and time to the minute, which the form sends with +08:00', () => {
+    expect(aidNow(Date.UTC(2026, 11, 24, 3, 15, 42))).toBe('2026-12-24T11:15');
+    expect(aidTime(aidNow(Date.UTC(2026, 11, 24, 3, 15, 42)))).toBe('2026-12-24T11:15:00+08:00');
+  });
+});
+
+describe('FI-51 (24 Dec 2026): the families list narrows by center, barangay, group and status', () => {
+  const at = (
+    id: string,
+    barangay_id: string,
+    stays: { state: string; centre?: string }[],
+    groups: string[] = [],
+    current = true,
+  ): EvacBundle => {
+    const f = family();
+    f.aggregate = {
+      ...f.aggregate,
+      id,
+      barangay_id,
+      state: {
+        stays: stays.map((x, i) => ({
+          member_id: id + '-m' + i,
+          family_id: id,
+          state: x.state,
+          placement: x.centre ? { centre_id: x.centre, room_id: 'room-a' } : null,
+        })),
+        transfers: [],
+      },
+    };
+    f.display = { family_name: 'Sample ' + id + ' family', members: [{ member_id: id + '-m0', name: 'Sample head', is_head: true }] };
+    f.private_needs = { members: [Object.fromEntries([['individual_id', id + '-m0'], ...groups.map((g) => [g, 'yes'])])] };
+    f.identity_current = current;
+    return f;
+  };
+  const inside = at('f1', 'id-tawad', [{ state: 'present', centre: 'c1' }], ['senior']),
+    left = at('f2', 'id-bara', [{ state: 'departed' }], ['infant']),
+    never = at('f3', 'id-tawad', [], [], false),
+    moving = at('f4', 'id-bara', [{ state: 'in_transit' }, { state: 'present', centre: 'c2' }], ['pwd']);
+
+  it('reads each family’s status, groups and centers', () => {
+    expect(
+      ['inside', 'transit', 'left', 'none', 'changed'].map((s) =>
+        [inside, left, never, moving].filter((f) => inStatus(f, s)).map((f) => f.aggregate.id),
+      ),
+    ).toEqual([['f1', 'f4'], ['f4'], ['f2'], ['f3'], ['f3']]);
+    expect([...familyGroups(inside.private_needs)]).toEqual(['senior']);
+    expect([...familyGroups(null)]).toEqual([]);
+    expect(centresOf(moving)).toEqual(['c2']);
+    expect(evacFilterOf(convertToParamMap({ status: 'inside', group: 'nope', center: 'c1' }))).toEqual({
+      center: 'c1',
+      barangay: '',
+      group: '',
+      status: 'inside',
+    });
+  });
+
+  async function mount(query: Record<string, string>) {
+    sessionStorage.setItem(API_SESSION_KEY, JSON.stringify({ token: 'synthetic-unit-session', sessionId: 'session-a' }));
+    const who: Person = {
+      ...person(),
+      tabs: { sakuna: { subs: ['evacuee-monitoring', 'centre-readiness'], items: { 'Evacuee monitoring': actions } } },
+    };
+    const qp = new BehaviorSubject(convertToParamMap(query));
+    TestBed.configureTestingModule({
+      imports: [LiveEvacuees],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: new BehaviorSubject(new Map()),
+            queryParamMap: qp,
+            snapshot: { data: { view: 'registry' }, paramMap: new Map(), queryParamMap: convertToParamMap(query) },
+          },
+        },
+        {
+          provide: AccessService,
+          useValue: {
+            current: signal(who),
+            signedIn: signal(who),
+            viewingAs: signal(false),
+            mode: 'api',
+            scopeFilter: signal('ALL'),
+            barangaysFor: () => null,
+          },
+        },
+        {
+          provide: EvacuationApi,
+          useValue: {
+            context: vi
+              .fn()
+              .mockResolvedValue({
+                office_ids: ['office-a'],
+                receiving_centre_ids: [],
+                admission: 'unavailable',
+                relief: 'unavailable',
+                server_time: 'now',
+              }),
+            list: vi.fn().mockResolvedValue({ items: [inside, left, never, moving], next_cursor: null }),
+          },
+        },
+        { provide: SakunaAnalyticsApi, useValue: { centres: vi.fn().mockReturnValue(new Promise(() => {})) } },
+        officeHint({ offices: 1, extra: null }).provider,
+        {
+          provide: BarangayIds,
+          useValue: {
+            byName: async () =>
+              new Map([
+                ['Tawad', 'id-tawad'],
+                ['Bara', 'id-bara'],
+              ]),
+          },
+        },
+        {
+          provide: CentreReadinessApi,
+          useValue: {
+            centres: vi.fn().mockResolvedValue({
+              items: [
+                { id: 'c1', name: 'Sample Center: Tawad', barangay: 'Tawad', profile_revision: 1 },
+                { id: 'c2', name: 'Sample Center: Bara', barangay: 'Bara', profile_revision: 1 },
+              ],
+              next_cursor: null,
+            }),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(LiveEvacuees),
+      page = fixture.componentInstance,
+      el = fixture.nativeElement as HTMLElement;
+    await until(
+      () => page.listed() && !page.busy() && page.centreOptions()[0]?.name === 'Sample Center: Bara' && page.barangayOptions().length === 2,
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    return { fixture, page, el, qp };
+  }
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+  });
+
+  it('opens on the filters in the address, offers only what the loaded families have, and keeps a change in the address', async () => {
+    const { fixture, page, el, qp } = await mount({ status: 'inside' });
+    const names = () => page.shownRows().map((c) => c.aggregate.id);
+    expect(names()).toEqual(['f1', 'f4']);
+    expect(el.querySelector('#ev-h .bnote')!.textContent).toContain('2 of 4 shown');
+    const labels = Array.from(el.querySelectorAll('.evf label > span')).map((s) => s.textContent);
+    expect(labels).toEqual(['Center', 'Barangay', 'Group', 'Status']);
+    expect(page.centreOptions().map((o) => o.name)).toEqual(['Sample Center: Bara', 'Sample Center: Tawad']);
+    // Pregnant is not on these family records, so it is not offered.
+    expect(page.groupOptions().map((g) => g.key)).toEqual(['senior', 'pwd', 'infant']);
+    // Each figure opens the list on the families it counts.
+    const fig = (label: string) => page.figures().find((f) => f.label === label)!;
+    expect([fig('Checked in now').value, fig('In transit').value, fig('Identity changed').value]).toEqual(['2', '1', '1']);
+    expect(fig('Checked in now').query).toEqual({ status: 'inside' });
+    // A choice is written to the address (replacing it), merged with the others.
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const centre = el.querySelector<HTMLSelectElement>('.evf label:first-child select')!;
+    centre.value = 'c1';
+    centre.dispatchEvent(new Event('change'));
+    expect(nav).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ queryParams: { center: 'c1' }, queryParamsHandling: 'merge', replaceUrl: true }),
+    );
+    // The address is what the list follows.
+    qp.next(convertToParamMap({ status: 'inside', center: 'c1' }));
+    fixture.detectChanges();
+    expect(names()).toEqual(['f1']);
+    qp.next(convertToParamMap({ barangay: 'Bara', group: 'infant' }));
+    fixture.detectChanges();
+    expect(names()).toEqual(['f2']);
+    qp.next(convertToParamMap({ status: 'none', group: 'senior' }));
+    fixture.detectChanges();
+    expect(names()).toEqual([]);
+    expect(el.textContent).toContain('No family matches these filters among the 4 loaded.');
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.evf button'))
+      .find((b) => b.textContent!.includes('Clear filters'))!
+      .click();
+    expect(nav).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({ queryParams: { center: null, barangay: null, group: null, status: null } }),
     );
   });
 });

@@ -334,6 +334,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
               declaration: approved ? { state: 'approved', material: { centre_limit: 10 } } : null,
               applicability: { available: approved, reasons: [] },
             }),
+            team: async () => ({ approvers: [{ person_id: 'p2', name: 'MDRRMO Staff 2' }] }),
           },
         },
         {
@@ -862,6 +863,11 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     approved = false;
     await open();
     await shows('Not open for check-in yet: the MDRRMO has not approved its readiness.');
+    // FI-1 (24 Dec 2026): who approves it, by name, and its readiness page, where it is sent for approval.
+    await shows('Its approver is MDRRMO Staff 2.');
+    const link = el().querySelector('p.note.warn a')!;
+    expect(link.textContent!.trim()).toBe('Open its readiness');
+    expect(link.getAttribute('href')).toBe('/sakuna/centre-readiness/centre-1');
   });
 
   it('opens only for the person’s own account with both views; viewing as someone else reads nothing', async () => {

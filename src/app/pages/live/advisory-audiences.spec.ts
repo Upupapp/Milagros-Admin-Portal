@@ -137,6 +137,32 @@ describe('Advisory audiences (FE-24), API build', () => {
     expect(text()).toContain('Old list (sample)');
   });
 
+  it('FI-60 (24 Dec 2026): the side panel is filled: figures with none chosen, then Add a resident with room for matches', async () => {
+    const { f, el, text, button } = setup();
+    await until(
+      () => !!el.querySelector('.pfacts'),
+      () => f.detectChanges(),
+    );
+    const facts = [...el.querySelectorAll('.pfacts > div')].map((d) => d.textContent!.replace(/\s+/g, ' ').trim());
+    expect(facts).toEqual(['Active audiences 1', 'Residents in them 1', 'Checks that ran out 0']);
+    button('Tawad creekside households (sample)').click();
+    await until(
+      () => text().includes('Sample Resident One') && !!el.querySelector('.addbox .addhint'),
+      () => f.detectChanges(),
+    );
+    expect(el.querySelector('.pfacts')).toBeNull();
+    expect(el.querySelector('.addbox .addhint')!.textContent).toContain('Matches show here, each with Add.');
+    button('Archived · 1').click();
+    f.detectChanges();
+    button('Old list (sample)').click();
+    await until(
+      () => !!el.querySelector('.addbox.shut'),
+      () => f.detectChanges(),
+    );
+    expect(el.querySelector('.addbox.shut')!.textContent).toContain('Residents can be added again once it is restored.');
+    expect(button('Restore', el.querySelector('.addbox.shut')!)).toBeTruthy();
+  });
+
   it('edge matrix N27 (24 Dec 2026): leaving Audiences anywhere but back to the advisory lets the kept draft go', () => {
     const { f } = setup();
     const stash = TestBed.inject(ComposeStash);

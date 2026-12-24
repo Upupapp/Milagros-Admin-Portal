@@ -207,15 +207,16 @@ type View = 'grid' | 'list' | 'map';
         </div>
         <p class="bnote">The hatched part of each bar is places held for families on their way.</p>
       } @else if (view() === 'list') {
-        <div class="table-wrap"><table class="ctable"><caption class="sr-only">Evacuation centers</caption>
+        <!-- FI-57 (24 Dec 2026): below 60rem each center is a short card (styles.css, table.as-cards.wide). -->
+        <div class="table-wrap"><table class="ctable as-cards wide"><caption class="sr-only">Evacuation centers</caption>
           <thead><tr><th scope="col">Center</th><th scope="col">Status</th><th scope="col">How full</th><th scope="col">Setup</th><th scope="col">Last change</th><th scope="col" class="act"><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>@for (c of shown(); track c.id) {
             <tr>
               <th scope="row"><a [routerLink]="['/sakuna/evacuation-centres/profile', c.id]">{{ c.name }}</a><span class="s">{{ c.barangay || 'Barangay not recorded' }}@if (c.sample) { · Sample record }</span></th>
-              <td><span [class]="'tag tone-' + tone(c.status)">{{ c.status }}</span></td>
-              <td><span class="lfull">@if (c.counts) { {{ inside(c) }} }<span class="s">{{ ofText(c) }}</span></span><span class="cbar thin" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span>@if (insideLink(c)) { <a class="inlink" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" fragment="inside">People inside ({{ fmt(c.counts!.present) }})</a> }</td>
-              <td>@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 4 ? 'green' : 'slate')">{{ s }}</span> } @else { <span class="s">Not shown</span> }</td>
-              <td><span class="s">{{ counted(c) }}</span></td>
+              <td data-label="Status"><span [class]="'tag tone-' + tone(c.status)">{{ c.status }}</span></td>
+              <td data-label="How full" class="hf"><span class="lfull">@if (c.counts) { {{ inside(c) }} }<span class="s">{{ ofText(c) }}</span></span><span class="cbar thin" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span>@if (insideLink(c)) { <a class="inlink" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" fragment="inside">People inside ({{ fmt(c.counts!.present) }})</a> }</td>
+              <td data-label="Setup">@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 4 ? 'green' : 'slate')">{{ s }}</span> } @else { <span class="s">Not shown</span> }</td>
+              <td data-label="Last change"><span class="s">{{ counted(c) }}</span></td>
               <td class="act">@if (checkable(c)) { <a class="btn small soft" [routerLink]="checkInLink()" [queryParams]="{ center: c.id }">Check in</a> } @else if (reapproveLabel(c); as r) { <a class="btn small" [routerLink]="['/sakuna/centre-readiness', c.id]">{{ r }}</a> } @else { <a class="btn small" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }</td>
             </tr>
           }</tbody>
@@ -262,6 +263,7 @@ type View = 'grid' | 'list' | 'map';
     .ctable tbody th a { display: block; color: var(--ink); font-weight: 500; text-decoration: none; } .ctable tbody th a:hover { color: var(--brand-700); text-decoration: underline; }
     .ctable .s { display: block; font-size: var(--fs-sm); color: var(--muted); } .ctable .lfull .s { display: inline; }
     .ctable td:nth-child(3) { min-width: 10rem; }
+    @media (max-width: 960px) { .ctable th, .ctable td { padding: 0 var(--s-1); border-bottom: 0; } .ctable tbody tr { padding: var(--s-2) var(--s-3); } .ctable td.hf { flex-wrap: wrap; } .ctable td.hf .cbar { flex: 1 1 100%; } .ctable tbody th { min-width: 0; } }
     .ctable .act { text-align: right; white-space: nowrap; }
     .cbar.thin { height: 6px; margin-top: var(--s-1); }
     .inlink { align-self: flex-start; font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); text-decoration: none; }

@@ -641,8 +641,9 @@
 </div>
 <section class="card dtable" [attr.aria-busy]="busy()">
   <h2 class="sr-only">Contacts</h2>
+  <!-- FI-57 (24 Dec 2026): below 60rem each contact is a short card (styles.css, table.as-cards.wide). -->
   <div class="scroll-x">
-    <table>
+    <table class="as-cards wide">
       <caption class="sr-only">
         Emergency coordination contacts
       </caption>
@@ -669,15 +670,15 @@
               >
             </div>
           </td>
-          <td class="num">{{phoneText(c)}}</td>
-          <td><span class="pill plain tone-brand-soft">{{c.state.data.group}}</span></td>
-          <td><span [class]="'pill tone-'+app2.tone">{{app2.text}}</span></td>
-          <td>
+          <td class="num" data-label="Number or website">{{phoneText(c)}}</td>
+          <td data-label="Service"><span class="pill plain tone-brand-soft">{{c.state.data.group}}</span></td>
+          <td data-label="In the app"><span [class]="'pill tone-'+app2.tone">{{app2.text}}</span></td>
+          <td data-label="Verified until">
             <div class="life">
               <small>{{life2.text}}</small><span class="bb" aria-hidden="true"><i [style.width.%]="life2.left"></i></span>
             </div>
           </td>
-          <td>
+          <td data-label="Line">
             <span class="ldot" [class.ok]="line2==='reported_available'" [class.bad]="line2==='reported_unavailable'"
               >{{lineLabels[line2]}}</span
             >

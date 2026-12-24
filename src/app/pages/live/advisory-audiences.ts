@@ -141,7 +141,9 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
             </ul>
 
             @if (c.active && !expired(c)) {
-              <h3>Add a resident</h3>
+              <!-- FI-60 (24 Dec 2026): Add a resident fills the rest of the panel, its results showing in the room left. -->
+              <section class="addbox" aria-labelledby="add-h">
+              <h3 id="add-h">Add a resident</h3>
               <form class="find" (submit)="$event.preventDefault(); search()">
                 <label class="field">Find a resident of Barangay {{ barangayName(c.barangay_id) }}<input type="search" maxlength="100" [value]="q()" (input)="q.set($any($event.target).value)" placeholder="Name or resident number" /></label>
                 <button type="submit" class="btn small" [disabled]="searching() || q().trim().length < 2">{{ searching() ? 'Finding…' : 'Find' }}</button>
@@ -160,7 +162,16 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
                   }
                 </ul>
                 @if (found.length > 5) { <p class="muted small">Showing 5 of {{ found.length }}{{ found.length === 20 ? ' or more' : '' }}. Type more of the name.</p> }
+              } @else if (!searchError()) {
+                <p class="muted small addhint">Type two or more letters of a name, or a resident number, then press Find. Matches show here, each with Add.</p>
               }
+              </section>
+            } @else {
+              <section class="addbox shut" aria-labelledby="add-h">
+                <h3 id="add-h">Add a resident</h3>
+                <p class="muted small addhint">{{ c.active ? 'Residents can be added again once its check is renewed: Edit it and give a new Valid until.' : 'Residents can be added again once it is restored.' }}</p>
+                <button type="button" class="btn small" [disabled]="busy()" (click)="c.active ? startEdit(c) : archiving.set(true)">{{ c.active ? 'Edit' : 'Restore' }}</button>
+              </section>
             }
           } @else {
             <div class="pick">
@@ -168,6 +179,14 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
               <h2 id="side-h">Residents</h2>
               <p class="muted">Choose an audience in the list to see and change its residents.</p>
             </div>
+            <!-- FI-60 (24 Dec 2026): with none chosen, the audiences in three figures fill the panel. -->
+            @if (!loading() && !error()) {
+              <dl class="pfacts">
+                <div><dt>Active audiences</dt><dd>{{ counts().active }}</dd></div>
+                <div><dt>Residents in them</dt><dd>{{ activeResidents() }}</dd></div>
+                <div [class.warn]="ranOut() > 0"><dt>Checks that ran out</dt><dd>{{ ranOut() }}</dd>@if (ranOut()) { <small>Edit each one marked Check ran out and give a new Valid until.</small> }</div>
+              </dl>
+            }
           }
         </aside>
       </div>
@@ -193,13 +212,24 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
        words break, and the table scrolls inside its own box if it still can't fit. */
     .split > * { min-width: 0; }
     .split > section.card { display: flex; flex-direction: column; }
-    .side .pick { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); text-align: center; color: var(--muted); }
+    .side .pick { flex: none; padding: var(--s-3) 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); text-align: center; color: var(--muted); }
     .side .pick h2 { margin: 0; color: var(--ink); }
     .howto { flex: 1; display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); border: 1px dashed var(--line); background: var(--paper); }
     .howto h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
     .howto ol { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: var(--s-3); margin: 0; padding-left: var(--s-5); }
     .howto li span { display: block; font-size: var(--fs-sm); color: var(--muted); }
     .howto .btn { align-self: flex-start; }
+    .pfacts { flex: 1; display: grid; grid-auto-rows: minmax(0, 1fr); gap: var(--s-2); margin: 0; }
+    .pfacts > div { display: flex; flex-direction: column; justify-content: center; gap: var(--s-1); padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--paper); }
+    .pfacts dt { font-size: var(--fs-sm); color: var(--muted); }
+    .pfacts dd { margin: 0; font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); }
+    .pfacts small { font-size: var(--fs-xs); color: var(--muted); }
+    .pfacts .warn dd { color: var(--gold-800); }
+    .addbox { flex: 1; display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-2); padding: var(--s-3); border-radius: var(--r-xl); border: 1px dashed var(--line); background: var(--paper); }
+    .side .addbox h3 { margin: 0; }
+    .addbox .addhint { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; margin: 0; }
+    .addbox .rows li { background: var(--white); }
+    .addbox.shut .btn { align-self: flex-start; }
     .side, td { overflow-wrap: anywhere; }
     .tablewrap { max-width: 100%; overflow-x: auto; }
     .find { flex-wrap: wrap; }
@@ -262,6 +292,9 @@ export class AdvisoryAudiences {
     active: this.rows().filter((c) => c.active).length,
     archived: this.rows().filter((c) => !c.active).length,
   }));
+  /** FI-60: residents across the active audiences, and active audiences whose check ran out. */
+  protected readonly activeResidents = computed(() => this.rows().reduce((n, c) => n + (c.active ? (c.member_count ?? 0) : 0), 0));
+  protected readonly ranOut = computed(() => this.rows().filter((c) => c.active && this.expired(c)).length);
   protected readonly shown = computed(() =>
     this.rows()
       .filter((c) => c.active === (this.show() === 'active'))

@@ -11,6 +11,9 @@ import { num } from '../../core/money';
 
 const fmt = (n: number) => num(n);
 const VULNERABILITY = '/residents/household-vulnerability';
+const EVACUEES = '/sakuna/evacuee-monitoring';
+/** The needs that are groups on the families list's Group filter (FI-51). */
+const GROUPS = ['senior', 'pwd', 'pregnant', 'infant'];
 
 /**
  * Board 4 (owner, 30 Nov 2026) on Evacuee monitoring: four figures for the centres now, the recorded support needs of
@@ -24,7 +27,7 @@ const VULNERABILITY = '/residents/household-vulnerability';
   template: `
     <section class="tiles4" aria-label="Centers now" [attr.aria-busy]="busy()">
       @for (t of tiles(); track t.label) {
-        <app-kpi-card class="fig" [label]="t.label" [icon]="t.icon" [tone]="t.tone" [value]="t.value" [say]="t.say" [note]="t.note" [chart]="false" [link]="t.link" />
+        <app-kpi-card class="fig" [label]="t.label" [icon]="t.icon" [tone]="t.tone" [value]="t.value" [say]="t.say" [note]="t.note" [chart]="false" [link]="t.link" [query]="t.query" />
       }
     </section>
     @if (!needsHidden()) {
@@ -40,7 +43,7 @@ const VULNERABILITY = '/residents/household-vulnerability';
         @if (needTiles().length) {
           <ul class="needs">@for (t of needTiles(); track t.key) {
             <li>@if (t.link) {
-                <a [routerLink]="t.link"><span class="l">{{ t.label }}</span><b>{{ fmtN(t.families) }}</b><span class="tr" aria-hidden="true"><i [style.width.%]="t.pct"></i></span></a>
+                <a [routerLink]="t.link" [queryParams]="t.query"><span class="l">{{ t.label }}</span><b>{{ fmtN(t.families) }}</b><span class="tr" aria-hidden="true"><i [style.width.%]="t.pct"></i></span></a>
               } @else {
                 <div><span class="l">{{ t.label }}</span><b>{{ fmtN(t.families) }}</b><span class="tr" aria-hidden="true"><i [style.width.%]="t.pct"></i></span></div>
               }</li>
@@ -50,7 +53,7 @@ const VULNERABILITY = '/residents/household-vulnerability';
           <div class="scroll-x" tabindex="0" role="region" aria-label="Needs per center; scroll sideways for every column"><table class="blist pc"><caption class="sr-only">Needs per center</caption>
             <thead><tr><th scope="col">Center</th><th scope="col" class="r">{{ capacityNote() ? 'Present' : 'Present / capacity' }}</th><th scope="col" class="r">Families</th>@for (k of needCols(); track k.key) { <th scope="col" class="r">{{ k.label }}</th> }</tr></thead>
             <tbody>@for (c of centreRows(); track c.id) {
-              <tr><td><span class="t">{{ c.name }}</span>@if (c.barangay) { <span class="s">Brgy. {{ c.barangay }}</span> }</td><td class="r">{{ c.present }}</td><td class="r">{{ c.families }}</td>
+              <tr><td>@if (c.link) { <a class="t" [routerLink]="c.link.path" [queryParams]="c.link.query">{{ c.name }}</a> } @else { <span class="t">{{ c.name }}</span> }@if (c.barangay) { <span class="s">Brgy. {{ c.barangay }}</span> }</td><td class="r">{{ c.present }}</td><td class="r">{{ c.families }}</td>
                 @for (k of needCols(); track k.key) { <td class="r">{{ c.needs[k.key] ?? 0 }}</td> }</tr>
             }</tbody>
           </table></div>
@@ -130,6 +133,9 @@ export class EvacueeNeeds {
         ? { value: fmt(m.capacity_residual_people), say: '' }
         : { value: '', say: m ? 'Not recorded' : !loading && blockState(this.reply()?.managed) === 'unavailable' ? 'Not available' : wait };
     const latest = 'This needs the latest server';
+    const inside = canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring')
+      ? { link: EVACUEES as string | null, query: { status: 'inside' } as Record<string, string> | null }
+      : { link: null, query: null };
     return [
       {
         label: 'Centers in use',
@@ -137,7 +143,9 @@ export class EvacueeNeeds {
         tone: 'tone-brand-soft',
         ...open,
         note: open.say === 'Not available' ? latest : 'With people checked in',
+        // FI-19 (24 Dec 2026): the centers with people inside, as counted (the board's ?status=in-use).
         link: canOpenSub(this.access.current(), 'sakuna', 'evacuation-centres') ? '/sakuna/evacuation-centres' : null,
+        query: { status: 'in-use' } as Record<string, string> | null,
       },
       {
         label: 'Families sheltered',
@@ -145,10 +153,20 @@ export class EvacueeNeeds {
         tone: 'tone-brand-soft',
         ...fam,
         note: fam.say === 'Not available' ? latest : 'In those centers now',
-        link: null,
+        // FI-19: the families list below, on those with someone checked in (FI-51's status filter).
+        ...inside,
       },
-      { label: 'People in centers', icon: 'users', tone: 'tone-brand-soft', ...people, note: 'Present now', link: null },
-      { label: 'Capacity left', icon: 'home', tone: 'tone-gold', ...left, note: 'Places left in all approved centers', link: null },
+      { label: 'People in centers', icon: 'users', tone: 'tone-brand-soft', ...people, note: 'Present now', ...inside },
+      {
+        label: 'Capacity left',
+        icon: 'home',
+        tone: 'tone-gold',
+        ...left,
+        note: 'Places left in all approved centers',
+        // FI-19: the centers that can take people now (FI-50's filter on the board).
+        link: canOpenSub(this.access.current(), 'sakuna', 'evacuation-centres') ? '/sakuna/evacuation-centres' : null,
+        query: { status: 'can-take' } as Record<string, string> | null,
+      },
     ];
   });
   protected readonly registry = computed(() =>
@@ -159,15 +177,19 @@ export class EvacueeNeeds {
     // A need no family has is left out (owner, 16 Dec 2026): five zeros each repeated the same link.
     const n = (this.needs()?.needs ?? []).filter((x) => x.families > 0);
     const max = Math.max(1, ...n.map((x) => x.families));
-    const reg = canOpenSub(this.access.current(), 'residents', 'household-vulnerability');
+    const reg = canOpenSub(this.access.current(), 'residents', 'household-vulnerability'),
+      listed = canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring');
     return [...n]
       .sort((a, b) => b.families - a.families)
       .map((x) => {
-        const assisted = /assist/.test(x.key);
+        const assisted = /assist/.test(x.key),
+          // FI-19 (24 Dec 2026): a group (senior citizens, PWD, infants) opens the families in the centers who have one.
+          group = GROUPS.includes(x.key) && listed;
         return {
           ...x,
           pct: x.families ? Math.max(3, (x.families / max) * 100) : 0,
-          link: reg ? (assisted ? VULNERABILITY + '/assisted' : VULNERABILITY) : null,
+          link: group ? EVACUEES : reg ? (assisted ? VULNERABILITY + '/assisted' : VULNERABILITY) : null,
+          query: group ? { status: 'inside', group: x.key } : null,
         };
       });
   });
@@ -192,7 +214,8 @@ export class EvacueeNeeds {
     const m = new Map((this.managed()?.by_centre ?? []).map((c) => [c.centre_id, c]));
     const r = new Map((this.roster()?.by_centre ?? []).map((c) => [c.centre_id, c]));
     const show = (v: number | null | undefined) => (v === null || v === undefined ? 'Not recorded' : fmt(v));
-    const capacity = !this.capacityNote();
+    const capacity = !this.capacityNote(),
+      listed = canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring');
     return n.by_centre.map((c) => {
       const mc = m.get(c.centre_id),
         rc = r.get(c.centre_id);
@@ -203,6 +226,8 @@ export class EvacueeNeeds {
         present: show(mc?.present ?? rc?.present_people) + (capacity ? ' / ' + show(mc?.capacity) : ''),
         families: show(mc?.families_present ?? rc?.present_families),
         needs: c.needs,
+        // FI-19: a center's row opens the families checked in there (FI-51's center filter).
+        link: listed ? { path: EVACUEES, query: { center: c.centre_id, status: 'inside' } } : null,
       };
     });
   });

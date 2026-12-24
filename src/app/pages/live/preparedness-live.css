@@ -387,6 +387,13 @@ fieldset:disabled .segctl {
   font-weight: 500;
   font-size: var(--fs-md);
 }
+/* FI-57 (24 Dec 2026): as cards, the fields sit close together. */
+@media (max-width: 960px) {
+  .list table.wide th,
+  .list table.wide td {
+    padding: 0 var(--s-1);
+  }
+}
 td.act {
   text-align: right;
   white-space: nowrap;

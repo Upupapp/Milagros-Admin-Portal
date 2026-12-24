@@ -437,6 +437,39 @@ describe('DB-13 Sakuna overview', () => {
     expect(centres?.getAttribute('href')).toBe('/sakuna/evacuation-centres?status=in-use');
   });
 
+  it('FI-19: each pipeline bar opens its phase, and a barangay tile with reports opens them for the range', async () => {
+    const { el } = await render();
+    const bars = Object.fromEntries(
+      (Array.from(el.querySelectorAll('app-label-bars a.l')) as HTMLAnchorElement[]).map((a) => [
+        a.textContent!.trim(),
+        a.getAttribute('href') ?? '',
+      ]),
+    );
+    // Open now: the phase without the dates; closed in the range: the phase with them.
+    expect(bars['Received']).toContain('/sakuna/incident-reports?');
+    expect(bars['Received']).toContain('phase=received');
+    expect(bars['Received']).not.toContain('from=');
+    expect(bars['Closed in this range']).toContain('phase=closed');
+    expect(bars['Closed in this range']).toContain('from=');
+    // FI-60: the map card is as tall as the pipeline beside it (not a "tight" block that ends short of the row).
+    const map = Array.from(el.querySelectorAll('app-overview-block')).find((b) =>
+      b.querySelector('h2')?.textContent?.includes('Incident map'),
+    )!;
+    expect(map.classList.contains('tight')).toBe(false);
+    TestBed.resetTestingModule();
+    const t = await render({}, {}, [], 'trends');
+    const tiles = Array.from(t.el.querySelectorAll('.tiles li a')).map((a) => a.getAttribute('href') ?? '');
+    expect(tiles.length).toBeGreaterThan(1);
+    expect(tiles.length).toBe(t.el.querySelectorAll('.tiles li:not(.zero)').length);
+    for (const href of tiles) {
+      expect(href).toContain('/sakuna/incident-reports?');
+      expect(href).toContain('from=');
+    }
+    expect(tiles.some((h) => h.includes('barangay=Tawad'))).toBe(true);
+    // A tile with no reports is not a link.
+    expect(t.el.querySelectorAll('.tiles li.zero a').length).toBe(0);
+  });
+
   it('board 1: the queue lists the newest five active incidents with their phase, each opening its own record', async () => {
     const { el, block } = await render();
     expect(block('Incident queue')).toContain('IR-2026-0004 Flooding Tawad Received');

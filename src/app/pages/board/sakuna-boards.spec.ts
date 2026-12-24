@@ -147,6 +147,66 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.text()).not.toContain('TEST synthetic flood advisory');
   });
 
+  it('FI-19: a level figure opens Live now with that level only, and Show all brings every level back', async () => {
+    const now = Date.now();
+    const base = {
+      version: 1,
+      created_at: iso(now - 2 * HOUR),
+      updated_at: iso(now - HOUR),
+      office_id: 'o1',
+      content_revision: 1,
+      state: 'Published',
+      review: null,
+      approval: null,
+      published_at: iso(now - HOUR),
+      published_by_user_id: 'u',
+      withdrawal_reason: null,
+      superseded_by: null,
+      legacy_origin: null,
+    };
+    const content = {
+      office_id: 'o1',
+      authority: 'MDRRMO',
+      authority_source: 'x',
+      audience: 'municipality_public',
+      community_ids: [],
+      body: 'Synthetic.',
+      protective_action: 'Synthetic.',
+      assistance: 'Synthetic.',
+      assistance_source: 'x',
+      source_url: null,
+      issued_at: iso(now - HOUR),
+      expires_at: iso(now + 5 * HOUR),
+      push_text: 'Synthetic push',
+      sms_text: 'unused',
+    };
+    const adv = (id: string, title: string, level: string) => ({ ...base, id, advisory_id: id, content: { ...content, title, level } });
+    const t = await open('/sakuna/advisories-and-alerts', (c) => {
+      if (c.path === '/staff/alert-advisories')
+        return {
+          status: 200,
+          body: {
+            items: [adv('d1', 'TEST synthetic danger one', 'danger'), adv('w1', 'TEST synthetic warning one', 'warning')],
+            next_cursor: null,
+          },
+        };
+      return undefined;
+    });
+    await t.settle(() => t.text().includes('TEST synthetic warning one'));
+    const figs = Array.from(t.body.querySelectorAll('.bfigs .bfig'));
+    expect(figs.map((f) => f.querySelector('a')?.getAttribute('href') ?? null)).toEqual([
+      '/sakuna/advisories-and-alerts?level=danger',
+      '/sakuna/advisories-and-alerts?level=warning',
+      null,
+    ]);
+    await t.harness.navigateByUrl('/sakuna/advisories-and-alerts?level=danger');
+    await t.settle(() => t.text().includes('Showing Danger advisories only.') && !t.text().includes('TEST synthetic warning one'));
+    expect(t.text()).toContain('TEST synthetic danger one');
+    t.body.querySelector<HTMLButtonElement>('main p.bnote button')!.click();
+    await t.settle(() => t.text().includes('TEST synthetic warning one') && !TestBed.inject(Router).url.includes('level='));
+    expect(t.text()).not.toContain('Showing Danger advisories only.');
+  });
+
   it('E2E (11 Dec 2026): History shows a withdrawn advisory as withdrawn, with its time, never a countdown or "ended"', async () => {
     const now = Date.now(),
       withdrawnAt = iso(now - 2 * HOUR),

@@ -213,6 +213,19 @@ export class CheckInPage {
     if (!v || v.applicability.available) return '';
     return checkInReason(v.declaration?.state === 'approved' ? 'ARRIVAL_SOURCE_CHANGED' : 'ARRIVAL_APPROVAL_REQUIRED');
   });
+  /** FI-1 (24 Dec 2026): who approves this center's readiness, by name, read from its team when it can't take anyone. */
+  readonly approvers = signal<string[]>([]);
+  readonly approverWords = computed(() => {
+    const a = this.approvers();
+    if (!a.length) return '';
+    return a.length === 1
+      ? 'Its approver is ' + a[0] + '.'
+      : 'Its approvers are ' + a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] + '.';
+  });
+  /** FI-1: the center's readiness page, where it is sent for approval again; only for someone who may open it. */
+  readonly readinessLink = computed(() =>
+    this.notReady() && this.canOpenReadiness() && this.centreId() ? ['/sakuna/centre-readiness', this.centreId()] : null,
+  );
 
   // ---- Who is here already (Kim, 16 Dec 2026) ----
   readonly shown = SHOWN;
@@ -485,6 +498,28 @@ export class CheckInPage {
         .catch(() => undefined);
     this.readReadiness();
   }
+  /** FI-1: the approvers' names, only while the center can't take anyone; a team this person may not read names no one. */
+  private readApprovers(v: RView, epoch: number, read: number) {
+    if (v.applicability.available) {
+      this.approvers.set([]);
+      return;
+    }
+    const none = () => {
+      if (epoch === this.centreEpoch && read === this.readinessEpoch) this.approvers.set([]);
+    };
+    try {
+      void this.injector
+        .get(CentreReadinessApi)
+        .team(v.centre.id)
+        .then((t) => {
+          if (epoch === this.centreEpoch && read === this.readinessEpoch)
+            this.approvers.set((t.approvers ?? []).map((a) => a.name).filter(Boolean));
+        })
+        .catch(none);
+    } catch {
+      none();
+    }
+  }
   /** The center's approval, count and people inside: when it is chosen, after a check-in, and back at the search. */
   private readReadiness() {
     const epoch = this.centreEpoch,
@@ -499,6 +534,7 @@ export class CheckInPage {
         this.readiness.set(v);
         this.after.set(null);
         this.limit.update((n) => n ?? v.declaration?.material?.centre_limit ?? null);
+        this.readApprovers(v, epoch, read);
       })
       .catch(() => {
         // An old list would name people who may have left.

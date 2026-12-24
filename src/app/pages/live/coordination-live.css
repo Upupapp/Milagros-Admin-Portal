@@ -102,6 +102,12 @@
 .dtable td p {
   margin: 0;
 }
+/* FI-57 (24 Dec 2026): as cards, the fields sit close together. */
+@media (max-width: 960px) {
+  .dtable table.wide td {
+    padding: 0 var(--s-1);
+  }
+}
 .lnk {
   display: inline-flex;
   align-items: center;

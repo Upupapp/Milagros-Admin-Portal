@@ -163,16 +163,17 @@ const TYPE_ICON: Record<string, string> = {
             @if (rows().length) {
               <!-- UI review FE-12: a wide table scrolls inside its card, so the page never scrolls sideways on a phone.
                    Test matrix E5.4: the disaster each report is linked to shows here too, not only in "List only". -->
-              <div class="table-wrap"><table class="blist compact"><caption class="sr-only">Reports</caption>
+              <!-- FI-57 (24 Dec 2026): below 60rem each report is a short card (styles.css, table.as-cards.wide). -->
+              <div class="table-wrap"><table class="blist compact as-cards wide"><caption class="sr-only">Reports</caption>
                 <thead><tr>@if (canBulkLink()) { <th><span class="sr-only">Tick</span></th> }<th>Reference</th><th>Type · barangay</th><th>Disaster</th><th>Step</th><th class="r">Updated</th></tr></thead>
                 <tbody>@for (x of rows(); track x.kind + x.id) {
                   <tr [class.on]="isPicked(x)" (click)="pick(x)" [appRowOpen]="route(x)">
                     @if (canBulkLink()) { <td class="tk"><ng-container [ngTemplateOutlet]="tickbox" [ngTemplateOutletContext]="{ $implicit: x }" /></td> }
-                    <td><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.ref }}</span></button></td>
-                    <td><span class="t2">{{ typeLabel(x.type) }}</span><span class="s">{{ x.barangay ? 'Brgy. ' + x.barangay : 'Barangay not recorded' }}@if (!hasPlace(x)) { · no location }</span></td>
-                    <td class="disaster">{{ disasterLabel(x) }}</td>
-                    <td>@if (x.kind === 'command') { <app-incident-progress compact [phase]="x.phase" [app]="residentStatus(x)" /> } @else { <app-step-progress compact label="Status of this older-app report" [steps]="legacyStatuses" [states]="legacyStates(x)" doneLabel="Closed" /> }</td>
-                    <td class="r"><a [routerLink]="route(x)" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + x.ref">{{ waited(x.updated_at) }} ago</a></td>
+                    <td data-label="Reference"><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.ref }}</span></button></td>
+                    <td data-label="Type · barangay"><span class="t2">{{ typeLabel(x.type) }}</span><span class="s">{{ x.barangay ? 'Brgy. ' + x.barangay : 'Barangay not recorded' }}@if (!hasPlace(x)) { · no location }</span></td>
+                    <td class="disaster" data-label="Disaster">{{ disasterLabel(x) }}</td>
+                    <td data-label="Step">@if (x.kind === 'command') { <app-incident-progress compact [phase]="x.phase" [app]="residentStatus(x)" /> } @else { <app-step-progress compact label="Status of this older-app report" [steps]="legacyStatuses" [states]="legacyStates(x)" doneLabel="Closed" /> }</td>
+                    <td class="r" data-label="Updated"><a [routerLink]="route(x)" (click)="$event.stopPropagation()" [attr.aria-label]="'Open ' + x.ref">{{ waited(x.updated_at) }} ago</a></td>
                   </tr>
                 }</tbody>
               </table></div>
@@ -194,17 +195,18 @@ const TYPE_ICON: Record<string, string> = {
             <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports" [empty]="emptyText()" (retry)="load()" />
           }
           @if (rows().length) {
-            <div class="scroll-x"><table class="blist" style="min-width: 600px"><caption class="sr-only">Reports</caption>
+            <!-- FI-57 (24 Dec 2026): below 60rem each report is a short card (styles.css, table.as-cards.wide). -->
+            <div class="scroll-x"><table class="blist as-cards wide" style="min-width: 600px"><caption class="sr-only">Reports</caption>
               <thead><tr>@if (canBulkLink()) { <th><span class="sr-only">Tick</span></th> }<th><span class="sr-only">Type</span></th><th>Report</th><th>Disaster</th><th>Step</th><th class="r">Waiting</th></tr></thead>
               <tbody>@for (x of rows(); track x.kind + x.id) {
                 <tr [class.on]="isPicked(x)" (click)="pick(x)" [appRowOpen]="route(x)">
                   @if (canBulkLink()) { <td class="tk"><ng-container [ngTemplateOutlet]="tickbox" [ngTemplateOutletContext]="{ $implicit: x }" /></td> }
                   <td class="ic"><span [class]="'ico tone-' + sevTone(x)" aria-hidden="true"><app-icon [name]="icon(x)" [size]="16" /></span></td>
-                  <td><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.title || 'Untitled' }}</span></button>
+                  <td class="rp"><button type="button" class="rowpick" [attr.aria-pressed]="isPicked(x)" (click)="pick(x); $event.stopPropagation()"><span class="t">{{ x.title || 'Untitled' }}</span></button>
                     <span class="s"><a class="ref" [routerLink]="route(x)" (click)="$event.stopPropagation()">{{ x.ref }}</a> · {{ x.barangay || 'Barangay not recorded' }} · {{ typeLabel(x.type) }} · {{ sourceLabel(x) }}</span></td>
-                  <td class="disaster">{{ disasterLabel(x) }}</td>
-                  <td class="stp">@if (x.kind === 'command') { <app-incident-progress compact [phase]="x.phase" [app]="residentStatus(x)" /> } @else { <app-step-progress compact label="Status of this older-app report" [steps]="legacyStatuses" [states]="legacyStates(x)" doneLabel="Closed" /> }</td>
-                  <td class="r">@if (x.phase !== 'closed' && x.phase !== 'legacy_closed' && x.legacy_status !== 'Closed') { <span class="w">{{ waited(x.received_at) }}</span> }@if (severity(x)) { <span [class]="'tag tone-' + sevTone(x)">{{ severity(x) }}</span> }</td>
+                  <td class="disaster" data-label="Disaster">{{ disasterLabel(x) }}</td>
+                  <td class="stp" data-label="Step">@if (x.kind === 'command') { <app-incident-progress compact [phase]="x.phase" [app]="residentStatus(x)" /> } @else { <app-step-progress compact label="Status of this older-app report" [steps]="legacyStatuses" [states]="legacyStates(x)" doneLabel="Closed" /> }</td>
+                  <td class="r" data-label="Waiting">@if (x.phase !== 'closed' && x.phase !== 'legacy_closed' && x.legacy_status !== 'Closed') { <span class="w">{{ waited(x.received_at) }}</span> }@if (severity(x)) { <span [class]="'tag tone-' + sevTone(x)">{{ severity(x) }}</span> }</td>
                 </tr>
               }</tbody>
             </table></div>
@@ -264,6 +266,8 @@ const TYPE_ICON: Record<string, string> = {
     .exp { flex-direction: row; flex-wrap: wrap; align-items: center; }
     .bcard h2 .bnote { font-weight: 400; margin-left: var(--s-1); }
     .blist td.ic { width: 1%; padding-right: 0; }
+    /* FI-57: as cards, the report's title leads; the type icon (its tone is in the severity tag) is left out. */
+    @media (max-width: 960px) { .blist.wide td { padding: 0 var(--s-1); } .blist.wide td.ic { display: none; } .blist.wide td.rp { display: block; } .blist.wide td.r { white-space: normal; } }
     .ico { width: var(--ctl); height: var(--ctl); border-radius: var(--r-md); display: grid; place-items: center; }
     .blist a.ref { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line); }
     .blist a.ref:hover { color: var(--brand-700); }

@@ -2992,6 +2992,23 @@ describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back c
     expect(execute).toHaveBeenCalledTimes(1);
     expect(page.error()).toContain('no report numbered IR-2026-0999 was found');
   });
+  it('FI-40: a report offered as possibly the same is marked a duplicate, with its number, in one press', () => {
+    const { page } = setup('validate');
+    page.bundle.set({
+      incident: {
+        id: 'case-11',
+        version: 2,
+        phase: 'received',
+        barangay_id: 'b-tawad',
+        created_at: '2026-12-24T02:00:00.000Z',
+        assessment: { type: 'fire' },
+      },
+    } as unknown as CommandBundle);
+    expect(page.dupSubject()).toEqual({ id: 'case-11', barangay_id: 'b-tawad', type: 'fire', created_at: '2026-12-24T02:00:00.000Z' });
+    page.markDuplicate('IR-2026-0010');
+    expect(page.triage()).toMatchObject({ decision: 'duplicate', duplicate_of: 'IR-2026-0010', duplicates_checked: true });
+    expect(page.dupRef()).toBe('IR-2026-0010');
+  });
   it('after a send-back the closure step gives the reason and starts from the earlier answers', () => {
     const { page } = setup('closure');
     const triage = { decision: 'validate' };

@@ -26,7 +26,8 @@
       </div></section>
     }
     @case ('search') {
-      @if (notReady(); as why) { <p class="note warn" role="status">{{ why }}</p> }
+      <!-- FI-1 (24 Dec 2026): who approves it again, and its readiness page, beside the reason check-in is closed. -->
+      @if (notReady(); as why) { <p class="note warn" role="status">{{ why }}@if (approverWords(); as who) { {{ ' ' + who }} }@if (readinessLink(); as l) { {{ ' ' }}<a [routerLink]="l">Open its readiness</a> }</p> }
       <section class="card">
         @if (!canSearch()) { <p class="fine">Finding a family needs Register evacuees on Evacuee monitoring. Ask an administrator, or open the family from Evacuees.</p> } @else {
           @if (officesRead() && !offices().length && !searchError()) { <app-office-assignment-hint domain="evacuation" /> }

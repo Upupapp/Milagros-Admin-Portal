@@ -1677,6 +1677,14 @@ svg.icon {
   table.as-cards.wide td:not([data-label]) {
     justify-content: flex-end;
   }
+  /* A row whose first cell is a row heading (<th scope="row">): that heading is the card's title. */
+  table.as-cards.wide tbody th {
+    display: block;
+    padding: 0 var(--s-1);
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
   table.as-cards.wide tbody tr + tr {
     border-top: 1px solid var(--line);
   }

@@ -115,16 +115,23 @@ describe('Evacuee monitoring: centers now and family support needs (board 4)', (
     expect(text[1]).toMatch(/^Families sheltered\s?40/);
     expect(text[2]).toMatch(/^People in centers\s?156/);
     expect(text[3]).toMatch(/^Capacity left\s?24/);
-    expect(el.querySelector('app-kpi-card a')?.getAttribute('href')).toBe('/sakuna/evacuation-centres');
+    // FI-19 (24 Dec 2026): each figure opens the list it counts.
+    expect(Array.from(el.querySelectorAll('app-kpi-card a')).map((a) => a.getAttribute('href'))).toEqual([
+      '/sakuna/evacuation-centres?status=in-use',
+      '/sakuna/evacuee-monitoring?status=inside',
+      '/sakuna/evacuee-monitoring?status=inside',
+      '/sakuna/evacuation-centres?status=can-take',
+    ]);
   });
 
-  it('each need is a tile, most first; assisted evacuation opens its filter, the others the registry', async () => {
+  it('each need is a tile, most first; a group opens the families in the centers, assisted evacuation its registry filter', async () => {
     const { el } = await render();
     const tiles = Array.from(el.querySelectorAll<HTMLAnchorElement>('.needs a'));
     expect(tiles.map((a) => a.querySelector('.l')!.textContent)).toEqual(['Infant', 'Senior citizen', 'Help to evacuate']);
+    // FI-19 (24 Dec 2026): infants and senior citizens open the families list on them (FI-51's group filter).
     expect(tiles.map((a) => a.getAttribute('href'))).toEqual([
-      '/residents/household-vulnerability',
-      '/residents/household-vulnerability',
+      '/sakuna/evacuee-monitoring?status=inside&group=infant',
+      '/sakuna/evacuee-monitoring?status=inside&group=senior',
       '/residents/household-vulnerability/assisted',
     ]);
     // Owner, 16 Dec 2026: one link for the card, and no tile for a need no family has.
@@ -188,10 +195,18 @@ describe('Evacuee monitoring: centers now and family support needs (board 4)', (
     expect(el.textContent).not.toContain('1 families');
   });
 
-  it('without the vulnerability registry in access the tiles are not links (no dead end)', async () => {
+  it('without the vulnerability registry in access only the groups are links, to the families list (no dead end)', async () => {
     const { el } = await render(CENTRES, who(false));
-    expect(el.querySelectorAll('.needs a').length).toBe(0);
+    expect(Array.from(el.querySelectorAll('.needs a .l')).map((l) => l.textContent)).toEqual(['Infant', 'Senior citizen']);
     expect(el.querySelectorAll('.needs li').length).toBe(3);
+  });
+
+  it('FI-19: each center row opens the families checked in there', async () => {
+    const { el } = await render();
+    expect(Array.from(el.querySelectorAll('table.pc tbody a')).map((a) => a.getAttribute('href'))).toEqual([
+      '/sakuna/evacuee-monitoring?center=c1&status=inside',
+      '/sakuna/evacuee-monitoring?center=c2&status=inside',
+    ]);
   });
 
   it('without "View evacuee needs" (NEEDS_NOT_GRANTED) the needs are left out; the four figures stay', async () => {

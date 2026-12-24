@@ -55,6 +55,7 @@ import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overvie
 import { OverviewFrame, SectionFilter } from './overview-frame';
 import { PHASE_LABELS, phaseLabel, phaseTone } from '../../core/status';
 import { SakunaUpkeepList, UPKEEP_KINDS, UpkeepKind, UpkeepReader, upkeepShown } from './sakuna-upkeep';
+import { SakunaWaitingList, WAITING_KINDS, WaitingKind, WaitingReader, waitingShown } from './sakuna-waiting';
 
 const STEP_LABELS: Record<string, string> = {
   received_to_validated: 'Received → Validated',
@@ -107,7 +108,7 @@ const SECTION_ICON: Record<string, string> = {
  */
 @Component({
   selector: 'app-sakuna-overview',
-  imports: [OverviewFrame, OverviewBlock, RouterLink, IncidentMap, Icon, ChartTip, SakunaUpkeepList, ...CHARTS],
+  imports: [OverviewFrame, OverviewBlock, RouterLink, IncidentMap, Icon, ChartTip, SakunaUpkeepList, SakunaWaitingList, ...CHARTS],
   template: `
     <app-overview-frame section="sakuna" [ctl]="ctl" [serverExport]="canExportFlag()" [kpis]="partKpis()" [allTest]="allTest()" [sectionFilter]="typeFilter" [generated]="generated()" [chip]="eventChip()" [sections]="sections()"
       [parts]="parts" [part]="part()" (partChange)="setPart($event)" [sectionsFolded]="true">
@@ -122,7 +123,8 @@ const SECTION_ICON: Record<string, string> = {
 
       @if (part() === 'response') {
       @if (rows()[0].show) {
-      <app-overview-block heading="Incident map" span="two" [tight]="true" subject="Incident locations" [state]="activeState()" [source]="activeSrc()" [error]="inc.error()" (retry)="inc.retry()"
+      <!-- FI-60 (24 Dec 2026): the map card is as tall as the pipeline beside it (cards in a row share one height), its link at its foot. -->
+      <app-overview-block heading="Incident map" span="two" subject="Incident locations" [state]="activeState()" [source]="activeSrc()" [error]="inc.error()" (retry)="inc.retry()"
         emptyText="No incidents are active now." [link]="activeLink()">
         <app-incident-map name="Map of active incidents" [pins]="mapPins()" emptyText="No active incident has a location.">
           <span>{{ locationLine() }}</span>
@@ -197,7 +199,7 @@ const SECTION_ICON: Record<string, string> = {
         } @else {
           <div class="tilebox" #tb (mouseleave)="tileHv.hide()">
             <ul class="tiles" aria-label="Reports per barangay" [class.hov]="tileHv.active() !== null">
-              @for (t of tiles(); track t.name; let i = $index) { <li [class]="'b' + t.band" [class.zero]="!t.count" [class.on]="tileHv.active() === i" (mouseenter)="tileTip(tb, i, $event)"><span>{{ t.name }}</span><b>{{ t.count }}</b></li> }
+              @for (t of tiles(); track t.name; let i = $index) { <li [class]="'b' + t.band" [class.zero]="!t.count" [class.on]="tileHv.active() === i" (mouseenter)="tileTip(tb, i, $event)">@if (tileLink(t); as to) { <a [routerLink]="to.path" [queryParams]="to.query" [attr.aria-label]="t.name + ': ' + reports(t.count)"><span>{{ t.name }}</span><b>{{ t.count }}</b></a> } @else { <span>{{ t.name }}</span><b>{{ t.count }}</b> }</li> }
             </ul>
             <app-chart-tip [hover]="tileHv" />
           </div>
@@ -217,6 +219,9 @@ const SECTION_ICON: Record<string, string> = {
         <app-dumbbell [rows]="stepRows()" [spread]="true" />
       </app-overview-block>
       } @else if (rows()[3].note) { <p class="muted rowfold">{{ rows()[3].note }}</p> }
+      } @else if (part() === 'mine') {
+      <!-- FI-29 (24 Dec 2026): what waits for this person's action across Sakuna, oldest first, each row opening its page. -->
+      <app-sakuna-waiting [reader]="waiting" [barangay]="ctl.filters().barangay" />
       } @else if (part() === 'upkeep') {
       <!-- FI-49 (24 Dec 2026): what is due between disasters, from every list the person can open, soonest first. -->
       <app-sakuna-upkeep [reader]="upkeep" [barangay]="ctl.filters().barangay" />
@@ -317,6 +322,7 @@ const SECTION_ICON: Record<string, string> = {
     .tiles li { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: var(--ctl-sm); padding: var(--s-1) var(--s-2) var(--s-1) calc(var(--s-2) + var(--s-0)); border-radius: var(--r-sm); font-size: var(--fs-xs); line-height: 1.2; border: 1px solid transparent; transition: opacity 0.15s ease, box-shadow 0.15s ease; }
     .tiles li span { min-width: 0; overflow-wrap: normal; word-break: normal; hyphens: manual; } .tiles li b { flex: none; font-size: var(--fs-md); font-weight: 600; font-variant-numeric: tabular-nums; }
     .tiles.hov li:not(.on) { opacity: 0.55; } .tiles li.on { box-shadow: 0 0 0 2px var(--ink); }
+    .tiles li a { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); color: inherit; text-decoration: none; }
     @media (prefers-reduced-motion: reduce) { .tiles li { transition: none; } }
     .b0 { background: var(--white); border-color: var(--line) !important; color: var(--text); } .b1 { background: var(--brand-100); } .b2 { background: var(--brand-300); color: var(--ink); }
     .b3 { background: var(--brand); color: var(--white); } .b4 { background: var(--brand-800); color: var(--white); }
@@ -541,20 +547,24 @@ export class SakunaOverview {
     { key: 'trends', label: 'Trends and response times' },
     { key: 'evacuation', label: 'Evacuation and relief' },
     { key: 'upkeep', label: 'Upkeep' },
+    { key: 'mine', label: 'Waiting for me' },
   ];
   private readonly partParam = toSignal(this.route.queryParamMap.pipe(map((m) => m.get('part'))), {
     initialValue: this.route.snapshot?.queryParamMap?.get('part') ?? null,
   });
-  /** Response first; `?part=trends`, `?part=evacuation` or `?part=upkeep` keeps the part in the address, so Back and links return to it. */
-  readonly part = computed<'response' | 'trends' | 'evacuation' | 'upkeep'>(() => {
+  /**
+   * Response first; `?part=trends`, `?part=evacuation`, `?part=upkeep` or `?part=mine` keeps the part in the address, so
+   * Back and links return to it.
+   */
+  readonly part = computed<'response' | 'trends' | 'evacuation' | 'upkeep' | 'mine'>(() => {
     const p = this.partParam();
-    return p === 'evacuation' || p === 'trends' || p === 'upkeep' ? p : 'response';
+    return p === 'evacuation' || p === 'trends' || p === 'upkeep' || p === 'mine' ? p : 'response';
   });
   protected setPart(p: string) {
     void this.router.navigate([], {
       relativeTo: this.route,
       // The upkeep list's Show choice belongs to that part only.
-      queryParams: { part: p === 'evacuation' || p === 'trends' || p === 'upkeep' ? p : null, show: null },
+      queryParams: { part: p === 'evacuation' || p === 'trends' || p === 'upkeep' || p === 'mine' ? p : null, show: null },
       queryParamsHandling: 'merge',
       state: { ovOwn: true },
     });
@@ -562,8 +572,48 @@ export class SakunaOverview {
   /** Four key figures per part: response (active, awaiting validation, responding, advisories), then evacuation and relief. */
   /** The trends part keeps the response figures; each page stays about one scroll (owner, 1 Dec 2026). */
   readonly partKpis = computed(() =>
-    this.part() === 'upkeep' ? this.upkeepKpis() : this.part() === 'evacuation' ? this.kpis().slice(4) : this.kpis().slice(0, 4),
+    this.part() === 'mine'
+      ? this.waitingKpis()
+      : this.part() === 'upkeep'
+        ? this.upkeepKpis()
+        : this.part() === 'evacuation'
+          ? this.kpis().slice(4)
+          : this.kpis().slice(0, 4),
   );
+
+  // ------------------------------------------------------------ FI-29: the "Waiting for me" part
+  /** The lists are read only when the part is open (eight sources, some one read per center or request). */
+  readonly waiting = new WaitingReader();
+  /** Each figure opens the list below on the rows it counts. */
+  private waitingKpi(key: string, label: string, kinds: WaitingKind[] | null, show: string, sub: string): Kpi {
+    const st = this.waiting.states(),
+      want = (kinds ?? WAITING_KINDS.map((k) => k.key)).filter((k) => (st[k]?.state ?? 'off') !== 'off');
+    if (!want.length) return { key, label, state: 'denied' };
+    if (want.some((k) => st[k]?.state === 'loading')) return { key, label, state: 'loading' };
+    const n = waitingShown(this.waiting.rows(), this.ctl.filters().barangay, show, this.waiting.now()).length;
+    const short = want.some((k) => st[k]?.state !== 'ok'),
+      { show: _was, ...query } = this.allQuery();
+    return {
+      key,
+      label,
+      state: short ? 'partial' : 'ok',
+      value: formatCount(n),
+      sub: short ? 'At least ' + formatCount(n) + '; some lists could not be read in full' : sub,
+      link: { path: '/sakuna/overview', query: { ...query, part: 'mine', ...(show ? { show } : {}) } },
+    };
+  }
+  readonly waitingKpis = computed<Kpi[]>(() => [
+    this.waitingKpi('mine-all', 'Waiting for me', null, '', 'Across every Sakuna list you act on'),
+    this.waitingKpi('mine-old', 'Waiting over a day', null, 'old', 'Oldest first in the list'),
+    this.waitingKpi('mine-incidents', 'Incidents', ['closures', 'handovers'], 'incidents', 'Closures to review and handovers'),
+    this.waitingKpi(
+      'mine-approvals',
+      'Approvals',
+      ['advisories', 'readiness', 'preparedness', 'damage', 'makeup'],
+      'approvals',
+      'Advisories, readiness, preparedness, damage, make-up packs',
+    ),
+  ]);
 
   // ------------------------------------------------------------ FI-49: the upkeep part
   /** The lists are read only when the Upkeep part is open (eight sources, some one read per center or barangay). */
@@ -683,9 +733,36 @@ export class SakunaOverview {
     if (t.n < 5 || t.median_minutes === null) return 'Not enough cases yet to show a typical time to dispatch.';
     return 'Typical time to dispatch: ' + duration(t.median_minutes) + ' (' + plural(t.n, 'incident', 'incidents') + ').';
   });
-  protected readonly phaseBars = computed(() =>
-    this.phaseSteps().map((s) => ({ key: s.key, label: s.label, value: s.value, tone: PHASE_BAR[s.key] ?? 'var(--slate)' })),
-  );
+  /**
+   * FI-19 (24 Dec 2026): the incident reports a pipeline bar or a barangay tile counts. An open phase counts the reports
+   * open now (no dates) when the active list is read, else those of the range; Closed and a tile count the range.
+   */
+  private readonly incidentQuery = computed(() => {
+    const me = this.access.current();
+    if (!canOpenSub(me, 'sakuna', 'incident-reports') && !canOpenSub(me, 'sakuna', 'command-and-response')) return null;
+    const f = this.ctl.filters(),
+      now: Record<string, string> = { ...(f.barangay ? { barangay: f.barangay } : {}), ...(f.section ? { type: f.section } : {}) };
+    return { now, range: { from: f.from, to: f.to, ...now } };
+  });
+  protected readonly phaseBars = computed(() => {
+    const q = this.incidentQuery(),
+      act = !!this.activeNow();
+    return this.phaseSteps().map((s) => ({
+      key: s.key,
+      label: s.label,
+      value: s.value,
+      tone: PHASE_BAR[s.key] ?? 'var(--slate)',
+      link:
+        !q || s.key === 'legacy_closed'
+          ? null
+          : { path: '/sakuna/incident-reports', query: { ...(s.done || !act ? q.range : q.now), phase: s.key } },
+    }));
+  });
+  /** FI-19: a barangay tile with reports opens them, for the range and type shown. */
+  protected tileLink(t: { name: string; count: number }) {
+    const q = this.incidentQuery();
+    return q && t.count ? { path: '/sakuna/incident-reports', query: { ...q.range, barangay: t.name } } : null;
+  }
   protected readonly advItems = computed(() =>
     (figuresOf(this.advItemsSrc()) ?? []).slice(0, 5).map((a) => ({
       id: a.id,
@@ -1466,6 +1543,13 @@ export class SakunaOverview {
       if (this.part() !== 'upkeep') return;
       this.access.current();
       untracked(() => this.upkeep.load());
+    });
+    // FI-29: the waiting lists likewise, when their part opens; viewing as someone else reads them again (as nothing).
+    effect(() => {
+      if (this.part() !== 'mine') return;
+      this.access.current();
+      this.access.viewingAs();
+      untracked(() => this.waiting.load());
     });
     effect(() => {
       const may = canOpenSub(this.access.current(), 'sakuna', 'hotlines') && this.access.mode !== 'local';

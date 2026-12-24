@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Component, input, signal } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { AccessService } from '../../core/access';
 import { ApiClient, ApiError } from '../../core/api-client';
 import { CentreProfilesApi, blankCentreProfile, unknownReportedServices } from '../../core/centre-profiles-api';
@@ -220,6 +220,32 @@ describe('S05-A1 connected center screens', () => {
     );
     page.record.set(sharedCentre() as any);
     expect(page.saveEndsNote()).toContain('inside now. This center is shared with residents now. Saving any change ends sharing.');
+  });
+  it('FI-1 (24 Dec 2026): a save that ends the readiness approval asks first, then opens the readiness page to send it again', async () => {
+    const { page, fixture, api } = await setup();
+    page.readiness.set({
+      declaration: { state: 'approved', decision: { kind: 'approved' } },
+      applicability: { available: true, reasons: [] },
+      basis: null,
+      counter: { counts: { present: 3, present_families: 1, reserved: 0, reserved_families: 0, rooms: [] } },
+    } as any);
+    page.setText('name', 'Synthetic renamed');
+    page.save();
+    expect(api.edit).not.toHaveBeenCalled();
+    expect(page.confirmEnds()).toBe(true);
+    fixture.detectChanges();
+    const dlg = (fixture.nativeElement as HTMLElement).querySelector('app-confirm-dialog')!;
+    expect(dlg.textContent).toContain('Check-in at Sample center stops');
+    expect(dlg.textContent).toContain('3 people are inside now. People inside stay recorded.');
+    expect(dlg.textContent).toContain('Save and send for approval');
+    expect(dlg.textContent).toContain('Don’t save');
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
+    api.get.mockResolvedValue(centre(2));
+    page.save(true);
+    await until(() => nav.mock.calls.some((c) => JSON.stringify(c[0]) === JSON.stringify(['/sakuna/centre-readiness', 'centre'])));
+    expect(api.edit).toHaveBeenCalledTimes(1);
+    expect(page.confirmEnds()).toBe(false);
   });
   it('after sharing, says it is shared and until when, not "saved"', async () => {
     const { page, api } = await setup();

@@ -73,14 +73,15 @@ const notesOf = (r: EvacueeRecord) =>
           </div>
           <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="people" empty="No one on the lists matches." (retry)="list.retry()" />
           @if (list.items().length) {
-            <div class="scroll-x" tabindex="0" aria-label="People on the imported evacuee lists; scroll sideways if needed"><table><caption class="sr-only">People on the lists</caption>
+            <!-- FI-57 (24 Dec 2026): below 60rem each person is a short card (styles.css, table.as-cards.wide). -->
+            <div class="scroll-x" tabindex="0" aria-label="People on the imported evacuee lists; scroll sideways if needed"><table class="as-cards wide"><caption class="sr-only">People on the lists</caption>
               <thead><tr><th scope="col">Name</th><th scope="col">Relationship</th><th scope="col">Date of birth</th><th scope="col">Sex</th><th scope="col">Center</th><th scope="col">Notes</th><th scope="col">In the registry</th></tr></thead>
               <tbody>@for (r of list.items(); track r.id) {
                 <tr [class.head]="r.is_head">
                   <td>{{ nameOf(r) }}@if (r.is_head) { <span class="tag tone-blue">Head</span> }</td>
-                  <td>{{ r.relationship ?? 'Not recorded' }}</td><td>{{ r.birthdate ? day(r.birthdate) : 'Not recorded' }}</td><td>{{ r.sex ?? 'Not recorded' }}</td><td>{{ centreName(r.centre) }}</td>
-                  <td>@for (n of notesOf(r); track n) { <span class="tag tone-slate">{{ n }}</span> } @empty { – }</td>
-                  <td>{{ r.person_link ? 'Yes' : '–' }}</td>
+                  <td data-label="Relationship">{{ r.relationship ?? 'Not recorded' }}</td><td data-label="Date of birth">{{ r.birthdate ? day(r.birthdate) : 'Not recorded' }}</td><td data-label="Sex">{{ r.sex ?? 'Not recorded' }}</td><td data-label="Center">{{ centreName(r.centre) }}</td>
+                  <td data-label="Notes">@for (n of notesOf(r); track n) { <span class="tag tone-slate">{{ n }}</span> } @empty { – }</td>
+                  <td data-label="In the registry">{{ r.person_link ? 'Yes' : '–' }}</td>
                 </tr>
               }</tbody>
             </table></div>
@@ -104,6 +105,8 @@ const notesOf = (r: EvacueeRecord) =>
     .pick select { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); font: inherit; color: var(--ink); max-width: 16rem; }
     table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
     th, td { text-align: left; padding: var(--s-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
+    /* FI-57: as cards, the fields sit close together and only the cards are ruled apart. */
+    @media (max-width: 960px) { table.wide td { padding: 0 var(--s-1); border-bottom: 0; white-space: normal; } }
     th { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
     td.num, th.num { font-variant-numeric: tabular-nums; }
     tr.head td:first-child { font-weight: 600; }

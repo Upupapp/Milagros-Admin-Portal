@@ -1,0 +1,386 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { describe, expect, it, vi } from 'vitest';
+import { AccessService, Person } from '../../core/access';
+import { AlertsApi } from '../../core/alerts-api';
+import { ApiError } from '../../core/api-client';
+import { CentreProfilesApi } from '../../core/centre-profiles-api';
+import { CentreReadinessApi } from '../../core/centre-readiness-api';
+import { CommandApi } from '../../core/command-api';
+import { DamageApi } from '../../core/damage-api';
+import { PinnedDisasters } from '../../core/disasters-api';
+import { BarangayIds } from '../../core/incident-register-api';
+import { NormalTransferApi } from '../../core/normal-transfer-api';
+import { PreparednessApi } from '../../core/preparedness-api';
+import { ReliefCoverageApi } from '../../core/relief-coverage-api';
+import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
+import { until } from '../../../testing/until';
+import { SakunaOverview } from './sakuna-overview';
+import { SakunaWaitingList, WaitingReader, waitingAccess, waitingShown } from './sakuna-waiting';
+
+/**
+ * FI-29 (24 Dec 2026): "Waiting for me" lists what waits for the signed-in person's action across Sakuna, oldest first,
+ * each row opening its page; what the person made themselves is left out where the list says who made it.
+ */
+const HOUR = 3_600_000;
+const ago = (h: number) => new Date(Date.now() - h * HOUR).toISOString();
+
+function apis() {
+  return {
+    command: {
+      list: vi.fn(async () => ({
+        items: [
+          {
+            id: 'k1',
+            ref: 'IR-2026-0101',
+            barangay: 'Tawad',
+            intake: { type: 'flood' },
+            assessment: { type: 'flood' },
+            phase: 'closure_review',
+            closure: { outcome: 'resolved', proposed_by_user_id: 'u-other', proposed_at: ago(50) },
+            updated_at: ago(50),
+          },
+          {
+            id: 'k2',
+            ref: 'IR-2026-0102',
+            barangay: 'Bara',
+            intake: { type: 'fire' },
+            assessment: { type: 'fire' },
+            phase: 'closure_review',
+            closure: { outcome: 'resolved', proposed_by_user_id: 'u-me', proposed_at: ago(40) },
+            updated_at: ago(40),
+          },
+        ],
+        next_cursor: null,
+      })),
+      receiving: vi.fn(async () => ({
+        items: [
+          { id: 'h1', incident_ref: 'IR-2026-0103', summary: 'Two families moved', state: 'pending', current: true, created_at: ago(3) },
+          { id: 'h2', incident_ref: 'IR-2026-0104', summary: '', state: 'acknowledged', current: true, created_at: ago(5) },
+        ],
+        next_cursor: null,
+      })),
+    },
+    alerts: {
+      list: vi.fn(async () => ({
+        items: [
+          {
+            id: 'a1',
+            state: 'Draft',
+            content: { title: 'Sample flood advisory', audience: 'municipality_public' },
+            review: null,
+            approval: null,
+            updated_at: ago(30),
+          },
+          {
+            id: 'a2',
+            state: 'In_review',
+            content: { title: 'Sample advisory I reviewed', audience: 'communities' },
+            review: { acting_person_id: 'p', recorded_at: ago(20) },
+            approval: null,
+            updated_at: ago(20),
+          },
+          {
+            id: 'a3',
+            state: 'Published',
+            content: { title: 'Sample published advisory', audience: 'communities' },
+            review: null,
+            approval: null,
+            updated_at: ago(1),
+          },
+        ],
+        next_cursor: null,
+      })),
+    },
+    readiness: {
+      centres: vi.fn(async () => ({
+        items: [
+          { id: 'c1', name: 'Sample Center A', barangay: 'Tawad', profile_revision: 1 },
+          { id: 'c2', name: 'Sample Center B', barangay: 'Bara', profile_revision: 1 },
+        ],
+        next_cursor: null,
+      })),
+      get: vi.fn(async (id: string) => ({
+        capabilities: { approve: true },
+        declaration:
+          id === 'c1'
+            ? { state: 'submitted', submission: { preparer_person_id: 'p-manager', recorded_at: ago(10) } }
+            : { state: 'approved', submission: { preparer_person_id: 'p-manager', recorded_at: ago(100) } },
+      })),
+    },
+    profiles: { list: vi.fn(async () => ({ items: [], next_cursor: null })) },
+    preparedness: {
+      identity: vi.fn(async () => ({ user: { id: 'u-me' } })),
+      list: vi.fn(async () => ({
+        items: [
+          {
+            group: 'pending',
+            assessment: { id: 'r1', barangay_id: 'b-bara', barangay: 'Bara', recorded_by_user_id: 'u-other', updated_at: ago(70) },
+          },
+          {
+            group: 'pending',
+            assessment: { id: 'r2', barangay_id: 'b-tawad', barangay: 'Tawad', recorded_by_user_id: 'u-me', updated_at: ago(60) },
+          },
+        ],
+        total: 2,
+        groups: {},
+        next_cursor: null,
+      })),
+    },
+    damage: {
+      list: vi.fn(async () => ({
+        items: [
+          { id: 'd-a1', barangay: 'Tawad', status: 'submitted', updated_at: ago(8) },
+          { id: 'd-a2', barangay: 'Bara', status: 'validated', updated_at: ago(9) },
+        ],
+        next_cursor: null,
+      })),
+    },
+    pinned: { refresh: vi.fn(async () => undefined), items: signal([{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]) },
+    intakes: {
+      queue: vi.fn(async () => ({
+        items: [
+          {
+            intake: { id: 'i1', stage: 'make_up_pending', program: { label: 'Food packs' } },
+            family: { family_name: 'Sample Reyes family' },
+            program: null,
+          },
+          { intake: { id: 'i2', stage: 'make_up_pending', program: null }, family: { family_name: 'Sample Santos family' }, program: null },
+          { intake: { id: 'i3', stage: 'under_review', program: null }, family: { family_name: 'Sample Lopez family' }, program: null },
+        ],
+        next_cursor: null,
+      })),
+    },
+    coverage: {
+      decision: vi.fn(async (id: string) => ({
+        actor: { person_id: 'p' },
+        manual_decision: { actor: { person_id: id === 'i1' ? 'p-other' : 'p' }, recorded_at: ago(6), make_up: { approval: null } },
+      })),
+    },
+    transfers: {
+      context: vi.fn(async () => ({
+        receiving_centre_ids: ['c1'],
+        receiving_centres: [{ id: 'c1', label: 'Sample Center A' }],
+        capabilities: { receive: { allowed: true, reasons: [] } },
+      })),
+      inbox: vi.fn(async () => ({
+        items: [
+          {
+            aggregate_id: 'agg1',
+            display: { family_name: 'Sample Cruz family' },
+            transfer: {
+              id: 't1',
+              state: 'in_transit',
+              member_ids: ['m1', 'm2'],
+              capabilities: { receive: { allowed: true, reasons: [] } },
+            },
+          },
+        ],
+        next_cursor: null,
+      })),
+    },
+    ids: { byName: async () => new Map([['Tawad', 'b-tawad']]) },
+  };
+}
+type Apis = ReturnType<typeof apis>;
+const ADMIN: Person = { id: 'p', name: 'Synthetic staff', role: 'x', superAdmin: true, scope: 'lgu', tabs: {} };
+
+function providers(a: Apis, person: Person, viewingAs = false) {
+  return [
+    provideRouter([]),
+    {
+      provide: AccessService,
+      useValue: {
+        current: signal(person),
+        signedIn: signal(person),
+        viewingAs: signal(viewingAs ? person : null),
+        scopeFilter: signal('ALL'),
+        mode: 'api',
+        tabs: signal([]),
+      },
+    },
+    { provide: BarangayIds, useValue: a.ids },
+    { provide: CommandApi, useValue: a.command },
+    { provide: AlertsApi, useValue: a.alerts },
+    { provide: CentreReadinessApi, useValue: a.readiness },
+    { provide: CentreProfilesApi, useValue: a.profiles },
+    { provide: PreparednessApi, useValue: a.preparedness },
+    { provide: DamageApi, useValue: a.damage },
+    { provide: PinnedDisasters, useValue: a.pinned },
+    { provide: ReliefIntakeApi, useValue: a.intakes },
+    { provide: ReliefCoverageApi, useValue: a.coverage },
+    { provide: NormalTransferApi, useValue: a.transfers },
+  ];
+}
+
+@Component({
+  imports: [SakunaWaitingList],
+  template: `<app-sakuna-waiting [reader]="reader" [barangay]="barangay()" />`,
+})
+class Host {
+  readonly reader = new WaitingReader();
+  readonly barangay = signal('');
+}
+
+async function renderList(person: Person = ADMIN, a: Apis = apis(), viewingAs = false) {
+  TestBed.configureTestingModule({ providers: providers(a, person, viewingAs) });
+  const f = TestBed.createComponent(Host);
+  f.componentInstance.reader.load();
+  f.detectChanges();
+  await until(
+    () => viewingAs || (f.componentInstance.reader.kinds().length > 0 && !f.componentInstance.reader.loading().length),
+    () => f.detectChanges(),
+  );
+  f.detectChanges();
+  const el = f.nativeElement as HTMLElement;
+  const items = () => Array.from(el.querySelectorAll('tbody tr .it')).map((x) => x.textContent?.trim());
+  const hrefs = () => Array.from(el.querySelectorAll('tbody td.act a')).map((x) => x.getAttribute('href'));
+  return { f, el, a, items, hrefs };
+}
+
+describe('FI-29 Waiting for me', () => {
+  it('lists what waits for the person from every list they act on, longest waiting first, each row opening its page', async () => {
+    const { items, hrefs, el } = await renderList();
+    expect(items()).toEqual([
+      'Barangay Bara', // preparedness recorded by someone else, 70 h
+      'IR-2026-0101 · Flooding', // closure proposed by someone else, 50 h
+      'Sample flood advisory', // a draft to review, 30 h
+      'Sample Center A', // readiness sent for approval, 10 h
+      'Barangay Tawad · Sample Typhoon', // damage submitted, 8 h
+      'Sample Reyes family', // make-up pack asked by someone else, 6 h
+      'IR-2026-0103', // a handover sent to me, 3 h
+      'Sample Cruz family', // on the way to my center
+    ]);
+    expect(hrefs()).toEqual([
+      '/sakuna/barangay-preparedness/edit/b-bara?step=3',
+      '/sakuna/command-and-response/closure-review/k1',
+      '/sakuna/advisories-and-alerts/review/a1',
+      '/sakuna/centre-readiness/c1',
+      '/sakuna/damage-and-needs/review/d-a1',
+      '/sakuna/relief-and-logistics/needs/i1',
+      '/sakuna/command-and-response#inbox',
+      '/sakuna/evacuee-monitoring/transfer/agg1?transfer=t1&phase=receive',
+    ]);
+    const text = el.textContent ?? '';
+    expect(text).toContain('Receive 2 people on the way');
+    // Left out: my own closure, preparedness and make-up pack; the advisory I reviewed; a published one; an approved
+    // center; a validated report; a confirmed handover; a request under review.
+    for (const gone of [
+      'IR-2026-0102',
+      'Barangay Tawad',
+      'Sample Santos family',
+      'Sample advisory I reviewed',
+      'Sample published advisory',
+    ])
+      expect(items()).not.toContain(gone);
+    for (const gone of ['Sample Center B', 'IR-2026-0104', 'Sample Lopez family']) expect(text).not.toContain(gone);
+  });
+
+  it('Show narrows the list to one kind or what has waited over a day, and the choice stays in the address', async () => {
+    const r = await renderList();
+    const options = Array.from(r.el.querySelectorAll('select option')).map((o) => o.textContent?.trim());
+    expect(options.slice(0, 2)).toEqual(['Everything (8)', 'Waiting over a day (3)']);
+    expect(options).toContain('Handovers sent to you (1)');
+    const select = r.el.querySelector('select') as HTMLSelectElement;
+    select.value = 'old';
+    select.dispatchEvent(new Event('change'));
+    await until(
+      () => r.items().length === 3,
+      () => r.f.detectChanges(),
+    );
+    expect(TestBed.inject(Router).url).toContain('show=old');
+  });
+
+  it('reads only the lists the person may act on', async () => {
+    const a = apis();
+    const responder: Person = {
+      ...ADMIN,
+      superAdmin: false,
+      tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View', 'Respond'] } } },
+    };
+    expect(Object.entries(waitingAccess(responder, 'api')).filter(([, v]) => v)).toEqual([['handovers', true]]);
+    const r = await renderList(responder, a);
+    expect(r.items()).toEqual(['IR-2026-0103']);
+    expect(a.command.list).not.toHaveBeenCalled();
+    expect(a.alerts.list).not.toHaveBeenCalled();
+    expect(a.readiness.centres).not.toHaveBeenCalled();
+    expect(a.intakes.queue).not.toHaveBeenCalled();
+    expect(a.transfers.context).not.toHaveBeenCalled();
+  });
+
+  it('reads nothing while viewing as someone else, and says why the list is empty', async () => {
+    const a = apis();
+    const r = await renderList(ADMIN, a, true);
+    expect(a.command.receiving).not.toHaveBeenCalled();
+    expect(r.el.textContent).toContain('Stop viewing as someone else to see yours.');
+  });
+
+  it('a list that fails says so and keeps the others', async () => {
+    const a = apis();
+    a.intakes.queue.mockImplementationOnce(async () => {
+      throw new ApiError(500, 'SERVER_ERROR', 'x');
+    });
+    const r = await renderList(ADMIN, a);
+    expect(r.items()).not.toContain('Sample Reyes family');
+    expect(r.items()).toContain('IR-2026-0103');
+    expect(r.el.textContent).toContain('Make-up packs to approve could not be read.');
+  });
+
+  it('waitingShown keeps one barangay and the rows for the whole LGU', () => {
+    const row = (key: string, barangays: string[]) => ({
+      key,
+      kind: 'damage' as const,
+      item: key,
+      what: '',
+      where: '',
+      barangays,
+      since: '',
+      link: ['/'],
+    });
+    const rows = [row('tawad', ['Tawad']), row('bara', ['Bara']), row('lgu', [])];
+    expect(waitingShown(rows, 'Tawad', '', Date.now()).map((r) => r.key)).toEqual(['lgu', 'tawad']);
+    expect(waitingShown(rows, '', 'approvals', Date.now()).length).toBe(3);
+    expect(waitingShown(rows, '', 'incidents', Date.now()).length).toBe(0);
+  });
+});
+
+describe('FI-29 the overview’s Waiting for me part', () => {
+  it('opens on its own four figures and the list, read only once the part is opened', async () => {
+    const a = apis();
+    const no = () => Promise.reject(new ApiError(403, 'NO_ACCESS', 'Not in your access'));
+    TestBed.configureTestingModule({
+      providers: [
+        ...providers(a, ADMIN),
+        { provide: SakunaOverviewApi, useValue: { incidents: no, centres: no, advisories: no, summary: no } },
+      ],
+    });
+    const f = TestBed.createComponent(SakunaOverview);
+    f.detectChanges();
+    await until(
+      () => !f.nativeElement.querySelector('[aria-busy="true"]'),
+      () => f.detectChanges(),
+    );
+    const el = f.nativeElement as HTMLElement;
+    expect(a.command.receiving).not.toHaveBeenCalled();
+    (Array.from(el.querySelectorAll('.parts button')) as HTMLButtonElement[])
+      .find((b) => b.textContent?.trim() === 'Waiting for me')!
+      .click();
+    await until(
+      () => el.querySelectorAll('app-sakuna-waiting tbody tr').length === 8,
+      () => f.detectChanges(),
+    );
+    const labels = Array.from(el.querySelectorAll('.tile .lab')).map((l) => l.textContent?.trim());
+    expect(labels).toEqual(['Waiting for me', 'Waiting over a day', 'Incidents', 'Approvals']);
+    const tile = (label: string) =>
+      Array.from(el.querySelectorAll('.tile')).find((t) => t.querySelector('.lab')?.textContent?.trim() === label)!;
+    expect(tile('Waiting for me').textContent).toContain('8');
+    expect(tile('Incidents').textContent).toContain('2');
+    expect(tile('Approvals').textContent).toContain('5');
+    const href = tile('Approvals').querySelector('a')?.getAttribute('href') ?? '';
+    expect(href).toContain('part=mine');
+    expect(href).toContain('show=approvals');
+    expect(a.command.receiving).toHaveBeenCalledTimes(1);
+  });
+});

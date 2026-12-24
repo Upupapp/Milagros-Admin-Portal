@@ -60,6 +60,7 @@ import { destinationUrl, mapPoint, viewportTiles } from '../../core/centre-map';
 import { load as loadPref, save as savePref } from '../../core/persist';
 import { fmtDate } from '../../core/dates';
 import { PhoneFrame } from '../board/phone-frame';
+import { ConfirmDialog } from './live-bits';
 
 /** What a profile history entry did, in words. */
 /** The profile form's labels, so a refused save names each field as the form does (test matrix B2.1). */
@@ -205,6 +206,7 @@ export function centreCommandCopy(
     CentreInside,
     CentreTeam,
     PhoneFrame,
+    ConfirmDialog,
   ],
   templateUrl: './centre-profiles.html',
   styleUrls: ['../vulnerability.css', '../centres.css'],
@@ -222,6 +224,8 @@ export function centreCommandCopy(
     .plist th { text-align: left; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); }
     .plist td { padding: var(--s-3) var(--s-4); border-bottom: 1px solid var(--line); vertical-align: middle; color: var(--text); }
     .plist td b { display: block; font-weight: 500; color: var(--ink); }
+    /* FI-57: as cards, the fields sit close together and only the cards are ruled apart. */
+    @media (max-width: 960px) { .plist.wide td { padding: 0 var(--s-1); border-bottom: 0; } }
     .plist .s { display: block; font-size: var(--fs-xs); color: var(--muted); }
     .plist .r { text-align: right; white-space: nowrap; }
     .plist td:nth-child(n + 3) { white-space: nowrap; overflow-wrap: normal; }
@@ -947,6 +951,10 @@ export class LiveCentreProfiles {
         this.toasts.success(said.toast);
         this.notice.set(said.notice);
         if (this.id !== c.id) await this.router.navigate(['/sakuna/centre-profiles/profile', c.id], { replaceUrl: true });
+        else if (endsApproval && kind === 'save' && this.readinessAfterSave) {
+          this.readinessAfterSave = false;
+          await this.router.navigate(['/sakuna/centre-readiness', c.id]);
+        }
       } catch (e) {
         if (g === this.generation) {
           this.toasts.success(centreCommandCopy(kind, receipt, null, wasShared, this.canShare()).toast);
@@ -1046,7 +1054,11 @@ export class LiveCentreProfiles {
     return all.filter((m) => m[2]);
   });
   readonly saveBad = computed<ReadonlySet<string>>(() => new Set(this.saveTried() ? this.saveMissing().map((m) => m[0]) : []));
-  save() {
+  /** FI-1 (24 Dec 2026): Save pressed on a change that ends the readiness approval: asked first, in a dialog. */
+  readonly confirmEnds = signal(false);
+  /** FI-1: after that save, the center's readiness page opens, where it is sent for approval again. */
+  private readinessAfterSave = false;
+  save(confirmed = false) {
     if (!this.canEdit()) return;
     const c = this.record(),
       profile = structuredClone(this.draft());
@@ -1058,6 +1070,12 @@ export class LiveCentreProfiles {
       return;
     }
     this.saveTried.set(false);
+    if (c && this.approvalEnds() && !confirmed) {
+      this.confirmEnds.set(true);
+      return;
+    }
+    this.confirmEnds.set(false);
+    this.readinessAfterSave = !!c && confirmed && this.canOpenReadiness();
     this.write('save', profile, (key, guard) =>
       c ? this.api.edit(c.id, profile, key, guard) : this.api.create(profile, key.client_uuid, guard),
     );

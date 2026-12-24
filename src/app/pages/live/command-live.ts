@@ -74,6 +74,7 @@ import { RequestChat } from '../request-chat';
 import { statusTone } from '../../core/incident-register-api';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BackLink } from '../back-link';
+import { DupSubject, PossibleDuplicates } from './possible-duplicates';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
@@ -454,6 +455,7 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
     InfoTip,
     IncidentPanel,
     IncidentProgress,
+    PossibleDuplicates,
   ],
   templateUrl: './command-live.html',
   styleUrls: ['../vulnerability.css', '../command.css', './command-live.css'],
@@ -3574,6 +3576,25 @@ export class LiveCommandPage {
   setDupRef(v: string) {
     this.dupRef.set(v);
     this.setTriage('duplicate_of', v.trim() || null);
+  }
+  /** FI-40 (24 Dec 2026): the report being checked, for the reports that may be the same; kept while its key facts stay. */
+  readonly dupSubject = computed<DupSubject | null>(
+    () => {
+      const i = this.bundle()?.incident;
+      return i?.id && i.barangay_id && i.created_at
+        ? { id: i.id, barangay_id: i.barangay_id, type: i.assessment?.type ?? 'other', created_at: i.created_at }
+        : null;
+    },
+    {
+      equal: (a, b) =>
+        a === b || (!!a && !!b && a.id === b.id && a.barangay_id === b.barangay_id && a.type === b.type && a.created_at === b.created_at),
+    },
+  );
+  /** FI-40 (24 Dec 2026): a report offered as possibly the same one: Duplicate, its number in the box, duplicates checked. */
+  markDuplicate(ref: string) {
+    this.setTriage('decision', 'duplicate');
+    this.setDupRef(ref);
+    this.setTriage('duplicates_checked', true);
   }
   /** IR-2026-0010 → that report's id, found in the incident register; null when no report has that number. */
   private async dupId(ref: string): Promise<string | null> {
