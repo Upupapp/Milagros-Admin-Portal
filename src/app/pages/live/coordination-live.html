@@ -638,7 +638,7 @@
     (click)="filter.set(t.key)"
   >
     <span class="ic" aria-hidden="true"><app-icon [name]="t.icon" [size]="16" /></span
-    ><span><b>{{counts()[t.key]}}</b><small>{{t.label}}</small></span></button
+    ><span><b>{{counts()[t.key]}}{{next()?'+':''}}</b><small>{{t.label}}</small></span></button
   >}
 </div>
 <div class="svc seg" role="group" aria-label="Service">
@@ -667,7 +667,7 @@
         </tr>
       </thead>
       <tbody>
-        @for(c of shown();track c.id){@let life2=life(c);@let app2=appPill(c);@let line2=lineOf(c);
+        @for(c of pageRows();track c.id){@let life2=life(c);@let app2=appPill(c);@let line2=lineOf(c);
         <tr class="rowlink" (click)="open(c)">
           <td class="main">
             <div class="who">
@@ -714,8 +714,16 @@
     </table>
   </div>
   <div class="dfoot">
-    <span class="muted">{{rows().length}} {{rows().length===1?'contact':'contacts'}} · Staff only contacts never show in the app.</span
-    >@if(next()){<button class="btn" [disabled]="busy()" (click)="refresh(true)">Load more contacts</button>}
+    <span class="muted"
+      >{{rows().length}} {{rows().length===1?'contact':'contacts'}}{{next()?(busy()?' so far, reading the rest':' read so far; the numbers above count only these'):''}}
+      · Staff only contacts never show in the app.</span
+    ><app-pager [total]="shown().length" [size]="dirSize" [(page)]="dirPage" label="Pages of contacts" />@if(next()){<button
+      class="btn"
+      [disabled]="busy()"
+      (click)="refresh(true)"
+    >
+      Load more contacts</button
+    >}
   </div>
 </section>
 } @if(view==='matrix'){

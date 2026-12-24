@@ -494,3 +494,64 @@ describe('Edge check, limits (25 Dec 2026): the contact form takes as much as th
     expect(sourceLabel({ ...p, link: 'z'.repeat(sourceRoom(p, 'link')) })).toHaveLength(2000);
   });
 });
+
+describe('Edge matrix O6 (25 Dec 2026): the directory’s tiles count every contact', () => {
+  /** A verified contact whose check runs out on that day. */
+  const due = (n: number, until: string) => {
+    const c = contact();
+    return {
+      ...c,
+      id: 'c' + n,
+      verification_current: true,
+      state: {
+        ...c.state,
+        data: { ...c.state.data, name: 'Sample contact ' + n },
+        verification: { expires_at: until, checked_at: '2026-01-01T00:00:00Z' },
+      },
+    };
+  };
+  const far = '2099-01-01T00:00:00Z';
+  const tile = (el: HTMLElement, label: string) =>
+    Array.from(el.querySelectorAll('.dtile'))
+      .find((t) => t.querySelector('small')!.textContent === label)!
+      .querySelector('b')!.textContent;
+  it('reads the pages after the first, so a check running out on the third page is counted', async () => {
+    const soon = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    const pages: Record<string, unknown> = {
+      '': { items: Array.from({ length: 30 }, (_, i) => due(i, far)), next_cursor: 'p2' },
+      p2: { items: [due(30, far)], next_cursor: 'p3' },
+      p3: { items: [due(31, soon)], next_cursor: null },
+    };
+    const list = vi.fn(async (q: { cursor?: string }) => pages[q.cursor ?? '']);
+    const { fixture, page } = await setup('directory', { api: { list: list as unknown as Fn } });
+    const el = fixture.nativeElement as HTMLElement;
+    await until(
+      () => page.rows().length === 32 && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    expect(list).toHaveBeenCalledTimes(3);
+    expect([tile(el, 'All contacts'), tile(el, 'Check due in 30 days')]).toEqual(['32', '1']);
+    // The table stays short: 25 at a time.
+    expect(el.querySelectorAll('.dtable tbody tr.rowlink').length).toBe(25);
+    expect(el.querySelector('.dfoot')!.textContent).toContain('1–25 of 32');
+  });
+  it('says so when the rest can’t be read: "30+", and what the numbers count', async () => {
+    const list = vi.fn(async (q: { cursor?: string }) => {
+      if (q.cursor) throw new ApiError(500, 'INTERNAL', 'down');
+      return { items: Array.from({ length: 30 }, (_, i) => due(i, far)), next_cursor: 'p2' };
+    });
+    const { fixture, page } = await setup('directory', { api: { list: list as unknown as Fn } });
+    await until(
+      () => !!page.error() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(tile(el, 'All contacts')).toBe('30+');
+    expect(el.querySelector('.dfoot')!.textContent!.replace(/\s+/g, ' ')).toContain(
+      '30 contacts read so far; the numbers above count only these',
+    );
+    expect(Array.from(el.querySelectorAll('.dfoot button')).some((b) => b.textContent!.trim() === 'Load more contacts')).toBe(true);
+  });
+});

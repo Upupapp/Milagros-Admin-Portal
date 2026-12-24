@@ -174,16 +174,16 @@ const live = (id = 'contact', over: Partial<CoordinationData> = {}): Coordinatio
 };
 
 describe('Section 33: the directory as tiles, service chips and rows', () => {
-  it('searches on Enter, reads again from the arrow, prints from beside the title and loads more at the foot', async () => {
+  it('searches on Enter, reads again from the arrow, prints from beside the title and reads every page', async () => {
     const { page, api, el, text, button, settle } = await setup('directory');
-    api.list.mockResolvedValueOnce({ items: [contact('a', { name: 'Sample Rescue Desk' })], next_cursor: 'c2' });
+    api.list.mockResolvedValueOnce({ items: [contact('a', { name: 'Sample Rescue Desk' })], next_cursor: null });
     const input = el.querySelector<HTMLInputElement>('form.dsearch input[type=search]')!;
     expect(input.placeholder).toBe('Search contacts');
     input.value = 'rescue';
     input.dispatchEvent(new Event('input'));
     el.querySelector('form.dsearch')!.dispatchEvent(new Event('submit'));
     await settle(() => el.querySelectorAll('tbody tr.rowlink').length === 1);
-    expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', cursor: undefined }, expect.anything());
+    expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', limit: 50, cursor: undefined }, expect.anything());
     // One row per contact: the name (a link), its organization, the number, the service, In the app, Verified until, Line.
     const row = el.querySelector('tbody tr')!;
     const link = row.querySelector<HTMLAnchorElement>('.who a')!;
@@ -199,12 +199,17 @@ describe('Section 33: the directory as tiles, service chips and rows', () => {
     const open = vi.spyOn(page, 'open').mockImplementation(() => undefined);
     (row.querySelector('td.num') as HTMLElement).click();
     expect(open).toHaveBeenCalledTimes(1);
-    // The arrow reads the same search again.
+    // The arrow reads the same search again, and the pages after the first (O6, 25 Dec 2026): the tiles count them all.
     const calls = api.list.mock.calls.length;
     api.list.mockResolvedValueOnce({ items: [contact('a', { name: 'Sample Rescue Desk' })], next_cursor: 'c2' });
+    api.list.mockResolvedValueOnce({ items: [contact('b', { name: 'Sample Health Desk' })], next_cursor: null });
     el.querySelector<HTMLButtonElement>('form.dsearch .ibtn')!.click();
-    await settle(() => api.list.mock.calls.length === calls + 1 && !page.busy());
-    expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', cursor: undefined }, expect.anything());
+    await settle(() => api.list.mock.calls.length === calls + 2 && !page.busy());
+    expect(api.list).toHaveBeenNthCalledWith(calls + 1, { search: 'rescue', limit: 50, cursor: undefined }, expect.anything());
+    expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', limit: 50, cursor: 'c2' }, expect.anything());
+    expect(el.querySelectorAll('tbody tr.rowlink').length).toBe(2);
+    expect(button('Load more contacts')).toBeUndefined();
+    expect(text()).toContain('2 contacts');
     expect(el.querySelector('.ibtn')!.getAttribute('aria-label')).toBe('Read again');
     // Print sits in the banner, as on the Hotlines board (Flow 4, 17 Dec 2026).
     const print = vi.spyOn(page, 'print').mockImplementation(() => undefined);
@@ -212,13 +217,6 @@ describe('Section 33: the directory as tiles, service chips and rows', () => {
     expect(printButton.closest('app-page-frame')).not.toBeNull();
     printButton.click();
     expect(print).toHaveBeenCalledTimes(1);
-    // Load more contacts reads the next page and appends it.
-    api.list.mockResolvedValueOnce({ items: [contact('b', { name: 'Sample Health Desk' })], next_cursor: null });
-    button('Load more contacts')!.click();
-    await settle(() => el.querySelectorAll('tbody tr.rowlink').length === 2);
-    expect(api.list).toHaveBeenLastCalledWith({ search: 'rescue', cursor: 'c2' }, expect.anything());
-    expect(button('Load more contacts')).toBeUndefined();
-    expect(text()).toContain('2 contacts');
   });
 
   it('counts in the tiles, and the tiles and service chips filter the rows', async () => {

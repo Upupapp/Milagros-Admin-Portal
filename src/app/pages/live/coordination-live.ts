@@ -64,17 +64,33 @@ import { OfficeAccessApi, readsDirectory, readsSakuna } from '../../core/office-
 import { contactActionWords } from '../../core/contacts-access';
 import { textHas } from '../../core/text-match';
 import { PageFrame } from '../page-frame';
+import { Pager, pageOf } from '../pager';
 import { BoardTabs } from '../board/board-kit';
 import { groupChips } from '../board/sakuna-chips';
 import { PhoneFrame } from '../board/phone-frame';
 type Extra = 'website' | 'public_location' | 'private_note' | 'private_location';
 type DirFilter = 'all' | 'app' | 'staff' | 'due';
 const DAY = 86_400_000;
+/** The directory is read 50 contacts at a time, up to 1,000; Load more contacts reads on. */
+const DIRECTORY_READS = 20;
 /** Codes that mean the contact is outside what this person may open (403s from the directory's scope checks). */
 const OUTSIDE = ['DIRECTORY_OBJECT_SCOPE', 'DIRECTORY_OFFICE_SCOPE'];
 @Component({
   selector: 'app-coordination-live',
-  imports: [DidNote, BackLink, PlainRecord, FormsModule, RouterLink, NotHere, ContactTimeline, Icon, PageFrame, BoardTabs, PhoneFrame],
+  imports: [
+    DidNote,
+    BackLink,
+    PlainRecord,
+    FormsModule,
+    RouterLink,
+    NotHere,
+    ContactTimeline,
+    Icon,
+    PageFrame,
+    BoardTabs,
+    PhoneFrame,
+    Pager,
+  ],
   templateUrl: './coordination-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css', './coordination-live.css', './coordination-record.css'],
   styles: [ROW_FILTER_CSS, 'pre{white-space:pre-wrap;overflow-wrap:anywhere} input,textarea,select{max-width:100%} .stack{min-width:0}'],
@@ -246,6 +262,13 @@ export class LiveCoordinationPage {
         void this.initial();
       });
     });
+    // Another choice starts the table on its first page.
+    effect(() => {
+      this.filter();
+      this.service();
+      this.disaster();
+      untracked(() => this.dirPage.set(0));
+    });
     this.destroy.onDestroy(() => {
       this.generation++;
       this.controller?.abort();
@@ -338,11 +361,7 @@ export class LiveCoordinationPage {
       this.offices.set(context.choices?.offices ?? []);
       this.events.set(context.choices?.events ?? []);
       if (this.view === 'directory') {
-        const page = await this.api.list({ search: this.search() }, this.controller?.signal);
-        if (g === this.generation) {
-          this.rows.set(page.items);
-          this.next.set(page.next_cursor);
-        }
+        await this.readDirectory(g);
       } else if (this.id && this.id !== 'new') {
         const c = await this.api.get(this.id, this.controller?.signal);
         if (g === this.generation) this.apply(c);
@@ -996,7 +1015,7 @@ export class LiveCoordinationPage {
     await this.suppress(t.kind);
     if (!this.error()) this.takeOut.set(null);
   }
-  /** Directory: counts for the tiles, over the contacts loaded. */
+  /** Directory: counts for the tiles, over the contacts loaded; "25+" while some are still not read. */
   readonly counts = computed(() => {
     const rows = this.rows();
     return {
@@ -1006,6 +1025,10 @@ export class LiveCoordinationPage {
       due: rows.filter((c) => this.due(c)).length,
     };
   });
+  /** The table shows 25 contacts at a time. */
+  readonly dirSize = 25;
+  readonly dirPage = signal(0);
+  readonly pageRows = computed(() => pageOf(this.shown(), this.dirPage(), this.dirSize).rows);
   /** Needs a check within 30 days: not verified, or its verification runs out within 30 days. */
   due(c: CoordinationContact) {
     const until = Date.parse(c.state.verification?.expires_at ?? '');
@@ -1158,16 +1181,24 @@ export class LiveCoordinationPage {
     if (this.unsaved()) e.preventDefault();
   }
   refresh(more = false) {
-    void this.run(async (g) => {
-      const page = await this.api.list(
-        { search: this.search(), cursor: more ? (this.next() ?? undefined) : undefined },
-        this.controller?.signal,
-      );
-      if (g === this.generation) {
-        this.rows.set(more ? [...this.rows(), ...page.items] : page.items);
-        this.next.set(page.next_cursor);
-      }
-    });
+    void this.run((g) => this.readDirectory(g, more ? this.next() : null));
+  }
+  /**
+   * Edge matrix O6 (25 Dec 2026): every contact is read, page after page, because the tiles count them: with the first 25
+   * only, "Check due in 30 days" left out contacts whose check was running out. What is still not read is said ("25+").
+   */
+  private async readDirectory(g: number, from: string | null = null) {
+    let cursor = from;
+    for (let n = 0; n < DIRECTORY_READS; n++) {
+      const page = await this.api.list({ search: this.search(), limit: 50, cursor: cursor ?? undefined }, this.controller?.signal);
+      if (g !== this.generation) return;
+      const had = cursor ? this.rows() : [],
+        ids = new Set(had.map((c) => c.id));
+      this.rows.set([...had, ...page.items.filter((c) => !ids.has(c.id))]);
+      this.next.set(page.next_cursor);
+      cursor = page.next_cursor;
+      if (!cursor) return;
+    }
   }
   private key(action: string, body: unknown) {
     const fingerprint = JSON.stringify([this.contact()?.id, action, this.contact()?.version, body]);
