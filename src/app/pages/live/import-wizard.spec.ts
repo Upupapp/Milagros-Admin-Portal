@@ -8,6 +8,7 @@ import { DisastersApi } from '../../core/disasters-api';
 import { Import, ImportsApi, ParsedFile, RowIn } from '../../core/imports-api';
 import { ImportWizard, batchesOf } from './import-wizard';
 import { importRecordWord } from './import-summary';
+import { ApiError } from '../../core/api-client';
 import { Toasts } from '../../core/toast';
 import { fileDate } from '../../core/dates';
 
@@ -560,6 +561,28 @@ describe('Import wizard (historical imports)', () => {
     f.detectChanges();
     expect(button(el, 'Read the file')!.disabled).toBe(false);
     expect(text(el)).not.toContain('isn’t in your list');
+  });
+
+  it('disasters that could not be read once can be read again, and Read the file opens', async () => {
+    const { f, el, disasters } = await setup(['disasters', 'incidents', 'evacuees'], mockApi(), mdrrmo);
+    disasters.list.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    f.componentRef.setInput('start', 'evacuees');
+    f.componentRef.setInput('event', 'd-1');
+    await until(
+      () => !!button(el, 'Try again'),
+      () => f.detectChanges(),
+    );
+    expect(text(el)).toContain('The disasters couldn’t be read.');
+    await pickFile(f, el);
+    expect(button(el, 'Read the file')!.disabled).toBe(true);
+    button(el, 'Try again')!.click();
+    await until(
+      () => !button(el, 'Read the file')!.disabled,
+      () => f.detectChanges(),
+    );
+    expect(disasters.list).toHaveBeenCalledTimes(2);
+    expect(button(el, 'Try again')).toBeUndefined();
+    expect(el.querySelector<HTMLSelectElement>('#iw-disaster')!.value).toBe('d-1');
   });
 
   it('S7 (25 Dec 2026): each new step takes the focus to its heading', async () => {

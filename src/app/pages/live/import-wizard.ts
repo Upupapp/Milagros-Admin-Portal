@@ -120,7 +120,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
                   @for (d of disasters(); track d.id) { <option [value]="d.id" [selected]="disaster() === d.id">{{ d.name }} · started {{ date(d.started_on) }}</option> }
                 </select>
               </label>
-              @if (disasterError()) { <p class="note bad" role="alert">{{ disasterError() }}</p> }
+              @if (disasterError()) { <div class="note bad" role="alert">The disasters couldn’t be read. {{ disasterError() }} <button type="button" class="btn small" (click)="loadDisasters()">Try again</button></div> }
               @if (unknownDisaster()) { <p class="note warn" role="status">The link names a disaster that isn’t in your list. Choose the disaster.</p> }
             }
             @for (n of [fileKey()]; track n) {
@@ -421,7 +421,7 @@ export class ImportWizard {
     this.picked.set(k);
     this.error.set('');
   }
-  private async loadDisasters() {
+  protected async loadDisasters() {
     this.disastersAsked = true;
     this.disasterError.set('');
     try {
