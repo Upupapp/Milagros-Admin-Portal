@@ -24,8 +24,8 @@ const MSWDO = 'Municipal Social Welfare and Development Office';
 
 describe('who opens which chats (sample people)', () => {
   it('gives each person only the chat types of the services they open', () => {
-    // MSWDO Staff 2: Dokyu and Tulong items, no Sakuna Command & response: never incident chats.
-    expect(['dokyu', 'tulong', 'incident'].filter((k) => canOpenChatKind(by('mswdo2'), k, true))).toEqual(['dokyu', 'tulong']);
+    // MSWDO Staff 2: Tulong items only since 25 Dec 2026 (the Civil Registrar documents went back), no Command & response.
+    expect(['dokyu', 'tulong', 'incident'].filter((k) => canOpenChatKind(by('mswdo2'), k, true))).toEqual(['tulong']);
     // MDRRMO Staff 1: Command & response, no Dokyu or Tulong: incident chats only, and only where the build has them.
     expect(['dokyu', 'tulong', 'incident'].filter((k) => canOpenChatKind(by('mdrrmo1'), k, true))).toEqual(['incident']);
     expect(canOpenChats(by('mdrrmo1'), false)).toBe(false);

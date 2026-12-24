@@ -58,7 +58,7 @@ describe('the portal shell', () => {
     await go('/');
     harness.detectChanges();
     const body = harness.routeNativeElement!.ownerDocument.body;
-    expect(tabs(body)).toEqual(['Dashboard', 'Residents', 'Dokyu', 'Tulong']);
+    expect(tabs(body)).toEqual(['Dashboard', 'Residents', 'Tulong']);
     // Staff land on what is waiting for them.
     expect(router.url).toBe('/dashboard/my-work-queue');
     await go('/tulong/applications');

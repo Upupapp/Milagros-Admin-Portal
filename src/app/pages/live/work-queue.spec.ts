@@ -266,7 +266,7 @@ describe('API work queue currentness and privacy', () => {
 
 describe('My work queue by phase (Kim, 25 Nov 2026)', () => {
   it('puts each record in the lane of its next action', () => {
-    expect(['Verify', 'Approve', 'Process', 'Dispatch', 'Respond', 'Reply', 'Release', 'Sign'].map(phaseOf)).toEqual([
+    expect(['Verify', 'Approve', 'Process', 'Dispatch', 'Respond', 'Reply', 'Release', 'Sign'].map((a) => phaseOf(a))).toEqual([
       'check',
       'decide',
       'work',
@@ -276,5 +276,19 @@ describe('My work queue by phase (Kim, 25 Nov 2026)', () => {
       'release',
       'other',
     ]);
+  });
+
+  it('puts a new request (next: Start verification) under To check, and a fee at the counter under In progress (E2E 24 Dec 2026)', () => {
+    for (const status of ['Submitted', 'Pending Review', 'Resubmitted']) expect(phaseOf('Process', status), status).toBe('check');
+    for (const status of ['Approved', 'Under Verification', '']) expect(phaseOf('Process', status), status).toBe('work');
+    expect(phaseOf('Mark paid', 'Pending')).toBe('work');
+  });
+
+  it('opens a fee waiting at the counter on Transactions, showing the pending payments', () => {
+    expect(workDestination({ ...item, kind: 'payment', id: 'pay-1', link: '/payments/transactions?open=PAY-2026-0001' })).toEqual({
+      commands: ['/payments/transactions'],
+      exact: true,
+      query: { status: 'pending' },
+    });
   });
 });

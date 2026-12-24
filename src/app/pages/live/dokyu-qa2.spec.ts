@@ -271,6 +271,45 @@ describe('FE-18 (QA-02 LOW) a requirement written in Purpose is not a missing fi
   });
 });
 
+describe('E2E 24 Dec 2026: a file requirement is ticked only after its file was opened in Preview', () => {
+  const id: ReqRow = {
+    label: 'One (1) valid government-issued ID',
+    optional: false,
+    received: false,
+    state: 'missing',
+    reason: '',
+    fileIds: [],
+  };
+  function list(r: ReqRow[]) {
+    TestBed.configureTestingModule({ providers: [{ provide: FilesApi, useValue: { sample: true, meta: vi.fn(), bytes: vi.fn() } }] });
+    const fixture = TestBed.createComponent(RequestRequirements);
+    fixture.componentRef.setInput('rows', r);
+    fixture.componentRef.setInput('canTick', true);
+    fixture.componentRef.setInput('note', TICK_NOTE);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const box = () => el.querySelector('li.req input[type=checkbox]') as HTMLInputElement;
+    return { fixture, el, box };
+  }
+
+  it('the tick box stays off, saying why, until Preview has shown the file', () => {
+    const t = list([id]);
+    expect(t.box().disabled).toBe(true);
+    expect(t.box().title).toBe('Open the file in Preview first');
+    (t.el.querySelector('li.req .acts button') as HTMLButtonElement).click();
+    t.fixture.detectChanges();
+    t.fixture.componentInstance.preview.set(null);
+    t.fixture.detectChanges();
+    expect(t.box().disabled).toBe(false);
+    expect(t.box().title).toBe('');
+  });
+
+  it('a requirement already ticked can be unticked without opening it again', () => {
+    const t = list([{ ...id, received: true, state: 'received' }]);
+    expect(t.box().disabled).toBe(false);
+  });
+});
+
 const detail = (over: Partial<RequestDetail> = {}) =>
   ({
     id: 'req-1',

@@ -149,8 +149,16 @@ describe('after a reload, a decision is whole (R1, S10, S21)', () => {
 
 describe('lists are limited to the person’s barangays and items (G1, G12, G16, R12)', () => {
   it('shows MSWDO Staff 2 only Tawad and Bacolod documents for release, and refuses the rest by address', async () => {
-    // FE-19: they hold Release on the two certified copies, in Tawad and Bacolod.
+    // FE-19 gave them Release on the two certified copies; since 25 Dec 2026 those are the Civil Registrar's, so the
+    // barangay-scoped sample (Tawad and Bacolod) is given them here.
     const t = await start('mswdo2');
+    t.access.update('mswdo2', (p) => {
+      p.tabs['dokyu'] = {
+        subs: ['release-and-pickup'],
+        items: { 'Live Birth copy': ['View', 'Release'], 'Death Certificate copy': ['View', 'Release'] },
+      };
+      return p;
+    });
     const seen = rows(t, 'dokyu', 'release-and-pickup');
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((r) => ['Tawad', 'Bacolod'].includes(t.residents.byName(r[0])?.barangay ?? ''))).toBe(true);
@@ -415,6 +423,12 @@ describe('requests (S8, S9, S16, S18, S19)', () => {
     expect(t.button('Approve').disabled).toBe(true); // two documents were never handed over
 
     t.click(t.button('Requirements 1/3'));
+    // E2E 24 Dec 2026: a file is ticked only after it was opened in Preview.
+    expect((t.q('.req input')[1] as HTMLInputElement).disabled).toBe(true);
+    for (const label of ['Proof', 'Photo']) {
+      t.click(t.q(`button[aria-label="Preview ${label}"]`)[0]);
+      t.click(t.q('[role=dialog] button[aria-label=Close]')[0]);
+    }
     t.click(t.q('.req input')[1]);
     t.click(t.q('.req input')[2]);
     t.click(t.button('Approve'));
