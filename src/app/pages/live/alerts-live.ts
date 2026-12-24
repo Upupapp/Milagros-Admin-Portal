@@ -815,6 +815,8 @@ export class LiveAlertsPage {
         if (epoch !== this.epoch) return;
         this.apply(b);
         await this.supporting();
+        if (epoch !== this.epoch) return;
+        if (this.view === 'review') await this.readReplacing(false);
       } else if (this.view === 'registry') await this.loadList();
       if (this.view === 'compose') {
         const kept = this.stash.take<AlertContent>('api:' + (this.id() ?? ''));
@@ -825,7 +827,10 @@ export class LiveAlertsPage {
         // QA (10 Dec 2026): a new advisory starts now and runs 24 hours, so it can be reviewed and approved at once
         // (the server reviews only between the issue and expiry times). Both stay editable.
         if (!this.id() && !kept) {
-          this.prefillFromBarangay(ctx);
+          if (this.replacesParam()) {
+            await this.readReplacing(true);
+            if (epoch !== this.epoch) return;
+          } else this.prefillFromBarangay(ctx);
           const start = Math.floor(this.now() / 60_000) * 60_000;
           this.draft.update((d) => ({
             ...d,
@@ -1471,6 +1476,55 @@ export class LiveAlertsPage {
     const d = this.fromDisaster;
     return d ? { event: d.id, disaster: d.name } : null;
   }
+  /**
+   * Matrix S S2.75 (25 Dec 2026): a signal change took compose, approval, publish, then a return to the old advisory to
+   * replace it, and the Signal no. 2 advisory stayed up all night. "Write its replacement" on an advisory in effect opens
+   * Compose filled in from it (`?replaces=<id>`). The server keeps no link between the two, so the link travels in the
+   * address to the new advisory's page, which offers the old one's Replace once the new one is published.
+   */
+  readonly replacing = signal<{ id: string; title: string; ended: boolean } | null>(null);
+  readonly replacingError = signal('');
+  private replacesParam() {
+    return (this.route.snapshot.queryParamMap?.get('replaces') ?? '').trim();
+  }
+  /** The query from Compose to the advisory's page: the disaster it came from and the advisory it replaces. */
+  reviewQuery() {
+    const replaces = this.replacesParam();
+    return replaces ? { ...this.disasterQuery(), replaces } : this.disasterQuery();
+  }
+  private async readReplacing(fill: boolean) {
+    const id = this.replacesParam(),
+      epoch = this.epoch;
+    this.replacing.set(null);
+    this.replacingError.set('');
+    if (!id || id === this.id()) return;
+    try {
+      const old = await this.api.get(id, this.controller?.signal);
+      if (epoch !== this.epoch) return;
+      const c = old.advisory.content;
+      this.replacing.set({ id, title: c.title, ended: this.isEnded(old.advisory.state) });
+      // The issue and expiry times are new; the staff-only sources older advisories carry are no longer asked.
+      if (fill)
+        this.draft.update((d) => ({
+          ...d,
+          office_id: c.office_id || d.office_id,
+          title: c.title,
+          authority: c.authority,
+          level: c.level,
+          audience: c.audience,
+          community_ids: [...c.community_ids],
+          body: c.body,
+          protective_action: c.protective_action,
+          assistance: c.assistance,
+          push_text: c.push_text,
+          sms_text: c.sms_text,
+          ...(c.source_url ? { source_url: c.source_url } : {}),
+        }));
+    } catch {
+      if (epoch === this.epoch && fill)
+        this.replacingError.set('The advisory being replaced couldn’t be read, so this one starts empty. Write it in full.');
+    }
+  }
   /** FI-35: "Send push and SMS now" after publishing: only when a channel can carry it and the person may send. */
   canSendNow() {
     const b = this.bundle();
@@ -1710,6 +1764,14 @@ export class LiveAlertsPage {
         );
       this.replacements.set(more ? [...this.replacements(), ...fit] : fit);
       this.replacementCursor.set(r.next_cursor);
+      // Matrix S S2.75: from the new advisory's page, the old one opens with the new one chosen and the reason written.
+      const wanted = more ? '' : (this.route.snapshot.queryParamMap?.get('replacement') ?? '').trim(),
+        found = wanted ? fit.find((x) => x.id === wanted) : undefined;
+      if (wanted) this.more.set(true);
+      if (found && !this.replacement()) {
+        this.replacement.set(found.id);
+        if (!this.reason().trim()) this.reason.set(`Replaced by “${found.content.title}”.`);
+      }
       if (this.replacement() && !this.replacements().some((x) => x.id === this.replacement())) this.replacement.set('');
     } catch (e) {
       if (epoch === this.epoch) this.replacementError.set(describeError(e));

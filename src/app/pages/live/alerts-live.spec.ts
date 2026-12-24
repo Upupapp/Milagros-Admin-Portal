@@ -1849,4 +1849,96 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     page.addCentre(page.openCentres()[0]);
     expect(page.draft().protective_action).toBe('Go to Sample covered court, Tawad.');
   });
+
+  it('matrix S S2.75: a published advisory offers Write its replacement, also where nothing can replace it yet', async () => {
+    const { el, fixture, page } = await open('review', live('Published'));
+    const write = Array.from(el.querySelectorAll<HTMLAnchorElement>('.rvside a')).find((a) => text(a) === 'Write its replacement')!;
+    expect(write.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose?replaces=a');
+    page.openWithdraw();
+    fixture.detectChanges();
+    const empty = el.querySelector<HTMLAnchorElement>('#rv-more .note a')!;
+    expect(text(empty)).toBe('Write its replacement');
+    expect(empty.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose?replaces=a');
+    TestBed.resetTestingModule();
+    // Someone who can't write advisories sees no link to a page they can't open.
+    const reader = await open('review', live('Published'), ['View', 'Publish']);
+    expect(Array.from(reader.el.querySelectorAll('a')).some((a) => text(a) === 'Write its replacement')).toBe(false);
+  });
+
+  it('matrix S S2.75: Compose with ?replaces= starts as a copy of the old advisory with new times, says what it replaces, and carries the link to review', async () => {
+    const old = live('Published');
+    old.advisory.content = {
+      ...old.advisory.content,
+      title: 'Signal no. 2: Sample creek warning',
+      body: 'Sample body',
+      authority_source: 'Sample source',
+    } as typeof old.advisory.content;
+    const before = Date.now();
+    const { page, el, api } = await open('compose', old, undefined, { replaces: 'old1' });
+    expect(api.get.mock.calls.some((c) => c[0] === 'old1')).toBe(true);
+    const d = page.draft();
+    expect(d.title).toBe('Signal no. 2: Sample creek warning');
+    expect(d.body).toBe('Sample body');
+    expect(d.community_ids).toEqual(['c1']);
+    expect(d.authority_source).toBeUndefined();
+    expect(Date.parse(d.issued_at)).toBeGreaterThanOrEqual(before - 60_000);
+    expect(Date.parse(d.expires_at)).toBeGreaterThan(Date.parse(old.advisory.content.expires_at));
+    const note = el.querySelector('#replacing-note')!;
+    expect(text(note)).toContain('This replaces “Signal no. 2: Sample creek warning” and starts as a copy of it.');
+    expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/review/old1');
+    expect(page.reviewQuery()).toEqual({ replaces: 'old1' });
+  });
+
+  it('matrix S S2.75: Compose says so plainly when the advisory being replaced cannot be read', async () => {
+    const { page, api, el, fixture } = await open('compose', live('Draft'), undefined, { replaces: 'gone' });
+    // open() answers the first read; read again, a refused read leaves the form empty with a plain note.
+    api.get.mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'missing'));
+    page.draft.set(emptyAlertContent());
+    await page.load();
+    fixture.detectChanges();
+    expect(page.replacing()).toBeNull();
+    expect(page.replacingError()).toBe('The advisory being replaced couldn’t be read, so this one starts empty. Write it in full.');
+    expect(page.draft().title).toBe('');
+    expect(text(el)).toContain('so this one starts empty');
+  });
+
+  it('matrix S S2.75: the new advisory, once published, sends a publisher to the old one with it chosen and the reason written', async () => {
+    const fresh = live('Published');
+    fresh.advisory.content = { ...fresh.advisory.content, title: 'Signal no. 3: Sample creek warning' };
+    const old = live('Published');
+    old.advisory = { ...old.advisory, id: 'old1', content: { ...old.advisory.content, title: 'Signal no. 2: Sample creek warning' } };
+    const { el, api, page, fixture } = await open('review', fresh, undefined, { replaces: 'old1' });
+    // The old advisory is read for its title.
+    api.get.mockImplementation(async (id: string) => (id === 'old1' ? old : fresh));
+    await page.load();
+    fixture.detectChanges();
+    expect(page.replacing()).toEqual({ id: 'old1', title: 'Signal no. 2: Sample creek warning', ended: false });
+    expect(text(el.querySelector('#replace-old'))).toContain(
+      'This replaces “Signal no. 2: Sample creek warning”, which is still in effect: residents see both until it ends.',
+    );
+    const go = el.querySelector<HTMLAnchorElement>('#replace-old a')!;
+    expect(text(go)).toBe('Go to the old advisory to replace it');
+    expect(go.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/review/old1?replacement=a');
+    TestBed.resetTestingModule();
+    // On the old advisory, the new one is chosen, Withdraw or replace is open and the reason is written.
+    const second = await open('review', old, undefined, { replacement: 'n1' });
+    second.api.list.mockResolvedValue({
+      items: [{ ...fresh.advisory, id: 'n1', content: { ...fresh.advisory.content } }],
+      next_cursor: null,
+    });
+    await second.page.loadReplacements();
+    expect(second.page.replacement()).toBe('n1');
+    expect(second.page.more()).toBe(true);
+    expect(second.page.reason()).toBe('Replaced by “Signal no. 3: Sample creek warning”.');
+  });
+
+  it('matrix S S2.75: before it is published, the new advisory says what it will replace; a writer without Publish is told who ends the old one', async () => {
+    const draft = await open('review', live('Approved'), undefined, { replaces: 'old1' });
+    expect(text(draft.el.querySelector('#replace-old'))).toContain('Once this one is published, this page offers to end the old one.');
+    TestBed.resetTestingModule();
+    const writer = await open('review', live('Published'), ['View', 'Edit advisory'], { replaces: 'old1' });
+    const note = writer.el.querySelector('#replace-old')!;
+    expect(text(note)).toContain('Someone who can publish ends it from its page.');
+    expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/review/old1');
+  });
 });
