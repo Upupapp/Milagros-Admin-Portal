@@ -1,7 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { API_CONFIG } from './api-config';
-import { ApiClient } from './api-client';
-import { allDamageEvents, DamageApi, DamageEvent, damageFacts, damageMoney, damageTotal, emptyDamageContent } from './damage-api';
+import { ApiClient, ApiError } from './api-client';
+import {
+  allDamageEvents,
+  DamageApi,
+  DamageEvent,
+  damageError,
+  damageFacts,
+  damageMoney,
+  damageTotal,
+  emptyDamageContent,
+} from './damage-api';
 function setup() {
   TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } }] });
   return { client: TestBed.inject(ApiClient), api: TestBed.inject(DamageApi) };
@@ -100,6 +109,16 @@ describe('S08 canonical API transport', () => {
     expect(damageTotal(kinds('0.1', '0.20'))).toBe('0.30');
     expect(damageTotal(kinds(null, null))).toBeNull();
     expect(damageTotal([])).toBeNull();
+  });
+  it('says which date is wrong when the server names it, and keeps the general line on an older server', () => {
+    const refusal = (details?: object) => damageError(new ApiError(400, 'INVALID_DAMAGE_CONTENT', 'x', details));
+    expect(refusal({ field: 'observed_at', reason: 'IN_FUTURE' })).toBe(
+      'Date and time can’t be later than now. Change it, then save again.',
+    );
+    expect(refusal({ field: 'observed_at', reason: 'BEFORE_DISASTER_STARTED', started_on: '2026-09-24' })).toBe(
+      'Date and time can’t be before the disaster started (24 Sep 2026). Choose a time on or after that day, then save again.',
+    );
+    expect(refusal()).toContain('Some details of this damage report need fixing.');
   });
   it('reads every page of disaster events', async () => {
     const events = vi.fn(async (cursor?: string) => ({
