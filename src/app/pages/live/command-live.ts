@@ -913,7 +913,9 @@ export class LiveCommandPage {
           ? 'Closed. The resident’s app shows ' + (this.residentSees(i)?.status ?? 'Completed') + '.'
           : this.closureByMe()
             ? 'You proposed this closure. Another MDRRMO officer approves it.'
-            : 'Open the proof, then approve or send it back.';
+            : this.transportReviewBlock()
+              ? 'Another MDRRMO officer approves it.' + (this.transportReviewBlock()!.sendBack ? ' You can still send it back.' : '')
+              : 'Open the proof, then approve or send it back.';
     }
     return '';
   }
@@ -2607,6 +2609,8 @@ export class LiveCommandPage {
       sendBack: this.permission('Close') && !this.access.viewingAs?.(),
     };
   });
+  /** Live run R-A7.5 (25 Dec 2026): the step says it waits for another officer to anyone who can't approve, not "Your turn". */
+  readonly approverIsSomeoneElse = computed(() => this.closureByMe() || !!this.transportReviewBlock());
   /** The closure is waiting for its decision (the review form is open only then). */
   reviewOpen() {
     return this.casePhase('closure_review');

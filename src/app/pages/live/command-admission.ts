@@ -63,7 +63,7 @@ export class CommandAdmissionPanel {
     not_transported: 'No transport recorded',
     pending: 'Admission confirmation pending',
     partial: 'Selection not fully covered',
-    confirmed: 'Recorder confirmed · MDRRMO closure review still required',
+    confirmed: 'Admission confirmed · closure review still needed',
     review_needed: 'Correction or reconfirmation required',
     unavailable: 'Admission evidence unavailable',
   };
@@ -82,7 +82,7 @@ export class CommandAdmissionPanel {
     );
   });
   readonly statusLabel = computed(() =>
-    this.reviewRecorded() ? 'Recorder confirmed · MDRRMO closure review recorded' : this.stateLabel[this.context()?.state ?? 'unavailable'],
+    this.reviewRecorded() ? 'Admission confirmed · closure review done' : this.stateLabel[this.context()?.state ?? 'unavailable'],
   );
   readonly movementLabel = {
     present: 'Recorded present',

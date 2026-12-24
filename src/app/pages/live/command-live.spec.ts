@@ -47,7 +47,7 @@ function setup(view = 'intake') {
   TestBed.configureTestingModule({
     imports: [LiveCommandPage],
     providers: [
-      { provide: AccessService, useValue: { current } },
+      { provide: AccessService, useValue: { current, viewingAs: () => false } },
       { provide: CommandApi, useValue: api },
       { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap({})) } },
     ],
@@ -339,6 +339,8 @@ describe('S03 protected command state', () => {
       evidence_digest: 'digest',
     } as unknown as CommandBundle);
     expect(page.transportReviewBlock()).toBeNull();
+    expect(page.approverIsSomeoneElse()).toBe(false);
+    expect(page.stepLine('closure-review')).toBe('Open the proof, then approve or send it back.');
     page.admissionReview.set({
       revision: 2,
       ready: true,
@@ -350,6 +352,9 @@ describe('S03 protected command state', () => {
       },
     });
     const block = page.transportReviewBlock()!;
+    // Live run R-A7.5 (25 Dec 2026): the step above agrees with the review: it waits for another officer, not "Your turn".
+    expect(page.approverIsSomeoneElse()).toBe(true);
+    expect(page.stepLine('closure-review')).toContain('Another MDRRMO officer approves it.');
     expect(block.why).toEqual(['A Super Admin can’t hold the MDRRMO assignment, so an MDRRMO officer approves it.']);
     expect(block.assignment).toBe(true);
     // Sending it back needs no MDRRMO assignment (the server's rule), and sends no admission fields.
