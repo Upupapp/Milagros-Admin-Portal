@@ -395,9 +395,30 @@ describe('Review of the joined work: a hand-over that comes back, and the shift 
     await until(() => page.receiverChoices().length === 1);
     expect(page.receiverName('p-7')).toBe('MSWDO Staff 2');
   });
+  it('names that could not be read are not "no staff": it says so, and Try again reads them', async () => {
+    const responders = vi.fn().mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    responders.mockResolvedValue({ items: [{ person_id: 'p-7', name: 'MSWDO Staff 2', role: 'MSWDO staff' }] });
+    const { page, el, tick } = await render('response', { start: report({ phase: 'responding' }), api: { responders } });
+    page.respTab.set('handover');
+    page.setHandoff('destination_office_id', 'o2');
+    await until(() => !!page.receiversUnread(), tick);
+    tick();
+    const form = () => el.querySelector('#ho-who')!.closest('.field')!;
+    expect(form().textContent).toContain("The names of this office’s staff could not be read. The server can't be reached.");
+    expect(form().textContent).not.toContain('No staff of this office');
+    button(form(), 'Try again')!.click();
+    await until(() => page.receiverChoices().length === 1, tick);
+    expect(page.receiversUnread()).toBe('');
+    // An office that really has nobody set up still says that.
+    responders.mockResolvedValue({ items: [] });
+    page.setHandoff('destination_office_id', 'o3');
+    await until(() => !page.receiversLoading(), tick);
+    tick();
+    expect(form().textContent).toContain('No staff of this office are set up for Command & response yet.');
+  });
   it('the barangay can’t be changed over a shift check that isn’t saved; Close frees it', async () => {
-    const team = {
-      id: 't1',
+    const team = (id: string) => ({
+      id,
       version: 1,
       updated_at: '2026-12-24T00:00:00Z',
       name: 'Sample rescue team',
@@ -411,18 +432,28 @@ describe('Review of the joined work: a hand-over that comes back, and the shift 
       capabilities: [],
       notes: '',
       readiness: null,
-    };
-    const resources = vi.fn().mockResolvedValue({
-      items: [{ resource: team, readiness_current: false, reason: 'readiness_missing_or_expired', available_quantity: 1 }],
+    });
+    const listed = (id: string) => ({
+      items: [{ resource: team(id), readiness_current: false, reason: 'readiness_missing_or_expired', available_quantity: 1 }],
       next_cursor: null,
     });
+    const resources = vi.fn().mockResolvedValue(listed('t1'));
     const { el, page, tick } = await render('resources', { id: '', api: { resources } });
     const served = () => el.querySelector<HTMLSelectElement>('[aria-label="Barangay the teams serve"]')!;
     await until(() => !!served() && !served().disabled, tick);
     button(el, 'Check teams for this shift')!.click();
     await until(() => page.shiftOpen() && served().disabled, tick);
-    expect(el.querySelector('.shift')!.textContent).toContain('To check another barangay’s teams, save these first or press Close.');
+    expect(el.querySelector('.shift')!.textContent).toContain('Save or close this check to choose another barangay.');
     button(el.querySelector('.shift')!, 'Close')!.click();
     await until(() => !page.shiftOpen() && !served().disabled, tick);
+    // Kept while signed out, and the list comes back on another barangay: its teams aren't there, so it stays closed.
+    page.openShift();
+    page.setShift('t1', 'roster_checked', true);
+    page.typed.touch();
+    page['clear']();
+    resources.mockResolvedValue(listed('t2'));
+    await page.load();
+    expect(page.resources().map((r) => r.resource.id)).toEqual(['t2']);
+    expect(page.shiftOpen()).toBe(false);
   });
 });

@@ -124,7 +124,7 @@ const CASE_VIEWS = ['incident', 'validate', 'dispatch', 'response', 'closure', '
 type ResponseDraft = Omit<Parameters<CommandApi['response']>[1], keyof CommandKey>;
 type ClosureDraft = Omit<CommandClosure, 'response_revision' | 'proposed_by_user_id' | 'proposed_at'>;
 type ResourceHistory = Awaited<ReturnType<CommandApi['resourceHistory']>>['items'][number];
-/** Pages of an incident's or a team's history read at once (25 events each). */
+/** Pages of history read at once (50 events each on an incident, 25 on a team). */
 const HISTORY_PAGES = 8;
 type Receiving = Awaited<ReturnType<CommandApi['receiving']>>['items'][number];
 interface UploadJob {
@@ -2906,7 +2906,9 @@ export class LiveCommandPage {
         this.intakeSource.set(v.intake.source);
       }
       if (v.resource) this.resourceFields.set(v.resource);
-      if (v.shift && this.canCheckShift()) {
+      // Its teams have to be on the list: it opens on one barangay, and the check can't be moved to another.
+      const listed = new Set(this.shiftRows().map((r) => r.resource.id));
+      if (v.shift && this.canCheckShift() && Object.keys(v.shift.ticks ?? {}).every((id) => listed.has(id))) {
         // Only what the person changed was kept, so it goes over the check as it opens now.
         const kept = v.shift;
         this.openShift();
@@ -3007,6 +3009,7 @@ export class LiveCommandPage {
     this.handoffAgain.set(false);
     this.handoffTried.set(false);
     this.receiverChoices.set([]);
+    this.receiversUnread.set('');
     // Names still being read stop here: a picker never stays on "Loading staff…".
     this.receiversLoading.set(false);
     this.staffLoading.set(false);
@@ -4792,11 +4795,14 @@ export class LiveCommandPage {
   /** Staff of the receiving office who can confirm a handover (the same list as a team's people). */
   readonly receiverChoices = signal<PersonChoice[]>([]);
   readonly receiversLoading = signal(false);
+  /** Why the names could not be read; '' while they are being read or once they are. Not the same as an office without staff. */
+  readonly receiversUnread = signal('');
   private receiverSequence = 0;
   async loadReceivers(office: string) {
     const sequence = ++this.receiverSequence,
       epoch = this.epoch;
     this.receiverChoices.set([]);
+    this.receiversUnread.set('');
     if (!office) return;
     this.receiversLoading.set(true);
     try {
@@ -4807,8 +4813,10 @@ export class LiveCommandPage {
         r.items.map((p) => ({ id: p.person_id, name: p.name, ...(p.person_id === me ? { note: 'You' } : p.role ? { note: p.role } : {}) })),
       );
       this.people.update((all) => ({ ...all, ...Object.fromEntries(r.items.map((p) => [office + '|' + p.person_id, p.name])) }));
-    } catch {
+    } catch (e) {
       // The picker still takes a typed staff ID.
+      if (epoch === this.epoch && sequence === this.receiverSequence)
+        this.receiversUnread.set('The names of this office’s staff could not be read. ' + describeError(e));
     } finally {
       if (epoch === this.epoch && sequence === this.receiverSequence) this.receiversLoading.set(false);
     }
