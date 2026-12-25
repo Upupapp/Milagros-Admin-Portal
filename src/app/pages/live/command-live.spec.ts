@@ -1190,6 +1190,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     ready = '#cl-disaster-now',
     extra: object = {},
     scope: Person['scope'] = 'lgu',
+    address: object = {},
   ) {
     localStorage.clear();
     const current = signal<Person>({
@@ -1224,7 +1225,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         {
           provide: ActivatedRoute,
           useValue: {
-            snapshot: { data: { view } },
+            snapshot: { data: { view }, ...address },
             paramMap: of(convertToParamMap(['queue', 'resources'].includes(view) ? {} : { id: 'a' })),
           },
         },
@@ -1378,6 +1379,48 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     el.querySelector<HTMLButtonElement>('button[aria-label="Close without saving"]')!.click();
     fixture.detectChanges();
     expect(heads(el)).toContain('What was reported');
+  });
+  it('CMD-5 (25 Dec 2026): while a team is out, new facts go to Response as an Update, never through calling it off', async () => {
+    const card = async (phase: string, actions: string[]) => {
+      TestBed.resetTestingModule();
+      const { el } = await render(actions, caseAt(phase, null)),
+        box = el.querySelector('.fixcta');
+      return {
+        text: box?.textContent ?? '',
+        link: box?.querySelector('a.btn')?.getAttribute('href') ?? '',
+        buttons: box?.querySelectorAll('button').length,
+      };
+    };
+    for (const phase of ['dispatched', 'responding']) {
+      const { text, link, buttons } = await card(phase, ['View', 'Edit', 'Respond']);
+      expect(text).toContain('Radio the team, then post it as an Update.');
+      expect(link).toBe('/sakuna/command-and-response/response/a?action=update');
+      expect(buttons).toBe(0);
+    }
+    // Without the right to post, the words alone.
+    expect(await card('responding', ['View', 'Edit'])).toMatchObject({ text: expect.stringContaining('Radio the team'), link: '' });
+    expect((await card('closure_review', ['View', 'Edit', 'Close'])).text).toBe('');
+    expect((await card('closed', ['View', 'Edit'])).text).toBe('');
+    const closed = await card('closed', ['View', 'Edit', 'Close']);
+    expect(closed.text).toContain('To correct it, reopen it first.');
+    expect(closed.link).toBe('/sakuna/command-and-response/closure-review/a');
+  });
+  it('CMD-5: opened from there, Response has Update chosen, not the usual next one, and posts nothing by itself', async () => {
+    const queryParamMap = convertToParamMap({ action: 'update' }),
+      response = vi.fn(),
+      left = { id: 'h1', action: 'response:en_route', source: 'Sample', occurred_at: '2026-11-09T00:00:00Z' },
+      history = vi.fn().mockResolvedValue({ items: [left], next_cursor: null }),
+      extra = { response, history };
+    const { page, fixture } = await render(['View', 'Respond'], caseAt('responding', null), 'response', '#cl-people', extra, 'lgu', {
+      queryParamMap,
+    });
+    await until(
+      () => page.history().length === 1,
+      () => fixture.detectChanges(),
+    );
+    expect(page.nextResponseAction()).toBe('arrived');
+    expect(page.response().action).toBe('update');
+    expect(response).not.toHaveBeenCalled();
   });
   it('Timeline A (16 Dec 2026): Timeline swaps the steps for one plain list of events, and Back returns to them', async () => {
     const { fixture, el, api } = await render(['View', 'Edit'], caseAt('received', null));

@@ -1229,6 +1229,17 @@ export class LiveCommandPage {
     this.timeline.update((v) => !v);
     if (this.timeline()) void this.loadHistory();
   }
+  /**
+   * CMD-5 (25 Dec 2026): what someone with new facts can do now. While a team is out, the only advice was to cancel its
+   * dispatch, for a place that a call and an Update pass on. Nothing is offered while a closure waits for approval.
+   */
+  correctWay(): 'correct' | 'post' | 'reopen' | '' {
+    if (this.casePhase('received', 'validated')) return 'correct';
+    if (this.casePhase('dispatched', 'responding')) return 'post';
+    return this.closedCase() && this.permission('Close') ? 'reopen' : '';
+  }
+  /** Opened from "Post an update" (?action=update): Update is chosen, not the usual next one, which tells the resident more. */
+  private readonly askedUpdate = this.route.snapshot.queryParamMap?.get('action') === 'update';
   startCorrecting() {
     this.correcting.set(true);
     this.host.nativeElement.querySelector('main')?.scrollTo?.({ top: 0 });
@@ -1271,7 +1282,7 @@ export class LiveCommandPage {
     if (this.formTouched || this.typed.dirty()) return;
     if (r.notes || r.public_message || r.evidence_ids.length || r.people !== null || r.occurred_at) return;
     if (phase !== 'dispatched' && phase !== 'responding') return;
-    this.response.update((d) => ({ ...d, action: this.nextResponseAction() }));
+    this.response.update((d) => ({ ...d, action: this.askedUpdate ? 'update' : this.nextResponseAction() }));
   }
   /** The example in "Message the resident sees", for the update chosen. */
   messageExample(): string {
