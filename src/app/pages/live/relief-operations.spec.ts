@@ -11,7 +11,15 @@ import type { ProgramRuleSummary } from '../../core/relief-program-summary';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import type { StaffQueueQuery } from '../../core/relief-intake-types';
 import { until } from '../../../testing/until';
-import { ReliefOperationsPage, closeCarriesOn, countHandedOut, handedOutText, operationDates, operationStatus } from './relief-operations';
+import {
+  ReliefOperationsPage,
+  closeCarriesOn,
+  countHandedOut,
+  handedOutText,
+  openRequests,
+  operationDates,
+  operationStatus,
+} from './relief-operations';
 
 const old = '00000000-0000-4000-8000-0000000000c1',
   next = '00000000-0000-4000-8000-0000000000c2';
@@ -316,19 +324,21 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
 
   it('matrix G: closing with an appeal or a waiting request lists them to decide first, and asks before closing anyway', async () => {
     const id = op(1).id;
+    const lists: Record<string, unknown[]> = {
+      waiting: [
+        {
+          intake: { id: 'req-w', stage: 'waiting', eligible_from: '2026-12-30' },
+          family: { family_name: 'Sample family A' },
+          operation: { id },
+        },
+      ],
+      'to review': [
+        { intake: { id: 'req-a', stage: 'appeal_under_review' }, family: { family_name: 'Sample family B' }, operation: { id } },
+      ],
+      given_out: [{ intake: { id: 'req-g', stage: 'given_out' }, family: { family_name: 'Sample family C' }, operation: { id } }],
+    };
     const queue = vi.fn(async (q: StaffQueueQuery) => ({
-      items:
-        q.stage === 'all' && q.cycle_id === id
-          ? [
-              {
-                intake: { id: 'req-w', stage: 'waiting', eligible_from: '2026-12-30' },
-                family: { family_name: 'Sample family A' },
-                operation: { id },
-              },
-              { intake: { id: 'req-a', stage: 'appeal_under_review' }, family: { family_name: 'Sample family B' }, operation: { id } },
-              { intake: { id: 'req-g', stage: 'given_out' }, family: { family_name: 'Sample family C' }, operation: { id } },
-            ]
-          : [],
+      items: q.cycle_id === id ? (lists[q.stage ?? 'to review'] ?? []) : [],
       next_cursor: null,
     }));
     const x = await setup([op(1, { archived_at: null, status: 'open', event_id: 'ev-ben', kind: 'disaster' })], {
@@ -490,18 +500,21 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
   it('matrix S S7.11, newer server: a close refused while an allowance change waits says so plainly and names the program from the refusal', async () => {
     const x = await setup([op(1, { archived_at: null, status: 'open' })]);
     const api = x.api as typeof x.api & { closeImpact: ReturnType<typeof vi.fn>; closeCycle: ReturnType<typeof vi.fn> };
-    // The count read first shows nothing waiting (someone saved a change since); the count read again fails.
+    // The counts on the card and just before the close show nothing waiting (someone saved a change since); the count read
+    // after the refusal fails.
+    const none = {
+      cycle_id: op(1).id,
+      open: true,
+      programs: [{ key: 'tulong_food', label: 'Food / Relief Assistance' }],
+      approved: 0,
+      under_review: 0,
+      waiting: 0,
+      server_time: '',
+    };
     api.closeImpact = vi
       .fn()
-      .mockResolvedValueOnce({
-        cycle_id: op(1).id,
-        open: true,
-        programs: [{ key: 'tulong_food', label: 'Food / Relief Assistance' }],
-        approved: 0,
-        under_review: 0,
-        waiting: 0,
-        server_time: '',
-      })
+      .mockResolvedValueOnce(none)
+      .mockResolvedValueOnce(none)
       .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
     api.closeCycle = vi.fn(async () => {
       throw new ApiError(409, 'RELIEF_ALLOWANCE_DRAFT_PENDING', 'draft pending', {
@@ -512,7 +525,7 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     x.page.reason.set('The first round has ended.');
     await x.page.close();
     expect(api.closeCycle).toHaveBeenCalledTimes(1);
-    expect(api.closeImpact).toHaveBeenCalledTimes(2);
+    expect(api.closeImpact).toHaveBeenCalledTimes(3);
     expect(x.page.error()).toContain('saved but not published');
     expect(x.page.error()).not.toContain('draft pending');
     const text = x.render();
@@ -774,6 +787,25 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       expect(tries(x)).toHaveLength(1);
     });
 
+    it('an answer from before Archive never puts the operation back: the list is asked for again', async () => {
+      const before = op(1, { ...closed, archived_at: null }),
+        after = op(1, { ...closed, archived_at: '2026-12-26T01:00:00Z', status: 'archived', version: 2 });
+      const x = await setup([before]);
+      let answer!: (v: { items: ReliefCycle[]; next_cursor: string | null }) => void;
+      x.api.cycles.mockImplementationOnce(() => new Promise((done) => (answer = done)));
+      again(x)!.click();
+      x.render();
+      x.api.cycles.mockResolvedValue({ items: [after], next_cursor: null });
+      x.button('Archive')!.click();
+      await see(x, () => x.render().includes('Sample operation 1 is archived.'));
+      answer({ items: [before], next_cursor: null });
+      await see(x, () => !x.page.reading());
+      // One more turn, for an answer that would still come in.
+      await new Promise((done) => setTimeout(done));
+      expect(x.render()).toContain('Current · 0');
+      expect(x.render()).toContain('Archived · 1');
+    });
+
     it('a link that opened the close form doesn’t open it again after Keep it open', async () => {
       const x = await setup([op(1, now)], { close: op(1).id });
       await see(x, () => !!x.page.closing());
@@ -782,6 +814,147 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       again(x)!.click();
       await see(x, () => again(x)?.disabled === false);
       expect(x.page.closing()).toBeNull();
+    });
+  });
+
+  describe('26 Dec 2026: a request that comes in while the Close card is open is never shut out', () => {
+    const now = { archived_at: null, status: 'open' as const };
+    const lost = () => new ApiError(0, 'NETWORK', 'lost');
+    const family = (name: string, stage = 'under_review') => ({
+      intake: { id: 'req-' + name, stage },
+      family: { family_name: 'Sample family ' + name },
+      operation: { id: op(1).id },
+    });
+    /** Operation 1 with its Close card open and a reason typed; `open` are its open requests, which a test adds to. */
+    async function opened(open: ReturnType<typeof family>[], refused = false) {
+      const waits = (r: ReturnType<typeof family>) => r.intake.stage === 'waiting';
+      const queue = vi.fn(async (q: StaffQueueQuery) => {
+        if (q.stage && q.stage !== 'waiting') return { items: [], next_cursor: null };
+        if (refused) throw new ApiError(403, 'INTAKE_ASSIGNMENT_REQUIRED', 'Current assignment required');
+        return { items: open.filter((r) => waits(r) === (q.stage === 'waiting')), next_cursor: null };
+      });
+      const x = await setup([op(1, now)], { queue: queue as unknown as ReturnType<typeof given> });
+      const closeImpact = vi.fn(async (id: string) => ({
+        cycle_id: id,
+        open: true,
+        programs: [],
+        approved: 0,
+        under_review: open.filter((r) => !waits(r)).length,
+        waiting: open.filter(waits).length,
+        server_time: '',
+      }));
+      const closeCycle = vi.fn(async (_id: string, _body: { expected_version: number; reason: string }) => ({ ...op(1), ...closed }));
+      Object.assign(x.api, { closeImpact, closeCycle });
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const see = (ready: () => boolean) => until(ready, () => x.render());
+      x.button('Close operation')!.click();
+      await see(() => x.page.stuck() !== null || x.page.stuckFailed());
+      const box = x.el.querySelector<HTMLTextAreaElement>('textarea')!;
+      box.value = 'The flood response has ended.';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      x.render();
+      const card = () => x.el.querySelector('section[aria-labelledby="close-h"]');
+      return {
+        ...x,
+        queue,
+        closeImpact,
+        closeCycle,
+        see,
+        card,
+        says: (words: string) => !!card()?.textContent!.includes(words),
+        listed: () => [...x.el.querySelectorAll('.stuck li')].map((li) => li.textContent!.replace(/\s+/g, ' ').trim()),
+        tick: () => {
+          x.el.querySelector<HTMLInputElement>('.stuck input[type=checkbox]')!.click();
+          x.render();
+        },
+        press: () => card()!.querySelector<HTMLButtonElement>('button.danger')!.click(),
+        refresh: () => x.el.querySelector<HTMLButtonElement>('[aria-label="Refresh the operations"]')!.click(),
+      };
+    }
+
+    it('Close operation looks once more before it sends: the new request is on the card, and nothing is closed yet', async () => {
+      const open: ReturnType<typeof family>[] = [];
+      const x = await opened(open);
+      expect(x.says('No request is under review or waiting.')).toBe(true);
+      open.push(family('A'));
+      x.press();
+      await x.see(() => x.says('Not closed yet: there is a family’s request that this card didn’t show.'));
+      expect(x.closeCycle).not.toHaveBeenCalled();
+      expect(x.listed()).toEqual(['New · Sample family A · Under review']);
+      expect(x.page.reason()).toBe('The flood response has ended.');
+      // Seen and ticked, it closes.
+      x.tick();
+      x.press();
+      await x.see(() => x.closeCycle.mock.calls.length === 1);
+    });
+
+    it('when that last look fails nothing is sent, and the card says so; the next press closes it', async () => {
+      const x = await opened([]);
+      x.queue.mockRejectedValueOnce(lost());
+      x.press();
+      await x.see(() => x.says('Nothing was closed, because the open requests could not be checked first.'));
+      expect(x.closeCycle).not.toHaveBeenCalled();
+      x.press();
+      await x.see(() => x.closeCycle.mock.calls.length === 1);
+    });
+
+    it('leaving the page during that last look closes nothing', async () => {
+      const x = await opened([]);
+      let answer!: (n: Awaited<ReturnType<typeof x.closeImpact>>) => void;
+      x.closeImpact.mockReturnValueOnce(new Promise((done) => (answer = done)));
+      x.press();
+      const page = x.page;
+      TestBed.resetTestingModule();
+      answer({ cycle_id: op(1).id, open: true, programs: [], approved: 0, under_review: 0, waiting: 0, server_time: '' });
+      await until(() => !page.busy());
+      expect(x.closeCycle).not.toHaveBeenCalled();
+    });
+
+    it('someone the server lists no requests for is stopped once when the count went up, and can still close', async () => {
+      const open = [family('A')];
+      const x = await opened(open, true);
+      expect(x.says('The open requests couldn’t be listed.')).toBe(true);
+      open.push(family('B'));
+      x.press();
+      await x.see(() => x.says('Not closed yet: another request came in that this card can’t list.'));
+      expect(x.closeCycle).not.toHaveBeenCalled();
+      x.press();
+      await x.see(() => x.closeCycle.mock.calls.length === 1);
+    });
+
+    it('Refresh reads the card again: the new request first, the tick taken back, the typed reason kept, the new version sent', async () => {
+      const open = [family('A')];
+      const x = await opened(open);
+      x.tick();
+      open.push(family('B', 'waiting'));
+      x.api.cycles.mockResolvedValue({ items: [op(1, { ...now, version: 2 })], next_cursor: null });
+      x.refresh();
+      await x.see(() => x.listed().length === 2 && !x.page.reading());
+      expect(x.listed()).toEqual(['New · Sample family B · On the waiting list', 'Sample family A · Under review']);
+      expect(x.page.closeAnyway()).toBe(false);
+      expect(x.el.querySelector('textarea')!.value).toBe('The flood response has ended.');
+      x.tick();
+      x.press();
+      await x.see(() => x.closeCycle.mock.calls.length === 1);
+      expect(x.closeCycle).toHaveBeenCalledWith(
+        op(1).id,
+        expect.objectContaining({ expected_version: 2, reason: 'The flood response has ended.' }),
+      );
+    });
+
+    it('a card that can’t be read again says from when it is; one closed by someone else meanwhile is shut, and it is said', async () => {
+      const x = await opened([family('A')]);
+      x.closeImpact.mockRejectedValueOnce(lost());
+      x.refresh();
+      await x.see(() => x.says('What closing it affects could not be read again.') && !x.page.reading());
+      expect(x.says('What you see is from')).toBe(true);
+      expect(x.listed()).toEqual(['Sample family A · Under review']);
+      expect(x.page.reason()).toBe('The flood response has ended.');
+      x.api.cycles.mockResolvedValue({ items: [op(1, { ...closed, archived_at: null, version: 2 })], next_cursor: null });
+      x.refresh();
+      await x.see(() => !x.card());
+      expect(x.render()).toContain('Sample operation 1 is closed already, so there is nothing left to close.');
+      expect(x.closeCycle).not.toHaveBeenCalled();
     });
   });
 
@@ -817,6 +990,24 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     const x = await setup([op(1), op(2, { ...closed })]);
     expect([...x.el.querySelectorAll('thead th')].map((th) => th.textContent!.trim())).not.toContain('Handed out');
     expect(x.queue).not.toHaveBeenCalled();
+  });
+});
+
+describe('The open requests of an operation (26 Dec 2026)', () => {
+  it('finds the newest one of a big operation: only open requests are read, not the hundreds handed out before it', async () => {
+    const request = (id: string, stage: string) => ({
+      intake: { id, stage },
+      family: { family_name: 'Sample ' + id },
+      operation: { id: old },
+    });
+    const queue = vi.fn(async (q: StaffQueueQuery) =>
+      q.stage === undefined
+        ? { items: [request('new', 'under_review')], next_cursor: null }
+        : q.stage === 'waiting'
+          ? { items: [request('waits', 'waiting')], next_cursor: null }
+          : { items: Array.from({ length: 20 }, (_, i) => request('given-' + i, 'received')), next_cursor: 'more' },
+    );
+    expect((await openRequests({ queue } as never, old)).map((r) => r.id)).toEqual(['waits', 'new']);
   });
 });
 
