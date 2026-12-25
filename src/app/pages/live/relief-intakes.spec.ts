@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Component, signal } from '@angular/core';
+import { Component, EnvironmentInjector, Type, createComponent, signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
@@ -17,10 +17,36 @@ import { reliefNeedsMatcher } from '../../core/relief-needs-route';
 import { CurrentRound } from '../../core/relief-current-round';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { NavHistory } from '../../core/nav-history';
-import { TypedParts, leaveTyped } from '../../core/typed-work';
+import { physicalFixture } from '../../core/relief-physical-fixtures';
+import { leaveTyped } from '../../core/typed-work';
+import { ReliefAssessmentEditor, type ReliefAssessmentContext } from '../relief-assessment-editor';
+import { ReliefPhysicalEditor } from '../relief-physical-editor';
 
 @Component({ template: '' })
 class Elsewhere {}
+
+/** What the server sends for "What to give" on a request with nothing chosen yet. */
+const TO_GIVE: ReliefAssessmentContext = {
+  request: { id: 'intake-3', version: 3, family_label: 'Sample family', need: 'Sample need', stage: 'under_review' },
+  actor_label: 'Sample reviewer',
+  assignment: { id: 'assignment-1', version: 1, label: 'All of Tulong' },
+  programs: [
+    {
+      key: 'sample-food',
+      label: 'Sample food packs',
+      rule_id: 'rule-1',
+      rule_version: 2,
+      cycle: { id: 'cycle-1', label: 'Sample operation' },
+      items: [{ id: 'item-1', label: 'Sample pack', unit: { unit_code: 'pack', precision: 0, item_version: 1 } }],
+    },
+  ],
+  mapped: null,
+  identity: { status: 'current', source_label: 'Sample record', checked_at: '2026-12-25T01:00:00.000Z', reasons: [] },
+  coverage: { status: 'unknown', includes_family_and_centre: false, binding: null, checked_at: null, reasons: [], entries: [] },
+  evaluation: null,
+  capabilities: { map: true, evaluate: true, reasons: [] },
+  server_time: '2026-12-25T01:00:00.000Z',
+};
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
   id,
@@ -185,14 +211,42 @@ describe('ReliefIntakesPage', () => {
     expect(JSON.stringify([Object.entries(sessionStorage), Object.entries(localStorage)])).not.toContain('Sample');
   });
 
-  it('what was entered on a request’s step asks before the request is left; a saved step does not (25 Dec 2026)', async () => {
+  /** One of the request's own steps, open on the page: the real editor, with no more than what the server sent. */
+  function openStep<T>(x: Awaited<ReturnType<typeof setup>>, editor: Type<T>, context: unknown): T {
+    const step = createComponent(editor, {
+      environmentInjector: TestBed.inject(EnvironmentInjector),
+      elementInjector: x.harness.routeDebugElement!.injector,
+      hostElement: x.harness.routeNativeElement!.appendChild(document.createElement('div')),
+    });
+    step.setInput('context', context);
+    step.changeDetectorRef.detectChanges();
+    return step.instance;
+  }
+  it.each([
+    [
+      'What to give',
+      (x: Awaited<ReturnType<typeof setup>>) => {
+        const step = openStep(x, ReliefAssessmentEditor, TO_GIVE);
+        return () => step.changeQuantity('2');
+      },
+    ],
+    [
+      'the hand-out',
+      (x: Awaited<ReturnType<typeof setup>>) => {
+        const step = openStep(x, ReliefPhysicalEditor, physicalFixture());
+        return () => step.update('source', 'Sample source');
+      },
+    ],
+  ])('what was entered on %s asks before the request is left; an opened or a saved step does not (25 Dec 2026)', async (_, open) => {
     const x = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3' }),
       host = x.harness.routeNativeElement as HTMLElement,
       ask = vi.spyOn(window, 'confirm').mockReturnValue(false),
       router = TestBed.inject(Router);
-    let entered: unknown = null;
-    (x.page as unknown as { parts: TypedParts }).parts.add(() => entered);
-    asTyped(host, () => (entered = ['Sample source']));
+    let type!: () => void;
+    asTyped(host, () => (type = open(x)));
+    expect(x.page.typed.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    asTyped(host, type);
     // The list is the same page, and so is the next request: both ask.
     expect(await router.navigateByUrl('/sakuna/relief-and-logistics/needs')).toBe(false);
     expect(await router.navigateByUrl('/elsewhere')).toBe(false);

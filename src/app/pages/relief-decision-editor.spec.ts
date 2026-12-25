@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ReliefDecisionEditor } from './relief-decision-editor';
 import { RELIEF_NOTE_MAX } from '../core/relief-decision-model';
 import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
+import { TypedParts } from '../core/typed-work';
 const id = (n: number) => '00000000-0000-4000-8000-' + n.toString(16).padStart(12, '0'),
   time = '2026-10-18T10:00:00Z',
   actor = { user_id: id(1), person_id: 'reviewer' },
@@ -485,7 +486,9 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     expect(el.textContent).toContain('Keep the decline');
   });
   it('a make-up pack waiting for its second approval can be approved or refused with a reason', async () => {
-    const { fixture } = await setup();
+    TestBed.configureTestingModule({ providers: [TypedParts] });
+    const { fixture } = await setup(),
+      typed = () => TestBed.inject(TypedParts).read();
     const c = context();
     fixture.componentRef.setInput('makeUpApprover', true);
     fixture.componentRef.setInput('context', {
@@ -511,10 +514,13 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     const button = (t: string) => [...box.querySelectorAll('button')].find((b) => b.textContent!.trim() === t)!;
     button('Refuse').click();
     fixture.detectChanges();
+    expect(typed()).toEqual([]);
     const area = box.querySelector('textarea')!;
     area.value = 'SYNTHETIC: given at the centre';
     area.dispatchEvent(new Event('input'));
     fixture.detectChanges();
+    // The request's page asks before it is left with a reason typed here (25 Dec 2026).
+    expect(typed()).toEqual(['SYNTHETIC: given at the centre']);
     await fixture.whenStable();
     button('Save refusal').click();
     expect(intents).toEqual([{ kind: 'make-up-refuse', reason: 'SYNTHETIC: given at the centre' }]);

@@ -4,6 +4,7 @@ import type { CoverageContextR3 } from '../core/relief-coverage-read-types';
 import type { CoverageSource } from '../core/relief-coverage-types';
 import { systemRelief, type SystemRelief } from '../core/relief-operation-projections';
 import type * as OT from '../core/relief-operations-types';
+import { TypedParts } from '../core/typed-work';
 
 const id = (n: number) => '00000000-0000-4000-8000-' + n.toString(16).padStart(12, '0'),
   time = '2026-10-18T10:00:00Z';
@@ -91,6 +92,21 @@ describe('Flow 3 (14 Dec 2026): past relief reads as three steps', () => {
     expect(text()).not.toContain('Save relief record');
     expect(page.form().externalKey).toBe('');
     expect(page.reviewReference()).toBe('SYNTHETIC register page 2');
+  });
+
+  it('tells the request’s page what was typed, so it asks before it is left; opening the form is nothing (25 Dec 2026)', async () => {
+    TestBed.configureTestingModule({ providers: [TypedParts] });
+    const { fixture, page } = await setup(),
+      typed = () => TestBed.inject(TypedParts).read().length;
+    page.startAdd();
+    fixture.detectChanges();
+    expect(typed()).toBe(0);
+    page.update('externalKey', 'SYNTHETIC 12');
+    expect(typed()).toBe(1);
+    page.closeForm();
+    expect(typed()).toBe(0);
+    fixture.destroy();
+    expect(typed()).toBe(0);
   });
 
   it('asks for dates to the minute, not the second', async () => {

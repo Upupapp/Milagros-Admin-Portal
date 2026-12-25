@@ -573,29 +573,31 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
             ),
           ),
       ) as unknown as ReturnType<typeof given>;
-    const five = [1, 2, 3, 4, 5].map((n) => op(n, { ...closed, archived_at: null, opens_at: '2026-0' + n + '-01T00:00:00Z' }));
-    const x = await setup(five, { queue });
+    const eight = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => op(n, { ...closed, archived_at: null, opens_at: '2026-0' + n + '-01T00:00:00Z' }));
+    const x = await setup(eight, { queue });
     const cell = (n: number) =>
       [...x.el.querySelectorAll('tbody tr')]
         .find((tr) => tr.textContent!.includes('Sample operation ' + n))!
         .querySelectorAll('td')[2]!
         .textContent!.trim();
-    // With no answer yet, every row was asked (two at a time before this).
-    await until(
-      () => ends.size === 5,
-      () => x.render(),
-    );
-    ends.get(op(3).id)!(4);
-    await until(
-      () => cell(3) === '4',
-      () => x.render(),
-    );
-    for (const n of [1, 2, 4, 5]) expect(cell(n)).toBe('Counting…');
-    for (const n of [1, 2, 4, 5]) ends.get(op(n).id)!(n);
-    await until(
-      () => cell(5) === '5' && cell(1) === '1',
-      () => x.render(),
-    );
+    const see = (ready: () => boolean) => until(ready, () => x.render());
+    // With no answer yet, the six rows on top were asked (two at a time before this); the last two wait for their turn.
+    await see(() => ends.size === 6);
+    const rows = [...x.el.querySelectorAll('tbody tr')].map((tr) => Number(/Sample operation (\d)/.exec(tr.textContent!)![1]));
+    expect(rows).toHaveLength(8);
+    expect([...ends.keys()]).toEqual(rows.slice(0, 6).map((n) => op(n).id));
+    // The third row's count ends first: it shows at once, and the seventh row is asked in its place.
+    const [third, seventh] = [rows[2], rows[6]];
+    ends.get(op(third).id)!(9);
+    await see(() => cell(third) === '9' && ends.size === 7);
+    expect([...ends.keys()][6]).toBe(op(seventh).id);
+    const others = rows.filter((n) => n !== third);
+    for (const n of others) expect(cell(n)).toBe('Counting…');
+    for (const n of others) {
+      await see(() => ends.has(op(n).id));
+      ends.get(op(n).id)!(n);
+    }
+    await see(() => others.every((n) => cell(n) === String(n)));
   });
 
   it('leaving with a typed reason asks first; Keep it open and an untouched card ask nothing (25 Dec 2026)', async () => {
