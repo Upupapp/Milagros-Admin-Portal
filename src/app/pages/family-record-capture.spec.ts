@@ -71,7 +71,9 @@ describe('family record local capture privacy', () => {
     const x = await setup();
     x.reader.image.mockRejectedValue(new TypeError('Failed to fetch dynamically imported module: https://portal/chunk-A.js'));
     await x.page.readImage(event());
-    expect(x.page.message()).toBe("The scanner couldn't load. Type a name in Find the family, or check your connection and reload the page.");
+    expect(x.page.message()).toBe(
+      "The scanner couldn't load. Type a name in Find the family, or check your connection and reload the page.",
+    );
   });
   it('as two buttons beside the lookup box: Scan QR opens the camera, QR image opens the device picker', async () => {
     const x = await setup();
