@@ -12,7 +12,7 @@ import { QrReader, scannerNotLoaded } from '../core/qr-reader';
  <input #file type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="Read a QR image on this device" [disabled]="disabled()||working()||active()" (change)="readImage($event)" />
  <div class="extra" [hidden]="!active()&&!working()&&!message()">
   <video #preview muted playsinline [hidden]="!active()" aria-label="Family record camera preview"></video>
-  @if(active()){<p role="status">Point the camera at one QR. It stops after a code is read.</p>}
+  @if(active()){<p role="status">{{working()?'Getting the scanner ready…':'Point the camera at one QR. It stops after a code is read.'}}</p>}
   @if(working()&&!active()){<p role="status">Opening camera or reading image…</p>}
   @if(message()){<p role="status" aria-live="polite">{{message()}}</p>}
  </div>
@@ -25,7 +25,7 @@ import { QrReader, scannerNotLoaded } from '../core/qr-reader';
   <button type="button" class="btn" [disabled]="!active()&&!working()" (click)="stop()">Stop camera</button></div>
   <label class="field">Or read a QR image on this device<input type="file" accept="image/png,image/jpeg,image/webp" [disabled]="disabled()||working()||active()" (change)="readImage($event)" /></label>
   <p class="muted">The image is decoded on this device. It is not uploaded. You can also enter the readable reference below.</p>
-  @if(active()){<p role="status">Point the camera at one QR. It will stop after a code is read.</p>}
+  @if(active()){<p role="status">{{working()?'Getting the scanner ready…':'Point the camera at one QR. It will stop after a code is read.'}}</p>}
   @if(working()&&!active()){<p role="status">Opening camera or reading image…</p>}
   @if(message()){<p role="status" aria-live="polite">{{message()}}</p>}
  </section>

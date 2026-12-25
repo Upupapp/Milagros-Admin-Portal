@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ReliefQrCapture } from './relief-qr-capture';
 import { QrReader } from '../core/qr-reader';
+import { until } from '../../testing/until';
 
 async function setup() {
   const reader = { camera: vi.fn(), image: vi.fn() };
@@ -80,6 +81,22 @@ describe('Local relief QR capture', () => {
     await x.page.readImage(imageEvent(new File(['x'], 'qr.png', { type: 'image/png' })));
     expect(x.page.message()).toContain('No readable QR');
     expect(x.decoded).not.toHaveBeenCalled();
+  });
+  it('asks for the QR only once the scanner itself is there (25 Dec 2026)', async () => {
+    const x = await setup(),
+      says = () => x.fixture.nativeElement.querySelector('.hint[role="status"]')?.textContent.trim();
+    let there!: (stop: () => void) => void;
+    x.reader.camera.mockReturnValue(new Promise((r) => (there = r)));
+    const starting = x.page.start();
+    await until(
+      () => !!says(),
+      () => x.fixture.detectChanges(),
+    );
+    expect(says()).toBe('Getting the scanner ready…');
+    there(vi.fn());
+    await starting;
+    x.fixture.detectChanges();
+    expect(says()).toBe('Point the camera at one QR. It will stop after a code is read.');
   });
   it('a scanner that didn’t load is not the camera’s fault nor the picture’s: staff type the code instead', async () => {
     const x = await setup(),

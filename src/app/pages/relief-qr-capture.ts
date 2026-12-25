@@ -17,7 +17,8 @@ import { Icon } from '../core/ui';
         }
       </div>
       @if (active()) {
-        <p class="hint" role="status">Point the camera at one QR. It will stop after a code is read.</p>
+        <!-- 25 Dec 2026: the scanner itself comes with the first scan; on a slow line a QR held up before it is there reads as a fault. -->
+        <p class="hint" role="status">{{ working() ? 'Getting the scanner ready…' : 'Point the camera at one QR. It will stop after a code is read.' }}</p>
       }
       <div class="acts">
         @if (active() || working()) {
