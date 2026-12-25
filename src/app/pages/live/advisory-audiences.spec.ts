@@ -296,9 +296,37 @@ describe('Advisory audiences (FE-24), API build', () => {
     name.value = 'Sample creekside';
     name.dispatchEvent(new Event('input', { bubbles: true }));
     expect(page.typed.leave()).toBe(false);
-    expect(ask).toHaveBeenCalledWith('This audience isn’t saved. Leave this page and discard what you typed?');
+    expect(ask).toHaveBeenCalledWith('This audience isn’t saved. Discard what you typed?');
+    ask.mockReturnValue(true);
     button('Cancel').click();
     expect(page.typed.leave()).toBe(true);
+    ask.mockRestore();
+  });
+
+  it('25 Dec 2026: another audience, New audience and Cancel ask before what was typed goes; "stay" keeps the form', async () => {
+    const { f, el, text, button } = setup();
+    const saved = 'Tawad creekside households (sample)';
+    await until(
+      () => text().includes(saved),
+      () => f.detectChanges(),
+    );
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    button('New audience').click();
+    f.detectChanges();
+    const name = () => el.querySelector<HTMLInputElement>('aside label.field input');
+    name()!.value = 'Sample creekside';
+    name()!.dispatchEvent(new Event('input', { bubbles: true }));
+    f.detectChanges();
+    for (const press of [saved, 'New audience', 'Cancel']) {
+      button(press).click();
+      f.detectChanges();
+      expect(name()?.value).toBe('Sample creekside');
+    }
+    expect(ask).toHaveBeenCalledTimes(3);
+    ask.mockReturnValue(true);
+    button(saved).click();
+    f.detectChanges();
+    expect(el.querySelector('#side-h')!.textContent).toBe(saved);
     ask.mockRestore();
   });
 
