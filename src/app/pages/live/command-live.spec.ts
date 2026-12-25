@@ -2956,6 +2956,46 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(page.needsEditing()).toBe(false);
     expect(card().querySelector('.did-note')!.textContent).toBe('Needs of IR-2026-0010 changed: medical, 1 person; transport, 1 person.');
   });
+  it('a need another desk added while the needs were being changed is said before Save, never taken away without a word (25 Dec 2026)', async () => {
+    const need = (capability: string, quantity = 1) => ({ capability, quantity, unit: 'persons' }),
+      triage = { decision: 'validate', severity: 'high', source: 'Hotline call', notes: 'Sample', duplicate_of: null },
+      start = { ...caseAt('validated', null), triage: { ...triage, requirements: [need('rescue')] } } as unknown as CommandCase,
+      theirs = {
+        ...start,
+        version: 2,
+        triage: { ...triage, requirements: [need('rescue'), need('medical', 2)] },
+      } as unknown as CommandCase;
+    const verify = vi.fn(async (_id: string, body: { expected_version: number; triage: object }) =>
+      bundleOf({ ...theirs, version: 3, triage: body.triage } as unknown as CommandCase),
+    );
+    const { fixture, el, page } = await render(['View', 'Dispatch', 'Verify'], start, 'dispatch', 'section.disp', {
+      verify,
+      resources: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    });
+    const box = () => el.querySelector('fieldset.needsedit') as HTMLElement;
+    click(el, 'Change the needs');
+    fixture.detectChanges();
+    page.setDraftNeed(0, 'quantity', 4);
+    // The incident is read again by itself; the box stays as it was.
+    page['applyCase'](bundleOf(theirs));
+    fixture.detectChanges();
+    click(box(), 'Save the needs');
+    fixture.detectChanges();
+    expect(verify).not.toHaveBeenCalled();
+    expect(box().querySelector('[role="alert"]')!.textContent).toBe(
+      'Someone else changed the needs while this was open. Saved now: rescue, 1 person; medical, 2 people. Your list isn’t saved yet: check it, then press Save the needs again.',
+    );
+    // Seen, and the list put right: the next press saves it on the newer version.
+    page.addDraftNeed();
+    page.setDraftNeed(1, 'capability', 'medical');
+    page.setDraftNeed(1, 'quantity', 2);
+    await page.saveNeeds();
+    expect(verify.mock.calls[0][1]).toMatchObject({
+      expected_version: 2,
+      triage: { requirements: [need('rescue', 4), need('medical', 2)] },
+    });
+    expect(page.needsEditing()).toBe(false);
+  });
   it('S2.39: someone who can’t edit teams is told who can, with no button', async () => {
     const other = team('t9', 'Rescue Team Alpha', true, 1);
     const { fixture, el } = await render(['View', 'Dispatch'], caseAt('validated', null), 'dispatch', 'section.disp', {

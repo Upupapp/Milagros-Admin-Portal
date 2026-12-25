@@ -317,6 +317,8 @@ export function suggestedNeed(capability: CommandNeed['capability'], people = 1)
     ? { capability, quantity: 1, unit: 'units' }
     : { capability, quantity: Math.max(1, people), unit: 'persons' };
 }
+/** A list of needs as one text, to tell whether two lists ask for the same. */
+const needsKey = (list: CommandNeed[]) => list.map((n) => [n.capability, n.quantity, n.unit].join(':')).join(';');
 /** One line of an incident's timeline (Timeline A, 16 Dec 2026). */
 export interface TimelineEvent {
   id: string;
@@ -4971,6 +4973,9 @@ export class LiveCommandPage {
   readonly needsEditing = signal(false);
   readonly needsDraft = signal<CommandNeed[]>([]);
   readonly needsTried = signal(false);
+  /** The incident's needs as this box was filled from them, and what to say when another desk changed them since. */
+  private needsFrom = '';
+  readonly needsMoved = signal('');
   canChangeNeeds() {
     const i = this.bundle()?.incident;
     return (
@@ -4985,12 +4990,15 @@ export class LiveCommandPage {
     const t = this.bundle()?.incident.triage;
     if (!t || !this.canChangeNeeds()) return;
     this.needsDraft.set(structuredClone(t.requirements));
+    this.needsFrom = needsKey(t.requirements);
+    this.needsMoved.set('');
     this.needsTried.set(false);
     this.needsEditing.set(true);
   }
   closeNeedsEdit() {
     this.needsEditing.set(false);
     this.needsTried.set(false);
+    this.needsMoved.set('');
   }
   addDraftNeed() {
     const listed = this.needsDraft().map((n) => n.capability);
@@ -5015,9 +5023,22 @@ export class LiveCommandPage {
   async saveNeeds() {
     const b = this.bundle(),
       t = b?.incident.triage;
-    if (!b || !t || !this.canChangeNeeds()) return;
+    if (!b || !t) return;
+    if (!this.canChangeNeeds())
+      return this.needsMoved.set('The needs can’t be changed here any more: this incident changed while this was open. Nothing was saved.');
     this.needsTried.set(true);
+    this.needsMoved.set('');
     if (this.needsDraftProblems().length) return;
+    // 25 Dec 2026: the incident is read again by itself under this box, so Save sent the older list on the newer version,
+    // and a need another desk had just added was gone without a word. It is said first; the next press is this person's own.
+    const saved = needsKey(t.requirements);
+    if (saved !== this.needsFrom && saved !== needsKey(this.needsDraft())) {
+      this.needsFrom = saved;
+      this.needsMoved.set(
+        `Someone else changed the needs while this was open. Saved now: ${this.needsText() || 'none'}. Your list isn’t saved yet: check it, then press Save the needs again.`,
+      );
+      return;
+    }
     const triage: CommandTriage = {
       decision: t.decision,
       severity: t.severity,
