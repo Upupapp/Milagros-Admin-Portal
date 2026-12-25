@@ -10,7 +10,7 @@ const states: Record<string, string> = {
   changes_requested: 'Changes requested',
 };
 const actions: Record<string, string> = {
-  material: 'Material saved',
+  material: 'Readiness details saved',
   submit: 'Submitted for MDRRMO review',
   decision: 'Decision recorded',
   assignment: 'Assignment updated',
@@ -20,29 +20,29 @@ const actions: Record<string, string> = {
  * "source bindings" and "reconcile a new generation" were office words). Field names are the page's own labels.
  */
 const reasons: Record<string, string> = {
-  EXPLICIT_MDRRMO_APPROVAL_REQUIRED: 'MDRRMO approval required. The MDRRMO approver has to approve this material.',
+  EXPLICIT_MDRRMO_APPROVAL_REQUIRED: 'MDRRMO approval required. The center’s MDRRMO approver has to approve it.',
   READINESS_BASIS_CHANGED:
-    'The source or opening details changed. Compare the latest center details, review your kept input and send the current material again.',
-  READINESS_MATERIAL_CONFLICT: 'The saved material changed. Compare the latest details before saving again.',
+    'The source or opening details changed. Compare the latest center details, check what you entered and send it again.',
+  READINESS_MATERIAL_CONFLICT: 'Someone saved newer details. Compare the latest center details before saving again.',
   READINESS_NOT_APPLICABLE: 'Readiness can’t be confirmed yet. Fix these first.',
   READINESS_ASSIGNMENT_REQUIRED: 'You aren’t assigned to this center. Ask an administrator to assign you to it.',
   READINESS_ACTUAL_ACTOR: 'Sign in as yourself to do this. It can’t be done while viewing the portal as someone else.',
   READINESS_PREPARER_CHANGED: 'The person who prepared this no longer has the access to send it. Review it, save it and send it again.',
   READINESS_SUBMISSION_CHANGED: 'What was sent has changed. Read the current submission before deciding.',
-  READINESS_RESUBMISSION_REQUIRED: 'Edit and save the material, review the returned draft, then submit it again.',
+  READINESS_RESUBMISSION_REQUIRED: 'Change something and save it, check it, then send it again.',
   READINESS_OPENING_EXISTS:
     'An opening count is already on record, so “Set the first opening count” can’t be used again. In Opening counts, choose “Keep the opening count on record” or “Approve a new, checked opening count”, then save and send it again.',
   READINESS_OPENING_UNKNOWN: 'No opening count is on record yet. In Opening counts, choose “Set the first opening count”.',
   READINESS_RECONCILIATION_REQUIRED:
     'The people on record no longer match the opening count on record. In Opening counts, choose “Approve a new, checked opening count”, then save and send it again.',
   READINESS_EVIDENCE_REFERENCE: 'Tick evidence from the center’s current evidence list.',
-  READINESS_DECLARATION_REQUIRED: 'Save and review sourced material before submitting a declaration.',
+  READINESS_DECLARATION_REQUIRED: 'Save the readiness details and check them before you send them for approval.',
   READINESS_PRIVATE_REQUIRED: 'You need access to private readiness details. Ask an administrator to check your access.',
-  SOURCE_NOT_EFFECTIVE: 'The Applicable from date is still ahead. Check it before submitting.',
-  SOURCE_ENDED: 'The Applicable until date has passed. Save current material before sending it again.',
+  SOURCE_NOT_EFFECTIVE: 'The Applies from date is still ahead. Check it before you send it.',
+  SOURCE_ENDED: 'The Applies until date has passed. Save current details before sending it again.',
   DUPLICATE_EVIDENCE: 'The same evidence is ticked more than once.',
   EVIDENCE_NOT_CURRENT:
-    'Ticked evidence is out of date: it was changed or withdrawn, or the center changed after it was recorded. Check it in the center’s Configuration.',
+    'Ticked evidence is out of date: it was changed or withdrawn, or the center changed after it was recorded. Check it in Setup on the center’s page.',
   EVIDENCE_BINDING_CHANGED: 'The evidence no longer matches the center as it is now. Check it before sending again.',
   EVIDENCE_ENDED: 'The evidence’s period has ended. Tick current evidence.',
   EVIDENCE_NOT_EFFECTIVE: 'The evidence’s start date is still ahead. Check its dates.',
@@ -50,7 +50,7 @@ const reasons: Record<string, string> = {
   CENTRE_FACTS_UNKNOWN_OR_NOT_READY: 'The whole center’s person limit is blank, or it isn’t ticked Ready for use.',
   OPENING_NOT_FULLY_RECONCILED:
     'The opening counts don’t add up yet. Review all people and reservations, fix anyone counted twice and fill in the remaining counts.',
-  ACTIVE_ROOM_REQUIRED: 'The center needs at least one room in use. Add it in the center’s Configuration.',
+  ACTIVE_ROOM_REQUIRED: 'The center needs at least one room in use. Add it in Setup on the center’s page.',
   ROOM_SET_CHANGED: 'The center’s rooms changed. Compare the latest details and review every room.',
   CENTRE_OVER_CAPACITY: 'More people are present or expected than the center’s person limit. Check the counts or the limit.',
   ROOM_OVER_CAPACITY: 'More people are present or expected in a room than its person limit. Check that room.',
@@ -60,8 +60,7 @@ const reasons: Record<string, string> = {
     'A room may not suit the needs of someone placed there. Check the rooms’ Accessible, Medical and Assisted boxes.',
   PERSON_NEEDS_UNKNOWN: 'A person’s needs are unknown. Update their needs before approval.',
   PERSON_SUPPORT_UNAVAILABLE: 'A room can’t give the help someone placed there needs. Check that room’s boxes or the person’s needs.',
-  APPROVED_MATERIAL_CHANGED:
-    'Approved material or its source changed. Save, review and submit a new material revision for MDRRMO approval.',
+  APPROVED_MATERIAL_CHANGED: 'The center’s details changed after it was approved. Check them, save them and send them for approval again.',
   OPENING_GENERATION_CHANGED:
     'The opening count changed after the approval. Review the current opening count and send it for approval again.',
   CANONICAL_COUNTER_RECONCILIATION_REQUIRED:
@@ -76,8 +75,8 @@ const reasons: Record<string, string> = {
   READINESS_MEMBER_SCOPE: 'Your access doesn’t cover every family at this center. Ask an administrator to check your access.',
   READINESS_OVERLAP: 'Some people are both present and reserved. Fix the duplicates before approval.',
   READINESS_PROJECTION_MISMATCH: 'Member room placements disagree. Match the records before approval.',
-  READINESS_ROOM_UNAVAILABLE: 'A room is missing or no longer in use. Check the center’s rooms in Configuration.',
-  READINESS_SOURCE_CHANGED: 'The source changed. Compare the latest details, review and send the current material again.',
+  READINESS_ROOM_UNAVAILABLE: 'A room is missing or no longer in use. Check the rooms in Setup on the center’s page.',
+  READINESS_SOURCE_CHANGED: 'The source changed. Compare the latest center details, check them and send them again.',
   READINESS_SYNTHETIC_SOURCE: 'This source can’t be used for readiness. Use the center’s own records.',
 };
 /**
@@ -99,12 +98,12 @@ export function readinessActionLabel(value: string): string {
  */
 export function readinessReasonLabel(code: string, state?: string): string {
   if (code === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED' && state === 'changes_requested')
-    return 'MDRRMO requested changes. Edit and save the material, review the returned draft, then resubmit for approval.';
+    return 'The MDRRMO asked for changes. Make them, save the draft, then send it for approval again.';
   if (code === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED' && state === 'submitted') return 'Submitted. Waiting for the MDRRMO decision.';
   if (code === 'EXPLICIT_MDRRMO_APPROVAL_REQUIRED' && state === 'draft')
-    return 'The saved draft is not submitted yet. Review it, then submit it for MDRRMO approval.';
+    return 'The saved draft hasn’t been sent yet. Check it, then send it for approval.';
   if (code === 'APPROVED_MATERIAL_CHANGED' && (state === 'draft' || state === 'submitted'))
-    return 'The earlier approval no longer applies: newer material was saved.';
+    return 'The earlier approval no longer applies: newer details were saved.';
   // A refusal this page has no words of its own for (the newer server's READINESS_SELF_DECISION) reads as everywhere else.
   return (
     reasons[code] ??

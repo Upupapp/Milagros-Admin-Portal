@@ -487,7 +487,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
   it('edge check R13 (25 Dec 2026): an approval that ran out says so; one that changed says that', async () => {
     lapsed = ['SOURCE_ENDED'];
     await open();
-    await shows('Its readiness approval has ended: its Applicable until date has passed.');
+    await shows('Its readiness approval has ended: its Applies until date has passed.');
     expect(text()).not.toContain('changed after it was approved');
     f.destroy();
     TestBed.resetTestingModule();

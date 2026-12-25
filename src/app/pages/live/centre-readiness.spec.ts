@@ -728,7 +728,7 @@ describe('normal center readiness boundaries', () => {
     page.step.set('opening');
     page.review();
     expect(page.reviewLine()).toBe(
-      'Fill in the boxes in red: Declaration source, Source version, Applicable from, Evidence, Source of the opening counts. Nothing was saved.',
+      'Fill in the boxes in red: Who confirmed this, Version or date of the source, Applies from, Evidence, Source of the opening counts. Nothing was saved.',
     );
     expect([...page.reviewBad()]).toEqual(['source', 'source_revision', 'effective', 'evidence', 'opening_source']);
     expect(page.step()).toBe('declaration');
@@ -843,7 +843,7 @@ describe('center readiness summary and tabs', () => {
     expect(aside.querySelector('h2')!.textContent).toBe('Generated center');
     expect(Array.from(aside.querySelectorAll('.tiles dt')).map((t) => t.textContent)).toEqual([
       'Declaration state',
-      'Who confirmed it',
+      'In effect now',
       'Opening count',
     ]);
     // Live test D1.21 (24 Dec 2026): no developer words on a staff page.
@@ -881,6 +881,19 @@ describe('center readiness summary and tabs', () => {
     expect(card()).not.toBeNull();
     for (const word of ['Earlier command', 'nonexecution', 'unresolved', 'Check status']) expect(el.textContent).not.toContain(word);
   });
+  it('C5 (25 Dec 2026): asks in the words of the center’s own page, from the first box to Send for approval', async () => {
+    const none = saved();
+    none.basis!.evidence = [];
+    const { fixture, page, el } = await render(none);
+    const main = () => el.querySelector('.rmain')!.textContent!;
+    for (const words of ['Who confirmed this', 'Applies from', 'Applies until (if known)', 'Add it in Setup on the center’s page first.'])
+      expect(main()).toContain(words);
+    page.step.set('decision');
+    fixture.detectChanges();
+    expect(main()).toContain('no end date');
+    const old = ['Declaration source', 'Applicable', 'sourced', 'proposed material', 'These commands', 'Configuration'];
+    for (const word of old) expect(el.textContent).not.toContain(word);
+  });
   it('S7 (25 Dec 2026): the arrow keys move between the tabs, and Next and Back take the focus to the step they open', async () => {
     const { fixture, page, el } = await render(saved());
     const key = (name: string, init: KeyboardEventInit) => {
@@ -892,7 +905,7 @@ describe('center readiness summary and tabs', () => {
     key('Readiness & source', { key: 'ArrowRight' });
     expect(page.step()).toBe('opening');
     expect(document.activeElement).toBe(tab(el, 'Opening counts'));
-    // Review material is off until something was reviewed, so the arrows pass it.
+    // Check and send is off until something was reviewed, so the arrows pass it.
     key('Opening counts', { key: 'ArrowRight' });
     expect(page.step()).toBe('decision');
     key('MDRRMO decision', { key: 'Home' });
@@ -913,17 +926,17 @@ describe('center readiness summary and tabs', () => {
       () => fixture.detectChanges(),
     );
   });
-  it('opens on Readiness & source, gates Review material until reviewed, and keeps the summary on every tab', async () => {
+  it('opens on Readiness & source, gates Check and send until reviewed, and keeps the summary on every tab', async () => {
     const { fixture, page, el } = await render(saved());
     expect(tabs(el).map((t) => t.textContent!.trim())).toEqual([
       'Readiness & source',
       'Opening counts',
-      'Review material',
+      'Check and send',
       'MDRRMO decision',
       'Declaration history',
     ]);
     expect(tab(el, 'Readiness & source').getAttribute('aria-selected')).toBe('true');
-    expect(tab(el, 'Review material').disabled).toBe(true);
+    expect(tab(el, 'Check and send').disabled).toBe(true);
     expect(tab(el, 'MDRRMO decision').disabled).toBe(false);
     summary(el);
     expect(el.querySelector('table.facts')).not.toBeNull();
@@ -954,39 +967,39 @@ describe('center readiness summary and tabs', () => {
     page.room(room, 'assisted', 'yes');
     tab(el, 'Opening counts').click();
     fixture.detectChanges();
-    (Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent === 'Review sourced material') as HTMLButtonElement).click();
+    (Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent === 'Check what will be sent') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(page.reviewed()).not.toBeNull();
-    expect(tab(el, 'Review material').disabled).toBe(false);
-    expect(tab(el, 'Review material').getAttribute('aria-selected')).toBe('true');
+    expect(tab(el, 'Check and send').disabled).toBe(false);
+    expect(tab(el, 'Check and send').getAttribute('aria-selected')).toBe('true');
     summary(el);
   });
-  it('turns the empty boxes red and names them beside Review sourced material (D1.16)', async () => {
+  it('turns the empty boxes red and names them beside Check what will be sent (D1.16)', async () => {
     const { fixture, el } = await render(view());
-    (Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent === 'Review sourced material') as HTMLButtonElement).click();
+    (Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent === 'Check what will be sent') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(el.querySelectorAll('input[aria-invalid="true"]').length).toBeGreaterThanOrEqual(4);
     expect(el.querySelector('.ract .note.bad')!.textContent).toBe(
-      'Fill in the boxes in red: Declaration source, Source version, Applicable from, Evidence, Source of the opening counts. Nothing was saved.',
+      'Fill in the boxes in red: Who confirmed this, Version or date of the source, Applies from, Evidence, Source of the opening counts. Nothing was saved.',
     );
   });
   // Live test D1.19 (24 Dec 2026): Submit was offered while Why listed what the server then refused it for.
-  it('greys Submit to MDRRMO with the reason while Why lists what stops a submission', async () => {
+  it('greys Send for approval with the reason while Why lists what stops a submission', async () => {
     const d = saved();
     d.applicability.reasons = ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'SOURCE_NOT_EFFECTIVE'];
     const { fixture, page, el } = await render(d);
     page.review();
     fixture.detectChanges();
     const submit = () =>
-      Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent === 'Submit to MDRRMO') as HTMLButtonElement;
+      Array.from(el.querySelectorAll('.ract button')).find((b) => b.textContent === 'Send for approval') as HTMLButtonElement;
     expect(submit().disabled).toBe(true);
     expect(el.querySelector('.rmain')!.textContent).toContain(
-      'Submit opens once these are fixed: The Applicable from date is still ahead. Check it before submitting.',
+      'You can send it once these are fixed: The Applies from date is still ahead. Check it before you send it.',
     );
     page.detail.update((v) => ({ ...v!, applicability: { ...v!.applicability, reasons: ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'] } }));
     fixture.detectChanges();
     expect(submit().disabled).toBe(false);
-    expect(el.querySelector('.rmain')!.textContent).not.toContain('Submit opens once');
+    expect(el.querySelector('.rmain')!.textContent).not.toContain('You can send it once');
   });
   // Live test D1.23 (24 Dec 2026): the reviewer's reason was only under Declaration history.
   it('shows the MDRRMO reviewer’s reason with the request for changes', async () => {
@@ -1118,21 +1131,21 @@ describe('center readiness summary and tabs', () => {
     const why = el.querySelector('.whylist')!.textContent!;
     expect(why).toContain('Submitted. Waiting for the MDRRMO decision.');
     expect(why).toContain('The earlier approval no longer applies');
-    expect(why).not.toContain('submit a new material revision');
+    expect(why).not.toContain('send them for approval again');
     expect(tab(el, 'MDRRMO decision').getAttribute('aria-selected')).toBe('true');
     const main = el.querySelector('.rmain')!.textContent!;
-    expect(main).toContain('Earlier approval, cancelled when newer material was saved: Approved · Generated approval reason');
+    expect(main).toContain('Earlier approval, cancelled when newer details were saved: Approved · Generated approval reason');
     expect(main).not.toContain('Latest decision');
   });
   it('words the decision on record by the material it was made on, and the notice by the command', () => {
     expect(readinessDecisionLine({ material_version: 1, decision: approval(1) })).toMatch(/^Latest decision: Approved · /);
     expect(readinessDecisionLine({ material_version: 2, decision: approval(1) })).toMatch(/^Earlier approval, cancelled/);
     expect(readinessDecisionLine({ material_version: 2, decision: { ...approval(1), kind: 'changes_requested' } })).toMatch(
-      /^Earlier request for changes, answered by newer material/,
+      /^Earlier request for changes, answered by newer details/,
     );
     expect(readinessDecisionLine({ material_version: 1, decision: null })).toBe('');
     expect(readinessDoneCopy('material', 'draft')).toContain('Draft saved');
-    expect(readinessDoneCopy('submit', 'submitted')).toBe('Submitted to the MDRRMO for review.');
+    expect(readinessDoneCopy('submit', 'submitted')).toBe('Sent for approval to the MDRRMO.');
     expect(readinessDoneCopy('decision', 'approved')).toBe('Readiness approved.');
     expect(readinessDoneCopy('decision', 'changes_requested')).toBe('Changes requested.');
   });
@@ -1189,7 +1202,7 @@ describe('center readiness list and guide', () => {
     expect([...el.querySelectorAll('.rsteps b')].map(txt)).toEqual([
       'Readiness & source',
       'Opening counts',
-      'Review material',
+      'Check and send',
       'MDRRMO decision',
     ]);
     expect(el.querySelector('.rlist a[href="/sakuna/centre-profiles"]')).not.toBeNull();

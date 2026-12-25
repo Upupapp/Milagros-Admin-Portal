@@ -93,10 +93,10 @@ export function readinessNumber(s: string, label = 'This number'): number | null
     throw Error(label + ': enter a whole number, 0 or more, or leave it blank if it isn’t known.');
   return Number(s);
 }
-/** A typed applicability time, always Manila time whatever the browser's zone, as the ISO instant the API takes. */
+/** A typed Applies from or until time, always Manila time whatever the browser's zone, as the ISO instant the API takes. */
 export function localReadinessDate(s: string): string {
   const iso = fromManilaInput(s);
-  if (!iso) throw Error('Enter a valid source applicability date.');
+  if (!iso) throw Error('Enter a full date and time in Applies from, and in Applies until if you know it.');
   return iso;
 }
 /**
@@ -126,13 +126,13 @@ export function readinessDecisionLine(d: Pick<RDeclaration, 'material_version' |
   const what = readinessStateLabel(x.kind) + ' · ' + x.reason + ' · ' + dateTime(x.recorded_at);
   if (x.material_version === d.material_version) return 'Latest decision: ' + what;
   return x.kind === 'approved'
-    ? 'Earlier approval, cancelled when newer material was saved: ' + what
-    : 'Earlier request for changes, answered by newer material: ' + what;
+    ? 'Earlier approval, cancelled when newer details were saved: ' + what
+    : 'Earlier request for changes, answered by newer details: ' + what;
 }
 /** The notice after a recorded command: what was done and what comes next. */
 export function readinessDoneCopy(kind: RReceipt['kind'], state: RDeclaration['state'] | undefined): string {
-  if (kind === 'material') return 'Draft saved. Review sourced material again, then submit it to the MDRRMO.';
-  if (kind === 'submit') return 'Submitted to the MDRRMO for review.';
+  if (kind === 'material') return 'Draft saved. Press Check what will be sent again, then send it for approval.';
+  if (kind === 'submit') return 'Sent for approval to the MDRRMO.';
   if (kind === 'decision') return state === 'approved' ? 'Readiness approved.' : 'Changes requested.';
   return 'Recorded.';
 }
@@ -296,9 +296,9 @@ export class LiveCentreReadiness {
   private readonly reviewMissing = computed(() => {
     const f = this.draft();
     const all: [string, string, boolean][] = [
-      ['source', 'Declaration source', !f.source.trim()],
-      ['source_revision', 'Source version', !f.source_revision.trim()],
-      ['effective', 'Applicable from', !f.effective],
+      ['source', 'Who confirmed this', !f.source.trim()],
+      ['source_revision', 'Version or date of the source', !f.source_revision.trim()],
+      ['effective', 'Applies from', !f.effective],
       ['evidence', 'Evidence', !f.evidence.length],
       ['opening_source', 'Source of the opening counts', !f.opening_source.trim()],
     ];
@@ -473,7 +473,7 @@ export class LiveCentreReadiness {
         if (d.capabilities.view_private && this.typed.bringBack())
           this.notice.set('What you typed before is back. Check it, then review it again.');
         if (compare && !d.capabilities.view_private)
-          this.notice.set('Private access is unavailable. Prior source, member and unsaved material have been cleared.');
+          this.notice.set('You can’t see this center’s private details anymore, so they are no longer shown here.');
       }
     } catch (e) {
       if (epoch !== this.epoch) return;
@@ -629,20 +629,20 @@ export class LiveCentreReadiness {
     try {
       const f = this.draft();
       for (const [s, label] of [
-        [f.source, 'Declaration source'],
-        [f.source_revision, 'Source version'],
+        [f.source, 'Who confirmed this'],
+        [f.source_revision, 'Version or date of the source'],
         [f.opening_source, 'Source of the opening counts'],
       ])
         if (s.length > 2000) throw Error(label + ': use 2,000 characters or fewer.');
       const effective = localReadinessDate(f.effective),
         expires = f.expires ? localReadinessDate(f.expires) : null;
-      if (expires && Date.parse(expires) <= Date.parse(effective)) throw Error('A sourced end must be after the start.');
+      if (expires && Date.parse(expires) <= Date.parse(effective)) throw Error('Applies until has to be after Applies from.');
       const evidence = f.evidence.map((id) => {
         const e = d.basis!.evidence.find((e) => e.id === id);
-        if (!e) throw Error('Selected evidence changed. Compare and use the current details.');
+        if (!e) throw Error('The evidence you ticked changed. Press Compare latest center details, then check it again.');
         return { id: e.id, version: e.version };
       });
-      if (!evidence.length) throw Error('Select existing evidence from the current scoped list.');
+      if (!evidence.length) throw Error('Tick at least one piece of evidence.');
       const material: RMaterial = {
         source: f.source,
         source_revision: f.source_revision,
@@ -671,7 +671,7 @@ export class LiveCentreReadiness {
       this.diagnosticCode.set('');
       this.goStep('review');
     } catch (e) {
-      this.error.set(e instanceof Error ? e.message : 'Check the proposed material.');
+      this.error.set(e instanceof Error ? e.message : 'Check what you entered, then try again.');
     }
   }
   savedMatchesReview() {
@@ -682,22 +682,22 @@ export class LiveCentreReadiness {
     );
   }
   /**
-   * Why Submit to MDRRMO is greyed, or '' when it can be sent. Live test D1.19 (24 Dec 2026): it was offered while Why
+   * Why Send for approval is greyed, or '' when it can be sent. Live test D1.19 (24 Dec 2026): it was offered while Why
    * listed what the server then refused it for.
    */
   submitBlock(d: RView): string {
     const s = d.declaration?.state;
     if (!this.canSubmit()) return 'Your access doesn’t include sending readiness to the MDRRMO.';
-    if (!this.savedMatchesReview()) return 'Save, then review the returned draft before submitting.';
-    if (s === 'submitted') return 'This material is already with the MDRRMO.';
-    if (s === 'approved') return 'This material is already approved.';
-    if (s !== 'draft') return 'Change and save the material first: the same material can’t be sent again.';
+    if (!this.savedMatchesReview()) return 'Save the draft first. Then press Check what will be sent again, and send it.';
+    if (s === 'submitted') return 'This is already with the MDRRMO.';
+    if (s === 'approved') return 'This is already approved.';
+    if (s !== 'draft') return 'Change something and save it first: the same details can’t be sent again.';
     if (!d.basis || d.declaration?.material_basis?.basis_hash !== d.basis.basis_hash)
-      return 'The center’s details changed after this was saved. Save it again, then submit.';
+      return 'The center’s details changed after this was saved. Save it again, then send it.';
     const plan = openingPlanProblem(this.reviewed()?.material.opening.intent, d);
     if (plan) return plan;
     const blockers = readinessSubmitBlockers(d.applicability.reasons);
-    return blockers.length ? 'Submit opens once these are fixed: ' + blockers.map((r) => readinessReasonLabel(r, s)).join(' ') : '';
+    return blockers.length ? 'You can send it once these are fixed: ' + blockers.map((r) => readinessReasonLabel(r, s)).join(' ') : '';
   }
   /** Why Approve can't be used for what was sent (live test D3.0: the MDRRMO learned it only from a refusal). */
   approveBlock(d: RView): string {
@@ -888,7 +888,7 @@ export class LiveCentreReadiness {
     );
     this.toasts.success(
       o.original.kind === 'submit'
-        ? 'Readiness submitted to the MDRRMO.'
+        ? 'Readiness sent for approval.'
         : o.original.kind === 'decision'
           ? 'Readiness decision recorded.'
           : 'Readiness draft saved.',
@@ -964,7 +964,7 @@ export class LiveCentreReadiness {
       this.typed.touch();
     }
     this.notice.set(
-      'Current details loaded. Your input is kept; recheck the evidence, all members and reservations, and the current saved material before reviewing.',
+      'The latest details are loaded and what you entered is kept. Check the evidence and everyone present or expected again before you send it.',
     );
     this.step.set('opening');
   }

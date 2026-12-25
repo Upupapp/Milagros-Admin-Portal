@@ -164,7 +164,7 @@ describe('FI-50 Centers board: which centers can take people now', () => {
       }) as never;
     expect(lapseReason(lapsed(['OPENING_GENERATION_CHANGED']))).toBe('The opening count changed after the approval.');
     expect(lapseReason(lapsed(['EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'APPROVED_MATERIAL_CHANGED'], 'draft'))).toBe(
-      'The earlier approval no longer applies: newer material was saved.',
+      'The earlier approval no longer applies: newer details were saved.',
     );
     // A short first sentence keeps the rest, so it still says what is happening.
     expect(lapseReason(lapsed(['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'], 'submitted'))).toBe('Submitted. Waiting for the MDRRMO decision.');
