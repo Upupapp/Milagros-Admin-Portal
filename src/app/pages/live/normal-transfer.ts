@@ -13,6 +13,7 @@ import { counterText, physicalStageText, transferReasonText, transferStateText }
 import type { Current, Phase, Kind, TransferState } from '../../core/normal-transfer-types';
 import { plainKey } from '../../core/plain-words';
 import { plural } from '../../core/overview';
+import { SuperAdminReceiving } from '../../core/super-admin-receiving';
 import { typedWork } from '../../core/typed-work';
 import { ServerClock } from '../../core/server-clock';
 import { NotHere } from '../not-here';
@@ -30,6 +31,7 @@ export class NormalTransferPage {
   readonly access = inject(AccessService);
   private readonly serverClock = inject(ServerClock);
   private readonly api = inject(NormalTransferApi);
+  private readonly receiving = inject(SuperAdminReceiving);
   private readonly config = inject(API_CONFIG);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.paramMap);
@@ -199,6 +201,9 @@ export class NormalTransferPage {
     if (!allowed || !this.enabled || !this.aggregateId()) return;
     this.starting.set(true);
     try {
+      // The Super Admin records arrivals at every center, also at one added just now; for anyone else nothing is asked.
+      await this.receiving.ensure();
+      if (epoch !== this.epoch) return;
       const context = await this.api.context();
       if (epoch !== this.epoch) return;
       if (!this.actual() || context.actor.person_id !== this.access.current().id)
