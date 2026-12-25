@@ -35,6 +35,7 @@ import { CurrentRound, canStartRound } from '../../core/relief-current-round';
 import { reliefCatalogueShown, seesAllRelief } from '../../core/relief-catalogue-access';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { nextOperationCode, operationWord } from '../../core/relief-cycle-code';
+import { checkedUntilItCloses } from '../../core/relief-check-again';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { ReliefRuleModel } from '../../core/relief-rule-model';
 import { ruleFormForOperation } from '../../core/relief-rule-form';
@@ -1143,11 +1144,13 @@ export class ReliefNextRoundPage {
           event_id: eventId,
           active: true,
           kind,
-          provenance: draft?.provenance ?? {
-            source: 'Started in the admin portal by ' + me,
-            checked_at: new Date(Date.now() - 60_000).toISOString(),
-            expires_at: this.closes(),
-          },
+          provenance: draft
+            ? checkedUntilItCloses(draft.provenance, this.closes())
+            : {
+                source: 'Started in the admin portal by ' + me,
+                checked_at: new Date(Date.now() - 60_000).toISOString(),
+                expires_at: this.closes(),
+              },
           ...(draft?.barangay_ids?.length ? { barangay_ids: draft.barangay_ids } : {}),
           // Relief stage C: sent only to a server that keeps them (an older one refuses unknown fields).
           ...(this.stageC() ? { draft: asDraft, sites: toSites(this.rows()) } : {}),

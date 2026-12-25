@@ -1,13 +1,8 @@
 import { Component, DestroyRef, ElementRef, Injector, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { ApiError, describeError } from '../../core/api-client';
 import { noAnswer } from '../../core/lost-answer';
-import {
-  ReliefApi,
-  type ReliefCycle,
-  type ReliefCycleData,
-  type ReliefPlanRead,
-  type ReliefReferenceEdit,
-} from '../../core/relief-api';
+import { ReliefApi, type ReliefCycle, type ReliefCycleData, type ReliefPlanRead, type ReliefReferenceEdit } from '../../core/relief-api';
+import { checkedUntilItCloses } from '../../core/relief-check-again';
 import { PlanStock, fromSites, planError, planProblem, toSites, toUnits, type PlanRow } from '../../core/relief-plan';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import { typedPart } from '../../core/typed-work';
@@ -162,7 +157,7 @@ export class ReliefPlanChange implements OnInit {
         closes_at: c.closes_at,
         event_id: c.event_id,
         active: c.active,
-        provenance: c.provenance,
+        provenance: checkedUntilItCloses(c.provenance, c.closes_at),
         ...(c.kind ? { kind: c.kind } : {}),
         sites: toSites(this.rows()).map((s) => (notes.get(s.id) ? { ...s, note: notes.get(s.id) } : s)),
       },

@@ -1,4 +1,4 @@
-import { CHECK_AGAIN_MAX, checkAgainState, checkAgainWords, readCheckAgain } from './relief-check-again';
+import { CHECK_AGAIN_MAX, checkAgainState, checkAgainWords, checkedUntilItCloses, readCheckAgain } from './relief-check-again';
 
 /** N3 (25 Dec 2026): items and warehouses whose "Check again by" is near or has passed. Synthetic records only. */
 const NOW = Date.parse('2026-12-25T01:00:00Z'),
@@ -32,6 +32,13 @@ describe('items and warehouses to check again', () => {
     expect(checkAgainWords({ kind: 'warehouse', expires_at: day(10) }, NOW)).toBe(
       'Check it again by 4 Jan 2027; after that, nothing can be handed out from it',
     );
+  });
+
+  it('an operation is checked again when it closes: a later closing date takes the day along, an earlier one leaves it', () => {
+    const p = { source: 'Sample', checked_at: day(-3), expires_at: day(5) };
+    expect(checkedUntilItCloses(p, day(30))).toEqual({ ...p, expires_at: day(30) });
+    expect(checkedUntilItCloses(p, day(5))).toBe(p);
+    expect(checkedUntilItCloses(p, day(2))).toBe(p);
   });
 
   it('reads only what is in use, a few at a time, and says what it could not read', async () => {

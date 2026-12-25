@@ -28,6 +28,13 @@ export function checkAgainState(expires_at: string, now = Date.now()): 'past' | 
   const at = Date.parse(expires_at);
   return at <= now ? 'past' : at <= now + CHECK_AGAIN_DAYS * DAY ? 'soon' : '';
 }
+/**
+ * An operation is checked again when it closes: it is started with that day. The server approves and saves nothing once that
+ * day has passed, so a closing date that is moved later takes it along. Without this an operation that was extended stopped
+ * approving on its first closing date, and a draft whose dates were moved could not be started (25 Dec 2026).
+ */
+export const checkedUntilItCloses = <P extends { expires_at: string }>(p: P, closes_at: string): P =>
+  Date.parse(p.expires_at) < Date.parse(closes_at) ? { ...p, expires_at: closes_at } : p;
 /** What stops once the day has passed. */
 export const checkAgainStops = (kind: CheckAgain['kind']) =>
   kind === 'item' ? 'it can’t be approved or handed out' : 'nothing can be handed out from it';

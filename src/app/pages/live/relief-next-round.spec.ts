@@ -531,7 +531,14 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
       ]);
       TestBed.resetTestingModule();
       go.mockClear();
-      const ended = { ...made, id: 'ben-1', draft: false, status: 'closed', closed_at: '2026-11-30T00:00:00Z', opens_at: '2026-11-21T00:00:00Z' };
+      const ended = {
+        ...made,
+        id: 'ben-1',
+        draft: false,
+        status: 'closed',
+        closed_at: '2026-11-30T00:00:00Z',
+        opens_at: '2026-11-21T00:00:00Z',
+      };
       const { page } = await setup({ who: recorder(), events: [ben], query, cycles: [ended] });
       await vi.waitFor(() => expect(page.disaster()).toBe(ben.id));
       expect(page.looking()).toBe(false);
@@ -832,35 +839,37 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
     );
   });
 
+  /** A draft as the server has it; its check day is its closing date, as the portal starts one. */
+  const draft = {
+    id: '00000000-0000-4000-8000-0000000000dd',
+    version: 3,
+    created_at: '2026-12-21T00:00:00Z',
+    updated_at: '2026-12-21T00:00:00Z',
+    office_id: office,
+    code: 'SAMPLE-2026-12-D',
+    name: 'Sample draft operation',
+    opens_at: '2026-12-22T00:00:00.000Z',
+    closes_at: '2027-03-22T00:00:00.000Z',
+    event_id: null,
+    active: true,
+    kind: 'regular',
+    provenance: { source: 'Sample (synthetic)', checked_at: '2026-12-21T00:00:00Z', expires_at: '2027-03-22T00:00:00Z' },
+    status: 'draft',
+    draft: true,
+    sites: [
+      {
+        id: '00000000-0000-4000-8000-0000000000d1',
+        barangay_id: BARA,
+        warehouse_id: W_A,
+        item_id: ITEM,
+        planned_quantity: '40',
+        starts_at: null,
+        ends_at: null,
+      },
+    ],
+  } as ReliefCycle;
+
   it('finishes a draft: fills the steps from it and starts it by editing, keeping its code', async () => {
-    const draft = {
-      id: '00000000-0000-4000-8000-0000000000dd',
-      version: 3,
-      created_at: '2026-12-21T00:00:00Z',
-      updated_at: '2026-12-21T00:00:00Z',
-      office_id: office,
-      code: 'SAMPLE-2026-12-D',
-      name: 'Sample draft operation',
-      opens_at: '2026-12-22T00:00:00.000Z',
-      closes_at: '2027-03-22T00:00:00.000Z',
-      event_id: null,
-      active: true,
-      kind: 'regular',
-      provenance: { source: 'Sample (synthetic)', checked_at: '2026-12-21T00:00:00Z', expires_at: '2027-03-22T00:00:00Z' },
-      status: 'draft',
-      draft: true,
-      sites: [
-        {
-          id: '00000000-0000-4000-8000-0000000000d1',
-          barangay_id: BARA,
-          warehouse_id: W_A,
-          item_id: ITEM,
-          planned_quantity: '40',
-          starts_at: null,
-          ends_at: null,
-        },
-      ],
-    } as ReliefCycle;
     const { page, api } = await setup({ draft });
     await vi.waitFor(() => expect(page.draftOf()?.id).toBe(draft.id));
     expect(page.name()).toBe('Sample draft operation');
@@ -874,6 +883,19 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
     expect(body.expected_version).toBe(3);
     expect(body.data).toMatchObject({ code: 'SAMPLE-2026-12-D', draft: false, sites: [{ barangay_id: BARA, planned_quantity: '40' }] });
     expect(page.done()).toMatchObject({ draft: false });
+  });
+
+  it('a draft whose closing date is moved later can still be started, and approves until the new date (25 Dec 2026)', async () => {
+    const { page, api } = await setup({ draft });
+    await vi.waitFor(() => expect(page.draftOf()?.id).toBe(draft.id));
+    await vi.waitFor(() => expect(page.plan.giveable()).not.toBeNull());
+    page.closes.set('2027-05-30T00:00:00.000Z');
+    await page.start();
+    const [, body] = api.editCycle.mock.calls[0]! as unknown as [string, { data: Record<string, unknown> }];
+    expect(body.data).toMatchObject({
+      closes_at: '2027-05-30T00:00:00.000Z',
+      provenance: { ...draft.provenance, expires_at: '2027-05-30T00:00:00.000Z' },
+    });
   });
 });
 
