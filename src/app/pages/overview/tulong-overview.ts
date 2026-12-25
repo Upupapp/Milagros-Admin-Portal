@@ -97,13 +97,13 @@ function ageShape(d: ServiceAnalytics): Shape {
       } @else if (rows().applications[1].note) { <p class="muted rowfold">{{ rows().applications[1].note }}</p> }
 
       @if (rows().applications[2].show) {
-      <!-- GF-08 (T-5), Kim-approved substitute 6: references, "Amount: not recorded" and the decided day pills (Q-68). -->
+      <!-- GF-08 (T-5), Kim-approved substitute 6: references and the decided day pills (Q-68). Review, 25 Dec 2026: an approver can enter an amount now and this list doesn't carry it, so a row says only that the payout isn't recorded yet. -->
       <app-overview-block heading="Approved, waiting for release" subject="Applications waiting for release" [state]="waitState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
         caption="Approved or Ready for pickup, oldest approval first · reference numbers only" emptyText="Nothing approved is waiting for release." [link]="payoutsLink()">
-        @if (q()?.awaiting_release; as a) { <p class="big"><b>{{ formatCount(a.total) }}</b> {{ a.total === 1 ? 'application' : 'applications' }} · amounts are fixed when the payout is recorded</p> }
+        @if (q()?.awaiting_release; as a) { <p class="big"><b>{{ formatCount(a.total) }}</b> {{ a.total === 1 ? 'application' : 'applications' }} · the payout is recorded at release</p> }
         <ul class="wl">@for (w of waitRows(); track w.id) {
           <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }} · {{ statusText(w.status) }}</span></span>
-            <span class="amt"><span class="muted">Amount: not recorded</span><span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting) }}</span></span></li>
+            <span class="amt"><span class="muted">Payout not recorded yet</span><span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting) }}</span></span></li>
         }</ul>
         @if (waitMore()) { <p class="muted">{{ waitMore() }} more on Payouts.</p> }
       </app-overview-block>
