@@ -1,7 +1,8 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreReadinessApi, RTeam, RTeamCandidate } from '../../core/centre-readiness-api';
+import { isRefused } from '../../core/refused-read';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { DialogKeys } from '../dialog';
@@ -115,6 +116,8 @@ export class CentreTeam {
   readonly seen = input<unknown>(null);
   /** The two were saved: what this person may do here can have changed. */
   readonly changed = output<void>();
+  /** P3-7 (26 Dec 2026): why the two could not be read again while the card still shows them; '' once they were. */
+  readonly reread = output<string>();
   private readonly api = inject(CentreReadinessApi);
   private readonly toasts = inject(Toasts);
   readonly team = signal<RTeam | null>(null);
@@ -163,6 +166,7 @@ export class CentreTeam {
       this.seen();
       untracked(() => void this.load(id));
     });
+    inject(DestroyRef).onDestroy(() => this.generation++);
   }
   private choices(may: 'can_manage' | 'can_approve'): RTeamCandidate[] {
     return (this.team()?.candidates ?? []).filter((c) => c[may]);
@@ -171,19 +175,32 @@ export class CentreTeam {
   private only(list: RTeam['managers'] | undefined): string | null {
     return list?.length === 1 ? list[0].person_id : null;
   }
-  private async load(id: string) {
+  /**
+   * The two of this center; when they can't be read again they stay. `box`: read for the open box, after someone else
+   * changed them; any other answer is not put under it, or it would be saved over people nobody was shown.
+   */
+  private async load(id: string, box = false) {
     const g = ++this.generation;
+    if (id !== this.teamOf) this.team.set(null);
+    this.teamOf = id;
     try {
       const t = await this.api.team(id);
-      if (g !== this.generation) return;
+      if (g !== this.generation || (this.picking() && !box)) return;
       this.team.set(t);
       this.error.set('');
+      this.reread.emit('');
     } catch (e) {
       if (g !== this.generation) return;
+      if (this.team() && !isRefused(e)) {
+        this.reread.emit(describeError(e));
+        return;
+      }
       this.team.set(null);
       this.error.set(describeError(e));
+      this.reread.emit('');
     }
   }
+  private teamOf = '';
   open() {
     const t = this.team();
     if (!t?.can_assign) return;
@@ -222,7 +239,7 @@ export class CentreTeam {
       this.changed.emit();
     } catch (e) {
       // Someone else changed the two since they were read: show who they are now, with the reason.
-      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') await this.load(id);
+      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') await this.load(id, true);
       this.error.set(describeError(e));
     } finally {
       this.saving.set(false);

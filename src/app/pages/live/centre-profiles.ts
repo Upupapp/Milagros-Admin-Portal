@@ -44,7 +44,8 @@ import {
 } from '../../core/centre-profiles-api';
 import { SavedCentreLocationView } from './saved-centre-location';
 
-import { dateTime, fromManilaInput, manilaInput, manilaOffset } from '../../core/dates';
+import { dateTime, fromManilaInput, manilaInput, manilaOffset, oldest, shownFrom } from '../../core/dates';
+import { notTheirs } from '../../core/refused-read';
 import { Toasts } from '../../core/toast';
 import { DialogKeys } from '../dialog';
 import { Pager, pageOf } from '../pager';
@@ -92,7 +93,7 @@ import { fmtDate } from '../../core/dates';
 import { ServerClock } from '../../core/server-clock';
 import { PhoneFrame } from '../board/phone-frame';
 import { NotHere } from '../not-here';
-import { ConfirmDialog } from './live-bits';
+import { AsOf, ConfirmDialog } from './live-bits';
 
 /** What a profile history entry did, in words. */
 /** The profile form's labels, so a refused save names each field as the form does (test matrix B2.1). */
@@ -238,9 +239,12 @@ export function centreCommandCopy(
     notice: 'Saved privately; residents don’t see it until it is shared.' + (canShare ? '' : ' ' + centreSharerText()),
   };
 }
+/** The parts of one center's page, each with the time it was read. */
+const NEVER_READ = { profile: '', inside: '', setup: '', team: '', teams: '' };
 @Component({
   selector: 'app-live-centre-profiles',
   imports: [
+    AsOf,
     DidNote,
     NotHere,
     BackLink,
@@ -363,7 +367,7 @@ export function centreCommandCopy(
     @media (max-width: 600px) { .f2, .f2b, .f3, .f3a { grid-template-columns: minmax(0, 1fr); } }`,
     `/* One center (owner-approved design, 15 Dec 2026): Summary and History; the sharing switch, Profile, Readiness, Setup
        and Services cards on Summary, each changed through its Update button. */
-    .phead .seg.parts { align-self: flex-end; }
+    .phead .pctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); align-self: flex-end; }
     .seg { display: inline-flex; gap: var(--s-0); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); }
     .seg button { min-height: var(--ctl-sm); padding: 0 var(--s-4); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font-size: var(--fs-md); cursor: pointer; }
     .seg button.on { background: var(--brand); color: var(--white); font-weight: 500; }
@@ -572,6 +576,36 @@ export class LiveCentreProfiles {
   readonly rHistory = signal<RHistory[]>([]);
   readonly oHistory = signal<OHistory[]>([]);
   readonly historyBusy = signal(false);
+  /** Why some of the history could not be read; "No changes on record" then stays away. */
+  readonly historyError = signal('');
+  private historyAt = '';
+  /** P3-7 (26 Dec 2026): when each part of the center's page was read ('' while it never was). */
+  private readonly readTimes = signal(NEVER_READ);
+  /** From when the page is: its oldest part. */
+  readonly asOf = computed(() => oldest(Object.values(this.readTimes())));
+  /** Refresh is on its way: what was read before stays until its answers are in. */
+  readonly refreshing = signal(false);
+  /** Counts the refreshes, so the card with the manager and the approver reads them again too. */
+  readonly refreshes = signal(0);
+  private readonly profileError = signal('');
+  private readonly teamsError = signal('');
+  readonly teamCardError = signal('');
+  /** What could not be read again while the page still shows it, and from when that is: one line with one "Try again". */
+  readonly staleNote = computed(() => {
+    const at = this.readTimes(),
+      parts = [
+        { name: '', why: this.profileError(), at: at.profile },
+        { name: 'the manager and approver', why: this.teamCardError(), at: at.team },
+        { name: 'the people inside', why: this.readiness() ? this.readinessError() : '', at: at.inside },
+        { name: 'the setup', why: this.setupKnown() ? this.setupError() : '', at: at.setup },
+        { name: 'the teams', why: this.openTeams().length ? this.teamsError() : '', at: at.teams },
+      ].filter((p) => p.why);
+    if (!parts.length) return '';
+    // Without its profile it is the center as a whole; else the parts are named.
+    const names = this.profileError() ? ['this center'] : parts.map((p) => p.name),
+      what = [names.slice(0, -1).join(', '), names.at(-1)!].filter(Boolean).join(' and ');
+    return what[0].toUpperCase() + what.slice(1) + ' could not be read again. ' + parts[0].why + shownFrom(oldest(parts.map((p) => p.at)));
+  });
   private readonly streetKey = computed(() => 'centres-map.street.' + this.access.current().id);
   readonly street = signal(true);
   readonly context = signal<CentreContext | null>(null);
@@ -760,10 +794,19 @@ export class LiveCentreProfiles {
     this.history.set([]);
     this.historyNext.set(null);
     this.readiness.set(null);
+    this.readinessError.set('');
     this.setupView.set(null);
     this.setupKnown.set(false);
+    this.setupError.set('');
+    this.openTeams.set([]);
+    this.teamsError.set('');
+    this.teamCardError.set('');
+    this.profileError.set('');
+    this.readTimes.set(NEVER_READ);
     this.rHistory.set([]);
     this.oHistory.set([]);
+    this.historyError.set('');
+    this.historyAt = '';
     this.dialog.set('');
     this.clearActions();
     this.clearPublic();
@@ -782,6 +825,8 @@ export class LiveCentreProfiles {
     this.conflict.set(false);
     this.readRequired.set(false);
     this.busy.set(false);
+    this.refreshing.set(false);
+    this.historyBusy.set(false);
     this.error.set('');
     this.notice.set('');
   }
@@ -875,31 +920,90 @@ export class LiveCentreProfiles {
     if (this.dialog() === 'profile') this.kept.set(said);
     this.notice.set(said);
   }
-  /** The readiness record and the setup, for the Readiness and Setup cards. Each is optional: a card says why it is empty. */
-  private async loadOperations(g: number, id: string) {
-    const signal = this.controller?.signal;
+  private opsRead = 0;
+  private readNow(part: keyof typeof NEVER_READ, at = new Date().toISOString()) {
+    this.readTimes.update((t) => ({ ...t, [part]: at }));
+  }
+  /** The card with the manager and the approver was read, or could not be read again and still shows the two. */
+  teamRead(why: string) {
+    this.teamCardError.set(why);
+    if (!why) this.readNow('team');
+  }
+  /**
+   * P3-7 (26 Dec 2026): reads the center again: its profile, the people inside, the setup, the teams and, when it is
+   * open, the history. What was read before stays meanwhile, and when a read fails; the reason then says from when it is.
+   * An answer is not put under a box that was opened meanwhile, so nobody saves over what they were not shown.
+   */
+  async refreshCentre() {
+    const id = this.record()?.id,
+      g = this.generation;
+    if (!id || this.busy() || this.refreshing()) return;
+    this.refreshing.set(true);
+    this.error.set('');
+    this.refreshes.update((n) => n + 1);
+    await Promise.all([this.readProfileAgain(g, id), this.loadOperations(g, id, true), this.loadTeams(g, id)]);
+    if (g === this.generation && this.part() === 'history' && !this.staleNote()) await this.openHistory(true);
+    if (g === this.generation) this.refreshing.set(false);
+  }
+  private async readProfileAgain(g: number, id: string) {
+    try {
+      const c = await this.api.get(id, this.controller?.signal);
+      if (g !== this.generation || this.dialog() || this.dirty() || this.busy()) return;
+      // Something was saved while it was on its way: the page already shows the newer center.
+      if (c.version < (this.record()?.version ?? 0)) return;
+      const history = this.history(),
+        next = this.historyNext();
+      this.apply(c);
+      this.history.set(history);
+      this.historyNext.set(next);
+    } catch (e) {
+      if (g !== this.generation) return;
+      if (noSuchRecord(e)) this.missing.set(true);
+      else if (e instanceof ApiError && [401, 403].includes(e.status)) {
+        this.clearProtected();
+        this.error.set(describeError(e));
+      } else this.profileError.set(describeError(e));
+    }
+  }
+  /**
+   * The readiness record and the setup, for the Readiness and Setup cards. Each is optional: a card says why it is empty.
+   * One that can't be read again stays as it was read before; `again`: on Refresh, and never under an open box.
+   */
+  private async loadOperations(g: number, id: string, again = false) {
+    const signal = this.controller?.signal,
+      turn = ++this.opsRead,
+      // A refresh gives way to an open box, and to the read that follows a save.
+      stop = () => g !== this.generation || (again && (!!this.dialog() || turn !== this.opsRead));
     let configId: string | null = null;
-    void this.loadTeams(g, id);
+    if (!again) void this.loadTeams(g, id);
     if (this.canOpenReadiness()) {
       try {
         const r = await this.readinessApi.get(id, signal);
-        if (g !== this.generation) return;
+        if (stop()) return;
         this.readiness.set(r);
         this.readinessError.set('');
+        this.readNow('inside');
         configId = r.centre.configuration_id;
         // FI-50: "People inside" on the Centers board opens this page at the list of families inside.
-        if (this.route.snapshot.fragment === 'inside')
+        if (!again && this.route.snapshot.fragment === 'inside')
           afterNextRender(() => document.getElementById('inside')?.scrollIntoView?.({ block: 'start' }), { injector: this.injector });
       } catch (e) {
-        if (g === this.generation)
-          this.readinessError.set(
-            // EC-8 (25 Dec 2026): a refusal is about a family inside this person can't see, not about the center's record.
-            e instanceof ApiError && e.status === 403
-              ? readinessReasonLabel('READINESS_MEMBER_SCOPE')
-              : e instanceof ApiError && e.status === 404
-                ? 'This center has no readiness record you can see.'
-                : describeError(e),
-          );
+        if (stop()) return;
+        // No longer this person's to see: the names and numbers inside go; after any other failure they stay.
+        if (notTheirs(e)) {
+          this.readiness.set(null);
+          this.readNow('inside', '');
+          this.readNow('team', '');
+          this.teamCardError.set('');
+        }
+        this.readinessError.set(
+          // EC-8 (25 Dec 2026): a refusal is about a family inside this person can't see, not about the center's record.
+          e instanceof ApiError && e.status === 403
+            ? readinessReasonLabel('READINESS_MEMBER_SCOPE')
+            : e instanceof ApiError && e.status === 404
+              ? 'This center has no readiness record you can see.'
+              : describeError(e),
+        );
       }
     }
     if (!this.canOpenSetup()) return;
@@ -914,12 +1018,19 @@ export class LiveCentreProfiles {
         }
       }
       const v = configId ? await this.configApi.get(configId, signal) : null;
-      if (g !== this.generation) return;
+      if (stop()) return;
       this.setupView.set(v);
       this.setupError.set('');
       this.setupKnown.set(true);
+      this.readNow('setup');
     } catch (e) {
-      if (g === this.generation) this.setupError.set(describeError(e));
+      if (stop()) return;
+      if (notTheirs(e)) {
+        this.setupView.set(null);
+        this.setupKnown.set(false);
+        this.readNow('setup', '');
+      }
+      this.setupError.set(describeError(e));
     }
   }
   /** The disaster's Center teams page opens for disaster staff and for those who open evacuation centers (its route). */
@@ -929,11 +1040,16 @@ export class LiveCentreProfiles {
   }
   /**
    * FI-50: this center's team for each open disaster (active first, at most the few the sidebar pins). Only for people
-   * who can list disasters and open Center teams; a disaster whose teams can't be read is left out.
+   * who can list disasters and open Center teams; a disaster whose teams can't be read is left out, and one read before
+   * keeps its line.
    */
   async loadTeams(g: number, id: string) {
-    this.openTeams.set([]);
-    if (!canReadDisasters(this.access.current()) || !this.canOpenTeams()) return;
+    if (!canReadDisasters(this.access.current()) || !this.canOpenTeams()) {
+      this.openTeams.set([]);
+      return;
+    }
+    const before = this.openTeams();
+    let failed = '';
     try {
       await this.pinned.refresh();
       const open = this.pinned.ordered().slice(0, PINNED_LIMIT);
@@ -950,14 +1066,20 @@ export class LiveCentreProfiles {
               size: members.length,
               assign: t.can_assign,
             };
-          } catch {
-            return null;
+          } catch (e) {
+            const kept = notTheirs(e) ? undefined : before.find((t) => t.disaster.id === d.id);
+            if (kept) failed = describeError(e);
+            return kept ?? null;
           }
         }),
       );
-      if (g === this.generation) this.openTeams.set(rows.filter((r): r is OpenTeam => !!r));
-    } catch {
-      /* The team bar is left out; the rest of the page stands. */
+      if (g !== this.generation) return;
+      this.openTeams.set(rows.filter((r): r is OpenTeam => !!r));
+      this.teamsError.set(failed);
+      if (!failed) this.readNow('teams');
+    } catch (e) {
+      // The team bar is left out when it was never read; the rest of the page stands.
+      if (g === this.generation) this.teamsError.set(describeError(e));
     }
   }
   /** "Leader: MDRRMO Staff 2 · 3 more on the team", or that no team is named yet. */
@@ -1010,6 +1132,8 @@ export class LiveCentreProfiles {
   }
   private apply(c: ManagedCentre) {
     this.record.set(c);
+    this.profileError.set('');
+    this.readNow('profile');
     this.draft.set(structuredClone(c.state.profile));
     this.latest.set(null);
     this.conflict.set(false);
@@ -1597,8 +1721,8 @@ export class LiveCentreProfiles {
   });
   readyMissing() {
     if (!this.canOpenReadiness()) return 'People inside are counted under Center readiness, which your access does not include.';
-    if (this.readinessError()) return this.readinessError();
-    return this.readiness() ? 'No one is counted here yet: counts start once readiness is approved and families check in.' : 'Loading…';
+    if (this.readiness()) return 'No one is counted here yet: counts start once readiness is approved and families check in.';
+    return this.readinessError() || 'Loading…';
   }
   decisionText() {
     const d = this.readiness()?.declaration;
@@ -2212,20 +2336,39 @@ export class LiveCentreProfiles {
     return v === 'available' ? 'green' : v === 'unavailable' ? 'rose' : 'slate';
   }
   // History: the profile, readiness and setup changes in one table, newest first.
-  openHistory() {
+  async openHistory(again = false) {
     this.part.set('history');
     const id = this.record()?.id;
     if (!id || this.historyBusy()) return;
     const g = this.generation,
       signal = this.controller?.signal;
-    if (this.can('View centre history') && !this.history().length) this.loadHistory();
     this.historyBusy.set(true);
     const jobs: Promise<unknown>[] = [];
+    if (this.can('View centre history') && (again || !this.history().length)) jobs.push(this.readHistory(g, id));
     if (this.readiness()?.capabilities.view_history)
       jobs.push(this.readinessApi.history(id, undefined, signal).then((p) => g === this.generation && this.rHistory.set(p.items)));
     const cfg = this.setupView()?.id;
     if (cfg) jobs.push(this.configApi.history(cfg, undefined, signal).then((p) => g === this.generation && this.oHistory.set(p.items)));
-    void Promise.allSettled(jobs).then(() => g === this.generation && this.historyBusy.set(false));
+    const failed = (await Promise.allSettled(jobs)).find((x) => x.status === 'rejected');
+    if (g !== this.generation) return;
+    this.historyError.set(
+      failed
+        ? 'Some of the history could not be read. ' +
+            describeError(failed.reason) +
+            (this.histRows().length ? shownFrom(this.historyAt) : '')
+        : '',
+    );
+    if (!failed) this.historyAt = new Date().toISOString();
+    this.historyBusy.set(false);
+  }
+  /** The newest profile changes, in front of the older ones already on the page. */
+  private async readHistory(g: number, id: string) {
+    const p = await this.api.history(id, undefined, this.controller?.signal);
+    if (g !== this.generation || id !== this.record()?.id) return;
+    const older = this.history().filter((h) => !p.items.some((x) => x.id === h.id)),
+      meets = older.length < this.history().length;
+    this.history.set(meets ? [...p.items, ...older] : p.items);
+    if (!meets) this.historyNext.set(p.next_cursor);
   }
   readonly histRows = computed(() =>
     [

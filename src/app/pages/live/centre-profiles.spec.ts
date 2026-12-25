@@ -1491,6 +1491,147 @@ describe('center page: Readiness sends what Setup holds', () => {
     p.readiness.set(sentFor(basis.basis_hash, { submission_current: false, capabilities: approver }));
     expect(p.reviewApproveBlock()).toContain('Ask for changes, so its manager sends it again.');
   });
+
+  describe('P3-7 (26 Dec 2026): Refresh', () => {
+    const down = () => new ApiError(503, 'UNAVAILABLE', 'x');
+    const fail = (read: { mockRejectedValue(e: unknown): unknown }) => read.mockRejectedValue(down());
+    const words = (e: Element | null | undefined) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const counted = (present: number) => readiness({ basis: { ...basis, counts: { ...basis.counts, present } } });
+    const saved = () => setupOf({ people: 50, accessible: 'No' });
+    afterEach(() => vi.restoreAllMocks());
+
+    async function open() {
+      const { CentreReadinessApi } = await import('../../core/centre-readiness-api');
+      const { CentreConfigurationApi } = await import('../../core/centre-configuration-api');
+      const inside = vi.spyOn(CentreReadinessApi.prototype, 'get').mockResolvedValue(counted(3)),
+        insideHistory = vi.spyOn(CentreReadinessApi.prototype, 'history').mockResolvedValue({ items: [], next_cursor: null } as any),
+        two = vi.spyOn(CentreReadinessApi.prototype, 'team').mockResolvedValue({
+          managers: [{ person_id: 'm', name: 'Staff One', role: 'Sample staff', version: 1, sees_inside: true, has_access: true }],
+          approvers: [],
+          candidates: [],
+          can_assign: false,
+          revision: 'r1',
+        } as any),
+        setupRead = vi.spyOn(CentreConfigurationApi.prototype, 'get').mockResolvedValue(saved());
+      vi.spyOn(CentreConfigurationApi.prototype, 'history').mockResolvedValue({ items: [], next_cursor: null } as any);
+      const t = await setup(),
+        el = t.fixture.nativeElement as HTMLElement,
+        settle = (ready: () => boolean) => until(ready, () => t.fixture.detectChanges()),
+        again = () => el.querySelector<HTMLButtonElement>('button[aria-label="Refresh this center"]')!,
+        /** The name, the people inside, the setup, and the manager and approver. */
+        seen = () =>
+          ['h1', '[aria-labelledby="cp-ready"]', '[aria-labelledby="cp-setup"]', 'app-centre-team'].map((s) => words(el.querySelector(s))),
+        alerts = () => Array.from(el.querySelectorAll('[role="alert"]')).map(words),
+        press = async () => {
+          again().click();
+          await settle(() => !again().disabled);
+        };
+      await settle(() => !!el.querySelector('.rnum') && seen()[2].includes(' done') && seen()[3].includes('Staff One'));
+      return { ...t, el, inside, insideHistory, two, setupRead, settle, again, seen, alerts, press };
+    }
+
+    it('shows the center as it is now; what was read before stays while it reads', async () => {
+      const t = await open(),
+        before = t.seen(),
+        newer = centre(2);
+      newer.state.profile.name = 'Renamed center';
+      expect(words(t.el.querySelector('app-as-of'))).toMatch(/^As of \d{1,2}:\d\d [AP]M$/);
+      let answer!: () => void;
+      const held = new Promise<void>((done) => (answer = done));
+      t.api.get.mockImplementation(async () => {
+        await held;
+        return newer;
+      });
+      t.inside.mockImplementation(async () => {
+        await held;
+        return counted(44);
+      });
+      t.again().click();
+      await t.settle(() => t.again().disabled);
+      expect(t.seen()).toEqual(before);
+      answer();
+      await t.settle(() => !t.again().disabled);
+      expect(t.seen()[0]).toBe('Renamed center');
+      expect(words(t.el.querySelector('.rnum b'))).toBe('44');
+      expect(t.alerts()).toEqual([]);
+    });
+
+    it('that fails keeps every card, and one line says from when they are, with a "Try again" that works', async () => {
+      const t = await open(),
+        before = t.seen();
+      [t.api.get, t.inside, t.setupRead, t.two].forEach(fail);
+      await t.press();
+      expect(t.seen()).toEqual(before);
+      expect(t.alerts()).toEqual([
+        expect.stringMatching(/^This center could not be read again\. .+ What you see is from .+ [AP]M\. Try again$/),
+      ]);
+      t.api.get.mockResolvedValue(centre());
+      t.inside.mockResolvedValue(counted(5));
+      t.setupRead.mockResolvedValue(saved());
+      t.two.mockResolvedValue({ managers: [], approvers: [], candidates: [], can_assign: false, revision: 'r2' } as any);
+      Array.from(t.el.querySelectorAll('button'))
+        .find((b) => words(b) === 'Try again')!
+        .click();
+      await t.settle(() => !t.again().disabled && !t.alerts().length);
+      expect(words(t.el.querySelector('.rnum b'))).toBe('5');
+    });
+
+    it('names the one part that could not be read; what the person may no longer see goes', async () => {
+      const t = await open();
+      fail(t.setupRead);
+      await t.press();
+      expect(t.alerts()).toEqual([
+        expect.stringMatching(/^The setup could not be read again\. .+ What you see is from .+ [AP]M\. Try again$/),
+      ]);
+      expect(t.seen()[2]).toContain(' done');
+      t.setupRead.mockResolvedValue(saved());
+      t.inside.mockRejectedValue(new ApiError(403, 'READINESS_MEMBER_SCOPE', 'x'));
+      await t.press();
+      expect(t.alerts()).toEqual([]);
+      expect(t.el.querySelector('.rnum')).toBeNull();
+      expect(t.el.querySelector('app-centre-inside')).toBeNull();
+    });
+
+    it('an answer that comes while the profile box is open is not put under it', async () => {
+      const t = await open();
+      let answer!: () => void;
+      const held = new Promise<void>((done) => (answer = done));
+      t.api.get.mockImplementation(async () => {
+        await held;
+        return centre(2);
+      });
+      t.again().click();
+      t.page.openBox('profile');
+      t.page.setText('name', 'Typed name');
+      answer();
+      await t.settle(() => !t.page.refreshing());
+      expect(t.page.record()!.version).toBe(1);
+      expect(t.page.draft().name).toBe('Typed name');
+    });
+
+    it('History that can’t be read says so, never "No changes on record", and keeps its rows on Refresh', async () => {
+      const t = await open(),
+        history = vi.fn().mockRejectedValue(down()),
+        rows = () => t.el.querySelectorAll('.htable tbody tr').length;
+      Object.assign(t.api, { history });
+      void t.page.openHistory();
+      await t.settle(() => t.alerts().length > 0);
+      expect(t.alerts()).toEqual([expect.stringMatching(/^Some of the history could not be read\. .+ Try again$/)]);
+      expect(words(t.el)).not.toContain('No changes on record');
+      history.mockResolvedValue({ items: [{ id: 'h1', action: 'create', created_at: '2026-12-25T00:00:00.000Z' }], next_cursor: null });
+      Array.from(t.el.querySelectorAll('.htable button'))
+        .map((b) => b as HTMLButtonElement)
+        .find((b) => words(b) === 'Try again')!
+        .click();
+      await t.settle(() => rows() === 1 && !t.alerts().length);
+      fail(history);
+      await t.press();
+      expect(rows()).toBe(1);
+      expect(t.alerts()).toEqual([
+        expect.stringMatching(/^Some of the history could not be read\. .+ What you see is from .+ [AP]M\. Try again$/),
+      ]);
+    });
+  });
 });
 
 /** FI-50 (24 Dec 2026): the center page names who leads it for each open disaster, one click from its Center teams. */

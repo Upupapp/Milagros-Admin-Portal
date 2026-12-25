@@ -19,8 +19,8 @@ import { BarangayChips, BarangayFilter, BarangayFilterState, BarangayOption } fr
 import { toneOf } from '../../core/status';
 import { CentreConfigurationApi, setupParts } from '../../core/centre-configuration-api';
 import { load as loadPref, save as savePref } from '../../core/persist';
-import { dayTime, shownFrom } from '../../core/dates';
-import { isRefused } from '../../core/refused-read';
+import { dayTime, oldest, shownFrom } from '../../core/dates';
+import { isRefused, notTheirs } from '../../core/refused-read';
 import { CentresMap, MapCentre } from './centres-map';
 
 /** The server's centre statuses, in the order the filter shows them. */
@@ -171,7 +171,6 @@ async function answer<T>(read: Promise<T>): Promise<Answer<T>> {
     return notTheirs(e) ? 'refused' : null;
   }
 }
-const notTheirs = (e: unknown) => e instanceof ApiError && [403, 404].includes(e.status);
 /** What reading the counts or the setups has to say on the board, and from when the parts that stayed are. */
 interface Said {
   say: string;
@@ -179,7 +178,6 @@ interface Said {
   from?: string;
 }
 const NOTHING: Said = { say: '' };
-const oldest = (times: string[]) => times.filter(Boolean).sort()[0] ?? '';
 
 type View = 'grid' | 'list' | 'map';
 
