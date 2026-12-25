@@ -39,6 +39,8 @@ export interface Person {
   tabs: Record<string, TabGrant>;
   /** `tab/slug` of sub functions this build does not show, even to the Super Admin (API builds: {@link API_HIDDEN_SUBS}). */
   withheld?: string[];
+  /** The staff account is turned off. Only in the staff list of an API build, for the search. */
+  disabled?: boolean;
 }
 
 /** Any action also gives View; removing View removes everything. */
@@ -704,6 +706,19 @@ interface StaffUserRow {
   disabled_at: string | null;
   person?: Person;
 }
+/** The row as the portal's person. */
+const fromRow = (u: StaffUserRow): Person => ({
+  ...(u.person ?? {
+    id: u.person_id,
+    name: u.name,
+    role: u.role,
+    roleKey: u.role_key ?? undefined,
+    superAdmin: u.super_admin,
+    scope: u.scope,
+    tabs: {},
+  }),
+  ...(u.disabled_at ? { disabled: true } : {}),
+});
 
 /**
  * B26: when someone sees a change made to their access. The portal reads their access again every 5 minutes
@@ -762,6 +777,11 @@ export class AccessService {
   static FOCUS_GAP_MS = 30_000;
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
   private refreshing: Promise<boolean> | null = null;
+  /** The search reads the staff list again when it is older than this. */
+  static STAFF_OLD_MS = 60_000;
+  /** When everyone was last read; 0 while the list is empty or holds its first page only. */
+  private staffAt = 0;
+  private readingStaff: Promise<void> | null = null;
   private lastRefresh = 0;
   private readonly onFocus = () => {
     if (Date.now() - this.lastRefresh >= AccessService.FOCUS_GAP_MS) void this.refresh();
@@ -869,7 +889,7 @@ export class AccessService {
     };
   }
 
-  /** Everyone the portal knows: the sample people (local), or the server's admin users when the person may list them (API). */
+  /** Everyone the portal knows: the sample people (local), or the server's staff accounts when the person may list them (API). */
   readonly all = computed(() => this.people());
   /** The person whose access applies. An id that matches nobody gets no access at all, never the Super Admin's. */
   readonly current = computed(() => {
@@ -1017,10 +1037,20 @@ export class AccessService {
   }
 
   /**
-   * The admin users, for the Super Admin's "View the portal as" list and the Access control pages.
-   * Needs View on Access control › Admin users; anyone else sees only themself.
+   * The search is being used: everyone, also past the first 100, as of a minute ago at most (B12, 26 Dec 2026). An account
+   * made since signing in was never found. What is here already is shown until then, and stays when no answer comes.
    */
-  private async loadRoster(signal?: AbortSignal) {
+  freshStaff() {
+    if (!this.isApi || this.readingStaff || Date.now() - this.staffAt < AccessService.STAFF_OLD_MS) return;
+    if (!canOpenSub(this.current(), 'access', 'admin-users')) return;
+    this.readingStaff = this.loadRoster(undefined, true).finally(() => (this.readingStaff = null));
+  }
+
+  /**
+   * The staff accounts, for the search at the top. Needs View on Access control › Admin users; anyone else sees only themself.
+   * Signing in reads the first page and no more, so the first screen doesn't wait for a long list.
+   */
+  private async loadRoster(signal?: AbortSignal, everyone = false) {
     const self = this.self();
     if (!self) return;
     if (!canOpenSub(self, 'access', 'admin-users')) {
@@ -1028,27 +1058,25 @@ export class AccessService {
       return;
     }
     try {
-      // One call with every person's access tree (backend 1.1, batched on the server).
-      const page = await this.api.get<{ items: StaffUserRow[] }>('/staff/users', { query: { include: 'access', limit: 100 }, signal });
-      const rows = page.items.filter((u) => !u.disabled_at);
-      this.people.set(
-        rows.map((u) =>
-          u.person_id === self.id
-            ? self
-            : (u.person ??
-              ({
-                id: u.person_id,
-                name: u.name,
-                role: u.role,
-                roleKey: u.role_key ?? undefined,
-                superAdmin: u.super_admin,
-                scope: u.scope,
-                tabs: {},
-              } as Person)),
-        ),
-      );
+      const rows: StaffUserRow[] = [];
+      let cursor: string | null = null;
+      do {
+        // One call with every person's access tree (backend 1.1, batched on the server).
+        const page: { items: StaffUserRow[]; next_cursor?: string | null } = await this.api.get('/staff/users', {
+          query: { include: 'access', limit: everyone ? 500 : 100, cursor },
+          signal,
+        });
+        rows.push(...page.items);
+        cursor = page.next_cursor ?? null;
+      } while (everyone && cursor && rows.length < 10_000);
+      // Signed out, or someone else signed in, while the answer was on its way.
+      if (this.self()?.id !== self.id) return;
+      this.people.set(rows.map((u) => (u.person_id === self.id ? self : fromRow(u))));
+      this.staffAt = cursor ? 0 : Date.now();
     } catch {
-      this.people.set([self]);
+      if (!this.people().length) this.people.set([self]);
+      // Asked again soon, but not at every letter typed.
+      if (everyone) this.staffAt = Date.now() - AccessService.STAFF_OLD_MS + 10_000;
     }
   }
 
@@ -1293,6 +1321,7 @@ export class AccessService {
     this.own = null;
     this.viewEnded.set('');
     this.people.set([]);
+    this.staffAt = 0;
   }
 
   /** A 401 on a signed-in call: drop the session and go back to sign-in, saying why. */

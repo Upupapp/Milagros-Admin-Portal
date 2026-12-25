@@ -567,7 +567,7 @@ const MAIN_PAGES: PageConfig[] = [
     stats: [
       ['Barangays', '27', 'pin', 'blue'],
       ['People, 2020 census', '57,538', 'users', 'green'],
-      ['Status labels', '18', 'tag', 'gold'],
+      ['People per km²', '102', 'layers', 'gold'],
       ['Land area', '565.30 km²', 'layout', 'slate'],
     ],
     title: 'The 27 barangays',

@@ -18,6 +18,7 @@ import { FAQ_ITEMS } from './sakuna-faq';
 import { sidebarPlace } from './resident-groups';
 import { num } from './money';
 import { noticeLinkOpens } from './staff-notices-api';
+import { StaffPassword } from './staff-password';
 
 export const TYPE_LABEL: Record<ResultType, string> = {
   page: 'Pages',
@@ -85,6 +86,7 @@ export class SearchService {
   private readonly data = inject(PageData);
   private readonly store = inject(PageStore);
   private readonly searches = inject(ListSearches);
+  private readonly passwords = inject(StaffPassword);
   private readonly owner = computed(() => this.searches.who());
   /**
    * What the person looked for last. It can be a person's name and the municipality's computers are shared (25 Dec 2026), so
@@ -104,8 +106,8 @@ export class SearchService {
   /**
    * Every findable thing, for this person only. Rebuilt when their access or the data changes. An API build indexes only
    * what is live (owner, 23 Nov 2026: sample data is never passed off as live): pages, the services and programs a grant
-   * names, the server's admin users and the barangays. The portal's sample rows, cards and page actions are the
-   * sample-data build's only; its records come from the server's own search (`askRecords`).
+   * names, three tasks, the server's staff accounts and the barangays. The portal's sample rows, cards and page actions are
+   * the sample-data build's only; its records come from the server's own search (`askRecords`).
    */
   private readonly entries = computed<Entry[]>(() => {
     const me = this.access.current();
@@ -229,18 +231,37 @@ export class SearchService {
       });
     }
 
+    // Tasks with a page of their own, each by that page's own rule (B24, 26 Dec 2026: "create account" found nothing).
+    if (api && !this.access.viewingAs()) {
+      const task = (title: string, subtitle: string, text: string, icon: string, link: string[]) =>
+        out.push({ type: 'action', title, subtitle, text, icon, link });
+      const gives = can(me, 'access', 'Permissions', 'Grant');
+      if (gives && canOpenSub(me, 'access', 'admin-users'))
+        task('Create staff account', 'In Access control › Admin users', 'add new admin user colleague', 'users', [
+          '/access/admin-users/create',
+        ]);
+      if (gives && canOpenSub(me, 'access', 'roles'))
+        task('New role', 'In Access control › Roles', 'add create make a role', 'shield', ['/access/roles/new']);
+      if (this.passwords.offered()) task('Change password', 'Your own account', 'new password', 'lock', ['/account/password']);
+    }
+
     if (canOpenSub(me, 'access', 'admin-users')) {
       const editor = canOpenSub(me, 'access', 'permissions');
       for (const p of this.access.all()) {
-        const scope = p.scope === 'lgu' ? 'Whole LGU' : 'Brgy. ' + p.scope.join(', ');
+        const area = p.scope === 'lgu' ? 'Whole LGU' : p.scope.length ? 'Brgy. ' + p.scope.join(', ') : 'No barangays yet';
         out.push({
           type: 'person',
           title: p.name,
-          subtitle: p.role + ' · ' + scope,
+          subtitle: [p.role, area, p.disabled ? 'Turned off' : ''].filter(Boolean).join(' · '),
           text: Object.keys(p.tabs).join(' '),
           icon: 'users',
-          link: editor && !p.superAdmin ? ['/', 'access', 'permissions'] : ['/', 'access', 'admin-users'],
-          params: editor && !p.superAdmin ? { person: p.id } : undefined,
+          // One page per person (owner, 18 Dec 2026): Admin users with this person open. A name led past it to the ticks of
+          // what they can do, and one's own name to "can't be changed here" (B12). The sample build keeps its two pages.
+          ...(api
+            ? { link: ['/', 'access', 'admin-users'], params: { person: p.id } }
+            : editor && !p.superAdmin
+              ? { link: ['/', 'access', 'permissions'], params: { person: p.id } }
+              : { link: ['/', 'access', 'admin-users'] }),
         });
       }
     }
@@ -293,6 +314,7 @@ export class SearchService {
    */
   askRecords(query: string) {
     if (this.access.mode !== 'api') return;
+    if (query.trim().length >= RECORDS_MIN) this.access.freshStaff();
     clearTimeout(this.pause);
     const n = ++this.ask,
       q = query.trim(),
