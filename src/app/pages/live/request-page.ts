@@ -90,6 +90,9 @@ function requestAccessText(e: ApiError): string {
 /** Release refusals that are about the claim code or ID typed in the release form. */
 const RELEASE_FIELD_CODES = new Set(['CLAIM_CODE_MISMATCH', 'CLAIM_CODE_EXPIRED', 'CLAIM_CODE_REQUIRED', 'FULL_ID_NOT_ALLOWED']);
 
+/** Refusals that mean the request has moved on (another step, someone else's claim, paid or closed): it is read again. */
+const MOVED_ON = new Set(['ILLEGAL_TRANSITION', 'ALREADY_CLAIMED', 'ALREADY_PAID', 'REQUEST_CLOSED']);
+
 export function requestError(e: unknown): string {
   if (e instanceof ApiError && REQUEST_COPY[e.code]) return REQUEST_COPY[e.code];
   if (e instanceof ApiError && e.status === 400 && e.serverMessage && e.code !== 'VALIDATION_FAILED') return e.serverMessage + '.';
@@ -229,7 +232,7 @@ export function requestError(e: unknown): string {
 
         <section class="card stack next" aria-labelledby="n-h" aria-live="polite">
           <h2 id="n-h" tabindex="-1">Next step</h2>
-          @if (d.can_work && !CLOSED.has(d.status)) {
+          @if (canWork() && !CLOSED.has(d.status)) {
             <div class="claim">
               @if (d.claimed_by_name) {
                 <span class="muted">{{ mineClaim() ? 'You are working on this.' : d.claimed_by_name + ' is working on this.' }}</span>
@@ -268,7 +271,8 @@ export function requestError(e: unknown): string {
                       <option value="" [selected]="!payForm()">As the program gives it</option>
                       @for (f of payForms; track f) { <option [value]="f" [selected]="payForm() === f">{{ f }}</option> }
                     </select></label>
-                    <label class="field" style="flex: 1 1 160px">Amount released, ₱ (Optional)<input type="number" min="0.01" step="0.01" inputmode="decimal" [value]="payAmount()" (input)="payAmount.set($any($event.target).value)" placeholder="5000.00" [attr.aria-invalid]="payAmountBad() ? 'true' : null" /></label>
+                    <!-- [attr.value] only fills the box when it opens. [value] wrote into it at every key: going back over 5000.00 dropped the point, and "50" typed next made 500050 (review, 25 Dec 2026). -->
+                    <label class="field" style="flex: 1 1 160px">Amount released, ₱ (Optional)<input type="number" min="0.01" step="0.01" inputmode="decimal" [attr.value]="payAmount()" (input)="payAmount.set($any($event.target).value)" placeholder="5000.00" [attr.aria-invalid]="payAmountBad() ? 'true' : null" /></label>
                   </div>
                   @if (payAmountBad()) { <p class="note bad" role="alert">Enter the amount in pesos, more than zero (for example 5000 or 5000.50), or leave it blank.</p> }
                   @if (payForm() === 'Goods' || payForm() === 'Service') { <label class="field">What was given (Optional)<input type="text" maxlength="500" [value]="payWhat()" (input)="payWhat.set($any($event.target).value)" /></label> }
@@ -294,7 +298,7 @@ export function requestError(e: unknown): string {
             @else if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
             @if (d.wrong_level) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
             @else if (lockedLine()) { <p class="muted">{{ lockedLine() }}</p> }
-            @if (d.status === 'Mark to Release' && d.can_work) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="confirmReissue.set(true)">Send the resident a new claim code</button> }
+            @if (d.status === 'Mark to Release' && canWork()) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="confirmReissue.set(true)">Send the resident a new claim code</button> }
             @if (confirmReissue()) {
               <app-confirm-dialog title="Send a new claim code?" confirmLabel="Send new code" [busy]="busy()" (confirm)="reissue()" (cancel)="confirmReissue.set(false)">
                 <p>The resident's current claim code stops working, and they get a notice with the new one. Send it only if they lost the code or it expired.</p>
@@ -543,10 +547,19 @@ export class LiveRequestPage {
       ? 'Requirements are ticked while the request is being checked.'
       : 'Your access does not include ticking requirements here.';
   });
+  /**
+   * Claiming a request, ticking its requirements and sending a new claim code all need Process on its item. An older
+   * server's `can_work` leaves that out, so someone who can only view got buttons that were refused (review, 25 Dec 2026).
+   */
+  protected readonly canWork = computed(() => {
+    const d = this.r();
+    const me = this.access.current();
+    return !!d && !!me && d.can_work && can(me, d.kind, d.item, 'Process');
+  });
   /** Ticking needs Process on the item, which the server reports as a working "Flag a requirement" step. */
   protected readonly canTick = computed(() => {
     const d = this.r();
-    return !!d && d.can_work && TICKABLE.has(d.status) && !d.wrong_level && !d.missing_actions.includes('Process');
+    return !!d && this.canWork() && TICKABLE.has(d.status) && !d.wrong_level && !d.missing_actions.includes('Process');
   });
   /**
    * How an unpaid fee gets paid, for everyone who cannot record it: the resident's GCash or Maya payment goes through in
@@ -829,7 +842,7 @@ export class LiveRequestPage {
       } else {
         if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') this.cashierRefused.set(true);
         this.problem.set(requestError(e));
-        if (e instanceof ApiError && (e.code === 'ILLEGAL_TRANSITION' || e.code === 'ALREADY_CLAIMED')) {
+        if (e instanceof ApiError && MOVED_ON.has(e.code)) {
           this.step.set(null);
           await this.load();
         }
@@ -931,7 +944,7 @@ export class LiveRequestPage {
   /** Who takes the steps this person can't, from the steps the server locked and the request's own office. */
   protected readonly lockedLine = computed(() => {
     const d = this.r();
-    return d ? whoDoesIt(d.steps, { office: d.request?.office, handledBy: d.handled_by }) : '';
+    return d ? whoDoesIt(d.steps, { tab: d.kind, item: d.item, office: d.request?.office, handledBy: d.handled_by }) : '';
   });
 
   /**

@@ -754,11 +754,13 @@ describe('DB-23 Tulong overview', () => {
     };
     const { block } = await render(TulongOverview, { ...t, queue: ok({ ...t.queue.data, awaiting_release: awaiting }) });
     const b = block('Approved, waiting for release');
-    // GF-08 (T-5), Kim-approved substitute 6: references, "Amount: not recorded" and the decided day pills (Q-68).
-    expect(b).toContain('TUL-2026-0001 Barangay Clearance · Tawad · Approved Amount: not recorded 4 days');
-    expect(b).toContain('TUL-2026-0002 Barangay Clearance · Tawad · Ready for pickup Amount: not recorded 2 days');
+    // GF-08 (T-5), Kim-approved substitute 6: references and the decided day pills (Q-68). An amount can be approved before
+    // the payout and this list doesn't carry it, so a row never says the amount is missing (review, 25 Dec 2026).
+    expect(b).toContain('TUL-2026-0001 Barangay Clearance · Tawad · Approved Payout not recorded yet 4 days');
+    expect(b).toContain('TUL-2026-0002 Barangay Clearance · Tawad · Ready for pickup Payout not recorded yet 2 days');
+    expect(b).not.toContain('Amount');
     expect(b).toContain('1 more on Payouts.');
-    expect(b).toContain('amounts are fixed when the payout is recorded');
+    expect(b).toContain('3 applications · the payout is recorded at release');
     expect(b).not.toContain('₱');
   });
 });

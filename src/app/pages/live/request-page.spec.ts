@@ -247,6 +247,19 @@ describe('FE-15 request page, API build', () => {
     expect(t.rows().length).toBe(0);
   });
 
+  it('names the office that can take a step on a Tulong application, not the one written on the program (review, 25 Dec 2026)', async () => {
+    const t = setup(
+      detail('Mark to Release', 5, {
+        steps: [{ ...step('Release', 'Release', 'Released'), allowed: false }],
+        request: { office: 'Office of the Mayor' },
+      }),
+    );
+    await until(() => !!t.el.querySelector('h1'), t.tick);
+    const next = t.norm(t.el.querySelector('[aria-labelledby="n-h"]'));
+    expect(next).toContain('Releasing is done by staff at the Municipal Social Welfare and Development Office.');
+    expect(next).not.toContain('Office of the Mayor');
+  });
+
   it('leads a Dokyu request back to the request queue, with its Payment tab', async () => {
     const t = setup(
       detail('Approved', 2, {

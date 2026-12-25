@@ -7,8 +7,10 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiClient, ApiError } from '../../core/api-client';
 import { FilesApi } from '../../core/files-api';
+import { ResidentsApi } from '../../core/residents-api';
 import { Payment, RequestDetail, ServicesApi } from '../../core/services-api';
 import { until } from '../../../testing/until';
+import { LiveAppeals } from './appeals';
 import { LiveRequestPage } from './request-page';
 import { LiveDokyuPickup } from './dokyu-pickup';
 import { LiveDokyuCatalogueReference } from './dokyu-catalogue-reference';
@@ -141,6 +143,62 @@ describe('E2E2-03 a refused action keeps the request on screen', () => {
   });
 });
 
+describe('A request that moved on is read again after the refusal (review, 25 Dec 2026)', () => {
+  it('a payment that was saved while its answer got lost shows as paid once Record is pressed again', async () => {
+    const paid = detail({
+      paid: true,
+      payment: {
+        required: true,
+        fee: '₱50',
+        needs_fee: false,
+        paid: true,
+        method: 'Onsite',
+        reference: 'PAY-2026-0001',
+        or_number: '0012345',
+      },
+    });
+    const pay = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'))
+      .mockRejectedValue(new ApiError(409, 'ALREADY_PAID', 'Already paid'));
+    const t = page(who('treasurer-staff', 'lgu'), {
+      request: vi.fn().mockResolvedValueOnce(detail()).mockResolvedValue(paid),
+      pay,
+    });
+    await until(() => !!t.button('Payment'), t.tick);
+    t.button('Payment')!.click();
+    t.tick();
+    const or = document.querySelector<HTMLInputElement>('input[aria-describedby^="or-hint"]')!;
+    or.value = '0012345';
+    or.dispatchEvent(new Event('input'));
+    t.tick();
+    t.button('Record ₱50')!.click();
+    await until(() => t.text().includes("The server can't be reached") && !t.button('Record ₱50')!.disabled, t.tick);
+    expect(t.text()).toContain('Not yet paid');
+    t.button('Record ₱50')!.click();
+    await until(() => t.text().includes('PAY-2026-0001'), t.tick);
+    expect(t.text()).toContain('This request is already paid.');
+    expect(t.text()).not.toContain('Not yet paid');
+    expect(t.button('Record ₱50')).toBeUndefined();
+  });
+
+  it('a request that was closed meanwhile shows its new status, with nothing left to press', async () => {
+    const claim = vi.fn().mockRejectedValue(new ApiError(409, 'REQUEST_CLOSED', 'The request is Cancelled'));
+    const t = page(who('barangay-secretary', ['Tawad']), {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce(detail())
+        .mockResolvedValue(detail({ status: 'Cancelled' })),
+      claim,
+    });
+    await until(() => !!t.button('Claim it'), t.tick);
+    t.button('Claim it')!.click();
+    await until(() => t.el.querySelector('.band .pill.state')?.textContent?.trim() === 'Cancelled', t.tick);
+    expect(t.button('Claim it')).toBeUndefined();
+    expect(t.text()).toContain('This request is closed');
+  });
+});
+
 describe('E2E2-14 claim-code reissue asks first', () => {
   it('sends a new code only after the confirmation', async () => {
     const reissueClaimCode = vi.fn().mockResolvedValue(detail({ status: 'Mark to Release' } as Partial<RequestDetail>));
@@ -168,6 +226,79 @@ describe('E2E2-14 claim-code reissue asks first', () => {
       .find((b) => b.textContent?.trim() === 'Send new code')!
       .dispatchEvent(new Event('click'));
     await until(() => reissueClaimCode.mock.calls.length === 1, t.tick);
+  });
+});
+
+describe('What needs Process or Approve is offered only to someone who has it (review, 25 Dec 2026)', () => {
+  // Today's server answers can_work: true to everyone at the request's level, also to someone who can only view.
+  const viewer = () => who('mayor', 'lgu', { 'Barangay Clearance': ['View'] });
+  const ready = {
+    status: 'Mark to Release',
+    payment: { required: true, fee: '₱50', needs_fee: false, paid: true, method: 'Onsite', reference: 'PAY-2026-0001' },
+  } as Partial<RequestDetail>;
+  /** While an appeal waits, its only steps need Approve, so the server names no missing Process. */
+  const appealed = {
+    status: 'Under Review',
+    appeal_state: 'open',
+    missing_actions: ['Approve'],
+    requirements: [{ label: 'Valid ID', mandatory: true, received: false, flag: null, file_ids: [] }],
+  } as Partial<RequestDetail>;
+
+  it('claiming and a new claim code', async () => {
+    for (const over of [{}, ready]) {
+      TestBed.resetTestingModule();
+      const t = page(viewer(), { request: vi.fn().mockResolvedValue(detail(over)) });
+      await until(() => t.text().includes('DOK-2026-0001'), t.tick);
+      expect(t.button('Claim it')).toBeUndefined();
+      expect(t.button('Send the resident a new claim code')).toBeUndefined();
+    }
+    TestBed.resetTestingModule();
+    const t = page(who('barangay-secretary', ['Tawad'], { 'Barangay Clearance': ['View', 'Process'] }), {
+      request: vi.fn().mockResolvedValue(detail(ready)),
+    });
+    await until(() => !!t.button('Claim it'), t.tick);
+    expect(t.button('Send the resident a new claim code')).toBeTruthy();
+  });
+
+  it('ticking a requirement while an appeal waits', async () => {
+    for (const [person, boxes] of [
+      [viewer(), 0],
+      [who('barangay-secretary', ['Tawad'], { 'Barangay Clearance': ['View', 'Process'] }), 1],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const t = page(person, { request: vi.fn().mockResolvedValue(detail(appealed)) });
+      await until(() => !!t.button(/^\s*Requirements/), t.tick);
+      t.button(/^\s*Requirements/)!.click();
+      t.tick();
+      expect(t.el.querySelectorAll('.req').length).toBe(1);
+      expect(t.el.querySelectorAll('.req input[type=checkbox]').length, person.role).toBe(boxes);
+    }
+  });
+
+  it('Decide on an appeal in Rejected & appeals; everyone else gets Open', async () => {
+    const row = detail({ ...appealed, reference_no: 'DOK-2026-0009' });
+    for (const [person, action] of [
+      [viewer(), 'Open'],
+      [who('barangay-secretary', ['Tawad'], { 'Barangay Clearance': ['View', 'Process', 'Release'] }), 'Open'],
+      [who('punong-barangay', ['Tawad']), 'Decide'],
+    ] as const) {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL') } },
+          { provide: ServicesApi, useValue: { requests: vi.fn().mockResolvedValue({ items: [row], total: 1, next_cursor: null }) } },
+          { provide: ResidentsApi, useValue: {} },
+        ],
+      });
+      const fixture = TestBed.createComponent(LiveAppeals);
+      const link = () => (fixture.nativeElement as HTMLElement).querySelector('li.row a.btn');
+      await until(
+        () => !!link(),
+        () => fixture.detectChanges(),
+      );
+      expect(link()!.textContent!.trim(), person.role).toBe(action);
+    }
   });
 });
 

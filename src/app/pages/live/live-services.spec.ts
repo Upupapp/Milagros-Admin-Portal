@@ -58,6 +58,20 @@ describe('services from the server (API mode, A3)', () => {
   }
   const calls = (path: string, method = 'GET') => api.calls.filter((c) => c.path === path && c.method === method);
   const query = (path: string) => new URLSearchParams(calls(path).pop()?.search ?? '');
+  /** What is put into a box from now on, by the person typing (`type`) or by the page itself. */
+  const putInto = (box: HTMLInputElement) => {
+    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+    const put: string[] = [];
+    Object.defineProperty(box, 'value', {
+      configurable: true,
+      get: () => value.get!.call(box),
+      set: (v: string) => {
+        put.push(v);
+        value.set!.call(box, v);
+      },
+    });
+    return put;
+  };
 
   beforeEach(() => {
     sessionStorage.clear();
@@ -300,11 +314,14 @@ describe('services from the server (API mode, A3)', () => {
     expect(text()).not.toContain('Amount approved'); // an older server sends none
     click('Approve');
     const amount = () => body.querySelector<HTMLInputElement>('[role=dialog] input[type=number]')!;
+    const approvedBox = putInto(amount());
     type(amount(), '1000000.01');
     click('Approve', '[role=dialog] button.go');
     expect(text()).toContain('Enter the amount in pesos, more than zero and up to 1,000,000');
     expect(calls('/staff/requests/tul-1/transition', 'POST').length).toBe(0);
     type(amount(), '5000');
+    // Only what was typed: a page that writes into the box at every key makes the browser drop the decimal point.
+    expect(approvedBox).toEqual(['1000000.01', '5000']);
     click('Approve', '[role=dialog] button.go');
     await settle(() => calls('/staff/requests/tul-1/transition', 'POST').length === 1 && !text().includes('Saving…'));
     expect(calls('/staff/requests/tul-1/transition', 'POST')[0].body).toMatchObject({ to: 'Approved', amount_approved_centavos: 500_000 });
@@ -315,6 +332,9 @@ describe('services from the server (API mode, A3)', () => {
     expect(text()).toContain('₱5,000.00');
     click('Release');
     expect(field('Amount released')!.value).toBe('5000.00');
+    const releasedBox = putInto(field('Amount released')!);
+    type(field('Amount released'), '5000.5');
+    expect(releasedBox).toEqual(['5000.5']);
   });
 
   it('records an appeal with the grounds, and the decision needs a reason', async () => {
@@ -694,8 +714,11 @@ describe('services from the server (API mode, A3)', () => {
     );
     expect((field('Why is it refunded?') as unknown as HTMLTextAreaElement).rows).toBe(3);
     type(field('Why is it refunded?'), 'Recorded on the wrong request.');
+    const reads = calls('/staff/payments').length;
     click('Refund', '[role=alertdialog] button.danger');
-    await settle(() => calls('/staff/payments/pay-9/refund', 'POST').length === 1 && text().includes('Refunded'));
+    // The list is read again afterwards: the fee can wait at the counter again, as a new payment (review, 25 Dec 2026).
+    await settle(() => calls('/staff/payments').length > reads && text().includes('PAY-2026-0009 refunded.'));
+    expect(calls('/staff/payments/pay-9/refund', 'POST').length).toBe(1);
   });
 
   it('shows a view-only person the request and the service with no actions', async () => {

@@ -123,7 +123,8 @@ export function decisionErrors(e: unknown, kind: DecisionKind, other: (e: unknow
       @if (askAmount()) {
         <div class="field">
           <label [for]="id + '-amt'">Amount approved, ₱ (Optional)</label>
-          <input #amountBox type="number" [id]="id + '-amt'" min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="5000.00" [value]="amount()" [disabled]="busy()" (input)="typeAmount($any($event.target))" [attr.aria-invalid]="!!shown('amount')" [attr.aria-describedby]="id + '-amt-h' + (shown('amount') ? ' ' + id + '-amt-e' : '')" />
+          <!-- [attr.value] only fills a new box; [value] wrote into it at every key, which dropped the decimal point (review, 25 Dec 2026). -->
+          <input #amountBox type="number" [id]="id + '-amt'" min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="5000.00" [attr.value]="amount()" [disabled]="busy()" (input)="typeAmount($any($event.target))" [attr.aria-invalid]="!!shown('amount')" [attr.aria-describedby]="id + '-amt-h' + (shown('amount') ? ' ' + id + '-amt-e' : '')" />
           <div class="under"><span [id]="id + '-amt-h'">The resident sees this amount. Release can still record what was actually given.</span></div>
           @if (shown('amount'); as m) { <span class="ferr" [id]="id + '-amt-e'">{{ m }}</span> }
         </div>

@@ -58,7 +58,7 @@ const PAGE = 50;
               <td style="text-align: right; white-space: nowrap">
                 @if (p.status === 'pending' && p.provider === 'counter') {
                   @if (requestClosed(p)) { <span class="muted who">The request is {{ p.request_status!.toLowerCase() }}, so nothing is collected.</span> }
-                  @else if (canMark(p)) { <button type="button" class="btn small" [disabled]="busy()" (click)="orNumber.set(''); confirming.set(p)">Mark paid</button> }
+                  @else if (canMark(p)) { <button type="button" class="btn small" [disabled]="busy()" (click)="askPaid(p)">Mark paid</button> }
                   @else { <span class="muted who">{{ whoRecords(p) }}</span> }
                 }
                 @if (voided(p)) { <span class="muted who">Not collected: the request was {{ (p.request_status || 'closed').toLowerCase() }}.</span> }
@@ -178,8 +178,11 @@ export class LivePayments {
   }
 
   protected readonly noAccess = signal('');
+  /** Goes up with every read, so an answer for an older filter, barangay or page is left out (as in dokyu-pickup.ts). */
+  private epoch = 0;
 
   async load(cursor: string | null = null) {
+    const epoch = ++this.epoch;
     this.loading.set(true);
     this.error.set('');
     this.noAccess.set('');
@@ -191,16 +194,18 @@ export class LivePayments {
         limit: PAGE,
         cursor: cursor ?? undefined,
       });
+      if (epoch !== this.epoch) return;
       this.items.update((all) => (cursor ? [...all, ...r.items.filter((x) => !all.some((y) => y.id === x.id))] : r.items));
       this.count.set(typeof r.total === 'number' ? r.total : null);
       this.next.set(r.next_cursor ?? null);
     } catch (e) {
+      if (epoch !== this.epoch) return;
       if (!cursor) this.items.set([]);
       // v1.1.2+: a top-bar barangay outside the person's scope answers 403 OUT_OF_SCOPE; say so plainly, not as an error.
       if (e instanceof ApiError && e.code === 'OUT_OF_SCOPE') this.noAccess.set(noAccessText(this.scope(), 'payments'));
       else this.error.set(describeError(e));
     } finally {
-      this.loading.set(false);
+      if (epoch === this.epoch) this.loading.set(false);
     }
   }
 
@@ -229,6 +234,13 @@ export class LivePayments {
     if (p.handled_by === 'barangay') return "The Barangay Treasurer or the Municipal Treasurer's Office records it.";
     if (p.handled_by === 'lgu' || p.handled_by === 'municipal') return "The Municipal Treasurer's Office records it.";
     return "The Treasurer's office for this fee records it.";
+  }
+  /** The payment the receipt number was typed for: after a failed Mark paid it is still there for that one, never for another. */
+  private orFor = '';
+  protected askPaid(p: Payment) {
+    if (this.orFor !== p.id) this.orNumber.set('');
+    this.orFor = p.id;
+    this.confirming.set(p);
   }
   /** The payment being marked, so a WRONG_LEVEL refusal hides Mark paid on that row only. */
   private pendingId: string | null = null;
@@ -287,13 +299,15 @@ export class LivePayments {
       this.confirming.set(null);
       this.notice.set(done);
       this.toasts.success(done);
+      // After a refund the fee can wait at the counter again, as a new payment that this answer doesn't carry.
+      if (this.pendingAction === 'refund') await this.load();
     } catch (e) {
       this.refunding.set(null);
       this.confirming.set(null);
       if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') this.cashierRefused.set(true);
       if (e instanceof ApiError && e.code === 'WRONG_LEVEL') {
         if (this.pendingId) this.levelRefused.update((s) => new Set([...s, this.pendingId!]));
-        this.problem.set(
+        this.failed(
           this.pendingAction === 'refund'
             ? "This fee was paid at the Municipal Treasurer's Office, so it cannot be refunded at the barangay."
             : "This fee is paid at the Municipal Treasurer's Office, so it cannot be recorded at the barangay.",
@@ -301,7 +315,7 @@ export class LivePayments {
         return;
       }
       if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') {
-        this.problem.set(
+        this.failed(
           this.pendingAction === 'refund'
             ? "Only the Municipal Treasurer's Office gives refunds. Ask a cashier to refund it."
             : "Only the Municipal Treasurer's Office records payments. Ask a cashier to record it.",
@@ -309,7 +323,7 @@ export class LivePayments {
         return;
       }
       const said = describeError(e).replace(/([^.!?])$/, '$1.');
-      this.problem.set(
+      this.failed(
         isConflict(e)
           ? 'Someone else changed this payment. The list has been reloaded.'
           : said + (e instanceof ApiError && e.status === 409 ? ' The list has been reloaded.' : ''),
@@ -318,6 +332,12 @@ export class LivePayments {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** Why it didn't go through: above the table, and as a toast, because the row can be far below that line. */
+  private failed(why: string) {
+    this.problem.set(why);
+    this.toasts.error(why);
   }
 
   protected date = fmtDate;

@@ -213,7 +213,9 @@ describe('working a request', () => {
     press('Mark to release');
     // Release is not in their access.
     expect(buttons().some((b) => b.textContent!.trim() === 'Release')).toBe(false);
-    expect(body.querySelector('[aria-labelledby="n-h"]')!.textContent).toMatch(/Releasing is done by staff at the /);
+    expect(body.querySelector('[aria-labelledby="n-h"]')!.textContent).toContain(
+      'Releasing is done by staff at the Municipal Social Welfare and Development Office.',
+    );
     // The queue shows the same status.
     await go('/tulong/applications');
     harness.detectChanges();

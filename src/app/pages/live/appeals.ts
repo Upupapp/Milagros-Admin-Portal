@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AccessService, canOpenSub } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
@@ -286,9 +286,9 @@ export class LiveAppeals {
   protected toggle(lane: Lane) {
     this.open.update((o) => ({ ...o, [lane]: !o[lane] }));
   }
-  /** Decide is the main action on an appeal this person may work on; everything else opens the request. */
+  /** Decide is the main action on an appeal this person may decide (Approve on its item); everything else opens the request. */
   protected decide(r: RequestRow) {
-    return r.appeal_state === 'open' && r.can_work;
+    return r.appeal_state === 'open' && r.can_work && can(this.access.current(), r.kind, r.item, 'Approve');
   }
   protected date = fmtDate;
   protected tone = toneOf;

@@ -9,6 +9,7 @@ import { ApiError, describeError } from '../../core/api-client';
 import { dateTime, placeholderDate } from '../../core/dates';
 import { FilesApi } from '../../core/files-api';
 import { Payment, RequestDetail, ServiceDetail, ServicesApi } from '../../core/services-api';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 import { DokyuQueueBoard } from '../board/dokyu-queue-board';
 import { RequestRequirements, ReqRow, TICK_NOTE, requirementKind } from '../request-requirements';
@@ -218,6 +219,93 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
     );
     expect(t.text()).not.toContain('The request is Cancelled');
     await until(() => (t.services.payments as ReturnType<typeof vi.fn>).mock.calls.length >= 2, t.tick);
+  });
+});
+
+describe('Transactions on a slow line (review, 25 Dec 2026)', () => {
+  const dialog = () => document.querySelector<HTMLElement>('[role=alertdialog]');
+
+  it('keeps the receipt number typed for a payment that did not go through, and empties the box only for another one', async () => {
+    const markPaid = vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', 'Network error'));
+    const list = [pay('3', { request_status: 'Approved' }), pay('4', { request_status: 'Approved' })];
+    const t = transactions(treasurer, list, { markPaid });
+    await until(() => !!t.row('PAY-2026-0004'), t.tick);
+    const ask = (ref: string) => {
+      t.button(t.row(ref), 'Mark paid')!.click();
+      t.tick();
+      return dialog()!.querySelector('input')!;
+    };
+    const or = ask('PAY-2026-0003');
+    or.value = '0012345';
+    or.dispatchEvent(new Event('input'));
+    t.tick();
+    t.button(dialog()!, 'Mark paid')!.dispatchEvent(new Event('click'));
+    const why = "The server can't be reached. Check your connection and try again.";
+    await until(() => t.text().includes(why) && !t.button(t.row('PAY-2026-0003'), 'Mark paid')!.disabled, t.tick);
+    expect(dialog()).toBeNull();
+    // The line above the table can be out of sight, so the reason comes as a toast too.
+    const toasts = TestBed.inject(Toasts);
+    expect(toasts.list().map((x) => [x.tone, x.text])).toEqual([['error', why]]);
+    toasts.clear();
+    expect(ask('PAY-2026-0003').value).toBe('0012345');
+    t.button(dialog()!, 'Cancel')!.click();
+    t.tick();
+    expect(ask('PAY-2026-0004').value).toBe('');
+  });
+
+  it('reads the list again after a refund, so a fee that waits at the counter again is on it', async () => {
+    const paid = pay('2', { status: 'paid', paid_at: '2026-11-17T02:00:00Z', request_status: 'Under Verification' });
+    const refunded = { ...paid, status: 'refunded', refunded_centavos: 15500, version: 2 } as Payment;
+    const again = pay('5', { request_status: 'Under Verification' });
+    const payments = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [paid], next_cursor: null })
+      .mockResolvedValue({ items: [again, refunded], next_cursor: null });
+    const t = transactions(treasurer, [], { payments, refund: vi.fn().mockResolvedValue(refunded) });
+    await until(() => !!t.row('PAY-2026-0002'), t.tick);
+    t.button(t.row('PAY-2026-0002'), 'Refund')!.click();
+    t.tick();
+    const reason = dialog()!.querySelector('textarea')!;
+    reason.value = 'Recorded on the wrong request.';
+    reason.dispatchEvent(new Event('input'));
+    t.tick();
+    t.button(dialog()!, 'Refund')!.dispatchEvent(new Event('click'));
+    await until(() => !!t.row('PAY-2026-0005'), t.tick);
+    expect(t.button(t.row('PAY-2026-0005'), 'Mark paid')).toBeTruthy();
+    expect(t.row('PAY-2026-0002').textContent).toContain('Refunded');
+    expect(t.text()).toContain('PAY-2026-0002 refunded.');
+  });
+
+  it('shows the list of the filter pressed last, in whatever order the answers arrive', async () => {
+    const answer: Record<string, (v: unknown) => void> = {};
+    const payments = vi.fn((q: { status?: string }) =>
+      q.status ? new Promise((done) => (answer[q.status!] = done)) : Promise.resolve({ items: [], next_cursor: null }),
+    );
+    const t = transactions(treasurer, [], { payments });
+    await until(() => t.text().includes('No payments yet.'), t.tick);
+    const load = vi.spyOn(t.fixture.componentInstance, 'load');
+    for (const filter of ['Paid', 'Refunded', 'Pending']) {
+      t.button(t.el, filter)!.click();
+      t.tick();
+    }
+    expect(Object.keys(answer)).toEqual(['paid', 'refunded', 'pending']);
+    // An older answer first: not shown, and the page still waits for the newest one.
+    answer['paid']({ items: [pay('1', { status: 'paid' })], total: 90, next_cursor: 'more' });
+    await load.mock.results[0].value;
+    t.tick();
+    expect(t.row('PAY-2026-0001')).toBeUndefined();
+    const list = t.el.querySelector('[aria-labelledby="tx-h"]')!;
+    expect(list.getAttribute('aria-busy')).toBe('true');
+    answer['pending']({ items: [pay('4', { request_status: 'Approved' })], total: 1, next_cursor: null });
+    await until(() => !!t.row('PAY-2026-0004'), t.tick);
+    // An older answer last: the pending payments, their count and their pages stay.
+    answer['refunded']({ items: [pay('2', { status: 'refunded' })], total: 80, next_cursor: 'more' });
+    await load.mock.results[1].value;
+    t.tick();
+    expect(t.row('PAY-2026-0004')).toBeTruthy();
+    expect(t.row('PAY-2026-0002')).toBeUndefined();
+    expect(list.querySelector('.muted')!.textContent!.trim()).toBe('1 payment');
+    expect(t.button(t.el, 'Show more payments')).toBeUndefined();
   });
 });
 
