@@ -142,7 +142,7 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
   });
 
   it('FI-25: someone whose date of birth nobody knows is added without one; it is never made up', async () => {
-    const { f, page, residents, done, el } = open();
+    const { f, page, residents, done, handed, el } = open();
     page.setHead({ first: 'Juan', born: '1950-01-02', sex: 'Male' });
     page.addOther();
     page.setOther(0, { first: 'Lolo', sex: 'Male', relation: 'Father' });
@@ -164,6 +164,8 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     await page.save();
     expect(residents.addMember.mock.calls[0][1]).toMatchObject({ full_name: 'Lolo Sample', birthdate: null, sex: 'Male' });
     expect(done).toEqual(['family']);
+    // The desk is told whose date is still to be added in Residents (25 Dec 2026).
+    expect(handed[0]).toMatchObject({ noBirthDate: ['Lolo Sample'] });
   });
 
   it('S2.22: reads the household by the head’s account (not the slow resident record) and hands over who was saved', async () => {

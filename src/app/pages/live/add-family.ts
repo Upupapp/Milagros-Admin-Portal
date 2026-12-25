@@ -43,6 +43,8 @@ export interface AddedFamily {
   people: number;
   /** MM-RES-2026-0031, when the server gave it. */
   residentNo: string;
+  /** Who was saved without a date of birth: the check-in page says it is still to be added. */
+  noBirthDate?: string[];
 }
 const mobileOk = (s: string) => /^(?:\+?63|0)?9\d{9}$/.test(s.replace(/[\s\-().]/g, ''));
 const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
@@ -235,13 +237,16 @@ export class AddFamily {
   }
   close() {
     if (this.saving()) return;
-    const typed = Object.values(this.typed()).some(Boolean) || this.others().length > 0;
     if (this.account()) {
       // The head is in the records already: go on with them rather than lose them.
       if (confirm(this.name(this.head()) + ' was added. Close without checking in?')) this.closed.emit();
       return;
     }
-    if (!typed || confirm('Close and discard what you typed?')) this.closed.emit();
+    if (!this.hasTyped() || confirm('Close and discard what you typed?')) this.closed.emit();
+  }
+  /** Something typed or chosen here would be lost: the page around it asks too, before Back leaves it. */
+  hasTyped(): boolean {
+    return Object.values(this.typed()).some(Boolean) || this.others().length > 0 || !!(this.mobile().trim() || this.purok().trim());
   }
   private name(p: Person) {
     return (p.first.trim() + ' ' + p.last.trim()).trim();
@@ -362,13 +367,17 @@ export class AddFamily {
   }
   private finish(family: string) {
     this.finished = true;
-    const h = this.head();
+    const h = this.head(),
+      noBirthDate = this.others()
+        .filter((o) => o.unknownBorn)
+        .map((o) => this.name(o));
     this.added$.emit({
       family,
       head: this.name(h),
       last: h.last.trim(),
       people: 1 + this.others().length,
       residentNo: this.residentNo(),
+      ...(noBirthDate.length && { noBirthDate }),
     });
   }
   /** A refusal shows at the top of the dialog, which may be scrolled down to the button: it is brought into view. */
