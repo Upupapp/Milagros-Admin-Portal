@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
-import { CommandApi, CommandBundle, CommandCase } from '../../core/command-api';
+import { CommandApi, CommandBundle, CommandCase, emptyCommandTriage } from '../../core/command-api';
 import { until } from '../../../testing/until';
 import { LiveCommandPage } from './command-live';
 import { AUTO_REFRESH } from './live-refresh';
@@ -303,5 +303,74 @@ describe('Browser test RG9b: a look-up the server refuses never empties the repo
     expect(page.bundle()).not.toBeNull();
     expect(page.personLookup('p9', 'o2').state).toBe('missing');
     expect(page.personLookup('p9', 'o2').text).toMatch(/^Not found in this office: /);
+  });
+});
+
+describe('Review of the joined work: a long incident’s log is read to its newest entry', () => {
+  const triage = { ...emptyCommandTriage(), decision: 'validate', severity: 'high' };
+  const entry = (n: number, action: string, source = action, snapshot: object = {}, by = 'p-lead') => {
+    const at = new Date(Date.UTC(2026, 11, 25, 1, n)).toISOString();
+    return {
+      id: 'h' + n,
+      action,
+      source,
+      acting_person_id: by,
+      occurred_at: at,
+      recorded_at: at,
+      snapshot: { ...report({ phase: 'responding', triage }), ...snapshot },
+    };
+  };
+  const closing = (people: number, over: object = {}) => ({
+    outcome: 'resolved',
+    summary: `Sample: ${people} people were brought to the chapel.`,
+    people,
+    evidence_ids: [],
+    exception: 'Sample: no signal for photos.',
+    handoff_required: false,
+    no_handoff_reason: 'Sample: no other office is needed.',
+    followup_owner_person_id: null,
+    followup: '',
+    ...over,
+  });
+  const proposed = (n: number, people: number, by?: string) =>
+    entry(n, 'closure', 'closure', { phase: 'closure_review', closure: closing(people) }, by);
+  /** The server's answers: the oldest 25 entries first, then the rest. */
+  const pages = (older: object[], newer: object[]) =>
+    vi.fn(async (_id: string, cursor?: string) =>
+      cursor
+        ? { items: newer, next_cursor: null }
+        : { items: [...older, ...Array.from({ length: 25 - older.length }, (_, i) => entry(5 + i, 'response:update'))], next_cursor: 'p2' },
+    );
+  it('sent back twice: the closing form has the last reason and the last answers, not the first ones', async () => {
+    const history = pages(
+      [proposed(1, 4), entry(2, 'review', 'Sample: say where the family will stay.')],
+      [proposed(40, 9), entry(41, 'review', 'Sample: the photo shows more people.')],
+    );
+    const { page, el } = await render('closure', { start: report({ phase: 'responding', triage }), api: { history } });
+    expect(history).toHaveBeenCalledTimes(2);
+    expect(page.stepLine('closure')).toContain('Sample: the photo shows more people.');
+    expect(page.closure()).toMatchObject({ people: 9, summary: 'Sample: 9 people were brought to the chapel.' });
+    expect(el.textContent).not.toContain('Sample: say where the family will stay.');
+    expect(page.historyCursor()).toBeNull();
+  });
+  it('the review knows who proposed the closure that waits, not who proposed the first one', async () => {
+    const waits = report({
+      phase: 'closure_review',
+      triage,
+      closure: closing(9, { response_revision: 0, proposed_by_user_id: 'u-lead', proposed_at: '2026-12-25T01:40:00Z' }),
+    });
+    const history = pages([proposed(1, 4, 'staff'), entry(2, 'review', 'Sample: say where the family will stay.')], [proposed(40, 9)]);
+    const { page } = await render('closure-review', { start: waits, api: { history } });
+    expect(page.closureByMe()).toBe(false);
+  });
+  it('without a signal halfway nothing half-read is used, and it can be loaded again', async () => {
+    const history = pages([proposed(1, 4), entry(2, 'review', 'Sample: say where the family will stay.')], []);
+    history.mockResolvedValueOnce({ items: [proposed(1, 4)], next_cursor: 'p2' });
+    history.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    const { page } = await render('closure', { start: report({ phase: 'responding', triage }), api: { history } });
+    expect(page.supportingError()).not.toBe('');
+    expect(page.closure().people).toBeNull();
+    await page.loadHistory();
+    expect(page.closure().people).toBe(4);
   });
 });

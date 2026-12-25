@@ -124,7 +124,7 @@ const CASE_VIEWS = ['incident', 'validate', 'dispatch', 'response', 'closure', '
 type ResponseDraft = Omit<Parameters<CommandApi['response']>[1], keyof CommandKey>;
 type ClosureDraft = Omit<CommandClosure, 'response_revision' | 'proposed_by_user_id' | 'proposed_at'>;
 type ResourceHistory = Awaited<ReturnType<CommandApi['resourceHistory']>>['items'][number];
-/** Pages of a team's history read at once (25 events each). */
+/** Pages of an incident's or a team's history read at once (25 events each). */
 const HISTORY_PAGES = 8;
 type Receiving = Awaited<ReturnType<CommandApi['receiving']>>['items'][number];
 interface UploadJob {
@@ -3574,19 +3574,31 @@ export class LiveCommandPage {
       ...Object.fromEntries([...this.closureMine].map((k) => [k, mine[k]])),
     });
   }
+  /**
+   * The incident's log. The server pages from the oldest, so it is read on to its last page, as a team's history is
+   * (25 Dec 2026: past 25 entries the send-back, the earlier answers, "So far" and who proposed the closure were old or
+   * missing). What the page fills in from the log waits for its newest entries.
+   */
   async loadHistory(more = false) {
     const id = this.bundle()?.incident.id,
       epoch = this.epoch,
       version = this.bundle()?.incident.version;
     if (!id) return;
     try {
-      const r = await this.api.history(id, more ? (this.historyCursor() ?? undefined) : undefined, this.controller?.signal);
-      if (epoch === this.epoch && this.bundle()?.incident.version === version) {
-        this.history.set(more ? [...this.history(), ...r.items] : r.items);
-        if (!more) this.suggestResponse();
-        if (!more) this.refillReturned();
-        this.historyCursor.set(r.next_cursor);
+      const rows = more ? [...this.history()] : [];
+      let cursor = more ? this.historyCursor() : null;
+      for (let i = 0; i < HISTORY_PAGES; i++) {
+        const r = await this.api.history(id, cursor ?? undefined, this.controller?.signal);
+        if (epoch !== this.epoch || this.bundle()?.incident.version !== version) return;
+        rows.push(...r.items);
+        cursor = r.next_cursor;
+        if (!cursor) break;
       }
+      this.history.set(rows);
+      this.historyCursor.set(cursor);
+      if (cursor) return;
+      this.suggestResponse();
+      this.refillReturned();
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
