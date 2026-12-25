@@ -27,7 +27,9 @@ suggests as you type.
 - Pages rank first; a queue record that can be opened and worked on ranks above a row in a list.
 - When nothing matches, the closest spelling is offered.
 
-Ctrl+K or Cmd+K focuses the search box. Arrow keys move through suggestions. Recent searches are kept in the browser.
+Ctrl+K or Cmd+K focuses the search box. Arrow keys move through suggestions. Recent searches can be a person's name and the
+computers are shared, so they are held in memory only (25 Dec 2026): a reload, signing out, another person signing in or
+viewing the portal as someone else forgets them.
 
 Search runs in the browser. In the sample-data build it covers everything above. An API build never passes sample
 data off as live (owner, 23 Nov 2026), so it indexes only what is live: pages (not the ones an API build hides,
