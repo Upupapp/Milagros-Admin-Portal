@@ -3,9 +3,10 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../../app.routes';
-import { AccessService } from '../../core/access';
+import { AccessService, StaffMe } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { Call, envelope, fakeBackend } from '../../../testing/fake-api';
+import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { until } from '../../../testing/until';
 import { Clock } from '../../core/clock';
 import { manilaDay } from '../../core/dates';
@@ -279,6 +280,71 @@ describe('Reports & executive: Overview (API mode)', () => {
     expect(relief.querySelectorAll('.bars li')).toHaveLength(2);
     expect(words(relief.querySelector('.news'))).toContain('Not shown');
     expect(button(relief, 'Print')).toBeUndefined();
+  });
+
+  describe('D2 (25 Dec 2026): stock and releases are counted from the person’s own warehouses', () => {
+    const OWN = 'Only the warehouses assigned to you are counted.';
+    /** What the server answers while another office's warehouses are giving: 200, and zeros. */
+    const nothing = {
+      ...REPORT,
+      totals: { releases: 0, families: 0, releases_without_family: 0, barangays: 0 },
+      by_barangay: [],
+      by_item: [],
+      newest: [],
+      left_out: { no_barangay_recorded: 0, outside_your_barangays: 0 },
+    };
+    const stock = {
+      status: 'available',
+      reasons: [],
+      complete: true,
+      checked_at: '2026-12-25T02:00:00.000Z',
+      data: { authority: 'test_only', lots: 0, low_stock_lots: 0, unknown_lots: 0, items_low: [] },
+    };
+    const openAs = async (superAdmin: boolean) => {
+      const items = { 'Reports & executive': ['View'], 'Relief & logistics': ['View'] };
+      const tabs = { sakuna: { subs: ['reports-and-executive', 'relief-and-logistics'], items } };
+      const me: StaffMe = superAdmin ? STAFF_ME.sa : { ...STAFF_ME.sa, person: { ...STAFF_ME.sa.person, superAdmin, tabs } };
+      api.on((c) => {
+        if (c.path === '/staff/me') return { status: 200, body: me };
+        return c.path === '/staff/sakuna-analytics/summary' ? { status: 200, body: { stock } } : undefined;
+      }, true);
+      const t = await open(() => ({ status: 200, body: nothing }));
+      await t.settle(() => words(t.card('rb-r')).includes('No release yet') && button(t.main(), 'Print this page')?.disabled === false);
+      return t;
+    };
+    const parts = () => Array.from(sheet()!.querySelectorAll('.ps-section')).map((p) => p.textContent!);
+
+    it('staff read whose they are, on the cards, in Details and on both sheets', async () => {
+      const t = await openAs(false);
+      expect(words(t.card('rb-r'))).toContain('No release yet from your warehouses');
+      expect(words(t.card('rb-r'))).toContain(OWN);
+      expect(words(t.card('rb-s'))).toContain('No stock yet in your warehouses');
+      button(t.main(), 'Details')!.click();
+      await t.settle(() => !!t.main().querySelector('app-report-pop'));
+      expect(words(t.main().querySelector('app-report-pop'))).toContain(OWN);
+      (t.main().querySelector('app-report-pop [aria-label="Close"]') as HTMLButtonElement).click();
+      await t.settle(() => !t.main().querySelector('app-report-pop'));
+      button(t.main(), 'Print this page')!.click();
+      const [low, given] = parts().slice(4);
+      expect(low).toContain(OWN);
+      expect(low).toContain('No stock yet in your warehouses.');
+      expect(given).toContain(OWN);
+      expect(given).toContain('No relief was released from your warehouses in this period.');
+      button(t.card('rb-r'), 'Print')!.click();
+      expect(sheet()!.querySelector('h1')!.textContent).toBe('Relief distribution');
+      expect(sheet()!.textContent).toContain(OWN);
+      expect(sheet()!.textContent).toContain('No relief was released from your warehouses in this period.');
+    });
+
+    it('the Super Admin, sent every warehouse, still reads that there is none', async () => {
+      const t = await openAs(true);
+      expect(words(t.main())).not.toContain('your warehouses');
+      expect(words(t.main())).not.toContain(OWN);
+      expect(words(t.card('rb-s'))).toContain('No stock yet');
+      button(t.main(), 'Print this page')!.click();
+      expect(parts()[5]).toContain('No relief was released in this period.');
+      expect(sheet()!.textContent).not.toContain(OWN);
+    });
   });
 
   it('Test matrix A5 (23 Dec 2026): figures the server refuses read "Not in your access", with no Try again', async () => {

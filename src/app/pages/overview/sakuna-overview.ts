@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { reasonText } from '../../core/overview';
 import { AccessService, canOpenSub } from '../../core/access';
+import { seesAllRelief } from '../../core/relief-catalogue-access';
 import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advisory-scope';
 import { INCIDENT_TYPE_LABELS } from '../../core/incident-register-api';
 import {
@@ -267,7 +268,7 @@ const SECTION_ICON: Record<string, string> = {
 
       @if (evRows()[1].show) {
       <app-overview-block heading="Relief releases by barangay" span="two" subject="Relief release figures" [state]="reliefBrgyState()" [source]="reliefBrgySrc()" [error]="sum.error()" (retry)="sum.retry()"
-        [aside]="reliefBrgyAside()" emptyText="No relief was released in this range." [link]="reliefLink()">
+        [aside]="reliefBrgyAside()" [emptyText]="ownRelief() ? 'No relief was released from your warehouses in this range.' : 'No relief was released in this range.'" [link]="reliefLink()">
         <app-label-bars name="Relief releases by barangay" [rows]="reliefBars()" [height]="8" />
       </app-overview-block>
 
@@ -289,8 +290,8 @@ const SECTION_ICON: Record<string, string> = {
       </app-overview-block>
 
       <app-overview-block heading="Relief and stock" span="one" subject="Relief figures" [state]="reliefState()" [source]="relief() ?? stock()" [error]="sum.error()" [notes]="reliefNotes()" (retry)="sum.retry()"
-        caption="Releases, low stock and relief requests waiting for review"
-        emptyText="No relief requests are waiting for review, no releases in this range and no stock below its low-stock level." [chips]="stockChips()" [link]="reliefLink()">
+        [caption]="ownRelief() ? 'Releases and low stock of your warehouses, and relief requests waiting for review' : 'Releases, low stock and relief requests waiting for review'"
+        [emptyText]="ownRelief() ? 'No relief requests are waiting for review. Your warehouses have no releases in this range and no stock below its low-stock level.' : 'No relief requests are waiting for review, no releases in this range and no stock below its low-stock level.'" [chips]="stockChips()" [link]="reliefLink()">
         <dl class="kv stats">
           @if (rel(); as r) { <div><dt>Waiting for review</dt><dd>{{ pendingReview(r) }}</dd></div> }
           @if (stk(); as s) { <div><dt>Batches below the low-stock level</dt><dd>{{ s.low_stock_lots }} of {{ s.lots }}</dd></div> }
@@ -434,6 +435,8 @@ export class SakunaOverview {
   protected readonly am = computed(() => figuresOf(this.advManaged()));
   protected readonly al = computed(() => figuresOf(this.advLegacy()));
   protected readonly rel = computed(() => figuresOf(this.relief()));
+  /** D2 (25 Dec 2026): releases and stock are counted from the person's own warehouses, so a 0 names whose it is. */
+  protected readonly ownRelief = computed(() => !seesAllRelief(this.access));
   protected readonly stk = computed(() => figuresOf(this.stock()));
 
   private readonly cmdState = computed(() => stateFrom(this.inc, this.cmd(), (d) => d.total === 0));
@@ -972,7 +975,7 @@ export class SakunaOverview {
     const releases = kpi('releases', 'Relief releases', this.relief(), {
       error: this.sum.error() ? 'x' : '',
       value: (d) => d.releases_in_range,
-      sub: () => 'Recorded in this range',
+      sub: () => (this.ownRelief() ? 'From your warehouses, in this range' : 'Recorded in this range'),
       link: this.links().relief,
     });
     // GF-30 (v0.9 §6.2): each card's own daily series. SOS is the command count the card shows; capacity left has no
@@ -1494,7 +1497,12 @@ export class SakunaOverview {
         return {
           value: r && typeof r.pending_review === 'number' ? formatCount(r.pending_review) : '',
           say: r && typeof r.pending_review !== 'number' ? this.pendingReview(r) : '',
-          sub: [r ? 'Requests pending' : '', st ? plural(st.low_stock_lots, 'lot low', 'lots low') : ''].filter(Boolean).join(' · '),
+          sub: [
+            r ? 'Requests pending' : '',
+            st && (st.low_stock_lots || !this.ownRelief()) ? plural(st.low_stock_lots, 'lot low', 'lots low') : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
           chips: this.stockChips(),
           mini: lows.length ? { kind: 'columns', values: lows.slice(0, 7), highlight: 'none', tone: 'var(--rose)', max: 100 } : null,
         };

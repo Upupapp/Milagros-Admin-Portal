@@ -223,6 +223,18 @@ describe('damage review: the barangay’s other records (FI-34)', () => {
     expect(relief.querySelector('button')).toBeNull();
   });
 
+  it('D2 (25 Dec 2026): none handed out from the person’s own warehouses is said as theirs; the Super Admin reads that there is none', async () => {
+    const said = async (who: Person) => {
+      const t = setup(who, { relief: async () => ({ test_data: true, by_barangay: [] }) });
+      await t.settle(() => t.page.relief().state === 'read');
+      t.fixture.detectChanges();
+      return t.part('Relief in this disaster')!.textContent!;
+    };
+    expect(await said(everything)).toContain('No relief handed out from your warehouses in this barangay for this disaster yet.');
+    TestBed.resetTestingModule();
+    expect(await said({ ...everything, superAdmin: true })).toContain('No relief handed out in this barangay for this disaster yet.');
+  });
+
   it('hides relief from someone the server keeps relief figures from', async () => {
     const t = setup(everything, {
       relief: async () => {

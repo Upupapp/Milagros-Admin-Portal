@@ -56,6 +56,8 @@ export interface Situation {
   advLinked: boolean;
   /** The barangays a limited person's centers and advisories are for (core/advisory-scope.ts); '' for whole-town staff. */
   ownArea?: string;
+  /** `relief` holds only the operations of the printing person's own relief office (everyone but the Super Admin). */
+  ownRelief?: boolean;
 }
 
 /** The signal number an advisory's title names ("Signal no. 2", "Signal #2", "signal 2"), or 0 when it names none. */
@@ -198,18 +200,33 @@ function damagePart(s: Situation): PrintSection {
   };
 }
 
+/**
+ * D2 (25 Dec 2026): the MDRRMO's sheet told the Mayor "No relief operation is recorded for this disaster" while the MSWDO's
+ * was handing out. The Mayor reads it, not the person who printed it, so it says whose operations these are, not "yours".
+ */
 function reliefPart(s: Situation): PrintSection {
   const r = s.relief;
   return {
     title: 'Relief operations',
-    lines: r?.length ? ['Families served: families whose relief was handed out'] : [],
+    lines: r?.length
+      ? [
+          'Families served: families whose relief was handed out',
+          ...(s.ownRelief
+            ? ['Only the relief operations of the office that printed this page are listed; another office may have one']
+            : []),
+        ]
+      : [],
     heads: ['Operation', 'State', 'Families served'],
     rows: (r ?? []).map((x) => [
       x.op.name,
       operationStatus(x.op).label,
       x.served ? num(x.served.n) + (x.served.more ? '+' : '') : 'Not counted',
     ]),
-    empty: r ? 'No relief operation is recorded for this disaster.' : s.reliefSay || NOT_MINE,
+    empty: !r
+      ? s.reliefSay || NOT_MINE
+      : s.ownRelief
+        ? 'No relief operation of the office that printed this page is recorded for this disaster. Another office may have one.'
+        : 'No relief operation is recorded for this disaster.',
   };
 }
 

@@ -13,7 +13,7 @@ import {
   type ReliefCycle,
   type ReliefPlanRead,
 } from '../../core/relief-api';
-import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
+import { reliefCatalogueShown, seesAllRelief } from '../../core/relief-catalogue-access';
 import { CurrentRound, canStartRound, getsByOperation } from '../../core/relief-current-round';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
@@ -134,7 +134,8 @@ import { printSheet } from '../../core/print';
                   }
                 </ul>
               } @else {
-                <p class="rhint">{{ open() ? 'No program gives relief in it yet.' : 'None now.' }}</p>
+                <!-- D2 (25 Dec 2026): only the Super Admin is sent every program, so only they read that there is none. -->
+                <p class="rhint">{{ ownOnly() ? (open() ? 'No program you can see gives relief in it yet.' : 'None you can see.') : open() ? 'No program gives relief in it yet.' : 'None now.' }}</p>
               }
             } @else {
               <p class="rhint" role="status">Reading what families get…</p>
@@ -326,6 +327,7 @@ export class ReliefOperationDetailPage {
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics'),
   );
   readonly catalogue = computed(() => reliefCatalogueShown(this.access, this.config));
+  protected readonly ownOnly = computed(() => !seesAllRelief(this.access));
   readonly op = signal<ReliefCycle | null>(null);
   /** What Archive or Bring back just did, in words. */
   readonly archiveDone = signal('');

@@ -14,6 +14,7 @@ import { tabByKey } from '../../core/nav';
 import { plural, rangeText } from '../../core/overview';
 import { plainKey } from '../../core/plain-words';
 import { PrintSection, printSheet } from '../../core/print';
+import { seesAllRelief } from '../../core/relief-catalogue-access';
 import { ReliefDistribution, ReliefDistributionApi } from '../../core/relief-distribution-api';
 import { INCIDENT_STEPS, Step, cellsOf, countCells, stockAmount, stockUnit } from '../../core/report-view';
 import {
@@ -48,6 +49,8 @@ interface Bar {
 const DASH = '–';
 /** Said in Details and on both printed sheets, so counts nobody has confirmed never pass as final. */
 const STOCK_NOTE = 'Stock counts are not final until the LGU confirms them.';
+/** For anyone but the Super Admin: the relief figures leave out every other warehouse (see `ownRelief`). */
+const OWN_NOTE = 'Only the warehouses assigned to you are counted.';
 const DAY = 86400_000;
 const show = (v: number | null | undefined) => (v === null || v === undefined ? DASH : num(v));
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -159,7 +162,7 @@ export function periodRange(v: string, today: string): { from: string; to: strin
               <p>{{ x.name }}@if (low().length > 1) { <small>{{ x.left }}</small> }</p>
               <div class="gaugebar"><i [style.width.%]="x.share * 100"></i><u style="left: 80%"></u></div>
             } @empty {
-              <p>{{ !stock() ? 'Not shown' : stock()!.lots ? 'Nothing is low' : 'No stock yet' }}</p>
+              <p>{{ noneLow() }}</p>
               <div class="gaugebar"><u style="left: 80%"></u></div>
             }
           </div>
@@ -193,10 +196,11 @@ export function periodRange(v: string, today: string): { from: string; to: strin
               <div class="hd">Newest @if (newest().length) { <button type="button" class="lk" (click)="pop.set('relief')">See all</button> }</div>
               <ul class="news">
                 @for (r of newest(); track $index) { <li><span class="ico"><app-icon name="box" [size]="16" /></span><p><b>{{ r.barangay }}</b>{{ r.item }} · {{ amount(r.quantity) }} {{ unit(r.unit, r.quantity) }}</p><time>{{ day(r.recorded_at) }}</time></li> }
-                @for (x of blanks(); track x) { <li class="none"><span class="ico"><app-icon name="box" [size]="16" /></span><p><b>{{ !relief() ? 'Not shown' : newest().length ? 'No other release' : 'No release yet' }}</b></p></li> }
+                @for (x of blanks(); track x) { <li class="none"><span class="ico"><app-icon name="box" [size]="16" /></span><p><b>{{ !relief() ? 'Not shown' : newest().length ? 'No other release' : ownRelief() ? 'No release yet from your warehouses' : 'No release yet' }}</b></p></li> }
               </ul>
             </div>
           </div>
+          @if (relief() && ownRelief()) { <div class="lgd"><span>{{ ownNote }}</span></div> }
         </section>
       </div>
     }
@@ -206,7 +210,7 @@ export function periodRange(v: string, today: string): { from: string; to: strin
         <div class="sec"><h3>What the period covers</h3><p>{{ rangeWords() }}. Closed incidents, damage reports and relief follow it. The rest is as of now.</p></div>
         @if (waiting()) { <div class="sec"><h3>Waiting</h3><p>{{ waiting() }}</p></div> }
         @if (unknowns().length) { <div class="sec"><h3>What we do not know yet</h3><ul class="notes">@for (l of unknowns(); track l.title) { <li><b>{{ l.title }}</b>: {{ l.sub }}</li> }</ul></div> }
-        <div class="sec"><h3>Relief</h3><p>{{ stockNote }}</p>@if (leftOut()) { <p>{{ leftOut() }}</p> }</div>
+        <div class="sec"><h3>Relief</h3>@if (ownRelief()) { <p>{{ ownNote }}</p> }<p>{{ stockNote }}</p>@if (leftOut()) { <p>{{ leftOut() }}</p> }</div>
       </app-report-pop>
     }
     @if (pop() === 'relief') {
@@ -442,6 +446,17 @@ export class ReportsBoard {
   });
 
   protected readonly stock = computed(() => usable(this.sum()?.stock));
+  /**
+   * D2 (25 Dec 2026): stock and releases are counted from the warehouses the person is assigned to; another office's are
+   * left out of an ordinary answer. Only the Super Admin is sent every warehouse, so anyone else reads whose figures
+   * these are, on the cards and on both sheets.
+   */
+  protected readonly ownRelief = computed(() => !seesAllRelief(this.access));
+  protected readonly ownNote = OWN_NOTE;
+  protected readonly noneLow = computed(() => {
+    const s = this.stock();
+    return !s ? 'Not shown' : (s.lots ? 'Nothing is low' : 'No stock yet') + (this.ownRelief() ? ' in your warehouses' : '');
+  });
   /** The lowest three, the emptiest first. The line for "low" stands at four fifths of the bar. */
   protected readonly low = computed(() => {
     const items = this.stock()?.items_low ?? [];
@@ -786,6 +801,7 @@ export class ReportsBoard {
           st
             ? st.low_stock_lots + ' of ' + st.lots + (st.lots === 1 ? ' batch' : ' batches') + ' low'
             : this.state(this.sum()?.stock, 'sum'),
+          st && this.ownRelief() ? OWN_NOTE : '',
           st ? STOCK_NOTE : '',
         ],
         heads: ['Item', 'Where', 'Left', 'Low below'],
@@ -795,7 +811,7 @@ export class ReportsBoard {
           x.available === null ? 'Not counted' : stockAmount(x.available) + ' ' + stockUnit(x.unit_code, x.available),
           stockAmount(x.line),
         ]),
-        empty: !st ? 'Not shown.' : st.lots ? 'Nothing is low.' : 'No stock yet.',
+        empty: this.noneLow() + '.',
       },
       {
         title: 'Relief given',
@@ -803,11 +819,12 @@ export class ReportsBoard {
           rel
             ? plural(rel.totals.releases, 'release', 'releases') + ' · ' + plural(rel.totals.families, 'family', 'families') + ' reached'
             : this.reliefSay() || 'Not shown.',
+          rel && this.ownRelief() ? OWN_NOTE : '',
           this.leftOut(),
         ],
         heads: ['Barangay', 'Releases', 'Families'],
         rows: (rel?.by_barangay ?? []).map((b) => [b.barangay, num(b.releases), num(b.families)]),
-        empty: rel ? 'No relief was released in this period.' : 'Not shown.',
+        empty: rel ? this.noneReleased() : 'Not shown.',
       },
     ];
     printSheet({
@@ -825,6 +842,10 @@ export class ReportsBoard {
     });
   }
 
+  private noneReleased() {
+    return this.ownRelief() ? 'No relief was released from your warehouses in this period.' : 'No relief was released in this period.';
+  }
+
   /** The relief figures on screen, on A4: by barangay and item, then the totals. Nothing is sent or stored. */
   print() {
     const d = this.relief();
@@ -836,6 +857,7 @@ export class ReportsBoard {
         this.disasterLine(),
         this.barangay() ? 'Barangay: ' + this.names().join(', ') : 'Every barangay in your access',
         plural(d.totals.releases, 'release', 'releases') + ' · ' + plural(d.totals.families, 'family', 'families') + ' reached',
+        this.ownRelief() ? OWN_NOTE : '',
         STOCK_NOTE,
         this.leftOut(),
       ],
@@ -844,7 +866,7 @@ export class ReportsBoard {
         ...b.items.map((i) => [b.barangay, i.item, stockAmount(i.quantity) + ' ' + stockUnit(i.unit, i.quantity), i.releases, '']),
         [b.barangay, 'All items', '', b.releases, b.families],
       ]),
-      empty: 'No relief was released in this period.',
+      empty: this.noneReleased(),
       by: this.access.current().role,
     });
   }

@@ -21,6 +21,7 @@ import { dateShort, manilaDay } from '../../core/dates';
 import { STOCK_STATUS, StockStatus, stockStatus } from '../../core/relief-stock-status';
 import { tallyRows, type ItemRow } from '../../core/relief-stock-tally';
 import { CurrentRound } from '../../core/relief-current-round';
+import { seesAllRelief } from '../../core/relief-catalogue-access';
 
 const BASE = '/sakuna/relief-and-logistics';
 /** Stock on hand lists the batches most in need first (21 Dec 2026). */
@@ -139,9 +140,9 @@ const day = (d: Date) => manilaDay(d);
                 }</tbody>
               </table>
               @if (rows.length > 5 || noRelease()) { <p class="bnote">@if (rows.length > 5) { {{ rows.length - 5 }} more barangays with hand-outs. } {{ noRelease() }}</p> }
-            } @else { <app-list-state [empty]="'No relief was handed out ' + periodWords() + '.'" icon="box" /> }
+            } @else { <app-list-state [empty]="'No relief was handed out ' + fromMine() + periodWords() + '.'" icon="box" /> }
           } @else if (pBusy() || busy()) { <p class="loadline" role="status">Loading…</p> }
-          @else { <app-list-state empty="Relief figures are not available to you." icon="lock" /> }
+          @else { <app-list-state [empty]="notCounted()" icon="lock" /> }
           <!-- Relief plan 4.10 (18 Dec 2026): the releases list is Reports & executive's relief report, filtered by period. -->
           @if (reportsOpen()) { <a class="bfoot rlink" routerLink="/sakuna/reports-and-executive" [queryParams]="reportsQuery()">See all in Reports</a> }
           @else { <p class="bfoot">All hand-outs are in Reports &amp; executive.</p> }
@@ -160,9 +161,9 @@ const day = (d: Date) => manilaDay(d);
                 }</tbody>
               </table>
               @if (items.length > 5) { <p class="bnote">{{ items.length - 5 }} more items.</p> }
-            } @else { <app-list-state [empty]="'Nothing was handed out ' + periodWords() + '.'" icon="box" /> }
+            } @else { <app-list-state [empty]="'Nothing was handed out ' + fromMine() + periodWords() + '.'" icon="box" /> }
           } @else if (pBusy() || busy()) { <p class="loadline" role="status">Loading…</p> }
-          @else { <app-list-state empty="Relief figures are not available to you." icon="lock" /> }
+          @else { <app-list-state [empty]="notCounted()" icon="lock" /> }
           <!-- Relief plan 4.10 (18 Dec 2026): the releases list is Reports & executive's relief report, filtered by period. -->
           @if (reportsOpen()) { <a class="bfoot rlink" routerLink="/sakuna/reports-and-executive" [queryParams]="reportsQuery()">See all in Reports</a> }
           @else { <p class="bfoot">All hand-outs are in Reports &amp; executive.</p> }
@@ -189,7 +190,7 @@ const day = (d: Date) => manilaDay(d);
         } @else if (busy()) {
           <p class="loadline" role="status">Loading stock…</p>
         } @else {
-          <app-list-state [empty]="!inv() ? 'Stock recording is not available yet.' : 'No stock yet. Receive stock to start.'" icon="box" />
+          <app-list-state [empty]="noStock()" icon="box" />
         }
       </section>
       </div>
@@ -307,8 +308,30 @@ export class ReliefBoard {
   protected readonly error = signal('');
   private epoch = 0;
 
+  /**
+   * D2 (25 Dec 2026): the stock and the hand-outs are counted from the person's own warehouses, and the programs are the
+   * ones they are assigned to; what is left out reads 0 in an ordinary answer. The disaster office was told "No stock yet"
+   * and "None giving now" while the MSWDO was handing out, so only the Super Admin, who is sent everything, reads "none".
+   */
+  protected readonly ownOnly = computed(() => !seesAllRelief(this.access));
+  /** The person has no relief office or no warehouse: every stock and hand-out figure would be a 0 that means nothing. */
+  protected readonly noWarehouse = computed(() => !!this.inv()?.unassigned);
+  protected readonly fromMine = computed(() => (this.ownOnly() ? 'from your warehouses ' : ''));
+  protected readonly noStock = computed(() => {
+    const c = this.inv();
+    if (!c) return 'Stock recording is not available yet.';
+    if (this.noWarehouse())
+      return 'You aren’t assigned to a warehouse yet, so no stock shows here. Ask your office head or the Super Admin.';
+    if (!c.capabilities.view_inventory) return 'Your current access does not include the stock inventory.';
+    return this.ownOnly() ? 'No stock yet in your warehouses. Receive stock to start.' : 'No stock yet. Receive stock to start.';
+  });
+  protected readonly notCounted = computed(() =>
+    this.noWarehouse()
+      ? 'Hand-outs are counted from your own warehouses, and you aren’t assigned to one yet.'
+      : 'Relief figures are not available to you.',
+  );
   protected readonly relief = computed(() => usable(this.summary()?.relief));
-  protected readonly stock = computed(() => usable(this.summary()?.stock));
+  protected readonly stock = computed(() => (this.noWarehouse() ? null : usable(this.summary()?.stock)));
   /** True once the week's summary has been read (or failed), so the loading line goes. */
   protected readonly summaryRead = computed(() => !!this.summary() || !!this.error());
   /**
@@ -385,6 +408,7 @@ export class ReliefBoard {
   }
   /** Releases in the chosen period: the barangay rows' total when they are read, else the summary's count. */
   protected releasedValue() {
+    if (this.noWarehouse()) return '–';
     const rows = this.byBrgy();
     if (rows) return String(rows.reduce((a, r) => a + r.releases, 0));
     const r = usable(this.periodSummary()?.relief);
@@ -407,9 +431,9 @@ export class ReliefBoard {
     return this.needsOpen() ? { link: [this.base, 'needs'], query: { stage: 'given_out' }, words: 'See the handed-out requests' } : null;
   });
   protected releasedNote() {
-    return this.reportsOpen() || !this.needsOpen()
-      ? 'Times relief was given'
-      : 'Times relief was given. The list shows each family’s request, all dates';
+    if (this.noWarehouse()) return 'You aren’t assigned to a warehouse yet';
+    const what = this.ownOnly() ? 'Times relief was given, from your warehouses' : 'Times relief was given';
+    return this.reportsOpen() || !this.needsOpen() ? what : what + '. The list shows each family’s request, all dates';
   }
   /** Reports on the board's period: the same days, the disaster when one is chosen, and the barangay chosen at the top. */
   protected readonly reportsQuery = computed<Record<string, string>>(() => {
@@ -427,11 +451,13 @@ export class ReliefBoard {
     return b ? { ...when, barangay: bareBarangay(b) } : when;
   });
   protected lowNote() {
-    const s = this.stock();
+    const s = this.stock(),
+      own = this.ownOnly();
+    if (this.noWarehouse()) return 'You aren’t assigned to a warehouse yet';
     if (!s) return 'Not counted';
     // 19 Dec 2026: with no batch at all, nothing is above its line yet.
-    if (!s.lots) return 'No stock yet';
-    if (!s.low_stock_lots) return 'None below its low-stock level';
+    if (!s.lots) return own ? 'No stock yet in your warehouses' : 'No stock yet';
+    if (!s.low_stock_lots) return own ? 'None low in your warehouses' : 'None below its low-stock level';
     return 'Below their low-stock level';
   }
   /** Stock on hand, the batches below their low-stock line first. */
@@ -521,14 +547,27 @@ export class ReliefBoard {
         n: 1,
         label: 'Stock in',
         link: [this.base, 'inventory'],
-        count: !s ? 'Inventory' : s.low_stock_lots ? s.low_stock_lots + ' low' : many(s.lots, 'batch', 'batches'),
+        count: !s
+          ? 'Inventory'
+          : s.low_stock_lots
+            ? s.low_stock_lots + ' low'
+            : !s.lots && this.ownOnly()
+              ? 'None in your warehouses'
+              : many(s.lots, 'batch', 'batches'),
       },
       {
         n: 2,
         label: 'Open an operation',
         link: [this.base, 'operations'],
         // End-to-end run (22 Dec 2026): it counts the operations giving relief now, so it says so (Operations lists every open one).
-        count: this.round.rows() === null ? 'Operations' : open ? open + ' giving now' : 'None giving now',
+        // D2: with none open among the programs read, only a full read of every program means that none gives relief.
+        count: open
+          ? open + ' giving now'
+          : this.round.rows() === null || !this.round.complete()
+            ? 'Operations'
+            : this.ownOnly()
+              ? 'None you can see'
+              : 'None giving now',
       },
       {
         n: 3,
@@ -787,7 +826,7 @@ export class ReliefBoard {
   protected readonly byItemSrc = computed(() => newField<ReliefByItem[]>(this.periodSummary(), 'relief_by_item', ['relief']));
   protected readonly byBrgy = computed(() => {
     const d = usable(this.byBrgySrc());
-    if (!d) return null;
+    if (!d || this.noWarehouse()) return null;
     const only = this.barangay() ? bareBarangay(this.barangay()).toLowerCase() : '';
     const rows = d
       .filter((r) => r.releases > 0 && (!only || bareBarangay(r.barangay).toLowerCase() === only))
@@ -795,7 +834,7 @@ export class ReliefBoard {
     const max = Math.max(1, ...rows.map((r) => r.releases));
     return rows.map((r) => ({ ...r, pct: Math.max(3, (r.releases / max) * 100) }));
   });
-  protected readonly byItem = computed(() => usable(this.byItemSrc()));
+  protected readonly byItem = computed(() => (this.noWarehouse() ? null : usable(this.byItemSrc())));
   /** Each item's share bar, against the largest amount in the same unit (packs are not compared with litres). */
   protected readonly itemRows = computed(() => {
     const rows = this.byItem() ?? [],
@@ -820,7 +859,8 @@ export class ReliefBoard {
     const me = this.access.current();
     const all = this.barangay() ? 1 : me.superAdmin || me.scope === 'lgu' ? BARANGAYS.length : me.scope.length;
     const n = Math.max(0, all - (this.byBrgy()?.length ?? 0));
-    return n ? n + (n === 1 ? ' barangay: none handed out ' : ' barangays: none handed out ') + this.periodWords() : '';
+    const mine = this.ownOnly() ? ' from your warehouses' : '';
+    return n ? n + (n === 1 ? ' barangay: none handed out ' : ' barangays: none handed out ') + this.periodWords() + mine : '';
   });
   /** An exact decimal from the server ("1200.000") as staff read it ("1,200"), never rounded. */
   protected qty(q: string | number) {

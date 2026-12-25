@@ -7,7 +7,7 @@ import { ApiError, describeError } from '../../core/api-client';
 import { fmtDate } from '../../core/dates';
 import { PinnedDisasters } from '../../core/disasters-api';
 import { ReliefApi, reliefArchive, type ReliefCloseImpact, type ReliefCycle } from '../../core/relief-api';
-import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
+import { reliefCatalogueShown, seesAllRelief } from '../../core/relief-catalogue-access';
 import { CurrentRound, canStartRound, getsByOperation, type CurrentRoundRow } from '../../core/relief-current-round';
 import { ASSESSMENT_CONTRACT, ReliefIntakeApi } from '../../core/relief-intake-api';
 import { notReceivedYet } from '../../core/relief-intake-assessment';
@@ -206,7 +206,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                         @for (g of gets().get(c.id) ?? []; track g.key) {
                           <span class="g"><b>{{ g.program }}</b>{{ g.summary ? ': ' + g.summary : '' }}</span>
                         } @empty {
-                          <span class="none">None now</span>
+                          <span class="none">{{ ownOnly() ? 'None you can see' : 'None now' }}</span>
                         }
                       </td>
                       @if (archiveOn()) {
@@ -235,11 +235,11 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
             </div>
             <app-pager [total]="listed().length" [(page)]="page" />
           } @else if (archiveOn() && view() === 'archived') {
-            <p class="rhint">No archived operations.</p>
+            <p class="rhint">{{ ownOnly() ? 'No archived operation of your relief office.' : 'No archived operations.' }}</p>
           } @else if (!error()) {
             <!-- Beginner-clear pass (22 Dec 2026): the empty list says the one next thing, with its button. -->
             <div class="racts">
-              <p class="rhint">{{ eventId() ? 'No relief operation is linked to ' + eventName() + ' yet.' : 'No operation is open.' }} {{ mayStart() ? 'Start one to accept requests.' : startKnown() ? 'Ask the Super Admin to start one.' : '' }}</p>
+              <p class="rhint">{{ emptyText() }}</p>
               @if (mayStart()) {
                 <a class="btn small primary" routerLink="/sakuna/relief-and-logistics/next-round" [queryParams]="newQuery()"><app-icon name="plus" [size]="14" />New operation</a>
               }
@@ -372,6 +372,29 @@ export class ReliefOperationsPage {
   readonly mayStart = computed(() => canStartRound(this.catalogue(), this.current.rows(), this.current.complete()));
   /** Who may start one is known only once the programs are read: until then the empty list doesn't say "ask". */
   readonly startKnown = computed(() => Array.isArray(this.current.rows()));
+  /** Anyone but the Super Admin is sent only their own relief office's operations and their own programs (D2). */
+  readonly ownOnly = computed(() => !seesAllRelief(this.access));
+  /**
+   * What the empty list says. D2 (25 Dec 2026): the disaster office read "No operation is open. Start one to accept
+   * requests." while the MSWDO's was handing out. Someone sent only their own office's operations is told whose there is
+   * none of, and "Start one" only when they can read a relief program and none of theirs gives relief in another office's.
+   */
+  readonly emptyText = computed(() => {
+    const what = this.eventId() ? 'linked to ' + this.eventName() + ' yet.' : 'open.';
+    if (!this.ownOnly())
+      return (
+        (this.eventId() ? 'No relief operation is ' : 'No operation is ') +
+        what +
+        (this.mayStart() ? ' Start one to accept requests.' : this.startKnown() ? ' Ask the Super Admin to start one.' : '')
+      );
+    const own = 'No operation of your relief office is ' + what,
+      mine = new Set((this.rows() ?? []).map((c) => c.id)),
+      elsewhere = (this.current.rows() ?? []).some((r) => r.open && !mine.has(r.cycleId));
+    if (this.mayStart() && !elsewhere && this.current.summaries().some((p) => p.hasRule)) return own + ' Start one to accept requests.';
+    return (
+      own + ' Another office may have one.' + (!this.mayStart() && this.startKnown() ? ' If not, ask the Super Admin to start one.' : '')
+    );
+  });
   readonly rows = signal<ReliefCycle[] | null>(null);
   readonly more = signal(false);
   readonly page = signal(0);

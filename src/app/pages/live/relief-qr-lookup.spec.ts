@@ -235,12 +235,22 @@ describe('ReliefQrLookupPage', () => {
     const x = await setup({ page: { ...programPage, items: [] } });
     await listed(x);
     await until(
-      () => x.render().includes('No program is giving relief now.'),
+      () => x.render().includes('No program you can see is giving relief now.'),
       () => x.render(),
     );
     expect(x.page.noPrograms()).toBe(true);
     const start = [...x.el().querySelectorAll('button')].find((b) => b.textContent?.includes('Start camera')) as HTMLButtonElement;
     expect(start.disabled).toBe(true);
+  });
+
+  it('D2 (25 Dec 2026): that no program is giving relief at all is said only to the Super Admin, who is sent every program', async () => {
+    const x = await setup({ page: { ...programPage, items: [] }, who: { ...person(), superAdmin: true } });
+    await listed(x);
+    await until(
+      () => x.render().includes('No program is giving relief now.'),
+      () => x.render(),
+    );
+    expect(x.render()).toContain('Open an operation first.');
   });
 
   it('tells someone with no relief program only that, not that no program is giving relief (staging, 22 Dec 2026)', async () => {
@@ -255,7 +265,7 @@ describe('ReliefQrLookupPage', () => {
     );
     const text = x.render();
     expect(text).toContain('You aren’t assigned to a relief program yet. Ask your office head or the Super Admin.');
-    expect(text).not.toContain('No program is giving relief now');
+    expect(text).not.toContain('giving relief now');
     expect(text).not.toContain('Choose a program you are assigned to');
     expect(x.el().querySelector('app-relief-handout-waiting button.btn.small')).toBeNull();
     // The scan form steps aside: nothing on the page can be used until a program is assigned.

@@ -921,6 +921,31 @@ describe('DB-13 Sakuna overview', () => {
     );
   });
 
+  it('D2 (25 Dec 2026): someone sent only their own warehouses reads whose releases and stock are none; the Super Admin, that there is none', async () => {
+    const summary = {
+      ...SUMMARY,
+      relief: ok({
+        ...SUMMARY.relief.data,
+        releases_in_range: 0,
+        relief_by_barangay: [],
+        pending_review: 0,
+        pending_review_reason: null,
+      }),
+      stock: ok({ ...SUMMARY.stock.data, lots: 0, low_stock_lots: 0, items_low: [] }),
+    };
+    const staff = { superAdmin: false, tabs: { sakuna: { subs: ['relief-and-logistics'], items: {} } } };
+    const own = await render({ summary }, staff, [], 'evacuation');
+    expect(own.tile('Relief releases')).toContain('From your warehouses, in this range');
+    expect(own.block('Relief releases by barangay')).toContain('No relief was released from your warehouses in this range.');
+    expect(own.block('Relief and stock')).toContain(
+      'Your warehouses have no releases in this range and no stock below its low-stock level.',
+    );
+    TestBed.resetTestingModule();
+    const all = await render({ summary }, {}, [], 'evacuation');
+    expect(all.tile('Relief releases')).toContain('Recorded in this range');
+    expect(all.block('Relief releases by barangay')).toContain('No relief was released in this range.');
+  });
+
   it('QA-04 M3: counts the advisories in effect the board lists, and names the older-app ones apart', async () => {
     const { tile } = await render();
     expect(tile('Advisories in effect')).toBe('Advisories in effect 5 2 Danger · 2 Warning · 1 Info · 1 older-app not counted');

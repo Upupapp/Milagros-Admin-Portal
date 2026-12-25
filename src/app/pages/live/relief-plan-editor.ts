@@ -27,7 +27,7 @@ import { RELIEF_STYLES } from './relief-kit';
         <p class="rhint" role="status">Reading the warehouses and the stock free to give…</p>
       } @else {
         @if (!stock().warehouses().length || !stock().items().length) {
-          <p class="rnote warn" role="status">No warehouse or item yet. Add them in Inventory, or start without a plan.</p>
+          <p class="rnote warn" role="status">No warehouse or item you can use yet. Add them in Inventory, or start without a plan.</p>
         } @else {
           <!-- Ella (22 Dec 2026), "how can I know where the stock for an operation will come from": each warehouse in use
                with what it can give now, and how much of it this plan already uses. -->

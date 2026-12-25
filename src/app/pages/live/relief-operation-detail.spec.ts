@@ -125,9 +125,10 @@ async function setup(
     handedFails?: boolean;
     cycleFails?: ApiError;
     disasters?: boolean;
+    superAdmin?: boolean;
   } = {},
 ) {
-  const who = person(opts.actions ?? ['View', 'Manage relief catalogue']);
+  const who = { ...person(opts.actions ?? ['View', 'Manage relief catalogue']), superAdmin: !!opts.superAdmin };
   if (opts.disasters) who.tabs['sakuna']!.subs.push('reports-and-executive');
   const disasters = { get: vi.fn().mockResolvedValue({ disaster: { id: 'ev-ben', name: 'Typhoon Ben' } }) };
   if (opts.tulong) who.tabs['tulong'] = { subs: ['programs'], items: {} };
@@ -225,6 +226,18 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     expect(figs).toEqual(['3', '2', '1']);
     // An older server names no request's operation: no Handed out, nothing asked.
     expect(x.queue).not.toHaveBeenCalled();
+  });
+
+  it('D2 (25 Dec 2026): says that no program gives relief in it only to the Super Admin, who is sent every program', async () => {
+    const gets = (x: { el: HTMLElement }) => x.el.querySelector('section[aria-labelledby="op-programs"]')!.textContent;
+    const own = await setup({ rows: [] });
+    expect(gets(own)).toContain('No program you can see gives relief in it yet.');
+    TestBed.resetTestingModule();
+    const closed = await setup({ rows: [], op: cycle({ active: false, closed_at: '2026-12-20T00:00:00Z' }) });
+    expect(gets(closed)).toContain('None you can see.');
+    TestBed.resetTestingModule();
+    const all = await setup({ rows: [], superAdmin: true });
+    expect(gets(all)).toContain('No program gives relief in it yet.');
   });
 
   it('shows what families get, with Change only for whoever may change it, and no Open Programs (owner, 22 Dec 2026)', async () => {
