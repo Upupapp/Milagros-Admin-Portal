@@ -387,7 +387,7 @@ export class ReliefOperationDetailPage {
     });
   });
   readonly shownPlan = computed(() => pageOf(this.planRows() ?? [], this.planPage()).rows);
-  /** Stock is held on hand-out day, so more can be left to hand out than is free; said once per warehouse and item. */
+  /** Stock is held on hand-out day, so a plan can come to need more than is free; said once per warehouse and item. */
   readonly shortNote = computed(() => {
     const seen = new Set<string>(),
       out: string[] = [];
