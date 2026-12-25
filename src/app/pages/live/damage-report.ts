@@ -67,7 +67,7 @@ import { Icon } from '../../core/ui';
     .green { grid-column: span 2; gap: var(--s-4); } .wide { grid-column: span 2; }
     .top { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-4); }
     .where { flex: 1 1 12rem; min-width: 0; } .where h2 { font-size: var(--fs-3xl); line-height: 1.15; } .where p { margin: var(--s-0) 0 var(--s-2); }
-    .nums { display: flex; gap: var(--s-3); } .nums > div { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: var(--s-3); padding: var(--s-3) var(--s-5) var(--s-3) var(--s-3); border-radius: var(--r-lg); background: var(--on-brand-soft); }
+    .nums { flex: 1 1 auto; display: flex; gap: var(--s-3); } .nums > div { flex: 1; display: grid; grid-template-columns: auto minmax(max-content, 1fr); align-items: center; column-gap: var(--s-3); padding: var(--s-3) var(--s-5) var(--s-3) var(--s-3); border-radius: var(--r-lg); background: var(--on-brand-soft); }
     .nums app-icon { grid-row: span 2; display: grid; place-items: center; width: var(--ctl-lg); height: var(--ctl-lg); border-radius: var(--r-pill); background: var(--on-brand-soft); }
     .nums dd { align-self: end; font-size: var(--fs-4xl); line-height: 1.05; font-weight: 600; font-variant-numeric: tabular-nums; } .nums dd.words { font-size: var(--fs-xl); line-height: 1.5; } .nums dt { align-self: start; font-size: var(--fs-sm); }
     .from { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-6); padding-top: var(--s-3); border-top: 1px solid var(--on-brand-line); font-size: var(--fs-md); }

@@ -113,6 +113,33 @@ describe('FE-01 Damage & needs board', () => {
     expect((el.querySelector('select[aria-label="Disaster event"]') as HTMLSelectElement).value).toBe('ben');
   });
 
+  it('beside a barangay with no report, the panel names the others still to hear from, each with its assessment (25 Dec 2026)', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        disasters,
+        provideRouter([]),
+        { provide: AccessService, useValue: access(person({ 'Damage & needs': ['View', 'Edit assessment'] }, ['damage-and-needs'])) },
+        { provide: DamageApi, useValue: { ...api, list: async () => ({ items: [rows[0]], next_cursor: null }) } },
+      ],
+    });
+    const f = TestBed.createComponent(DamageBoard),
+      el = f.nativeElement as HTMLElement;
+    f.detectChanges();
+    await until(
+      () => el.querySelectorAll('.tile').length === 4 && !!el.querySelector('.bpanel .kvs'),
+      () => f.detectChanges(),
+    );
+    expect(el.querySelector('.silent')).toBeNull();
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.tile'))
+      .find((t) => t.textContent!.includes('Synthetic D'))!
+      .click();
+    f.detectChanges();
+    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('.silent a'));
+    expect(links.map((a) => a.textContent!.trim())).toEqual(['Assessment for Synthetic B', 'Assessment for Synthetic C']);
+    expect(links[0].getAttribute('href')).toBe('/sakuna/damage-and-needs/capture?barangay=' + rows[1].barangay_id + '&event=ev');
+    expect(el.querySelector('.bpanel')!.textContent).toContain('Also no report yet · 2');
+  });
+
   it('FI-19 (24 Dec 2026): a figure link opens the validated reports, and a barangay link opens that barangay', async () => {
     TestBed.configureTestingModule({
       providers: [

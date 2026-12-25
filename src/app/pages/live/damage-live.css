@@ -118,10 +118,15 @@ app-page-frame {
   border-color: var(--rose);
   background-color: var(--rose-50);
 }
+/* One under the other in a narrow box, side by side where the box has the page's width. */
 .ways {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 0 var(--s-3);
   border-radius: var(--r-md);
+}
+.ways > :is(span, .other:has(input[name='way-text'])) {
+  grid-column: 1 / -1;
 }
 .ways .check {
   min-height: var(--ctl);
@@ -356,6 +361,10 @@ app-page-frame {
 .facts tr:last-child > * {
   border-bottom: 0;
 }
+/* Beside a taller box the rows share the height left. */
+.box > .facts {
+  flex: 1 1 auto;
+}
 .plain {
   margin: 0;
   padding: 0;
@@ -371,22 +380,24 @@ app-page-frame {
   gap: var(--s-3);
 }
 /* Down the page, oldest first: a dot for each thing that happened, joined to the next (live run L2.4, 25 Dec 2026: side
-   by side, one long note left the others empty under them). */
+   by side, one long note left the others empty under them). Where two or three columns fit it goes on in the next. */
 .moments {
-  display: grid;
-  gap: var(--s-3);
+  columns: 3 18rem;
+  column-gap: var(--s-6);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .moments li {
   position: relative;
+  break-inside: avoid;
   display: grid;
-  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--s-0) var(--s-3);
+  gap: var(--s-0);
   padding-left: var(--s-6);
   overflow-wrap: anywhere;
+}
+.moments li:not(:last-child) {
+  margin-bottom: var(--s-3);
 }
 .moments li::before {
   content: '';
@@ -418,12 +429,10 @@ app-page-frame {
   font-size: var(--fs-sm);
 }
 .moments .textlink {
-  grid-column: 2;
   justify-self: start;
   margin-left: 0;
 }
 .moments q {
-  grid-column: 2;
   font-size: var(--fs-sm);
   quotes: none;
 }
@@ -672,16 +681,20 @@ app-page-frame {
   color: var(--brand-700);
 }
 /* Live run L2.4 (25 Dec 2026): one step a row, down the page. Side by side, one long note left the other steps with 155
-   to 272 px of nothing under them. */
+   to 272 px of nothing under them. Where two or three columns fit the steps go on in the next, so a long history is short. */
 .steps2 {
-  display: grid;
-  gap: var(--s-3);
+  columns: 3 18rem;
+  column-gap: var(--s-6);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+.steps2 li:not(:last-child) {
+  margin-bottom: var(--s-3);
+}
 .steps2 li {
   position: relative;
+  break-inside: avoid;
   display: flex;
   gap: var(--s-3);
   min-width: 0;
@@ -714,11 +727,11 @@ app-page-frame {
   background: var(--white);
   color: var(--brand);
 }
-/* What happened, who did it (their note under it), and when at the end of the row. */
+/* What happened and when, then who did it, with their note under it. */
 .steps2 li > div {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
   gap: var(--s-0) var(--s-3);
   min-width: 0;
@@ -728,21 +741,21 @@ app-page-frame {
   font-weight: 600;
 }
 .steps2 .who {
-  grid-area: 1 / 2;
+  grid-area: 2 / 1 / auto / -1;
 }
 .steps2 .when {
-  grid-area: 1 / 3;
+  grid-area: 1 / 2;
 }
 .steps2 .next b {
   grid-column: 1 / -1;
 }
 .steps2 q {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   font-size: var(--fs-sm);
   quotes: none;
 }
 .steps2 .textlink {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   justify-self: start;
   min-height: var(--ctl-sm);
   margin-left: 0;
@@ -794,13 +807,6 @@ app-page-frame {
   }
   .decision fieldset {
     grid-template-columns: minmax(0, 1fr);
-  }
-  /* On a phone who did it and when go under what happened. */
-  .steps2 li > div {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .steps2 :is(b, .who, .when, q, .textlink) {
-    grid-area: auto;
   }
 }
 .note {
@@ -917,12 +923,5 @@ section.note {
   .capture,
   .box {
     padding: var(--s-3);
-  }
-  .moments li {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .moments .textlink,
-  .moments q {
-    grid-column: 1;
   }
 }

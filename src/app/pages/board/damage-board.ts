@@ -162,6 +162,15 @@ interface Tile {
             } @else {
               <h2>{{ t.name }}</h2>
               <p class="bempty">No report yet. Check that the barangay is safe and not just out of signal.</p>
+              <!-- Beside a tall map this card stood almost empty: it names the other barangays still to hear from, each a press away. -->
+              @if (silent().length) {
+                <h3 class="bsub">Also no report yet · {{ silent().length }}</h3>
+                <ul class="silent" aria-label="Other barangays with no report yet" [attr.tabindex]="canCapture() ? null : 0">
+                  @for (s of silent(); track s.id) {
+                    <li>@if (canCapture()) { <a [routerLink]="[base, 'capture']" [queryParams]="eventId() ? { barangay: s.id, event: eventId() } : { barangay: s.id }"><app-icon name="plus" [size]="14" /><span class="sr-only">Assessment for </span>{{ s.name }}</a> } @else { {{ s.name }} }</li>
+                  }
+                </ul>
+              }
               @if (canCapture()) { <div class="bfoot"><a class="btn primary" [routerLink]="[base, 'capture']" [queryParams]="eventId() ? { barangay: t.id, event: eventId() } : { barangay: t.id }"><app-icon name="plus" [size]="16" />Assessment<span class="sr-only"> for {{ t.name }}</span></a></div> }
             }
           } @else {
@@ -234,6 +243,9 @@ interface Tile {
     .again { display: inline-grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--brand-700); cursor: pointer; } .again:hover { background: var(--brand-50); } .again:disabled { opacity: .5; cursor: default; }
     /* The map and the barangay's panel end level, so no empty space is left under the shorter one. */
     .bsplit { align-items: stretch; } .col > .bcard { flex: 1; } .bpanel { position: static; align-self: stretch; } .bpanel .bfoot { margin-top: auto; }
+    .silent { flex: 1 1 0; min-height: 10rem; overflow-y: auto; scrollbar-width: thin; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); align-content: start; gap: 0 var(--s-4); font-size: var(--fs-sm); }
+    @media (min-width: 701px) and (max-width: 1100px) { .silent { flex: none; } }
+    .silent li { position: relative; } .silent a { display: flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); color: var(--brand-700); text-decoration: none; } .silent a:hover { text-decoration: underline; } .silent app-icon { flex: none; }
     .find { flex: 0 1 16rem; } .find input { min-height: var(--ctl); }
     .list { width: 100%; border-collapse: collapse; } .list th, .list td { padding: var(--s-2) var(--s-3); text-align: left; font-size: var(--fs-md); color: var(--text); font-variant-numeric: tabular-nums; }
     .list thead th { font-size: var(--fs-xs); font-weight: 500; color: var(--muted); } .list tbody th { font-weight: 600; color: var(--ink); } .list tbody tr > * { border-top: 1px solid var(--line); }
@@ -358,6 +370,8 @@ export class DamageBoard {
     return this.places().map((b) => ({ id: b.id, name: b.name, row: by.get(b.id) ?? null }));
   });
   protected readonly picked = computed(() => (this.events().length ? (this.tiles().find((t) => t.id === this.pickedId()) ?? null) : null));
+  /** The other barangays nobody has reported on, named beside the one that is open. */
+  protected readonly silent = computed(() => this.tiles().filter((t) => !t.row && t.id !== this.pickedId()));
   protected readonly waiting = computed(() =>
     this.scopedRows()
       .filter((r) => r.status === 'submitted')

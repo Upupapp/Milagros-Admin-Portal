@@ -125,7 +125,9 @@ export function summaryNeeds(rows: DamageAssessment[], agg: DamageAggregate) {
     .legend li { display: flex; align-items: center; gap: var(--s-2); } .legend i { flex: none; width: var(--s-3); height: var(--s-3); border-radius: var(--s-1); } .legend b { margin-left: auto; font-weight: 600; }
 
     .scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-    .bars li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s-3); align-items: center; min-height: var(--ctl-xl); font-size: var(--fs-md); } .bars span { overflow-wrap: anywhere; }
+    .bars li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--s-3); align-items: center; min-height: var(--ctl-xl); font-size: var(--fs-md); } .bars li { break-inside: avoid; } .bars span { overflow-wrap: anywhere; }
+    /* Two columns where the card has the page's width (under 1180px of window). */
+    .bars { columns: 2 19rem; column-gap: var(--s-6); }
     .bars div { align-self: stretch; display: flex; align-items: center; gap: var(--s-2); border-left: 1px solid var(--line); }
     .bars i { height: var(--s-5); min-width: var(--s-0); background: var(--brand); border-radius: 0 var(--s-1) var(--s-1) 0; } .bars b { font-weight: 600; font-variant-numeric: tabular-nums; }
     .off > span { color: var(--slate); } .bars u, .needs u { flex: 0 1 86%; padding: var(--s-0) var(--s-2); background: var(--brand-50); border-radius: 0 var(--s-1) var(--s-1) 0; font-size: var(--fs-xs); }
