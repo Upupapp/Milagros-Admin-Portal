@@ -1229,6 +1229,8 @@ export class LiveDamagePage {
     this.setAddress(this.link('capture'));
     this.clear();
     this.eventId.set(keep);
+    // The disaster kept from the report before is the page's own, not something typed: leaving the empty form asks nothing.
+    this.typed.settled();
     void this.load(barangay);
   }
   /** Reads the saved record again, so the next action works on what the server has now. False keeps the Reload button. */

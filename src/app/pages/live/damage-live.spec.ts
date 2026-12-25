@@ -1169,6 +1169,11 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     expect(page.bundle()).toBeNull();
     expect(go).toHaveBeenCalledOnce();
     await settle(() => !!page.draft() && !page.busy());
+    // Nothing is typed on the empty form yet, so leaving it asks nothing.
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    ask.mockRestore();
     expect(page.barangayId()).toBe('barangay-1');
     expect(page.eventId()).toBe('event-id');
     expect(page.draft()!.families).toBe(emptyDamageContent().families);
