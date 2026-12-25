@@ -11,7 +11,19 @@ import {
   readinessActionLabel,
   readinessReasonLabel,
 } from '../../core/centre-readiness-copy';
-import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injectable,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -22,6 +34,7 @@ import {
   CentreReadinessApi,
   isReadinessPhysicalExecution,
   sentByThisPerson,
+  sentChanged,
   RPhysicalExecution,
   RView,
   RMaterial,
@@ -66,6 +79,14 @@ interface Pending {
   centre: string;
   kind: 'material' | 'submit' | 'decision';
   actor: string;
+}
+/**
+ * The save this tab could not confirm yet. One for all its readiness pages: a refusal that comes after its page was closed
+ * also frees the center that is open by then (check of round 3, 25 Dec 2026: that page kept its own copy of the lock).
+ */
+@Injectable({ providedIn: 'root' })
+class UnconfirmedSave {
+  readonly mark = signal<Pending | null>(null);
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const blank = (): Draft => ({
@@ -202,6 +223,12 @@ export class LiveCentreReadiness {
   readonly listBusy = signal(false);
   /** The empty state and the list offer the center directory only to someone who can open it. */
   readonly canOpenDirectory = computed(() => canOpenSub(this.access.current(), 'sakuna', 'centre-profiles'));
+  /** EC-5 (25 Dec 2026): a center whose profile changed is linked again in its Setup, for someone who can open it. */
+  readonly canOpenSetup = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'centre-configuration') &&
+      can(this.access.current(), 'sakuna', 'Centre configuration', 'View'),
+  );
   readonly detail = signal<RView | null>(null);
   readonly latest = signal<RView | null>(null);
   readonly draft = signal<Draft>(blank());
@@ -225,7 +252,7 @@ export class LiveCentreReadiness {
   readonly notice = signal('');
   readonly conflict = signal(false);
   readonly dirty = signal(false);
-  readonly pending = signal<Pending | null>(null);
+  readonly pending = inject(UnconfirmedSave).mark;
   readonly storageError = signal(false);
   readonly receipt = signal<RReceipt | null>(null);
   readonly reviewed = signal<{ material: RMaterial; basis: string; version: number; materialVersion: number } | null>(null);
@@ -281,12 +308,7 @@ export class LiveCentreReadiness {
   );
   readonly currentSubmission = computed(() => {
     const d = this.detail();
-    return (
-      !!d?.basis &&
-      d.declaration?.state === 'submitted' &&
-      !!d.declaration.submission &&
-      d.declaration.submission.basis_hash === d.basis.basis_hash
-    );
+    return !!d?.basis && d.declaration?.state === 'submitted' && !!d.declaration.submission && !sentChanged(d);
   });
   /**
    * Review pressed with boxes empty: they turn red and one line names each by its label (live test D1.16, 24 Dec 2026:
@@ -317,6 +339,7 @@ export class LiveCentreReadiness {
   });
   private epoch = 0;
   private controller = new AbortController();
+  private closed = false;
   constructor() {
     revealRefusals(() => this.error());
     effect(() => {
@@ -327,6 +350,7 @@ export class LiveCentreReadiness {
       untracked(() => this.reset());
     });
     inject(DestroyRef).onDestroy(() => {
+      this.closed = true;
       this.epoch++;
       this.controller.abort();
     });
@@ -471,7 +495,7 @@ export class LiveCentreReadiness {
         if (!d.capabilities.view_private) this.typed.keep();
         this.apply(d);
         if (d.capabilities.view_private && this.typed.bringBack())
-          this.notice.set('What you typed before is back. Check it, then review it again.');
+          this.notice.set('What you typed before is back. Check it before you save or send it.');
         if (compare && !d.capabilities.view_private)
           this.notice.set('You can’t see this center’s private details anymore, so they are no longer shown here.');
       }
@@ -691,7 +715,7 @@ export class LiveCentreReadiness {
     if (!this.savedMatchesReview()) return 'Save the draft first. Then press Check what will be sent again, and send it.';
     if (s === 'submitted') return 'This is already with the MDRRMO.';
     if (s === 'approved') return 'This is already approved.';
-    if (s !== 'draft') return 'Change something and save it first: the same details can’t be sent again.';
+    if (s !== 'draft') return 'Save the draft again first, then send it.';
     if (!d.basis || d.declaration?.material_basis?.basis_hash !== d.basis.basis_hash)
       return 'The center’s details changed after this was saved. Save it again, then send it.';
     const plan = openingPlanProblem(this.reviewed()?.material.opening.intent, d);
@@ -830,11 +854,16 @@ export class LiveCentreReadiness {
       const rejected = !answered && definiteNo(e),
         shown = rejected && this.dropMark(key, p);
       if (epoch !== this.epoch) {
-        if (!shown) return;
-        // Another center is open by now, with this save marked as unknown: it says how that ended.
-        const centre = this.centreLabel(p.centre);
-        this.notice.set('');
-        this.error.set('Nothing was saved' + (centre ? ' for ' + centre : '') + ': your last save was refused. ' + this.errorMessage(e));
+        if (!shown || p.actor !== this.actor()) return;
+        // Another center is open by now, with this save marked as unknown: it says how that ended. Once this page is closed, a
+        // message over whatever page is open does (check of round 3, 25 Dec 2026: nobody was told).
+        const centre = this.centreLabel(p.centre),
+          said = 'Nothing was saved' + (centre ? ' for ' + centre : '') + ': your last save was refused. ' + this.errorMessage(e);
+        if (this.closed) this.toasts.error(said);
+        else {
+          this.notice.set('');
+          this.error.set(said);
+        }
         return;
       }
       if (rejected) {
@@ -852,7 +881,11 @@ export class LiveCentreReadiness {
                   .map((r) => readinessReasonLabel(r, this.detail()?.declaration?.state))
                   .join(' '),
             );
-          this.notice.set('Nothing was saved. What you entered is kept: compare the latest center details, then review it again.');
+          // Words review (25 Dec 2026): "review it again" named no button any more, and the approver has none to check with.
+          this.notice.set(
+            'Nothing was saved. What you entered is kept: compare the latest center details, then ' +
+              (kind === 'decision' ? 'decide again.' : 'press Check what will be sent again.'),
+          );
         } else {
           this.fail(e);
           this.notice.set('Nothing was saved.');

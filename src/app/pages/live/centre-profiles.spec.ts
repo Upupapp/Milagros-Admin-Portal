@@ -232,7 +232,7 @@ describe('S05-A1 connected center screens', () => {
     page.record.set(sharedCentre() as any);
     expect(page.saveEndsNote()).toContain('inside now. This center is shared with residents now. Saving any change ends sharing.');
   });
-  it('FI-1 (24 Dec 2026): a save that ends the readiness approval asks first, then opens the readiness page to send it again', async () => {
+  it('FI-1 (24 Dec 2026): a save that ends the readiness approval asks first, and says what comes after it', async () => {
     const { page, fixture, api } = await setup();
     page.readiness.set({
       declaration: { state: 'approved', decision: { kind: 'approved' } },
@@ -248,15 +248,10 @@ describe('S05-A1 connected center screens', () => {
     const dlg = (fixture.nativeElement as HTMLElement).querySelector('app-confirm-dialog')!;
     expect(dlg.textContent).toContain('Check-in at Sample center stops');
     expect(dlg.textContent).toContain('3 people are inside now. People inside stay recorded.');
-    expect(dlg.textContent).toContain('Save and send for approval');
+    // EC-5 (25 Dec 2026): what works next is in Setup; the readiness page could send nothing until then.
+    expect(dlg.textContent).toContain('Save and open Setup');
+    expect(dlg.textContent).toContain('After saving, its Setup opens. Press Link to the new profile,');
     expect(dlg.textContent).toContain('Don’t save');
-    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
-    api.get.mockResolvedValue(centre(2));
-    page.save(true);
-    await until(() => nav.mock.calls.some((c) => JSON.stringify(c[0]) === JSON.stringify(['/sakuna/centre-readiness', 'centre'])));
-    expect(api.edit).toHaveBeenCalledTimes(1);
-    expect(page.confirmEnds()).toBe(false);
   });
   it('after sharing, says it is shared and until when, not "saved"', async () => {
     pin();
@@ -906,19 +901,49 @@ describe('center page: Readiness sends what Setup holds', () => {
   it('Setup is a stepper: a part opens only when every part before it is saved (owner, 15 Dec 2026)', async () => {
     const { page: p } = await page();
     p.readiness.set(readiness());
-    // Rooms and capacity evidence saved; no assessment or policy yet.
-    p.setupView.set(setupOf({ people: 50, accessible: 'No' }));
+    const saved = setupOf({ people: 50, accessible: 'No' });
+    // EC-7 (25 Dec 2026): Draft policy comes before the evidence: saving it afterwards put the evidence out of date.
+    p.setupView.set({ ...saved, inventory: { zones: [], rooms: [] }, evidence: [] });
+    expect(p.setupRows().map((u) => u.label)).toEqual(['Rooms and zones', 'Draft policy', 'Capacity evidence', 'Assessments']);
+    expect(p.setupRows().map((u) => u.open)).toEqual([true, false, false, false]);
+    expect(p.setupRows()[2].note).toBe('After Rooms and zones');
+    // Rooms saved, and no draft policy (or one this person isn't shown): that holds the evidence back no more.
+    p.setupView.set({ ...saved, evidence: [] });
     expect(p.setupRows().map((u) => u.open)).toEqual([true, true, true, false]);
-    expect(p.setupRows()[3].note).toBe('After Assessments');
+    expect(p.setupRows()[3].note).toBe('After Capacity evidence');
+    p.openSetup('assessment');
+    expect(p.setupPart()).toBe('capacity');
+    // Rooms and capacity evidence saved; no assessment yet.
+    p.setupView.set(saved);
+    expect(p.setupRows().map((u) => u.open)).toEqual([true, true, true, true]);
     p.openSetup();
     expect(p.setupPart()).toBe('assessment');
     expect(p.setupNext()).toBeNull();
-    p.openSetup('policy');
-    expect(p.setupPart()).toBe('assessment');
     p.openSetup('rooms');
-    expect(p.setupNext()).toEqual({ key: 'capacity', label: 'Capacity evidence' });
+    expect(p.setupNext()).toEqual({ key: 'policy', label: 'Draft policy' });
     p.openSetup(p.setupNext()!.key);
-    expect(p.setupPart()).toBe('capacity');
+    expect(p.setupPart()).toBe('policy');
+    expect(p.setupNext()).toEqual({ key: 'capacity', label: 'Capacity evidence' });
+  });
+  it('EC-7: blank draft rules read Optional, not Saved', async () => {
+    const { page: p } = await page();
+    const saved = setupOf({ people: 50, accessible: 'No' });
+    p.setupView.set({ ...saved, policy: { source: '' } });
+    expect(p.setupRows()[1].note).toBe('Optional');
+    p.setupView.set({ ...saved, policy: { source: 'Memo 1 (sample)' } });
+    expect(p.setupRows()[1].note).toBe('Saved');
+  });
+  it.each([
+    ['a room', { inventory_revision: 1 }, 'was saved for an older room list. Save it again.'],
+    ['the profile', { profile_revision: 1 }, 'was saved before the center’s profile changed. Save it again.'],
+    ['the draft policy', { policy_revision: 1 }, 'was saved before the Draft policy changed. Save it again.'],
+  ])('EC-7: evidence saved before %s changed names that as the cause', async (_what, older, words) => {
+    const { page: p } = await page();
+    const now = { profile_revision: 2, inventory_revision: 2, policy_revision: 2 };
+    const old = { ...basis.evidence[1], current: false, reasons: ['EVIDENCE_NOT_CURRENT'], bindings: { ...now, ...older } };
+    p.readiness.set(readiness({ basis: { ...basis, ...now, evidence: [basis.evidence[0], old] } }));
+    p.setupView.set(setupOf({ people: 50, accessible: 'No' }));
+    expect(p.sendBlockers()).toEqual([{ text: '“Fire safety” ' + words, part: 'assessment', evidence: 'ass' }]);
   });
   it('never says both that readiness is approved and that no center can be (owner, 16 Dec 2026)', async () => {
     const { page: p } = await page();
@@ -1143,6 +1168,283 @@ describe('center page: Readiness sends what Setup holds', () => {
     expect(p.setupFocus()).toBe('ass');
     p.openSetup('rooms');
     expect(p.setupFocus()).toBe('');
+  });
+
+  // Center review of 25 Dec 2026: the page as it opens on a center whose readiness reads like this, or is refused.
+  afterEach(() => vi.restoreAllMocks());
+  async function opened(view: unknown, saved = setupOf({ people: 50, accessible: 'No' })) {
+    const { CentreReadinessApi } = await import('../../core/centre-readiness-api');
+    const { CentreConfigurationApi } = await import('../../core/centre-configuration-api');
+    const read = vi.spyOn(CentreReadinessApi.prototype, 'get');
+    if (view instanceof ApiError) read.mockRejectedValue(view);
+    else read.mockResolvedValue(view as any);
+    vi.spyOn(CentreConfigurationApi.prototype, 'centres').mockResolvedValue({
+      items: [{ id: 'centre', configuration_id: 'cfg' }],
+      next_cursor: null,
+    } as any);
+    vi.spyOn(CentreConfigurationApi.prototype, 'get').mockResolvedValue(saved);
+    const s = await setup(),
+      el = s.fixture.nativeElement as HTMLElement;
+    await until(
+      () => s.page.setupKnown(),
+      () => s.fixture.detectChanges(),
+    );
+    s.fixture.detectChanges();
+    const button = (label: string, within: Element = el) =>
+      Array.from(within.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === label);
+    return { ...s, el, read, button };
+  }
+  /** What the server says of applicability, with these reasons. */
+  const applies = (...reasons: string[]) => ({
+    available: !reasons.length,
+    reasons,
+    source_authority: 'unavailable',
+    physical_execution: 'unavailable',
+  });
+  it('EC-2: after a profile change the page still counts the people inside, and leads to their names and to Setup', async () => {
+    const { page: p, el, button, current } = await opened(
+      readiness({
+        basis: null,
+        counter: { ...onRecord('placed'), counts: { ...basis.counts, present: 60, present_families: 14 } },
+        declaration: { id: 'd', version: 3, material_version: 2, state: 'approved', decision: { kind: 'approved' }, material: null },
+        applicability: applies('READINESS_SOURCE_CHANGED'),
+      }),
+    );
+    const inside = el.querySelector('#inside')!;
+    expect(inside.textContent).toContain('14 families, 60 people');
+    expect(inside.textContent).toContain('by the saved count');
+    expect(inside.textContent).not.toContain('No one is inside');
+    expect(inside.querySelector('a.btn')!.getAttribute('href')).toBe('/sakuna/evacuee-monitoring?center=centre&status=inside');
+    button('Open Setup', inside)!.click();
+    expect(p.dialog()).toBe('setup');
+    expect(p.setupPart()).toBe('rooms');
+    // The way to Evacuees is only for someone who can open it.
+    current.set({ id: 'actor', superAdmin: false, tabs: { sakuna: { subs: ['centre-readiness'], items: {} } } } as any);
+    expect(p.canOpenEvacuees()).toBe(false);
+  });
+  /** What was sent for approval, or approved: both rooms as Setup holds them, Hall ready for medical care. */
+  const material = {
+    source: 'S',
+    source_revision: 'R',
+    evidence: [{ id: 'cap', version: 2 }],
+    effective: '2026-12-01T00:00:00.000Z',
+    expires: null,
+    centre_limit: 150,
+    ready: 'yes',
+    rooms: [
+      { room_id: 'r1', limit: 100, ready: 'yes', accessible: 'yes', medical: 'yes', assisted: 'no' },
+      { room_id: 'r2', limit: 50, ready: 'yes', accessible: 'no', medical: 'no', assisted: 'no' },
+    ],
+    opening: { intent: 'establish' },
+  };
+  /** A center someone else sent for approval, when it read as `hash`. */
+  const sentFor = (hash: string, over: object = {}) =>
+    readiness({
+      declaration: {
+        id: 'd',
+        version: 3,
+        material_version: 2,
+        state: 'submitted',
+        decision: null,
+        submission: { id: 's1', preparer_person_id: 'someone-else', basis_hash: hash, recorded_at: '2026-12-15T01:00:00.000Z' },
+        material,
+      },
+      applicability: applies('EXPLICIT_MDRRMO_APPROVAL_REQUIRED'),
+      ...over,
+    });
+  const approver = { prepare: false, submit: false, approve: true, view_private: true, view_history: true, assign: false };
+  /** The review box with its tick and reason filled in: only the center itself can grey its buttons now. */
+  async function reviewing(view: unknown) {
+    const s = await opened(view);
+    s.button('Review')!.click();
+    s.page.reviewChecked.set(true);
+    s.page.reviewReason.set('Two families left since.');
+    s.fixture.detectChanges();
+    return { ...s, box: s.el.querySelector('[role="dialog"]')! };
+  }
+  it('EC-3: a center that changed after it was sent can be sent again by its manager, not only waited for', async () => {
+    const { page: p, fixture, el, button } = await opened(sentFor('a'.repeat(64)));
+    expect(el.querySelector('.rstat')!.className).toContain('warn');
+    expect(el.querySelector('.rstat')!.textContent).toContain('so it can’t be approved as sent. Send it again.');
+    button('Send again')!.click();
+    expect(p.dialog()).toBe('send');
+    // As it was sent: nothing to do but wait for the approver.
+    p.dialog.set('');
+    p.readiness.set(sentFor(basis.basis_hash));
+    fixture.detectChanges();
+    expect(button('Send again')).toBeUndefined();
+    expect(p.readySub()).toBe('Waiting for the center’s approver (see Manager and approver).');
+  });
+  it('EC-3: its approver reads why it can’t be approved as it is, and asks for changes instead', async () => {
+    // Someone who may also send it keeps Review: once they sent it, they could no longer approve it.
+    const both = { ...approver, prepare: true, submit: true };
+    const { page: p, box, button } = await reviewing(sentFor('a'.repeat(64), { capabilities: both }));
+    expect(p.readySub()).toContain('Ask for changes, so its manager sends it again.');
+    expect(box.querySelector('.note.bad')!.textContent).toBe(p.reviewApproveBlock());
+    expect(p.reviewApproveBlock()).toContain('The center changed after this was sent, so it can’t be approved as it is.');
+    expect(button('Approve', box)!.disabled).toBe(true);
+    expect(button('Ask for changes', box)!.disabled).toBe(false);
+  });
+  it('EC-3: after a profile change neither button can be pressed, and the box says what has to happen first', async () => {
+    const { box, button } = await reviewing(
+      sentFor('a'.repeat(64), { basis: null, capabilities: approver, applicability: applies('READINESS_SOURCE_CHANGED') }),
+    );
+    expect(box.textContent).toContain('Its Setup has to be linked to the new profile, then it has to be sent again.');
+    expect(button('Approve', box)!.disabled).toBe(true);
+    expect(button('Ask for changes', box)!.disabled).toBe(true);
+  });
+  const approvedOne = (reasons: string[], over: object = {}) =>
+    readiness({
+      declaration: {
+        id: 'd',
+        version: 3,
+        material_version: 2,
+        state: 'approved',
+        decision: { kind: 'approved', recorded_at: '2026-12-12T01:00:00.000Z' },
+        material,
+      },
+      applicability: applies(...reasons),
+      ...over,
+    });
+  it('EC-5: a profile save that ends the approval opens Setup, once its newer record is read', async () => {
+    const { page: p, api, current } = await opened(approvedOne([]));
+    const { CentreReadinessApi } = await import('../../core/centre-readiness-api');
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    let answer!: (v: any) => void;
+    const read = vi.spyOn(CentreReadinessApi.prototype, 'get').mockReturnValue(new Promise((r) => (answer = r)));
+    const before = read.mock.calls.length;
+    api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
+    api.get.mockResolvedValue(centre(2));
+    p.setText('name', 'Synthetic renamed');
+    p.save();
+    expect(p.confirmEnds()).toBe(true);
+    p.save(true);
+    await until(() => read.mock.calls.length > before);
+    expect(p.dialog()).toBe('');
+    answer(approvedOne(['READINESS_SOURCE_CHANGED'], { basis: null }));
+    await until(() => p.dialog() === 'setup');
+    expect(p.setupPart()).toBe('rooms');
+    expect(api.edit).toHaveBeenCalledTimes(1);
+    expect(nav).not.toHaveBeenCalled();
+    // The card names the same step, not "Start its setup first".
+    expect(p.readyHead()).toBe('Profile changed since the last approval');
+    expect(p.sendBlockers()).toEqual([
+      { text: 'The center’s profile changed after its Setup was made. Open Setup and press Link to the new profile.', part: 'rooms' },
+    ]);
+    // Seeing the setup is not enough to link it.
+    const items = { 'Centre configuration': ['View'] };
+    expect(p.canLinkSetup()).toBe(true);
+    current.set({ id: 'actor', superAdmin: false, tabs: { sakuna: { subs: ['centre-configuration'], items } } } as any);
+    expect(p.canOpenSetup()).toBe(true);
+    expect(p.canLinkSetup()).toBe(false);
+  });
+  it('EC-5: someone who can’t link the setup reads who has to, and stays on the page', async () => {
+    const { page: p, fixture, el, api } = await opened(approvedOne([]));
+    vi.spyOn(p, 'canLinkSetup').mockReturnValue(false);
+    api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
+    api.get.mockResolvedValue(centre(2));
+    p.setText('name', 'Synthetic renamed');
+    p.save();
+    fixture.detectChanges();
+    const ask = el.querySelector('app-confirm-dialog')!.textContent!;
+    expect(ask).toContain('After saving, someone who can change its Setup has to link it to the new profile');
+    expect(ask).not.toContain('open Setup');
+    p.save(true);
+    await until(() => !p.busy() && p.record()?.version === 2);
+    expect(p.dialog()).toBe('');
+  });
+  it.each([
+    [403, 'READINESS_MEMBER_SCOPE', 'Your access doesn’t cover every family at this center.'],
+    [403, 'OUT_OF_SCOPE', 'Your access doesn’t cover every family at this center.'],
+    [404, 'NOT_FOUND', 'This center has no readiness record you can see.'],
+  ])('EC-8: a readiness refused with %s %s says why', async (status, code, words) => {
+    const { el } = await opened(new ApiError(status, code, 'x'));
+    expect(el.querySelector('.cempty')!.textContent).toContain(words);
+  });
+  it('EC-6: rooms that add up to more than the center limit are said before sending and before approving, and stop neither', async () => {
+    const setupLimit = (limit: number, people: number | null = 50) => ({
+      ...setupOf({ people, accessible: 'No' }),
+      evidence: [{ id: 'cap', kind: 'capacity', room_id: null, limit, withdrawn: false }],
+    });
+    const { page: p, fixture, el, button } = await opened(readiness(), setupLimit(60));
+    const words = 'The rooms add up to 150 places, but the center limit is 60, so only 60 people can be checked in.';
+    p.openSend();
+    p.sendChecked.set(true);
+    fixture.detectChanges();
+    const box = el.querySelector('[role="dialog"]')!;
+    expect(box.textContent).toContain(words + ' If rooms were added, change the limit in Capacity evidence first.');
+    expect(button('Send for approval', box)!.disabled).toBe(false);
+    button('Fix in Setup', box)!.click();
+    expect([p.dialog(), p.setupPart(), p.setupFocus()]).toEqual(['setup', 'capacity', 'cap']);
+    p.setupView.set(setupLimit(150));
+    expect(p.sendOver()).toBe('');
+    p.setupView.set(setupLimit(60, null));
+    expect(p.sendOver()).toBe('');
+  });
+  it('EC-6: the approver reads it too, and can still approve', async () => {
+    const sent = sentFor('b'.repeat(64), { capabilities: approver });
+    sent.declaration.material = { ...material, centre_limit: 60 };
+    const { box, button } = await reviewing(sent);
+    expect(box.textContent).toContain(
+      'but the center limit is 60, so only 60 people can be checked in. If that isn’t meant, ask for changes.',
+    );
+    expect(button('Approve', box)!.disabled).toBe(false);
+  });
+  it('EC-4: a need of someone inside reads as check-in stopped for now, and a send the server would refuse isn’t sent', async () => {
+    const rosa = { member_id: 'm1', room_id: 'r2', label: 'Rosa Sample', mobility: 'none', medical: 'required', assisted: 'none' };
+    const { page: p, fixture, el, button } = await opened(
+      readiness({
+        basis: { ...basis, present: [rosa] },
+        declaration: {
+          id: 'd',
+          version: 3,
+          material_version: 2,
+          state: 'approved',
+          decision: { kind: 'approved', recorded_at: '2026-12-12T01:00:00.000Z' },
+          material,
+        },
+        applicability: applies('PERSON_SUPPORT_UNAVAILABLE'),
+      }),
+    );
+    // It was green, beside "Check-in opens once its readiness is approved."
+    const card = el.querySelector('.rstat')!;
+    expect(card.className).toContain('warn');
+    expect(card.textContent).toContain(', but check-in is stopped');
+    expect(card.textContent).toContain('Rosa Sample needs medical support, which Room 2 doesn’t have.');
+    expect(el.querySelector('.ciwait')!.textContent).toBe('Check-in is stopped for now. See Readiness below.');
+    // Sending saves a draft first, which ends the approval, and the server then refuses it: nothing goes out.
+    const save = vi.spyOn(TestBed.inject((await import('../../core/centre-readiness-api')).CentreReadinessApi), 'save');
+    button('Send again')!.click();
+    p.sendChecked.set(true);
+    fixture.detectChanges();
+    const box = el.querySelector('[role="dialog"]')!;
+    expect(box.textContent).toContain('Rosa Sample needs medical support, but Room 2 isn’t ticked for it.');
+    expect(button('Send for approval', box)!.disabled).toBe(true);
+    await p.send();
+    expect(save).not.toHaveBeenCalled();
+    p.tickRoom('medical', 'r2', true);
+    p.sendChecked.set(true);
+    fixture.detectChanges();
+    expect(box.textContent).not.toContain('It can’t be sent yet');
+    expect(button('Send for approval', box)!.disabled).toBe(false);
+  });
+  it('EC-4: someone who isn’t shown the private details of an approved center still gets Check in', async () => {
+    const { page: p, el } = await opened(
+      readiness({
+        basis: null,
+        declaration: { id: 'd', version: 3, material_version: 2, state: 'approved', decision: null, material: null },
+        applicability: applies('READINESS_PRIVATE_REQUIRED'),
+      }),
+    );
+    expect(p.readyState()).toBe('approved');
+    expect(el.querySelector('.ciwait')).toBeNull();
+    expect(el.querySelector('.statusbar a')!.textContent).toBe('Check in a family');
+  });
+  it('EC-3: a newer server that says what was sent still holds is believed, and so is one that says it doesn’t', async () => {
+    const { page: p, box, button } = await reviewing(sentFor('a'.repeat(64), { submission_current: true, capabilities: approver }));
+    expect(button('Approve', box)!.disabled).toBe(false);
+    p.readiness.set(sentFor(basis.basis_hash, { submission_current: false, capabilities: approver }));
+    expect(p.reviewApproveBlock()).toContain('Ask for changes, so its manager sends it again.');
   });
 });
 

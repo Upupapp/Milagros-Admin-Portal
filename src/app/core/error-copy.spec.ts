@@ -82,6 +82,8 @@ describe('plain wording for server errors (owner, 20 Dec 2026)', () => {
     expect(say(403, 'READINESS_SELF_DECISION')).toBe(
       'You sent this center for approval, so another approver decides it. You can still save a new revision.',
     );
+    // EC-3 (25 Dec 2026): "Material/source/opening changed since submission; explicit revision and review required".
+    expect(say(409, 'READINESS_BASIS_CHANGED')).toContain('Nothing was sent or approved. It was read again: check it, then try once more.');
     expect(say(422, 'DIRECTORY_AVAILABILITY_NO_PHONE')).toContain('Add a number under Phone, save, then test the line.');
     // The waiting list's refusals were already worded; they still are.
     expect(say(409, 'DECISION_STAGE_REQUIRED')).toContain('Reload the page');

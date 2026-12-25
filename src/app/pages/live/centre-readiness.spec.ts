@@ -7,6 +7,7 @@ import { BehaviorSubject, of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
+import { Toasts } from '../../core/toast';
 import { CentreReadinessApi, RBasis, RCounter, RDecision, RMaterial, ROutcome, RView } from '../../core/centre-readiness-api';
 import {
   LiveCentreReadiness,
@@ -294,7 +295,7 @@ describe('normal center readiness boundaries', () => {
     expect(page.draft().source).toBe('');
     await page.open(id);
     expect(page.draft().source).toBe('Typed source');
-    expect(page.notice()).toBe('What you typed before is back. Check it, then review it again.');
+    expect(page.notice()).toBe('What you typed before is back. Check it before you save or send it.');
     expect(page.typed.dirty()).toBe(true);
     // The newest details replace it only when the person asks for them, and then it still counts as typed.
     page.latest.set(view());
@@ -580,6 +581,33 @@ describe('normal center readiness boundaries', () => {
     await second.saving;
     expect(marks()).toEqual([]);
   });
+  it('a refusal that comes after its page was closed is told in a message, and frees the center opened since', async () => {
+    await mount();
+    complete();
+    page.review();
+    let no!: (e: unknown) => void;
+    api.save.mockReturnValueOnce(new Promise<ROutcome>((_, reject) => (no = reject)));
+    const saving = page.save();
+    expect(marks()).toHaveLength(1);
+    // The list and a center are two pages: the center opened next is a new page, which finds the mark of that save.
+    fixture.destroy();
+    await mount();
+    await until(
+      () => !!page.detail() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    expect(page.locked()).toBe(true);
+    no(new ApiError(409, 'READINESS_BASIS_CHANGED', 'Changed'));
+    await saving;
+    expect(page.pending()).toBeNull();
+    expect(page.locked()).toBe(false);
+    expect(marks()).toEqual([]);
+    const said = TestBed.inject(Toasts)
+      .list()
+      .map((t) => t.text)
+      .join(' ');
+    expect(said).toContain('Nothing was saved for ' + view().centre.name + ': your last save was refused.');
+  });
   it('retains only a minimal marker through unknown delivery, reload, missing and denied recovery without another write', async () => {
     await mount();
     complete();
@@ -635,7 +663,9 @@ describe('normal center readiness boundaries', () => {
     expect(page.conflict()).toBe(true);
     expect(page.draft().source).toBe('Private generated source');
     expect(page.error()).toContain('The family records changed');
-    expect(page.notice()).toBe('Nothing was saved. What you entered is kept: compare the latest center details, then review it again.');
+    expect(page.notice()).toBe(
+      'Nothing was saved. What you entered is kept: compare the latest center details, then press Check what will be sent again.',
+    );
     await page.save();
     expect(api.save).toHaveBeenCalledTimes(1);
     const latest = view();
@@ -793,6 +823,25 @@ describe('normal center readiness boundaries', () => {
     page.decisionReviewed.set(true);
     await page.decide('approved');
     expect(api.decide).not.toHaveBeenCalled();
+  });
+  it('EC-3: compares what was sent with the center as it is now, unless the server says whether it still holds', async () => {
+    const sentThen = (over: Partial<RView>): RView => {
+      const d = submitted('sender-user', 'sender-person');
+      d.declaration!.submission!.basis_hash = 'basis-before';
+      return { ...d, ...over };
+    };
+    api.decide.mockRejectedValue(new ApiError(409, 'READINESS_PREPARER_CHANGED', 'Refused'));
+    await mountReviewed(sentThen({}));
+    expect(page.currentSubmission()).toBe(false);
+    await page.decide('approved');
+    expect(api.decide).not.toHaveBeenCalled();
+    fixture.destroy();
+    await mountReviewed(sentThen({ submission_current: true }));
+    expect(page.currentSubmission()).toBe(true);
+    await page.decide('approved');
+    expect(api.decide).toHaveBeenCalledTimes(1);
+    // The approver has no "Check what will be sent" to go back to.
+    expect(page.notice()).toBe('Nothing was saved. What you entered is kept: compare the latest center details, then decide again.');
   });
   it('lists only what stops a submission as its blockers', () => {
     expect(
@@ -1038,6 +1087,15 @@ describe('center readiness summary and tabs', () => {
     expect(el.querySelector('.rmain .asked')).not.toBeNull();
     page.detail.update((v) => ({ ...v!, declaration: { ...v!.declaration!, state: 'submitted' } }));
     expect(page.askedChanges(page.detail()!)).toBeNull();
+    // Words review (25 Dec 2026): the fix can be in Setup, so nothing has to be changed here before it is sent again.
+    page.detail.set(d);
+    page.review();
+    expect(page.submitBlock(d)).toBe('Save the draft again first, then send it.');
+    page.step.set('decision');
+    fixture.detectChanges();
+    expect(el.querySelector('.rmain')!.textContent).toContain(
+      'Fix what the MDRRMO asked for, here or in Setup. Then check it, save it and send it again.',
+    );
   });
   it('offers only the opening plans that fit, and says why (D3.0)', async () => {
     const { fixture, el } = await render(opened(saved()));
@@ -1237,6 +1295,30 @@ describe('center readiness list and guide', () => {
     );
     expect(page.query()).toBe('');
     expect(api.centres).toHaveBeenLastCalledWith('', undefined, expect.anything());
+  });
+  it('EC-5 (25 Dec 2026): after a profile change the page leads to its Setup, for someone who can open it', async () => {
+    const { fixture, page, api, el } = await render([], true, id);
+    const d = view();
+    d.basis = null;
+    d.applicability.reasons = ['READINESS_SOURCE_CHANGED'];
+    api.get.mockResolvedValue(d);
+    await page.open(id);
+    fixture.detectChanges();
+    expect(txt(el)).toContain('Link its Setup to the new profile first.');
+    expect(txt(el)).not.toContain('See Why on the left.');
+    expect(el.querySelector('a[href^="/sakuna/centre-configuration"]')).toBeNull();
+    const current = TestBed.inject(AccessService).current as unknown as ReturnType<typeof signal<Person>>,
+      sakuna = current().tabs['sakuna'];
+    current.set({
+      ...current(),
+      tabs: {
+        sakuna: { ...sakuna, subs: [...sakuna.subs, 'centre-configuration'], items: { ...sakuna.items, 'Centre configuration': ['View'] } },
+      },
+    });
+    fixture.detectChanges();
+    const link = el.querySelector('a[href^="/sakuna/centre-configuration"]')!;
+    expect(txt(link)).toBe('Open its Setup');
+    expect(link.getAttribute('href')).toBe('/sakuna/centre-configuration/overview?centre=' + id);
   });
   it('the directory is offered only to someone who can open it', async () => {
     const { fixture, page, el } = await render([], false);

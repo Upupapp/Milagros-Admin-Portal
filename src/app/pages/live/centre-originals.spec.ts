@@ -299,6 +299,44 @@ describe('connected originals recovery privacy and command boundaries', () => {
     expect(c.invalidRef()).toBe(true);
     expect(sessionStorage.getItem(key)).toBe(before);
   });
+  // Words review (25 Dec 2026): both make a new version of the evidence, so the server no longer takes the center's approval.
+  const undoes =
+    'If this center’s readiness is approved or was sent for approval, this undoes it: check-in stops until it is saved, sent and approved again.';
+  const showing = (view: string) =>
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { paramMap: of(convertToParamMap({ view })), queryParamMap: of(convertToParamMap({ centre, evidence })) },
+    });
+  it('attaching a file says, on its card and in the question, that it undoes the center’s approval', async () => {
+    showing('attach');
+    sessionStorage.setItem(key, JSON.stringify(minimal));
+    api.intent.mockResolvedValue({ ...intent, state: 'committed', file_id: fileid });
+    const f = await create(),
+      c = f.componentInstance,
+      sure = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await c.recover();
+    await c.finishUploadReview();
+    f.detectChanges();
+    const text = (f.nativeElement as HTMLElement).textContent!;
+    expect(text).toContain(undoes);
+    // The server counts evidence without a file too, so nothing says that it counts only once one is attached.
+    expect(text).not.toContain('counts only');
+    await c.link('attach');
+    expect(sure.mock.calls[0][0]).toBe('Attach this file to the evidence? ' + undoes);
+    expect(api.link).not.toHaveBeenCalled();
+  });
+  it('removing a file says the same, above Remove and in the question', async () => {
+    showing('history');
+    api.get.mockResolvedValue({ ...bundle, current: original });
+    const f = await create(),
+      c = f.componentInstance,
+      sure = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).textContent).toContain(undoes);
+    c.reason = 'Wrong scan';
+    await c.link('unlink');
+    expect(sure.mock.calls[0][0]).toBe('Remove this file from the evidence? The file and its history are kept. ' + undoes);
+    expect(api.link).not.toHaveBeenCalled();
+  });
   it('fresh action loss clears previously recovered original and private comparison', async () => {
     sessionStorage.setItem(key, JSON.stringify(minimal));
     api.intent.mockResolvedValue({ ...intent, state: 'committed', file_id: fileid });

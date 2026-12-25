@@ -5,8 +5,8 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { keepInAddress } from '../../core/address-filters';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfilesApi, ManagedCentre, normalizedReportedServices } from '../../core/centre-profiles-api';
-import { CentreReadinessApi, RTotals, RView, sentByThisPerson } from '../../core/centre-readiness-api';
-import { readinessReasonLabel } from '../../core/centre-readiness-copy';
+import { CentreReadinessApi, RTotals, RView, sentByThisPerson, sentChanged } from '../../core/centre-readiness-api';
+import { CENTRE_STOPS, centreStop, readinessReasonLabel, shutReasons } from '../../core/centre-readiness-copy';
 import { tabByKey } from '../../core/nav';
 import { printSheet } from '../../core/print';
 import { Icon } from '../../core/ui';
@@ -38,8 +38,11 @@ export const READY_FILTERS = [
 ] as const;
 type ReadyFilter = (typeof READY_FILTERS)[number][0];
 const isReadyFilter = (v: string): v is ReadyFilter => READY_FILTERS.some(([k]) => k === v);
-/** Where a center's readiness stands: approved and in force, an approval that no longer holds, sent, or never approved. */
-export type Ready = 'now' | 'lapsed' | 'waiting' | 'not-set-up';
+/**
+ * Where a center's readiness stands: approved and in force, approved with check-in stopped for now (EC-4: someone inside
+ * needs help their room can't give), an approval that no longer holds, sent, or never approved.
+ */
+export type Ready = 'now' | 'stopped' | 'lapsed' | 'waiting' | 'not-set-up';
 /** The server's reasons an approval no longer holds (centre-readiness/service.ts). */
 const LAPSED = ['APPROVED_MATERIAL_CHANGED', 'OPENING_GENERATION_CHANGED', 'CANONICAL_COUNTER_RECONCILIATION_REQUIRED'];
 /**
@@ -49,27 +52,41 @@ const LAPSED = ['APPROVED_MATERIAL_CHANGED', 'OPENING_GENERATION_CHANGED', 'CANO
  */
 export function readinessNow(v: Pick<RView, 'declaration' | 'counter'> & { applicability?: RView['applicability'] }): Ready {
   const d = v.declaration,
-    reasons = v.applicability?.reasons ?? [];
-  if (d?.state === 'approved')
-    return reasons.some((r) => LAPSED.includes(r)) ||
-      (v.applicability?.available === false && reasons.some((r) => r !== 'READINESS_PRIVATE_REQUIRED'))
-      ? 'lapsed'
-      : 'now';
+    reasons = shutReasons(v);
+  if (d?.state === 'approved') {
+    if (centreStop(v)) return 'stopped';
+    return reasons.some((r) => LAPSED.includes(r)) || (v.applicability?.available === false && reasons.length) ? 'lapsed' : 'now';
+  }
   if (v.counter || d?.decision?.kind === 'approved') return 'lapsed';
   return d?.state === 'submitted' ? 'waiting' : 'not-set-up';
+}
+/**
+ * EC-2 (25 Dec 2026): who is inside and held, from the list or, when the list can't be read, the count saved with the last
+ * check-in or check-out, as the center's own page shows it. After a new phone number in the profile the card read "Not
+ * counted · No one checked in on record", and the center left "With people inside", with 60 people inside.
+ */
+function countsOf(v: RView | null): RTotals | null {
+  return v?.basis?.counts ?? v?.counter?.counts ?? null;
 }
 type ReadinessRecord = Pick<RView, 'declaration' | 'counter'> & {
   actor?: RView['actor'];
   applicability?: RView['applicability'];
+  basis?: RView['basis'];
   capabilities?: RView['capabilities'];
+  submission_current?: RView['submission_current'];
 };
 /**
  * R13 (24 Dec 2026): why a lapsed approval no longer holds, in the readiness page's own words (`readinessReasonLabel`),
- * cut to its first sentence for a card; '' when the record gives no reason this person can read.
+ * cut to its first sentence for a card; '' when the record gives no reason this person can read. EC-4: or what stops
+ * check-in for now.
  */
 export function lapseReason(v: ReadinessRecord): string {
+  const stop = centreStop(v);
+  if (stop) return CENTRE_STOPS[stop];
   if (readinessNow(v) !== 'lapsed') return '';
-  const reasons = (v.applicability?.reasons ?? []).filter((r) => r !== 'READINESS_PRIVATE_REQUIRED'),
+  // EC-3 (25 Dec 2026): "Waiting for the MDRRMO decision" was said of a center the MDRRMO can't approve as it was sent.
+  if (sentChanged(v)) return 'The center changed after it was sent, so it has to be sent again.';
+  const reasons = shutReasons(v),
     code = reasons.find((r) => LAPSED.includes(r)) ?? reasons[0];
   if (!code) return '';
   const label = readinessReasonLabel(code, v.declaration?.state),
@@ -79,12 +96,14 @@ export function lapseReason(v: ReadinessRecord): string {
 /**
  * R13: what this person can do on the readiness page to get a lapsed approval back, from the server's answer for the
  * center: send it again (its manager or the MDRRMO), or review what was sent (its approver, unless they sent it
- * themselves: nobody approves their own work); '' when neither.
+ * themselves: nobody approves their own work); '' when neither. EC-3: a center that changed after it was sent is sent
+ * again too, but not by its approver, who could then no longer approve it.
  */
 export function reapproval(v: ReadinessRecord): '' | 'send' | 'review' {
   const k = v.capabilities;
   if (!k) return '';
-  if (v.declaration?.state === 'submitted') return k.approve && !sentByThisPerson(v) ? 'review' : '';
+  if (v.declaration?.state === 'submitted' && k.approve && !sentByThisPerson(v)) return 'review';
+  if (v.declaration?.state === 'submitted' && !sentChanged(v)) return '';
   return k.prepare && k.submit ? 'send' : '';
 }
 
@@ -99,6 +118,8 @@ interface Card {
   contact: string;
   /** From the centre's readiness record; null when the person cannot read it or it has none. */
   counts: RTotals | null;
+  /** EC-2: the record was read and holds no count: no one was ever checked in there. */
+  uncounted: boolean;
   services: number;
   sample: boolean;
   lat: number | null;
@@ -107,10 +128,12 @@ interface Card {
   approved: boolean | null;
   /** FI-50: whether the approval is in force now (null: not read). */
   ready: Ready | null;
-  /** R13: why a lapsed approval no longer holds ('' when not lapsed or not said). */
+  /** R13: why a lapsed approval no longer holds, or why check-in is stopped ('' when neither, or when not said). */
   why: string;
   /** R13: what this person can do about a lapsed approval on the readiness page. */
   reapprove: '' | 'send' | 'review';
+  /** EC-5: its profile changed, so its Setup is linked again first, on the center's own page. */
+  relink?: boolean;
   /** When the people inside last changed (the readiness counter). */
   updated: string | null;
   /** Setup parts saved, of five (null: the setup was not read). */
@@ -202,7 +225,7 @@ type View = 'grid' | 'list' | 'map';
               <div class="cacts">
                 @if (checkable(c)) { <a class="btn soft" [routerLink]="checkInLink()" [queryParams]="{ center: c.id }">Check in</a> }
                 <!-- R13: a lapsed approval leads to getting it approved again, for someone who can act there. -->
-                @if (reapproveLabel(c); as r) { <a class="btn" [routerLink]="['/sakuna/centre-readiness', c.id]">{{ r }}</a> }
+                @if (reapproveLabel(c); as r) { <a class="btn" [routerLink]="[c.relink ? '/sakuna/evacuation-centres/profile' : '/sakuna/centre-readiness', c.id]">{{ r }}</a> }
                 @else { <a class="btn" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }
               </div>
             </article>
@@ -220,7 +243,7 @@ type View = 'grid' | 'list' | 'map';
               <td data-label="How full" class="hf"><span class="lfull">@if (c.counts) { {{ inside(c) }} }<span class="s">{{ ofText(c) }}</span></span><span class="cbar thin" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span>@if (insideLink(c)) { <a class="inlink" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" fragment="inside">People inside ({{ fmt(c.counts!.present) }})</a> }</td>
               <td data-label="Setup">@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 4 ? 'green' : 'slate')">{{ s }}</span> } @else { <span class="s">Not shown</span> }</td>
               <td data-label="Last change"><span class="s">{{ counted(c) }}</span></td>
-              <td class="act">@if (checkable(c)) { <a class="btn small soft" [routerLink]="checkInLink()" [queryParams]="{ center: c.id }">Check in</a> } @else if (reapproveLabel(c); as r) { <a class="btn small" [routerLink]="['/sakuna/centre-readiness', c.id]">{{ r }}</a> } @else { <a class="btn small" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }</td>
+              <td class="act">@if (checkable(c)) { <a class="btn small soft" [routerLink]="checkInLink()" [queryParams]="{ center: c.id }">Check in</a> } @else if (reapproveLabel(c); as r) { <a class="btn small" [routerLink]="[c.relink ? '/sakuna/evacuation-centres/profile' : '/sakuna/centre-readiness', c.id]">{{ r }}</a> } @else { <a class="btn small" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }</td>
             </tr>
           }</tbody>
         </table></div>
@@ -593,7 +616,7 @@ export class SakunaCentresBoard {
         }),
       );
       if (epoch !== this.epoch) return;
-      const got = views.map(([id, v]) => [id, v?.basis?.counts ?? null] as const);
+      const got = views.map(([id, v]) => [id, countsOf(v)] as const);
       const by = new Map(views);
       this.cards.update((all) =>
         all.map((c) => {
@@ -601,13 +624,15 @@ export class SakunaCentresBoard {
           if (!v) return c;
           return {
             ...c,
-            counts: v.basis?.counts ?? c.counts,
+            counts: countsOf(v) ?? c.counts,
+            uncounted: !countsOf(v) && !v.applicability?.reasons.includes('READINESS_PRIVATE_REQUIRED'),
             // The approved limit, as on the center's own page ("0 of 40 approved places"), before the reported size.
             capacity: v.declaration?.material?.centre_limit ?? c.capacity,
             approved: v.declaration?.state === 'approved',
             ready: readinessNow(v),
             why: lapseReason(v),
             reapprove: reapproval(v),
+            relink: !!v.applicability?.reasons.includes('READINESS_SOURCE_CHANGED'),
             updated: v.counter?.updated_at ?? null,
           };
         }),
@@ -678,6 +703,7 @@ export class SakunaCentresBoard {
       status: p.reported_status,
       capacity: p.reported_capacity && p.reported_capacity > 0 ? p.reported_capacity : null,
       counts: null,
+      uncounted: false,
       contact: [p.manager, p.contact]
         .map((x) => (x ?? '').trim())
         .filter(Boolean)
@@ -768,6 +794,8 @@ export class SakunaCentresBoard {
     return c.capacity ? 'of ' + this.fmt(c.capacity) + ' · ' + this.pct(c) + '%' : '· capacity not recorded';
   }
   protected sub(c: Card) {
+    // EC-2 (25 Dec 2026): a record that wasn't read, or whose count is private, says nothing about who is inside.
+    if (!c.counts && !c.uncounted) return 'People inside not shown';
     if (!c.counts) return c.capacity ? 'No one checked in on record' : 'No capacity on record';
     const f = c.counts.present_families,
       r = c.counts.reserved;
@@ -781,6 +809,7 @@ export class SakunaCentresBoard {
   /** The last-change line: what stops check-in first, else when the count last changed. */
   protected counted(c: Card) {
     if (c.rooms === 0) return 'Rooms not set up';
+    if (c.ready === 'stopped') return 'Check-in stopped · ' + c.why;
     if (c.ready === 'lapsed') return 'Approval lapsed' + (c.why ? ' · ' + c.why : '');
     if (c.approved === false) return 'Readiness not approved';
     if (c.counts && c.counts.present === 0 && c.counts.reserved === 0) return 'No one inside';

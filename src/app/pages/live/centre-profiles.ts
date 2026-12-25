@@ -58,6 +58,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { can, canOpenSub } from '../../core/access';
 import {
   CentreReadinessApi,
+  REvidence,
   RFact,
   RHistory,
   RMaterial,
@@ -66,6 +67,7 @@ import {
   RView,
   approvalEndsNote,
   sentByThisPerson,
+  sentChanged,
 } from '../../core/centre-readiness-api';
 import { CentreConfigurationApi, OHistory, OView, SETUP_PART_COUNT, resultOf, setupParts } from '../../core/centre-configuration-api';
 import { LiveCentreConfiguration } from './centre-configuration';
@@ -75,9 +77,13 @@ import { plural } from '../../core/overview';
 import {
   ONLY_APPROVER_NOTE,
   OPENING_PLANS,
+  centreStopText,
   openingPlanFor,
   openingPlanProblem,
   readinessActionLabel,
+  readinessReasonLabel,
+  sendProblems,
+  shutReasons,
 } from '../../core/centre-readiness-copy';
 import { DISASTER_SUBS, DisastersApi, PINNED_LIMIT, PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
 import { destinationUrl, mapPoint, viewportTiles } from '../../core/centre-map';
@@ -131,12 +137,15 @@ const PROFILE_ACTIONS: Record<string, string> = {
   adopt: 'Profile taken over',
 };
 type Dialog = '' | 'open' | 'close' | 'share' | 'stop' | 'profile' | 'setup' | 'preview' | 'send' | 'review';
-/** The four setup parts, as Center configuration names its tabs (owner, 15 Dec 2026: Setup holds the facts). */
+/**
+ * The four setup parts, as Center configuration names its tabs (owner, 15 Dec 2026: Setup holds the facts), in the order of
+ * `setupParts`. EC-7 (25 Dec 2026): Draft policy stands before the evidence, because saving it puts the evidence out of date.
+ */
 const SETUP = [
   ['rooms', 'Rooms and zones'],
+  ['policy', 'Draft policy'],
   ['capacity', 'Capacity evidence'],
   ['assessment', 'Assessments'],
-  ['policy', 'Draft policy'],
 ] as const;
 export type SetupPart = (typeof SETUP)[number][0];
 /** What is still missing before readiness can be sent, and which setup part fixes it. */
@@ -174,6 +183,12 @@ const SEND_REASONS: Record<string, string> = {
   DUPLICATE_EVIDENCE: 'The same evidence was listed twice.',
 };
 
+/** EC-6 (25 Dec 2026): the rooms take more people than the center limit lets in; '' when not, or when a limit isn't known. */
+function overCentreLimit(rooms: { limit: number | null }[], limit: number | null | undefined): string {
+  const places = rooms.reduce((a, r) => a + (r.limit ?? NaN), 0);
+  if (typeof limit !== 'number' || !(places > limit)) return '';
+  return `The rooms add up to ${places} places, but the center limit is ${limit}, so only ${plural(limit, 'person', 'people')} can be checked in.`;
+}
 /** Names as a sentence list: "A", "A and B", "A, B and C". */
 function listOf(names: string[]) {
   return names.length < 2 ? (names[0] ?? '') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
@@ -858,6 +873,7 @@ export class LiveCentreProfiles {
         const r = await this.readinessApi.get(id, signal);
         if (g !== this.generation) return;
         this.readiness.set(r);
+        this.readinessError.set('');
         configId = r.centre.configuration_id;
         // FI-50: "People inside" on the Centers board opens this page at the list of families inside.
         if (this.route.snapshot.fragment === 'inside')
@@ -865,7 +881,12 @@ export class LiveCentreProfiles {
       } catch (e) {
         if (g === this.generation)
           this.readinessError.set(
-            e instanceof ApiError && [403, 404].includes(e.status) ? 'This center has no readiness record you can see.' : describeError(e),
+            // EC-8 (25 Dec 2026): a refusal is about a family inside this person can't see, not about the center's record.
+            e instanceof ApiError && e.status === 403
+              ? readinessReasonLabel('READINESS_MEMBER_SCOPE')
+              : e instanceof ApiError && e.status === 404
+                ? 'This center has no readiness record you can see.'
+                : describeError(e),
           );
       }
     }
@@ -883,6 +904,7 @@ export class LiveCentreProfiles {
       const v = configId ? await this.configApi.get(configId, signal) : null;
       if (g !== this.generation) return;
       this.setupView.set(v);
+      this.setupError.set('');
       this.setupKnown.set(true);
     } catch (e) {
       if (g === this.generation) this.setupError.set(describeError(e));
@@ -1063,14 +1085,17 @@ export class LiveCentreProfiles {
         if (g !== this.generation) return;
         this.apply(c);
         this.dialog.set('');
-        if (endsApproval) void this.loadOperations(g, c.id);
+        const opensSetup = endsApproval && this.setupAfterSave;
+        if (endsApproval && !opensSetup) void this.loadOperations(g, c.id);
         const said = centreCommandCopy(kind, receipt, c, wasShared, this.canShare());
         this.toasts.success(said.toast);
         this.notice.set(said.notice);
         if (this.id !== c.id) await this.router.navigate(['/sakuna/centre-profiles/profile', c.id], { replaceUrl: true });
-        else if (endsApproval && kind === 'save' && this.readinessAfterSave) {
-          this.readinessAfterSave = false;
-          await this.router.navigate(['/sakuna/centre-readiness', c.id]);
+        else if (opensSetup) {
+          this.setupAfterSave = false;
+          // Read first: Setup opened on the older record had no "Link to the new profile" in it.
+          await this.loadOperations(g, c.id);
+          if (g === this.generation && !this.dialog()) this.openSetup('rooms');
         }
       } catch (e) {
         if (g === this.generation) {
@@ -1155,6 +1180,11 @@ export class LiveCentreProfiles {
       ['View', 'View evacuee needs', 'Register evacuees', 'Manage evacuation'].every((a) => can(p, 'sakuna', 'Evacuee monitoring', a))
     );
   }
+  /** EC-2 (25 Dec 2026): Evacuees lists the families inside by name when this page can't. */
+  canOpenEvacuees() {
+    const p = this.access.current();
+    return canOpenSub(p, 'sakuna', 'evacuee-monitoring') && can(p, 'sakuna', 'Evacuee monitoring', 'View');
+  }
   canCheckOut() {
     const p = this.access.current();
     return (
@@ -1194,8 +1224,11 @@ export class LiveCentreProfiles {
   );
   /** FI-1 (24 Dec 2026): Save pressed on a change that ends the readiness approval: asked first, in a dialog. */
   readonly confirmEnds = signal(false);
-  /** FI-1: after that save, the center's readiness page opens, where it is sent for approval again. */
-  private readinessAfterSave = false;
+  /**
+   * FI-1, EC-5 (25 Dec 2026): after that save the center's Setup opens at "Link to the new profile". The readiness page
+   * opened before could show and send nothing until that was pressed, and didn't say so.
+   */
+  private setupAfterSave = false;
   save(confirmed = false) {
     if (!this.canEdit()) return;
     const c = this.record(),
@@ -1218,7 +1251,7 @@ export class LiveCentreProfiles {
       return;
     }
     this.confirmEnds.set(false);
-    this.readinessAfterSave = !!c && confirmed && this.canOpenReadiness();
+    this.setupAfterSave = !!c && confirmed && this.canLinkSetup();
     this.write('save', profile, (key, guard) =>
       c ? this.api.edit(c.id, profile, key, guard) : this.api.create(profile, key.client_uuid, guard),
     );
@@ -1429,6 +1462,11 @@ export class LiveCentreProfiles {
     const p = this.access.current();
     return canOpenSub(p, 'sakuna', 'centre-configuration') && can(p, 'sakuna', 'Centre configuration', 'View');
   }
+  /** EC-5: this person can press "Link to the new profile" in Setup. */
+  canLinkSetup() {
+    const p = this.access.current();
+    return this.actual() && this.canOpenSetup() && can(p, 'sakuna', 'Centre configuration', 'Edit configuration inventory');
+  }
   closeDialog() {
     if (this.dialog() === 'setup' && this.setupForm()?.unsaved() && !confirm('Close and discard unsaved setup changes?')) return;
     // N28: Esc, X, Cancel and a click beside the box all come here.
@@ -1571,7 +1609,8 @@ export class LiveCentreProfiles {
           z = v.inventory.zones.length;
         return r ? r + (r === 1 ? ' room' : ' rooms') + ' · ' + z + (z === 1 ? ' zone' : ' zones') : 'Not saved';
       }
-      if (k === 'policy') return v.policy ? 'Saved' : 'Not saved';
+      // EC-7: the server starts every setup with blank rules, which read "Saved" before anyone wrote any.
+      if (k === 'policy') return v.policy?.source.trim() ? 'Saved' : 'Optional';
       const list = ev(k);
       if (!list.length) return 'Not saved';
       const from = list.map((e) => e.private?.effective).find(Boolean);
@@ -1585,22 +1624,22 @@ export class LiveCentreProfiles {
       done: done[i],
       open: i <= reach,
       // A part already saved says so, even when an earlier part is not saved yet.
-      note: i <= reach || done[i] ? note(key) : 'After ' + SETUP[i - 1][1],
+      note: i <= reach || done[i] ? note(key) : 'After ' + SETUP[i === 2 ? 0 : i - 1][1],
     }));
   });
   /**
    * Owner, 15 Dec 2026: Setup is a stepper. A part opens only when every part before it is saved; the furthest part that
-   * opens is the first one not saved yet (the last part once all are saved).
+   * opens is the first one not saved yet (the last part once all are saved). EC-7: Draft policy approves nothing and isn't
+   * shown to everyone, so it holds no other part back.
    */
-  readonly setupReach = computed(() => {
-    const first = setupParts(this.setupView()).findIndex((d) => !d);
-    return first < 0 ? SETUP.length - 1 : first;
-  });
+  readonly setupReach = computed(() => (this.setupLeft() < 0 ? SETUP.length - 1 : this.setupLeft()));
+  /** The first part still to save, or -1. */
+  private readonly setupLeft = computed(() => setupParts(this.setupView()).findIndex((d, i) => !d && SETUP[i][0] !== 'policy'));
   /** The part after the open one, once the open one is saved: the pop-up's Next button. */
   readonly setupNext = computed(() => {
     const i = SETUP.findIndex(([k]) => k === this.setupPart());
     const next = SETUP[i + 1];
-    return next && setupParts(this.setupView())[i] ? { key: next[0], label: next[1] } : null;
+    return next && (this.setupPart() === 'policy' || setupParts(this.setupView())[i]) ? { key: next[0], label: next[1] } : null;
   });
   /**
    * Setup's own note. Empty once readiness is approved: "No center can be approved yet" beside "Approved 15 Dec 2026" read as
@@ -1646,7 +1685,7 @@ export class LiveCentreProfiles {
     this.setupFocus.set('');
     // Without a part, the first one not saved yet; a part beyond it opens that one instead.
     const reach = this.setupReach(),
-      first = setupParts(this.setupView()).every(Boolean) ? 'rooms' : SETUP[reach][0];
+      first = this.setupLeft() < 0 ? 'rooms' : SETUP[reach][0];
     if (!part || SETUP.findIndex(([k]) => k === part) > reach) part = first;
     if (this.dialog() === 'setup') {
       if (part === this.setupPart()) return;
@@ -1730,6 +1769,14 @@ export class LiveCentreProfiles {
     const list = this.sendEvidence();
     return list.find((e) => e.kind === 'capacity' && !e.room_id) ?? list.find((e) => e.kind === 'capacity') ?? list[0] ?? null;
   });
+  /**
+   * EC-6: said before sending and before approving, never a stop: a lower limit can be meant. Saved again after rooms were
+   * added, the evidence kept its old limit, and check-in then called empty rooms full.
+   */
+  readonly sendOver = computed(() => overCentreLimit(this.sendRooms(), this.sendLimit()?.limit));
+  reviewOver(m: RMaterial) {
+    return overCentreLimit(m.rooms, m.centre_limit);
+  }
   /** The earliest end among the evidence sent: readiness lasts no longer than its evidence. */
   readonly sendEnds = computed(
     () =>
@@ -1738,9 +1785,23 @@ export class LiveCentreProfiles {
         .filter((x): x is string => !!x)
         .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null,
   );
+  /** EC-7: what changed after this evidence was saved; it always blamed the room list. */
+  private savedBefore(e: REvidence): string {
+    const b = this.readiness()?.basis,
+      was = e.bindings;
+    if (b && was && was.inventory_revision === b.inventory_revision) {
+      if (was.profile_revision !== b.profile_revision) return 'was saved before the center’s profile changed. Save it again.';
+      if (was.policy_revision !== b.policy_revision) return 'was saved before the Draft policy changed. Save it again.';
+    }
+    return 'was saved for an older room list. Save it again.';
+  }
   readonly sendBlockers = computed<SendBlocker[]>(() => {
     const r = this.readiness();
     if (!r) return [];
+    if (!r.basis && this.profileChanged())
+      return [
+        { text: 'The center’s profile changed after its Setup was made. Open Setup and press Link to the new profile.', part: 'rooms' },
+      ];
     if (!r.basis) return [{ text: 'The center’s rooms can’t be read yet. Start its setup first.', part: 'rooms' }];
     // Room limits and access are read from Setup, so whoever sends needs to see it.
     if (!this.setupView())
@@ -1767,7 +1828,7 @@ export class LiveCentreProfiles {
           '” ' +
           (e.reasons.some((x) => x === 'EVIDENCE_ENDED' || x === 'EVIDENCE_NOT_EFFECTIVE')
             ? 'isn’t in date.'
-            : 'was saved for an older room list. Save it again.'),
+            : this.savedBefore(e)),
         part: e.kind === 'assessment' ? 'assessment' : 'capacity',
         evidence: e.id,
       });
@@ -1779,11 +1840,14 @@ export class LiveCentreProfiles {
     const k = this.readiness()?.capabilities;
     return !!k?.prepare && !!k.submit;
   }
-  /** The rooms as Setup holds them now differ from what was last sent. */
+  /** EC-5: the center's profile is newer than the one its Setup is linked to. */
+  private readonly profileChanged = computed(() => !!this.readiness()?.applicability?.reasons.includes('READINESS_SOURCE_CHANGED'));
+  /** The rooms as Setup holds them now differ from what was last sent, or its profile does. */
   readonly setupChanged = computed(() => {
     const r = this.readiness(),
       m = r?.declaration?.material;
     if (!r || !m) return false;
+    if (this.profileChanged()) return true;
     if (r.applicability.reasons.some((x) => ['APPROVED_MATERIAL_CHANGED', 'EVIDENCE_NOT_CURRENT', 'ROOM_SET_CHANGED'].includes(x)))
       return true;
     if (this.staleEvidence().length) return true;
@@ -1798,18 +1862,32 @@ export class LiveCentreProfiles {
       })
     );
   });
-  readonly readyState = computed<'' | 'new' | 'approved' | 'changed' | 'submitted' | 'changes'>(() => {
+  readonly readyState = computed<'' | 'new' | 'approved' | 'changed' | 'stopped' | 'submitted' | 'changes'>(() => {
     const r = this.readiness(),
       d = r?.declaration;
     if (!r) return '';
     if (!d || d.state === 'draft') return 'new';
     if (d.state === 'submitted') return 'submitted';
     if (d.state === 'changes_requested') return 'changes';
-    return this.setupChanged() ? 'changed' : 'approved';
+    if (this.setupChanged()) return 'changed';
+    // EC-4 (25 Dec 2026): approved, but the server takes no one in (someone inside needs help their room can't give): the
+    // card stayed green.
+    return shutReasons(r).length ? 'stopped' : 'approved';
+  });
+  /**
+   * EC-4: why Check in isn't offered: the center waits for its approval, or it is approved and stopped for now. Someone
+   * who isn't shown the center's private details keeps Check in: that says nothing about the center.
+   */
+  readonly checkInShut = computed<'' | 'approval' | 'stopped'>(() => {
+    const r = this.readiness();
+    if (r?.applicability?.available !== false) return '';
+    if (r.declaration?.state !== 'approved') return 'approval';
+    return shutReasons(r).length ? 'stopped' : '';
   });
   readyTone() {
     const s = this.readyState();
-    return s === 'approved' ? 'ok' : s === 'submitted' || (s === 'new' && !this.sendBlockers().length) ? 'info' : 'warn';
+    if (s === 'approved') return 'ok';
+    return (s === 'submitted' && !this.sentIsOld()) || (s === 'new' && !this.sendBlockers().length) ? 'info' : 'warn';
   }
   readyHead() {
     const d = this.readiness()?.declaration;
@@ -1817,7 +1895,9 @@ export class LiveCentreProfiles {
       case 'approved':
         return 'Approved ' + this.dateOnly(d?.decision?.recorded_at);
       case 'changed':
-        return 'Setup changed since the last approval';
+        return (this.profileChanged() ? 'Profile' : 'Setup') + ' changed since the last approval';
+      case 'stopped':
+        return 'Approved ' + this.dateOnly(d?.decision?.recorded_at) + ', but check-in is stopped';
       case 'submitted':
         return 'Sent for approval ' + this.dateOnly(d?.submission?.recorded_at);
       case 'changes':
@@ -1836,11 +1916,16 @@ export class LiveCentreProfiles {
     const senders = 'Only the center’s manager or approver can send it (see Manager and approver).',
       who = this.canSend() ? '' : ' ' + senders,
       asked = s === 'changes' && d?.decision?.reason ? '“' + d.decision.reason + '” ' : '';
+    if (s === 'stopped') {
+      const r = this.readiness()!;
+      return centreStopText(r) || readinessReasonLabel(shutReasons(r)[0], 'approved');
+    }
     if (!this.canSend() && s !== 'approved' && s !== 'submitted') return asked + senders + (fix ? ' Still missing in Setup:' : '');
     if (s === 'approved')
       return d?.material?.expires ? 'Until ' + this.dateOnly(d.material.expires) + ', when its evidence ends' : 'No end date';
     if (s === 'submitted') {
       const approves = this.readiness()?.capabilities.approve;
+      if (this.sentIsOld()) return this.sentOldLine();
       if (this.ownSubmission()) return 'You sent this, so another approver decides it.' + (approves ? ' ' + ONLY_APPROVER_NOTE : '');
       return approves ? 'Review it to approve or ask for changes.' : 'Waiting for the center’s approver (see Manager and approver).';
     }
@@ -1854,9 +1939,12 @@ export class LiveCentreProfiles {
     const s = this.readyState(),
       r = this.readiness();
     if (!r) return null;
-    if (s === 'submitted') return r.capabilities.approve ? { label: 'Review', primary: true, run: () => this.openReview() } : null;
+    if (s === 'submitted') {
+      if (this.sendsAgain()) return { label: 'Send again', primary: true, run: () => this.openSend() };
+      return r.capabilities.approve ? { label: 'Review', primary: true, run: () => this.openReview() } : null;
+    }
     if (!this.canSend()) return null;
-    return s === 'approved'
+    return s === 'approved' || s === 'stopped'
       ? { label: 'Send again', primary: false, run: () => this.openSend() }
       : { label: s === 'new' ? 'Send for approval' : 'Send again', primary: true, run: () => this.openSend() };
   }
@@ -1890,11 +1978,29 @@ export class LiveCentreProfiles {
     this.sendReasons.set([]);
     this.openBox('send');
   }
+  /**
+   * EC-4: what the server would refuse this for, by name, as the ticks are now. Sending saves a draft first, which ends the
+   * approval the center has, so a refusal then left it with none.
+   */
+  readonly sendStops = computed(() =>
+    sendProblems(this.readiness()?.basis, { centre_limit: this.sendLimit()?.limit ?? null, rooms: this.sendFacts() }),
+  );
+  /** The rooms as they are sent: limits and access from Setup, and the two ticks. */
+  private readonly sendFacts = computed(() =>
+    this.sendRooms().map((x) => ({
+      room_id: x.id,
+      limit: x.limit,
+      ready: 'yes' as RFact,
+      accessible: x.accessible,
+      medical: (this.sendMedical()[x.id] ? 'yes' : 'no') as RFact,
+      assisted: (this.sendAssisted()[x.id] ? 'yes' : 'no') as RFact,
+    })),
+  );
   /** What is sent: every fact comes from Setup, the evidence and the check-ins; only the two ticks are chosen here. */
   private material(r: RView): RMaterial | null {
     const src = this.sendSource(),
       limit = this.sendLimit();
-    if (!r.basis || !src || !limit || this.sendBlockers().length) return null;
+    if (!r.basis || !src || !limit || this.sendBlockers().length || this.sendStops().length) return null;
     // FI-26: the same plan the server approves (live test D3.0: a re-approval with people inside was sent as the first
     // opening count, and only the approver's Approve was refused).
     const intent = openingPlanFor(r);
@@ -1907,14 +2013,7 @@ export class LiveCentreProfiles {
       expires: this.sendEnds(),
       centre_limit: limit.limit,
       ready: 'yes',
-      rooms: this.sendRooms().map((x) => ({
-        room_id: x.id,
-        limit: x.limit,
-        ready: 'yes' as RFact,
-        accessible: x.accessible,
-        medical: (this.sendMedical()[x.id] ? 'yes' : 'no') as RFact,
-        assisted: (this.sendAssisted()[x.id] ? 'yes' : 'no') as RFact,
-      })),
+      rooms: this.sendFacts(),
       opening: {
         intent,
         source,
@@ -1970,11 +2069,45 @@ export class LiveCentreProfiles {
     this.sendReasons.set([]);
     this.openBox('review');
   }
+  /**
+   * EC-3 (25 Dec 2026): the center changed after it was sent (people keep leaving, needs are saved), so nobody can approve
+   * it as it is. The approver learned that from the server's own English after pressing Approve, and the sender read
+   * "Sent for approval" with no way on, while check-in stayed stopped.
+   */
+  readonly sentIsOld = computed(() => sentChanged(this.readiness()));
+  /** Whoever may send it then sends it again. Its approver asks for changes instead: a sender can't approve it any more. */
+  readonly sendsAgain = computed(() => this.sentIsOld() && this.canSend() && !this.reviews());
+  /** This person decides what was sent: its approver, unless they sent it themselves. */
+  private reviews() {
+    return !!this.readiness()?.capabilities.approve && !this.ownSubmission();
+  }
+  /** What comes next for a center that changed after it was sent, for the person looking. */
+  private sentOldLine(): string {
+    const profile = this.profileChanged();
+    if (this.sendsAgain())
+      return (
+        (profile
+          ? 'The center’s profile changed after this was sent'
+          : 'The center changed after this was sent (someone left, or a need or its setup was saved)') +
+        ', so it can’t be approved as sent. ' +
+        (this.sendBlockers().length ? 'Fix these, then send it again:' : 'Send it again.')
+      );
+    if (profile)
+      return 'The center’s profile changed after this was sent. Its Setup has to be linked to the new profile, then it has to be sent again.';
+    return this.reviews()
+      ? 'The center changed after this was sent, so it can’t be approved as it is. Ask for changes, so its manager sends it again.'
+      : 'The center changed after this was sent. Waiting for its manager to send it again.';
+  }
   /** Why Approve can't be used for what was sent, or '' (FI-26: the approver learned it only from a refusal, D3.0). */
   reviewApproveBlock(): string {
     const r = this.readiness(),
       intent = r?.declaration?.material?.opening?.intent;
-    if (!r || !openingPlanProblem(intent, r)) return '';
+    if (!r) return '';
+    if (this.sentIsOld()) return this.sentOldLine();
+    // While the center's records can't be read, nothing can be decided; the server's reason says why.
+    const unread = r.applicability.reasons.find((x) => x !== 'READINESS_PRIVATE_REQUIRED') ?? '';
+    if (!r.basis) return readinessReasonLabel(unread, 'submitted');
+    if (!openingPlanProblem(intent, r)) return '';
     return (
       'This can’t be approved: ' +
       (intent === 'establish'

@@ -206,6 +206,11 @@ export interface RView {
   families_inside?: FamilyInside[];
   declaration: RDeclaration | null;
   counter: RCounter | null;
+  /**
+   * EC-3 (25 Dec 2026): whether what was sent can still be approved, as a newer server works it out; null when it can't
+   * say. Older servers omit it.
+   */
+  submission_current?: boolean | null;
   applicability: {
     available: boolean;
     reasons: string[];
@@ -225,6 +230,22 @@ export function sentByThisPerson(v: Partial<Pick<RView, 'actor' | 'declaration'>
     me = v?.actor;
   if (!sent || !me) return false;
   return (!!me.person_id && sent.preparer_person_id === me.person_id) || (!!me.user_id && sent.preparer_user_id === me.user_id);
+}
+/**
+ * EC-3 (25 Dec 2026): the center changed after it was sent for approval (a family left, a need was saved, its setup or
+ * profile changed), so the MDRRMO can't approve it as it was sent: it has to be sent again. A newer server says so
+ * itself and is believed; otherwise what was sent is compared with the center as it is now. What isn't shown to this
+ * person says nothing.
+ */
+export function sentChanged(
+  v: Partial<Pick<RView, 'declaration' | 'basis' | 'applicability' | 'submission_current'>> | null | undefined,
+): boolean {
+  const d = v?.declaration;
+  if (d?.state !== 'submitted') return false;
+  if (typeof v?.submission_current === 'boolean') return !v.submission_current;
+  if (!v?.basis) return !!v?.applicability?.reasons.includes('READINESS_SOURCE_CHANGED');
+  const sent = d.submission?.basis_hash;
+  return !!sent && !!v.basis.basis_hash && sent !== v.basis.basis_hash;
 }
 export interface ROutcome {
   original: RReceipt;

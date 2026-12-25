@@ -240,13 +240,13 @@ export function configurationReason(code: string) {
 
 /**
  * The four setup parts the design shows (owner, 15 Dec 2026: services are kept in the center's profile, so Service gaps is
- * no longer a setup part), from the center's configuration.
+ * no longer a setup part), from the center's configuration: rooms, draft policy, capacity evidence, assessments.
  */
 export const SETUP_PART_COUNT = 4;
 export function setupParts(v: OView | null): boolean[] {
   if (!v) return [false, false, false, false];
   const has = (k: string) => v.evidence.some((e) => e.kind === k && !e.withdrawn);
-  return [v.inventory.rooms.length > 0, has('capacity'), has('assessment'), !!v.policy];
+  return [v.inventory.rooms.length > 0, !!v.policy, has('capacity'), has('assessment')];
 }
 
 /**

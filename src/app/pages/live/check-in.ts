@@ -19,6 +19,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfile, CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi, RView } from '../../core/centre-readiness-api';
+import { centreStopText, shutReasons } from '../../core/centre-readiness-copy';
 import { admissionReference, rememberAdmission } from '../../core/command-admission-api';
 import { dateTime } from '../../core/dates';
 import { EvacIdentity, EvacuationApi, nameSearchQ } from '../../core/evacuation-api';
@@ -249,21 +250,28 @@ export class CheckInPage {
     const v = this.readiness();
     if (!v || v.applicability.available) return '';
     if (v.declaration?.state !== 'approved') return checkInReason('ARRIVAL_APPROVAL_REQUIRED');
+    // EC-4 (25 Dec 2026): one person's need read "Its readiness approval has lapsed", and so did a center whose private
+    // details this person isn't shown.
+    if (this.stopped()) return this.stopped();
+    const why = shutReasons(v);
+    if (!why.length) return '';
     // Edge check R13 (25 Dec 2026): an approval that simply ran out says so, as the Centers board does.
-    return checkInReason(v.applicability.reasons?.includes('SOURCE_ENDED') ? 'ARRIVAL_SOURCE_ENDED' : 'ARRIVAL_SOURCE_CHANGED');
+    return checkInReason(why.includes('SOURCE_ENDED') ? 'ARRIVAL_SOURCE_ENDED' : 'ARRIVAL_SOURCE_CHANGED');
   });
+  /** EC-4: what stops check-in while the approval still holds: someone inside needs help, not a new approval. */
+  readonly stopped = computed(() => centreStopText(this.readiness()));
   /** FI-1 (24 Dec 2026): who approves this center's readiness, by name, read from its team when it can't take anyone. */
   readonly approvers = signal<string[]>([]);
   readonly approverWords = computed(() => {
     const a = this.approvers();
-    if (!a.length) return '';
+    if (!a.length || this.stopped()) return '';
     return a.length === 1
       ? 'Its approver is ' + a[0] + '.'
       : 'Its approvers are ' + a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] + '.';
   });
   /** FI-1: the center's readiness page, where it is sent for approval again; only for someone who may open it. */
   readonly readinessLink = computed(() =>
-    this.notReady() && this.canOpenReadiness() && this.centreId() ? ['/sakuna/centre-readiness', this.centreId()] : null,
+    this.notReady() && !this.stopped() && this.canOpenReadiness() && this.centreId() ? ['/sakuna/centre-readiness', this.centreId()] : null,
   );
 
   // ---- Who is here already (Kim, 16 Dec 2026) ----
@@ -417,15 +425,19 @@ export class CheckInPage {
           .filter((k) => !lacks.includes(k))
           .map((k) => GIVES[k])
           .join(', '),
+        // EC-6 (25 Dec 2026): a room with places left isn't full: it is the center's own limit they would pass.
+        centreFull = (r.counts.available ?? 0) >= Math.max(1, people.length),
         note = !why.length
           ? gap
           : (support ? gap : '') ||
             (support
               ? 'can’t give the help they need'
               : left
-                ? plural(left, 'place', 'places') + ' left, ' + people.length + ' needed'
+                ? plural(left, 'place', 'places') + (centreFull ? ' left in the center, ' : ' left, ') + people.length + ' needed'
                 : why.includes('ARRIVAL_CAPACITY')
-                  ? 'full'
+                  ? centreFull
+                    ? 'not enough places left in the center'
+                    : 'full'
                   : 'can’t take them');
       // Review (25 Dec 2026): the server refuses a room that lacks help someone needs (ARRIVAL_SUPPORT; a fact not recorded
       // counts as lacking), so such a room can't be picked; it says what it lacks, and for whom.
