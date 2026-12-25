@@ -1670,6 +1670,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       expect(page.closure().followup_owner_person_id).toBe(STAFF_ID);
       expect(page.typed.dirty()).toBe(true);
       expect(field().querySelector('.tname')!.textContent).toContain('MDRRMO Staff 3');
+      // CMD-3 (25 Dec 2026): nothing tells them but a call.
+      expect(field().textContent).toContain('The portal doesn’t message this person. Call them.');
       expect(field().textContent).not.toContain(STAFF_ID);
       expect(field().querySelector('input')).toBeNull();
       // Refused by the server: in red with the reason, and Change offers the others.
@@ -1694,8 +1696,10 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       fixture.detectChanges();
       expect(page.closure().followup_owner_person_id).toBe(STAFF_ID);
       expect(page.typed.dirty()).toBe(true);
+      expect(field().textContent).toContain('Call them.');
       press('I will follow it up');
       expect(page.closure().followup_owner_person_id).toBe('staff');
+      expect(field().textContent).not.toContain('Call them.');
       press('Try the names again');
       expect(responders).toHaveBeenCalledTimes(2);
     });
@@ -1718,6 +1722,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         () => fixture.detectChanges(),
       );
       expect(who().textContent).not.toContain(STAFF_ID);
+      expect(who().textContent).toContain('MDRRMO Staff 3. The portal doesn’t message this person. Call them.');
     });
   });
   describe('live run L2.5 (25 Dec 2026): who must review the closure is said once, in plain words', () => {
@@ -2072,9 +2077,30 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     next.detectChanges();
     // Live run (23 Dec 2026): with the team out, the step reads as done, and the note is on that card.
     expect(el.querySelector('section.stepdone .did-note[role="status"]')!.textContent).toBe(
-      'Incident report IR-2026-0010 dispatched. The team’s updates are posted under Response.',
+      'Incident report IR-2026-0010 dispatched. The portal doesn’t message the team: call or radio the team lead now. Its updates are posted under Response.',
     );
     expect(el.textContent).not.toContain(said);
+    // CMD-3: the note asks for the call, so the card doesn't ask a second time.
+    expect(el.textContent!.match(/call or radio/g)).toHaveLength(1);
+  });
+  it('CMD-3 (25 Dec 2026): opened again, Dispatch asks to call the team until its first update', async () => {
+    const out = { ...caseAt('dispatched', null), active_assignment_id: 'as1' } as unknown as CommandCase;
+    const sent = { id: 'as1', state: 'active', lead_person_id: 'p7', instructions: '', resources: [], created_at: '2026-11-09T00:00:00Z' };
+    const { fixture, el, page } = await render(['View', 'Dispatch'], out, 'dispatch', 'section.stepdone', {
+      assignments: vi.fn().mockResolvedValue({ items: [sent], next_cursor: null }),
+      resources: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    });
+    const card = () => el.querySelector('section.stepdone')!.textContent!;
+    expect(card()).toContain('The portal doesn’t message the team: call or radio the team lead now.');
+    // By name where this page knows it already.
+    page.people.set({ 'office|p7': 'MDRRMO Staff 7' });
+    await until(
+      () => card().includes('call or radio MDRRMO Staff 7 now.'),
+      () => fixture.detectChanges(),
+    );
+    page.bundle.set(bundleOf({ ...out, phase: 'responding' }));
+    fixture.detectChanges();
+    expect(card()).not.toContain('call or radio');
   });
   it('E2E (11 Dec 2026): a posted update is confirmed on Response, on every panel, until the next action', async () => {
     const { fixture, el, page } = await render(['View', 'Respond'], caseAt('dispatched', null), 'response');
@@ -3739,7 +3765,7 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     expect(savedText('review', i('closed'), 'closure_review')).toBe('Closure approved. Incident report IR-2026-0004 is closed.');
     // E2E (11 Dec 2026): a dispatch and a posted update say what was done.
     expect(savedText('dispatch', i('dispatched', 'validate'), 'validated')).toBe(
-      'Incident report IR-2026-0004 dispatched. The team’s updates are posted under Response.',
+      'Incident report IR-2026-0004 dispatched. The portal doesn’t message the team: call or radio the team lead now. Its updates are posted under Response.',
     );
     expect(savedText('response', i('responding'), 'dispatched')).toBe('Update for IR-2026-0004 posted. It moved to Responding.');
     expect(savedText('response', i('responding'), 'responding')).toBe('Update for IR-2026-0004 posted.');

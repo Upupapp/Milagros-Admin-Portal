@@ -337,8 +337,12 @@ export function savedText(
           return ref + ' saved.';
       }
     // E2E (11 Dec 2026): a dispatch and a response update say what was done, on the screen the person lands on.
+    // CMD-3 (25 Dec 2026): the family reads that a team is coming, but nothing tells the team, so it asks for a call.
     case 'dispatch':
-      return ref + ' dispatched. The team’s updates are posted under Response.';
+      return (
+        ref +
+        ' dispatched. The portal doesn’t message the team: call or radio the team lead now. Its updates are posted under Response.'
+      );
     // CMD-6 (25 Dec 2026): it names the kind that was posted, as the form chooses the usual next one beforehand.
     case 'response': {
       const named = TEAM_UPDATES.find((a) => a[0] !== 'update' && a[0] === i.last_response?.action)?.[1];
@@ -4800,6 +4804,11 @@ export class LiveCommandPage {
   sentTeamNames(): string {
     return listWords((this.activeAssignment()?.resources ?? []).map((s) => s.snapshot?.name).filter((n): n is string => !!n));
   }
+  /** Who leads the teams out now, by name when this page knows it already; it isn't looked up for this. */
+  sentLead(): string {
+    const id = this.activeAssignment()?.lead_person_id;
+    return id ? this.knownName(id) : '';
+  }
   /**
    * Test matrix E2.17 (24 Dec 2026): "Send another team" kept Send greyed with no reason. The server takes one dispatch per
    * report at a time (it refuses a dispatch once the report reads Dispatched), so the form says so and offers what can be
@@ -5319,6 +5328,10 @@ export class LiveCommandPage {
     if (name) return name;
     if (this.finding().includes(office + '|' + id)) return 'Looking up the name…';
     return id === this.context()?.person_id ? 'You' : staffIdWords(id);
+  }
+  /** CMD-3 (25 Dec 2026): someone else is to follow it up, and nothing but a call tells them. */
+  callFollower(id: string | null) {
+    return !!id && id !== this.context()?.person_id && !this.followerProblem();
   }
   /** Why the person chosen can't follow it up, or ''. */
   readonly followerProblem = computed(() => {
