@@ -33,6 +33,7 @@ import { canAddResident } from '../../core/registry-api';
 import { holdsAll, markWords, queryWords, textHas } from '../../core/text-match';
 import { typedWork } from '../../core/typed-work';
 import { ApiNeed, VulnerabilityApi, VulnerabilityBundle, vulnerabilityError } from '../../core/vulnerability-api';
+import { ServerClock } from '../../core/server-clock';
 import { DialogKeys } from '../dialog';
 import { FamilyRecordCapture } from '../family-record-capture';
 import { AddFamily, AddedFamily } from './add-family';
@@ -142,6 +143,7 @@ const said = (e: unknown) => (e instanceof Error && e.constructor === Error ? e.
 })
 export class CheckInPage {
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly config = inject(API_CONFIG);
   private readonly arrivals = inject(NormalArrivalApi);
   private readonly evacuation = inject(EvacuationApi);
@@ -160,6 +162,7 @@ export class CheckInPage {
       removeItem: (k) => sessionStorage.removeItem(k),
     },
     this.config.baseUrl ?? 'none',
+    () => this.serverClock.now(),
   );
   readonly plural = plural;
   /** A name with what was typed marked: the whole piece, else each word of it ("Rosa Reyes" for Rosa Santos Reyes). */

@@ -429,7 +429,7 @@ function checkoutFixture() {
       return clone(last);
     },
   } as unknown as NormalCheckoutApi;
-  const model = () => new NormalCheckoutModel(api, storage, 'generated-checkout-flow');
+  const model = (serverNow?: () => number) => new NormalCheckoutModel(api, storage, 'generated-checkout-flow', serverNow);
   return {
     actor,
     aggregateId,
@@ -456,8 +456,8 @@ function checkoutFixture() {
     editCurrent: (edit: (c: NCCurrent) => void) => edit(current),
   };
 }
-async function ready(f: ReturnType<typeof checkoutFixture>, selected = f.members.slice(0, 1)) {
-  const m = f.model();
+async function ready(f: ReturnType<typeof checkoutFixture>, selected = f.members.slice(0, 1), serverNow?: () => number) {
+  const m = f.model(serverNow);
   await m.initialize(f.actor, f.aggregateId);
   for (const id of selected) m.toggleMember(id, true);
   m.setNote('reported_destination', 'recorded', 'GENERATED stated destination');
@@ -602,6 +602,22 @@ describe('checkout exact staff journey', () => {
     expect(m.canSave()).toBe(false);
     expect(m.canCheckout()).toBe(false);
     m.destroy();
+  });
+  it('counts the two minutes by the server’s clock: a computer five minutes fast can still check out (25 Dec 2026)', async () => {
+    const f = checkoutFixture(),
+      fast = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(f.current().server_time) + 300_000);
+    try {
+      const m = await ready(f, undefined, () => Date.now() - 300_000);
+      await m.save();
+      await m.attest('GENERATED physical check');
+      expect(Date.parse(m.confirmation()!.expires_at)).toBeLessThan(Date.now());
+      expect(m.canCheckout()).toBe(true);
+      await m.checkout();
+      expect(f.calls.checkout).toHaveLength(1);
+      m.destroy();
+    } finally {
+      fast.mockRestore();
+    }
   });
   it('invalidates exact physical confirmation when notes or members change', async () => {
     const f = checkoutFixture(),

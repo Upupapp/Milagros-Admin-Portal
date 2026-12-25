@@ -80,6 +80,7 @@ import { BackLink } from '../back-link';
 import { OfficeAccessApi, readsDirectory, readsSakuna } from '../../core/office-access-api';
 import { contactActionWords } from '../../core/contacts-access';
 import { textHas } from '../../core/text-match';
+import { ServerClock } from '../../core/server-clock';
 import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { BoardTabs } from '../board/board-kit';
@@ -153,6 +154,7 @@ export class LiveCoordinationPage {
   readonly api = inject(CoordinationApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private route = inject(ActivatedRoute);
   private destroy = inject(DestroyRef);
   readonly view = this.route.snapshot.data['view'] as 'directory' | 'verify' | 'matrix' | 'audit';
@@ -469,7 +471,7 @@ export class LiveCoordinationPage {
     const only = this.officeOptions();
     if (only.length === 1 && !this.draft().office_id)
       this.draft.update((d) => ({ ...d, office_id: only[0].id, organization: d.organization || only[0].name }));
-    const now = new Date();
+    const now = new Date(this.serverClock.now());
     const until = new Date(now);
     until.setMonth(until.getMonth() + 6);
     // Section 33: the Source starts at LGU website and the line that does not answer at Call 911; both can be changed.
@@ -998,7 +1000,7 @@ export class LiveCoordinationPage {
     }
   }
   private checkedLater() {
-    return this.checkedDay() > manilaDay();
+    return this.checkedDay() > manilaDay(this.serverClock.now());
   }
   /** Good for: 6, 12 or 24 months after Checked on; 0 when the saved dates are some other length. */
   readonly goodFor = computed(() => {
@@ -1010,7 +1012,7 @@ export class LiveCoordinationPage {
     return GOOD_FOR.find((g) => Math.abs(Date.parse(this.addMonths(d.source_checked_at, g.months)) - to) <= 3 * DAY)?.months ?? 0;
   });
   setGoodFor(months: number) {
-    const at = this.draft().source_checked_at || new Date().toISOString();
+    const at = this.draft().source_checked_at || new Date(this.serverClock.now()).toISOString();
     this.change({ source_checked_at: at, source_expires_at: this.addMonths(at, months) });
   }
   /**
@@ -1123,8 +1125,8 @@ export class LiveCoordinationPage {
       this.error.set('A phone number is needed to test the line. Add one under Phone, then Save changes. Nothing was saved.');
       return;
     }
-    // A minute back, so a computer clock a little ahead of the server's never reads as a check in the future.
-    const now = Date.now() - 60_000;
+    // A minute back, by the server's clock, so it never reads as a check in the future.
+    const now = this.serverClock.now() - 60_000;
     const availability: CoordinationAvailability =
       value === 'unknown'
         ? { value, source_evidence: '', checked_at: null, expires_at: null }
@@ -1471,10 +1473,10 @@ export class LiveCoordinationPage {
     if (!c || this.dirty() || !this.attested()) return Promise.resolve();
     const d = c.state.data,
       from = Date.parse(d.source_checked_at),
-      now = Date.now() - 60_000;
+      now = this.serverClock.now() - 60_000;
     // I18: a source that has run out, or was "checked" after today, is refused here in words that say what to change.
     const until = Date.parse(d.source_expires_at);
-    if (this.checkedLater() || (Number.isFinite(until) && until <= Date.now())) {
+    if (this.checkedLater() || (Number.isFinite(until) && until <= this.serverClock.now())) {
       this.refuseBox(
         'source_checked_at',
         this.checkedLater()

@@ -67,6 +67,7 @@ import { Toasts } from '../../core/toast';
 import { TypedParts, typedWork } from '../../core/typed-work';
 import { InfoTip } from '../info-tip';
 import { DAMAGE_STATUS } from '../../core/status';
+import { ServerClock } from '../../core/server-clock';
 /** What was just done on this page, so the next step can be offered beside the message (FI-27). */
 type Done = '' | 'submit' | 'validate' | 'correction';
 type DamageKind = keyof typeof DAMAGE_LABELS;
@@ -108,7 +109,7 @@ const OTHERS = 'Others';
 /** The listed needs, each with its one unit and the office that hands it out (core/damage-needs.ts). */
 const COMMON_NEEDS = NEED_NAMES;
 /** Now, to the minute: a new report starts on it (FI-27). */
-const minuteNow = () => new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
+const minuteOf = (at: number) => new Date(Math.floor(at / 60_000) * 60_000).toISOString();
 @Component({
   selector: 'app-live-damage',
   imports: [
@@ -137,6 +138,7 @@ export class LiveDamagePage {
   private readonly disasters = inject(DisastersApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private route = inject(ActivatedRoute);
   private readonly location = inject(Location);
   readonly view = this.route.snapshot.data['view'] as string;
@@ -283,7 +285,7 @@ export class LiveDamagePage {
   /** Matrix G J22/J24: values the server would refuse, each named by its box. */
   readonly valueProblems = computed(() => {
     const d = this.draft();
-    return d && this.editable() ? damageValueProblems(d, Date.now(), this.eventOfReport()) : [];
+    return d && this.editable() ? damageValueProblems(d, this.serverClock.now(), this.eventOfReport()) : [];
   });
   /** The first wrong value on the step now open, said beside Next. */
   readonly badHere = computed(() => {
@@ -866,7 +868,11 @@ export class LiveDamagePage {
           askedBarangay = context.barangays.find((b) => b.id === wanted)?.id;
         this.barangayId.set(askedBarangay ?? only(context.barangays));
         // FI-27: a new report starts at now and with the person filing it as Reported by; both can be changed.
-        this.draft.set({ ...emptyDamageContent(), observed_at: minuteNow(), source: this.access.current().name ?? '' });
+        this.draft.set({
+          ...emptyDamageContent(),
+          observed_at: minuteOf(this.serverClock.now()),
+          source: this.access.current().name ?? '',
+        });
         await this.loadReferences();
       }
     } catch (error) {
@@ -1182,7 +1188,7 @@ export class LiveDamagePage {
   private problem(d: DamageContent): string {
     if (!this.bundle() && (!this.eventId() || !this.officeId() || !this.barangayId())) return PLACE;
     // Matrix G J22/J24: a value the server would refuse keeps the person on its step, said in words that name the box.
-    const bad = this.editable() ? damageValueProblems(d, Date.now(), this.eventOfReport()) : [];
+    const bad = this.editable() ? damageValueProblems(d, this.serverClock.now(), this.eventOfReport()) : [];
     if (bad.some((p) => p.step === 'place')) return PLACE;
     if (
       bad.length ||

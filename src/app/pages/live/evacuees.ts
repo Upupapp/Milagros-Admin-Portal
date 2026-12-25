@@ -72,6 +72,7 @@ import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { OPS_BOARD_STYLES } from '../board/ops-board';
 import { dateTime, manilaInput, manilaOffset } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { ServerClock } from '../../core/server-clock';
 import { revealAlert, revealPart, revealRefusals } from '../reveal-alert';
 type Kind = 'assistance' | 'complete' | 'preparation';
 interface PendingRef {
@@ -107,10 +108,10 @@ const formKey = (view: string, id: string | null, draft: string | null = null) =
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** FI-14 (24 Dec 2026): "When" starts at this minute, Manila time, so a desk logging food just given needs no typing. */
 export const aidNow = (now = Date.now()) => manilaInput(Math.floor(now / 60_000) * 60_000);
-const blankAid = (): EvacAssistanceFields => ({
+const blankAid = (now: number): EvacAssistanceFields => ({
   kind: '',
   provider: '',
-  occurred_at: aidNow(),
+  occurred_at: aidNow(now),
   follow_up: '',
   citizen_summary: '',
   private_note: '',
@@ -350,6 +351,7 @@ export class LiveEvacuees {
   /** "1 current member", "3 current members". */
   readonly plural = plural;
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly toasts = inject(Toasts);
   private api = inject(EvacuationApi);
   /** Sakuna v2 §3: the centre summary shows here only for people who cannot open the centre directory, so no one sees it twice. */
@@ -607,7 +609,7 @@ export class LiveEvacuees {
     return c ? familyNeeds(c.private_needs, c.display.members) : null;
   });
   readonly latest = signal<EvacBundle | null>(null);
-  readonly aid = signal(blankAid());
+  readonly aid = signal(blankAid(this.serverClock.now()));
   readonly assistance = signal<EvacAssistance[]>([]);
   readonly assistanceNext = signal<string | null>(null);
   readonly requests = signal<EvacRequest[]>([]);
@@ -781,7 +783,7 @@ export class LiveEvacuees {
     if (this.pendingRef()?.uuid === uuid) this.pendingRef.set(null);
   }
   private clearActions() {
-    this.aid.set(blankAid());
+    this.aid.set(blankAid(this.serverClock.now()));
     this.aidTried.set(false);
     this.aidProblem.set('');
     this.completing.set(null);

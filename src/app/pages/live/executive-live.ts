@@ -41,6 +41,7 @@ import {
   type EventStatus,
 } from '../../core/disaster-states';
 import { Icon } from '../../core/ui';
+import { ServerClock } from '../../core/server-clock';
 import { revealRefusals } from '../reveal-alert';
 import { PlainRecord } from '../plain-record';
 import { OfficeAssignmentHint } from './office-access';
@@ -61,8 +62,8 @@ const sameReportParams = (a: ExecutiveParams, b: ExecutiveParams) =>
     ? b.cutoff === null
     : b.cutoff !== null && Number.isFinite(Date.parse(a.cutoff)) && Date.parse(a.cutoff) === Date.parse(b.cutoff)) &&
   (['office_ids', 'barangay_ids'] as const).every((k) => JSON.stringify([...a[k]].sort()) === JSON.stringify([...b[k]].sort()));
-const initialParams = (): ExecutiveParams => {
-  const end = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
+const initialParams = (now: number): ExecutiveParams => {
+  const end = new Date(Math.floor(now / 1000) * 1000).toISOString();
   return {
     kind: 'executive',
     event_id: '',
@@ -162,6 +163,7 @@ export class LiveExecutivePage {
     return s && event ? { ...s, link: ['/sakuna/disasters', event, 'sitreps', s.id] } : null;
   });
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
@@ -179,7 +181,7 @@ export class LiveExecutivePage {
   readonly counts = signal<{ open: number; done: number } | null>(null);
   private opening = '';
   readonly context = signal<ExecutiveContext | null>(null);
-  readonly params = signal(initialParams());
+  readonly params = signal(initialParams(this.serverClock.now()));
   readonly knowledgeMode = signal<'current' | 'historical'>('current');
   readonly report = signal<ExecutiveReport | null>(null);
   /** Every saved report of the disaster and area on show, newest first. */
@@ -383,7 +385,7 @@ export class LiveExecutivePage {
   readonly periodProblem = computed(() => {
     const p = this.params(),
       // The clock's tick clears "in the future" by itself once that time has come.
-      now = Math.max(this.clock.now(), Date.now()),
+      now = this.serverClock.now(Math.max(this.clock.now(), Date.now())),
       from = Date.parse(p.from),
       through = Date.parse(p.through);
     if (!Number.isFinite(from)) return 'Choose when the period starts.';
@@ -492,7 +494,7 @@ export class LiveExecutivePage {
     this.controller?.abort();
     this.controller = new AbortController();
     this.context.set(null);
-    this.params.set(initialParams());
+    this.params.set(initialParams(this.serverClock.now()));
     this.knowledgeMode.set('current');
     this.report.set(null);
     this.reports.set([]);
@@ -671,8 +673,8 @@ export class LiveExecutivePage {
       s = this.scope();
     if (!c || !s || !this.permission('Generate reports')) return;
     const since = from ? Date.parse(from) : NaN;
-    this.params.set({ ...initialParams(), ...s, office_ids: c.offices.map((o) => o.id) });
-    if (since < Date.now()) this.params.update((p) => ({ ...p, from: new Date(since).toISOString() }));
+    this.params.set({ ...initialParams(this.serverClock.now()), ...s, office_ids: c.offices.map((o) => o.id) });
+    if (since < this.serverClock.now()) this.params.update((p) => ({ ...p, from: new Date(since).toISOString() }));
     this.knowledgeMode.set('current');
     this.several.set(this.area() === 'some');
     this.setKind(kind ?? this.report()?.manifest.kind ?? 'executive');
@@ -738,7 +740,7 @@ export class LiveExecutivePage {
     const r = this.report();
     if (!r || this.busy() || this.writing()) return;
     const saved = structuredClone(r.manifest.params),
-      now = initialParams(),
+      now = initialParams(this.serverClock.now()),
       span = Date.parse(saved.through) - Date.parse(saved.from);
     const from = Number.isFinite(span) && span > 0 ? new Date(Date.parse(now.through) - span).toISOString() : now.from;
     this.params.set({ ...saved, from, through: now.through, cutoff: null });
@@ -1115,7 +1117,7 @@ export class LiveExecutivePage {
     this.planTried.set(false);
     this.notice.set('');
     this.selectedPlan.set(null);
-    this.plan.set({ ...emptyExecutivePlan(), observed_at: initialParams().through });
+    this.plan.set({ ...emptyExecutivePlan(), observed_at: initialParams(this.serverClock.now()).through });
     this.planBarangay.set('');
     this.seenOpen.set(false);
     this.error.set('');

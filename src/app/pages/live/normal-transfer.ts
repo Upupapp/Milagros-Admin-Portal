@@ -14,6 +14,7 @@ import type { Current, Phase, Kind, TransferState } from '../../core/normal-tran
 import { plainKey } from '../../core/plain-words';
 import { plural } from '../../core/overview';
 import { typedWork } from '../../core/typed-work';
+import { ServerClock } from '../../core/server-clock';
 import { NotHere } from '../not-here';
 import { revealRefusals } from '../reveal-alert';
 import { AdmissionReference } from './admission-reference';
@@ -27,6 +28,7 @@ import { AdmissionReference } from './admission-reference';
 export class NormalTransferPage {
   readonly w = plainKey;
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly api = inject(NormalTransferApi);
   private readonly config = inject(API_CONFIG);
   private readonly route = inject(ActivatedRoute);
@@ -52,6 +54,7 @@ export class NormalTransferPage {
             this.query()?.get('phase'),
           ])
         : null,
+    () => this.serverClock.now(),
   );
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
   readonly aggregateId = computed(() => this.params()?.get('id') ?? '');
@@ -80,7 +83,8 @@ export class NormalTransferPage {
         : 'This transfer isn’t reserved yet. Leave this page and discard what you chose?',
   });
   readonly finalReviewed = signal(false);
-  readonly now = signal(Date.now());
+  /** By the server's clock, as the check's end is. */
+  readonly now = signal(this.serverClock.now());
   readonly actual = computed(
     () => !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs(),
   );
@@ -178,7 +182,7 @@ export class NormalTransferPage {
         }),
       );
     });
-    const timer = setInterval(() => this.now.set(Date.now()), 1000);
+    const timer = setInterval(() => this.now.set(this.serverClock.now()), 1000);
     inject(DestroyRef).onDestroy(() => {
       this.epoch++;
       clearInterval(timer);

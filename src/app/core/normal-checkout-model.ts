@@ -272,7 +272,7 @@ export class NormalCheckoutModel {
       !!this.context()?.operations.checkout &&
       !!this.confirmation() &&
       this.confirmation()!.token_id === this.draft()?.confirmation?.token_id &&
-      Date.parse(this.confirmation()!.expires_at) > Date.now(),
+      Date.parse(this.confirmation()!.expires_at) > this.serverNow(),
   );
   /** The page's chance to hold what was ticked and typed before a refused read clears it (edge case N25). */
   beforeClear: () => void = () => {};
@@ -284,6 +284,8 @@ export class NormalCheckoutModel {
     private api: NormalCheckoutApi,
     private storage: NCStorage,
     readonly environment: string,
+    /** Now by the server's clock: the in-person check lasts two minutes, and a computer's clock can be further off. */
+    private readonly serverNow: () => number = () => Date.now(),
   ) {}
   private key() {
     return (

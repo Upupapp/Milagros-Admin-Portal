@@ -109,6 +109,7 @@ import { CommandSavedNotes } from '../../core/command-saved-note';
 import { fileSize, fileType } from '../../core/files-api';
 import { plural } from '../../core/overview';
 import { textHas } from '../../core/text-match';
+import { ServerClock } from '../../core/server-clock';
 import { RowOpen } from '../row-open';
 const CR = '/sakuna/command-and-response';
 /** When a closure can be proposed (the server's RESPONSE_REQUIRED rule, cases.ts closure). */
@@ -504,14 +505,14 @@ export const freshReadinessTimes = (now = Date.now(), changedAt?: string) => {
 /** A resource's saved check as a draft. QA (10 Dec 2026): a new check starts at now and runs 24 hours, not at the old
  *  check's expired times. E2E round 7 (11 Dec 2026): a current check keeps its ticks as saved; an expired one's ticks
  *  belong to that old check, so a new check starts with none. */
-const savedReadiness = (r: CommandResource): CommandReadiness => {
+const savedReadiness = (r: CommandResource, now: number): CommandReadiness => {
   const saved = r.readiness
     ? (Object.fromEntries(
         Object.keys(readinessDraft()).map((k) => [k, r.readiness![k as keyof CommandReadiness]]),
       ) as unknown as CommandReadiness)
     : readinessDraft();
-  if (!saved.expires_at || Date.parse(saved.expires_at) <= Date.now())
-    Object.assign(saved, freshReadinessTimes(Date.now(), r.updated_at), {
+  if (!saved.expires_at || Date.parse(saved.expires_at) <= now)
+    Object.assign(saved, freshReadinessTimes(now, r.updated_at), {
       roster_checked: false,
       equipment_checked: false,
       comms_checked: false,
@@ -586,6 +587,7 @@ export class LiveCommandPage {
   private readonly registerApi = inject(IncidentRegisterApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly view = this.route.snapshot.data['view'] as string;
@@ -5259,7 +5261,7 @@ export class LiveCommandPage {
       return;
     }
     // "Now" stamps the time once, on the first save; a retry then sends the same command.
-    if (this.responseNow() && !this.response().occurred_at) this.setResponse('occurred_at', new Date().toISOString());
+    if (this.responseNow() && !this.response().occurred_at) this.setResponse('occurred_at', new Date(this.serverClock.now()).toISOString());
     const payload = structuredClone(this.response());
     void this.executeCase('response', 'Respond', payload, (key) => this.api.response(b.incident.id, { ...key, ...payload }));
   }
@@ -6140,7 +6142,7 @@ export class LiveCommandPage {
     this.resourceBaseline.set(JSON.stringify(this.resourceFields()));
     if (this.view === 'resource-edit') this.typed.settled();
     this.resourceTried.set(false);
-    this.readiness.set(savedReadiness(r));
+    this.readiness.set(savedReadiness(r, this.serverClock.now()));
     this.latestResource.set(null);
     this.resourceConflict.set(false);
     // E2E round 7 (11 Dec 2026): the check shows its ticks as saved (they were cleared after Save readiness).
@@ -6219,7 +6221,7 @@ export class LiveCommandPage {
     const r = this.resource();
     if (!r) return;
     this.resetChecks('resource-check-');
-    this.readiness.set(savedReadiness(r));
+    this.readiness.set(savedReadiness(r, this.serverClock.now()));
     this.readinessTimesEdited.set(false);
   }
   /** Res-A: the check's window on a 24-hour bar: how long it lasts and whether it stays inside the limit. */
@@ -6618,7 +6620,7 @@ export class LiveCommandPage {
             readiness: {
               state: 'available' as const,
               source,
-              ...freshReadinessTimes(Date.now(), r.resource.updated_at),
+              ...freshReadinessTimes(this.serverClock.now(), r.resource.updated_at),
               roster_checked: t.roster_checked,
               equipment_checked: t.equipment_checked,
               comms_checked: t.comms_checked,
@@ -6714,10 +6716,10 @@ export class LiveCommandPage {
     if (check && !r) return;
     // E2E round 7: a check the person did not time themselves is timed now, at the save, and the form shows that time.
     if (check && !this.readinessTimesEdited()) {
-      Object.assign(readiness, freshReadinessTimes(Date.now(), r!.updated_at));
+      Object.assign(readiness, freshReadinessTimes(this.serverClock.now(), r!.updated_at));
       this.readiness.update((d) => ({ ...d, checked_at: readiness.checked_at, expires_at: readiness.expires_at }));
     }
-    if (check && Date.parse(readiness.checked_at) > Date.now() + 60_000) {
+    if (check && Date.parse(readiness.checked_at) > this.serverClock.now() + 60_000) {
       this.error.set("The check time can't be later than now. Use the time the team was checked.");
       return;
     }

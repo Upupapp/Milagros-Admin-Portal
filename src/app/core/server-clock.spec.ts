@@ -1,0 +1,74 @@
+import { TestBed } from '@angular/core/testing';
+import { ApiClient } from './api-client';
+import { API_CONFIG } from './api-config';
+import { ServerClock } from './server-clock';
+
+// 25 Dec 2026: an office computer's clock can be minutes off, and the server refuses a time later than its own.
+describe('now, by the server’s clock', () => {
+  const at = (iso: string) => Date.parse(iso);
+  const says = (iso: string) => ({ server_time: iso });
+  /** 10:05 on this computer. */
+  const here = at('2026-12-25T10:05:00Z');
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(here);
+  });
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.useRealTimers();
+  });
+
+  it('is this computer’s own clock until an answer says the server’s time', () => {
+    const clock = new ServerClock();
+    for (const answer of [undefined, null, 'text', { items: [] }, { server_time: 5 }, says('now')]) clock.learn(answer, here);
+    expect(clock.now()).toBe(here);
+  });
+
+  it('is the server’s time on a computer that runs five minutes fast, or seven minutes slow', () => {
+    for (const iso of ['2026-12-25T10:00:00Z', '2026-12-25T10:12:00Z']) {
+      vi.setSystemTime(here);
+      const clock = new ServerClock();
+      clock.learn(says(iso), here);
+      expect(clock.now()).toBe(at(iso));
+      vi.setSystemTime(here + 30_000);
+      expect(clock.now()).toBe(at(iso) + 30_000);
+      expect(clock.now(here)).toBe(at(iso));
+    }
+  });
+
+  it('never runs ahead of the server, and a slow answer does not undo what a quick one said', () => {
+    const clock = new ServerClock();
+    // Five minutes fast. The first answer was written at 10:00:05 there and came in at 10:05:20 here.
+    clock.learn(says('2026-12-25T10:00:05Z'), here, here + 20_000);
+    expect(clock.now(here + 20_000)).toBe(at('2026-12-25T10:00:05Z'));
+    // A quick one: asked at 10:05:30, written at 10:00:31, here at 10:05:32.
+    clock.learn(says('2026-12-25T10:00:31Z'), here + 30_000, here + 32_000);
+    expect(clock.now(here + 32_000)).toBe(at('2026-12-25T10:00:31Z'));
+    // A slow one again: asked at 10:06:00, written at 10:01:02, here at 10:06:30.
+    clock.learn(says('2026-12-25T10:01:02Z'), here + 60_000, here + 90_000);
+    expect(clock.now(here + 90_000)).toBe(at('2026-12-25T10:01:29Z'));
+  });
+
+  it('follows when this computer’s clock is set right while the page stays open', () => {
+    for (const before of ['2026-12-25T10:00:00Z', '2026-12-25T10:12:00Z']) {
+      const clock = new ServerClock(),
+        right = at('2026-12-25T10:13:00Z');
+      clock.learn(says(before), here);
+      clock.learn(says('2026-12-25T10:13:00Z'), right, right);
+      expect(clock.now(right)).toBe(right);
+    }
+  });
+
+  it('learns from what is read, never from a save: one sent twice gets its first answer, with the time of then', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } }],
+    });
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(says('2026-12-25T10:00:00Z')), { status: 200 }));
+    const api = TestBed.inject(ApiClient),
+      clock = TestBed.inject(ServerClock);
+    await api.post('/staff/relief/cycles', {});
+    expect(clock.now()).toBe(here);
+    await api.get('/staff/relief/cycles');
+    expect(clock.now()).toBe(at('2026-12-25T10:00:00Z'));
+  });
+});

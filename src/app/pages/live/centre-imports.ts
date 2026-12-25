@@ -22,6 +22,7 @@ import { Pager } from '../pager';
 import { Toasts } from '../../core/toast';
 import { templateFileName } from '../../core/file-names';
 import { Icon } from '../../core/ui';
+import { ServerClock } from '../../core/server-clock';
 import { InfoTip } from '../info-tip';
 interface ReviewRow {
   preview: ImportPreviewRow;
@@ -91,6 +92,7 @@ export class LiveCentreImports {
   readonly w = plainKey;
   readonly when = dateTime;
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly toasts = inject(Toasts);
   private api = inject(CentreImportsApi);
   private centres = inject(CentreProfilesApi);
@@ -335,7 +337,7 @@ export class LiveCentreImports {
       )
         throw Error('The preview did not match the file. Nothing was saved. Preview the file again.');
       this.elapsedStart = start;
-      this.previewLifetime = Math.min(900000, Math.max(0, Date.parse(p.expires_at) - Date.now()));
+      this.previewLifetime = Math.min(900000, Math.max(0, Date.parse(p.expires_at) - this.serverClock.now()));
       this.preview.set(p);
       this.job.set(job);
       this.results.set([]);

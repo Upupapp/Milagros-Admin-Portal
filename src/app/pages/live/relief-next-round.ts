@@ -41,6 +41,7 @@ import { ReliefRuleModel } from '../../core/relief-rule-model';
 import { ruleFormForOperation } from '../../core/relief-rule-form';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { Icon } from '../../core/ui';
+import { ServerClock } from '../../core/server-clock';
 import { SavedCard } from '../saved-card';
 import { BackLink } from '../back-link';
 import { PageParts } from '../page-parts';
@@ -463,6 +464,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
 })
 export class ReliefNextRoundPage {
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly config = inject(API_CONFIG);
   private readonly clock = inject(Clock);
   readonly current = inject(CurrentRound);
@@ -884,7 +886,7 @@ export class ReliefNextRoundPage {
     if (this.busy()) return;
     if (!auto) this.touched.set(true);
     this.kind.set(kind);
-    const now = Math.floor((Date.now() - 60_000) / 60_000) * 60_000,
+    const now = Math.floor((this.serverClock.now() - 60_000) / 60_000) * 60_000,
       closes = kind === 'regular' && !this.endless() ? addMonths(now, 3) : untilClosedEnd(now);
     this.opens.set(new Date(now).toISOString());
     this.closes.set(new Date(closes).toISOString());
@@ -975,7 +977,7 @@ export class ReliefNextRoundPage {
     this.endless.set(on);
     this.touched.set(true);
     const o = Date.parse(this.opens()),
-      from = Number.isFinite(o) ? o : Math.floor((Date.now() - 60_000) / 60_000) * 60_000;
+      from = Number.isFinite(o) ? o : Math.floor((this.serverClock.now() - 60_000) / 60_000) * 60_000;
     this.closes.set(new Date(on ? untilClosedEnd(from) : addMonths(from, 3)).toISOString());
     this.fillName();
   }
@@ -1150,7 +1152,7 @@ export class ReliefNextRoundPage {
             ? checkedUntilItCloses(draft.provenance, this.closes())
             : {
                 source: 'Started in the admin portal by ' + me,
-                checked_at: new Date(Date.now() - 60_000).toISOString(),
+                checked_at: new Date(this.serverClock.now() - 60_000).toISOString(),
                 expires_at: this.closes(),
               },
           ...(draft?.barangay_ids?.length ? { barangay_ids: draft.barangay_ids } : {}),
