@@ -22,6 +22,12 @@ export const FIRST_PAGE_FAILED = new InjectionToken<WritableSignal<(() => void) 
   factory: () => signal<(() => void) | null>(null),
 });
 
+/** A page didn't come and the portal is being asked whether it answers, for up to ten seconds: the shell still says "Opening…". */
+export const ASKING_PORTAL = new InjectionToken<WritableSignal<boolean>>('the portal is being asked whether it answers', {
+  providedIn: 'root',
+  factory: () => signal(false),
+});
+
 /** True when a navigation failed because a page's code file could not be loaded (Chrome, Firefox, Safari wording). */
 export function isStaleBuildError(error: unknown): boolean {
   const e = error as { name?: string; message?: string } | null | undefined;
@@ -91,6 +97,7 @@ export function handleStaleBuild(e: NavigationError, deps: Deps = {}): void {
     at = inject(Location),
     toasts = inject(Toasts),
     failed = inject(FIRST_PAGE_FAILED),
+    asking = inject(ASKING_PORTAL),
     signedIn = !!inject(AccessService).signedIn(),
     stale = isStaleBuildError(e.error);
 
@@ -112,8 +119,9 @@ export function handleStaleBuild(e: NavigationError, deps: Deps = {}): void {
   const say = () => toasts.show('info', PAGE_NOT_LOADED, { label: 'Try again', run: () => void load(true) });
   /** Loads the address asked for, unless the person has gone on to another page while the portal was asked. */
   const load = async (pressed = false) => {
-    const from = pathOf(router.url),
-      ok = await answers();
+    const from = pathOf(router.url);
+    asking.set(true);
+    const ok = await answers().finally(() => asking.set(false));
     if (router.currentNavigation() || pathOf(router.url) !== from) return;
     if (ok && pressed) assign(e.url);
     else if (!ok || !reloadForNewBuild(e.url, { ...rest, assign })) say();
