@@ -169,6 +169,8 @@ export class LiveDamagePage {
   readonly historyError = signal('');
   readonly families = signal<DamageFamily[]>([]);
   readonly familyCursor = signal<string | null>(null);
+  /** The first families of this barangay arrived, so a chosen one can be looked for in the list. */
+  private readonly familiesRead = signal(false);
   readonly referenceError = signal('');
   readonly owners = signal<Record<string, DamageOwner>>({});
   /** Who can follow up a need in this office and barangay, for the picker. */
@@ -265,9 +267,41 @@ export class LiveDamagePage {
   });
   /** The first wrong value on the step now open, said beside Next. */
   readonly badHere = computed(() => {
-    const step = this.step() || PLACE;
-    return this.valueProblems().find((p) => (p.step === 'place' ? PLACE : DAMAGE) === step)?.message ?? '';
+    const step = this.step() || PLACE,
+      bad = this.valueProblems().find((p) => (p.step === 'place' ? PLACE : DAMAGE) === step)?.message;
+    return bad ?? (this.red() && this.goneLine() ? 'First press “' + this.goneButton() + '”' : '');
   });
+  /**
+   * DMG-3 (25 Dec 2026): chosen families that are not registered in this barangay any more, and chosen people who are in no family
+   * here. The server refuses every save with them, and they have no box left to untick.
+   */
+  private readonly gone = computed<{ families: string[]; people: string[] }>(() => {
+    const d = this.draft(),
+      list = this.families();
+    if (!d || !this.familiesRead() || !this.editable() || !this.permission('Edit assessment')) return { families: [], people: [] };
+    const families = d.family_ids.filter((id) => !list.some((f) => f.id === id));
+    // It may still be further on in the list (`findChosen` reads on).
+    if (families.length && this.familyCursor()) return { families: [], people: [] };
+    return { families, people: d.person_ids.filter((id) => !list.some((f) => f.people.some((p) => p.id === id))) };
+  });
+  /** What is said about them, on every step. */
+  readonly goneLine = computed(() => {
+    const { families, people } = this.gone(),
+      n = families.length || people.length;
+    if (!n) return '';
+    const name = this.bundle()?.assessment.barangay ?? this.barangayOptions().find((b) => b.id === this.barangayId())?.name,
+      place = name ? barangayName(name) : 'this barangay';
+    const what = !families.length
+      ? n === 1
+        ? 'A person chosen in this report isn’t in its chosen families any more.'
+        : `${n} people chosen in this report aren’t in its chosen families any more.`
+      : n === 1
+        ? `A family chosen in this report isn’t registered in ${place} any more; it may have moved to another barangay.`
+        : `${n} families chosen in this report aren’t registered in ${place} any more; they may have moved to another barangay.`;
+    return `${what} The report can’t be saved or sent until you remove ${this.goneIt()}. The counts you typed stay as they are.`;
+  });
+  private readonly goneIt = computed(() => (this.gone().families.length === 1 ? 'it' : 'them'));
+  readonly goneButton = computed(() => `Remove ${this.goneIt()} from the report`);
   /** Matrix G J23: counts that can't both be right, while the report can still be changed. They warn, never block. */
   readonly warnings = computed(() => {
     const d = this.draft();
@@ -503,10 +537,14 @@ export class LiveDamagePage {
   isChoice(id: string) {
     return this.ownerChoices().some((o) => o.person_id === id);
   }
-  /** A selected person whose family is no longer selected: shown so they are not sent by mistake. */
+  /**
+   * A selected person whose family is no longer selected: shown so they are not sent by mistake. Someone in no family read so far is not
+   * one of them: the family is further on in the list, or gone (`goneLine`).
+   */
   personLeft(id: string) {
-    const d = this.draft();
-    return !!d && !this.families().some((f) => d.family_ids.includes(f.id) && f.people.some((p) => p.id === id));
+    const d = this.draft(),
+      home = this.families().filter((f) => f.people.some((p) => p.id === id));
+    return !!d && home.length > 0 && !home.some((f) => d.family_ids.includes(f.id));
   }
   readonly savedLine = computed(() => {
     const b = this.bundle();
@@ -620,6 +658,7 @@ export class LiveDamagePage {
     this.history.set([]);
     this.families.set([]);
     this.familyCursor.set(null);
+    this.familiesRead.set(false);
     this.owners.set({});
     this.ownerChoices.set([]);
     this.openKinds.set([]);
@@ -836,6 +875,7 @@ export class LiveDamagePage {
     this.existing.set(null);
     this.families.set([]);
     this.familyCursor.set(null);
+    this.familiesRead.set(false);
     this.createKey = crypto.randomUUID();
     // Said once, only when something was cleared; moving to another step clears it.
     this.notice.set(cleared ? 'The selected families were cleared because the ' + kind + ' changed.' : '');
@@ -859,12 +899,58 @@ export class LiveDamagePage {
       if (epoch !== this.epoch || sequence !== this.refs) return;
       this.families.set(more ? [...this.families(), ...page.items] : page.items);
       this.familyCursor.set(page.next_cursor);
+      this.familiesRead.set(true);
       if (!more) await this.loadOwners(epoch, sequence, office, barangay);
     } catch (e) {
       if (epoch === this.epoch && sequence === this.refs && !this.denied(e)) this.referenceError.set(damageError(e));
     } finally {
       if (epoch === this.epoch && sequence === this.refs) this.referenceBusy.set(false);
     }
+    // Not waited for: the form can be used meanwhile.
+    if (!more && epoch === this.epoch && sequence === this.refs) this.looking = this.findChosen();
+  }
+  /** The families list being read on for a chosen family. */
+  private looking: Promise<void> = Promise.resolve();
+  /** DMG-3: reads the families on until every chosen one is found, or to the end of the list. */
+  private async findChosen() {
+    const epoch = this.epoch;
+    let mine = this.refs;
+    for (let page = 0; page < 60 && this.familyCursor() && this.editable() && !this.referenceError(); page++) {
+      // Another barangay, a reload or another report started its own read.
+      if (epoch !== this.epoch || mine !== this.refs) return;
+      if (this.draft()?.family_ids.every((id) => this.families().some((f) => f.id === id)) ?? true) return;
+      mine++;
+      await this.loadReferences(true);
+    }
+  }
+  /** Takes them out. Everyone then in no chosen family goes too: the server refuses those as well, so the report can be saved again. */
+  dropGone() {
+    const gone = this.gone().families,
+      d = this.draft();
+    if (!d || this.formLocked()) return;
+    const kept = this.families().filter((f) => d.family_ids.includes(f.id));
+    this.set(
+      'person_ids',
+      d.person_ids.filter((id) => kept.some((f) => f.people.some((p) => p.id === id))),
+    );
+    this.set(
+      'family_ids',
+      d.family_ids.filter((id) => !gone.includes(id)),
+    );
+  }
+  /**
+   * The server doesn't say which part of the report it refused. A chosen family may have moved since the list was read, so the list is
+   * read again; if one is gone, its own line says what to do and the general one goes.
+   */
+  private async refusedForGone(e: unknown) {
+    if (!(e instanceof ApiError) || e.code !== 'INVALID_DAMAGE_CONTENT' || damageDateRefused(e)) return;
+    if (!this.draft()?.family_ids.length && !this.draft()?.person_ids.length) return;
+    const epoch = this.epoch;
+    await this.loadReferences();
+    await this.looking;
+    if (epoch !== this.epoch || !this.goneLine()) return;
+    this.error.set('');
+    this.red.set(true);
   }
   /** The people to pick from. Without the list (an older server) the signed-in person and the saved names still work. */
   private async loadOwners(epoch: number, sequence: number, office: string, barangay: string) {
@@ -1046,7 +1132,7 @@ export class LiveDamagePage {
     if (this.formLocked() || !this.actualWriter() || (this.bundle() && !this.dirty())) return true;
     if (!this.bundle() && !forward) return true;
     // Going back never asks for anything: a step that is not ready yet is saved when the person goes forward.
-    if (!forward && this.problem(this.draft()!)) return true;
+    if (!forward && (this.problem(this.draft()!) || this.goneLine())) return true;
     const saved = await this.save(true);
     if (!saved && !forward && !this.conflict()) this.error.set('');
     return saved;
@@ -1106,6 +1192,11 @@ export class LiveDamagePage {
       this.showStep(problem);
       return false;
     }
+    // DMG-3: the server would refuse it. The line about the family, on every step, has the way out.
+    if (this.goneLine()) {
+      this.red.set(true);
+      return false;
+    }
     const epoch = this.epoch,
       b = this.bundle(),
       actor = this.actor(),
@@ -1146,6 +1237,7 @@ export class LiveDamagePage {
         this.refusedDate.set(damageDateRefused(e) ? data.observed_at : null);
         if (e instanceof ApiError && e.code === 'ASSESSMENT_ALREADY_EXISTS') await this.findExisting(epoch, event, barangay);
         else if (damageVersionClash(e)) this.conflict.set(true);
+        else await this.refusedForGone(e);
       }
       return false;
     } finally {
@@ -1161,6 +1253,10 @@ export class LiveDamagePage {
     }
   }
   async command(kind: 'submit' | 'validate' | 'correction') {
+    if (kind === 'submit' && this.goneLine()) {
+      this.red.set(true);
+      return;
+    }
     if (kind === 'submit' && this.bundle() && this.dirty() && !(await this.save(true))) return;
     const b = this.bundle();
     if (
@@ -1256,6 +1352,7 @@ export class LiveDamagePage {
       if (epoch === this.epoch && !this.denied(e)) {
         this.error.set(damageError(e));
         if (damageVersionClash(e)) this.conflict.set(true);
+        else if (kind === 'submit') await this.refusedForGone(e);
       }
     } finally {
       if (epoch === this.epoch) this.writing.set(false);

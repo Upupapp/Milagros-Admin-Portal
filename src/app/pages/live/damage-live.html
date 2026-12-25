@@ -91,6 +91,8 @@
 @if(warnings().length){<div class="note warn" role="status"><b>Check these counts before you send</b><ul class="warns">@for(w of warnings();track w){<li>{{w}}</li>}</ul></div>}
 @if(editable()&&!permission('Submit assessment')){<p class="none">The draft is saved. Someone who can send assessments finishes it.</p>}</fieldset>
 
+<!-- DMG-3 (25 Dec 2026): a chosen family that moved away has no box left to untick, and the server refuses every save with it. -->
+@if(goneLine();as line){<p class="note warn" role="status">{{line}} <button type="button" class="btn small" [disabled]="formLocked()" (click)="dropGone()">{{goneButton()}}</button></p>}
 @if(error()){<p class="note bad" role="alert">{{error()}} @if(existing();as other){<a [routerLink]="link('capture',other)">Open that assessment</a>}</p>}
 
 <span pagerFirst>@if(editable()&&permission('Edit assessment')){<button class="btn" [disabled]="formLocked()">Save draft</button>}</span>

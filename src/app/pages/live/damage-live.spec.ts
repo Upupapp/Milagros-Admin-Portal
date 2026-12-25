@@ -1139,6 +1139,91 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     page.pickNeed(0, 'Others');
     await settle(() => !!unit() && !unit()!.disabled && !el.querySelector('.hand'));
   });
+
+  describe('DMG-3 (25 Dec 2026): a chosen family that moved to another barangay', () => {
+    const family = (id: string, name: string, people: Record<string, string> = {}) => ({
+      id,
+      name,
+      version: 1,
+      people: Object.entries(people).map(([person, full]) => ({ id: person, name: full, canonical_key: 'member:' + person })),
+    });
+    /** A report returned for correction, with these answers. */
+    const returned = (data: Partial<DamageBundle['assessment']['data']>) => {
+      const b = bundle();
+      b.assessment.status = 'correction';
+      Object.assign(b.assessment.data, data);
+      return b;
+    };
+    const line = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll('form .note.warn')).find((p) => p.textContent!.includes('registered in Barangay Bacolod any more'));
+
+    it('is said outside the steps, and nothing goes to the server until it is removed with its people', async () => {
+      const { api, page, el, settle } = fresh({ id: true });
+      api.get.mockResolvedValueOnce(returned({ families: 4, people: 9, family_ids: ['stays', 'moved'], person_ids: ['ana', 'ben'] }));
+      Object.assign(api, { families: async () => ({ items: [family('stays', 'Santos', { ana: 'Ana Santos' })], next_cursor: null }) });
+      await settle(() => !!line(el) && !page.referenceBusy());
+      expect(line(el)!.textContent).toContain('A family chosen in this report isn’t registered in Barangay Bacolod any more');
+      expect(line(el)!.textContent).toContain('can’t be saved or sent until you remove it. The counts you typed stay as they are.');
+      // In no step, so it shows on all of them.
+      expect(line(el)!.closest('.step')).toBeNull();
+      expect(el.querySelector('.left')).toBeNull();
+      page.set('families', 5);
+      expect(await page.save()).toBe(false);
+      await page.command('submit');
+      expect(api.save).not.toHaveBeenCalled();
+      expect(api.command).not.toHaveBeenCalled();
+      await settle(() => el.querySelector('.pager .redtext')?.textContent === 'First press “Remove it from the report”');
+      line(el)!.querySelector('button')!.click();
+      expect(page.draft()).toMatchObject({ families: 5, people: 9, family_ids: ['stays'], person_ids: ['ana'] });
+      await settle(() => !line(el));
+      expect(await page.save()).toBe(true);
+      expect(api.save.mock.calls[0][1].data.family_ids).toEqual(['stays']);
+    });
+    it('is no alarm when the family is only further on in the list, which is read on by itself', async () => {
+      const { api, page, el, settle } = fresh({ id: true });
+      api.get.mockResolvedValueOnce(returned({ families: 4, people: 9, family_ids: ['late'], person_ids: ['ben'] }));
+      const families = vi.fn(async (_barangay: string, _office: string, cursor?: string) =>
+        cursor
+          ? { items: [family('late', 'Reyes', { ben: 'Ben Reyes' })], next_cursor: null }
+          : { items: [family('first', 'Santos')], next_cursor: 'more' },
+      );
+      Object.assign(api, { families });
+      await settle(() => page.families().length === 2 && !page.referenceBusy());
+      expect(families).toHaveBeenCalledTimes(2);
+      expect(line(el)).toBeUndefined();
+      expect(el.querySelector('.left')).toBeNull();
+    });
+    it('is no alarm when the list could not be read', async () => {
+      const { api, page, el, settle } = fresh({ id: true });
+      api.get.mockResolvedValueOnce(returned({ family_ids: ['somewhere'], person_ids: ['ben'] }));
+      Object.assign(api, {
+        families: async () => {
+          throw new ApiError(503, 'UNAVAILABLE', 'Synthetic outage');
+        },
+      });
+      await settle(() => !!page.referenceError() && !page.busy());
+      expect(line(el)).toBeUndefined();
+      expect(el.querySelector('.left')).toBeNull();
+    });
+    it('that moves while the report is open: its line takes the place of the refusal, which stays for anything else', async () => {
+      const { api, page, el, settle } = fresh({ id: true });
+      let listed = [family('moved', 'Reyes')];
+      api.get.mockResolvedValueOnce(returned({ families: 4, people: 9, family_ids: ['moved'] }));
+      Object.assign(api, { families: async () => ({ items: listed, next_cursor: null }) });
+      await settle(() => !!page.bundle() && !page.busy() && !page.referenceBusy());
+      const refused = () => new ApiError(400, 'INVALID_DAMAGE_CONTENT', 'x');
+      page.set('people', 8);
+      api.save.mockRejectedValueOnce(refused());
+      expect(await page.save()).toBe(false);
+      expect(page.error()).toContain('Some details of this damage report need fixing.');
+      expect(line(el)).toBeUndefined();
+      listed = [];
+      api.save.mockRejectedValueOnce(refused());
+      expect(await page.save()).toBe(false);
+      expect(page.error()).toBe('');
+      await settle(() => !!line(el));
+    });
+  });
 });
 describe('Sakuna review (23 Dec 2026): the Barangay box', () => {
   it('lists the barangays A to Z, whatever order the server sends', () => {
