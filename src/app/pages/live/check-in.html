@@ -33,7 +33,7 @@
       @if (notReady(); as why) { <p class="note warn" role="status">{{ why }}@if (approverWords(); as who) { {{ ' ' + who }} }@if (readinessLink(); as l) { {{ ' ' }}<a [routerLink]="l">Open its readiness</a> }</p> }
       <section class="card">
         @if (!canSearch()) { <p class="fine">Finding a family needs Register evacuees on Evacuee monitoring. Ask an administrator, or open the family from Evacuees.</p> } @else {
-          @if (officesRead() && !offices().length && !searchError()) { <app-office-assignment-hint domain="evacuation" /> }
+          @if (officesRead() && !offices().length) { <app-office-assignment-hint domain="evacuation" /> }
           @if (officesRead() && offices().length > 1 && !office()) { <label class="field">Your office<select name="ci-office" [ngModel]="office()" (ngModelChange)="office.set($event); search()"><option value="" disabled>Choose your office</option>@for (o of offices(); track o.id) { <option [value]="o.id">{{ o.name }}</option> }</select></label> }
           <form class="find" role="search" (ngSubmit)="search()">
             <label for="ci-find">Find the family</label>
@@ -42,6 +42,7 @@
               <app-family-record-capture [compact]="true" [imageAfterFailure]="true" [context]="'' + camera()" [disabled]="!!opening()" (decoded)="scanned($event)" />
             </div>
           </form>
+          @if (officesError(); as why) { <div class="row"><p class="note bad grow" role="alert">{{ why }}</p><button type="button" class="btn small" [disabled]="officesBusy()" (click)="readOffices()">Try again</button></div> }
           @if (searchError()) { <p class="note bad" role="alert">{{ searchError() }}</p> }
           @if (results().length || searching() || searched()) {
           <div class="sec found" aria-live="polite" [attr.aria-busy]="searching()">

@@ -475,6 +475,25 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(text()).toContain('ask an administrator to add them.');
   });
 
+  it('CI-7 (25 Dec 2026): offices that couldn’t be read are read again by a search or Try again, and the reason stays', async () => {
+    const real = evacuation['offices'].getMockImplementation()!;
+    evacuation['offices'].mockRejectedValue(new ApiError(0, 'NETWORK', 'Network error'));
+    await open();
+    await until(() => !!button('Try again') && !page.officesBusy(), tick);
+    // Not the answer "no office is assigned to you", which nobody read.
+    expect(el().querySelector('app-office-assignment-hint')).toBeNull();
+    page.type('sample');
+    await until(() => evacuation['offices'].mock.calls.length === 2 && !page.officesBusy(), tick);
+    expect(text()).toContain("The server can't be reached.");
+    expect(evacuation['identities']).not.toHaveBeenCalled();
+    // The signal is back: one more try, and what was typed is searched.
+    evacuation['offices'].mockImplementation(real);
+    button('Try again')!.click();
+    await shows('Juan (head), Ana · not checked in');
+    expect(evacuation['offices']).toHaveBeenCalledTimes(3);
+    expect(button('Try again')).toBeUndefined();
+  });
+
   it('CI-3 (25 Dec 2026): first and last name find someone with a middle name, in one person’s name only', async () => {
     const family = (id: string, family_name: string, ...names: string[]) =>
       identity({

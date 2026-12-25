@@ -284,6 +284,13 @@ export class CheckInPage {
   readonly offices = signal<{ id: string; name: string }[]>([]);
   readonly office = signal('');
   readonly officesRead = signal(false);
+  /**
+   * CI-7 (25 Dec 2026): why the offices couldn't be read. Without one no family can be searched, and the message went with
+   * the first letter typed: the box stayed empty for good. Now it stays, and a search or Try again reads them again.
+   */
+  readonly officesError = signal('');
+  readonly officesBusy = signal(false);
+  private officesReader: Promise<void> | null = null;
   readonly text = signal('');
   readonly results = signal<EvacIdentity[]>([]);
   /** The text the results answer; '' until a search finished. */
@@ -579,6 +586,9 @@ export class CheckInPage {
     this.clearFamily();
     this.offices.set([]);
     this.officesRead.set(false);
+    this.officesError.set('');
+    this.officesBusy.set(false);
+    this.officesReader = null;
     this.office.set('');
     this.centres.set([]);
     this.centresRead.set(false);
@@ -740,8 +750,21 @@ export class CheckInPage {
   });
 
   // ---- Search ----
-  private async readOffices() {
+  /** One reading at a time: a search and Try again wait for the one under way. */
+  readOffices(): Promise<void> {
+    if (this.officesReader) return this.officesReader;
+    this.officesBusy.set(true);
+    const run: Promise<void> = this.officesNow().finally(() => {
+      if (this.officesReader !== run) return;
+      this.officesReader = null;
+      this.officesBusy.set(false);
+    });
+    this.officesReader = run;
+    return run;
+  }
+  private async officesNow() {
     const epoch = this.epoch,
+      again = !!this.officesError(),
       found: { id: string; name: string }[] = [];
     try {
       for (let cursor: string | undefined, n = 0; n < 10; n++) {
@@ -751,16 +774,20 @@ export class CheckInPage {
         cursor = p.next_cursor;
       }
     } catch (e) {
-      if (epoch === this.epoch) this.searchError.set(describeError(e));
+      if (epoch !== this.epoch) return;
+      this.officesError.set(describeError(e));
+      if (!again && !this.text()) this.focusSearch();
+      return;
     }
     if (epoch !== this.epoch) return;
+    this.officesError.set('');
     this.offices.set(found);
     // The office that registers a family: the person's own, else the MDRRMO, else they choose once.
     const pick = found.length === 1 ? found[0] : found.find((o) => /disaster risk reduction|\bMDRRMO\b/i.test(o.name));
     this.office.set(pick?.id ?? '');
     this.officesRead.set(true);
     if (this.text().trim()) this.searchSoon();
-    else this.focusSearch();
+    else if (!again) this.focusSearch();
   }
   /** Moves focus to the part a press just opened, so a screen reader reads it; the page scrolls only if it is out of view. */
   private focusOn(selector: string) {
@@ -790,6 +817,8 @@ export class CheckInPage {
     clearTimeout(this.searchTimer);
     const q = this.text().trim(),
       office = this.office();
+    // The search itself follows once the offices are read.
+    if (q.length >= 2 && this.canSearch() && this.officesError()) return this.readOffices();
     if (q.length < 2 || !office || !this.canSearch()) return;
     const epoch = ++this.searchEpoch,
       mine = () => epoch === this.searchEpoch;
