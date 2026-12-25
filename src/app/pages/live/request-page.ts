@@ -90,6 +90,9 @@ function requestAccessText(e: ApiError): string {
 /** Release refusals that are about the claim code or ID typed in the release form. */
 const RELEASE_FIELD_CODES = new Set(['CLAIM_CODE_MISMATCH', 'CLAIM_CODE_EXPIRED', 'CLAIM_CODE_REQUIRED', 'FULL_ID_NOT_ALLOWED']);
 
+/** Refusals that mean the request has moved on (another step, someone else's claim, paid or closed): it is read again. */
+const MOVED_ON = new Set(['ILLEGAL_TRANSITION', 'ALREADY_CLAIMED', 'ALREADY_PAID', 'REQUEST_CLOSED']);
+
 export function requestError(e: unknown): string {
   if (e instanceof ApiError && REQUEST_COPY[e.code]) return REQUEST_COPY[e.code];
   if (e instanceof ApiError && e.status === 400 && e.serverMessage && e.code !== 'VALIDATION_FAILED') return e.serverMessage + '.';
@@ -838,7 +841,7 @@ export class LiveRequestPage {
       } else {
         if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') this.cashierRefused.set(true);
         this.problem.set(requestError(e));
-        if (e instanceof ApiError && (e.code === 'ILLEGAL_TRANSITION' || e.code === 'ALREADY_CLAIMED')) {
+        if (e instanceof ApiError && MOVED_ON.has(e.code)) {
           this.step.set(null);
           await this.load();
         }

@@ -143,6 +143,62 @@ describe('E2E2-03 a refused action keeps the request on screen', () => {
   });
 });
 
+describe('A request that moved on is read again after the refusal (review, 25 Dec 2026)', () => {
+  it('a payment that was saved while its answer got lost shows as paid once Record is pressed again', async () => {
+    const paid = detail({
+      paid: true,
+      payment: {
+        required: true,
+        fee: '₱50',
+        needs_fee: false,
+        paid: true,
+        method: 'Onsite',
+        reference: 'PAY-2026-0001',
+        or_number: '0012345',
+      },
+    });
+    const pay = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'))
+      .mockRejectedValue(new ApiError(409, 'ALREADY_PAID', 'Already paid'));
+    const t = page(who('treasurer-staff', 'lgu'), {
+      request: vi.fn().mockResolvedValueOnce(detail()).mockResolvedValue(paid),
+      pay,
+    });
+    await until(() => !!t.button('Payment'), t.tick);
+    t.button('Payment')!.click();
+    t.tick();
+    const or = document.querySelector<HTMLInputElement>('input[aria-describedby^="or-hint"]')!;
+    or.value = '0012345';
+    or.dispatchEvent(new Event('input'));
+    t.tick();
+    t.button('Record ₱50')!.click();
+    await until(() => t.text().includes("The server can't be reached") && !t.button('Record ₱50')!.disabled, t.tick);
+    expect(t.text()).toContain('Not yet paid');
+    t.button('Record ₱50')!.click();
+    await until(() => t.text().includes('PAY-2026-0001'), t.tick);
+    expect(t.text()).toContain('This request is already paid.');
+    expect(t.text()).not.toContain('Not yet paid');
+    expect(t.button('Record ₱50')).toBeUndefined();
+  });
+
+  it('a request that was closed meanwhile shows its new status, with nothing left to press', async () => {
+    const claim = vi.fn().mockRejectedValue(new ApiError(409, 'REQUEST_CLOSED', 'The request is Cancelled'));
+    const t = page(who('barangay-secretary', ['Tawad']), {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce(detail())
+        .mockResolvedValue(detail({ status: 'Cancelled' })),
+      claim,
+    });
+    await until(() => !!t.button('Claim it'), t.tick);
+    t.button('Claim it')!.click();
+    await until(() => t.el.querySelector('.band .pill.state')?.textContent?.trim() === 'Cancelled', t.tick);
+    expect(t.button('Claim it')).toBeUndefined();
+    expect(t.text()).toContain('This request is closed');
+  });
+});
+
 describe('E2E2-14 claim-code reissue asks first', () => {
   it('sends a new code only after the confirmation', async () => {
     const reissueClaimCode = vi.fn().mockResolvedValue(detail({ status: 'Mark to Release' } as Partial<RequestDetail>));
