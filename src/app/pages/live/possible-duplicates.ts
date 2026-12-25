@@ -118,7 +118,7 @@ export function gapWords(other: string, mine: string, call = false) {
         </ul>
         @if (shown().length < rows().length) { <button type="button" class="btn small" (click)="all.set(true)">Show {{ rows().length - shown().length }} more</button> }
       }
-      @if (since() && !loading() && !error()) { <p class="muted" role="status">This list could not be read again since {{ since() }}. <button type="button" class="btn small" (click)="again()">Try again</button></p> }
+      @if (since() && !loading() && !error()) { <p class="muted" role="status">This list could not be read again since {{ since() }}. <button type="button" class="btn small" (click)="retry()">{{ trying() ? 'Trying again…' : 'Try again' }}</button></p> }
       @if (more() && !line() && !loading() && !error()) { <p class="muted">Only the {{ readMax }} {{ call() ? 'newest' : 'closest' }} reports were read.</p> }
     </section>
     }
@@ -168,6 +168,8 @@ export class PossibleDuplicates {
   protected readonly route = recordRoute;
   /** During a call: a later reading failed, so the list is the one of this time. */
   protected readonly since = signal('');
+  /** "Try again" under a kept list was pressed, and the answer isn't in yet. */
+  protected readonly trying = signal(false);
   private readonly clock = inject(ServerClock);
   /** The time the rows are compared with: the report's own, or during a call the time they were read. */
   private readonly from = signal('');
@@ -204,6 +206,12 @@ export class PossibleDuplicates {
   again(quiet = false) {
     const s = this.subject();
     return this.load(this.call() ? { ...s, created_at: new Date(this.clock.now()).toISOString() } : s, quiet);
+  }
+  /** "Try again" under a list that was kept: its rows stay while it is read, whatever comes back. */
+  protected retry() {
+    void this.again(true);
+    this.typed = false;
+    this.trying.set(true);
   }
 
   private async load(s: DupSubject, quiet = false) {
@@ -250,6 +258,7 @@ export class PossibleDuplicates {
     } finally {
       if (!ctl.signal.aborted) {
         this.loading.set(false);
+        this.trying.set(false);
         if (!this.typed) this.hold.set(0);
       }
     }

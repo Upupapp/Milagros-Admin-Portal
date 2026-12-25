@@ -499,6 +499,10 @@ describe('Reports & executive: Overview (API mode)', () => {
         expect(t.first()).toBe('4 releases');
         expect(words(t.main())).toContain('What you see is from 25 Dec, 11:50 PM.');
         expect(words(t.main())).toContain('As of 25 Dec, 11:50 PM');
+        // The foot of the sheet gives the time of printing only, so the sheet says from when its figures are.
+        button(t.main(), 'Print')!.click();
+        const lines = Array.from(sheet()!.querySelectorAll('.ps-head .ps-line')).map((p) => p.textContent);
+        expect(lines).toContain('These figures are as of 25 Dec, 11:50 PM.');
       } finally {
         vi.useRealTimers();
       }

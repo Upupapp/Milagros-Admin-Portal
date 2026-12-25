@@ -808,7 +808,7 @@ describe('Edge matrix O6 (25 Dec 2026): the directory’s tiles count every cont
     const call = { state: { data: { phone: null, website: 'www.example.ph//a..b/' } } };
     expect(page.phoneParts(call as never).join('')).toBe('www.example.ph//a..b/');
   });
-  it('P3-7 (26 Dec 2026): Read again that fails keeps every contact and says from when they are; other words don’t keep them', async () => {
+  it('P3-7 (26 Dec 2026): Read again that fails keeps every contact and says from when they are', async () => {
     let down = '';
     const list = vi.fn(async (q: { search: string; cursor?: string }) => {
       if (down === (q.cursor ?? 'first')) throw new ApiError(503, 'UNAVAILABLE', 'x');
@@ -836,15 +836,79 @@ describe('Edge matrix O6 (25 Dec 2026): the directory’s tiles count every cont
       again();
       await settle(() => !page.error());
     }
-    down = 'first';
-    page.search.set('other words');
-    again();
+  });
+  it('words that can’t be searched are looked up in the contacts read before; an emptied box brings all of them back (26 Dec 2026)', async () => {
+    let down = false;
+    const list = vi.fn(async (q: { search: string }) => {
+      if (down) throw new ApiError(0, 'NETWORK', 'x');
+      return { items: [due(1, far), due(2, far)].filter((c) => c.state.data.name.includes(q.search)), next_cursor: null };
+    });
+    const { fixture, page } = await setup('directory', { api: { list: list as unknown as Fn } });
+    page.context.update((c) => ({ ...c!, super_admin: true }));
+    const el = fixture.nativeElement as HTMLElement,
+      settle = (ready: () => boolean) =>
+        until(
+          () => ready() && !page.busy(),
+          () => fixture.detectChanges(),
+        ),
+      type = (words: string) => {
+        const box = el.querySelector<HTMLInputElement>('.dsearch input')!;
+        box.value = words;
+        box.dispatchEvent(new Event('input'));
+      },
+      names = () => Array.from(el.querySelectorAll('.dtable tbody tr.rowlink')).map((r) => /Sample contact \d/.exec(r.textContent!)?.[0]);
+    await settle(() => page.rows().length === 2);
+    down = true;
+    type('SAMPLE  contact 2');
     await settle(() => !!page.error());
+    expect(names()).toEqual(['Sample contact 2']);
+    expect(page.error()).toMatch(/What you see is from .+ [AP]M\.$/);
+    // Nothing by that name in them: said with from when they are, never as if it had been searched just now.
+    type('nobody');
+    await settle(() => names().length === 0);
+    expect(el.textContent).toContain('No contacts match this search.');
+    expect(page.error()).toContain('What you see is from');
+    // Still no signal: emptying the box shows every contact again.
+    type('');
+    await settle(() => names().length === 2);
+    expect(page.error()).toContain('What you see is from');
+    down = false;
+    type('contact 1');
+    await settle(() => !page.error() && names().length === 1);
+    expect(names()).toEqual(['Sample contact 1']);
+  });
+  it('contacts never read yet: a search that fails claims nothing, and an emptied box reads them (26 Dec 2026)', async () => {
+    let down = true;
+    const list = vi.fn(async () => {
+      if (down) throw new ApiError(0, 'NETWORK', 'x');
+      return { items: [due(1, far)], next_cursor: null };
+    });
+    const { fixture, page } = await setup('directory', { api: { list: list as unknown as Fn } });
+    page.context.update((c) => ({ ...c!, super_admin: true }));
+    const el = fixture.nativeElement as HTMLElement,
+      settle = (ready: () => boolean) =>
+        until(
+          () => ready() && !page.busy(),
+          () => fixture.detectChanges(),
+        ),
+      type = (words: string) => {
+        const box = el.querySelector<HTMLInputElement>('.dsearch input')!;
+        box.value = words;
+        box.dispatchEvent(new Event('input'));
+      };
+    await settle(() => !!page.error());
+    list.mockClear();
+    type('hospital');
+    await settle(() => list.mock.calls.length === 1);
     expect(page.rows()).toEqual([]);
     expect(page.error()).not.toContain('What you see is from');
     expect(tile(el, 'All contacts')).toBe('–');
     expect(el.textContent).toContain('The contacts could not be read.');
     expect(el.textContent).not.toMatch(/No contacts match|0 contacts/);
+    down = false;
+    type('');
+    await settle(() => page.rows().length === 1);
+    expect(page.error()).toBe('');
   });
   it('says so when the rest can’t be read: "30+", and what the numbers count', async () => {
     const list = vi.fn(async (q: { cursor?: string }) => {

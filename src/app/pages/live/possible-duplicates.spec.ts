@@ -203,6 +203,20 @@ describe('FI-40 (24 Dec 2026): reports that may be the same, offered while a rep
       type();
       await t.settle(() => t.text().includes('This list could not be read again since'));
       expect(t.text()).toContain('IR-2026-0102');
+      // "Try again" on a line that is still dead: the reports stay, with the time they are from (26 Dec 2026).
+      const again = () => Array.from(t.el.querySelectorAll('button')).find((b) => /^Try/.test(b.textContent!.trim()))!;
+      let drop!: () => void;
+      list.mockReturnValueOnce(new Promise((_, no) => (drop = () => no(new ApiError(0, 'NETWORK', 'offline')))));
+      again().click();
+      await t.settle(() => again().textContent!.trim() === 'Trying again…');
+      expect(t.text()).toContain('IR-2026-0102');
+      drop();
+      await t.settle(() => again().textContent!.trim() === 'Try again');
+      expect(t.text()).toContain('IR-2026-0102');
+      expect(t.text()).toContain('This list could not be read again since');
+      again().click();
+      await t.settle(() => !t.text().includes('This list could not be read again since'));
+      expect(t.text()).toContain('IR-2026-0101');
       now.mockRestore();
     });
 

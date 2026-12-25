@@ -948,6 +948,8 @@ export class ReportsBoard {
         this.disasterLine(),
         this.placeLine(),
         plural(d.totals.releases, 'release', 'releases') + ' · ' + plural(d.totals.families, 'family', 'families') + ' reached',
+        // 26 Dec 2026: figures stay when they can't be read again, and the foot gives only the time of printing.
+        'These figures are as of ' + dayTime(this.times().relief ?? Date.now()) + '.',
         this.ownRelief() ? OWN_NOTE_PRINTED : '',
         STOCK_NOTE,
         printed(this.leftOut()),

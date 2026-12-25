@@ -233,7 +233,10 @@ export class CentreTeam {
         manager_person_id: this.manager(),
         approver_person_id: this.approver(),
       });
+      // A read asked for before this answer may still bring the two from before the save.
+      this.generation++;
       this.team.set(saved);
+      this.reread.emit('');
       this.picking.set(false);
       this.toasts.success('Manager and approver saved.');
       this.changed.emit();

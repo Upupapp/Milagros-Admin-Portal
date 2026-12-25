@@ -213,6 +213,31 @@ describe('manager and approver of a center (Kim, 16 Dec 2026)', () => {
     expect(page.team()!.revision).toBe('r1');
   });
 
+  it('a Refresh pressed before Save and answered after it doesn’t bring the two from before back (26 Dec 2026)', async () => {
+    const { f, page, api, text } = await card(team());
+    let answer!: () => void;
+    const held = new Promise<void>((done) => (answer = done)),
+      read = vi.fn(async () => {
+        await held;
+        return team();
+      });
+    api.team.mockImplementationOnce(read);
+    f.componentRef.setInput('seen', 1);
+    f.detectChanges();
+    expect(read).toHaveBeenCalled();
+    page.open();
+    page.pickManager('one');
+    page.approver.set('two');
+    await page.save();
+    expect(page.team()!.revision).toBe('r2');
+    answer();
+    await read.mock.results[0].value;
+    await f.whenStable();
+    f.detectChanges();
+    expect(page.team()!.revision).toBe('r2');
+    expect(text()).toContain('Staff One');
+  });
+
   it('takes first and last initials', () => {
     expect(initialsOf('Sample Staff One')).toBe('SO');
     expect(initialsOf('')).toBe('');
