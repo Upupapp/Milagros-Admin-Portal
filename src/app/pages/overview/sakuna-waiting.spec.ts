@@ -8,6 +8,7 @@ import { ApiError } from '../../core/api-client';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { CommandApi } from '../../core/command-api';
+import { CoordinationApi } from '../../core/coordination-api';
 import { DamageApi } from '../../core/damage-api';
 import { PinnedDisasters } from '../../core/disasters-api';
 import { BarangayIds } from '../../core/incident-register-api';
@@ -107,6 +108,10 @@ function apis() {
         items: [],
         next_cursor: null,
       })),
+    },
+    // No contact waits unless a test says so.
+    coordination: {
+      list: vi.fn(async (): Promise<{ items: unknown[]; next_cursor: string | null }> => ({ items: [], next_cursor: null })),
     },
     readiness: {
       centres: vi.fn(async () => ({
@@ -222,6 +227,7 @@ function providers(a: Apis, person: Person, viewingAs = false) {
     { provide: BarangayIds, useValue: a.ids },
     { provide: CommandApi, useValue: a.command },
     { provide: AlertsApi, useValue: a.alerts },
+    { provide: CoordinationApi, useValue: a.coordination },
     { provide: CentreReadinessApi, useValue: a.readiness },
     { provide: CentreProfilesApi, useValue: a.profiles },
     { provide: PreparednessApi, useValue: a.preparedness },
@@ -361,6 +367,47 @@ describe('FI-29 Waiting for me', () => {
     expect(r.items()).toContain('Sample advisory I wrote');
     expect(r.items()).toContain('Sample flood advisory');
     expect(r.items()).not.toContain('Sample expired draft');
+  });
+
+  it('WA1 (25 Dec 2026): a checked hotline that is out of the residents’ app waits for whoever can put it in', async () => {
+    const contact = (id: string, name: string, over: object = {}, data: object = {}) => ({
+      id,
+      updated_at: ago(12),
+      verification_current: true,
+      publication_current: false,
+      ...over,
+      state: {
+        data: { name, visibility: 'public', barangay_ids: [], ...data },
+        verification: { recorded_at: ago(12), expires_at: ago(-900) },
+        availability: { value: 'unknown', checked_at: null, expires_at: null },
+        revoked_at: null,
+      },
+    });
+    const a = apis();
+    a.coordination.list.mockImplementation(async () => ({
+      items: [
+        // Staff changed the number and verified it again: it is out of the app until someone puts it back.
+        contact('g1', 'Sample hospital', {}, { barangay_ids: ['b-tawad'] }),
+        contact('g2', 'Sample hotline in the app', { publication_current: true }),
+        contact('g3', 'Sample staff-only number', {}, { visibility: 'internal' }),
+        contact('g4', 'Sample number not checked', { verification_current: false }),
+        // The last thing done to it was not its check: someone took it out on purpose.
+        contact('g5', 'Sample number taken out', { updated_at: ago(2) }),
+      ],
+      next_cursor: null,
+    }));
+    const who = (...actions: string[]): Person => ({
+      ...ADMIN,
+      superAdmin: false,
+      tabs: { sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View', ...actions] } } },
+    });
+    const r = await renderList(who('Publish coordination contacts'), a);
+    expect(r.items()).toEqual(['Sample hospital']);
+    expect(r.hrefs()).toEqual(['/sakuna/hotlines/verify/g1']);
+    expect(r.f.componentInstance.reader.rows()[0].what).toBe('Verified, to put in the app · residents don’t see it now');
+    expect(r.f.componentInstance.reader.rows()[0].where).toBe('Brgy. Tawad');
+    // Staff who change and check contacts can't put one in the app, so it isn't their work that waits.
+    expect(waitingAccess(who('Edit coordination contacts', 'Verify coordination contacts'), 'api').contacts).toBe(false);
   });
 
   it('Show narrows the list to one kind or what has waited over a day, and the choice stays in the address', async () => {

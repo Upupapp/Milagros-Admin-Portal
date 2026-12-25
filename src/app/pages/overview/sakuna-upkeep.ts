@@ -367,11 +367,21 @@ export class UpkeepReader {
       const lapsed = !c.verification_current || !until || until < today;
       if (!lapsed && until > limit) continue;
       const places = c.state.data.barangay_ids.map((id) => byId.get(id) ?? '').filter(Boolean);
+      // WA1 (25 Dec 2026): a change takes the check away and the contact out of the residents' app. "Never checked" was said
+      // of a hospital's number corrected an hour before, and that residents had lost it was said nowhere.
+      const what = c.state.verification
+          ? lapsed
+            ? 'Its check ran out'
+            : 'Its check runs out'
+          : (c.state.content_revision ?? 1) > 1
+            ? 'Not checked since it was last changed'
+            : 'Never checked',
+        unseen = c.state.data.visibility === 'public' && !c.publication_current;
       rows.push({
         key: 'contacts:' + c.id,
         kind: 'contacts',
         item: c.state.data.name,
-        what: !c.state.verification ? 'Never checked' : lapsed ? 'Its check ran out' : 'Its check runs out',
+        what: what + (unseen ? ' · residents don’t see it' : ''),
         where:
           places.length === 1 ? barangayShort(places[0]) : places.length ? plural(places.length, 'barangay', 'barangays') : 'Whole LGU',
         barangays: places,

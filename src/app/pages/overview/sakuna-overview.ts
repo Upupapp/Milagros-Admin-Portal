@@ -609,9 +609,9 @@ export class SakunaOverview {
     this.waitingKpi(
       'mine-approvals',
       'Approvals',
-      ['advisories', 'readiness', 'preparedness', 'damage', 'makeup'],
+      ['advisories', 'contacts', 'readiness', 'preparedness', 'damage', 'makeup'],
       'approvals',
-      'Advisories, readiness, preparedness, damage, make-up packs',
+      'Advisories, contacts, readiness, preparedness, damage, make-up packs',
     ),
   ]);
 

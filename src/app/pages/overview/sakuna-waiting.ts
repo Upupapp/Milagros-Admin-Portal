@@ -9,6 +9,7 @@ import { bareBarangay, barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { CommandApi } from '../../core/command-api';
+import { CoordinationApi, CoordinationContact, waitsForApp } from '../../core/coordination-api';
 import { DamageApi, allDamageAssessments } from '../../core/damage-api';
 import { ago, instant } from '../../core/dates';
 import { PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
@@ -23,19 +24,21 @@ import { Pager, pageOf } from '../pager';
 import { OverviewBlock } from './overview-block';
 
 /**
- * FI-29 (24 Dec 2026): the Sakuna overview's "Waiting for me" part. Work that needs a second person sits on eight pages
- * (closures in the queue, advisories under Approvals, readiness on each center, handovers in the Receiving inbox,
- * preparedness behind a filter, damage per disaster, make-up packs under All, transfers in the receiving inbox). This
- * reads each list the person may act on, leaves out what they made themselves where the list says who did, and lists
- * the rest, oldest first, each row opening the page where it is done.
+ * FI-29 (24 Dec 2026): the Sakuna overview's "Waiting for me" part. Work that needs a second person sits on nine pages
+ * (closures in the queue, advisories under Approvals, contacts in the directory, readiness on each center, handovers in
+ * the Receiving inbox, preparedness behind a filter, damage per disaster, make-up packs under All, transfers in the
+ * receiving inbox). This reads each list the person may act on, leaves out what they made themselves where the list says
+ * who did, and lists the rest, oldest first, each row opening the page where it is done.
  */
-export type WaitingKind = 'closures' | 'handovers' | 'advisories' | 'readiness' | 'preparedness' | 'damage' | 'makeup' | 'transfers';
+export type WaitingKind =
+  'closures' | 'handovers' | 'advisories' | 'contacts' | 'readiness' | 'preparedness' | 'damage' | 'makeup' | 'transfers';
 
 /** Each list's name (the Show filter and the notes), and the short word a row carries. */
 export const WAITING_KINDS: { key: WaitingKind; label: string; word: string; group: 'incidents' | 'approvals' | 'evacuees' }[] = [
   { key: 'closures', label: 'Incident closures to review', word: 'Closure review', group: 'incidents' },
   { key: 'handovers', label: 'Handovers sent to you', word: 'Handover', group: 'incidents' },
   { key: 'advisories', label: 'Advisories to review, approve or publish', word: 'Advisory', group: 'approvals' },
+  { key: 'contacts', label: 'Contacts to put in the app', word: 'Contact', group: 'approvals' },
   { key: 'readiness', label: 'Center readiness to approve', word: 'Center readiness', group: 'approvals' },
   { key: 'preparedness', label: 'Preparedness to validate', word: 'Preparedness', group: 'approvals' },
   { key: 'damage', label: 'Damage reports to validate', word: 'Damage report', group: 'approvals' },
@@ -87,6 +90,7 @@ export function waitingAccess(me: Person, mode: 'api' | 'local'): Record<Waiting
     closures: sub('command-and-response') && may('Command & response', 'Close'),
     handovers: sub('command-and-response') && may('Command & response', 'Respond'),
     advisories: sub('advisories-and-alerts') && may('Advisories & alerts', 'Review advisory', 'Approve advisory', 'Publish'),
+    contacts: sub('coordination-directory') && may('Coordination directory', 'Publish coordination contacts'),
     readiness: sub('centre-readiness') && may('Centre readiness', 'Approve centre readiness'),
     preparedness:
       sub('barangay-preparedness') && may('Barangay preparedness', 'Publish') && can(me, 'sakuna', 'Barangay preparedness', 'Edit'),
@@ -110,6 +114,7 @@ export class WaitingReader {
   private readonly ids = inject(BarangayIds);
   private readonly command = inject(CommandApi);
   private readonly alerts = inject(AlertsApi);
+  private readonly coordination = inject(CoordinationApi);
   private readonly readinessApi = inject(CentreReadinessApi);
   private readonly profiles = inject(CentreProfilesApi);
   private readonly preparedness = inject(PreparednessApi);
@@ -193,6 +198,7 @@ export class WaitingReader {
     run('closures', () => this.readClosures(s, user));
     run('handovers', () => this.readHandovers(s));
     run('advisories', () => this.readAdvisories(s, me));
+    run('contacts', () => this.readContacts(s, names));
     run('readiness', () => this.readReadiness(s, names, me));
     run('preparedness', () => this.readPreparedness(s, user));
     run('damage', () => this.readDamage(s));
@@ -303,6 +309,42 @@ export class WaitingReader {
         link: ['/sakuna/advisories-and-alerts', 'review', a.id],
       }));
     return { rows };
+  }
+
+  /**
+   * WA1 (25 Dec 2026): emergency contacts that are checked and meant for residents, and not in their app. Saving a change
+   * or checking a number again takes a contact out; staff may do that, and only the head may put it back, and nothing told
+   * the head. One taken out on purpose is not listed (waitsForApp).
+   */
+  private async readContacts(s: AbortSignal, names: Promise<Map<string, string>>) {
+    const all: CoordinationContact[] = [];
+    let cursor: string | undefined,
+      more = false;
+    for (let page = 0; page < 6; page++) {
+      const p = await this.coordination.list({ limit: 50, cursor }, s);
+      all.push(...p.items);
+      if (!p.next_cursor) break;
+      cursor = p.next_cursor;
+      more = page === 5;
+    }
+    const byId = await names;
+    const rows = all
+      .filter((c) => waitsForApp(c, this.now()))
+      .map((c): WaitingRow => {
+        const places = c.state.data.barangay_ids.map((id) => byId.get(id) ?? '').filter(Boolean);
+        return {
+          key: 'contacts:' + c.id,
+          kind: 'contacts',
+          item: c.state.data.name,
+          what: 'Verified, to put in the app · residents don’t see it now',
+          where:
+            places.length === 1 ? barangayShort(places[0]) : places.length ? plural(places.length, 'barangay', 'barangays') : 'Whole LGU',
+          barangays: places,
+          since: c.state.verification?.recorded_at ?? c.updated_at,
+          link: ['/sakuna/hotlines/verify', c.id],
+        };
+      });
+    return { rows, note: more ? 'Contacts to put in the app: only the first ' + all.length + ' contacts were read.' : '' };
   }
 
   /** Centers sent for approval that this person may approve (the server's answer per center), not prepared by them. */

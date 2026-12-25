@@ -621,6 +621,17 @@ const FAQ_GROUPS: FaqGroup[] = [
         ],
         where: 'Coordination directory',
       },
+      {
+        // WA1 (25 Dec 2026): a hotline left the app without a word when somebody corrected its spelling.
+        id: 'contact-gone',
+        q: "Why did a hotline disappear from the residents' app?",
+        a: [
+          'Saving any change to a contact, even its spelling, and pressing Verify again both take it out of the app at once, so residents never get a number nobody has checked since. It also leaves the app when its check runs out.',
+          'To put it back, open it in the [[Coordination directory]], check the number against its source, press Verify, then Put in the app. The last step is for the MDRRMO head, or someone else who can put contacts in the app: it shows in their “Waiting for me” list on the Sakuna overview.',
+          'On a disaster day, change a contact only when its number is wrong, and make sure someone who can put it back is on duty.',
+        ],
+        where: 'Hotlines, Coordination directory',
+      },
     ],
   },
   {
