@@ -15,6 +15,7 @@ import { typedWork } from '../../core/typed-work';
 import { NavHistory } from '../../core/nav-history';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
+import { revealRefusals } from '../reveal-alert';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
 import { givenName, nameList } from './centre-inside';
@@ -321,6 +322,7 @@ export class NormalCheckoutPage {
     ].join(' · ');
   });
   constructor() {
+    revealRefusals(() => this.model.error());
     effect(() => {
       const state = JSON.stringify([
         this.access.signedIn(),

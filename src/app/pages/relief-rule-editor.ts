@@ -4,6 +4,7 @@ import { API_CONFIG } from '../core/api-config';
 import { reliefCatalogueShown } from '../core/relief-catalogue-access';
 import { ManilaPipe } from '../core/dates';
 import { Icon } from '../core/ui';
+import { revealRefusals } from './reveal-alert';
 import { FormsModule } from '@angular/forms';
 import { blankRuleDraft, completeRuleMaterial, holdHoursProblem, hoursToSeconds, ruleDraftProblems } from '../core/relief-rule-editor';
 import type { RuleEditorContext, RuleEditorDraft } from '../core/relief-rule-editor';
@@ -147,6 +148,7 @@ export class ReliefRuleEditor {
   );
   private baseline = '';
   constructor() {
+    revealRefusals(() => this.error());
     effect(() => {
       const context = this.context(),
         stamp = JSON.stringify([context.program.key, context.record, context.assignment, context.capabilities]);

@@ -1,4 +1,4 @@
-import { afterNextRender, type ElementRef, type Injector } from '@angular/core';
+import { ElementRef, Injector, afterNextRender, effect, inject } from '@angular/core';
 
 /** Marks the message that {@link revealAlert} moves the reader to. Put it on the action's error or notice. */
 const REVEAL_ATTRIBUTE = 'data-reveal';
@@ -42,4 +42,31 @@ export function revealPart(host: ElementRef<HTMLElement>, injector: Injector, se
     },
     { injector },
   );
+}
+
+/** How long after a press its refusal still belongs to it: the longest a save waits for the server's answer. */
+const PRESS_MS = 30_000;
+
+/**
+ * For a form whose refusals all come through one message, shown above a long form (live run L3.4, 25 Dec 2026: "Save
+ * changes" looked dead, because the reason was off the screen): a message that follows a press of one of the form's
+ * buttons is brought into view with the focus, as {@link revealAlert} does. A failed first read never moves the reader.
+ * Use in a component's constructor, and put `data-reveal` on the message.
+ */
+export function revealRefusals(message: () => string) {
+  const host = inject<ElementRef<HTMLElement>>(ElementRef),
+    injector = inject(Injector);
+  let pressed = 0;
+  host.nativeElement.addEventListener(
+    'click',
+    (e) => {
+      if ((e.target as Element | null)?.closest?.('button')) pressed = Date.now();
+    },
+    true,
+  );
+  effect(() => {
+    if (!message() || Date.now() - pressed > PRESS_MS) return;
+    pressed = 0;
+    revealAlert(host, injector);
+  });
 }

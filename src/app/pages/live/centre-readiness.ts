@@ -34,6 +34,7 @@ import { plural } from '../../core/overview';
 import { typedWork } from '../../core/typed-work';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
+import { revealRefusals } from '../reveal-alert';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
 import { TabKeys } from '../tab-keys';
@@ -308,6 +309,7 @@ export class LiveCentreReadiness {
   private epoch = 0;
   private controller = new AbortController();
   constructor() {
+    revealRefusals(() => this.error());
     effect(() => {
       this.actor();
       this.canView();

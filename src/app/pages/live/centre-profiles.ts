@@ -52,6 +52,7 @@ import { toneOf } from '../../core/status';
 import { barangayShort } from '../../core/barangays';
 import { roleByKey } from '../../core/roles';
 import { Icon } from '../../core/ui';
+import { revealRefusals } from '../reveal-alert';
 import { BackLink } from '../back-link';
 import { NgTemplateOutlet } from '@angular/common';
 import { can, canOpenSub } from '../../core/access';
@@ -630,6 +631,7 @@ export class LiveCentreProfiles {
   private pending: { fingerprint: string; uuid: string } | null = null;
   private leaseTimer?: ReturnType<typeof setTimeout>;
   constructor() {
+    revealRefusals(() => (this.nameTaken() ? '' : this.error()));
     effect(() => {
       const key = this.streetKey();
       untracked(() => this.street.set(loadPref<boolean>(key, true) !== false));
