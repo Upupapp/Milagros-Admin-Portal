@@ -94,7 +94,9 @@ access shown and is tried again later (`AccessService.refresh`).
 **A reload on a weak connection (25 Dec 2026).** A saved sign-in is checked with `GET /staff/me` before any page opens
 (`AccessService.ready`). A refusal sends the person to sign-in. Without an answer in 30 seconds the sign-in is kept and nothing
 of it shows: the root says "This page couldn't load. Check your connection." with Try again, and Sign out for a shared
-computer (`app.ts`).
+computer (`app.ts`). Going back to the person being viewed has 30 seconds of its own. When the token has to be renewed first,
+the 30 seconds end the wait, never the renewal, whose key works only once: Try again joins the one still under way
+(`ApiClient.renewed`).
 
 In local mode (the sample-data build: the `production` and `development` configurations, which keep
 `environment.ts` with no API address; it is what the Netlify site serves) the same helpers read the sample

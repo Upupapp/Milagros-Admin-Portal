@@ -977,10 +977,13 @@ export class AccessService {
     }
   }
 
-  /** The view a reload interrupted; one's own when that person is gone or may not be viewed any more. */
+  /**
+   * The view a reload interrupted; one's own when that person is gone or may not be viewed any more. It has a time limit of
+   * its own, as the check before it had, so the loading screen always ends in a page or in Try again (25 Dec 2026).
+   */
   private async viewAgain(id: string) {
     try {
-      await this.viewAs(id);
+      await this.viewAs(id, AbortSignal.timeout(LIST_TIMEOUT_MS));
     } catch (e) {
       if (!this.session || !(e instanceof ApiError && (e.status === 403 || e.status === 404))) throw e;
       this.setSession({ ...this.session, viewAs: null });
@@ -1056,7 +1059,7 @@ export class AccessService {
    * Only the Super Admin may look at the portal as another person. API mode asks the server
    * (`POST /staff/view-as/:id`, logged) and sends `X-View-As` from then on; choosing yourself ends it.
    */
-  async viewAs(id: string): Promise<void> {
+  async viewAs(id: string, signal?: AbortSignal): Promise<void> {
     if (!this.signedIn()?.superAdmin) return;
     if (!this.isApi) {
       this.currentId.set(id);
@@ -1066,11 +1069,11 @@ export class AccessService {
     const self = this.self()!;
     if (id === self.id) {
       this.setSession({ ...this.session!, viewAs: null });
-      this.me.set(await this.api.get<StaffMe>('/staff/me'));
+      this.me.set(await this.api.get<StaffMe>('/staff/me', { signal }));
     } else {
-      await this.api.post('/staff/view-as/' + encodeURIComponent(id));
+      await this.api.post('/staff/view-as/' + encodeURIComponent(id), undefined, { signal });
       this.setSession({ ...this.session!, viewAs: id });
-      this.me.set(await this.api.get<StaffMe>('/staff/me'));
+      this.me.set(await this.api.get<StaffMe>('/staff/me', { signal }));
     }
     this.scopeFilter.set('ALL');
   }
