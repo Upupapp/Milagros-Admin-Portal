@@ -4,7 +4,8 @@ import { load, save } from '../../core/persist';
 /**
  * FI-5 (24 Dec 2026): an officer working in another tab at night must notice a new report. The Command & response
  * queue and overview play a short sound when a new incident arrives (a switch beside the list turns it off, kept across
- * a reload), and the browser tab shows how many are new: "(2) Command queue".
+ * a reload), and the browser tab shows how many are new: "(2) Command queue". Both pages keep looking for new ones about
+ * once a minute while that other tab is in front (`whileHidden`, live-refresh.ts).
  */
 export const ARRIVAL_SOUND_KEY = 'command-arrival-sound';
 export const arrivalSoundOn = (): boolean => load<boolean>(ARRIVAL_SOUND_KEY, true) !== false;

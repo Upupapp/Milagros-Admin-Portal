@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
@@ -7,6 +8,7 @@ import { ApiError } from '../../core/api-client';
 import { CommandApi, CommandBundle, CommandCase } from '../../core/command-api';
 import { until } from '../../../testing/until';
 import { LiveCommandPage } from './command-live';
+import { AUTO_REFRESH } from './live-refresh';
 
 /**
  * What the person at the command desk meets on one report (round 4 of the Sakuna review, 25 Dec 2026), on the page's own
@@ -79,6 +81,16 @@ const report = (over: object = {}) =>
     public_updates: [],
     ...over,
   }) as unknown as CommandCase;
+/** The monitoring totals with only the counts per step. */
+const totals = (phases: Record<string, number>) => ({
+  phases,
+  scope: { office_ids: null, barangay_ids: [], event_ids: null },
+  resources: null,
+  centres: null,
+  stock: null,
+  advisory_coverage: null,
+  dependencies: [],
+});
 const bundleOf = (c: CommandCase, evidence: object[] = []) =>
   ({ incident: c, evidence, evidence_digest: 'd', dependencies: {} }) as unknown as CommandBundle;
 /** MDRRMO staff: every Command & response action and, as their role is today, nothing under Residents. */
@@ -110,6 +122,7 @@ async function render(view: string, o: Options = {}) {
   const api = {
     context: vi.fn().mockResolvedValue(context),
     events: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    overview: vi.fn().mockResolvedValue(totals({ received: 1 })),
     list: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
     legacy: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
     get: vi.fn().mockResolvedValue(bundleOf(o.start ?? report())),
@@ -157,8 +170,63 @@ const run = async () => {
 };
 beforeEach(() => localStorage.clear());
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
+});
+
+describe('R1: new reports are looked for while the officer has another tab in front', () => {
+  const behind = (hidden: boolean) => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true }));
+  it('the queue sounds once for a new report and counts it in the tab title; it stays marked, and coming back reads at once', async () => {
+    const list = vi.fn().mockResolvedValue({ items: [report()], next_cursor: null });
+    const { page, tick } = await render('queue', { id: '', api: { list } });
+    const chime = vi.fn(),
+      title = TestBed.inject(Title);
+    page.chime = chime;
+    title.setTitle('Command queue');
+    behind(true);
+    list.mockResolvedValue({ items: [report(), report({ id: 'b', incident_id: 'b', ref: 'IR-2026-0011' })], next_cursor: null });
+    await vi.advanceTimersByTimeAsync(AUTO_REFRESH.hiddenIntervalMs);
+    await until(() => chime.mock.calls.length > 0, tick);
+    expect(title.getTitle()).toBe('(1) Command queue');
+    expect([...page.arrivalIds()]).toEqual(['b']);
+    // The next look behind the tab brings nothing new: no second sound.
+    let reads = list.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(AUTO_REFRESH.hiddenIntervalMs);
+    await until(() => list.mock.calls.length > reads, tick);
+    expect(chime).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2 * AUTO_REFRESH.minGapMs);
+    reads = list.mock.calls.length;
+    behind(false);
+    await until(() => list.mock.calls.length > reads, tick);
+    expect([...page.arrivalIds()]).toEqual(['b']);
+    expect(title.getTitle()).toBe('(1) Command queue');
+    expect(chime).toHaveBeenCalledTimes(1);
+  });
+  it('so does the command overview; an incident’s own page waits until the person is back', async () => {
+    const overview = vi.fn().mockResolvedValue(totals({ received: 1 }));
+    const o = await render('command', { id: '', api: { overview } });
+    const chime = vi.fn();
+    o.page.chime = chime;
+    behind(true);
+    overview.mockResolvedValue(totals({ received: 2 }));
+    await vi.advanceTimersByTimeAsync(AUTO_REFRESH.hiddenIntervalMs);
+    await until(() => chime.mock.calls.length > 0, o.tick);
+    expect(o.page.freshText()).toBe('1 new incident since you looked');
+    TestBed.resetTestingModule();
+    behind(false);
+    const one = await render('incident');
+    behind(true);
+    const reads = one.api.get.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(3 * AUTO_REFRESH.hiddenIntervalMs);
+    expect(one.api.get.mock.calls.length).toBe(reads);
+    behind(false);
+    await until(() => one.api.get.mock.calls.length > reads, one.tick);
+  });
 });
 
 describe('Browser test RG9b: a look-up the server refuses never empties the report', () => {

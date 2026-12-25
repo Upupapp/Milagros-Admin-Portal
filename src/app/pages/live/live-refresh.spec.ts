@@ -87,6 +87,78 @@ describe('auto-refresh setting and backoff', () => {
     expect(tick).toHaveBeenCalledTimes(1);
     r.stop();
   });
+  describe('R1: a page that sounds an alert keeps looking behind another tab', () => {
+    const behind = { ...settings, hiddenIntervalMs: 2000 };
+    it('looks at the slower pace there, at once on return, then at the usual pace', async () => {
+      vi.useFakeTimers();
+      const tick = vi.fn(async () => true);
+      const r = new AutoRefresh(tick, behind, true);
+      r.start();
+      setHidden(true);
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(tick).toHaveBeenCalledTimes(0);
+      await vi.advanceTimersByTimeAsync(1);
+      await flush();
+      expect(tick).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2000);
+      await flush();
+      expect(tick).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(500);
+      setHidden(false);
+      await flush();
+      expect(tick).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(1000);
+      await flush();
+      expect(tick).toHaveBeenCalledTimes(4);
+      r.stop();
+      setHidden(true);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(tick).toHaveBeenCalledTimes(4);
+    });
+    it('backs off after failures there, but the person who comes back never waits for them', async () => {
+      vi.useFakeTimers();
+      const tick = vi.fn(async () => false);
+      const r = new AutoRefresh(tick, behind, true);
+      r.start();
+      setHidden(true);
+      await vi.advanceTimersByTimeAsync(4000);
+      await flush();
+      expect(tick).toHaveBeenCalledTimes(2);
+      expect(r.currentDelay).toBe(4000);
+      await vi.advanceTimersByTimeAsync(3999);
+      expect(tick).toHaveBeenCalledTimes(2);
+      setHidden(false);
+      await flush();
+      expect(tick).toHaveBeenCalledTimes(3);
+      // This one failed in front of the person: from here the back-off counts, also over a glance at the other tab.
+      expect(r.currentDelay).toBe(8000);
+      await vi.advanceTimersByTimeAsync(500);
+      setHidden(true);
+      setHidden(false);
+      await vi.advanceTimersByTimeAsync(7499);
+      expect(tick).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(1);
+      await flush();
+      expect(tick).toHaveBeenCalledTimes(4);
+      r.stop();
+    });
+    it('coming back right after such a look goes on at the usual pace, not at the slower one', async () => {
+      vi.useFakeTimers();
+      const tick = vi.fn(async () => true);
+      const r = new AutoRefresh(tick, behind, true);
+      r.start();
+      setHidden(true);
+      await vi.advanceTimersByTimeAsync(2050);
+      expect(tick).toHaveBeenCalledTimes(1);
+      setHidden(false);
+      await flush();
+      expect(tick).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(950);
+      await flush();
+      expect(tick).toHaveBeenCalledTimes(2);
+      r.stop();
+    });
+  });
   it('never runs two ticks at once', async () => {
     vi.useFakeTimers();
     let release!: () => void;

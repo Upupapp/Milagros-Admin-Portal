@@ -2111,7 +2111,8 @@ export class LiveCommandPage {
   private queueCycle = 0;
   /** The queue read in flight (the look's baseline or a refresh); only one runs at a time. */
   private queueRead: object | null = null;
-  private readonly refresher = new AutoRefresh(() => this.poll());
+  /** R1 (25 Dec 2026): the two pages that sound the alert also look while another tab is in front; an incident's pages pause. */
+  private readonly refresher = new AutoRefresh(() => this.poll(), AUTO_REFRESH, this.view === 'queue' || this.view === 'command');
   markSeen() {
     for (const c of this.arrivals()) this.seenCases.add(c.id);
     this.arrivals.set([]);
