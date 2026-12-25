@@ -5,7 +5,7 @@
   @if(context();as c){
     <p class="note" role="status"><strong>{{statusLabel()}}</strong> · checked {{time(c.checked_at)}}</p>
     @if(c.state!=='confirmed'){@if(c.incident_event;as event){<p>This incident is linked to {{event.label}}.</p>}}
-    @if(c.reason){<p class="note warn">{{w(c.reason)}}</p>}
+    @if(stateWhy();as why){<p class="note warn">{{why}}</p>}
     @if(stale()){<p class="note warn">The incident changed after this was read. Reload the incident first.</p>}
     @if(c.canonical_trip;as trip){<p>This report is about trip {{trip.reference}}. Its passengers are counted there, not again here.</p>@if(trip.incident_id){<a class="btn" [routerLink]="['/sakuna/command-and-response/response',trip.incident_id]">Open the trip</a>}}
     @if(c.link;as link){
@@ -69,7 +69,7 @@
         }
       </fieldset>
     }
-    @if(!c.authority.can_confirm&&c.authority.confirm_reason){<p class="note">Confirmation unavailable: {{w(c.authority.confirm_reason)}}</p>}
+    @if(confirmWhy();as why){<p class="note">{{why}}</p>}
     @if(bundle().incident.evacuees_transported&&!(reviewing()&&!reviewRecorded())){<aside class="note"><strong>MDRRMO closure review</strong>@if(reviewRecorded()){<p>An MDRRMO reviewer has completed the closure review for this incident.</p>}@else{<p>The closure is approved by a different person, an MDRRMO officer who can close incidents, once every admission is confirmed.</p>@if(reviewWhy();as rw){<p>{{rw}}</p>}}</aside>}
   }
 </section>
