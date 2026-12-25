@@ -848,7 +848,7 @@ describe('FI-29 the overview’s Waiting for me part', () => {
     const part = () =>
       Array.from(el.querySelectorAll<HTMLButtonElement>('.parts button')).find((b) => b.textContent?.trim() === 'Waiting for me');
     await until(
-      () => !!part(),
+      () => !!part() && !el.querySelector('[aria-busy="true"]'),
       () => f.detectChanges(),
     );
     part()!.click();
