@@ -416,6 +416,60 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(t.body.querySelectorAll('.mapsplit.solo tbody tr').length).toBe(3);
   });
 
+  const pickRow = (body: HTMLElement, ref: string) =>
+    Array.from(body.querySelectorAll<HTMLButtonElement>('tbody button.rowpick'))
+      .find((b) => b.textContent!.includes(ref))!
+      .click();
+
+  it('live run L2.9: in "Map and list" with no map, one click on a report opens its details beside the list', async () => {
+    const items = Array.from({ length: 6 }, (_, i) => ({ ...STAFF, id: STAFF.id.slice(0, -1) + i, ref: 'IR-2026-001' + i }));
+    register = () => ({
+      status: 200,
+      body: { items, next_cursor: null, sources: { command: ok(6), legacy: ok(0) } } satisfies RegisterPage,
+    });
+    const t = await open('sa', '/sakuna/incident-reports');
+    if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
+    await t.settle(() => t.text().includes('so there is no map to show.'));
+    const panel = () => t.body.querySelector('.bsplit:not(.few) > aside[aria-label="Selected report"]');
+    // The first report is open at once, as in "List only".
+    expect(panel()!.querySelector('.ref')!.textContent).toBe('IR-2026-0010');
+    pickRow(t.body, 'IR-2026-0014');
+    await t.settle(() => panel()!.querySelector('.ref')!.textContent === 'IR-2026-0014');
+    expect(Array.from(panel()!.querySelectorAll('a')).some((a) => a.textContent!.trim().startsWith('Open report'))).toBe(true);
+    // There is no map to go back to, so no button for it.
+    expect(panel()!.querySelector('button.px')).toBeNull();
+  });
+
+  it('live run L2.9: beside the map, one click on a report opens its details over it, with or without a location; × brings the map back', async () => {
+    const location = { description: 'Sample place (test only)', lat: 0.01, lng: 0.02, mode: 'manual' };
+    const items = Array.from({ length: 6 }, (_, i) => ({
+      ...STAFF,
+      id: STAFF.id.slice(0, -1) + i,
+      ref: 'IR-2026-001' + i,
+      location: i === 4 ? null : location,
+    }));
+    register = () => ({
+      status: 200,
+      body: { items, next_cursor: null, sources: { command: ok(6), legacy: ok(0) } } satisfies RegisterPage,
+    });
+    const t = await open('sa', '/sakuna/incident-reports');
+    if (t.button('Map and list')!.getAttribute('aria-pressed') !== 'true') t.button('Map and list')!.click();
+    await t.settle(() => t.body.querySelectorAll('.mapsplit tbody tr').length === 6);
+    const panel = () => t.body.querySelector('.mapside > aside[aria-label="Selected report"]');
+    expect(panel()).toBeNull();
+    pickRow(t.body, 'IR-2026-0014');
+    await t.settle(() => panel()?.querySelector('.ref')?.textContent === 'IR-2026-0014');
+    expect(t.body.querySelector('.mapside app-incident-map')).not.toBeNull();
+    // A report with a place is marked on the map as before; its details are in the panel, not twice.
+    pickRow(t.body, 'IR-2026-0012');
+    await t.settle(() => panel()?.querySelector('.ref')?.textContent === 'IR-2026-0012');
+    expect(t.body.querySelector('app-incident-map .pin.on')?.getAttribute('aria-label')).toContain('IR-2026-0012');
+    expect(t.body.querySelector('app-incident-map .card')).toBeNull();
+    panel()!.querySelector<HTMLButtonElement>('button.px')!.click();
+    await t.settle(() => !panel());
+    expect(t.body.querySelector('app-incident-map .card')?.textContent).toContain('IR-2026-0012');
+  });
+
   for (const [n, few] of [
     [2, true],
     [5, false],

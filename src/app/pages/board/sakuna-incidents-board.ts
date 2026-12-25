@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
@@ -141,16 +141,21 @@ const TYPE_ICON: Record<string, string> = {
       @for (n of sourceNotes(); track n) { <p class="notice warn" role="status">{{ n }}</p> }
       @if (layout() === 'map') {
         <!-- With no report to map (15 Dec 2026), the empty tall map is dropped and the list takes the row: no empty card.
-             The same when no report on the page has a location (edge matrix O5), where one line says so; and a short list goes
-             under the map, not beside it. -->
-        <div class="mapsplit" [class.solo]="!mapped()" [class.few]="few()">
+             The same when no report on the page has a location (edge matrix O5), where one line says so.
+             Live run L2.9 (25 Dec 2026): one click opens the report's details here too. With no map they stand beside the list,
+             as in "List only"; with one, over the map. A short list goes on top, with the map and the details under it. -->
+        <div [class.bsplit]="!mapped()" [class.few]="!mapped() && (few() || !rows().length)">
+        <div class="mapsplit" [class.solo]="!mapped()" [class.few]="mapped() && few()" [class.opened]="mapped() && !few() && detailed()">
           @if (mapped()) {
+          <div class="mapside">
+          @if (detailed()) { <ng-container [ngTemplateOutlet]="details" [ngTemplateOutletContext]="{ closes: !few() }" /> }
           <section class="bcard mapcard" aria-labelledby="ir-map-h">
             <h2 id="ir-map-h" class="sr-only">Map of the reports on this page</h2>
-            <app-incident-map name="Map of the reports on this page" shape="tall" [pins]="pins()" [(selected)]="pickedKey" emptyText="No report on this page has a location.">
+            <app-incident-map name="Map of the reports on this page" shape="tall" [pins]="pins()" [(selected)]="pickedKey" [card]="few() || !detailed()" emptyText="No report on this page has a location.">
               <span>{{ locatedLine() }}</span>
             </app-incident-map>
           </section>
+          </div>
           }
           <section class="bcard" aria-labelledby="ir-h2" [attr.aria-busy]="loading()">
             <div class="bhead"><h2 id="ir-h2">Reports @if (!paged()) { <span class="bnote">{{ countText() }}</span> }</h2><ng-container [ngTemplateOutlet]="views" /><app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" /></div>
@@ -187,6 +192,8 @@ const TYPE_ICON: Record<string, string> = {
             }
           </section>
         </div>
+        @if (!mapped() && rows().length) { <ng-container [ngTemplateOutlet]="details" /> }
+        </div>
       } @else {
       <!-- With no report the list takes the row; a short list has the report's panel under it: no blank beside or inside a card. -->
       <div class="bsplit" [class.few]="few() || (!loading() && !rows().length)">
@@ -220,19 +227,22 @@ const TYPE_ICON: Record<string, string> = {
             </table></div>
           }
         </section>
-        @if (loading() || rows().length) {
-        <aside class="bcard bpanel" aria-label="Selected report">
-          @if (panel(); as v) {
-            <!-- One incident panel everywhere (owner, 16 Dec 2026): the same one the Command & response queue shows. -->
-            <app-incident-panel [view]="v" />
-          } @else {
-            <p class="bempty">Select a report to see its steps, reporter and location.</p>
-          }
-        </aside>
-        }
+        @if (loading() || rows().length) { <ng-container [ngTemplateOutlet]="details" /> }
       </div>
       }
     }
+
+    <ng-template #details let-closes="closes">
+      <aside class="bcard bpanel" aria-label="Selected report">
+        @if (closes) { <button type="button" class="px" aria-label="Close the details, back to the map" title="Back to the map" (click)="opened.set(false)"><app-icon name="x" [size]="16" /></button> }
+        @if (panel(); as v) {
+          <!-- One incident panel everywhere (owner, 16 Dec 2026): the same one the Command & response queue shows. -->
+          <app-incident-panel [view]="v" />
+        } @else {
+          <p class="bempty">Select a report to see its steps, reporter and location.</p>
+        }
+      </aside>
+    </ng-template>
 
     <ng-template #views>
       <div class="seg" role="tablist" aria-label="Incident reports views">
@@ -270,9 +280,18 @@ const TYPE_ICON: Record<string, string> = {
     }
     .mapsplit { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s-4); align-items: stretch; } .mapsplit.solo, .mapsplit.few { grid-template-columns: minmax(0, 1fr); }
     /* The map is as tall as the list beside it, up to the window's height, and stays in view while a longer list scrolls. */
-    .mapcard { position: sticky; top: var(--s-4); max-height: calc(100vh - 2 * var(--s-4)); }
-    .few > .mapcard { position: static; max-height: none; }
-    @media (max-width: 1100px) { .mapsplit { grid-template-columns: minmax(0, 1fr); } .mapcard { position: static; max-height: none; } }
+    .mapside { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; position: sticky; top: var(--s-4); max-height: calc(100vh - 2 * var(--s-4)); }
+    .mapside > .mapcard { flex: 1 1 auto; min-height: 0; } .mapside > .bpanel { position: relative; top: auto; align-self: stretch; } .bpanel > app-incident-panel { flex: 1 1 auto; }
+    /* The clicked report's details over a lower map: both stand beside the row and follow the list. */
+    .opened > .mapside { --map-min: 12rem; align-self: start; max-height: none; min-height: min(100%, calc(100vh - 2 * var(--s-4))); }
+    /* A short list goes on top, across the page; the map and the details share the row under it, one height. */
+    .mapsplit.few > .bcard { order: -1; }
+    .few > .mapside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); position: static; max-height: none; } .few > .mapside > .bpanel { order: 1; }
+    .px { position: absolute; top: var(--s-2); right: var(--s-2); width: var(--ctl-sm); height: var(--ctl-sm); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); cursor: pointer; } .px:hover { background: var(--paper); color: var(--ink); }
+    @media (max-width: 1100px) {
+      .mapsplit { grid-template-columns: minmax(0, 1fr); } .mapside, .opened > .mapside { position: static; max-height: none; min-height: 0; }
+      .few > .mapside { grid-template-columns: minmax(0, 1fr); } .few > .mapside > .bpanel { order: 0; }
+    }
     .blist.compact td { padding: var(--s-2); } .blist.compact .t { font-size: var(--fs-sm); white-space: nowrap; } .t2 { display: block; color: var(--ink); }
     .blist.compact td.r a { color: var(--muted); font-size: var(--fs-xs); }
     .bsearch { flex: 1 1 220px; }
@@ -355,6 +374,10 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
   protected readonly mapped = computed(() => (this.rows().length ? this.rows().some((x) => this.hasPlace(x)) : this.loading()));
   /** A list too short to stand beside the map or the report's panel without leaving a blank: they are stacked. */
   protected readonly few = computed(() => this.rows().length > 0 && this.rows().length < 5);
+  /** Live run L2.9: a click on a report opened its details over the map ("Map and list"); its × gives the map back. */
+  protected readonly opened = signal(false);
+  /** The details stand with the map: always beside it under a short list, else once a report is clicked. */
+  protected readonly detailed = computed(() => (this.few() ? true : this.opened() && !!this.picked()));
   protected readonly locatedLine = computed(() => {
     const n = this.rows().length,
       w = this.rows().filter((x) => this.hasPlace(x)).length;
@@ -364,6 +387,7 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
 
   constructor() {
     super();
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.later));
     effect(() => {
       const key = this.layoutKey();
       untracked(() => this.layout.set(load<string>(key, 'map') === 'list' ? 'list' : 'map'));
@@ -378,13 +402,28 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
   }
 
   /**
-   * Edge case T2 (25 Dec 2026): under 1100px the panel sits below the whole list (and the map above it), so a tap on a
-   * report brings the panel, or the map with the report's card, into view; before, the tap seemed to do nothing.
+   * Edge case T2 (25 Dec 2026): under 1100px the panel sits below the whole list (or over the map, above it), so a tap on a
+   * report brings the panel into view; before, the tap seemed to do nothing. On a wide screen the page stays put, but for a
+   * panel under a short list: that one comes into view once a double click (which opens the report) had its time.
    */
   protected pick(x: RegisterItem) {
     this.pickedKey.set(x.kind + x.id);
-    const board = this.board.nativeElement;
-    showPanel(board.querySelector<HTMLElement>('aside.bpanel') ?? board.querySelector<HTMLElement>('.mapsplit app-incident-map'), 1100);
+    this.opened.set(true);
+    const panel = this.panelEl();
+    if (panel) showPanel(panel, 1100);
+    else afterNextRender({ read: () => showPanel(this.panelEl(), 1100) }, { injector: this.injector });
+    clearTimeout(this.later);
+    if (this.few()) this.later = setTimeout(() => this.reveal(), 300);
+  }
+  private readonly injector = inject(Injector);
+  private later: ReturnType<typeof setTimeout> | undefined;
+  private panelEl() {
+    return this.board.nativeElement.querySelector<HTMLElement>('aside.bpanel');
+  }
+  private reveal() {
+    const panel = this.panelEl(),
+      r = panel?.getBoundingClientRect();
+    if (r && r.bottom > window.innerHeight && r.top > 0) panel!.scrollIntoView?.({ block: 'nearest' });
   }
   protected isPicked(x: RegisterItem) {
     return this.pickedKey() === x.kind + x.id;
