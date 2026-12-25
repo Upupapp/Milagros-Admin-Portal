@@ -246,7 +246,7 @@ describe('services from the server (API mode, A3)', () => {
     click('Release');
     type(field('Claim code'), 'ZZZZ-9999');
     type(field('Amount released'), '-5');
-    expect(text()).toContain('Enter the amount in pesos, more than zero');
+    expect(text()).toContain('Enter the amount in pesos, more than zero and up to 1,000,000');
     expect((find('Release', 'button.btn.primary') as HTMLButtonElement).disabled).toBe(true);
     type(field('Amount released'), '2500.50');
     click('Release', 'button.btn.primary');

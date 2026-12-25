@@ -27,14 +27,15 @@ const LABELS = {
   imports: [ConfirmDialog],
   template: `
     <section class="card stack" style="gap: var(--s-3)" aria-labelledby="tg-h">
-      <h2 id="tg-h">Published processing time</h2>
+      <h2 id="tg-h">Processing time for the overviews</h2>
+      <p class="muted">The overviews use this number to measure lateness. Residents still read the {{ kind() === 'tulong' ? 'program' : 'document' }}'s own processing time above.</p>
       <p class="muted">Working days, Monday to Friday. Leave it blank for none.</p>
       @if (pd(); as p) {
         <div class="wrap row">
           <label class="field">Processing time (working days)<input type="number" min="0" max="365" step="1" inputmode="numeric" [value]="days()" (input)="days.set($any($event.target).value)" /></label>
           <button type="button" class="btn" [disabled]="busy()" (click)="saveDays(p)">Save processing time</button>
         </div>
-        <p class="muted">{{ p.processing_days_max === null ? 'Not entered.' : 'Now ' + p.processing_days_max + (p.processing_days_max === 1 ? ' working day' : ' working days') + (p.set_by ? ', set by ' + p.set_by + ' on ' + date(p.updated_at) : '') + '.' }}</p>
+        <p class="muted">{{ p.processing_days_max === null ? 'No number entered for the overviews.' : 'Now ' + p.processing_days_max + (p.processing_days_max === 1 ? ' working day' : ' working days') + (p.set_by ? ', set by ' + p.set_by + ' on ' + date(p.updated_at) : '') + '.' }}</p>
       } @else if (!pdError()) { <p class="muted" role="status">Loading the processing time…</p> }
       @if (pdError()) { <p class="note bad" role="alert">{{ pdError() }}</p> }
 

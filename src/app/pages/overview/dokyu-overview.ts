@@ -65,7 +65,7 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
 
       @if (rows()[1].show) {
       <app-overview-block heading="How each document service is doing" span="two" subject="Service figures" [state]="serviceState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()"
-        [caption]="workingDays" emptyText="No requests for these services in this range.">
+        [caption]="workingDays" [emptyText]="svc.noneText(access.current()) || 'No requests for these services in this range.'">
         <span head><app-legend [items]="bandLegend" /></span>
         <div class="scroll-x fit" tabindex="0" role="region" aria-label="Document services table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">How each document service is doing</caption>
           <thead><tr><th>Document service</th><th>Open</th><th>Median to release</th><th>Published time</th><th>Within published time</th><th>Waiting on papers</th></tr></thead>
@@ -80,7 +80,7 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
         caption="Longest waiting first · reference numbers only" emptyText="Nothing is waiting for pickup." [link]="pickupLink()" [bareEmpty]="true">
         @if (pk(); as p) { <p class="big"><b>{{ p.waiting }}</b> {{ p.waiting === 1 ? 'document' : 'documents' }}, longest waiting first</p> }
         <ul class="wl">@for (w of pickupRows(); track w.id) {
-          <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }}</span></span><span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting) }} waiting</span></li>
+          <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }}</span></span><span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting, w.hours_waiting) }} waiting</span></li>
         }</ul>
         @if (pickupMore()) { <p class="muted">{{ pickupMore() }} more on Release & pickup.</p> }
       </app-overview-block>
@@ -121,9 +121,9 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
 })
 export class DokyuOverview {
   private readonly api = inject(ServiceAnalyticsApi);
-  private readonly access = inject(AccessService);
+  protected readonly access = inject(AccessService);
   /** DOKYU-TWO-SERVICES: switched-off services keep their figures here, marked as such. */
-  private readonly svc = inject(DokyuServiceState);
+  protected readonly svc = inject(DokyuServiceState);
   protected readonly workingDays = WORKING_DAYS;
   /** Services seen in an unfiltered reply: the section filter lists the person's own services. */
   private readonly known = signal<{ value: string; label: string }[]>([]);
@@ -148,7 +148,7 @@ export class DokyuOverview {
     fees: { net_centavos: 'number' },
   });
   private readonly phone = phoneWidth();
-  protected d = (n: number) => waitDays(n);
+  protected d = waitDays;
 
   constructor() {
     void this.svc.load();
@@ -179,9 +179,11 @@ export class DokyuOverview {
   readonly releaseState = computed(() => stateFrom(this.r, this.queue(), (d) => d.released_in_range === 0));
   /** QA2-21: said only when the person can view some of the section's services, not all of them. */
   readonly scopeNote = computed(() =>
-    seesAllItems(this.access.current(), 'dokyu')
-      ? []
-      : ['Covers the ' + plural(this.q()?.services.length ?? 0, 'document service', 'document services') + ' in your access.'],
+    this.svc.noneText(this.access.current())
+      ? [this.svc.noneText(this.access.current())]
+      : seesAllItems(this.access.current(), 'dokyu')
+        ? []
+        : ['Covers the ' + plural(this.q()?.services.length ?? 0, 'document service', 'document services') + ' in your access.'],
   );
 
   private readonly list = computed(() => {
@@ -232,7 +234,7 @@ export class DokyuOverview {
     const mtr = kpi('mtr', 'Ready for pickup', this.pickup(), {
       error: e,
       value: (d) => d.waiting,
-      sub: (d) => (d.oldest[0] ? 'Longest waiting ' + waitDays(d.oldest[0].days_waiting) : undefined),
+      sub: (d) => (d.oldest[0] ? 'Longest waiting ' + waitDays(d.oldest[0].days_waiting, d.oldest[0].hours_waiting) : undefined),
       link: l.pickup,
     });
     const ready = !!q?.to_ready,
@@ -276,7 +278,8 @@ export class DokyuOverview {
       error: e,
       value: (d) => d.services.reduce((n, x) => n + x.open_with_flags, 0),
       sub: () => 'Residents asked for missing papers',
-      link: l.queue?.('Waiting Requirements') ?? null,
+      // A flagged request waits as Under Review, so that is the list it is in (D08).
+      link: l.queue?.('Under Review') ?? null,
     });
     const s = seriesOf(a),
       live = (k: Kpi) => k.state === 'ok' || k.state === 'partial';

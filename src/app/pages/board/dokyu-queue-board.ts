@@ -1,12 +1,12 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { readOverviewQuery, undatedNote } from '../../core/list-filters';
+import { FOR_RELEASE, readOverviewQuery, undatedNote } from '../../core/list-filters';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { DokyuServiceState } from '../../core/dokyu-scope';
 import { tabByKey } from '../../core/nav';
 import { RemoteList } from '../../core/remote-list';
-import { CatalogItem, RequestDetail, RequestRow, SAMPLE_SUFFIX, ServicesApi } from '../../core/services-api';
+import { CatalogItem, RequestDetail, RequestRow, Requirement, SAMPLE_SUFFIX, ServicesApi, sourceText } from '../../core/services-api';
 import { canImportTulong } from '../../core/imports-api';
 import { pageFor } from '../../core/pages';
 import { Icon } from '../../core/ui';
@@ -18,11 +18,12 @@ import { fmtDate } from '../../core/dates';
 import { statusText, toneOf } from '../../core/status';
 import { StepProgress, statusStepStates } from '../step-progress';
 import { RowOpen } from '../row-open';
+import { requirementKind } from '../request-requirements';
 
 /** The request's path through the office, as the resident sees it in the app (mobile request_milestones.dart). */
 const STAGES = ['Submitted', 'Under Verification', 'Approved', 'Mark to Release', 'Released'];
 /** The status chips under the banner: the server's open statuses, in the order a request moves. */
-const STATUSES = ['Submitted', 'Under Verification', 'Under Review', 'Approved', 'Mark to Release'];
+const STATUSES = ['Submitted', 'Under Verification', 'Under Review', 'Resubmitted', 'Approved', 'Mark to Release'];
 /** Statuses that end a request (the backend's DONE_STATUSES). */
 const CLOSED = new Set(['Released', 'Rejected', 'Cancelled', 'Completed', 'Archived']);
 /** Dokyu requests read late after this many days; Tulong uses this when its programme publishes no time. */
@@ -109,12 +110,12 @@ export function publishedDays(words: unknown): number | null {
         }
         <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" [what]="noun + 's'" [empty]="emptyText()" (retry)="list.retry()" />
         @if (list.items().length) {
-          <div class="scroll-x"><table class="blist" style="min-width: 620px"><caption class="sr-only">{{ title }}</caption>
+          <div class="scroll-x"><table class="blist" style="min-width: 540px"><caption class="sr-only">{{ title }}</caption>
             <thead><tr><th>{{ kind === 'tulong' ? 'Application' : 'Request' }}</th><th>Resident · barangay</th><th>Waiting</th><th>Status</th></tr></thead>
             <tbody>@for (r of list.items(); track r.id) {
               <tr [class.on]="r.id === picked()?.id" (click)="choose(r)" [appRowOpen]="['/requests', kind, r.id]">
                 <td><button type="button" class="rowpick" [attr.aria-pressed]="r.id === picked()?.id" (click)="choose(r); $event.stopPropagation()"><span class="t">{{ r.type_name }}</span>
-                  <span class="s">{{ r.reference_no }} · {{ kind === 'tulong' ? (r.source && r.source !== 'Imported' ? r.source : 'Past record') : payLine(r) }}@if (svc.isOff(r)) { · Service switched off }</span></button></td>
+                  <span class="s">{{ r.reference_no }} · {{ kind === 'tulong' ? (r.source && r.source !== 'Imported' ? sourceText(r.source) : 'Past record') : payLine(r) }}@if (svc.isOff(r)) { · Service switched off }</span></button></td>
                 <td><span class="t sm">{{ r.applicant_name }}</span><span class="s">{{ r.barangay }}</span></td>
                 @if (closed(r)) { <td>@if (closedOn(r); as c) { {{ c }} } @else { <span aria-hidden="true">—</span><span class="sr-only">Not waiting</span> }</td> }
                 @else { <td [class.late]="late(r)" [attr.title]="lateTitle(r)">{{ waited(r.submitted_at) }}</td> }
@@ -128,7 +129,7 @@ export function publishedDays(words: unknown): number | null {
         @if (picked(); as r) {
           <div class="wrap" style="gap: var(--s-2); align-items: center"><span class="ref">{{ r.reference_no }}</span><span [class]="'tag dot tone-' + tone(r.status)">{{ statusText(r.status) }}</span></div>
           <h2>{{ r.type_name }}</h2>
-          <p class="bnote">{{ r.applicant_name }} · Brgy. {{ r.barangay }} · sent {{ date(r.submitted_at) }}{{ r.source ? ' through ' + r.source : '' }}</p>
+          <p class="bnote">{{ r.applicant_name }} · Brgy. {{ r.barangay }} · {{ sent(r) }}</p>
           @if (r.status !== 'Rejected' && r.status !== 'Under Review') {
             <!-- The same step line as every other panel (owner, 16 Dec 2026, option B). -->
             <app-step-progress label="Progress of this request" [steps]="stageLabels" [states]="stageStates(r.status)" doneLabel="Released" />
@@ -145,7 +146,7 @@ export function publishedDays(words: unknown): number | null {
               <h3 class="bsub">Requirements</h3>
               <ul class="reqs">@for (q of d.requirements; track q.label) {
                 <li><span class="ck" [class.ok]="q.received && !q.flag" [class.flag]="!!q.flag" aria-hidden="true"><app-icon [name]="q.flag ? 'alert' : 'tick'" [size]="14" /></span>
-                  <span><span class="t">{{ q.label }}</span><span class="s">{{ q.flag ? 'Flagged: ' + q.flag.reason : q.received ? 'Received' : 'Not received yet' }}{{ q.mandatory ? '' : ' · Optional' }}</span></span></li>
+                  <span><span class="t">{{ q.label }}</span><span class="s">{{ q.flag ? 'Flagged: ' + q.flag.reason : received(q) }}{{ q.mandatory ? '' : ' · Optional' }}</span></span></li>
               }</ul>
             }
           }
@@ -226,7 +227,11 @@ export class DokyuQueueBoard {
     { label: 'All open', value: 'open', count: this.counts()['open'] ?? null },
     ...STATUSES.map((s) => ({ label: statusText(s), value: s, count: this.counts()[s] ?? null })),
     // Closed requests and any status a link brought (e.g. Waiting Requirements) stay one click away, counted like the rest.
-    ...this.extra.map((s) => ({ label: statusText(s), value: s, count: this.counts()[s] ?? null })),
+    ...this.extra.map((s) => ({
+      label: s === FOR_RELEASE ? 'Waiting for release' : statusText(s),
+      value: s,
+      count: this.counts()[s] ?? null,
+    })),
     { label: 'All', value: 'all', count: this.counts()['all'] ?? null },
   ]);
   /** The chips after the open statuses: the closed ones, and a status an overview link brought. */
@@ -235,11 +240,12 @@ export class DokyuQueueBoard {
   );
   protected readonly figures = computed<BannerFigure[]>(() => {
     const c = this.counts(),
-      n = (k: string) => (typeof c[k] === 'number' ? String(c[k]) : '–');
+      n = (...keys: string[]) => (keys.every((k) => typeof c[k] === 'number') ? String(keys.reduce((s, k) => s + (c[k] ?? 0), 0)) : '–');
     return [
       { value: n('open'), label: 'open ' + this.noun + 's' },
-      { value: n('Submitted'), label: 'waiting to be opened' },
-      { value: n('Under Review'), label: 'need the resident' },
+      // One sent back by the resident waits for staff again (D17).
+      { value: n('Submitted', 'Resubmitted'), label: 'waiting to be opened' },
+      { value: n('need-resident'), label: 'need the resident' },
       { value: n('Mark to Release'), label: 'ready for pickup' },
     ];
   });
@@ -248,7 +254,7 @@ export class DokyuQueueBoard {
     const actor = this.access.signedIn(),
       person = this.access.current();
     if (!actor || !canOpenSub(person, this.kind, this.sub)) throw new ApiError(403, 'NO_ACCESS', 'Request queue access is required');
-    const page = await this.api.requests({
+    const q = {
       kind: this.kind,
       status: this.status(),
       q: this.query() || undefined,
@@ -258,7 +264,8 @@ export class DokyuQueueBoard {
       barangay: this.barangay(),
       cursor,
       limit: 10,
-    });
+    };
+    const page = await (this.status() === FOR_RELEASE ? this.forRelease(q) : this.api.requests(q));
     if (this.destroyed || actor !== this.access.signedIn() || person !== this.access.current())
       throw new DOMException('Request queue context changed', 'AbortError');
     return page;
@@ -344,6 +351,20 @@ export class DokyuQueueBoard {
     });
   }
 
+  /**
+   * One page of the list. The server filters by one status, so "Waiting for release" (T29) reads both of its statuses, up
+   * to 200 each, puts them oldest first and pages through them here.
+   */
+  private async forRelease(q: Parameters<ServicesApi['requests']>[0] & { cursor?: string | null; limit: number }) {
+    const both = await Promise.all(
+      ['Approved', 'Mark to Release'].map((status) => this.api.requests({ ...q, status, cursor: undefined, limit: 200 })),
+    );
+    const rows = both.flatMap((p) => p.items).sort((a, b) => a.submitted_at.localeCompare(b.submitted_at)),
+      from = Number(q.cursor ?? 0),
+      to = from + q.limit;
+    return { ...both[0], items: rows.slice(from, to), total: rows.length, next_cursor: to < rows.length ? String(to) : null };
+  }
+
   private barangay() {
     const f = this.access.scopeFilter();
     return f === 'ALL' ? undefined : f;
@@ -355,18 +376,27 @@ export class DokyuQueueBoard {
       this.counts.set({});
       return;
     }
-    const keys = ['open', ...STATUSES, ...this.extra, 'all'];
+    const keys = ['open', ...STATUSES, ...this.extra.filter((s) => s !== FOR_RELEASE), 'all'];
     const out: Record<string, number | null> = {};
-    await Promise.all(
-      keys.map(async (s) => {
-        try {
-          const p = await this.api.requests({ kind: this.kind, status: s, barangay: this.barangay(), limit: 1 });
-          out[s] = typeof p.total === 'number' ? p.total : null;
-        } catch {
-          out[s] = null;
-        }
-      }),
-    );
+    const count = async (key: string, q: Parameters<ServicesApi['requests']>[0]) => {
+      try {
+        const p = await this.api.requests({ kind: this.kind, ...q, barangay: this.barangay(), limit: 1 });
+        out[key] = typeof p.total === 'number' ? p.total : null;
+      } catch {
+        out[key] = null;
+      }
+    };
+    await Promise.all([
+      ...keys.map((s) => count(s, { status: s })),
+      // An open appeal waits for a staff decision, so it does not need the resident (X06).
+      count('appeals', { status: 'Under Review', appeal: 'open' }),
+    ]);
+    const review = out['Under Review'];
+    out['need-resident'] = typeof review === 'number' ? Math.max(0, review - (out['appeals'] ?? 0)) : null;
+    if (this.extra.includes(FOR_RELEASE)) {
+      const [a, b] = [out['Approved'], out['Mark to Release']];
+      out[FOR_RELEASE] = a === null || b === null ? null : a + b;
+    }
     if (!this.destroyed) this.counts.set(out);
   }
 
@@ -410,10 +440,12 @@ export class DokyuQueueBoard {
     if (this.list.hasNext() || this.list.pageNo() > 0) return 'Oldest first';
     return t === null ? '' : 'Showing ' + n + ' of ' + t + ' · oldest first';
   });
-  protected readonly emptyText = computed(() =>
-    this.query() || this.mine() || this.imported() || this.item() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL'
-      ? 'No ' + this.noun + ' matches these filters.'
-      : 'No open ' + this.noun + 's. New ones from the app and the counter show up here.',
+  protected readonly emptyText = computed(
+    () =>
+      (this.kind === 'dokyu' && this.svc.noneText(this.access.current())) ||
+      (this.query() || this.mine() || this.imported() || this.item() || this.status() !== 'open' || this.access.scopeFilter() !== 'ALL'
+        ? 'No ' + this.noun + ' matches these filters.'
+        : 'No open ' + this.noun + 's. New ones from the app and the counter show up here.'),
   );
   /** Each service's published processing time in words, from the catalogue (by catalogue item). */
   private readonly limits = computed(() => new Map(this.catalogue().map((c) => [c.item, c['days']] as const)));
@@ -427,6 +459,16 @@ export class DokyuQueueBoard {
       : this.kind === 'tulong' && publishedDays(this.limits().get(r.item)) !== null
         ? 'Past the published processing time'
         : 'Waiting 3 days or more';
+  }
+  protected readonly sourceText = sourceText;
+  protected sent(r: RequestRow) {
+    if (r.source === 'Barangay Encoder') return 'filed ' + this.date(r.submitted_at) + ' as a walk-in';
+    return 'sent ' + this.date(r.submitted_at) + (r.source ? ' through ' + r.source : '');
+  }
+  /** "Not received yet" is only for a file nobody sent; one that is there and not ticked is still to check (D15). */
+  protected received(q: Requirement) {
+    if (q.received) return 'Received';
+    return q.file_ids?.length || requirementKind(q.label, q.answer) !== 'file' ? 'To check' : 'Not received yet';
   }
   protected payLine(r: RequestRow) {
     return !r.requires_payment ? 'No fee' : r.paid ? 'Paid' : CLOSED.has(r.status) ? 'Not paid' : 'To pay';

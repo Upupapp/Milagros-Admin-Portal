@@ -14,6 +14,7 @@ import {
   recordLabel,
 } from '../../core/audit-labels';
 import { fmtDate, manilaDay, timeOfDay } from '../../core/dates';
+import { peso } from '../../core/money';
 import { TABS, tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
 import { Icon } from '../../core/ui';
@@ -66,6 +67,10 @@ const LABELS: Record<string, string> = {
   disabled_at: 'Turned off',
   email: 'Email',
   name: 'Name',
+  refunded_centavos: 'Refunded',
+  refund_ref: 'Refund no.',
+  or_number: 'Official Receipt no.',
+  ref: 'Payment no.',
 };
 const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -74,7 +79,7 @@ const obj = (v: unknown): Record<string, unknown> =>
 export function valueWords(key: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return '—';
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
-  if (typeof v === 'number') return String(v);
+  if (typeof v === 'number') return key.endsWith('_centavos') ? peso(v) : String(v);
   if (key === 'scope' && v === 'lgu') return 'Whole LGU';
   if (typeof v === 'string') return /^\d{4}-\d{2}-\d{2}T/.test(v) ? fmtDate(v) + ', ' + timeOfDay(v) : v;
   if (Array.isArray(v)) {

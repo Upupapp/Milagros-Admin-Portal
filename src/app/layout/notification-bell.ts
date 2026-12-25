@@ -218,7 +218,8 @@ function bellItem(c: WorkCard, server: boolean): BellItem {
     .seg { display: flex; gap: var(--s-0); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); }
     .seg button { min-height: var(--ctl-sm); padding: 0 calc(var(--s-1) + var(--s-0)); border: 0; border-radius: var(--r-sm); background: none; color: var(--slate); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; cursor: pointer; }
     .seg button.on { background: var(--brand); color: var(--white); }
-    .filters .fl select { min-height: var(--ctl-sm); padding: 0 var(--s-2); font-size: var(--fs-xs); }
+    /* The right side keeps room for the chevron, so it never covers the word (D23, 25 Dec 2026). */
+    .filters .fl select { --chev-x: var(--s-2); min-height: var(--ctl-sm); padding: 0 calc(var(--s-2) + var(--s-4)) 0 var(--s-2); font-size: var(--fs-xs); }
     .filters .chk { font-size: var(--fs-xs); }
     .list { overflow-y: auto; padding: 0 var(--s-2) var(--s-2); }
     h3 { margin: 0; padding: var(--s-2) var(--s-2) var(--s-1); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }

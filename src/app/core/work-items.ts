@@ -98,8 +98,8 @@ export function phaseOf(action: string, status = ''): string {
   const a = action.toLowerCase();
   if (a === 'verify' || (a === 'process' && NEW_REQUEST.has(status))) return 'check';
   // A fee waiting at the counter (server work queue, kind payment) is the cashier's work in hand.
-  if (a === 'mark paid') return 'work';
-  if (a === 'approve') return 'decide';
+  if (a === 'mark paid' || a === 'refund') return 'work';
+  if (a === 'approve' || a === 'decide the appeal') return 'decide';
   if (['process', 'dispatch', 'respond', 'reply', 'resolve'].includes(a)) return 'work';
   if (a === 'release') return 'release';
   return 'other';
@@ -114,7 +114,9 @@ export function workDestination(item: StaffWorkItem): (WorkTarget & { commands: 
   if (item.kind === 'dokyu' || item.kind === 'tulong') return { commands: ['/requests', item.kind, item.id], exact: true };
   if (item.kind === 'duplicate') return { commands: ['/residents/duplicate-accounts'], exact: true, query: { open: item.id } };
   // A fee waiting at the counter (E2E 24 Dec 2026): Transactions, showing the pending payments, where Mark paid is.
-  if (item.kind === 'payment') return { commands: ['/payments/transactions'], exact: true, query: { status: 'pending' } };
+  // Money owed back to a resident opens the payments to refund.
+  if (item.kind === 'payment')
+    return { commands: ['/payments/transactions'], exact: true, query: { status: item.action === 'Refund' ? 'refund_due' : 'pending' } };
   // An app or staff incident under Command & response opens its own case. The server's link is used only when it is
   // exactly that in-app address; anything else is rebuilt from the case id.
   if (item.kind === 'command_incident') {
@@ -200,11 +202,12 @@ export { ago } from './dates';
 
 export function waitedFor(iso: string | null, now = Date.now()): string {
   if (!iso) return '';
-  const min = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
+  // Whole minutes, hours and days, rounded down like the overviews: 4 h 40 min is 4 h, never 5.
+  const min = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
   if (!Number.isFinite(min)) return '';
   if (min < 60) return min < 1 ? 'just now' : min + ' min waiting';
-  const h = Math.round(min / 60);
-  return h < 24 ? h + ' h waiting' : Math.round(h / 24) + ' d waiting';
+  const h = Math.floor(min / 60);
+  return h < 24 ? h + ' h waiting' : Math.floor(h / 24) + ' d waiting';
 }
 
 /** The kinds present, each with how many records: "Verification (3)". */

@@ -17,7 +17,7 @@ const validQueue = (q: unknown): q is StaffWorkQueue =>
   !!q && typeof q === 'object' && typeof (q as StaffWorkQueue).total === 'number' && Array.isArray((q as StaffWorkQueue).items);
 const waited = (iso: string) => {
   const d = (Date.now() - Date.parse(iso)) / 86_400_000;
-  return Number.isFinite(d) ? upper(waitDays(d)) : 'Not recorded';
+  return Number.isFinite(d) ? upper(waitDays(d, d * 24)) : 'Not recorded';
 };
 
 /**

@@ -1,6 +1,7 @@
 import { can, canOpenSub, type Person } from './access';
 import { DOMAINS } from './office-access-api';
 import { fmtDate } from './dates';
+import { peso } from './money';
 /**
  * Plain words for the server's audit log (`GET /staff/audit-log`). The server records a dotted action key
  * ("staff_user.grants.update") and a record type ("staff_user"); staff see a short sentence instead. Keys made at
@@ -142,6 +143,10 @@ const EXACT: Readonly<Record<string, string>> = {
   'request.walk_in': 'Recorded a walk-in request',
   'request.claim': 'Released a request to the resident',
   'request.payment': 'Recorded a payment',
+  'payment.mark_paid': 'Marked a payment paid',
+  'payment.refund': 'Refunded a payment',
+  'payment.reconcile': 'Reconciled a day of payments',
+  'payment.reconcile_note': 'Added a note to a reconciled payment',
   'request.fee': 'Set a request fee',
   'request.transition': 'Moved a request to its next status',
   'problem_report.reply': 'Replied to a problem report',
@@ -298,6 +303,15 @@ export function auditSentence(e: AuditEntry, n?: AuditNames): string {
       const section = DOMAINS.find((d) => d.key === e.action.split('.')[0])?.label ?? 'a Sakuna section';
       return `Changed ${(id && n?.people.get(id)) || 'a staff member'}'s offices for ${section}`;
     }
+    // PAY-21: which payment, and how much was given back.
+    case 'payment.mark_paid':
+      return str(a['ref']) ? `Marked ${str(a['ref'])} paid` : actionLabel(e.action, e.entity);
+    case 'request.payment':
+      return str(a['reference']) ? `Recorded payment ${str(a['reference'])}` : actionLabel(e.action, e.entity);
+    case 'payment.refund': {
+      const given = Number(a['refunded_centavos']) - Number(b['refunded_centavos'] ?? 0);
+      return given > 0 ? `Refunded ${peso(given)}${str(a['ref']) ? ' of ' + str(a['ref']) : ''}` : actionLabel(e.action, e.entity);
+    }
     case 'role.restore':
       return `Put back the role ${str(a['title']) || e.entity_id || ''}`.trim();
     // Roles carry access (owner, 18 Dec 2026), so a role's entry names it and says whether its access changed.
@@ -381,6 +395,7 @@ export function auditRecord(e: AuditEntry, n?: AuditNames): { text: string; link
       link: '/access/audit-log/operational',
       query: { contact: e.entity_id },
     };
+  if (e.entity === 'payment') return { text: str(obj(e.after)['ref']) || recordLabel(e.entity), link: null, query: null };
   if (e.entity === 'role' && e.entity_id) {
     const title = str(obj(e.after)['title']) || str(obj(e.before)['title']);
     // A deleted role has no page (live test, 19 Dec 2026): not on its "Deleted the role" entry, nor on any entry before it.

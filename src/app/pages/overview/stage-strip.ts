@@ -43,7 +43,7 @@ const MIN_N = 5;
           @if (s.open) {
             <b class="n">{{ s.open }}</b>
             @if (median(s); as m) { <span class="md" [class.slow]="s.status === slowest()">{{ m }}</span> }
-            @if (s.oldest; as o) { <span class="muted old">Oldest · {{ d(o.days_waiting) }} · <span class="ref">{{ o.reference_no }}</span></span> }
+            @if (s.oldest; as o) { <span class="muted old">Oldest · {{ d(o.days_waiting, o.hours_waiting) }} · <span class="ref">{{ o.reference_no }}</span></span> }
           } @else {
             <span class="none">None waiting</span>
           }
@@ -93,10 +93,10 @@ export class StageStrip {
   protected median(s: StageRow) {
     const t = s.days_in_stage;
     // UX-13: under five finished stays there is no median line at all ("too few" beside a count of 1 reads as a contradiction).
-    return t.median_days === null || t.n < MIN_N ? '' : 'Median ' + medianDays(t.median_days) + ' in this stage';
+    return t.median_days === null || t.n < MIN_N ? '' : 'Usually done in ' + medianDays(t.median_days).toLowerCase();
   }
-  protected d(n: number) {
-    return waitDays(n);
+  protected d(n: number, hours?: number) {
+    return waitDays(n, hours);
   }
 }
 const rank = (s: string) => {

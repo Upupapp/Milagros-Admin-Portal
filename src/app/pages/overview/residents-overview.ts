@@ -64,7 +64,7 @@ const SUPPRESSION =
       <app-overview-block style="order: 4" heading="Waiting for verification" span="two" subject="Residents waiting for verification" [state]="verState()" [source]="ver()" [error]="r.error()" (retry)="r.retry()"
         emptyText="No one is waiting for verification." [link]="queueLink()" [bareEmpty]="true">
         @if (v(); as d) {
-          <p class="big"><b>{{ formatCount(d.waiting) }}</b> {{ d.waiting === 1 ? 'resident' : 'residents' }}@if (d.oldest_waiting_days !== null) {, oldest waiting {{ wait(d.oldest_waiting_days) }}}</p>
+          <p class="big"><b>{{ formatCount(d.waiting) }}</b> {{ d.waiting === 1 ? 'resident' : 'residents' }}@if (d.oldest_waiting_days !== null) {, oldest waiting {{ wait(d.oldest_waiting_days, d.oldest_waiting_hours) }}}</p>
           <!-- GF-10, GF-31 (R-4): age tiles over one stacked bar in the board's bands (Today / 1 day / 2 days or more, Q-68). -->
           <ul class="ages">@for (a of ageParts(); track a.label) { <li [style.--t]="a.tone"><b>{{ formatCount(a.value) }}</b><span>{{ a.label }}</span></li> }</ul>
           <app-segment-bar name="Waiting for verification, by how long" [segments]="ageParts()" [height]="24" [inside]="true" />
@@ -590,7 +590,10 @@ export class ResidentsOverview {
         query: this.sectorQuery(),
         value: v ? formatCount(v.waiting) : '',
         unit: 'waiting',
-        delta: v && v.oldest_waiting_days !== null ? { text: 'oldest ' + waitDays(v.oldest_waiting_days), tone: 'gold' } : null,
+        delta:
+          v && v.oldest_waiting_days !== null
+            ? { text: 'oldest ' + waitDays(v.oldest_waiting_days, v.oldest_waiting_hours), tone: 'gold' }
+            : null,
         say: !v && this.verState() === 'denied' ? 'Not in your access' : '',
         sub: v ? 'How long they have waited' : '',
         chart: v ? { kind: 'bars', bars: this.waitBars() } : null,

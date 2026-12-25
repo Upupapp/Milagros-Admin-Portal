@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
-import { QueueFigures, ServiceAnalyticsApi, releaseBuckets } from '../../core/service-analytics-api';
+import { QueueFigures, ServiceAnalyticsApi, releaseBuckets, waitDays } from '../../core/service-analytics-api';
 import { ServiceTargets } from '../live/service-targets';
 import { until } from '../../../testing/until';
 import { DokyuOverview } from './dokyu-overview';
@@ -212,6 +212,18 @@ async function render(page: typeof DokyuOverview | typeof TulongOverview, reply:
   };
 }
 
+describe('the wait in words', () => {
+  it('uses the exact hours of the server, and the rounded days of an older one', () => {
+    expect(waitDays(0.2, 3)).toBe('3 hours');
+    expect(waitDays(0, 0)).toBe('under 1 hour');
+    expect(waitDays(1, 23)).toBe('23 hours');
+    expect(waitDays(1, 24)).toBe('1 day');
+    expect(waitDays(1.9, 47)).toBe('1 day');
+    expect(waitDays(0.2)).toBe('5 hours');
+    expect(waitDays(2.4, null)).toBe('2 days');
+  });
+});
+
 describe('DB-22 Dokyu overview', () => {
   it('shows the six KPIs from the queue, pickup and fees blocks, in working days', async () => {
     const { tile, get, text, el } = await render(DokyuOverview, DOKYU);
@@ -229,6 +241,9 @@ describe('DB-22 Dokyu overview', () => {
     // UX-48: "1 service of 2 has …"
     // GF-30: the board's D-k5 is "Waiting requirements"; the share within published time (Q-48) is on the Document services card.
     expect(tile('Waiting requirements')).toContain('Residents asked for missing papers');
+    // D08: the tile opens the list its requests are in; a flagged request waits as Under Review.
+    expect(el.querySelector('a[href*="status=Under%20Review"]')).not.toBeNull();
+    expect(el.querySelector('a[href*="Waiting%20Requirements"]')).toBeNull();
     expect(Array.from(el.querySelectorAll('.tile .lab .name')).map((n) => n.textContent)).toEqual([
       'Open requests',
       'Released',
@@ -269,11 +284,11 @@ describe('DB-22 Dokyu overview', () => {
   it('draws the stage strip in workflow order with tags and "None waiting", and buckets releases to 7 or more', async () => {
     const { block } = await render(DokyuOverview, DOKYU);
     // UX-13: numbered stages, tags on their own line, no median line under five finished stays, half a day in hours.
-    expect(block('Where open requests are')).toContain('1 · Submitted 3 Median 12 hours in this stage Oldest · 1 day · DOK-2026-0001');
+    expect(block('Where open requests are')).toContain('1 · Submitted 3 Usually done in 12 hours Oldest · 1 day · DOK-2026-0001');
     // QA3-P05: waits in the server's words (whole days, hours under a day).
     expect(block('Where open requests are')).toContain('2 · Under Verification Largest 9 Oldest · 4 days · DOK-2026-0002');
     // GF-07 (D-1): Slowest is the highest median time in a stage (n of 5 or more), not the oldest item.
-    expect(block('Where open requests are')).toContain('4 · Approved Slowest 2 Median 1 day in this stage');
+    expect(block('Where open requests are')).toContain('4 · Approved Slowest 2 Usually done in 1 day');
     expect(block('Where open requests are')).not.toContain('Longest wait');
     expect(block('Where open requests are')).not.toContain('Too few');
     expect(block('Where open requests are')).toContain('3 · Under Review None waiting');
@@ -437,7 +452,7 @@ describe('QA5-02 Tulong waiting for release', () => {
 
 describe('DB-23 Tulong overview', () => {
   it('leads with the queue; only cash carries pesos; budget used counts budgets only', async () => {
-    const { tile, text, block, el } = await render(TulongOverview, TULONG());
+    const { tile, text, block, el, card } = await render(TulongOverview, TULONG());
     expect(text).not.toMatch(/Q-d|programme|Export permission/i);
     // UX-14b
     expect(block('Out of every 100 applications')).toContain(
@@ -454,6 +469,8 @@ describe('DB-23 Tulong overview', () => {
         .getAttribute('title'),
     ).toBe('Cash payouts in range; goods and services have no peso value');
     expect(tile('Waiting for release')).toBe('Waiting for release 6 Approved or Ready for pickup');
+    // T11: approved counts those ready for pickup and released too (2 + 4 + 30 of 48).
+    expect(card('Applications')).toContain('Open · 75 of every 100 approved');
     // Budget used is read in Budget by program; open applications in Where open applications are.
     expect(block('Budget by program')).toContain('25% used');
     expect(block('Where open applications are')).toContain('2 · Under Verification Largest 9');
@@ -511,6 +528,17 @@ describe('DB-23 Tulong overview', () => {
     // The filed line is the queue's own daily counts.
     const filed = cards[0].querySelector('app-kpi-chart svg')?.getAttribute('aria-label');
     expect(filed).toBe('Applications filed, day by day: 10 on 9 Nov to 15 on 10 Nov, highest 15');
+  });
+
+  it('without Payouts, Releases opens what waits for release and Cash released opens the released applications (T29)', async () => {
+    const { el } = await render(TulongOverview, TULONG(), {
+      superAdmin: false,
+      tabs: { tulong: { subs: ['applications'], items: { 'Medical AICS': ['View'] } } },
+    });
+    const hrefs = [...el.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '');
+    expect(hrefs.filter((h) => h.endsWith('status=for-release')).length).toBeGreaterThan(1);
+    const cash = Array.from(el.querySelectorAll('section.kpis .tile')).find((c) => c.textContent!.includes('Cash released'))!;
+    expect(cash.querySelector('a')!.getAttribute('href')).toMatch(/&status=Released$/);
   });
 
   it('a new card with no previous figure shows no change, and a card links only where the person may go', async () => {
@@ -746,20 +774,22 @@ describe('DB-23 Tulong overview', () => {
     const t = TULONG();
     const awaiting = {
       statuses: ['Approved', 'Mark to Release'],
-      total: 3,
+      total: 4,
       items: [
-        { ...item('TUL-2026-0001', 4), status: 'Approved' },
-        { ...item('TUL-2026-0002', 2), status: 'Mark to Release' },
+        { ...item('TUL-2026-0001', 4), status: 'Approved', amount_approved_centavos: 150000 },
+        { ...item('TUL-2026-0002', 2), status: 'Mark to Release', amount_approved_centavos: null },
+        { ...item('TUL-2026-0003', 1), status: 'Approved' },
       ],
     };
     const { block } = await render(TulongOverview, { ...t, queue: ok({ ...t.queue.data, awaiting_release: awaiting }) });
     const b = block('Approved, waiting for release');
     // GF-08 (T-5), Kim-approved substitute 6: references, "Amount: not recorded" and the decided day pills (Q-68).
-    expect(b).toContain('TUL-2026-0001 Barangay Clearance · Tawad · Approved Amount: not recorded 4 days');
+    expect(b).toContain('TUL-2026-0001 Barangay Clearance · Tawad · Approved Amount approved: ₱1,500.00 4 days');
     expect(b).toContain('TUL-2026-0002 Barangay Clearance · Tawad · Ready for pickup Amount: not recorded 2 days');
+    // An older server does not send the amount: no line about it.
+    expect(b).toContain('TUL-2026-0003 Barangay Clearance · Tawad · Approved 1 day');
     expect(b).toContain('1 more on Payouts.');
     expect(b).toContain('amounts are fixed when the payout is recorded');
-    expect(b).not.toContain('₱');
   });
 });
 
@@ -794,6 +824,27 @@ describe('Q-58 / Q-49 staff inputs on a program page', () => {
     expect(f.componentInstance.done()).toBe('Processing time saved: 3 working days.');
     f.detectChanges();
     expect(words(f.nativeElement)).toContain('No budget entered for this program.');
+  });
+  it('says the number is for the overviews, and that residents read the processing time above', async () => {
+    for (const [kind, what] of [
+      ['tulong', "program's"],
+      ['dokyu', "document's"],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const f = mount({ processingDays: vi.fn().mockResolvedValue(pd), budgets: vi.fn().mockResolvedValue({ items: [] }) }, kind);
+      await until(
+        () => !!f.componentInstance.pd(),
+        () => f.detectChanges(),
+      );
+      f.detectChanges();
+      const t = words(f.nativeElement);
+      expect(t).toContain('Processing time for the overviews');
+      expect(t).toContain('The overviews use this number to measure lateness.');
+      expect(t).toContain('Residents still read the ' + what + ' own processing time above.');
+      expect(t).toContain('No number entered for the overviews.');
+      expect(t).not.toContain('Published processing time');
+      expect(t).not.toContain('Not entered.');
+    }
   });
   it('saves a budget in centavos and explains an overlapping period', async () => {
     const api = {

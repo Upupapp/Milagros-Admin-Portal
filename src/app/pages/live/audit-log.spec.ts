@@ -19,6 +19,7 @@ import {
 } from '../../core/audit-labels';
 import { until } from '../../../testing/until';
 import { LiveAuditLog } from './audit-log';
+import { changedFields } from './record-history';
 
 const me: Person = {
   id: 'synthetic-auditor',
@@ -70,6 +71,19 @@ describe('Audit log labels', () => {
     expect(actionLabel('mystery.thing_done', 'mystery_box')).toBe('Mystery thing done');
     expect(isView('evacuation.identity_lookup')).toBe(true);
     expect(isView('relief_rules.publish')).toBe(false);
+  });
+  it('says which payment was marked paid and how much was refunded, with plain field names (PAY-21)', () => {
+    const paid = { before: { status: 'pending' }, after: { status: 'paid', ref: 'PAY-2026-0020', or_number: 'OR-1001' } };
+    expect(auditSentence(entry('1', 'payment.mark_paid', 'payment', paid))).toBe('Marked PAY-2026-0020 paid');
+    expect(auditRecord(entry('1', 'payment.mark_paid', 'payment', paid)).text).toBe('PAY-2026-0020');
+    const back = { before: { status: 'paid', refunded_centavos: 0 }, after: { status: 'refunded', refunded_centavos: 15500 } };
+    expect(auditSentence(entry('2', 'payment.refund', 'payment', back))).toBe('Refunded ₱155.00');
+    const named = { ...back, after: { ...back.after, ref: 'PAY-2026-0020' } };
+    expect(auditSentence(entry('2', 'payment.refund', 'payment', named))).toBe('Refunded ₱155.00 of PAY-2026-0020');
+    expect(auditRecord(entry('2', 'payment.refund', 'payment', named)).text).toBe('PAY-2026-0020');
+    expect(auditSentence(entry('3', 'payment.refund', 'payment'))).toBe('Refunded a payment');
+    expect(changedFields(paid).map((c) => c.label)).toContain('Official Receipt no.');
+    expect(changedFields(back).find((c) => c.label === 'Refunded')).toMatchObject({ before: '₱0.00', after: '₱155.00' });
   });
   it('says whose access was used while viewing as someone else', () => {
     expect(actorLabel(entry('1', 'grants.update', 'staff_user', { actor_name: 'Super Admin', viewing_as_name: 'MSWDO Staff' }))).toBe(

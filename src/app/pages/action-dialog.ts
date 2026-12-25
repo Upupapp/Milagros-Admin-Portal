@@ -15,7 +15,16 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { DECISION_COPY, DecisionContext, DecisionKind, Suggestion, fillRemark, placeholderAt, remarkProblem } from '../core/action-remarks';
+import {
+  DECISION_COPY,
+  decisionCopy,
+  DecisionContext,
+  DecisionKind,
+  Suggestion,
+  fillRemark,
+  placeholderAt,
+  remarkProblem,
+} from '../core/action-remarks';
 import { ApiError, FieldLabels, describeError, fieldProblems, plainProblem } from '../core/api-client';
 import { typedCentavos } from '../core/services-api';
 
@@ -198,8 +207,8 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
   readonly ctx = input.required<DecisionContext>();
   /** How the resident is named on the page (the applicant's name, or a role label). */
   readonly resident = input('');
-  /** Flag: the requirements, and which already wait for the resident. */
-  readonly requirements = input<{ label: string; flagged: boolean }[]>([]);
+  /** Flag: the requirements, which already wait for the resident, and which are typed details rather than a file. */
+  readonly requirements = input<{ label: string; flagged: boolean; typed?: boolean }[]>([]);
   /** Flag: the requirement it was opened from; otherwise the first one not yet flagged. */
   readonly preselect = input('');
   /** More suggestions for the main text, after the standard ones (a sample service's own rejection reasons). */
@@ -215,8 +224,13 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
   readonly confirm = output<DecisionValues>();
   readonly cancel = output<void>();
 
-  protected readonly copy = computed(() => DECISION_COPY[this.kind()]);
   protected readonly requirement = signal('');
+  protected readonly copy = computed(() =>
+    decisionCopy(this.kind(), {
+      appealUsed: this.ctx().appealUsed,
+      typed: this.requirements().some((q) => q.typed && q.label === this.requirement()),
+    }),
+  );
   protected readonly text = signal('');
   protected readonly guidance = signal('');
   protected readonly amount = signal('');
@@ -312,7 +326,11 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
     this.requirement.set(label);
     this.clearServer('requirement');
     // A suggestion that was not typed over follows the requirement.
-    if (this.chosen.text >= 0) this.text.set(this.textSuggestions()[this.chosen.text]?.text ?? this.text());
+    if (this.chosen.text >= 0) {
+      // Typed details have fewer suggestions than a file: fall back to the first one.
+      if (!this.textSuggestions()[this.chosen.text]) this.chosen.text = 0;
+      this.text.set(this.textSuggestions()[this.chosen.text]?.text ?? this.text());
+    }
   }
 
   protected use(f: 'text' | 'guidance', value: string) {

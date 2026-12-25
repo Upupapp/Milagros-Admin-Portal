@@ -290,5 +290,8 @@ describe('My work queue by phase (Kim, 25 Nov 2026)', () => {
       exact: true,
       query: { status: 'pending' },
     });
+    // PAY-12: money owed back opens the payments to refund.
+    expect(phaseOf('Refund', 'Paid')).toBe('work');
+    expect(workDestination({ ...item, kind: 'payment', id: 'pay-2', action: 'Refund' })?.query).toEqual({ status: 'refund_due' });
   });
 });

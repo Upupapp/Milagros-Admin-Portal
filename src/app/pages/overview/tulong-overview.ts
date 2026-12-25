@@ -13,6 +13,7 @@ import { AgeCard, AgeCards } from '../age-cards';
 import { Legend, LegendItem, LineChart, LineSeries, Pictogram, Waffle, dayShort } from './charts';
 import { BudgetMonths, readableData, seriesOf, sparkPoints, weekAgoChange, withSpark } from '../../core/board-series';
 import { pickupBand } from './bands';
+import { FOR_RELEASE } from '../../core/list-filters';
 import { SectionCard } from './section-cards';
 import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
@@ -103,7 +104,7 @@ function ageShape(d: ServiceAnalytics): Shape {
         @if (q()?.awaiting_release; as a) { <p class="big"><b>{{ formatCount(a.total) }}</b> {{ a.total === 1 ? 'application' : 'applications' }} · amounts are fixed when the payout is recorded</p> }
         <ul class="wl">@for (w of waitRows(); track w.id) {
           <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }} · {{ statusText(w.status) }}</span></span>
-            <span class="amt"><span class="muted">Amount: not recorded</span><span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting) }}</span></span></li>
+            <span class="amt">@if (w.amount_approved_centavos !== undefined) { <span class="muted">{{ w.amount_approved_centavos === null ? 'Amount: not recorded' : 'Amount approved: ' + peso(w.amount_approved_centavos) }}</span> }<span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting, w.hours_waiting) }}</span></span></li>
         }</ul>
         @if (waitMore()) { <p class="muted">{{ waitMore() }} more on Payouts.</p> }
       </app-overview-block>
@@ -214,7 +215,7 @@ export class TulongOverview {
     }),
   );
   protected readonly phone = phoneWidth();
-  protected d = (n: number) => waitDays(n);
+  protected d = waitDays;
 
   constructor() {
     effect(() => {
@@ -288,7 +289,13 @@ export class TulongOverview {
       payouts: canOpenSub(me, 'tulong', 'payouts')
         ? { path: '/tulong/payouts' }
         : canOpenSub(me, 'tulong', 'applications')
-          ? { path: '/tulong/applications', query: base }
+          ? { path: '/tulong/applications', query: { ...base, status: FOR_RELEASE } }
+          : null,
+      // Cash already given: the released applications, not those still waiting for release.
+      paid: canOpenSub(me, 'tulong', 'payouts')
+        ? { path: '/tulong/payouts' }
+        : canOpenSub(me, 'tulong', 'applications')
+          ? { path: '/tulong/applications', query: { ...base, status: 'Released' } }
           : null,
     };
   });
@@ -358,7 +365,7 @@ export class TulongOverview {
       // UI review FE-09 (3 Dec 2026): a short line that fits two lines of the card; the whole sentence is its tooltip.
       sub: () => 'Cash payouts released in this range',
       change: c ? changeInWords(c.cash_released_centavos, previous(a, 'cash', 'cash_released_centavos'), { kind: 'peso', words: w }) : null,
-      link: l.payouts,
+      link: l.paid,
     });
     if (c && (cash.state === 'ok' || cash.state === 'partial')) {
       cash.subFull =
@@ -490,6 +497,14 @@ export class TulongOverview {
   /** Q-56: the server's export permission on this reply, when it sends one. */
   readonly canExportFlag = computed(() => (this.r.data() as { can_export?: boolean } | null | undefined)?.can_export);
 
+  /** Applications approved, out of every 100: those ready for pickup, released or completed were approved too (T11). */
+  private readonly approvedPer100 = computed(() => {
+    const f = this.q()?.filed_by_status,
+      s = f ?? this.q()?.by_status ?? {},
+      total = f ? Object.values(f).reduce((n, v) => n + v, 0) : (this.q()?.total ?? 0),
+      n = ['Approved', 'Mark to Release', 'Released', 'Completed'].reduce((sum, k) => sum + (s[k] ?? 0), 0);
+    return total ? formatCount(Math.round((n / total) * 100)) : '0';
+  });
   protected readonly outcome = computed(() => {
     const f = this.q()?.filed_by_status;
     const s = f ?? this.q()?.by_status ?? {},
@@ -719,6 +734,7 @@ export class TulongOverview {
       text: 'of ' + formatCount(n) + ' approved',
     }));
   });
+  protected readonly peso = peso;
   protected readonly waitRows = computed(() => (this.q()?.awaiting_release?.items ?? []).slice(0, this.phone() ? 5 : 10));
   protected readonly tone = toneOf;
   /** T-5 (Q-68): the days-waiting pill bands. */
@@ -733,7 +749,7 @@ export class TulongOverview {
       denied = this.openState() === 'denied' ? 'Not in your access' : '';
     if (canOpenSub(me, 'tulong', 'applications')) {
       const pts = (q?.filed_trend.points ?? []).slice(-7),
-        per100 = this.outcome().find((p) => p.label === 'Approved')?.per100;
+        per100 = this.approvedPer100();
       out.push({
         key: 'apps',
         title: 'Applications',
@@ -741,7 +757,7 @@ export class TulongOverview {
         path: '/tulong/applications',
         value: q ? formatCount(q.open) : '',
         say: q ? '' : denied,
-        sub: q ? 'Open' + (per100 ? ' · ' + per100 + ' of every 100 approved' : '') : '',
+        sub: q ? 'Open · ' + per100 + ' of every 100 approved' : '',
         mini: q ? { kind: 'columns', values: pts.map((p) => p.count), highlight: 'last' } : null,
       });
     }

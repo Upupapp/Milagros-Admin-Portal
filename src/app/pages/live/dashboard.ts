@@ -21,6 +21,7 @@ export interface DashboardCard {
   label: string;
   value: number;
   oldest_waiting_days?: number | null;
+  oldest_waiting_hours?: number | null;
 }
 export interface DashboardSnapshot extends DashboardExtras {
   generated_at: string;
@@ -251,7 +252,11 @@ export class LiveDashboard {
   readonly kpis = computed(() => {
     const c = (t: string, k: string) => this.card(t, k);
     const oldest = (x: DashboardCard | null) =>
-      x?.oldest_waiting_days === null || x?.oldest_waiting_days === undefined ? '' : 'Oldest waiting ' + waitDays(x.oldest_waiting_days);
+      x?.oldest_waiting_days === null || x?.oldest_waiting_days === undefined
+        ? ''
+        : 'Oldest waiting ' + waitDays(x.oldest_waiting_days, x.oldest_waiting_hours);
+    // Open requests count from the day they were sent; the lists below count from the start of the present step.
+    const filed = (x: DashboardCard | null) => (oldest(x) ? oldest(x).replace('Oldest waiting', 'Oldest sent') + ' ago' : '');
     // Kim's Merged board: each figure's tinted icon tile (decorative; the label carries the meaning).
     const LOOK: Record<string, [string, string]> = {
       'Registered residents': ['users', 'tone-brand-soft'],
@@ -304,14 +309,14 @@ export class LiveDashboard {
       tile(
         'Open requests',
         [c('dokyu', 'open')],
-        (cs) => ['Dokyu', oldest(cs[0])].filter(Boolean).join(' · '),
+        (cs) => ['Dokyu', filed(cs[0])].filter(Boolean).join(' · '),
         this.link('dokyu', 'request-queue'),
         'Open request queue',
       ),
       tile(
         'Open applications',
         [c('tulong', 'open')],
-        (cs) => ['Tulong', oldest(cs[0])].filter(Boolean).join(' · '),
+        (cs) => ['Tulong', filed(cs[0])].filter(Boolean).join(' · '),
         this.link('tulong', 'applications'),
         'Open applications',
       ),
