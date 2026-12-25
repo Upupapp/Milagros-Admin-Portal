@@ -234,7 +234,7 @@ const TYPE_ICON: Record<string, string> = {
 
     <ng-template #details let-closes="closes">
       <aside class="bcard bpanel" aria-label="Selected report">
-        @if (closes) { <button type="button" class="px" aria-label="Close the details, back to the map" title="Back to the map" (click)="opened.set(false)"><app-icon name="x" [size]="16" /></button> }
+        @if (closes) { <button type="button" class="px" aria-label="Close the details, back to the map" title="Back to the map" (click)="backToMap()"><app-icon name="x" [size]="16" /></button> }
         @if (panel(); as v) {
           <!-- One incident panel everywhere (owner, 16 Dec 2026): the same one the Command & response queue shows. -->
           <app-incident-panel [view]="v" />
@@ -414,6 +414,14 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
     else afterNextRender({ read: () => showPanel(this.panelEl(), 1100) }, { injector: this.injector });
     clearTimeout(this.later);
     if (this.few()) this.later = setTimeout(() => this.reveal(), 300);
+  }
+  /** × over the map: the button goes away with the details, so the keyboard goes back to the report they were of. */
+  protected backToMap() {
+    this.opened.set(false);
+    afterNextRender(
+      () => this.board.nativeElement.querySelector<HTMLElement>('.rowpick[aria-pressed="true"]')?.focus({ preventScroll: true }),
+      { injector: this.injector },
+    );
   }
   private readonly injector = inject(Injector);
   private later: ReturnType<typeof setTimeout> | undefined;

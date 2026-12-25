@@ -468,6 +468,9 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     panel()!.querySelector<HTMLButtonElement>('button.px')!.click();
     await t.settle(() => !panel());
     expect(t.body.querySelector('app-incident-map .card')?.textContent).toContain('IR-2026-0012');
+    // The button went away with the details: the keyboard is back on the report they were of, not at the top of the page.
+    await t.settle(() => !!document.activeElement?.matches('.rowpick'));
+    expect(document.activeElement!.closest('tr')!.textContent).toContain('IR-2026-0012');
   });
 
   for (const [n, few] of [
