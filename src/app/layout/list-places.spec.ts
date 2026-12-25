@@ -101,6 +101,18 @@ describe('a list the person goes back to', () => {
     rows.set(34);
     expect(shown()).toBe('21–30 of 34');
   });
+  it('a few rows more or less in the meantime make no difference', async () => {
+    const { back, shown } = await onRecord();
+    await back();
+    rows.set(36);
+    expect(shown()).toBe('21–30 of 36');
+  });
+  it('is another list when its filter was not kept, and opens on its first page', async () => {
+    const { back, shown } = await onRecord();
+    await back();
+    rows.set(60);
+    expect(shown()).toBe('1–10 of 60');
+  });
   it('is left alone once the person works on it', async () => {
     const { back, shown } = await onRecord();
     await back();

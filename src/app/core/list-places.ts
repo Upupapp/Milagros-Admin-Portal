@@ -5,7 +5,19 @@ export interface PagedList {
   label(): string;
   /** The page on screen; 0 is the first. */
   at(): number;
+  /** All its rows. */
+  total(): number;
 }
+interface Left {
+  page: number;
+  total: number;
+}
+
+/**
+ * So many rows may have come or gone while the person was away. A list that differs by more is another list: its filter
+ * was not kept, and it opens on its first page.
+ */
+const MEANWHILE = 5;
 
 /** The person works on the page: its lists stay as they are now. */
 const SIGNS = ['pointerdown', 'keydown'] as const;
@@ -19,9 +31,9 @@ const SIGNS = ['pointerdown', 'keydown'] as const;
 @Injectable({ providedIn: 'root' })
 export class ListPlaces {
   private readonly open = new Set<PagedList>();
-  private readonly left = new Map<string, Map<string, number>>();
+  private readonly left = new Map<string, Map<string, Left>>();
   /** The pages the lists of this page still have to go back to, by the list's label. */
-  private readonly waiting = signal<ReadonlyMap<string, number>>(new Map());
+  private readonly waiting = signal<ReadonlyMap<string, Left>>(new Map());
 
   add(list: PagedList): () => void {
     this.open.add(list);
@@ -30,7 +42,8 @@ export class ListPlaces {
 
   /** The person leaves this address: which page each of its lists was on. */
   leave(path: string): void {
-    this.left.set(path, new Map([...this.open].filter((l) => l.at() > 0).map((l) => [l.label(), l.at()] as const)));
+    const paged = [...this.open].filter((l) => l.at() > 0);
+    this.left.set(path, new Map(paged.map((l) => [l.label(), { page: l.at(), total: l.total() }] as const)));
   }
 
   /** Another address is open; `back` when the person returned to it. */
@@ -43,9 +56,10 @@ export class ListPlaces {
     for (const sign of SIGNS) window.addEventListener(sign, this.drop, { capture: true, passive: true });
   }
 
-  /** The page this list has to go back to, or null. */
-  wanted(label: string): number | null {
-    return this.waiting().get(label) ?? null;
+  /** The page this list, now `total` rows long, has to go back to, or null. */
+  wanted(label: string, total: number): number | null {
+    const was = this.waiting().get(label);
+    return was && Math.abs(was.total - total) <= MEANWHILE ? was.page : null;
   }
 
   /** The list is back on its page. */

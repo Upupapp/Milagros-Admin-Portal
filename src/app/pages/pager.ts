@@ -37,11 +37,11 @@ export class Pager {
 
   constructor() {
     const places = inject(ListPlaces);
-    inject(DestroyRef).onDestroy(places.add({ label: () => this.label(), at: () => this.at() }));
+    inject(DestroyRef).onDestroy(places.add({ label: () => this.label(), at: () => this.at(), total: () => this.total() }));
     // Back on this list: the page it was left on, once the list is long enough again.
     effect(() => {
       const label = this.label(),
-        page = places.wanted(label);
+        page = places.wanted(label, this.total());
       if (page === null || this.pages() <= page) return;
       untracked(() => {
         places.taken(label);
