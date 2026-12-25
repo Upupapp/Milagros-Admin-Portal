@@ -522,4 +522,154 @@ describe('connected originals recovery privacy and command boundaries', () => {
     expect(c.pending()?.uuid).toBe(uuid);
     expect(sessionStorage.getItem(key)).toBe(JSON.stringify(minimal));
   });
+  const committed = { ...intent, state: 'committed', file_id: fileid, committed_at: '2026-10-16T12:00:00Z' };
+  /** A file that arrived and was checked: the page is one press from attaching it. */
+  async function readyToAttach() {
+    sessionStorage.setItem(key, JSON.stringify(minimal));
+    api.intent.mockResolvedValue(committed);
+    const f = await create(),
+      c = f.componentInstance;
+    await c.recover();
+    await c.finishUploadReview();
+    expect(c.canAttach()).toBe(true);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    return { f, c };
+  }
+  // read-care no. 3 (25 Dec 2026): a clear no was told as "we could not confirm", and the page could never be used again.
+  it('no. 3: a refused Attach says nothing was saved, and the same file can be attached after a new check', async () => {
+    const { c } = await readyToAttach();
+    api.link.mockImplementationOnce(async () => {
+      configs.get.mockImplementation(async () => ({ ...structuredClone(saved), version: 3 }));
+      api.get.mockImplementation(async () => ({ ...structuredClone(bundle), configuration_version: 3 }));
+      throw new ApiError(409, 'VERSION_CONFLICT', 'stale');
+    });
+    await c.link('attach');
+    expect(c.error()).toBe(
+      'Nothing was saved: this center’s setup changed meanwhile. Open Upload and check the file again, then attach it.',
+    );
+    expect(c.notice()).toBe('');
+    expect(sessionStorage.getItem(key)).toBe(JSON.stringify(minimal));
+    expect(c.pending()).toEqual(minimal);
+    expect(c.uploaded()?.id).toBe(fileid);
+    await c.finishUploadReview();
+    expect(c.error()).toBe('');
+    expect(c.canAttach()).toBe(true);
+    api.link.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await c.link('attach');
+    expect(api.link.mock.calls[1][4]).toEqual({ expected_version: 1, expected_configuration_version: 3, profile_revision: 1 });
+    expect(api.link.mock.calls[1][2]).not.toBe(api.link.mock.calls[0][2]);
+  });
+  it('no. 3: when the evidence got another file first, the upload is let go and the page works on', async () => {
+    const { c } = await readyToAttach();
+    api.link.mockImplementationOnce(async () => {
+      api.get.mockImplementation(async () => ({ ...structuredClone(bundle), current: { ...original, id: centre } }));
+      throw new ApiError(409, 'VERSION_CONFLICT', 'stale');
+    });
+    await c.link('attach');
+    expect(c.error()).toContain('This evidence has another file now, so yours can’t be attached.');
+    expect(c.pending()).toBeNull();
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(c.writable()).toBe(true);
+  });
+  it('no. 3: a refused Remove saves nothing, keeps the reason typed and can be pressed again', async () => {
+    api.get.mockImplementation(async () => ({ ...structuredClone(bundle), current: original }));
+    const f = await create(),
+      c = f.componentInstance;
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    c.reason = 'Sample reason';
+    api.link.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'stale'));
+    await c.link('unlink');
+    expect(c.error()).toBe(
+      'Nothing was saved: this center’s setup changed meanwhile. Your reason is still here: remove the file again if it should still go.',
+    );
+    expect(c.pending()).toBeNull();
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(c.reason).toBe('Sample reason');
+    expect(c.writable()).toBe(true);
+  });
+  it('no. 3: refused, and the evidence can’t be read again: still "nothing was saved", and the upload keeps its note', async () => {
+    const { c } = await readyToAttach();
+    api.link.mockImplementationOnce(async () => {
+      api.get.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+      throw new ApiError(409, 'VERSION_CONFLICT', 'stale');
+    });
+    await c.link('attach');
+    expect(c.error()).toBe('Nothing was saved: this center’s setup changed meanwhile. This evidence couldn’t be read again. Press Reload.');
+    expect(c.bundle()).toBeNull();
+    expect(sessionStorage.getItem(key)).toBe(JSON.stringify(minimal));
+  });
+  for (const lost of [new ApiError(0, 'NETWORK', ''), new ApiError(500, 'INTERNAL', '')])
+    it('no. 3: without a clear answer (' + lost.code + ') it still can’t tell, and nothing is sent again', async () => {
+      const { c } = await readyToAttach();
+      api.link.mockRejectedValueOnce(lost);
+      await c.link('attach');
+      expect(c.notice()).toContain('We could not confirm that it was saved.');
+      expect(c.pending()?.kind).toBe('attach');
+      expect(JSON.parse(sessionStorage.getItem(key)!).kind).toBe('attach');
+      await c.link('attach');
+      expect(api.link).toHaveBeenCalledTimes(1);
+    });
+  // read-care no. 7 (25 Dec 2026): "The file may have arrived" for a file the server had refused, and never the reason.
+  it('no. 7: a refused file shows the server’s reason and the way on', async () => {
+    api.transfer.mockRejectedValue(new ApiError(422, 'INVALID_ORIGINAL', 'Unreadable, encrypted or over-limit original'));
+    const f = await create(),
+      c = f.componentInstance;
+    await select(c);
+    await c.reserve();
+    await c.transfer();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain("This file can't be read. It may be damaged, password-protected or too large.");
+    expect(f.nativeElement.textContent).toContain('The file was not accepted. Cancel this upload and choose another file.');
+    expect(f.nativeElement.textContent).not.toContain('may have arrived');
+    expect(c.pending()?.uuid).toBe(uuid);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    api.cancel.mockResolvedValue({
+      ...intent,
+      state: 'closed_without_commit',
+      definitive_no_publication: true,
+      closed_at: '2026-10-16T12:00:00Z',
+    });
+    await c.cancel();
+    expect(c.notice()).toBe('The upload was canceled. You can start a new one.');
+    expect(c.error()).toBe('');
+    expect(c.writable()).toBe(true);
+  });
+  it('no. 7: a file the server was too busy to take can be sent again, without choosing it anew', async () => {
+    api.transfer.mockRejectedValueOnce(new ApiError(503, 'ORIGINAL_BUSY', 'Only one'));
+    const f = await create(),
+      c = f.componentInstance;
+    await select(c);
+    await c.reserve();
+    await c.transfer();
+    expect(c.error()).toBe('Another file is being uploaded right now. Wait a moment and try again.');
+    expect(c.notice()).toBe('The file wasn’t sent yet. Press Upload the file again.');
+    expect(c.canTransfer()).toBe(true);
+    api.transfer.mockResolvedValueOnce({ ...committed });
+    await c.transfer();
+    expect(api.transfer).toHaveBeenCalledTimes(2);
+    expect(api.reserve).toHaveBeenCalledTimes(1);
+  });
+  it('no. 7: a file that stopped half way is no longer "on its way"', async () => {
+    sessionStorage.setItem(key, JSON.stringify(minimal));
+    api.intent.mockResolvedValue({ ...intent, state: 'receiving' });
+    const f = await create();
+    await f.componentInstance.recover();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('The file didn’t fully arrive. Cancel this upload, then start again.');
+    expect(f.nativeElement.textContent).not.toContain('on its way');
+  });
+  it('a refused start leaves nothing open, says why and keeps the file chosen', async () => {
+    api.reserve.mockRejectedValueOnce(new ApiError(409, 'ORIGINAL_CONFLICT', 'Resolve the existing upload'));
+    const f = await create(),
+      c = f.componentInstance;
+    await select(c);
+    await c.reserve();
+    expect(c.error()).toContain('The upload didn’t start, so nothing was uploaded. Another upload of yours is still open');
+    expect(c.pending()).toBeNull();
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(c.selected()?.name).toBe('Synthetic.pdf');
+    await c.reserve();
+    expect(api.reserve).toHaveBeenCalledTimes(2);
+    expect(c.canTransfer()).toBe(true);
+  });
 });

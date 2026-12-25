@@ -7,7 +7,8 @@ import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { loadApiSession } from '../../core/session';
-import { ApiError, describeError } from '../../core/api-client';
+import { ApiError, describeError, isStaleWrite } from '../../core/api-client';
+import { noAnswer } from '../../core/lost-answer';
 import { CentreConfigurationApi, OCentre, OView, OReceipt } from '../../core/centre-configuration-api';
 import {
   CentreOriginalsApi,
@@ -38,6 +39,7 @@ const PHASES = {
   unreadable: 'Uploaded, but the file can’t be opened.',
   unsure: 'We could not confirm the upload. Check it before trying again.',
   unfinished: 'The upload isn’t finished.',
+  refused: 'The file was not accepted.',
   canceling: 'Canceling the upload…',
   canceled: 'The upload was canceled.',
   'cancel-unsure': 'We could not confirm the cancel.',
@@ -47,11 +49,17 @@ const PHASES = {
 const TYPES: Record<string, string> = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/webp': 'WebP', 'application/pdf': 'PDF' };
 const STATES: Record<OriginalIntent['state'], string> = {
   reserved: 'Started. The file wasn’t sent yet.',
-  receiving: 'The file is on its way.',
+  receiving: 'The file didn’t fully arrive. Cancel this upload, then start again.',
   committed: 'The file was uploaded.',
   closed_without_commit: 'This upload was canceled.',
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The server said no, so nothing was saved. Three of its 503s are just as sure: it stopped before it wrote anything. */
+const saidNo = (e: unknown): e is ApiError =>
+  !noAnswer(e) ||
+  (e instanceof ApiError && e.status === 503 && ['ORIGINAL_BUSY', 'ORIGINAL_QUOTA', 'ORIGINAL_UNAVAILABLE'].includes(e.code));
+/** Refused for what the file is, not for the line, the person's access or a change by someone else. */
+const aboutTheFile = (e: ApiError) => [400, 413, 415, 422].includes(e.status) && e.code !== 'ORIGINAL_TRANSFER_TIMEOUT';
 @Component({
   selector: 'app-live-centre-originals',
   imports: [FormsModule, RouterLink],
@@ -542,8 +550,10 @@ export class LiveCentreOriginals {
     this.error.set('');
     this.notice.set('');
     this.phase.set('starting');
+    let answered = false;
     try {
       const i = await this.api.reserve(t, p.uuid, versions, declaration);
+      answered = true;
       if (!this.valid(n)) return;
       this.checkIntent(i, p);
       await this.readCurrent(n);
@@ -553,15 +563,48 @@ export class LiveCentreOriginals {
       this.phase.set('started');
       this.notice.set('Ready to send. Press Upload the file. If you leave or reload this page first, cancel this upload and start again.');
     } catch (e) {
-      if (this.valid(n)) {
-        this.clearProtected();
-        this.phase.set('start-unsure');
-        this.error.set(e instanceof ApiError ? describeError(e) : 'No clear answer came back.');
-        this.notice.set('We could not confirm that the upload started. Check it or cancel it in Upload before you start another.');
+      if (!this.valid(n)) return;
+      if (!answered && saidNo(e)) {
+        await this.startRefused(e, n);
+        return;
       }
+      this.clearProtected();
+      this.phase.set('start-unsure');
+      this.error.set(e instanceof ApiError ? describeError(e) : 'No clear answer came back.');
+      this.notice.set('We could not confirm that the upload started. Check it or cancel it in Upload before you start another.');
     } finally {
       if (this.valid(n)) this.busy.set(false);
     }
+  }
+  /**
+   * The server said no to starting an upload, so none is open (25 Dec 2026: the page said it could not tell). Its note goes, the
+   * chosen file stays, and the evidence is read again, so Start works on what is saved now.
+   */
+  private async startRefused(e: ApiError, n: number) {
+    if (!this.resolve()) return;
+    const no = 'The upload didn’t start, so nothing was uploaded. ';
+    try {
+      await this.readCurrent(n);
+    } catch {
+      if (!this.valid(n)) return;
+      this.clearProtected();
+      this.error.set(no + 'This evidence couldn’t be read again. Press Reload.');
+      return;
+    }
+    if (!this.valid(n)) return;
+    if (this.selected()) this.phase.set('chosen');
+    this.error.set(
+      no +
+        (this.bundle()?.current
+          ? 'This evidence has a file now. Remove that one in History first.'
+          : isStaleWrite(e)
+            ? 'This center’s setup changed meanwhile. It was read again: press Start the upload once more.'
+            : e.code !== 'ORIGINAL_CONFLICT'
+              ? describeError(e)
+              : this.record()?.profile_matches
+                ? 'Another upload of yours is still open, maybe on another computer. Cancel it there in Evidence files, then start again here.'
+                : 'The center’s details changed. Save the evidence again in Setup first.'),
+    );
   }
   async transfer() {
     if (!this.canTransfer()) return;
@@ -573,8 +616,10 @@ export class LiveCentreOriginals {
     this.transferController = new AbortController();
     this.busy.set(true);
     this.notice.set('');
+    this.error.set('');
     this.phase.set('uploading');
     this.progress.set(0);
+    let answered = false;
     try {
       const i = await this.api.transfer(
         p,
@@ -588,6 +633,7 @@ export class LiveCentreOriginals {
         },
         this.transferController.signal,
       );
+      answered = true;
       if (!this.valid(n)) return;
       this.checkIntent(i, p);
       await this.readCurrent(n);
@@ -603,12 +649,15 @@ export class LiveCentreOriginals {
         this.uploaded.set(f);
         this.uploadedNote(f);
       } else this.phase.set('unsure');
-    } catch {
-      if (this.valid(n)) {
-        this.clearProtected();
-        this.phase.set('unsure');
-        this.notice.set('We could not confirm the upload. The file may have arrived: check it before trying again, or cancel this upload.');
+    } catch (e) {
+      if (!this.valid(n)) return;
+      if (!answered && saidNo(e)) {
+        await this.transferRefused(e, n);
+        return;
       }
+      this.clearProtected();
+      this.phase.set('unsure');
+      this.notice.set('We could not confirm the upload. The file may have arrived: check it before trying again, or cancel this upload.');
     } finally {
       if (this.valid(n)) {
         this.busy.set(false);
@@ -616,13 +665,74 @@ export class LiveCentreOriginals {
       }
     }
   }
+  /**
+   * The server said no to the file, so it was not kept (read-care no. 7, 25 Dec 2026: the page said it may have arrived and threw
+   * the reason away). An upload it never took can send the same file again; any other stays open until it is canceled.
+   */
+  private async transferRefused(e: ApiError, n: number) {
+    // Reading again renews a sign-in that ran out, and hides what this person may no longer see.
+    if (e.status === 401 || e.status === 403)
+      try {
+        await this.readCurrent(n);
+      } catch {
+        if (this.valid(n)) this.clearProtected();
+      }
+    if (!this.valid(n)) return;
+    this.progress.set(null);
+    if ((e.status === 401 || e.status === 429 || e.code === 'ORIGINAL_BUSY') && this.privateRead() && this.file) {
+      this.transferAllowed.set(true);
+      this.phase.set('started');
+      this.error.set(e.status === 401 ? '' : describeError(e));
+      this.notice.set('The file wasn’t sent yet. Press Upload the file again.');
+      return;
+    }
+    this.clearSelected();
+    this.phase.set('refused');
+    this.error.set(
+      isStaleWrite(e)
+        ? 'This center’s setup changed meanwhile.'
+        : e.code === 'ORIGINAL_CONFLICT'
+          ? 'This upload is no longer open.'
+          : describeError(e),
+    );
+    this.notice.set(
+      aboutTheFile(e)
+        ? 'The file was not accepted. Cancel this upload and choose another file.'
+        : 'The file was not uploaded. Cancel this upload, then start again.',
+    );
+  }
   /** The file is on the server but not on the evidence yet: what comes next, or why it can't go on. */
   private uploadedNote(f: OriginalFile) {
+    if (this.bundle()?.current) {
+      this.letGo(f.id);
+      return;
+    }
     this.phase.set(f.available ? 'uploaded' : 'unreadable');
     this.notice.set(
       f.available
         ? 'Uploaded. Now attach it: check the file in Upload first, then open Attach.'
         : 'Uploaded, but the file can’t be opened, so it can’t be attached. Ask an administrator to check it.',
+    );
+  }
+  /**
+   * This upload can't be attached any more: the evidence has a file by now, or this one was used before. Its note goes, or the
+   * page stays blocked for good (attaching, removing and canceling all refuse then). `refused` says what was not saved.
+   */
+  private letGo(id: string, refused = '') {
+    const current = this.bundle()?.current;
+    if (!this.resolve()) return;
+    const mine = current?.id === id;
+    this.uploaded.set(null);
+    this.intent.set(null);
+    this.phase.set(mine ? 'attached' : 'ready');
+    this.notice.set(mine ? 'This file is attached to the evidence already.' : '');
+    this.error.set(
+      mine
+        ? ''
+        : refused +
+            (current
+              ? 'This evidence has another file now, so yours can’t be attached. Remove that one in History first, then choose and upload yours again.'
+              : 'This file can’t be attached any more. Choose it and upload it again.'),
     );
   }
   abortTransfer() {
@@ -693,6 +803,7 @@ export class LiveCentreOriginals {
     this.busy.set(true);
     this.clearSelected();
     this.notice.set('');
+    this.error.set('');
     this.phase.set('canceling');
     try {
       const i = await this.api.cancel(p, p.uuid);
@@ -726,6 +837,7 @@ export class LiveCentreOriginals {
     const p = this.pending()!,
       n = this.epoch;
     this.busy.set(true);
+    this.error.set('');
     try {
       const i = await this.api.intent(p, p.uuid, this.reads.signal),
         f = await this.api.file(p, p.uuid, this.reads.signal);
@@ -735,6 +847,10 @@ export class LiveCentreOriginals {
       await this.readCurrent(n);
       if (!this.valid(n) || !this.privateRead() || i.state !== 'committed' || f.id !== i.file_id || !f.available)
         throw Error('Original review not current');
+      if (this.bundle()?.current) {
+        this.letGo(f.id);
+        return;
+      }
       this.intent.set(i);
       this.uploaded.set(f);
       this.uploadReviewed.set(true);
@@ -783,9 +899,13 @@ export class LiveCentreOriginals {
     if (!this.keep(p, prior)) return;
     this.uploadReviewed.set(false);
     const n = this.epoch;
+    let answered = false;
     this.busy.set(true);
+    this.notice.set('');
+    this.error.set('');
     try {
       const r = await this.api.link(t, kind, p.uuid, f.id, versions, reason);
+      answered = true;
       if (!this.valid(n)) return;
       await this.readCurrent(n);
       if (!this.valid(n) || !this.privateRead() || !this.can('Record configuration evidence'))
@@ -802,15 +922,60 @@ export class LiveCentreOriginals {
         );
       this.phase.set(kind === 'attach' ? 'attached' : 'removed');
     } catch (e) {
-      if (this.valid(n)) {
-        this.clearProtected();
-        this.error.set(e instanceof ApiError ? describeError(e) : 'No clear answer came back.');
-        this.notice.set('We could not confirm that it was saved. Open Upload and press Check if it was saved before you try again.');
-        if (e instanceof ApiError && e.status === 409) this.conflict.set(true);
+      if (!this.valid(n)) return;
+      if (!answered && saidNo(e)) {
+        await this.linkRefused(e, prior, f.id, n);
+        return;
       }
+      this.clearProtected();
+      this.error.set(e instanceof ApiError ? describeError(e) : 'No clear answer came back.');
+      this.notice.set('We could not confirm that it was saved. Open Upload and press Check if it was saved before you try again.');
     } finally {
       if (this.valid(n)) this.busy.set(false);
     }
+  }
+  /**
+   * The server said no to attaching or removing, so nothing was saved (read-care no. 3, 25 Dec 2026: the page said it could not
+   * tell, and stayed locked for good). The uploaded file gets its own note back, or the note goes, and the evidence is read
+   * again, so the next press is made on what is saved now.
+   */
+  private async linkRefused(e: ApiError, prior: OriginalReference | undefined, id: string, n: number) {
+    if (prior ? !this.keep(prior, this.pending()!) : !this.resolve()) return;
+    const no =
+      'Nothing was saved' +
+      (isStaleWrite(e)
+        ? ': this center’s setup changed meanwhile. '
+        : e.code === 'ORIGINAL_CONFLICT'
+          ? ': the file on this evidence changed meanwhile. '
+          : '. ' + describeError(e) + ' ');
+    try {
+      await this.readCurrent(n);
+    } catch {
+      if (!this.valid(n)) return;
+      this.clearProtected();
+      this.conflict.set(e.status === 409);
+      this.error.set(no + 'This evidence couldn’t be read again. Press Reload.');
+      return;
+    }
+    if (!this.valid(n)) return;
+    const current = this.bundle()?.current,
+      toSetup = 'The center’s details changed: save the evidence again in Setup first.';
+    if (!this.privateRead() || !this.can('Record configuration evidence')) this.error.set(no.trim());
+    else if (prior && (current || e.code === 'ORIGINAL_CONFLICT')) this.letGo(id, no);
+    else if (prior) {
+      this.phase.set('uploaded');
+      this.error.set(no + (this.record()!.profile_matches ? 'Open Upload and check the file again, then attach it.' : toSetup));
+    } else
+      this.error.set(
+        no +
+          (!current
+            ? 'This evidence has no file now.'
+            : current.id !== id
+              ? 'This evidence has another file now. Check it before you remove it.'
+              : this.record()!.profile_matches
+                ? 'Your reason is still here: remove the file again if it should still go.'
+                : toSetup),
+      );
   }
   async download(file: OriginalFile, ownIntent = false) {
     if (this.busy() || !this.privateRead() || !file.available || !this.target()) return;
