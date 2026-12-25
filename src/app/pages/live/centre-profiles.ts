@@ -863,6 +863,7 @@ export class LiveCentreProfiles {
         const r = await this.readinessApi.get(id, signal);
         if (g !== this.generation) return;
         this.readiness.set(r);
+        this.readinessError.set('');
         configId = r.centre.configuration_id;
         // FI-50: "People inside" on the Centers board opens this page at the list of families inside.
         if (this.route.snapshot.fragment === 'inside')
@@ -870,7 +871,12 @@ export class LiveCentreProfiles {
       } catch (e) {
         if (g === this.generation)
           this.readinessError.set(
-            e instanceof ApiError && [403, 404].includes(e.status) ? 'This center has no readiness record you can see.' : describeError(e),
+            // EC-8 (25 Dec 2026): a refusal is about a family inside this person can't see, not about the center's record.
+            e instanceof ApiError && e.status === 403
+              ? readinessReasonLabel('READINESS_MEMBER_SCOPE')
+              : e instanceof ApiError && e.status === 404
+                ? 'This center has no readiness record you can see.'
+                : describeError(e),
           );
       }
     }
@@ -888,6 +894,7 @@ export class LiveCentreProfiles {
       const v = configId ? await this.configApi.get(configId, signal) : null;
       if (g !== this.generation) return;
       this.setupView.set(v);
+      this.setupError.set('');
       this.setupKnown.set(true);
     } catch (e) {
       if (g === this.generation) this.setupError.set(describeError(e));
@@ -1068,14 +1075,17 @@ export class LiveCentreProfiles {
         if (g !== this.generation) return;
         this.apply(c);
         this.dialog.set('');
-        if (endsApproval) void this.loadOperations(g, c.id);
+        const opensSetup = endsApproval && this.setupAfterSave;
+        if (endsApproval && !opensSetup) void this.loadOperations(g, c.id);
         const said = centreCommandCopy(kind, receipt, c, wasShared, this.canShare());
         this.toasts.success(said.toast);
         this.notice.set(said.notice);
         if (this.id !== c.id) await this.router.navigate(['/sakuna/centre-profiles/profile', c.id], { replaceUrl: true });
-        else if (endsApproval && kind === 'save' && this.readinessAfterSave) {
-          this.readinessAfterSave = false;
-          await this.router.navigate(['/sakuna/centre-readiness', c.id]);
+        else if (opensSetup) {
+          this.setupAfterSave = false;
+          // Read first: Setup opened on the older record had no "Link to the new profile" in it.
+          await this.loadOperations(g, c.id);
+          if (g === this.generation && !this.dialog()) this.openSetup('rooms');
         }
       } catch (e) {
         if (g === this.generation) {
@@ -1204,8 +1214,11 @@ export class LiveCentreProfiles {
   );
   /** FI-1 (24 Dec 2026): Save pressed on a change that ends the readiness approval: asked first, in a dialog. */
   readonly confirmEnds = signal(false);
-  /** FI-1: after that save, the center's readiness page opens, where it is sent for approval again. */
-  private readinessAfterSave = false;
+  /**
+   * FI-1, EC-5 (25 Dec 2026): after that save the center's Setup opens at "Link to the new profile". The readiness page
+   * opened before could show and send nothing until that was pressed, and didn't say so.
+   */
+  private setupAfterSave = false;
   save(confirmed = false) {
     if (!this.canEdit()) return;
     const c = this.record(),
@@ -1228,7 +1241,7 @@ export class LiveCentreProfiles {
       return;
     }
     this.confirmEnds.set(false);
-    this.readinessAfterSave = !!c && confirmed && this.canOpenReadiness();
+    this.setupAfterSave = !!c && confirmed && this.canLinkSetup();
     this.write('save', profile, (key, guard) =>
       c ? this.api.edit(c.id, profile, key, guard) : this.api.create(profile, key.client_uuid, guard),
     );
@@ -1438,6 +1451,11 @@ export class LiveCentreProfiles {
   canOpenSetup() {
     const p = this.access.current();
     return canOpenSub(p, 'sakuna', 'centre-configuration') && can(p, 'sakuna', 'Centre configuration', 'View');
+  }
+  /** EC-5: this person can press "Link to the new profile" in Setup. */
+  canLinkSetup() {
+    const p = this.access.current();
+    return this.actual() && this.canOpenSetup() && can(p, 'sakuna', 'Centre configuration', 'Edit configuration inventory');
   }
   closeDialog() {
     if (this.dialog() === 'setup' && this.setupForm()?.unsaved() && !confirm('Close and discard unsaved setup changes?')) return;
@@ -1751,6 +1769,10 @@ export class LiveCentreProfiles {
   readonly sendBlockers = computed<SendBlocker[]>(() => {
     const r = this.readiness();
     if (!r) return [];
+    if (!r.basis && this.profileChanged())
+      return [
+        { text: 'The center’s profile changed after its Setup was made. Open Setup and press Link to the new profile.', part: 'rooms' },
+      ];
     if (!r.basis) return [{ text: 'The center’s rooms can’t be read yet. Start its setup first.', part: 'rooms' }];
     // Room limits and access are read from Setup, so whoever sends needs to see it.
     if (!this.setupView())
@@ -1789,11 +1811,14 @@ export class LiveCentreProfiles {
     const k = this.readiness()?.capabilities;
     return !!k?.prepare && !!k.submit;
   }
-  /** The rooms as Setup holds them now differ from what was last sent. */
+  /** EC-5: the center's profile is newer than the one its Setup is linked to. */
+  private readonly profileChanged = computed(() => !!this.readiness()?.applicability?.reasons.includes('READINESS_SOURCE_CHANGED'));
+  /** The rooms as Setup holds them now differ from what was last sent, or its profile does. */
   readonly setupChanged = computed(() => {
     const r = this.readiness(),
       m = r?.declaration?.material;
     if (!r || !m) return false;
+    if (this.profileChanged()) return true;
     if (r.applicability.reasons.some((x) => ['APPROVED_MATERIAL_CHANGED', 'EVIDENCE_NOT_CURRENT', 'ROOM_SET_CHANGED'].includes(x)))
       return true;
     if (this.staleEvidence().length) return true;
@@ -1841,7 +1866,7 @@ export class LiveCentreProfiles {
       case 'approved':
         return 'Approved ' + this.dateOnly(d?.decision?.recorded_at);
       case 'changed':
-        return 'Setup changed since the last approval';
+        return (this.profileChanged() ? 'Profile' : 'Setup') + ' changed since the last approval';
       case 'stopped':
         return 'Approved ' + this.dateOnly(d?.decision?.recorded_at) + ', but check-in is stopped';
       case 'submitted':
@@ -2029,7 +2054,7 @@ export class LiveCentreProfiles {
   }
   /** What comes next for a center that changed after it was sent, for the person looking. */
   private sentOldLine(): string {
-    const profile = !!this.readiness()?.applicability.reasons.includes('READINESS_SOURCE_CHANGED');
+    const profile = this.profileChanged();
     if (this.sendsAgain())
       return (
         (profile

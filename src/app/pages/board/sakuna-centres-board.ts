@@ -132,6 +132,8 @@ interface Card {
   why: string;
   /** R13: what this person can do about a lapsed approval on the readiness page. */
   reapprove: '' | 'send' | 'review';
+  /** EC-5: its profile changed, so its Setup is linked again first, on the center's own page. */
+  relink?: boolean;
   /** When the people inside last changed (the readiness counter). */
   updated: string | null;
   /** Setup parts saved, of five (null: the setup was not read). */
@@ -223,7 +225,7 @@ type View = 'grid' | 'list' | 'map';
               <div class="cacts">
                 @if (checkable(c)) { <a class="btn soft" [routerLink]="checkInLink()" [queryParams]="{ center: c.id }">Check in</a> }
                 <!-- R13: a lapsed approval leads to getting it approved again, for someone who can act there. -->
-                @if (reapproveLabel(c); as r) { <a class="btn" [routerLink]="['/sakuna/centre-readiness', c.id]">{{ r }}</a> }
+                @if (reapproveLabel(c); as r) { <a class="btn" [routerLink]="[c.relink ? '/sakuna/evacuation-centres/profile' : '/sakuna/centre-readiness', c.id]">{{ r }}</a> }
                 @else { <a class="btn" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }
               </div>
             </article>
@@ -241,7 +243,7 @@ type View = 'grid' | 'list' | 'map';
               <td data-label="How full" class="hf"><span class="lfull">@if (c.counts) { {{ inside(c) }} }<span class="s">{{ ofText(c) }}</span></span><span class="cbar thin" aria-hidden="true"><i [class]="'used tone-' + bandTone(c)" [style.width.%]="usedPct(c)"></i><i class="held" [style.width.%]="heldPct(c)"></i></span>@if (insideLink(c)) { <a class="inlink" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" fragment="inside">People inside ({{ fmt(c.counts!.present) }})</a> }</td>
               <td data-label="Setup">@if (setup(c); as s) { <span [class]="'tag tone-' + (c.setupDone === 4 ? 'green' : 'slate')">{{ s }}</span> } @else { <span class="s">Not shown</span> }</td>
               <td data-label="Last change"><span class="s">{{ counted(c) }}</span></td>
-              <td class="act">@if (checkable(c)) { <a class="btn small soft" [routerLink]="checkInLink()" [queryParams]="{ center: c.id }">Check in</a> } @else if (reapproveLabel(c); as r) { <a class="btn small" [routerLink]="['/sakuna/centre-readiness', c.id]">{{ r }}</a> } @else { <a class="btn small" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }</td>
+              <td class="act">@if (checkable(c)) { <a class="btn small soft" [routerLink]="checkInLink()" [queryParams]="{ center: c.id }">Check in</a> } @else if (reapproveLabel(c); as r) { <a class="btn small" [routerLink]="[c.relink ? '/sakuna/evacuation-centres/profile' : '/sakuna/centre-readiness', c.id]">{{ r }}</a> } @else { <a class="btn small" [routerLink]="['/sakuna/evacuation-centres/profile', c.id]" [attr.aria-label]="'Open ' + c.name">Open</a> }</td>
             </tr>
           }</tbody>
         </table></div>
@@ -630,6 +632,7 @@ export class SakunaCentresBoard {
             ready: readinessNow(v),
             why: lapseReason(v),
             reapprove: reapproval(v),
+            relink: !!v.applicability?.reasons.includes('READINESS_SOURCE_CHANGED'),
             updated: v.counter?.updated_at ?? null,
           };
         }),

@@ -223,6 +223,12 @@ export class LiveCentreReadiness {
   readonly listBusy = signal(false);
   /** The empty state and the list offer the center directory only to someone who can open it. */
   readonly canOpenDirectory = computed(() => canOpenSub(this.access.current(), 'sakuna', 'centre-profiles'));
+  /** EC-5 (25 Dec 2026): a center whose profile changed is linked again in its Setup, for someone who can open it. */
+  readonly canOpenSetup = computed(
+    () =>
+      canOpenSub(this.access.current(), 'sakuna', 'centre-configuration') &&
+      can(this.access.current(), 'sakuna', 'Centre configuration', 'View'),
+  );
   readonly detail = signal<RView | null>(null);
   readonly latest = signal<RView | null>(null);
   readonly draft = signal<Draft>(blank());

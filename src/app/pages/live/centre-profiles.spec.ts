@@ -232,7 +232,7 @@ describe('S05-A1 connected center screens', () => {
     page.record.set(sharedCentre() as any);
     expect(page.saveEndsNote()).toContain('inside now. This center is shared with residents now. Saving any change ends sharing.');
   });
-  it('FI-1 (24 Dec 2026): a save that ends the readiness approval asks first, then opens the readiness page to send it again', async () => {
+  it('FI-1 (24 Dec 2026): a save that ends the readiness approval asks first, and says what comes after it', async () => {
     const { page, fixture, api } = await setup();
     page.readiness.set({
       declaration: { state: 'approved', decision: { kind: 'approved' } },
@@ -248,15 +248,10 @@ describe('S05-A1 connected center screens', () => {
     const dlg = (fixture.nativeElement as HTMLElement).querySelector('app-confirm-dialog')!;
     expect(dlg.textContent).toContain('Check-in at Sample center stops');
     expect(dlg.textContent).toContain('3 people are inside now. People inside stay recorded.');
-    expect(dlg.textContent).toContain('Save and send for approval');
+    // EC-5 (25 Dec 2026): what works next is in Setup; the readiness page could send nothing until then.
+    expect(dlg.textContent).toContain('Save and open Setup');
+    expect(dlg.textContent).toContain('After saving, its Setup opens. Press Link to the new profile,');
     expect(dlg.textContent).toContain('Don’t save');
-    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
-    api.get.mockResolvedValue(centre(2));
-    page.save(true);
-    await until(() => nav.mock.calls.some((c) => JSON.stringify(c[0]) === JSON.stringify(['/sakuna/centre-readiness', 'centre'])));
-    expect(api.edit).toHaveBeenCalledTimes(1);
-    expect(page.confirmEnds()).toBe(false);
   });
   it('after sharing, says it is shared and until when, not "saved"', async () => {
     pin();
@@ -1267,6 +1262,74 @@ describe('center page: Readiness sends what Setup holds', () => {
     expect(box.textContent).toContain('Its Setup has to be linked to the new profile, then it has to be sent again.');
     expect(button('Approve', box)!.disabled).toBe(true);
     expect(button('Ask for changes', box)!.disabled).toBe(true);
+  });
+  const approvedOne = (reasons: string[], over: object = {}) =>
+    readiness({
+      declaration: {
+        id: 'd',
+        version: 3,
+        material_version: 2,
+        state: 'approved',
+        decision: { kind: 'approved', recorded_at: '2026-12-12T01:00:00.000Z' },
+        material,
+      },
+      applicability: applies(...reasons),
+      ...over,
+    });
+  it('EC-5: a profile save that ends the approval opens Setup, once its newer record is read', async () => {
+    const { page: p, api, current } = await opened(approvedOne([]));
+    const { CentreReadinessApi } = await import('../../core/centre-readiness-api');
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    let answer!: (v: any) => void;
+    const read = vi.spyOn(CentreReadinessApi.prototype, 'get').mockReturnValue(new Promise((r) => (answer = r)));
+    const before = read.mock.calls.length;
+    api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
+    api.get.mockResolvedValue(centre(2));
+    p.setText('name', 'Synthetic renamed');
+    p.save();
+    expect(p.confirmEnds()).toBe(true);
+    p.save(true);
+    await until(() => read.mock.calls.length > before);
+    expect(p.dialog()).toBe('');
+    answer(approvedOne(['READINESS_SOURCE_CHANGED'], { basis: null }));
+    await until(() => p.dialog() === 'setup');
+    expect(p.setupPart()).toBe('rooms');
+    expect(api.edit).toHaveBeenCalledTimes(1);
+    expect(nav).not.toHaveBeenCalled();
+    // The card names the same step, not "Start its setup first".
+    expect(p.readyHead()).toBe('Profile changed since the last approval');
+    expect(p.sendBlockers()).toEqual([
+      { text: 'The center’s profile changed after its Setup was made. Open Setup and press Link to the new profile.', part: 'rooms' },
+    ]);
+    // Seeing the setup is not enough to link it.
+    const items = { 'Centre configuration': ['View'] };
+    expect(p.canLinkSetup()).toBe(true);
+    current.set({ id: 'actor', superAdmin: false, tabs: { sakuna: { subs: ['centre-configuration'], items } } } as any);
+    expect(p.canOpenSetup()).toBe(true);
+    expect(p.canLinkSetup()).toBe(false);
+  });
+  it('EC-5: someone who can’t link the setup reads who has to, and stays on the page', async () => {
+    const { page: p, fixture, el, api } = await opened(approvedOne([]));
+    vi.spyOn(p, 'canLinkSetup').mockReturnValue(false);
+    api.edit.mockResolvedValue({ entity_id: 'centre', version: 2 });
+    api.get.mockResolvedValue(centre(2));
+    p.setText('name', 'Synthetic renamed');
+    p.save();
+    fixture.detectChanges();
+    const ask = el.querySelector('app-confirm-dialog')!.textContent!;
+    expect(ask).toContain('After saving, someone who can change its Setup has to link it to the new profile');
+    expect(ask).not.toContain('open Setup');
+    p.save(true);
+    await until(() => !p.busy() && p.record()?.version === 2);
+    expect(p.dialog()).toBe('');
+  });
+  it.each([
+    [403, 'READINESS_MEMBER_SCOPE', 'Your access doesn’t cover every family at this center.'],
+    [403, 'OUT_OF_SCOPE', 'Your access doesn’t cover every family at this center.'],
+    [404, 'NOT_FOUND', 'This center has no readiness record you can see.'],
+  ])('EC-8: a readiness refused with %s %s says why', async (status, code, words) => {
+    const { el } = await opened(new ApiError(status, code, 'x'));
+    expect(el.querySelector('.cempty')!.textContent).toContain(words);
   });
   it('EC-4: a need of someone inside reads as check-in stopped for now, and a send the server would refuse isn’t sent', async () => {
     const rosa = { member_id: 'm1', room_id: 'r2', label: 'Rosa Sample', mobility: 'none', medical: 'required', assisted: 'none' };

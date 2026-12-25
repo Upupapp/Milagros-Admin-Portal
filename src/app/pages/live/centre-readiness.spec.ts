@@ -1296,6 +1296,30 @@ describe('center readiness list and guide', () => {
     expect(page.query()).toBe('');
     expect(api.centres).toHaveBeenLastCalledWith('', undefined, expect.anything());
   });
+  it('EC-5 (25 Dec 2026): after a profile change the page leads to its Setup, for someone who can open it', async () => {
+    const { fixture, page, api, el } = await render([], true, id);
+    const d = view();
+    d.basis = null;
+    d.applicability.reasons = ['READINESS_SOURCE_CHANGED'];
+    api.get.mockResolvedValue(d);
+    await page.open(id);
+    fixture.detectChanges();
+    expect(txt(el)).toContain('Link its Setup to the new profile first.');
+    expect(txt(el)).not.toContain('See Why on the left.');
+    expect(el.querySelector('a[href^="/sakuna/centre-configuration"]')).toBeNull();
+    const current = TestBed.inject(AccessService).current as unknown as ReturnType<typeof signal<Person>>,
+      sakuna = current().tabs['sakuna'];
+    current.set({
+      ...current(),
+      tabs: {
+        sakuna: { ...sakuna, subs: [...sakuna.subs, 'centre-configuration'], items: { ...sakuna.items, 'Centre configuration': ['View'] } },
+      },
+    });
+    fixture.detectChanges();
+    const link = el.querySelector('a[href^="/sakuna/centre-configuration"]')!;
+    expect(txt(link)).toBe('Open its Setup');
+    expect(link.getAttribute('href')).toBe('/sakuna/centre-configuration/overview?centre=' + id);
+  });
   it('the directory is offered only to someone who can open it', async () => {
     const { fixture, page, el } = await render([], false);
     page.query.set('Tawad');

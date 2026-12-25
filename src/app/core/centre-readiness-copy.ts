@@ -76,7 +76,8 @@ const reasons: Record<string, string> = {
   READINESS_OVERLAP: 'Some people are both present and reserved. Fix the duplicates before approval.',
   READINESS_PROJECTION_MISMATCH: 'Member room placements disagree. Match the records before approval.',
   READINESS_ROOM_UNAVAILABLE: 'A room is missing or no longer in use. Check the rooms in Setup on the center’s page.',
-  READINESS_SOURCE_CHANGED: 'The source changed. Compare the latest center details, check them and send them again.',
+  READINESS_SOURCE_CHANGED:
+    'The center’s profile changed after its Setup was made. Open its Setup, press Link to the new profile, save each piece of evidence again, then send it for approval.',
   READINESS_SYNTHETIC_SOURCE: 'This source can’t be used for readiness. Use the center’s own records.',
 };
 /**

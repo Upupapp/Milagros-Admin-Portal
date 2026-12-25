@@ -287,6 +287,17 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     await t.settle(() => t.names().length === 3 && !t.names().includes('TEST Center Three'));
   });
 
+  it('EC-5 (25 Dec 2026): a center whose profile changed leads to its own page, where its Setup is linked again', async () => {
+    const t = await open('/sakuna/evacuation-centres?status=lapsed', undefined, {
+      c2: { ...(records['c2'] as object), basis: null, applicability: { available: false, reasons: ['READINESS_SOURCE_CHANGED'] } },
+    });
+    await t.settle(() => t.names().join() === 'TEST Center Two' && !!t.body.querySelector('main .ccard .cacts a'));
+    const card = t.body.querySelector('main .ccard')!;
+    expect(card.textContent).toContain('The center’s profile changed after its Setup was made.');
+    const again = Array.from(card.querySelectorAll('.cacts a')).map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+    expect(again).toEqual([['Send for approval again', '/sakuna/evacuation-centres/profile/c2']]);
+  });
+
   it('EC-2 (25 Dec 2026): people inside are counted from the saved count when the list can’t be read; an unread record says so', async () => {
     const t = await open('/sakuna/evacuation-centres?status=in-use', undefined, {
       // Its profile was changed with 60 people inside: the server withholds the list and still sends the saved count.
