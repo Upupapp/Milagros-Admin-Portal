@@ -77,6 +77,16 @@ type Kind = 'assistance' | 'complete' | 'preparation';
 interface PendingRef {
   uuid: string;
   kind: Kind;
+  /** A plan's save only: where it can be looked for. */
+  plan?: PlanMark;
+}
+/** A plan being saved, without a name or anything typed: its family, the plan changed (none: a new one) and its version. */
+interface PlanMark {
+  family: string;
+  draft: string | null;
+  version: number;
+  /** The server's own time when the family was read, before the save went out. */
+  since: string;
 }
 /**
  * A save as it went out, in plain values. The server knows a repeat by its reference, for the same person, version and
@@ -755,9 +765,11 @@ export class LiveEvacuees {
     try {
       const raw = sessionStorage.getItem(key);
       if (raw) {
-        const p = JSON.parse(raw);
-        if (uuidPattern.test(p.uuid) && ['assistance', 'complete', 'preparation'].includes(p.kind))
-          this.pendingRef.set({ uuid: p.uuid, kind: p.kind });
+        const p = JSON.parse(raw) as PendingRef,
+          plan = p.kind === 'preparation' && typeof p.plan?.family === 'string' ? p.plan : null;
+        // A plan's mark from an older page says nothing about where to look. A plan records nothing at a center: it locks nothing.
+        if (uuidPattern.test(p.uuid) && (plan || ['assistance', 'complete'].includes(p.kind)))
+          this.pendingRef.set({ uuid: p.uuid, kind: p.kind, ...(plan && { plan }) });
       }
     } catch {
       /* No private payload is stored or restored. */
@@ -1103,7 +1115,11 @@ export class LiveEvacuees {
       this.receipt.set({ uuid: p.ref.uuid, id: d.id, version: d.version, kind });
       await this.router.navigate(['/sakuna/evacuee-monitoring/preparation', this.id, 'draft', d.id]);
       if (g === this.generation) {
-        const fresh = await this.api.preparation(d.id, this.controller.signal);
+        // The plan is saved: when it can't be read again, the server's answer to the save is shown, never an empty form.
+        const fresh = await this.api.preparation(d.id, this.controller.signal).catch((e) => {
+          if (e instanceof ApiError && [401, 403, 503].includes(e.status)) throw e;
+          return d;
+        });
         if (g === this.generation) this.applyPreparation(fresh);
       }
       return;
@@ -1116,9 +1132,9 @@ export class LiveEvacuees {
     await this.loadFamily(g, true);
     if (g === this.generation) this.unread.set(false);
   }
-  private write(kind: Kind, save: Omit<Sent, 'ref'>) {
+  private write(kind: Kind, save: Omit<Sent, 'ref'>, plan?: PlanMark) {
     if (this.pendingRef() || this.conflict() || this.readRequired()) return Promise.resolve();
-    const p: Sent = { ref: { uuid: crypto.randomUUID(), kind }, ...save };
+    const p: Sent = { ref: { uuid: crypto.randomUUID(), kind, ...(plan && { plan }) }, ...save };
     return this.run(async (g) => {
       this.remember(p.ref);
       this.pending = p;
@@ -1176,7 +1192,11 @@ export class LiveEvacuees {
     f.placement = null;
     f.transfer_id = null;
     const to = draft ?? c.aggregate;
-    this.write('preparation', { id: to.id, version: to.version, plan: f, edit: !!draft });
+    this.write(
+      'preparation',
+      { id: to.id, version: to.version, plan: f, edit: !!draft },
+      { family: c.aggregate.id, draft: draft?.id ?? null, version: to.version, since: c.server_time },
+    );
   }
   retry() {
     const p = this.pending;
@@ -1186,12 +1206,73 @@ export class LiveEvacuees {
   canRetry() {
     return !!this.pending && !this.conflict() && !this.access.viewingAs() && !!this.context();
   }
+  /** A plan still typed on this page goes out again instead (Try the same save again), which also opens it. */
   recoverySupported() {
-    return ['assistance', 'complete'].includes(this.pendingRef()?.kind ?? 'assistance');
+    return this.pendingRef()?.kind !== 'preparation' || !this.pending;
+  }
+  /** The page of the plan that still waits, while another one is open: it is checked there. */
+  readonly planElsewhere = computed(() => {
+    const p = this.pendingRef()?.plan;
+    if (!p || (this.view === 'preparation' && this.id === p.family && (this.draftId ?? null) === p.draft)) return null;
+    return ['/sakuna/evacuee-monitoring/preparation', p.family, ...(p.draft ? ['draft', p.draft] : [])];
+  });
+  /**
+   * A plan's save with no clear answer, once what was typed is gone (25 Dec 2026: after a reload nothing could be saved for any
+   * family until the tab was closed). The server keeps receipts for assistance only, so the plan itself is looked for. A first
+   * save that still comes in later does no harm beside a second one: a plan holds no room and counts nobody.
+   */
+  private checkPlan(m: PlanMark) {
+    if (this.planElsewhere() || this.access.viewingAs()) return;
+    void this.run(async (g) => {
+      const { saved } = await askSaved(
+        'NOT_FOUND',
+        () => this.findPlan(m),
+        () => this.api.get(m.family, this.controller.signal),
+      );
+      if (g !== this.generation) return;
+      this.clearPending();
+      if (!saved) this.notice.set('It was not saved. Enter it again, then save.');
+      else if ('member_ids' in saved) {
+        this.applyPreparation(saved);
+        this.notice.set('Found what was saved. Nothing was saved again.');
+      } else
+        this.notice.set(
+          `The plan was saved on ${this.when(saved.created_at)}, but it can’t be opened from here. If you still need it, enter it again and save.`,
+        );
+    });
+  }
+  /**
+   * The plan as that save changed it, or the line in the family's history that says it was made; else the server's "not found".
+   * A check-in the same person began since leaves the same line. The advice is right then too: enter the plan again if needed.
+   */
+  private async findPlan(m: PlanMark): Promise<EvacPreparation | EvacHistory> {
+    if (m.draft) {
+      const now = await this.api.preparation(m.draft, this.controller.signal);
+      if (now.version > m.version) return now;
+    } else {
+      const seen = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const p = await this.api.history(m.family, cursor, this.controller.signal);
+        const line = p.items.find(
+          (h) =>
+            h.action === 'draft_create' &&
+            h.acting_person_id === this.access.current().id &&
+            h.snapshot.version === m.version &&
+            Date.parse(h.created_at) >= Date.parse(m.since),
+        );
+        if (line) return line;
+        cursor = p.next_cursor ?? undefined;
+        if (cursor && seen.has(cursor)) throw Error('The list kept repeating, so it’s still unclear what was saved. Try again.');
+        if (cursor) seen.add(cursor);
+      } while (cursor);
+    }
+    throw new ApiError(404, 'NOT_FOUND', 'No plan under that save');
   }
   recover() {
     const ref = this.pendingRef(),
       uuid = ref?.uuid ?? this.recoveryInput().trim();
+    if (ref?.plan) return this.checkPlan(ref.plan);
     if (!uuidPattern.test(uuid) || !this.recoverySupported() || !this.can('Record evacuee assistance') || this.access.viewingAs()) return;
     void this.run(async (g) => {
       const ask = () => this.api.command(uuid, this.controller.signal),

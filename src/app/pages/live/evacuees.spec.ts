@@ -6,7 +6,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { API_SESSION_KEY } from '../../core/session';
-import { EvacuationApi, EvacBundle, EvacAssistance, EvacPreparation } from '../../core/evacuation-api';
+import { EvacuationApi, EvacBundle, EvacAssistance, EvacHistory, EvacPreparation } from '../../core/evacuation-api';
 import { Toasts } from '../../core/toast';
 import { BarangayIds } from '../../core/incident-register-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
@@ -1604,5 +1604,145 @@ describe('A4 (25 Dec 2026): a dropped line or a failed read never empties a fami
       .map((t) => t.text)
       .join(' ');
     expect(said).toContain('Nothing was saved for Synthetic canonical family: your last save was refused.');
+  });
+});
+
+describe('A family’s plan (25 Dec 2026): a save with no clear answer can be checked after a reload', () => {
+  beforeEach(() => sessionStorage.clear());
+  const KEY = 'milagros-s06-pending:actor:session-a';
+  const lost = () => new ApiError(0, 'NETWORK', 'lost');
+  /** The line the family's history gets when a plan is made. */
+  const made = (over: Partial<EvacHistory> = {}): EvacHistory => ({
+    id: 'line-a',
+    version: 1,
+    created_at: '2026-10-16T00:05:00Z',
+    updated_at: '2026-10-16T00:05:00Z',
+    aggregate_id: 'registry-a',
+    action: 'draft_create',
+    actor_user_id: 'actor-user',
+    acting_person_id: 'actor',
+    snapshot: family().aggregate,
+    detail: null,
+    ...over,
+  });
+  /** A plan's page, with the saved plan `draft` open on it or a new one. */
+  async function openPlan(draft?: string) {
+    const s = await setup('preparation');
+    if (draft) {
+      s.params.next(
+        new Map([
+          ['id', 'registry-a'],
+          ['draftId', draft],
+        ]),
+      );
+      await until(
+        () => !!s.page.preparation() && !s.page.busy(),
+        () => s.fixture.detectChanges(),
+      );
+    }
+    s.page.selectMember('member-a', true);
+    s.page.setPreparation('destination', 'Covered court');
+    return s;
+  }
+  /** Saved without an answer, then the page is opened again: what was typed is gone, the mark is not. */
+  async function reload(draft?: string) {
+    const s = await openPlan(draft);
+    (draft ? s.api.editPreparation : s.api.createPreparation).mockRejectedValueOnce(lost());
+    s.page.savePreparation();
+    await waitIdle(s.page);
+    s.fixture.destroy();
+    const again = TestBed.createComponent(LiveEvacuees),
+      next = again.componentInstance,
+      settle = (ready: () => boolean) => until(ready, () => again.detectChanges()),
+      control = (name: string) =>
+        Array.from((again.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('section.note button, section.note a')).find(
+          (b) => b.textContent!.trim() === name,
+        );
+    await settle(() => !!next.record() && !next.busy());
+    expect(next.canWrite('Manage evacuation')).toBe(false);
+    return { ...s, next, settle, control };
+  }
+  const NOT_SAVED = 'It was not saved. Enter it again, then save.';
+
+  it('a new plan that never arrived: nothing of it is kept but where to look, and it can be entered again', async () => {
+    const { next, api, settle, control } = await reload();
+    expect(JSON.parse(sessionStorage.getItem(KEY)!)).toEqual({
+      uuid: api.createPreparation.mock.calls[0][2].client_uuid,
+      kind: 'preparation',
+      plan: { family: 'registry-a', draft: null, version: 1, since: '2026-10-16T00:00:00Z' },
+    });
+    // An older plan of theirs and someone else's are not taken for it.
+    const others = [made({ created_at: '2026-10-15T23:00:00Z' }), made({ acting_person_id: 'someone-else' })];
+    api.history.mockResolvedValue({ items: others, next_cursor: null });
+    control('Check what was saved')!.click();
+    await settle(() => !next.pendingRef() && !next.busy());
+    expect(next.notice()).toBe(NOT_SAVED);
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(next.canWrite('Manage evacuation')).toBe(true);
+    expect(api.createPreparation).toHaveBeenCalledTimes(1);
+  });
+  it('a new plan that is in is found in the family’s history, however long that is', async () => {
+    const { next, api, settle, control } = await reload();
+    api.history.mockImplementation(async (_id: string, cursor?: string) =>
+      cursor ? { items: [made()], next_cursor: null } : { items: [made({ action: 'register_identity_only' })], next_cursor: 'page-2' },
+    );
+    control('Check what was saved')!.click();
+    await settle(() => !next.pendingRef() && !next.busy());
+    expect(next.notice()).toBe(
+      `The plan was saved on ${next.when('2026-10-16T00:05:00Z')}, but it can’t be opened from here. If you still need it, enter it again and save.`,
+    );
+    expect(api.createPreparation).toHaveBeenCalledTimes(1);
+  });
+  it('a changed plan that is in is shown as it was saved', async () => {
+    const { next, api, settle, control } = await reload('draft-a');
+    api.preparation.mockResolvedValue({ ...preparation(), version: 2, destination: 'Covered court' });
+    control('Check what was saved')!.click();
+    await settle(() => !next.pendingRef() && !next.busy());
+    expect(next.notice()).toBe('Found what was saved. Nothing was saved again.');
+    expect(next.preparationFields().destination).toBe('Covered court');
+    expect(api.editPreparation).toHaveBeenCalledTimes(1);
+  });
+  it('a changed plan that never arrived stays as it was and can be changed again', async () => {
+    const { next, settle, control } = await reload('draft-a');
+    control('Check what was saved')!.click();
+    await settle(() => !next.pendingRef() && !next.busy());
+    expect(next.notice()).toBe(NOT_SAVED);
+    expect(next.preparationFields().destination).toBe('Draft destination');
+    expect(next.canWrite('Manage evacuation')).toBe(true);
+  });
+  it('a check with no answer leaves it to be checked again', async () => {
+    const { next, api, settle, control } = await reload();
+    api.history.mockRejectedValueOnce(lost());
+    control('Check what was saved')!.click();
+    await settle(() => !!next.error() && !next.busy());
+    expect(next.pendingRef()?.kind).toBe('preparation');
+    expect(sessionStorage.getItem(KEY)).not.toBeNull();
+    expect(control('Check what was saved')).toBeDefined();
+  });
+  it('another family’s page leads to the plan that waits', async () => {
+    const { params, next, settle, control } = await reload();
+    params.next(new Map([['id', 'registry-b']]));
+    await settle(() => !!control('Open that plan to check it') && !next.busy());
+    expect(control('Open that plan to check it')!.getAttribute('href')).toBe('/sakuna/evacuee-monitoring/preparation/registry-a');
+    expect(control('Check what was saved')).toBeUndefined();
+  });
+  it('a mark from an older page, which doesn’t say where to look, locks nothing', async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ uuid: '11111111-1111-4111-8111-111111111111', kind: 'preparation' }));
+    const { page } = await setup('preparation');
+    expect(page.pendingRef()).toBeNull();
+    expect(page.canWrite('Manage evacuation')).toBe(true);
+  });
+  it('a plan that was saved but can’t be read again is shown as saved, never as an empty form', async () => {
+    const { page, api, fixture } = await openPlan('draft-a');
+    api.editPreparation.mockResolvedValue({ ...preparation(), version: 2, destination: 'Covered court' });
+    api.preparation.mockRejectedValueOnce(lost());
+    page.savePreparation();
+    await until(
+      () => page.preparation()?.version === 2 && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    expect(page.error()).toBe('');
+    expect(page.preparationFields()).toMatchObject({ member_ids: ['member-a'], destination: 'Covered court' });
+    expect(page.pendingRef()).toBeNull();
   });
 });
