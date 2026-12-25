@@ -128,6 +128,16 @@ describe('QR scan log: Check a Resident ID', () => {
     });
   }
 
+  it('says when the scanner itself didn’t load, instead of asking for a sharper photo', async () => {
+    const s = setup();
+    s.reader.image.mockRejectedValue(new TypeError('Failed to fetch dynamically imported module: https://portal/chunk-A.js'));
+    s.place('MSWDO counter');
+    await s.upload();
+    s.fixture.detectChanges();
+    expect(s.text()).toContain("The scanner couldn't load. Check your connection and reload the page.");
+    expect(s.text()).not.toContain('No QR code was found');
+  });
+
   it('says plainly when an image has no QR, and sends nothing', async () => {
     const post = vi.fn();
     const s = setup(post);

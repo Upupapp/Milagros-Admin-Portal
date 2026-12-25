@@ -81,6 +81,24 @@ describe('Local relief QR capture', () => {
     expect(x.page.message()).toContain('No readable QR');
     expect(x.decoded).not.toHaveBeenCalled();
   });
+  it('a scanner that didn’t load is not the camera’s fault nor the picture’s: staff type the code instead', async () => {
+    const x = await setup(),
+      dropped = new TypeError('Failed to fetch dynamically imported module: https://portal/chunk-A.js');
+    const says = "The scanner couldn't load. Type the code under the relief QR, or check your connection and reload the page.";
+    x.reader.camera.mockRejectedValue(dropped);
+    await x.page.start();
+    expect(x.page.message()).toBe(says);
+    expect(x.page.active()).toBe(false);
+    expect(x.stop).toHaveBeenCalled();
+    x.page.message.set('');
+    x.reader.image.mockRejectedValue(dropped);
+    await x.page.readImage(imageEvent(new File(['x'], 'qr.png', { type: 'image/png' })));
+    expect(x.page.message()).toBe(says);
+    // Any other camera fault still reads as one.
+    x.reader.camera.mockRejectedValue(new Error('in use'));
+    await x.page.start();
+    expect(x.page.message()).toContain('Camera could not start');
+  });
   it('stops a decoder that finishes opening after its first result or destruction', async () => {
     const x = await setup(),
       stopReader = vi.fn();

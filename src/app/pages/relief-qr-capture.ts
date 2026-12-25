@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ElementRef, ViewChild, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { QrReader } from '../core/qr-reader';
+import { QrReader, scannerNotLoaded } from '../core/qr-reader';
 import { Icon } from '../core/ui';
 
 @Component({
@@ -138,7 +138,8 @@ export class ReliefQrCapture {
         this.message.set(
           error instanceof DOMException && error.name === 'NotAllowedError'
             ? 'Camera permission was denied. Read a QR image or type the code under the relief QR.'
-            : 'Camera could not start. Read a QR image or type the code under the relief QR.',
+            : scannerNotLoaded(error, 'Type the code under the relief QR') ||
+                'Camera could not start. Read a QR image or type the code under the relief QR.',
         );
       }
     } finally {
@@ -173,9 +174,12 @@ export class ReliefQrCapture {
     try {
       const text = await this.reader.image(file);
       if (generation === this.generation && !this.disabled()) this.accept(text, 'image');
-    } catch {
+    } catch (error) {
       if (generation === this.generation)
-        this.message.set('No readable QR was found. Try a clearer image or type the code under the relief QR.');
+        this.message.set(
+          scannerNotLoaded(error, 'Type the code under the relief QR') ||
+            'No readable QR was found. Try a clearer image or type the code under the relief QR.',
+        );
     } finally {
       if (generation === this.generation) this.working.set(false);
     }

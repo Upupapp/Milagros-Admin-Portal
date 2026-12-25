@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ElementRef, ViewChild, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { QrReader } from '../core/qr-reader';
+import { QrReader, scannerNotLoaded } from '../core/qr-reader';
 
 @Component({
   selector: 'app-family-record-capture',
@@ -105,7 +105,8 @@ export class FamilyRecordCapture {
         this.message.set(
           error instanceof DOMException && error.name === 'NotAllowedError'
             ? 'Camera permission was denied. Read a QR image or enter the readable reference.'
-            : 'Camera could not start. Read a QR image or enter the readable reference.',
+            : scannerNotLoaded(error, 'Enter the readable reference') ||
+                'Camera could not start. Read a QR image or enter the readable reference.',
         );
       }
     } finally {
@@ -137,9 +138,12 @@ export class FamilyRecordCapture {
     try {
       const text = await this.reader.image(file);
       if (generation === this.generation && !this.disabled()) this.accept(text);
-    } catch {
+    } catch (error) {
       if (generation === this.generation)
-        this.message.set('No readable QR was found. Try a clearer image or enter the readable reference.');
+        this.message.set(
+          scannerNotLoaded(error, 'Enter the readable reference') ||
+            'No readable QR was found. Try a clearer image or enter the readable reference.',
+        );
     } finally {
       if (generation === this.generation) this.working.set(false);
     }
