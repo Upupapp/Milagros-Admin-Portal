@@ -61,10 +61,10 @@ export function incidentSeverity(reviewed?: string | null, reported?: string | n
   imports: [RouterLink, Icon, IncidentProgress, StepProgress],
   template: `
     @let v = view();
-    <div class="top"><span class="ref">{{ v.ref }}</span><span [class]="'tag dot tone-' + v.status.tone">{{ v.status.label }}</span>
+    <div class="head"><div class="top"><span class="ref">{{ v.ref }}</span><span [class]="'tag dot tone-' + v.status.tone">{{ v.status.label }}</span>
       @for (t of v.tags; track t.label) { <span [class]="'tag tone-' + t.tone">{{ t.label }}</span> }</div>
     <h2>{{ v.title }}</h2>
-    <p class="line">{{ v.line }}</p>
+    <p class="line">{{ v.line }}</p></div>
     @if (v.legacy; as l) {
       <app-step-progress label="Status of this older-app report" [steps]="l.statuses" [states]="legacyStates(l)" [app]="v.app" doneLabel="Closed" />
     } @else {
@@ -91,7 +91,13 @@ export function incidentSeverity(reviewed?: string | null, reported?: string | n
     </div>
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    :host { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; container: panel / inline-size; }
+    .head { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+    /* As wide as the page (under a short list), the reference and the tags stand at the end of the title's line. */
+    @container panel (min-width: 640px) {
+      .head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-1) var(--s-4); }
+      .head h2 { grid-area: 1 / 1; } .head .top { grid-area: 1 / 2; } .head .line { grid-column: 1 / -1; }
+    }
     .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
     .ref { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
     .tag { display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-0) var(--s-2); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }

@@ -278,7 +278,8 @@ const TYPE_ICON: Record<string, string> = {
       .toolbar .fp select { min-width: 0; }
       .toolbar .layout { flex: 1 1 100%; margin-left: 0; } .toolbar .layout button { flex: 1 1 0; justify-content: center; }
     }
-    .mapsplit { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s-4); align-items: stretch; } .mapsplit.solo, .mapsplit.few { grid-template-columns: minmax(0, 1fr); }
+    /* The list needs 36rem for its six columns; the map and the details take the rest, and go above it under 1300px. */
+    .mapsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(36rem, 1fr); gap: var(--s-4); align-items: stretch; } .mapsplit.solo, .mapsplit.few { grid-template-columns: minmax(0, 1fr); }
     /* The map is as tall as the list beside it, up to the window's height, and stays in view while a longer list scrolls. */
     .mapside { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; position: sticky; top: var(--s-4); max-height: calc(100vh - 2 * var(--s-4)); }
     .mapside > .mapcard { flex: 1 1 auto; min-height: 0; } .mapside > .bpanel { position: relative; top: auto; align-self: stretch; } .bpanel > app-incident-panel { flex: 1 1 auto; }
@@ -288,8 +289,8 @@ const TYPE_ICON: Record<string, string> = {
     .mapsplit.few > .bcard { order: -1; }
     .few > .mapside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); position: static; max-height: none; } .few > .mapside > .bpanel { order: 1; }
     .px { position: absolute; top: var(--s-2); right: var(--s-2); width: var(--ctl-sm); height: var(--ctl-sm); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); cursor: pointer; } .px:hover { background: var(--paper); color: var(--ink); }
+    @media (max-width: 1300px) { .mapsplit { grid-template-columns: minmax(0, 1fr); } .mapside, .opened > .mapside { position: static; max-height: none; min-height: 0; } }
     @media (max-width: 1100px) {
-      .mapsplit { grid-template-columns: minmax(0, 1fr); } .mapside, .opened > .mapside { position: static; max-height: none; min-height: 0; }
       .few > .mapside { grid-template-columns: minmax(0, 1fr); } .few > .mapside > .bpanel { order: 0; }
     }
     .blist.compact td { padding: var(--s-2); } .blist.compact .t { font-size: var(--fs-sm); white-space: nowrap; } .t2 { display: block; color: var(--ink); }
@@ -402,16 +403,17 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
   }
 
   /**
-   * Edge case T2 (25 Dec 2026): under 1100px the panel sits below the whole list (or over the map, above it), so a tap on a
+   * Edge case T2 (25 Dec 2026): under 1100px the panel sits below the whole list (under 1300px over the map, above it), so a tap on a
    * report brings the panel into view; before, the tap seemed to do nothing. On a wide screen the page stays put, but for a
    * panel under a short list: that one comes into view once a double click (which opens the report) had its time.
    */
   protected pick(x: RegisterItem) {
     this.pickedKey.set(x.kind + x.id);
     this.opened.set(true);
-    const panel = this.panelEl();
-    if (panel) showPanel(panel, 1100);
-    else afterNextRender({ read: () => showPanel(this.panelEl(), 1100) }, { injector: this.injector });
+    const panel = this.panelEl(),
+      below = this.layout() === 'map' && this.mapped() ? 1300 : 1100;
+    if (panel) showPanel(panel, below);
+    else afterNextRender({ read: () => showPanel(this.panelEl(), below) }, { injector: this.injector });
     clearTimeout(this.later);
     if (this.few()) this.later = setTimeout(() => this.reveal(), 300);
   }
