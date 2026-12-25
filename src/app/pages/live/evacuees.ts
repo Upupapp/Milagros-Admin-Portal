@@ -40,6 +40,11 @@ export const aidTime = manilaOffset;
 /** A refusal the server answered for certain (a 4xx with its own code): nothing was saved, so the form stays open. */
 const refused = (e: unknown) =>
   e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && !!e.code && !e.code.startsWith('HTTP_');
+/**
+ * The server looks at the person's access and the family's record before it looks for a save it already has. So when the
+ * same save is sent again, these answers say nothing about its first sending, which may be in (25 Dec 2026).
+ */
+const saysNothing = (e: unknown) => e instanceof ApiError && ([401, 403, 404].includes(e.status) || DATA_PROBLEMS.includes(e.code));
 import { loadApiSession } from '../../core/session';
 import {
   EvacuationApi,
@@ -1052,7 +1057,8 @@ export class LiveEvacuees {
     if (plan) return edit ? this.api.editPreparation(id, plan, key) : this.api.createPreparation(id, plan, key);
     return this.api.completeAssistance(id, source, key);
   }
-  private async send(g: number, p: Sent) {
+  /** `again`: the same save sent once more, after its first sending got no clear answer. */
+  private async send(g: number, p: Sent, again = false) {
     const key = this.storageKey(),
       family = this.shown()?.display.family_name;
     let result: unknown;
@@ -1062,7 +1068,7 @@ export class LiveEvacuees {
       // The server said no, so nothing was saved and nothing waits to be checked (A4, 25 Dec 2026: the reference it left
       // behind locked every form after a Refresh or a reload), also when its page was left before the answer. Only an
       // unknown outcome (no answer, a time-out, a server failure) keeps the save reference.
-      const no = isStaleWrite(e) || refused(e);
+      const no = isStaleWrite(e) || (refused(e) && !(again && saysNothing(e)));
       if (no) this.forget(key, p.ref.uuid);
       if (g !== this.generation) {
         // The page doesn't show that family anymore, or its line dropped: the person still learns it, if it is still them.
@@ -1173,7 +1179,7 @@ export class LiveEvacuees {
   retry() {
     const p = this.pending;
     if (!p || this.conflict() || this.access.viewingAs() || !this.context()) return;
-    void this.run((g) => this.send(g, p));
+    void this.run((g) => this.send(g, p, true));
   }
   canRetry() {
     return !!this.pending && !this.conflict() && !this.access.viewingAs() && !!this.context();

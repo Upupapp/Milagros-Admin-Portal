@@ -1488,6 +1488,23 @@ describe('A4 (25 Dec 2026): a dropped line or a failed read never empties a fami
     expect(next.pendingRef()).toBeNull();
     expect(next.canWrite('Record evacuee assistance')).toBe(true);
   });
+  it('an access refused when the same save is sent again says nothing about the first sending: it still waits to be checked', async () => {
+    const { page, api, settle, button, sent } = await saveUnanswered();
+    api.recordAssistance.mockRejectedValueOnce(new ApiError(403, 'SUB_FORBIDDEN', 'server words'));
+    button('Try the same save again')!.click();
+    await settle(() => !page.shown() && !page.busy());
+    expect(page.pendingRef()?.uuid).toBe(sent[2].client_uuid);
+    // The access is back. The first sending may be in, so the text is not offered as something new to save.
+    button('Try again')!.click();
+    await settle(() => !!page.shown() && !page.busy());
+    expect(page.aid().kind).toBe('Food pack');
+    expect(page.notice()).toBe(STILL_HERE);
+    expect(page.canWrite('Record evacuee assistance')).toBe(false);
+    button('Try the same save again')!.click();
+    await settle(() => api.recordAssistance.mock.calls.length === 3 && !page.busy());
+    expect(api.recordAssistance.mock.calls[2]).toEqual(sent);
+    expect(page.pendingRef()).toBeNull();
+  });
   it('once Check what was saved finds that save, what was typed for it never comes back as unsaved', async () => {
     const { page, api, el, settle, button, sent } = await saveUnanswered();
     api.context.mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'withheld'));
