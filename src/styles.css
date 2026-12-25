@@ -1162,6 +1162,8 @@ label.field > .req-mark {
   background: var(--brand);
 }
 .scroll-x {
+  /* Placed from here, a hidden "Open" or "Actions" heading scrolls with its table and never widens the page. */
+  position: relative;
   overflow-x: auto;
 }
 table {
@@ -1699,6 +1701,18 @@ svg.icon {
     border-top: 1px solid var(--line);
   }
 }
+/* On a tablet each card's facts stand two to a line, so a label and its figure are never a page apart (25 Dec 2026). */
+@media (min-width: 640px) and (max-width: 960px) {
+  table.as-cards.wide tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-1) var(--s-6);
+  }
+  table.as-cards.wide tbody tr > :first-child,
+  table.as-cards.wide tbody tr > [colspan] {
+    grid-column: 1 / -1;
+  }
+}
 
 /* Kim's boards (fidelity pass): the tinted icon tile of a key figure, in the board's tone map. The tile is decorative
    (aria-hidden); the figure's label always says what it is. */
@@ -1712,13 +1726,13 @@ svg.icon {
   justify-content: center;
 }
 /* A row of key figures (app-kpi-card), four at most: four across, or two and two, never three and one with a gap beside
-   it (25 Dec 2026). A window folds its side menu under 60rem, so the page is narrow twice: just above that and on a phone. */
+   it (25 Dec 2026). A window folds its side menu under 1000 px, so the page is narrow twice: just above that and on a phone. */
 .kpirow {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
   gap: var(--s-3);
 }
-@media (max-width: 762px), (min-width: 961px) and (max-width: 1027px) {
+@media (max-width: 762px), (min-width: 1001px) and (max-width: 1027px) {
   .kpirow {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

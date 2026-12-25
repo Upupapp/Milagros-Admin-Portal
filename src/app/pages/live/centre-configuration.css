@@ -283,6 +283,12 @@
 .tbl td b {
   font-weight: 500;
 }
+@media (max-width: 480px) {
+  .tbl th,
+  .tbl td {
+    padding-inline: var(--s-1);
+  }
+}
 .withheld-set {
   display: flex;
   flex-direction: column;
