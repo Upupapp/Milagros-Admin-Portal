@@ -688,6 +688,26 @@ describe('ReliefReferencesPanel', () => {
     expect(Date.parse(sent.provenance.checked_at)).toBeLessThanOrEqual(Date.now());
   });
 
+  it('N3 (25 Dec 2026): a record due within 60 days can be said to be still right before its day, one due later says nothing', async () => {
+    const x = await setup(),
+      still = () => [...x.el().querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Still right today');
+    x.api.item
+      .mockResolvedValueOnce(item({ provenance: { ...source, expires_at: at(90 * DAY) } }))
+      .mockResolvedValue(item({ provenance: { ...source, expires_at: at(40 * DAY) } }));
+    await x.panel.edit('item', itemId);
+    expect(x.render()).toContain('Edit item');
+    expect(still()).toBeUndefined();
+    await x.panel.edit('item', itemId);
+    expect(x.render()).toContain('after that, it can’t be approved or handed out. If they are still right, say so here, then save.');
+    still()!.click();
+    expect(x.render()).not.toContain('say so here, then save');
+    expect(Date.parse(x.panel.draft().expires_at)).toBeGreaterThan(Date.now() + 300 * DAY);
+    // Packs approved with it may be waiting, so saving still asks first (R2).
+    await x.panel.save();
+    expect(x.panel.asking()?.text).toContain('Packs already approved with this item may be refused');
+    expect(x.api.editItem).not.toHaveBeenCalled();
+  });
+
   it('live run L2.18: Cancel and leaving ask before a changed record is lost, and an unchanged one closes at once', async () => {
     const x = await setup(),
       ask = vi.spyOn(window, 'confirm').mockReturnValue(false);

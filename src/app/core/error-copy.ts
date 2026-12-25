@@ -537,6 +537,9 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   RELIEF_REVIEW_REFERENCE_UNAVAILABLE:
     'The warehouse, item or relief cycle on this request is no longer in use. Edit the request and choose current ones.',
   RELIEF_REVIEW_VERSION_CONFLICT: 'Someone else changed this review. Reload it and check it before you try again.',
+  // N3 (25 Dec 2026): "choose it again" never helped; the item has to be checked again first.
+  RELIEF_SOURCE_NOT_CURRENT:
+    'The item or the relief operation is past its “Check again by” day, so nothing was saved. Ask whoever manages the relief catalogue to check it again, then reload the page.',
   RELIEF_STOCK_ADJUST_UNSUPPORTED:
     "This stock can't be adjusted. Check that the item and warehouse are active and the date isn't in the future.",
   RELIEF_STOCK_RECEIVE_UNSUPPORTED:

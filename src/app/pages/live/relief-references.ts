@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub, visibleBarangays } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
+import { checkAgainState, checkAgainStops } from '../../core/relief-check-again';
 import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
 import { ReliefStockApi, exactDecimalValid, readAllLots } from '../../core/relief-stock-api';
 import {
@@ -514,6 +515,19 @@ export class ReliefReferencesPanel {
   recheckDue(): string {
     const e = this.editing();
     return e && Date.parse(this.draft().expires_at) <= Date.now() ? dateTime(this.draft().expires_at) : '';
+  }
+  /** N3 (25 Dec 2026): due within 60 days. Upkeep sends people here before the day comes, so it can be said early too. */
+  recheckSoon(): string {
+    const e = this.editing(),
+      d = this.draft();
+    if (!e || e.kind === 'cycle' || !d.active || checkAgainState(d.expires_at) !== 'soon') return '';
+    return (
+      'These details are to be checked again by ' +
+      dateTime(d.expires_at) +
+      '; after that, ' +
+      checkAgainStops(e.kind) +
+      '. If they are still right, say so here, then save.'
+    );
   }
   /** The person says the details are still right: checked now, and again in a year, as a new record starts. */
   stillRight() {
