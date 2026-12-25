@@ -5,6 +5,7 @@ import { AlertCandidate, AlertCommunity, AlertCommunityData, AlertContext, Alert
 import { ApiError, describeError } from '../../core/api-client';
 import { noAnswer } from '../../core/lost-answer';
 import { AUDIENCE_LABELS, ComposeStash, audienceSource, canManageAudiences } from '../../core/audiences';
+import { keepTyped } from '../../core/keep-typed';
 import { tabByKey } from '../../core/nav';
 import { typedWork } from '../../core/typed-work';
 import { Icon } from '../../core/ui';
@@ -525,13 +526,24 @@ export class AdvisoryAudiences {
   protected startEdit(c: AlertCommunity) {
     this.dropSent();
     this.editing.set(c);
-    this.name.set(c.name);
-    this.checked.set(c.provenance.source);
-    this.until.set(this.expired(c) ? manilaDay(this.now() + 90 * DAY) : manilaDay(Date.parse(c.provenance.expires_at)));
+    this.fill(this.boxes(c));
     this.problem.set('');
     this.notice.set('');
     this.panel.set('form');
     this.typed.settled();
+  }
+  /** What the form's boxes hold for a saved audience. */
+  private boxes(c: AlertCommunity) {
+    return {
+      name: c.name,
+      checked: c.provenance.source,
+      until: this.expired(c) ? manilaDay(this.now() + 90 * DAY) : manilaDay(Date.parse(c.provenance.expires_at)),
+    };
+  }
+  private fill(b: { name: string; checked: string; until: string }) {
+    this.name.set(b.name);
+    this.checked.set(b.checked);
+    this.until.set(b.until);
   }
   protected closeForm() {
     if (!this.typed.leave()) return;
@@ -688,12 +700,19 @@ export class AdvisoryAudiences {
     this.problem.set(describeError(e, AUDIENCE_LABELS));
     // Someone else changed it: show what is there now.
     if (e instanceof ApiError && e.status === 409) {
-      const open = this.editing()?.id;
+      const open = this.editing();
       void this.load().then(() => {
         // Edge matrix I27 (24 Dec 2026): the open edit form now works from the version just read, so saving again
         // is the person's choice after seeing the message, not a refusal on every try until the form is reopened.
-        const latest = open ? this.rows().find((x) => x.id === open) : undefined;
-        if (latest && this.editing()?.id === open) this.editing.set(latest);
+        const latest = open ? this.rows().find((x) => x.id === open.id) : undefined;
+        if (!open || !latest || latest.version === open.version || this.editing()?.id !== open.id) return;
+        // 25 Dec 2026: the boxes left alone take what the other person saved: the next Save put their old text back.
+        const typed = { name: this.name(), checked: this.checked(), until: this.until() };
+        this.fill(keepTyped(this.boxes(open), typed, this.boxes(latest)));
+        this.editing.set(latest);
+        this.problem.set(
+          'Someone else saved this audience first, so yours isn’t saved yet. What you changed is kept, and the other boxes show what they saved. Check them, then press Save changes again.',
+        );
       });
       void this.loadMembers();
     }
