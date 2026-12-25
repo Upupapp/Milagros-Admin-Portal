@@ -473,7 +473,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     await shows('No family found for “Nobody”');
     expect(button('Add family')).toBeUndefined();
     // Only the Super Admin can add a family (core/roles.ts), so the page names them, and what to do meanwhile.
-    expect(text()).toContain('ask the Super Admin to add them. Until then, write their names on the center’s paper list.');
+    expect(text()).toContain('ask the Super Admin to add them. Until then, write their names on paper.');
   });
 
   it('a scanned QR that is another of the family’s QRs is named (25 Dec 2026)', async () => {

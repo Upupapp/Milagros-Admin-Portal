@@ -611,6 +611,13 @@ describe('S05-A1 connected center screens', () => {
     expect(page.receipt()?.version).toBe(2);
     page.save();
     expect(api.edit).toHaveBeenCalledTimes(1);
+    // Read again: the page never says that the input was discarded and nothing was saved.
+    api.get.mockResolvedValue(centre(2));
+    page.compare();
+    await vi.waitFor(() => expect(page.latest()?.version).toBe(2));
+    page.adoptLatest();
+    expect(page.readRequired()).toBe(false);
+    expect(page.notice()).toBe('Your change was saved. This is the center as it is now.');
   });
 });
 
@@ -1347,6 +1354,15 @@ describe('center page: Readiness sends what Setup holds', () => {
     current.set({ id: 'actor', superAdmin: false, tabs: { sakuna: { subs: ['centre-configuration'], items } } } as any);
     expect(p.canOpenSetup()).toBe(true);
     expect(p.canLinkSetup()).toBe(false);
+  });
+  it('W8 (25 Dec 2026): a family in a room taken out of use is named, instead of "Start its setup first"', async () => {
+    const { page: p } = await opened(approvedOne(['READINESS_ROOM_UNAVAILABLE'], { basis: null }));
+    expect(p.sendBlockers()).toEqual([
+      {
+        text: 'Someone is in, or on the way to, a room that was taken out of use. Put that room back in use in Setup, or check them out in Evacuees.',
+        part: 'rooms',
+      },
+    ]);
   });
   it('EC-5: someone who can’t link the setup reads who has to, and stays on the page', async () => {
     const { page: p, fixture, el, api } = await opened(approvedOne([]));

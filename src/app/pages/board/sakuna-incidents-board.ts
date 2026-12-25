@@ -81,7 +81,7 @@ class ReportLeft {
   ],
   template: `
     <app-page-frame [tab]="tab" active="incident-reports" title="Incident reports" [board]="true" [live]="true" [figures]="bannerFigures()"
-      desc="Every incident report, newest first.">
+      [desc]="canRecord() ? 'Every incident report, newest first.' : 'Every incident report, newest first. To add one, call the MDRRMO: they record it.'">
       @if (canRecord()) { <a inBanner class="btn light" routerLink="/sakuna/command-and-response/intake"><app-icon name="plus" [size]="16" />Record a report</a> }
       @if (canExport()) { <button inBanner type="button" class="btn ghost" [attr.aria-expanded]="exportOpen()" aria-controls="ir-export" (click)="exportOpen.set(!exportOpen())"><app-icon name="download" [size]="16" />Export</button> }
     </app-page-frame>

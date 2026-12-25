@@ -3151,6 +3151,33 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       TestBed.resetTestingModule();
     }
   });
+  it('RG16h (25 Dec 2026): New resource shows to town-wide staff who can edit teams, not to staff of one barangay', async () => {
+    const resource = {
+      id: 't1',
+      version: 1,
+      updated_at: '2026-11-09T00:00:00Z',
+      name: 'Sample rescue team',
+      kind: 'team',
+      office_id: 'office',
+      barangay_ids: ['b1'],
+      lead_person_id: 'p1',
+      member_person_ids: ['p1'],
+      quantity: 1,
+      reserved_quantity: 0,
+      capabilities: [],
+      notes: '',
+      readiness: null,
+    };
+    const items = [{ resource, readiness_current: false, reason: 'readiness_missing_or_expired', available_quantity: 1 }];
+    const shown = async (scope: Person['scope']) => {
+      const resources = vi.fn().mockResolvedValue({ items, next_cursor: null });
+      const { el } = await render(['View', 'Edit'], caseAt('validated', null), 'resources', '#rs-h', { resources }, scope);
+      return Array.from(el.querySelectorAll('a')).some((a) => a.textContent!.trim() === 'New resource');
+    };
+    expect(await shown('lgu')).toBe(true);
+    TestBed.resetTestingModule();
+    expect(await shown(['Tawad'])).toBe(false);
+  });
   it('25 Dec 2026: the shift check asks before it is left once something on it was changed, and not after Close', async () => {
     const resource = {
       id: 't1',

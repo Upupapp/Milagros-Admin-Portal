@@ -79,6 +79,8 @@ describe('consolidated connected navigation boundaries', () => {
       'sakuna/evacuee-monitoring/transfer/:id',
       'sakuna/evacuee-monitoring/family/:id',
       'sakuna/evacuee-monitoring/preparation/:id',
+      'residents/household-vulnerability/registry',
+      'residents/household-vulnerability/edit/:id',
     ])
       asks(
         shell.children!.find((r) => r.path === path && !r.canMatch?.includes(localMode)),

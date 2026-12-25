@@ -1350,10 +1350,16 @@ export class LiveCentreProfiles {
   adoptLatest() {
     const c = this.latest();
     if (c) {
+      // After a save whose record couldn't be read, the latest is what this person saved: nothing was discarded.
+      const saved = this.readRequired();
       // Taking the latest discards what was typed, the sharing details too.
       this.clearActions();
       this.apply(c);
-      this.notice.set('Latest saved profile loaded; your input was discarded and nothing was saved.');
+      this.notice.set(
+        saved
+          ? 'Your change was saved. This is the center as it is now.'
+          : 'Latest saved profile loaded; your input was discarded and nothing was saved.',
+      );
       if (this.id !== c.id) void this.router.navigate(['/sakuna/centre-profiles/profile', c.id], { replaceUrl: true });
     }
   }
@@ -1803,6 +1809,14 @@ export class LiveCentreProfiles {
     if (!r.basis && this.profileChanged())
       return [
         { text: 'The center’s profile changed after its Setup was made. Open Setup and press Link to the new profile.', part: 'rooms' },
+      ];
+    // W8 (25 Dec 2026): a room taken out of use with a family still in it stops the rooms from being read. Setup was started.
+    if (!r.basis && r.applicability?.reasons.includes('READINESS_ROOM_UNAVAILABLE'))
+      return [
+        {
+          text: 'Someone is in, or on the way to, a room that was taken out of use. Put that room back in use in Setup, or check them out in Evacuees.',
+          part: 'rooms',
+        },
       ];
     if (!r.basis) return [{ text: 'The center’s rooms can’t be read yet. Start its setup first.', part: 'rooms' }];
     // Room limits and access are read from Setup, so whoever sends needs to see it.
