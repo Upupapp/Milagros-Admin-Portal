@@ -2,7 +2,7 @@ import { plainKey } from '../../core/plain-words';
 import { DidNote } from '../../core/did-note';
 import { CentreSummary } from './centre-summary';
 import { EvacueeNeeds } from './evacuee-needs';
-import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, ParamMap, Router, RouterLink, convertToParamMap } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -17,7 +17,7 @@ import { BarangayIds } from '../../core/incident-register-api';
 import { textHas } from '../../core/text-match';
 import { ApiError, FieldLabels, describeError, isStaleWrite, noSuchRecord } from '../../core/api-client';
 import { plural } from '../../core/overview';
-import { typedWork } from '../../core/typed-work';
+import { TypedKeep, typedWork } from '../../core/typed-work';
 import { familyNeeds } from '../../core/family-needs';
 /**
  * E2E1-06: a refused form names its fields by their visible labels (the assistance form's fields body). Test matrix D7.1
@@ -72,6 +72,32 @@ interface PendingRef {
   uuid: string;
   kind: Kind;
 }
+/**
+ * A save as it went out, in plain values. The server knows a repeat by its reference, for the same person, version and
+ * details (evacuees/service.ts `replay`), and answers it with what it recorded the first time: this very save can go out
+ * again and is never recorded twice.
+ */
+interface Sent {
+  ref: PendingRef;
+  /** The family, the assistance whose follow-up is done, or the plan saved before; at the version it was sent on. */
+  id: string;
+  version: number;
+  aid?: EvacAssistanceFields;
+  source?: string;
+  plan?: EvacPreparationFields;
+  /** The plan was saved before, so `id` is the plan's. */
+  edit?: boolean;
+}
+/**
+ * The save this tab has no clear answer to yet. One for all its family pages: a refusal that comes after its page was left
+ * also frees the page that is open by then (check of round 3, 25 Dec 2026: it locked every family until the next sign-in).
+ */
+@Injectable({ providedIn: 'root' })
+class UnclearSave {
+  readonly ref = signal<PendingRef | null>(null);
+}
+/** The form that typed text belongs to: the page, its family and the saved plan that is open. */
+const formKey = (view: string, id: string | null, draft: string | null = null) => ['family', view, id, draft].join(':');
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** FI-14 (24 Dec 2026): "When" starts at this minute, Manila time, so a desk logging food just given needs no typing. */
 export const aidNow = (now = Date.now()) => manilaInput(Math.floor(now / 60_000) * 60_000);
@@ -99,6 +125,10 @@ const OFFLINE = {
   list: 'You’re offline, so the families are hidden. The list comes back by itself once you’re back online.',
 };
 const NOT_REFRESHED = 'This family couldn’t be refreshed. You see it as it was last read, and what you typed is kept.';
+/** What was typed is back while a save has no clear answer yet: that save goes out again, or is checked, before anything new. */
+const SEND_AGAIN =
+  'What you typed is still here, but your last save may already be in. Press Try the same save again: it’s never recorded twice.';
+const CHECK_FIRST = 'What you typed is still here. Check your earlier save first, then save this.';
 /** 403 codes about a broken record, not about the person's access. */
 const DATA_PROBLEMS = ['EVAC_ACCOUNT_BLOCKED', 'EVAC_IDENTITY_INCONSISTENT'];
 /** A member's recorded stay as the server sends it in the family's state (S06: present at a center, in transit, departed). */
@@ -584,7 +614,7 @@ export class LiveEvacuees {
   readonly completionSource = signal('');
   readonly preparation = signal<EvacPreparation | null>(null);
   readonly preparationFields = signal(blankPreparation());
-  readonly pendingRef = signal<PendingRef | null>(null);
+  readonly pendingRef = inject(UnclearSave).ref;
   readonly recoveryInput = signal('');
   readonly recovered = signal<{ receipt: EvacCommandReceipt; current: EvacBundle; assistance: EvacAssistance } | null>(null);
   readonly receipt = signal<{ uuid: string; id: string; version: number; kind: Kind } | null>(null);
@@ -595,17 +625,23 @@ export class LiveEvacuees {
   readonly notice = signal('');
   private generation = 0;
   private controller = new AbortController();
-  private pending: { ref: PendingRef; execute: () => Promise<unknown> } | null = null;
+  private pending: Sent | null = null;
   /** Assistance, a follow-up or a plan typed and not saved isn't lost to a link or Back unasked, nor to a new read (A4). */
   readonly typed = typedWork({
     read: () => ({
       aid: this.aidStarted() ? this.aid() : null,
       done: this.completionSource().trim() ? { row: this.completing(), source: this.completionSource() } : null,
       plan: this.preparationFields(),
+      // Kept with the text it carries: without it, a save that may be in came back as text to save as new, and the same
+      // assistance was recorded twice (check of round 3, 25 Dec 2026).
+      sent: this.pending,
     }),
-    write: (v) => this.putBack(v.aid, v.done?.row ?? null, v.done?.source ?? '', v.plan),
-    key: () => ['family', this.view, this.id, this.draftId].join(':'),
-    ask: 'What you typed for this family isn’t saved. Leave this page and discard it?',
+    write: (v) => this.putBack(v.aid, v.done?.row ?? null, v.done?.source ?? '', v.plan, v.sent),
+    key: () => formKey(this.view, this.id, this.draftId),
+    ask: () =>
+      this.pendingRef()
+        ? 'Your last save may already be in. Leave this page without checking it, and discard what you typed?'
+        : 'What you typed for this family isn’t saved. Leave this page and discard it?',
   });
   /** The assistance form opens by itself while it holds typed input, so retained input is never hidden. */
   readonly aidStarted = computed(() => Object.entries(this.aid()).some(([k, v]) => k !== 'occurred_at' && !!String(v ?? '').trim()));
@@ -696,7 +732,6 @@ export class LiveEvacuees {
       this.generation++;
       this.controller.abort();
       this.clearProtected();
-      this.pending = null;
       window.removeEventListener('offline', offline);
       window.removeEventListener('online', online);
     });
@@ -728,10 +763,15 @@ export class LiveEvacuees {
     this.pendingRef.set(ref);
   }
   private clearPending() {
-    const key = this.storageKey();
-    if (key) sessionStorage.removeItem(key);
-    this.pendingRef.set(null);
+    const ref = this.pendingRef();
+    if (ref) this.forget(this.storageKey(), ref.uuid);
     this.pending = null;
+  }
+  /** That save's mark goes from this tab's storage, under whoever sent it, and from the page that is open now. */
+  private forget(key: string | null, uuid: string) {
+    if (key && sessionStorage.getItem(key)?.includes(uuid)) sessionStorage.removeItem(key);
+    if (this.pending?.ref.uuid === uuid) this.pending = null;
+    if (this.pendingRef()?.uuid === uuid) this.pendingRef.set(null);
   }
   private clearActions() {
     this.aid.set(blankAid());
@@ -743,7 +783,18 @@ export class LiveEvacuees {
     this.typed.settled();
   }
   /** What was typed when a new copy came in or the page had to hide the family, back on the family as it is now (A4). */
-  private putBack(aid: EvacAssistanceFields | null, row: EvacAssistance | null, source: string, plan: EvacPreparationFields) {
+  private putBack(
+    aid: EvacAssistanceFields | null,
+    row: EvacAssistance | null,
+    source: string,
+    plan: EvacPreparationFields,
+    sent: Sent | null,
+  ) {
+    // Still no answer to that save: it can go out again, and nothing else can.
+    if (sent) {
+      this.pending = sent;
+      this.pendingRef.set(sent.ref);
+    }
     if (aid) this.aid.set(aid);
     // Someone who left the family since is no longer in the plan.
     const here = new Set(this.record()?.display.members.map((m) => m.member_id));
@@ -753,10 +804,21 @@ export class LiveEvacuees {
     if (now.state === 'follow_up_pending') {
       this.completing.set(now);
       this.completionSource.set(source);
-    } else this.notice.set('Someone already marked that follow-up done, so what you typed for it wasn’t needed.');
+      return;
+    }
+    // It is done, by that very save or by someone else's: nothing is unclear about it anymore.
+    const mine = sent?.ref.kind === 'complete';
+    if (mine) this.clearPending();
+    this.notice.set(
+      mine && now.completion_source === sent?.source?.trim()
+        ? 'Your last save went through: that follow-up is marked done.'
+        : 'Someone already marked that follow-up done, so what you typed for it wasn’t needed.',
+    );
   }
   private clearProtected() {
     this.typed.keep();
+    // A save without an answer is kept with what was typed for it, or gone with it.
+    this.pending = null;
     this.held.set(null);
     this.unread.set(false);
     this.context.set(null);
@@ -789,7 +851,6 @@ export class LiveEvacuees {
     this.controller.abort();
     this.controller = new AbortController();
     this.clearProtected();
-    this.pending = null;
     this.restoreRef();
     this.busy.set(false);
     this.error.set('');
@@ -816,7 +877,6 @@ export class LiveEvacuees {
           this.controller.abort();
           this.controller = new AbortController();
           this.clearProtected();
-          this.pending = null;
           this.restoreRef();
           this.busy.set(false);
           this.notice.set(
@@ -890,7 +950,7 @@ export class LiveEvacuees {
       const c = await this.api.context(this.controller.signal);
       if (g !== this.generation) return;
       this.context.set(c);
-      await this.loadFamily(g, true);
+      await this.loadFamily(g);
       if (g !== this.generation) return;
     } catch (e) {
       // `run()` says why; this says what is still on the screen.
@@ -906,7 +966,10 @@ export class LiveEvacuees {
       (was.aggregate.version !== now.aggregate.version ||
         (!!plan && plan.version !== this.preparation()?.version) ||
         (!!row && !!this.completing() && row.version !== this.completing()?.version));
-    if (clash) this.notice.set('What you typed is kept on the newer version. Check it, then save it.');
+    if (this.pendingRef()) {
+      // The newer version may be that very save: nothing here is saved as new until it is clear.
+      if (!was || changed) this.notice.set(this.canRetry() ? SEND_AGAIN : CHECK_FIRST);
+    } else if (clash) this.notice.set('What you typed is kept on the newer version. Check it, then save it.');
     else if (changed)
       this.notice.set('This family’s record changed in the meantime. What you typed is kept on the newer version. Check it, then save it.');
     else if (!was) this.notice.set('What you typed before is back. Check it, then save it.');
@@ -934,18 +997,13 @@ export class LiveEvacuees {
   }
   /**
    * The family, its assistance, its requests and the plan being edited, all at once from the server: a plan that couldn't be
-   * read never leaves an empty form that saves over it (A4, 25 Dec 2026). `inPlace` keeps what is on screen until the new copy
+   * read never leaves an empty form that saves over it (A4, 25 Dec 2026). What is on screen stays until the new copy
    * arrives, so the family stays in view (test matrix D7.5, 24 Dec 2026: the page went blank under "Working…" and "Check
    * what was saved" until the next load). `saved`: read after a good save.
    */
-  private async loadFamily(g: number, inPlace = false, saved = false) {
+  private async loadFamily(g: number, saved = false) {
     const id = this.id;
     if (!id) return;
-    if (!inPlace) {
-      this.record.set(null);
-      this.assistance.set([]);
-      this.requests.set([]);
-    }
     let c: EvacBundle;
     try {
       c = await this.api.get(id, this.controller.signal);
@@ -980,35 +1038,48 @@ export class LiveEvacuees {
     this.assistanceHistoryId.set('');
     this.conflict.set(false);
     this.readRequired.set(false);
+    // A save without an answer goes away and comes back with what was typed for it (`putBack`).
+    const typed = this.typed.dirty();
     this.typed.keep();
+    if (typed) this.pending = null;
     this.clearActions();
     if (plan) this.applyPreparation(plan);
   }
-  private async send(g: number, p: { ref: PendingRef; execute: () => Promise<unknown> }) {
+  /** The save as it was typed, under its own reference: the same call the first time and when it is tried again. */
+  private post({ ref, id, version, aid, plan, edit, source = '' }: Sent): Promise<unknown> {
+    const key: EvacKey = { client_uuid: ref.uuid, expected_version: version };
+    if (aid) return this.api.recordAssistance(id, aid, key);
+    if (plan) return edit ? this.api.editPreparation(id, plan, key) : this.api.createPreparation(id, plan, key);
+    return this.api.completeAssistance(id, source, key);
+  }
+  private async send(g: number, p: Sent) {
+    const key = this.storageKey(),
+      family = this.shown()?.display.family_name;
     let result: unknown;
     try {
-      result = await p.execute();
+      result = await this.post(p);
     } catch (e) {
-      if (g === this.generation && e instanceof ApiError) {
+      // The server said no, so nothing was saved and nothing waits to be checked (A4, 25 Dec 2026: the reference it left
+      // behind locked every form after a Refresh or a reload), also when its page was left before the answer. Only an
+      // unknown outcome (no answer, a time-out, a server failure) keeps the save reference.
+      const no = isStaleWrite(e) || refused(e);
+      if (no) this.forget(key, p.ref.uuid);
+      if (g !== this.generation) {
+        // The page doesn't show that family anymore, or its line dropped: the person still learns it, if it is still them.
+        if (no && key === this.storageKey())
+          this.toasts.error(
+            'Nothing was saved for ' + (family ?? 'that family') + ': your last save was refused. ' + describeError(e, EVAC_LABELS),
+          );
+      } else if (isStaleWrite(e)) {
         // A newer version on the server (VERSION_CONFLICT, EVAC_SOURCE_CHANGED): compare, then keep or discard the input.
-        // Nothing was saved, so nothing waits to be checked either (A4, 25 Dec 2026: the reference it left behind locked
-        // every form of the page after a Refresh or a reload).
-        if (isStaleWrite(e)) {
-          this.clearPending();
-          this.conflict.set(true);
-          return;
-        }
-        if (refused(e)) {
-          // Test matrix D7.1/D7.2 (24 Dec 2026): the server said no, so nothing is waiting to be checked. A refusal never
-          // reads as an unclear save and never locks the form: what was typed stays, and the form says what to fix.
-          // Only an unknown outcome (no answer, a time-out, a server failure) keeps the save reference.
-          this.clearPending();
-          if (p.ref.kind === 'assistance' && e.status !== 401 && e.status !== 403) {
-            this.aidProblem.set(describeError(e, EVAC_LABELS));
-            revealAlert(this.host, this.injector);
-            return;
-          }
-        }
+        this.conflict.set(true);
+        return;
+      } else if (no && p.ref.kind === 'assistance' && ![401, 403].includes((e as ApiError).status)) {
+        // Test matrix D7.1/D7.2 (24 Dec 2026): a refusal never reads as an unclear save and never locks the form: what was
+        // typed stays, and the form says what to fix.
+        this.aidProblem.set(describeError(e, EVAC_LABELS));
+        revealAlert(this.host, this.injector);
+        return;
       }
       throw e;
     }
@@ -1034,16 +1105,14 @@ export class LiveEvacuees {
     this.receipt.set({ uuid: p.ref.uuid, id: a.id, version: a.version, kind });
     this.readRequired.set(true);
     this.unread.set(true);
-    await this.loadFamily(g, true, true);
+    await this.loadFamily(g, true);
     if (g === this.generation) this.unread.set(false);
   }
-  private write(kind: Kind, execute: (key: EvacKey) => Promise<unknown>, expected_version: number) {
+  private write(kind: Kind, save: Omit<Sent, 'ref'>) {
     if (this.pendingRef() || this.conflict() || this.readRequired()) return Promise.resolve();
-    const ref = { uuid: crypto.randomUUID(), kind };
+    const p: Sent = { ref: { uuid: crypto.randomUUID(), kind }, ...save };
     return this.run(async (g) => {
-      this.remember(ref);
-      const key = { client_uuid: ref.uuid, expected_version };
-      const p = { ref, execute: () => execute(key) };
+      this.remember(p.ref);
       this.pending = p;
       await this.send(g, p);
     });
@@ -1064,7 +1133,7 @@ export class LiveEvacuees {
     // D7.2: "When" is a Manila date and time from the picker, sent with its +08:00 offset.
     const f = { ...structuredClone(this.aid()), occurred_at: aidTime(this.aid().occurred_at)! };
     if (f.private_note && !this.can('View evacuee needs')) return;
-    this.write('assistance', (k) => this.api.recordAssistance(c.aggregate.id, f, k), c.aggregate.version);
+    this.write('assistance', { id: c.aggregate.id, version: c.aggregate.version, aid: f });
   }
   chooseCompletion(a: EvacAssistance) {
     if (!this.canWrite('Record evacuee assistance')) return;
@@ -1075,7 +1144,7 @@ export class LiveEvacuees {
     const a = this.completing(),
       source = this.completionSource();
     if (!a || !source.trim() || !this.canWrite('Record evacuee assistance') || (a.private_note && !this.can('View evacuee needs'))) return;
-    this.write('complete', (k) => this.api.completeAssistance(a.id, source, k), a.version);
+    this.write('complete', { id: a.id, version: a.version, source });
   }
   setAid(key: keyof EvacAssistanceFields, value: string) {
     if (!this.pendingRef() && !this.busy()) this.aid.update((f) => ({ ...f, [key]: value }));
@@ -1098,11 +1167,8 @@ export class LiveEvacuees {
     const f = structuredClone(this.preparationFields());
     f.placement = null;
     f.transfer_id = null;
-    this.write(
-      'preparation',
-      (k) => (draft ? this.api.editPreparation(draft.id, f, k) : this.api.createPreparation(c.aggregate.id, f, k)),
-      draft?.version ?? c.aggregate.version,
-    );
+    const to = draft ?? c.aggregate;
+    this.write('preparation', { id: to.id, version: to.version, plan: f, edit: !!draft });
   }
   retry() {
     const p = this.pending;
@@ -1143,9 +1209,15 @@ export class LiveEvacuees {
       if (ref) {
         this.clearPending();
         this.clearActions();
+        // What was typed for it is saved. If the page had put it away, it must not come back as text to save (check of
+        // round 3, 25 Dec 2026: the next Refresh filled the form with it again).
+        this.injector.get(TypedKeep).take(this.access.current().id, formKey('family', receipt.aggregate_id));
         this.conflict.set(false);
-        this.readRequired.set(true);
-        if (this.id === receipt.aggregate_id) await this.loadFamily(g);
+        // That family is read again with everything it needs, so the next save can go out; another one is free at once.
+        if (this.id === receipt.aggregate_id) {
+          this.readRequired.set(true);
+          await this.readFamily(g);
+        }
       }
       this.notice.set('Found what was saved. Nothing was saved again.');
     });

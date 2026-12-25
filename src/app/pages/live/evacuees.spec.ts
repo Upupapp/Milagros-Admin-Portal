@@ -7,6 +7,7 @@ import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { API_SESSION_KEY } from '../../core/session';
 import { EvacuationApi, EvacBundle, EvacAssistance, EvacPreparation } from '../../core/evacuation-api';
+import { Toasts } from '../../core/toast';
 import { BarangayIds } from '../../core/incident-register-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import {
@@ -1438,5 +1439,117 @@ describe('A4 (25 Dec 2026): a dropped line or a failed read never empties a fami
     await settle(() => !page.error() && !page.busy());
     expect(page.record()?.aggregate.version).toBe(2);
     expect(page.preparationFields().destination).toBe('Covered court');
+  });
+
+  const STILL_HERE =
+    'What you typed is still here, but your last save may already be in. Press Try the same save again: it’s never recorded twice.';
+  /** Assistance typed and saved, and the line broke before the answer: the server may have it. */
+  async function saveUnanswered() {
+    const s = await open();
+    s.type('kind', 'Food pack');
+    s.type('provider', 'Barangay desk');
+    s.type('follow-up', 'None');
+    s.api.recordAssistance.mockRejectedValueOnce(network());
+    s.button('Save assistance')!.click();
+    await s.settle(() => !!s.page.pendingRef() && !s.page.busy());
+    return { ...s, sent: s.api.recordAssistance.mock.calls[0] };
+  }
+  it('a save without an answer comes back as that very save after signing in again, never as text to save as new', async () => {
+    const { page, api, fixture, settle, button, sent } = await saveUnanswered();
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(page.typed.leave()).toBe(false);
+    expect(window.confirm).toHaveBeenCalledWith(
+      'Your last save may already be in. Leave this page without checking it, and discard what you typed?',
+    );
+    // It is in: the family moved to its next version. Read again, the page still knows which save it waits for.
+    api.get.mockResolvedValue(family(2));
+    button('Refresh')!.click();
+    await settle(() => page.record()?.aggregate.version === 2 && !page.busy());
+    expect(page.aid().kind).toBe('Food pack');
+    expect(page.notice()).toBe(STILL_HERE);
+    // Then the session ends. The same person signs in again (another session) and opens the family.
+    api.context.mockRejectedValueOnce(new ApiError(401, 'SESSION_REVOKED', 'ended'));
+    button('Refresh')!.click();
+    await settle(() => !page.shown() && !page.busy());
+    fixture.destroy();
+    sessionStorage.setItem(API_SESSION_KEY, JSON.stringify({ token: 'synthetic-unit-session', sessionId: 'session-b' }));
+    const again = TestBed.createComponent(LiveEvacuees),
+      next = again.componentInstance,
+      ready = (done: () => boolean) => until(done, () => again.detectChanges());
+    await ready(() => next.aid().kind === 'Food pack' && !next.busy());
+    expect(next.notice()).toBe(STILL_HERE);
+    expect(next.canWrite('Record evacuee assistance')).toBe(false);
+    const buttons = Array.from((again.nativeElement as HTMLElement).querySelectorAll('button'));
+    buttons.find((b) => b.textContent!.trim() === 'Try the same save again')!.click();
+    await ready(() => api.recordAssistance.mock.calls.length === 2 && !next.busy());
+    // The same reference, version and details, which the server answers with what it recorded the first time.
+    expect(api.recordAssistance.mock.calls[1]).toEqual(sent);
+    expect(next.aid().kind).toBe('');
+    expect(next.pendingRef()).toBeNull();
+    expect(next.canWrite('Record evacuee assistance')).toBe(true);
+  });
+  it('once Check what was saved finds that save, what was typed for it never comes back as unsaved', async () => {
+    const { page, api, el, settle, button, sent } = await saveUnanswered();
+    api.context.mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'withheld'));
+    button('Refresh')!.click();
+    await settle(() => !page.shown() && !page.busy());
+    expect(button('Try the same save again')).toBeUndefined();
+    api.command.mockResolvedValue({
+      client_uuid: sent[2].client_uuid,
+      kind: 'assistance',
+      result_id: 'assistance-a',
+      result_version: 1,
+      aggregate_id: 'registry-a',
+      server_time: 'later',
+    });
+    api.get.mockResolvedValue(family(2));
+    button('Check what was saved')!.click();
+    await settle(() => page.record()?.aggregate.version === 2 && !page.busy());
+    expect(page.notice()).toBe('Found what was saved. Nothing was saved again.');
+    expect(page.canWrite('Record evacuee assistance')).toBe(true);
+    api.get.mockResolvedValue(family(3));
+    button('Refresh')!.click();
+    await settle(() => page.record()?.aggregate.version === 3 && !page.busy());
+    expect(page.aid().kind).toBe('');
+    expect(el.textContent).not.toContain('Try the same save again');
+    expect(api.recordAssistance).toHaveBeenCalledTimes(1);
+  });
+  it('a follow-up without an answer reads as done when the family shows it done, with nothing left to check', async () => {
+    const { page, api, el, settle, button, box, type } = await open();
+    button('Mark follow-up done')!.click();
+    await settle(() => !!box('completion-source'));
+    type('completion-source', 'Handed over at the hall');
+    api.completeAssistance.mockRejectedValueOnce(network());
+    el.querySelector<HTMLButtonElement>('form.member button')!.click();
+    await settle(() => !!page.pendingRef() && !page.busy());
+    api.assistance.mockResolvedValue({ items: [{ ...assistance(2), completion_source: 'Handed over at the hall' }], next_cursor: null });
+    button('Refresh')!.click();
+    await settle(() => page.assistance()[0]?.version === 2 && !page.busy());
+    expect(page.notice()).toBe('Your last save went through: that follow-up is marked done.');
+    expect(page.pendingRef()).toBeNull();
+    expect(page.canWrite('Record evacuee assistance')).toBe(true);
+  });
+  it('a refusal that comes after its page was left is told, and never locks the family opened since', async () => {
+    const { page, api, fixture, settle } = await open();
+    let no!: (e: unknown) => void;
+    api.recordAssistance.mockReturnValueOnce(new Promise((_, reject) => (no = reject)));
+    page.aid.set({ ...aidFields });
+    page.saveAssistance();
+    await settle(() => !!page.pendingRef());
+    fixture.destroy();
+    const other = TestBed.createComponent(LiveEvacuees),
+      next = other.componentInstance,
+      ready = (done: () => boolean) => until(done, () => other.detectChanges());
+    await ready(() => !!next.record() && !next.busy());
+    expect(next.canWrite('Record evacuee assistance')).toBe(false);
+    no(new ApiError(409, 'EVAC_MEMBER_IDENTITY_CHANGED', 'server words'));
+    await ready(() => !next.pendingRef());
+    expect(next.canWrite('Record evacuee assistance')).toBe(true);
+    expect(sessionStorage.getItem('milagros-s06-pending:actor:session-a')).toBeNull();
+    const said = TestBed.inject(Toasts)
+      .list()
+      .map((t) => t.text)
+      .join(' ');
+    expect(said).toContain('Nothing was saved for Synthetic canonical family: your last save was refused.');
   });
 });
