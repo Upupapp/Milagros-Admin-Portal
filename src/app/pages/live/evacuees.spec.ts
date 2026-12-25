@@ -21,6 +21,7 @@ import {
   physicalStateLine,
 } from './evacuees';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
+import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
 const actions = ['View', 'Register evacuees', 'Manage evacuation', 'Record evacuee assistance', 'View evacuee needs'];
 const person = (id = 'actor', grants = actions): Person => ({
@@ -257,9 +258,7 @@ describe('S06-I connected staff workflow', () => {
     const { page, fixture } = await setup(),
       el = fixture.nativeElement as HTMLElement,
       ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    el.dispatchEvent(new Event('keydown'));
-    page.setAid('kind', 'Sample food pack');
-    el.dispatchEvent(new Event('input'));
+    asTyped(el, () => page.setAid('kind', 'Sample food pack'));
     expect(page.typed.leave()).toBe(false);
     expect(ask).toHaveBeenCalledWith('What you typed for this family isn’t saved. Leave this page and discard it?');
     page.aid.set({ ...aidFields });

@@ -7,6 +7,7 @@ import { ApiError } from '../../core/api-client';
 import { ReliefStockApi, StockLot, InventoryContext, LedgerEntry } from '../../core/relief-stock-api';
 import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText } from '../../core/stock-correction-api';
 import { COUNT_REASONS, StockCorrectionPage, countReason, readCountReason } from './stock-correction';
+import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
 const actor: Person = {
   id: 'viewer',
@@ -187,9 +188,7 @@ describe('stock correction original/current and command protection', () => {
       el = s.fixture.nativeElement as HTMLElement;
     el.dispatchEvent(new Event('click', { bubbles: true }));
     expect(s.page.typed.leave()).toBe(true);
-    el.dispatchEvent(new Event('keydown', { bubbles: true }));
-    s.page.set('count', '7.5');
-    el.dispatchEvent(new Event('input', { bubbles: true }));
+    asTyped(el, () => s.page.set('count', '7.5'));
     expect(s.page.typed.leave()).toBe(false);
     expect(ask).toHaveBeenCalledWith('This count isn’t saved yet. Leave this page and discard what you entered?');
     ask.mockRestore();

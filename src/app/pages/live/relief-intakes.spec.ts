@@ -11,6 +11,7 @@ import type { StaffDetail } from '../../core/relief-intake-types';
 import { ReliefIntakesPage, requestNow, requestSteps } from './relief-intakes';
 import { stepRecord } from './relief-step-record';
 import { ApiError } from '../../core/api-client';
+import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
 import { reliefNeedsMatcher } from '../../core/relief-needs-route';
 import { CurrentRound } from '../../core/relief-current-round';
@@ -191,9 +192,7 @@ describe('ReliefIntakesPage', () => {
       router = TestBed.inject(Router);
     let entered: unknown = null;
     (x.page as unknown as { parts: TypedParts }).parts.add(() => entered);
-    host.dispatchEvent(new Event('keydown'));
-    entered = ['Sample source'];
-    host.dispatchEvent(new Event('input'));
+    asTyped(host, () => (entered = ['Sample source']));
     // The list is the same page, and so is the next request: both ask.
     expect(await router.navigateByUrl('/sakuna/relief-and-logistics/needs')).toBe(false);
     expect(await router.navigateByUrl('/elsewhere')).toBe(false);

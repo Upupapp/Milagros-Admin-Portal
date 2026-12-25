@@ -9,6 +9,7 @@ import { ReliefRuleModel, pendingRuleProgram } from '../../core/relief-rule-mode
 import { routes } from '../../app.routes';
 import type { RuleEditorIntent } from '../relief-rule-editor';
 import { ReliefProgramRulesPage } from './relief-program-rules';
+import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
 
 const person = (actions = ['View'], id = 'staff-person'): Person => ({
@@ -109,10 +110,10 @@ describe('ReliefProgramRulesPage', () => {
     (page as unknown as { editor: object }).editor = { draft, dirty, revokeReason: signal('') };
     el().dispatchEvent(new Event('click', { bubbles: true }));
     expect(page.typed.leave()).toBe(true);
-    el().dispatchEvent(new Event('keydown', { bubbles: true }));
-    draft.set({ amount: '2' });
-    dirty.set(true);
-    el().dispatchEvent(new Event('input', { bubbles: true }));
+    asTyped(el(), () => {
+      draft.set({ amount: '2' });
+      dirty.set(true);
+    });
     expect(page.typed.leave()).toBe(false);
     expect(ask).toHaveBeenCalledWith('Your changes to this allowance aren’t saved. Leave this page and discard them?');
     dirty.set(false);

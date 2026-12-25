@@ -10,6 +10,7 @@ import { LiveAlertsPage } from './alerts-live';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
+import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
 const actor = (actions: string[] = []): Person => ({
   id: 'staff',
@@ -1480,9 +1481,7 @@ describe('End-to-end test fixes (10 Dec 2026)', () => {
       ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
     el.dispatchEvent(new Event('click'));
     expect(page.typed.leave()).toBe(true);
-    el.dispatchEvent(new Event('keydown'));
-    page.reason.set('Sample reason');
-    el.dispatchEvent(new Event('input'));
+    asTyped(el, () => page.reason.set('Sample reason'));
     expect(page.typed.leave()).toBe(false);
     expect(ask).toHaveBeenCalledWith('What you typed about this advisory isn’t saved. Leave this page and discard it?');
     page.reason.set('');

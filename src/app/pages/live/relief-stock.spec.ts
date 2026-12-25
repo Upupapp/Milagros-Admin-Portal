@@ -7,6 +7,7 @@ import { ApiError } from '../../core/api-client';
 import { InventoryContext, ReliefStockApi, StockLot, StockOutcome } from '../../core/relief-stock-api';
 import { DONOR_SUGGESTIONS, ReliefStockPage } from './relief-stock';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
+import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
 import { StockBatchApi } from '../../core/stock-batch-api';
 import type { CreateBatch } from '../../core/stock-batch-api';
@@ -170,9 +171,7 @@ describe('normal stock command safety', () => {
       ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
     el.dispatchEvent(new Event('click', { bubbles: true }));
     expect(page.typed.leave()).toBe(true);
-    el.dispatchEvent(new Event('keydown', { bubbles: true }));
-    enter(page);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
+    asTyped(el, () => enter(page));
     expect(page.typed.leave()).toBe(false);
     expect(ask).toHaveBeenCalledWith('This stock isn’t recorded yet. Leave this page and discard what you entered?');
     page.outcome.set(outcome('00000000-0000-4000-8000-000000000001'));
