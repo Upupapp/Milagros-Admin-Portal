@@ -24,7 +24,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { map } from 'rxjs';
-import { AccessService, can, canOpenSub, canReadIncidentChat } from '../../core/access';
+import { AccessService, type Person, can, canOpenSub, canReadIncidentChat } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { CommandPendingReference, commandActionWords, commandPendingKey, readCommandPending } from '../../core/command-pending';
 import { ApiError, FieldLabels, describeError, isStaleWrite, noSuchRecord } from '../../core/api-client';
