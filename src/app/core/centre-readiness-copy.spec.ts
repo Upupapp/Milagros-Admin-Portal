@@ -1,4 +1,95 @@
-import { readinessStateLabel, readinessActionLabel, readinessReasonLabel } from './centre-readiness-copy';
+import {
+  centreStop,
+  centreStopText,
+  readinessActionLabel,
+  readinessReasonLabel,
+  readinessStateLabel,
+  sendProblems,
+} from './centre-readiness-copy';
+/** EC-4 (25 Dec 2026): one person's need closed check-in for everyone, with "its approval has lapsed" as the reason. */
+describe('what stops check-in while the approval still holds', () => {
+  const someone = (label: string, needs: object = {}) => ({
+    label,
+    room_id: 'r1',
+    medical: 'none',
+    mobility: 'none',
+    assisted: 'none',
+    ...needs,
+  });
+  const facts = { centre_limit: 10, rooms: [{ room_id: 'r1', limit: 4, accessible: 'no', medical: 'no', assisted: 'yes' }] } as const;
+  const basisOf = (present: object[]) =>
+    ({
+      rooms: [{ room_id: 'r1', zone_id: 'z1', name: 'Court floor' }],
+      present,
+      reservations: [],
+      counts: { present: present.length, reserved: 0, rooms: [{ room_id: 'r1', present: present.length, reserved: 0 }] },
+    }) as never;
+  const centre = (reasons: string[], present: object[] = [], over: object = {}) =>
+    ({
+      declaration: { state: 'approved', material: facts },
+      applicability: { available: false, reasons },
+      basis: basisOf(present),
+      ...over,
+    }) as never;
+  const stopped = 'Check-in is stopped for now: ',
+    opens = ' Check-in then opens by itself.';
+
+  it('names who, in which room and what they need, then what opens check-in again', () => {
+    const rosa = someone('Rosa Sample', { medical: 'required' });
+    expect(centreStopText(centre(['PERSON_SUPPORT_UNAVAILABLE'], [rosa, someone('Juan Sample')]))).toBe(
+      stopped +
+        'Rosa Sample needs medical support, which Court floor doesn’t have. Move that person to a center that can help, or check them out and in again to a room here that can.' +
+        opens,
+    );
+    const walkers = ['Ana Sample', 'Ben Sample', 'Caloy Sample', 'Dina Sample'].map((n) => someone(n, { mobility: 'required' }));
+    expect(centreStopText(centre(['PERSON_SUPPORT_UNAVAILABLE'], walkers))).toContain(
+      'Ana Sample, Ben Sample and 2 more need an accessible room, which Court floor isn’t. Move them to a center',
+    );
+    expect(centreStopText(centre(['PERSON_NEEDS_UNKNOWN'], [someone('Rosa Sample', { assisted: 'unknown' })]))).toBe(
+      stopped + 'the medical, walking or help needs of Rosa Sample are not recorded. Record them in Household vulnerability.' + opens,
+    );
+    const five = ['A', 'B', 'C', 'D', 'E'].map((n) => someone(n + ' Sample'));
+    expect(centreStopText(centre(['ROOM_OVER_CAPACITY'], five))).toBe(
+      stopped + 'Court floor has 5 people inside or on their way, more than its limit of 4. Move some of them to another center.' + opens,
+    );
+    // Both are said: solving one of them opens nothing yet.
+    const both = centreStopText(
+      centre(['PERSON_SUPPORT_UNAVAILABLE', 'PERSON_NEEDS_UNKNOWN'], [rosa, someone('Ana Sample', { medical: 'unknown' })]),
+    );
+    expect(both).toContain('Rosa Sample needs medical support');
+    expect(both).toContain('Also: the medical, walking or help needs of Ana Sample are not recorded.');
+  });
+  it('names no one when the list isn’t shown, or when it is someone from another office', () => {
+    const rosa = someone('Rosa Sample', { medical: 'required' });
+    for (const hidden of [centre(['PERSON_SUPPORT_UNAVAILABLE'], [], { basis: null }), centre(['ROOM_SUPPORT_REVIEW_REQUIRED'], [rosa])])
+      expect(centreStopText(hidden)).toContain(stopped + 'someone inside needs help their room can’t give. Move that person');
+  });
+  it('is no such stop when anything else ended the approval too, or when only private details are hidden', () => {
+    expect(centreStop(centre(['PERSON_SUPPORT_UNAVAILABLE', 'APPROVED_MATERIAL_CHANGED']))).toBe('');
+    expect(centreStopText(centre(['PERSON_SUPPORT_UNAVAILABLE', 'SOURCE_ENDED']))).toBe('');
+    expect(centreStop(centre(['READINESS_PRIVATE_REQUIRED']))).toBe('');
+    expect(centreStop(centre(['READINESS_PRIVATE_REQUIRED', 'PERSON_NEEDS_UNKNOWN']))).toBe('unknown');
+    expect(centreStop(centre(['PERSON_NEEDS_UNKNOWN'], [], { declaration: { state: 'submitted' } }))).toBe('');
+  });
+  it('says before a center is sent what the server would refuse it for', () => {
+    const people = [
+      someone('Rosa Sample', { medical: 'required' }),
+      someone('Ana Sample', { mobility: 'required' }),
+      someone('Ben Sample', { assisted: 'unknown' }),
+      someone('Caloy Sample', { assisted: 'required' }),
+      someone('Dina Sample'),
+    ];
+    expect(sendProblems(basisOf(people), facts)).toEqual([
+      'Rosa Sample needs medical support, but Court floor isn’t ticked for it. Tick it if the room is ready for that, or move that person first.',
+      'Ana Sample needs an accessible room, but Setup says Court floor isn’t one. Correct that in Setup if it is, or move that person first.',
+      'The medical, walking or help needs of Ben Sample are not recorded. Record them in Household vulnerability first.',
+      'Court floor has 5 people inside or on their way, more than its limit of 4. Move some of them, or correct the limit in Setup.',
+    ]);
+    const ready = { centre_limit: null, rooms: [{ ...facts.rooms[0], limit: 5, accessible: 'yes', medical: 'yes' }] } as const;
+    expect(sendProblems(basisOf([people[0], people[1], people[3], people[4]]), ready)).toEqual([]);
+    expect(sendProblems(null, facts)).toEqual([]);
+  });
+});
 describe('staff readiness guidance', () => {
   it('labels current, historical and decision lifecycle values without changing their wire codes', () => {
     expect(readinessStateLabel('changes_requested')).toBe('Changes requested');

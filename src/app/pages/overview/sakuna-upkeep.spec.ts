@@ -233,6 +233,17 @@ describe('FI-49 upkeep list', () => {
     expect(dueWords('2027-01-05', today).text).toBe('In 12 days · 5 Jan 2027');
   });
 
+  it('EC-4 (25 Dec 2026): a center stopped by someone’s need hasn’t lost its approval; one with hidden details isn’t listed', async () => {
+    const a = apis();
+    a.readiness.get = vi.fn(async (id: string) => ({
+      applicability: { available: false, reasons: [id === 'c1' ? 'PERSON_NEEDS_UNKNOWN' : 'READINESS_PRIVATE_REQUIRED'] },
+      declaration: { state: 'approved' },
+    })) as never;
+    const { el, items } = await renderList(ADMIN, a);
+    expect(el.textContent).toContain('Not ready to take people · check-in is stopped for now');
+    expect(el.textContent).not.toContain('approval no longer applies');
+    expect(items()).not.toContain('Sample Center B');
+  });
   it('lists what is due from every list, soonest first, each row opening its own page', async () => {
     const { items, hrefs, el } = await renderList();
     expect(items()).toEqual([

@@ -1268,6 +1268,56 @@ describe('center page: Readiness sends what Setup holds', () => {
     expect(button('Approve', box)!.disabled).toBe(true);
     expect(button('Ask for changes', box)!.disabled).toBe(true);
   });
+  it('EC-4: a need of someone inside reads as check-in stopped for now, and a send the server would refuse isn’t sent', async () => {
+    const rosa = { member_id: 'm1', room_id: 'r2', label: 'Rosa Sample', mobility: 'none', medical: 'required', assisted: 'none' };
+    const { page: p, fixture, el, button } = await opened(
+      readiness({
+        basis: { ...basis, present: [rosa] },
+        declaration: {
+          id: 'd',
+          version: 3,
+          material_version: 2,
+          state: 'approved',
+          decision: { kind: 'approved', recorded_at: '2026-12-12T01:00:00.000Z' },
+          material,
+        },
+        applicability: applies('PERSON_SUPPORT_UNAVAILABLE'),
+      }),
+    );
+    // It was green, beside "Check-in opens once its readiness is approved."
+    const card = el.querySelector('.rstat')!;
+    expect(card.className).toContain('warn');
+    expect(card.textContent).toContain(', but check-in is stopped');
+    expect(card.textContent).toContain('Rosa Sample needs medical support, which Room 2 doesn’t have.');
+    expect(el.querySelector('.ciwait')!.textContent).toBe('Check-in is stopped for now. See Readiness below.');
+    // Sending saves a draft first, which ends the approval, and the server then refuses it: nothing goes out.
+    const save = vi.spyOn(TestBed.inject((await import('../../core/centre-readiness-api')).CentreReadinessApi), 'save');
+    button('Send again')!.click();
+    p.sendChecked.set(true);
+    fixture.detectChanges();
+    const box = el.querySelector('[role="dialog"]')!;
+    expect(box.textContent).toContain('Rosa Sample needs medical support, but Room 2 isn’t ticked for it.');
+    expect(button('Send for approval', box)!.disabled).toBe(true);
+    await p.send();
+    expect(save).not.toHaveBeenCalled();
+    p.tickRoom('medical', 'r2', true);
+    p.sendChecked.set(true);
+    fixture.detectChanges();
+    expect(box.textContent).not.toContain('It can’t be sent yet');
+    expect(button('Send for approval', box)!.disabled).toBe(false);
+  });
+  it('EC-4: someone who isn’t shown the private details of an approved center still gets Check in', async () => {
+    const { page: p, el } = await opened(
+      readiness({
+        basis: null,
+        declaration: { id: 'd', version: 3, material_version: 2, state: 'approved', decision: null, material: null },
+        applicability: applies('READINESS_PRIVATE_REQUIRED'),
+      }),
+    );
+    expect(p.readyState()).toBe('approved');
+    expect(el.querySelector('.ciwait')).toBeNull();
+    expect(el.querySelector('.statusbar a')!.textContent).toBe('Check in a family');
+  });
   it('EC-3: a newer server that says what was sent still holds is believed, and so is one that says it doesn’t', async () => {
     const { page: p, box, button } = await reviewing(sentFor('a'.repeat(64), { submission_current: true, capabilities: approver }));
     expect(button('Approve', box)!.disabled).toBe(false);

@@ -489,7 +489,7 @@ export class LiveCentreReadiness {
         if (!d.capabilities.view_private) this.typed.keep();
         this.apply(d);
         if (d.capabilities.view_private && this.typed.bringBack())
-          this.notice.set('What you typed before is back. Check it, then review it again.');
+          this.notice.set('What you typed before is back. Check it before you save or send it.');
         if (compare && !d.capabilities.view_private)
           this.notice.set('You can’t see this center’s private details anymore, so they are no longer shown here.');
       }
@@ -709,7 +709,7 @@ export class LiveCentreReadiness {
     if (!this.savedMatchesReview()) return 'Save the draft first. Then press Check what will be sent again, and send it.';
     if (s === 'submitted') return 'This is already with the MDRRMO.';
     if (s === 'approved') return 'This is already approved.';
-    if (s !== 'draft') return 'Change something and save it first: the same details can’t be sent again.';
+    if (s !== 'draft') return 'Save the draft again first, then send it.';
     if (!d.basis || d.declaration?.material_basis?.basis_hash !== d.basis.basis_hash)
       return 'The center’s details changed after this was saved. Save it again, then send it.';
     const plan = openingPlanProblem(this.reviewed()?.material.opening.intent, d);
@@ -875,7 +875,11 @@ export class LiveCentreReadiness {
                   .map((r) => readinessReasonLabel(r, this.detail()?.declaration?.state))
                   .join(' '),
             );
-          this.notice.set('Nothing was saved. What you entered is kept: compare the latest center details, then review it again.');
+          // Words review (25 Dec 2026): "review it again" named no button any more, and the approver has none to check with.
+          this.notice.set(
+            'Nothing was saved. What you entered is kept: compare the latest center details, then ' +
+              (kind === 'decision' ? 'decide again.' : 'press Check what will be sent again.'),
+          );
         } else {
           this.fail(e);
           this.notice.set('Nothing was saved.');

@@ -60,6 +60,13 @@ const saidNo = (e: unknown): e is ApiError =>
   (e instanceof ApiError && e.status === 503 && ['ORIGINAL_BUSY', 'ORIGINAL_QUOTA', 'ORIGINAL_UNAVAILABLE'].includes(e.code));
 /** Refused for what the file is, not for the line, the person's access or a change by someone else. */
 const aboutTheFile = (e: ApiError) => [400, 413, 415, 422].includes(e.status) && e.code !== 'ORIGINAL_TRANSFER_TIMEOUT';
+/**
+ * Words review (25 Dec 2026): attaching or removing a file makes a new version of the evidence, and the server then takes
+ * neither the center's approval nor what was only sent for it. Said to everyone, and before the question: it needs no
+ * read that some people aren't allowed.
+ */
+const UNDOES_APPROVAL =
+  'If this center’s readiness is approved or was sent for approval, this undoes it: check-in stops until it is saved, sent and approved again.';
 @Component({
   selector: 'app-live-centre-originals',
   imports: [FormsModule, RouterLink],
@@ -70,6 +77,7 @@ export class LiveCentreOriginals {
   readonly w = plainKey;
   readonly when = dateTime;
   readonly size = fileSize;
+  readonly undoes = UNDOES_APPROVAL;
   readonly access = inject(AccessService);
   readonly api = inject(CentreOriginalsApi);
   readonly configs = inject(CentreConfigurationApi);
@@ -886,12 +894,9 @@ export class LiveCentreOriginals {
       (kind === 'unlink' && (!this.reason.trim() || this.reason.trim().length > 1000))
     )
       return;
-    if (
-      !confirm(
-        kind === 'attach' ? 'Attach this file to the evidence?' : 'Remove this file from the evidence? The file and its history are kept.',
-      )
-    )
-      return;
+    const sure =
+      kind === 'attach' ? 'Attach this file to the evidence?' : 'Remove this file from the evidence? The file and its history are kept.';
+    if (!confirm(sure + ' ' + UNDOES_APPROVAL)) return;
     const reason = this.reason.trim(),
       versions = this.versions(),
       p: OriginalReference = { ...t, uuid: crypto.randomUUID(), kind, centre_id: this.centre() };

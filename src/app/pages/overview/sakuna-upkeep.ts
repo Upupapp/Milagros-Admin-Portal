@@ -9,6 +9,7 @@ import { canManageAudiences } from '../../core/audiences';
 import { bareBarangay, barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi, RView } from '../../core/centre-readiness-api';
+import { centreStop, shutReasons } from '../../core/centre-readiness-copy';
 import { CommandApi, CommandResourceBundle } from '../../core/command-api';
 import { CoordinationApi, CoordinationContact } from '../../core/coordination-api';
 import { dateShort, fmtDate, instant, manilaDay } from '../../core/dates';
@@ -233,7 +234,8 @@ export class UpkeepReader {
     );
     const rows: UpkeepRow[] = [];
     for (const [c, v] of views)
-      if (v && !v.applicability.available)
+      // An approved center whose private details this person isn't shown is no center that can't take people (EC-4).
+      if (v && !v.applicability.available && (v.declaration?.state !== 'approved' || shutReasons(v).length))
         rows.push({
           key: 'readiness:' + c.id,
           kind: 'readiness',
@@ -542,6 +544,8 @@ function readinessWhy(v: RView): string {
   if (d.state === 'draft') return 'draft not sent for approval';
   if (d.state === 'submitted') return 'waiting for MDRRMO approval';
   if (d.state === 'changes_requested') return 'MDRRMO asked for changes';
+  // EC-4 (25 Dec 2026): one person's need, or a limit, stops check-in without ending the approval.
+  if (centreStop(v)) return 'check-in is stopped for now';
   return 'approval no longer applies';
 }
 

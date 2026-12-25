@@ -6,7 +6,7 @@ import { keepInAddress } from '../../core/address-filters';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfilesApi, ManagedCentre, normalizedReportedServices } from '../../core/centre-profiles-api';
 import { CentreReadinessApi, RTotals, RView, sentByThisPerson, sentChanged } from '../../core/centre-readiness-api';
-import { readinessReasonLabel } from '../../core/centre-readiness-copy';
+import { CENTRE_STOPS, centreStop, readinessReasonLabel, shutReasons } from '../../core/centre-readiness-copy';
 import { tabByKey } from '../../core/nav';
 import { printSheet } from '../../core/print';
 import { Icon } from '../../core/ui';
@@ -38,8 +38,11 @@ export const READY_FILTERS = [
 ] as const;
 type ReadyFilter = (typeof READY_FILTERS)[number][0];
 const isReadyFilter = (v: string): v is ReadyFilter => READY_FILTERS.some(([k]) => k === v);
-/** Where a center's readiness stands: approved and in force, an approval that no longer holds, sent, or never approved. */
-export type Ready = 'now' | 'lapsed' | 'waiting' | 'not-set-up';
+/**
+ * Where a center's readiness stands: approved and in force, approved with check-in stopped for now (EC-4: someone inside
+ * needs help their room can't give), an approval that no longer holds, sent, or never approved.
+ */
+export type Ready = 'now' | 'stopped' | 'lapsed' | 'waiting' | 'not-set-up';
 /** The server's reasons an approval no longer holds (centre-readiness/service.ts). */
 const LAPSED = ['APPROVED_MATERIAL_CHANGED', 'OPENING_GENERATION_CHANGED', 'CANONICAL_COUNTER_RECONCILIATION_REQUIRED'];
 /**
@@ -49,12 +52,11 @@ const LAPSED = ['APPROVED_MATERIAL_CHANGED', 'OPENING_GENERATION_CHANGED', 'CANO
  */
 export function readinessNow(v: Pick<RView, 'declaration' | 'counter'> & { applicability?: RView['applicability'] }): Ready {
   const d = v.declaration,
-    reasons = v.applicability?.reasons ?? [];
-  if (d?.state === 'approved')
-    return reasons.some((r) => LAPSED.includes(r)) ||
-      (v.applicability?.available === false && reasons.some((r) => r !== 'READINESS_PRIVATE_REQUIRED'))
-      ? 'lapsed'
-      : 'now';
+    reasons = shutReasons(v);
+  if (d?.state === 'approved') {
+    if (centreStop(v)) return 'stopped';
+    return reasons.some((r) => LAPSED.includes(r)) || (v.applicability?.available === false && reasons.length) ? 'lapsed' : 'now';
+  }
   if (v.counter || d?.decision?.kind === 'approved') return 'lapsed';
   return d?.state === 'submitted' ? 'waiting' : 'not-set-up';
 }
@@ -75,13 +77,16 @@ type ReadinessRecord = Pick<RView, 'declaration' | 'counter'> & {
 };
 /**
  * R13 (24 Dec 2026): why a lapsed approval no longer holds, in the readiness page's own words (`readinessReasonLabel`),
- * cut to its first sentence for a card; '' when the record gives no reason this person can read.
+ * cut to its first sentence for a card; '' when the record gives no reason this person can read. EC-4: or what stops
+ * check-in for now.
  */
 export function lapseReason(v: ReadinessRecord): string {
+  const stop = centreStop(v);
+  if (stop) return CENTRE_STOPS[stop];
   if (readinessNow(v) !== 'lapsed') return '';
   // EC-3 (25 Dec 2026): "Waiting for the MDRRMO decision" was said of a center the MDRRMO can't approve as it was sent.
   if (sentChanged(v)) return 'The center changed after it was sent, so it has to be sent again.';
-  const reasons = (v.applicability?.reasons ?? []).filter((r) => r !== 'READINESS_PRIVATE_REQUIRED'),
+  const reasons = shutReasons(v),
     code = reasons.find((r) => LAPSED.includes(r)) ?? reasons[0];
   if (!code) return '';
   const label = readinessReasonLabel(code, v.declaration?.state),
@@ -123,7 +128,7 @@ interface Card {
   approved: boolean | null;
   /** FI-50: whether the approval is in force now (null: not read). */
   ready: Ready | null;
-  /** R13: why a lapsed approval no longer holds ('' when not lapsed or not said). */
+  /** R13: why a lapsed approval no longer holds, or why check-in is stopped ('' when neither, or when not said). */
   why: string;
   /** R13: what this person can do about a lapsed approval on the readiness page. */
   reapprove: '' | 'send' | 'review';
@@ -801,6 +806,7 @@ export class SakunaCentresBoard {
   /** The last-change line: what stops check-in first, else when the count last changed. */
   protected counted(c: Card) {
     if (c.rooms === 0) return 'Rooms not set up';
+    if (c.ready === 'stopped') return 'Check-in stopped · ' + c.why;
     if (c.ready === 'lapsed') return 'Approval lapsed' + (c.why ? ' · ' + c.why : '');
     if (c.approved === false) return 'Readiness not approved';
     if (c.counts && c.counts.present === 0 && c.counts.reserved === 0) return 'No one inside';

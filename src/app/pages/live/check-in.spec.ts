@@ -496,6 +496,31 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     await shows('changed after it was approved');
   });
 
+  it('EC-4 (25 Dec 2026): a need of someone inside stops check-in for now, and leads to who is inside, not to a new approval', async () => {
+    lapsed = ['PERSON_SUPPORT_UNAVAILABLE'];
+    await open();
+    await shows('Check-in is stopped for now: someone inside needs help their room can’t give.');
+    await until(() => page.approvers().length > 0, tick);
+    expect(text()).toContain('Check-in then opens by itself.');
+    for (const wrong of ['lapsed', 'approve it again', 'Its approver is', 'Open its readiness']) expect(text()).not.toContain(wrong);
+    const who = Array.from(el().querySelectorAll('a')).find((a) => a.textContent === 'See who is inside')!;
+    expect(who.getAttribute('href')).toBe('/sakuna/evacuee-monitoring?center=centre-1&status=inside');
+    f.destroy();
+    TestBed.resetTestingModule();
+    // Its setup changed as well: that does need a new approval.
+    lapsed = ['PERSON_SUPPORT_UNAVAILABLE', 'APPROVED_MATERIAL_CHANGED'];
+    await open();
+    await shows('changed after it was approved');
+    expect(text()).not.toContain('See who is inside');
+    f.destroy();
+    TestBed.resetTestingModule();
+    // Someone who isn't shown the center's private details was told that its approval had lapsed.
+    lapsed = ['READINESS_PRIVATE_REQUIRED'];
+    await open();
+    await shows('Sample hall · 10 places free');
+    expect(page.notReady()).toBe('');
+  });
+
   it('records an arrival on one page: needs, the in-person confirmation and how it was checked are all still sent', async () => {
     await openFamily();
     page.tick('juan', true);

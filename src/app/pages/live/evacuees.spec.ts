@@ -1489,7 +1489,7 @@ describe('A4 (25 Dec 2026): a dropped line or a failed read never empties a fami
     expect(next.pendingRef()).toBeNull();
     expect(next.canWrite('Record evacuee assistance')).toBe(true);
   });
-  it('a save that went through but couldn’t be read again says so, with one button, and nothing about changes to discard', async () => {
+  it('a family that couldn’t be read again after a save says so, with one button, and nothing about changes to discard', async () => {
     const { page, api, el, settle, button, type } = await open();
     type('kind', 'Food pack');
     type('provider', 'Barangay desk');
@@ -1498,11 +1498,11 @@ describe('A4 (25 Dec 2026): a dropped line or a failed read never empties a fami
     button('Save assistance')!.click();
     await settle(() => page.readRequired() && !page.busy());
     const card = () => el.querySelector('section.note[data-reveal]');
-    expect(card()!.querySelector('h2')!.textContent).toBe('Read the saved family before you go on');
-    expect(card()!.textContent).toContain('Your last save went through, but the family couldn’t be read again.');
+    expect(card()!.querySelector('h2')!.textContent).toBe('Read the family again before you go on');
+    expect(card()!.textContent).toContain('so this page may be out of date. What you typed stays.');
     for (const clash of ['Show the newer version', 'Keep what I typed', 'Try again']) expect(button(clash)).toBeUndefined();
     api.get.mockResolvedValue(family(2));
-    button('Read the saved family')!.click();
+    button('Read the family again')!.click();
     await settle(() => page.record()?.aggregate.version === 2 && !page.busy());
     expect(card()).toBeNull();
     expect(page.canWrite('Record evacuee assistance')).toBe(true);
