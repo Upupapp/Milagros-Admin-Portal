@@ -1,0 +1,225 @@
+import { apiHidden, scopeAfterRole, type Scope, type TabGrant } from './access';
+import { displayLabel } from './display-text';
+import { TABS, tabByKey } from './nav';
+import type { RoleOffices, RoleRecord } from './roles-api';
+
+/**
+ * What the pages about roles work out the same way: names, what a role opens, who can take money, and how one person's
+ * changes go on top of a colleague's (Roles, New role, giving a role, deleting one). Nothing here reads or saves.
+ */
+type Tabs = Record<string, TabGrant>;
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** A role's name as the server compares it (its `lib/fold-text.ts`): small letters, no accents, one space (R12, R47). */
+export const foldTitle = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** What the server makes a role's address from (its access/admin.ts `slug`): the first 60 letters and digits; '' without any (R48). */
+export const roleSlug = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+
+/**
+ * The address for a new role (R30). Two long names can share their first 60 letters, and a renamed or deleted role keeps
+ * its first address: then the next free number goes behind it, so a name nobody uses is never refused as "already exists".
+ */
+export function freeRoleKey(title: string, taken: Iterable<string>): string {
+  const used = new Set(taken),
+    key = roleSlug(title);
+  if (!key) return '';
+  let next = key;
+  for (let n = 2; used.has(next); n++) next = roleSlug(key.slice(0, 55) + '-' + n);
+  return next;
+}
+
+/** The role that already has this name, whatever its capitals, accents and spaces; none for an empty name. */
+export function sameTitleAs<T extends { key: string; title: string }>(title: string, roles: readonly T[], exceptKey = ''): T | null {
+  const want = foldTitle(title);
+  return want ? (roles.find((r) => r.key !== exceptKey && foldTitle(r.title) === want) ?? null) : null;
+}
+
+/** A role's note without the bracket about who decided it, which was never meant for staff ("(owner, 18 Nov 2026 …)", R25). */
+export const plainNote = (note: string | null | undefined): string =>
+  (note ?? '')
+    .replace(/\s*\((?:owner|Kim|Ericson)\b[^)]*\)/gi, '')
+    .replace(/\s+([.,;])/g, '$1')
+    .trim();
+
+/** The pages of a section that this portal has; what is stored for a page that isn't here yet stays stored and isn't counted (B6). */
+export const pagesHere = (tabs: Tabs | null | undefined, tab: string): string[] =>
+  (tabs?.[tab]?.subs ?? []).filter((s) => !apiHidden(tab, s));
+
+/** The sections a role opens, by the side menu's names and in its order. */
+export function opensSections(tabs: Tabs | null | undefined): { key: string; label: string; pages: number }[] {
+  const order = (key: string) => {
+    const i = TABS.findIndex((t) => t.key === key);
+    return i < 0 ? TABS.length : i;
+  };
+  return Object.keys(tabs ?? {})
+    .map((key) => ({ key, label: displayLabel(tabByKey(key)?.label ?? key), pages: pagesHere(tabs, key).length }))
+    .filter((x) => x.pages > 0)
+    .sort((a, b) => order(a.key) - order(b.key));
+}
+
+/** "Opens Residents, Tulong, Sakuna and 2 more": what a role opens, in a few words, for the list. */
+export function opensText(tabs: Tabs | null | undefined, most = 3): string {
+  const names = opensSections(tabs).map((s) => s.label);
+  if (!names.length) return 'Opens nothing yet';
+  // One more than fits is named rather than counted: "and 1 more" is no shorter than the name itself.
+  if (names.length <= most + 1) return 'Opens ' + listWords(names);
+  return 'Opens ' + names.slice(0, most).join(', ') + ' and ' + (names.length - most) + ' more';
+}
+
+/** "Sakuna (9 pages), Payments (1 page)": the same with the number of pages, for the role's own page. */
+export const opensWithPages = (tabs: Tabs | null | undefined): string =>
+  opensSections(tabs)
+    .map((s) => `${s.label} (${s.pages} ${s.pages === 1 ? 'page' : 'pages'})`)
+    .join(', ') || 'Nothing yet';
+
+/** "Ana", "Ana and Ben", "Ana, Ben and Carla". */
+export const listWords = (xs: readonly string[]): string =>
+  xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+
+/** "Ana, Ben, Carla and 4 more": names to recognise a group by. */
+export const someNames = (xs: readonly string[], most = 4): string =>
+  xs.length <= most + 1 ? listWords(xs) : xs.slice(0, most).join(', ') + ' and ' + (xs.length - most) + ' more';
+
+export const people = (n: number): string => (n === 1 ? '1 person' : n + ' people');
+
+/** Who a role is for: "Staff, Municipal Health Office", "Elected, Barangay hall (own barangays)". The level comes first, so it is never cut off (R37). */
+export function roleIsFor(r: Pick<RoleRecord, 'level' | 'office' | 'scope'>): string {
+  return [r.level, r.office].filter(Boolean).join(', ') + (r.scope === 'barangay' ? ' (own barangays)' : '');
+}
+
+/**
+ * The roles that can take a payment or give a refund. The server looks at the role itself, never at its ticks
+ * (Milagros-Backend payments/cashier.ts; access.ts `canRecordPayment` says the same), so a copy of one can't, and one of
+ * them still can when Payments is taken off it (R6).
+ */
+export const CASHIER_ROLES: readonly string[] = ['treasurer', 'treasurer-staff', 'barangay-treasurer'];
+/**
+ * One sentence about money on a role, or '' when there is nothing to say: nobody finds out at the counter that a role made
+ * from the Treasurer's can't take a payment.
+ */
+export function moneyWords(r: { key?: string; grant?: Tabs | null }, roles: readonly { key: string; title: string }[]): string {
+  const cashier = CASHIER_ROLES.includes(r.key ?? ''),
+    sees = pagesHere(r.grant, 'payments').length > 0;
+  if (cashier)
+    return sees ? '' : 'This role can take payments and give refunds, also without Payments ticked: that belongs to the role itself.';
+  if (!sees) return '';
+  const who = cashierNames(roles);
+  return (
+    "With this role they see payments, but they can't take a payment or give a refund. " +
+    (who ? `Only ${who} can: give one of those to whoever works at the counter.` : "Only the Treasurer's roles can.")
+  );
+}
+/** "Municipal Treasurer, Treasurer's staff or Barangay Treasurer", by the names they have here now. */
+export const cashierNames = (roles: readonly { key: string; title: string }[], exceptKey = ''): string => {
+  const names = CASHIER_ROLES.filter((k) => k !== exceptKey)
+    .map((k) => roles.find((r) => r.key === k)?.title)
+    .filter((t): t is string => !!t);
+  return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' or ' + names[names.length - 1];
+};
+
+/** Things that were in `was` and aren't in `now` go, things that are new in `now` come; everything else is as `theirs` has it. */
+const listOnto = (was: readonly string[], now: readonly string[], theirs: readonly string[]) => [
+  ...theirs.filter((x) => !was.includes(x) || now.includes(x)),
+  ...now.filter((x) => !was.includes(x) && !theirs.includes(x)),
+];
+/**
+ * My ticks on top of a colleague's (R31): what I ticked is on, what I took off is off, and everything I didn't touch is as
+ * they saved it. `base` is what my changes were started from.
+ */
+export function ticksOnto(base: Tabs, mine: Tabs, theirs: Tabs): Tabs {
+  const out = structuredClone(theirs);
+  for (const key of new Set([...Object.keys(base), ...Object.keys(mine)])) {
+    const was = base[key],
+      now = mine[key];
+    if (same(was, now)) continue;
+    if (!now) {
+      delete out[key];
+      continue;
+    }
+    // They took the whole section off while I was working in it: my section stays, whole, and the page says that both changed it.
+    if (!out[key]) {
+      out[key] = structuredClone(now);
+      continue;
+    }
+    const at = out[key],
+      items = { ...at.items };
+    for (const item of new Set([...Object.keys(was?.items ?? {}), ...Object.keys(now.items)])) {
+      const list = listOnto(was?.items[item] ?? [], now.items[item] ?? [], at.items[item] ?? []);
+      if (list.length) items[item] = list;
+      else delete items[item];
+    }
+    const subs = listOnto(was?.subs ?? [], now.subs, at.subs);
+    if (subs.length) out[key] = { subs, items };
+    else delete out[key];
+  }
+  return out;
+}
+/** The same for the offices, section by section. */
+export function officesOnto(base: RoleOffices | null, mine: RoleOffices | null, theirs: RoleOffices | null): RoleOffices | null {
+  const out: RoleOffices = structuredClone(theirs ?? {});
+  for (const k of new Set([...Object.keys(base ?? {}), ...Object.keys(mine ?? {})]) as Set<keyof RoleOffices>)
+    if (!same(base?.[k], mine?.[k])) {
+      if (mine?.[k]) out[k] = structuredClone(mine[k]);
+      else delete out[k];
+    }
+  return Object.keys(out).length ? out : null;
+}
+
+/** How what a person can do differs from their role, by section and only for pages this portal has. */
+export interface AccessGap {
+  /** Sections they have beyond the role: giving the role again takes these away. */
+  more: string[];
+  /** Sections of the role they don't have. */
+  less: string[];
+  /** Sections both have, with other pages or actions inside. */
+  other: string[];
+}
+const atoms = (tabs: Tabs, key: string): Set<string> => {
+  const away = new Set((tabByKey(key)?.subs ?? []).filter((s) => apiHidden(key, s.slug)).map((s) => s.label));
+  return new Set([
+    ...pagesHere(tabs, key),
+    ...Object.entries(tabs[key]?.items ?? {}).flatMap(([item, acts]) => (away.has(item) ? [] : acts.map((a) => item + '\u0000' + a))),
+  ]);
+};
+export function accessGap(have: Tabs | null | undefined, role: Tabs | null | undefined): AccessGap {
+  const mine = opensSections(have),
+    gives = opensSections(role);
+  return {
+    more: mine.filter((s) => !gives.some((g) => g.key === s.key)).map((s) => s.label),
+    less: gives.filter((g) => !mine.some((s) => s.key === g.key)).map((g) => g.label),
+    other: gives
+      .filter((g) => mine.some((s) => s.key === g.key))
+      .filter((g) => {
+        const a = atoms(have!, g.key),
+          b = atoms(role!, g.key);
+        return a.size !== b.size || [...a].some((x) => !b.has(x));
+      })
+      .map((g) => g.label),
+  };
+}
+export const noGap = (g: AccessGap) => !g.more.length && !g.less.length && !g.other.length;
+/** Same pages and actions, also for what this portal doesn't show: nothing to give again. */
+export function sameTicks(a: Tabs | null | undefined, b: Tabs | null | undefined): boolean {
+  const flat = (t: Tabs | null | undefined) =>
+    Object.entries(t ?? {})
+      .flatMap(([k, g]) => [
+        ...g.subs.map((s) => k + '/' + s),
+        ...Object.entries(g.items).flatMap(([i, acts]) => acts.map((x) => k + '/' + i + '/' + x)),
+      ])
+      .sort();
+  return same(flat(a), flat(b));
+}
+
+/** What giving a role does to a person's barangays: they get the whole LGU, they are left with none, or ('') they stay as they are. */
+export function barangayChange(now: Scope, roleScope: 'lgu' | 'barangay' | undefined): '' | 'whole' | 'none' {
+  const after = scopeAfterRole(now, roleScope);
+  if (same(after, now)) return '';
+  return after === 'lgu' ? 'whole' : 'none';
+}

@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient } from './api-client';
 import type { TabGrant } from './access';
+import { plainNote } from './role-rules';
 
 /**
  * Which emergency contacts people given a role see (owner, 18 Dec 2026: everything a role gives is set on the role).
@@ -13,7 +14,6 @@ export interface RoleContacts {
   barangay_ids: string[];
 }
 
-/** A role as `GET /staff/roles` gives it. */
 /**
  * Owner, 19 Dec 2026 (option A): whose records a role's people see in each Sakuna section. own: the role's office;
  * all: every office; list: the offices listed; none: no office. Absent for a section: not set on the role.
@@ -21,6 +21,7 @@ export interface RoleContacts {
 export type RoleOfficeMode = 'own' | 'all' | 'list' | 'none';
 export type RoleOfficeKey = 'command' | 'alert' | 'damage' | 'report' | 'evacuation' | 'relief';
 export type RoleOffices = Partial<Record<RoleOfficeKey, { mode: RoleOfficeMode; office_ids: string[] }>>;
+/** A role as `GET /staff/roles` gives it. */
 export interface RoleRecord {
   /** Owner, 19 Dec 2026: when a built-in role was deleted (only in the removed list). */
   deleted_at?: string | null;
@@ -37,10 +38,17 @@ export interface RoleRecord {
   holders: string[];
   version?: number;
   built_in?: boolean;
+  /** When it was last changed here; null for a built-in role nobody changed. */
   customized_at?: string | null;
   contacts?: RoleContacts | null;
   offices?: RoleOffices | null;
+  /**
+   * What a built-in role that was changed here came as (R18, 26 Dec 2026). Only a server that can put it back sends it;
+   * absent from an older one, and then the page only says what differs.
+   */
+  shipped?: ShippedRole | null;
 }
+export type ShippedRole = Pick<RoleRecord, 'title' | 'office' | 'group' | 'level' | 'basis' | 'listed' | 'scope' | 'note' | 'grant'>;
 
 /** The fields a role's Details step and tab edit. */
 export interface RoleDetailsValue {
@@ -69,7 +77,7 @@ export const detailsOf = (r: RoleRecord): RoleDetailsValue => ({
   level: r.level ?? 'Staff',
   scope: r.scope ?? 'lgu',
   basis: r.basis ?? '',
-  note: r.note ?? '',
+  note: plainNote(r.note),
 });
 
 /** Roles: `/staff/roles`. Talks to the backend only through the API client (CLAUDE.md). */
@@ -89,8 +97,14 @@ export class RolesApi {
   get(key: string, signal?: AbortSignal) {
     return this.client.get<RoleRecord>('/staff/roles/' + encodeURIComponent(key), { signal });
   }
+  /** Back to how a built-in role came, for a server that sends `shipped`. The people who hold it keep what they have. */
+  reset(key: string, version?: number) {
+    return this.client.post<RoleRecord>('/staff/roles/' + encodeURIComponent(key) + '/reset', version ? { expected_version: version } : {});
+  }
   create(
     body: Omit<RoleDetailsValue, 'note'> & {
+      /** The role's address, sent so a role whose answer got lost can be looked up (R3), and free of older ones (R30). */
+      key?: string;
       note: string | null;
       grant: Record<string, TabGrant>;
       contacts: RoleContacts | null;
