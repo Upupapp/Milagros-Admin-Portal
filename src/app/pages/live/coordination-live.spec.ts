@@ -808,6 +808,43 @@ describe('Edge matrix O6 (25 Dec 2026): the directory’s tiles count every cont
     const call = { state: { data: { phone: null, website: 'www.example.ph//a..b/' } } };
     expect(page.phoneParts(call as never).join('')).toBe('www.example.ph//a..b/');
   });
+  it('P3-7 (26 Dec 2026): Read again that fails keeps every contact and says from when they are; other words don’t keep them', async () => {
+    let down = '';
+    const list = vi.fn(async (q: { search: string; cursor?: string }) => {
+      if (down === (q.cursor ?? 'first')) throw new ApiError(503, 'UNAVAILABLE', 'x');
+      return q.cursor ? { items: [due(2, far)], next_cursor: null } : { items: [due(1, far)], next_cursor: 'p2' };
+    });
+    const { fixture, page } = await setup('directory', { api: { list: list as unknown as Fn } });
+    const el = fixture.nativeElement as HTMLElement,
+      settle = (ready: () => boolean) =>
+        until(
+          () => ready() && !page.busy(),
+          () => fixture.detectChanges(),
+        ),
+      again = () => el.querySelector<HTMLButtonElement>('button[aria-label="Read again"]')!.click();
+    await settle(() => page.rows().length === 2);
+    // The first page came and the second did not: the list is not cut to the first page.
+    for (const part of ['first', 'p2']) {
+      down = part;
+      again();
+      await settle(() => !!page.error());
+      expect(page.error()).toMatch(/What you see is from .+ [AP]M\.$/);
+      expect(el.querySelectorAll('.dtable tbody tr.rowlink').length).toBe(2);
+      expect(tile(el, 'All contacts')).toBe('2');
+      down = '';
+      again();
+      await settle(() => !page.error());
+    }
+    down = 'first';
+    page.search.set('other words');
+    again();
+    await settle(() => !!page.error());
+    expect(page.rows()).toEqual([]);
+    expect(page.error()).not.toContain('What you see is from');
+    expect(tile(el, 'All contacts')).toBe('–');
+    expect(el.textContent).toContain('The contacts could not be read.');
+    expect(el.textContent).not.toMatch(/No contacts match|0 contacts/);
+  });
   it('says so when the rest can’t be read: "30+", and what the numbers count', async () => {
     const list = vi.fn(async (q: { cursor?: string }) => {
       if (q.cursor) throw new ApiError(500, 'INTERNAL', 'down');
