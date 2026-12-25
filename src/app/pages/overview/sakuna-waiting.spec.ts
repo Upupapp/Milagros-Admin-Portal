@@ -83,6 +83,14 @@ function apis() {
             updated_at: ago(20),
           },
           {
+            id: 'a4',
+            state: 'In_review',
+            content: { title: 'Sample advisory I wrote', audience: 'communities' },
+            review: { acting_person_id: 'p-other', recorded_at: ago(15) },
+            approval: null,
+            updated_at: ago(15),
+          },
+          {
             id: 'a3',
             state: 'Published',
             content: { title: 'Sample published advisory', audience: 'communities' },
@@ -91,6 +99,12 @@ function apis() {
             updated_at: ago(1),
           },
         ],
+        next_cursor: null,
+      })),
+      // Who wrote one is on the advisory itself, not in the list.
+      get: vi.fn(async (id: string): Promise<{ written_by_me?: boolean }> => ({ written_by_me: id === 'a4' })),
+      history: vi.fn(async (_id: string, _cursor?: string): Promise<{ items: unknown[]; next_cursor: string | null }> => ({
+        items: [],
         next_cursor: null,
       })),
     },
@@ -251,6 +265,7 @@ describe('FI-29 Waiting for me', () => {
       'Barangay Bara', // preparedness recorded by someone else, 70 h
       'IR-2026-0101 · Flooding', // closure proposed by someone else, 50 h
       'Sample flood advisory', // a draft to review, 30 h
+      'Sample advisory I reviewed', // still to approve: only its writer may not, 20 h
       'Sample Center A', // readiness sent for approval, 10 h
       'Barangay Tawad · Sample Typhoon', // damage submitted, 8 h
       'Sample Reyes family', // make-up pack asked by someone else, 6 h
@@ -261,6 +276,7 @@ describe('FI-29 Waiting for me', () => {
       '/sakuna/barangay-preparedness/edit/b-bara?step=3',
       '/sakuna/command-and-response/closure-review/k1',
       '/sakuna/advisories-and-alerts/review/a1',
+      '/sakuna/advisories-and-alerts/review/a2',
       '/sakuna/centre-readiness/c1',
       '/sakuna/damage-and-needs/review/d-a1',
       '/sakuna/relief-and-logistics/needs/i1',
@@ -269,13 +285,13 @@ describe('FI-29 Waiting for me', () => {
     ]);
     const text = el.textContent ?? '';
     expect(text).toContain('Receive 2 people on the way');
-    // Left out: my own closure, preparedness and make-up pack; the advisory I reviewed; a published one; an approved
+    // Left out: my own closure, preparedness and make-up pack; the advisory I wrote; a published one; an approved
     // center; a validated report; a confirmed handover; a request under review.
     for (const gone of [
       'IR-2026-0102',
       'Barangay Tawad',
       'Sample Santos family',
-      'Sample advisory I reviewed',
+      'Sample advisory I wrote',
       'Sample published advisory',
     ])
       expect(items()).not.toContain(gone);
@@ -308,10 +324,49 @@ describe('FI-29 Waiting for me', () => {
     expect(r.el.textContent).not.toContain('only the most recent ones were read');
   });
 
+  it('WA3 (25 Dec 2026): the advisory a dropped line left in review stays with whoever reviewed it; on an older server its history says who wrote one', async () => {
+    const a = apis();
+    // An older server says nothing about the writer on the advisory; the history does, here on its second page.
+    a.alerts.get.mockImplementation(async () => ({}));
+    a.alerts.history.mockImplementation(async (id: string, cursor?: string) => {
+      const by = (acting_person_id: string, action = 'create') => ({ action, acting_person_id, snapshot: { content_revision: 1 } });
+      if (id !== 'a4') return { items: [by('p-other'), by('p', 'review')], next_cursor: null };
+      return cursor ? { items: [by('p')], next_cursor: null } : { items: [], next_cursor: 'later' };
+    });
+    const r = await renderList(ADMIN, a);
+    expect(r.items()).toContain('Sample advisory I reviewed');
+    expect(r.items()).not.toContain('Sample advisory I wrote');
+    const row = r.f.componentInstance.reader.rows().find((x) => x.key === 'advisories:a2')!;
+    expect(row.what).toBe('Advisory to approve · you reviewed it already');
+  });
+
+  it('WA3 (25 Dec 2026): who wrote one can’t be read: it stays listed, and its own page says the rest; one past its end time is not waiting', async () => {
+    const a = apis();
+    a.alerts.get.mockImplementation(async () => {
+      throw new ApiError(0, 'NETWORK', 'offline');
+    });
+    const lists = await a.alerts.list();
+    a.alerts.list.mockImplementation(async () => ({
+      ...lists,
+      items: [
+        ...lists.items,
+        {
+          ...lists.items[0],
+          id: 'a5',
+          content: { ...lists.items[0].content, title: 'Sample expired draft', expires_at: ago(1) },
+        } as (typeof lists.items)[number],
+      ],
+    }));
+    const r = await renderList(ADMIN, a);
+    expect(r.items()).toContain('Sample advisory I wrote');
+    expect(r.items()).toContain('Sample flood advisory');
+    expect(r.items()).not.toContain('Sample expired draft');
+  });
+
   it('Show narrows the list to one kind or what has waited over a day, and the choice stays in the address', async () => {
     const r = await renderList();
     const options = Array.from(r.el.querySelectorAll('select option')).map((o) => o.textContent?.trim());
-    expect(options.slice(0, 2)).toEqual(['Everything (8)', 'Waiting over a day (3)']);
+    expect(options.slice(0, 2)).toEqual(['Everything (9)', 'Waiting over a day (3)']);
     expect(options).toContain('Handovers sent to you (1)');
     const select = r.el.querySelector('select') as HTMLSelectElement;
     select.value = 'old';
@@ -436,16 +491,16 @@ describe('FI-29 the overview’s Waiting for me part', () => {
       .find((b) => b.textContent?.trim() === 'Waiting for me')!
       .click();
     await until(
-      () => el.querySelectorAll('app-sakuna-waiting tbody tr').length === 8,
+      () => el.querySelectorAll('app-sakuna-waiting tbody tr').length === 9,
       () => f.detectChanges(),
     );
     const labels = Array.from(el.querySelectorAll('.tile .lab')).map((l) => l.textContent?.trim());
     expect(labels).toEqual(['Waiting for me', 'Waiting over a day', 'Incidents', 'Approvals']);
     const tile = (label: string) =>
       Array.from(el.querySelectorAll('.tile')).find((t) => t.querySelector('.lab')?.textContent?.trim() === label)!;
-    expect(tile('Waiting for me').textContent).toContain('8');
+    expect(tile('Waiting for me').textContent).toContain('9');
     expect(tile('Incidents').textContent).toContain('2');
-    expect(tile('Approvals').textContent).toContain('5');
+    expect(tile('Approvals').textContent).toContain('6');
     const href = tile('Approvals').querySelector('a')?.getAttribute('href') ?? '';
     expect(href).toContain('part=mine');
     expect(href).toContain('show=approvals');

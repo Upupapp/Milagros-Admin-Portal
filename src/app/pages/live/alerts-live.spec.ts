@@ -1122,7 +1122,32 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
       expect(page.signOffReason()).toBe('');
     });
 
-    it('back after a dropped connection, Approve waits for the history; one that can’t be read never leaves the advisory stuck', async () => {
+    it('an approver who only changed it last reads why someone else approves it, and when they can again (WA3, 25 Dec 2026)', async () => {
+      const last =
+        'You changed this advisory last, so someone else approves it. You can approve it again after its writer saves another change.';
+      const { el, page, fixture, api } = await render({ content_revision: 2 });
+      const read = async (items: unknown[], state = 'Draft') => {
+        const seen = state === 'In_review' ? { ...review(Date.now()), content_revision: 2 } : null;
+        api.history.mockResolvedValue({ items, next_cursor: null, withheld_scopes: false });
+        page.bundle.update((b) => ({ ...b!, advisory: { ...b!.advisory, state, review: seen } as never }));
+        await page.supporting();
+        fixture.detectChanges();
+      };
+      await read([entry('create', 'other'), entry('edit', 'staff', 2)]);
+      expect(text(button(el))).toBe('Mark reviewed');
+      expect(text(el.querySelector('#signoff-mine'))).toBe(last + ' You can still review it now: Mark reviewed.');
+      await read([entry('create', 'other'), entry('edit', 'staff', 2)], 'In_review');
+      expect(text(el.querySelector('#signoff-reason'))).toBe('Reviewed. ' + last);
+      // Who created it never approves it, so nothing is promised.
+      await read([entry('create', 'staff'), entry('edit', 'staff', 2)]);
+      expect(text(el.querySelector('#signoff-mine'))).toContain('Someone else approves what you wrote.');
+      // The writer saved another change: this person can approve it again.
+      page.bundle.update((b) => ({ ...b!, advisory: { ...b!.advisory, content_revision: 3 } }));
+      await read([entry('create', 'other'), entry('edit', 'staff', 2), entry('edit', 'other', 3)]);
+      expect(text(button(el))).toBe('Approve');
+    });
+
+    it('back after a dropped connection, Approve waits for the history; one the server can’t give never leaves the advisory stuck', async () => {
       const { el, page, fixture, api } = await render();
       page.confirm(true);
       let answer!: (r: unknown) => void, refuse!: (e: unknown) => void;
@@ -1149,8 +1174,28 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
         () => fixture.detectChanges(),
       );
       expect(text(button(el))).toBe('Mark reviewed');
+      // Round 3 check of D5 (25 Dec 2026): this server takes the writer's own approval, so one dropped request keeps
+      // Approve closed, and Try again beside the reason reads the history once more.
       await drop();
-      refuse(new ApiError(0, 'NETWORK', 'offline'));
+      for (const e of [new ApiError(0, 'NETWORK', 'offline'), new ApiError(503, 'HTTP_503', ''), new TypeError('network error')]) {
+        refuse(e);
+        await until(
+          () => page.writerUnread(),
+          () => fixture.detectChanges(),
+        );
+        fixture.detectChanges();
+        expect(text(el.querySelector('#signoff-reason'))).toBe(
+          'Who wrote this advisory could not be checked just now, and nobody approves their own. Try again',
+        );
+        expect(button(el).disabled).toBe(true);
+        await page.signOff();
+        expect(sent).not.toHaveBeenCalled();
+        el.querySelector<HTMLButtonElement>('#signoff-reason button')!.click();
+        fixture.detectChanges();
+        expect(text(el.querySelector('#signoff-reason'))).toBe('Checking who wrote this advisory…');
+      }
+      // The server answered that it can't give the history: the advisory is never stuck.
+      refuse(new ApiError(500, 'INTERNAL', 'x'));
       await until(
         () => !page.signOffReason(),
         () => fixture.detectChanges(),
@@ -1990,6 +2035,78 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     return { page, api, el, fixture, task };
   }
   const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  describe('WA3 (25 Dec 2026): who may approve, said before an approver writes', () => {
+    const note = (el: Element) => text(el.querySelector('#approver-note'));
+    const others = { action: 'create', acting_person_id: 'other', snapshot: { content_revision: 1 } };
+
+    it('editing someone else’s draft warns an approver; a new one says who approves it; other staff read neither', async () => {
+      const said = 'If you change this, someone else must approve it. To approve it yourself, ask the writer to make the change.';
+      const theirs = await open('compose', live('Draft', { written_by_me: false }), undefined, { id: 'a' });
+      expect(note(theirs.el)).toBe(said);
+      expect(theirs.el.querySelector('#approver-note')!.classList.contains('warn')).toBe(true);
+      TestBed.resetTestingModule();
+      const own = await open('compose', live('Draft', { written_by_me: true }), undefined, { id: 'a' });
+      expect(own.el.querySelector('.cform')).not.toBeNull();
+      expect(own.el.querySelector('#approver-note')).toBeNull();
+      TestBed.resetTestingModule();
+      const fresh = await open('compose', live('Draft'));
+      expect(note(fresh.el)).toBe(
+        'Someone else approves what you write. If you are the only one here who can approve, let another person write it.',
+      );
+      TestBed.resetTestingModule();
+      const staff = ['View', 'Edit advisory', 'Review advisory'];
+      const writer = await open('compose', live('Draft', { written_by_me: false }), staff, { id: 'a' });
+      expect(writer.el.querySelector('.cform')).not.toBeNull();
+      expect(writer.el.querySelector('#approver-note')).toBeNull();
+    });
+
+    it('on an older server the history says who wrote it, and a dropped reading still warns', async () => {
+      const said = 'If you change this, someone else must approve it.';
+      const history = vi.fn().mockResolvedValue({ items: [others], next_cursor: null, withheld_scopes: false });
+      const theirs = await open('compose', live('Draft'), undefined, { id: 'a' }, { history });
+      await until(
+        () => note(theirs.el).startsWith(said),
+        () => theirs.fixture.detectChanges(),
+      );
+      TestBed.resetTestingModule();
+      const edit = { ...others, action: 'edit', acting_person_id: 'staff' };
+      const mine = vi.fn().mockResolvedValue({ items: [others, edit], next_cursor: null, withheld_scopes: false });
+      const changed = await open('compose', live('Draft'), undefined, { id: 'a' }, { history: mine });
+      await until(
+        () => note(changed.el).startsWith('You changed this advisory last, so someone else approves it.'),
+        () => changed.fixture.detectChanges(),
+      );
+      TestBed.resetTestingModule();
+      const dropped = vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', 'offline'));
+      const unread = await open('compose', live('Draft'), undefined, { id: 'a' }, { history: dropped });
+      await until(
+        () => note(unread.el).startsWith(said),
+        () => unread.fixture.detectChanges(),
+      );
+    });
+
+    it('an expired draft tells an approver to ask its writer for new times, and its writer to edit it', async () => {
+      const late = (written_by_me: boolean) => {
+        const b = live('Draft', { written_by_me });
+        b.advisory.content.expires_at = new Date(Date.now() - HOUR / 2).toISOString();
+        return b;
+      };
+      const words = (el: Element) => text(el.querySelector('.rvact .note.warn'));
+      const approver = await open('review', late(false));
+      expect(words(approver.el)).toBe(
+        "This advisory has expired, so it can't be approved. Ask its writer to give it new times. If you change them yourself, someone else must approve it.",
+      );
+      TestBed.resetTestingModule();
+      const writer = await open('review', late(true));
+      expect(words(writer.el)).toBe("This advisory has expired, so it can't be approved. Edit the draft to give it new times.");
+      TestBed.resetTestingModule();
+      const reviewer = await open('review', late(false), ['View', 'Review advisory', 'Approve advisory']);
+      expect(words(reviewer.el)).toBe(
+        "This advisory has expired, so it can't be approved. Someone who can edit it gives it new times first.",
+      );
+    });
+  });
 
   describe('texting against the day’s limit (25 Dec 2026)', () => {
     // 25 Dec 2026, 10:00 AM in Milagros, by the server's clock.

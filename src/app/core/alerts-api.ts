@@ -313,6 +313,54 @@ export async function everyAdvisory(
   } while (cursor);
   return [...found.values()];
 }
+/**
+ * How this person wrote an advisory, by its history (the server's own rule for ADVISORY_SELF_APPROVAL): they 'made' it
+ * (created it, or brought over the older one), or their edit gave it the words it has now ('changed', until someone else
+ * changes them), or '' when neither.
+ */
+export function wroteHow(
+  history: readonly Pick<AlertHistory, 'action' | 'acting_person_id' | 'snapshot'>[],
+  person: string | undefined,
+  revision: number,
+): '' | 'made' | 'changed' {
+  const mine = person ? history.filter((h) => h.acting_person_id === person) : [];
+  if (mine.some((h) => h.action === 'create' || h.action === 'adopt')) return 'made';
+  return mine.some((h) => h.action === 'edit' && h.snapshot.content_revision === revision) ? 'changed' : '';
+}
+/** At most this many advisories are read to know who wrote them (one read each, two on an older server). */
+const WRITER_READS = 40;
+/**
+ * The advisories among `rows` that this person wrote, so someone else approves them. A list doesn't say who wrote what:
+ * the advisory itself does, and on an older server its history. One that can't be read is not in the answer, so a list
+ * keeps it and its own page says the rest.
+ */
+export async function writtenBy(
+  api: Pick<AlertsApi, 'get' | 'history'>,
+  rows: readonly CanonicalAlert[],
+  person: string | undefined,
+  signal?: AbortSignal,
+): Promise<Set<string>> {
+  const mine = new Set<string>(),
+    byHistory = async (a: CanonicalAlert) => {
+      let cursor: string | undefined;
+      do {
+        const page: AlertPage<AlertHistory> = await api.history(a.id, cursor, signal);
+        if (wroteHow(page.items, person, a.content_revision)) return true;
+        cursor = page.next_cursor && page.next_cursor !== cursor ? page.next_cursor : undefined;
+      } while (cursor);
+      return false;
+    },
+    read = async (a: CanonicalAlert) => {
+      try {
+        if ((await api.get(a.id, signal)).written_by_me ?? (await byHistory(a))) mine.add(a.id);
+      } catch {
+        // Not known: it stays in the list.
+      }
+    },
+    asked = rows.slice(0, WRITER_READS);
+  for (let i = 0; i < asked.length; i += 6) await Promise.all(asked.slice(i, i + 6).map(read));
+  return mine;
+}
 @Injectable({ providedIn: 'root' })
 export class AlertsApi {
   private client = inject(ApiClient);

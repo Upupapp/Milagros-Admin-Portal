@@ -545,6 +545,15 @@ const FAQ_GROUPS: FaqGroup[] = [
         where: 'Advisories & alerts',
       },
       {
+        id: 'approve-own',
+        q: 'Why can’t I approve this advisory?',
+        a: [
+          'Nobody approves what they wrote, and changing a word or a time counts as writing it. Another person with approval access approves it.',
+          'If you only changed it, you can approve it again after its writer saves another change. So if you are the only one on duty who can approve, ask the writer to make the correction.',
+        ],
+        where: 'Advisories & alerts',
+      },
+      {
         id: 'delivery',
         q: 'An advisory is published or sent. Did residents get it?',
         a: [

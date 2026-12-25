@@ -3,7 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
-import { AlertsApi, CanonicalAlert, everyAdvisory } from '../../core/alerts-api';
+import { AlertsApi, CanonicalAlert, everyAdvisory, writtenBy } from '../../core/alerts-api';
 import { ApiError, describeError } from '../../core/api-client';
 import { bareBarangay, barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
@@ -262,23 +262,16 @@ export class WaitingReader {
   }
 
   /**
-   * Advisories at a step this person holds (as the board's To review, To approve and To publish split them, FI-37). The
-   * reviewer of one does not approve it too.
+   * Advisories at a step this person holds (as the board's To review, To approve and To publish split them, FI-37).
+   * WA3 (25 Dec 2026): whoever wrote one does not approve it; whoever reviewed it may. One left "In review" because the
+   * line dropped before the approval was listed for nobody. One past its end time waits for new dates, not for a step.
    */
   private async readAdvisories(s: AbortSignal, me: Person) {
     const signed = this.access.signedIn()?.id ?? me.id,
       may = (action: string) => can(me, 'sakuna', 'Advisories & alerts', action),
       review = may('Review advisory'),
       approve = may('Approve advisory'),
-      publish = may('Publish'),
-      step = (a: CanonicalAlert) =>
-        a.state === 'Draft' && review
-          ? 'Advisory to review'
-          : a.state === 'In_review' && approve && a.review?.acting_person_id !== signed
-            ? 'Advisory to approve'
-            : a.state === 'Approved' && publish
-              ? 'Approved, to publish'
-              : '';
+      publish = may('Publish');
     // Only the steps this person holds, each read whole: a list of every advisory starts with the oldest.
     const steps = [
       ...(review ? ['Draft' as const] : []),
@@ -288,6 +281,15 @@ export class WaitingReader {
     const lists = await Promise.all(steps.map((state) => everyAdvisory(this.alerts, { state }, s)));
     // One that moved a step between two reads is in both; it is listed once, at the later step.
     const all = new Map(lists.flat().map((a) => [a.id, a]));
+    const reviewed = [...all.values()].filter((a) => a.state === 'In_review');
+    const mine = await writtenBy(this.alerts, reviewed, signed, s);
+    const step = (a: CanonicalAlert) => {
+      if (Date.parse(a.content.expires_at) <= this.now()) return '';
+      if (a.state === 'Draft' && review) return 'Advisory to review';
+      if (a.state === 'Approved' && publish) return 'Approved, to publish';
+      if (a.state !== 'In_review' || !approve || mine.has(a.id)) return '';
+      return a.review?.acting_person_id === signed ? 'Advisory to approve · you reviewed it already' : 'Advisory to approve';
+    };
     const rows: WaitingRow[] = [...all.values()]
       .filter((a) => !!step(a))
       .map((a) => ({

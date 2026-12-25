@@ -48,6 +48,7 @@ import {
   sendAgainTakes,
   sentCount,
   skippedNote,
+  wroteHow,
 } from '../../core/alerts-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { OfficeAssignmentHint } from './office-access';
@@ -70,6 +71,11 @@ import { textHas } from '../../core/text-match';
 /** "1 resident", "1,204 residents". */
 const people = (k: number) => num(k) + (k === 1 ? ' resident' : ' residents');
 
+/** WA3 (25 Dec 2026): an approver who changed someone else's advisory last: why they can't approve it now, and when they can. */
+const CHANGED_LAST =
+  'You changed this advisory last, so someone else approves it. You can approve it again after its writer saves another change.';
+/** A request the server itself never answered (the connection dropped, or it is busy or restarting): asking again can help. */
+const noAnswer = (e: unknown) => !(e instanceof ApiError) || [0, 429, 502, 503, 504].includes(e.status);
 /** Said while there is no connection (I45, 25 Dec 2026); it goes by itself once the page has read the advisory again. */
 const OFFLINE =
   'You are offline. What you typed is kept, and the page reads the saved advisory again once you are back. Nothing you just sent is confirmed yet.';
@@ -242,6 +248,8 @@ export class LiveAlertsPage {
   private readonly historyDone = signal('');
   /** The latest reading of the history: an earlier one that ends later changes nothing. */
   private historyTurn = 0;
+  /** No answer came to that reading (a dropped connection, a busy server), so who wrote it is still not known. */
+  private readonly historyDropped = signal(false);
   readonly withheld = signal(false);
   readonly tasks = signal<AlertTask[]>([]);
   readonly taskCursor = signal<string | null>(null);
@@ -792,6 +800,7 @@ export class LiveAlertsPage {
     this.requiresReload.set(false);
     this.history.set([]);
     this.historyDone.set('');
+    this.historyDropped.set(false);
     this.historyCursor.set(null);
     this.withheld.set(false);
     this.tasks.set([]);
@@ -1739,37 +1748,38 @@ export class LiveAlertsPage {
    * writer could approve and publish alone), so there it is worked out from the advisory's history, by the same rule.
    */
   writtenByMe() {
-    return this.bundle()?.written_by_me ?? this.wroteByHistory();
+    return this.bundle()?.written_by_me ?? !!this.wroteByHistory();
   }
-  /** The history names the signed-in person as the one who created or adopted it, or whose edit made its current wording. */
+  /** The history names the signed-in person as the one who 'made' it, or whose edit 'changed' it to its current wording. */
   private readonly wroteByHistory = computed(() => {
-    const a = this.bundle()?.advisory,
-      me = this.me()?.id;
-    return (
-      !!a &&
-      !!me &&
-      this.history().some(
-        (h) =>
-          h.acting_person_id === me &&
-          (h.action === 'create' || h.action === 'adopt' || (h.action === 'edit' && h.snapshot.content_revision === a.content_revision)),
-      )
-    );
+    const a = this.bundle()?.advisory;
+    return a ? wroteHow(this.history(), this.me()?.id, a.content_revision) : '';
   });
   /**
+   * WA3 (25 Dec 2026): this approver didn't write it, but changed it last. The next change by someone else makes the words
+   * theirs, and this person can approve it again: said, because they may be the only approver awake.
+   */
+  private changedLast() {
+    return this.writtenByMe() && this.wroteByHistory() === 'changed' && !this.withheld();
+  }
+  /**
    * An older server, where the history read so far doesn't say whether this approver wrote it: Approve waits for the rest.
-   * A history that can't be read, or that hides a part from them, leaves Approve as it was, so no advisory is ever stuck.
+   * A history the server refuses, or hides a part of, leaves Approve as it was, so no advisory is ever stuck. One that got
+   * no answer is read again first (`writerUnread`): that server takes the writer's own approval.
    */
   private readonly writerUnknown = computed(() => {
     const b = this.bundle();
     return (
       !!b &&
       b.written_by_me === undefined &&
-      this.view === 'review' &&
+      (this.view === 'review' || this.view === 'compose') &&
       this.permission('Approve advisory') &&
       !this.wroteByHistory() &&
       this.historyDone() !== this.versionKey(b)
     );
   });
+  /** Round 3 check of D5 (25 Dec 2026): one dropped request must not open Approve to the writer. Try again reads it once more. */
+  readonly writerUnread = computed(() => this.writerUnknown() && this.historyDropped());
   private versionKey(b: AlertBundle) {
     return b.advisory.id + ':' + b.advisory.version;
   }
@@ -1786,19 +1796,46 @@ export class LiveAlertsPage {
    * someone else approves (no surprise refusal after the tick).
    */
   selfWrittenNote() {
-    return this.writtenByMe() && this.permission('Approve advisory') && !this.reviewed() && this.permission('Review advisory')
-      ? 'Someone else approves what you wrote. You can still review it: Mark reviewed, then another person with Approve advisory approves it.'
-      : '';
+    if (!this.writtenByMe() || !this.permission('Approve advisory') || this.reviewed() || !this.permission('Review advisory')) return '';
+    return this.changedLast()
+      ? `${CHANGED_LAST} You can still review it now: Mark reviewed.`
+      : 'Someone else approves what you wrote. You can still review it: Mark reviewed, then another person with Approve advisory approves it.';
+  }
+  /**
+   * WA3 (25 Dec 2026): on Compose an approver reads, before they change or write anything, that someone else then approves
+   * it. The night's only approver corrected one word and could not approve the advisory any more.
+   */
+  approverNote() {
+    if (this.view !== 'compose' || this.access.viewingAs() || !this.permission('Approve advisory') || !this.permission('Edit advisory'))
+      return '';
+    const b = this.bundle();
+    if (!b) return 'Someone else approves what you write. If you are the only one here who can approve, let another person write it.';
+    if (b.advisory.published_at || this.isEnded(b.advisory.state) || (this.writerUnknown() && !this.writerUnread())) return '';
+    if (this.writtenByMe()) return this.changedLast() ? CHANGED_LAST : '';
+    return 'If you change this, someone else must approve it. To approve it yourself, ask the writer to make the change.';
+  }
+  /** Past its end time, it needs new times before anyone can approve it; an approver asks the writer for them (WA3). */
+  lateWords() {
+    const late = "This advisory has expired, so it can't be approved.";
+    if (!this.permission('Edit advisory')) return late + ' Someone who can edit it gives it new times first.';
+    return this.canApprove()
+      ? late + ' Ask its writer to give it new times. If you change them yourself, someone else must approve it.'
+      : late + ' Edit the draft to give it new times.';
   }
   /** Why the one Approve (or Mark reviewed) button can't run, or '' when it can. */
   signOffReason() {
     if (this.endedReason()) return this.endedReason();
     if (this.access.viewingAs()) return 'Reviewing and approving use your own signed-in access; View as cannot do them.';
     // While the page loads, saves or asks to be reloaded, its buttons wait anyway.
-    if (this.writerUnknown() && !(this.busy() || this.writing() || this.requiresReload())) return 'Checking who wrote this advisory…';
+    if (this.writerUnknown() && !(this.busy() || this.writing() || this.requiresReload()))
+      return this.writerUnread()
+        ? 'Who wrote this advisory could not be checked just now, and nobody approves their own.'
+        : 'Checking who wrote this advisory…';
     if (this.waitingForApprover())
       return this.writtenByMe() && this.permission('Approve advisory')
-        ? 'Reviewed. Someone else approves what you wrote: another person with the Approve advisory permission.'
+        ? this.changedLast()
+          ? 'Reviewed. ' + CHANGED_LAST
+          : 'Reviewed. Someone else approves what you wrote: another person with the Approve advisory permission.'
         : 'Reviewed. Someone with the Approve advisory permission approves it next.';
     if (!this.reviewed() && !this.permission('Review advisory'))
       return this.writtenByMe()
@@ -2357,8 +2394,10 @@ export class LiveAlertsPage {
     if (!b) return;
     const turn = ++this.historyTurn;
     if (!more) this.historyDone.set('');
+    this.historyDropped.set(false);
     let rows = more ? this.history() : [],
       cursor = more ? this.historyCursor() : null,
+      dropped = false,
       asked: string | null;
     try {
       // The oldest entries come first, a page at a time: the edit that made the current wording may be on a later one.
@@ -2379,10 +2418,15 @@ export class LiveAlertsPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.handle(e);
-        else if (turn === this.historyTurn) this.supportingError.set(describeError(e));
+        else if (turn === this.historyTurn) {
+          this.supportingError.set(describeError(e));
+          dropped = noAnswer(e);
+        }
       }
     }
-    if (epoch === this.epoch && turn === this.historyTurn) this.historyDone.set(this.versionKey(b));
+    if (epoch !== this.epoch || turn !== this.historyTurn) return;
+    if (dropped) this.historyDropped.set(true);
+    else this.historyDone.set(this.versionKey(b));
   }
   async loadTasks(more = false) {
     const b = this.bundle(),
