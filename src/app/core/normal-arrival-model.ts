@@ -586,6 +586,7 @@ export class NormalArrivalModel {
       ids = [...this.selected()];
     this.busy.set(true);
     this.unchanged.set(false);
+    this.error.set('');
     try {
       const raw = await this.api.current(this.aggregate, this.controller.signal),
         o = await this.readOptions(ids, more ? (this.optionPage?.next_cursor ?? undefined) : undefined);

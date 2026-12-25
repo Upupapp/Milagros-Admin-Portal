@@ -393,7 +393,7 @@ describe('FI-29 Waiting for me', () => {
           ...lists.items[0],
           id: 'a5',
           content: { ...lists.items[0].content, title: 'Sample expired draft', expires_at: ago(1) },
-        } as (typeof lists.items)[number],
+        } as unknown as (typeof lists.items)[number],
       ],
     }));
     const r = await renderList(ADMIN, a);

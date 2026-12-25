@@ -223,13 +223,14 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     await t.harness.navigateByUrl('/sakuna/incident-reports/i1');
     await t.settle(() => !t.body.querySelector('aside[aria-label="Selected report"]'));
     expect(TestBed.inject(NavHistory).back()).toBe(true);
-    await t.settle(() => t.router.url === '/sakuna/incident-reports' && !!panel());
+    // Until the list is read again the panel only asks to select a report.
+    await t.settle(() => t.router.url === '/sakuna/incident-reports' && /IR-2026-\d/.test(panel()));
     expect(panel()).toContain('IR-2026-0001');
     expect(t.body.querySelector('.rowpick[aria-pressed="true"]')!.closest('tr')!.textContent).toContain('IR-2026-0001');
     // Opened from the menu instead, the list starts on its first report again.
     await t.harness.navigateByUrl('/sakuna/incident-reports/i1');
     await t.harness.navigateByUrl('/sakuna/incident-reports');
-    await t.settle(() => !!panel());
+    await t.settle(() => /IR-2026-\d/.test(panel()));
     expect(panel()).toContain('IR-2026-0002');
   });
 

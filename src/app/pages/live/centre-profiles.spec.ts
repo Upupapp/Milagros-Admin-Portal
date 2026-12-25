@@ -53,7 +53,12 @@ async function setup(read?: ApiError) {
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } },
       {
         provide: ActivatedRoute,
-        useValue: { paramMap: params, snapshot: { data: { view: 'profile' }, paramMap: new Map([['id', 'centre']]) } },
+        // The setup opens inside this page and reads the address's query too.
+        useValue: {
+          paramMap: params,
+          queryParamMap: new BehaviorSubject(new Map()),
+          snapshot: { data: { view: 'profile' }, paramMap: new Map([['id', 'centre']]) },
+        },
       },
       { provide: AccessService, useValue: { current, signedIn, viewingAs } },
       { provide: CentreProfilesApi, useValue: api },
