@@ -1465,9 +1465,9 @@ export const routes: Routes = [
         path: 'settings/status-labels',
         canMatch: [apiMode],
         canActivate: [subGuard],
-        data: { tab: 'settings', sub: 'status-labels', area: 'status-labels' },
+        data: { tab: 'settings', sub: 'status-labels' },
         title: 'Status labels · Milagros Admin',
-        loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
+        loadComponent: () => import('./pages/live/status-labels-live').then((m) => m.LiveStatusLabels),
       },
       {
         path: 'directory/office-hours',
