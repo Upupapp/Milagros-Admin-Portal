@@ -62,8 +62,9 @@ audits the real actor.
 **Staying signed in (A3).** Access tokens last 12 hours. The portal keeps the single-use refresh token from
 sign-in and renews with `POST /auth/refresh` a minute before expiry, or when a call answers 401. Concurrent calls
 share one refresh (`ApiClient.refreshOnce`), then retry once with the new token; a refresh token sent twice would
-close the session (REFRESH_REUSED). A refresh that fails signs the person out. Both tokens stay in sessionStorage
-for the browser tab.
+close the session (REFRESH_REUSED). A refresh the server refuses signs the person out; one without an answer (a dropped
+connection, the server restarting) fails only the call that asked for it, and the next call renews. Both tokens stay in
+sessionStorage for the browser tab.
 
 - **Tabs the portal opens use `noopener`.** A tab opened with an opener (for example `window.open('about:blank')`
   and `opener = null` afterwards) gets a copy of this tab's sessionStorage, and with it the tokens. The copy is made
@@ -89,6 +90,11 @@ and when the browser tab gets focus (at most once in 30 seconds), with the view-
 A change the Super Admin made shows without a reload: the sidebar and buttons follow, and a page the person may no
 longer open sends them to the no-access page. A 401 ends the session as on any call; any other failure keeps the
 access shown and is tried again later (`AccessService.refresh`).
+
+**A reload on a weak connection (25 Dec 2026).** A saved sign-in is checked with `GET /staff/me` before any page opens
+(`AccessService.ready`). A refusal sends the person to sign-in. Without an answer in 30 seconds the sign-in is kept and nothing
+of it shows: the root says "This page couldn't load. Check your connection." with Try again, and Sign out for a shared
+computer (`app.ts`).
 
 In local mode (the sample-data build: the `production` and `development` configurations, which keep
 `environment.ts` with no API address; it is what the Netlify site serves) the same helpers read the sample

@@ -131,6 +131,9 @@ Buttons, pills and avatars are fully round, as in the mobile app.
    `sr-only` for screen readers). No page has a row of sub-function pills (FE-17: the sidebar lists them). Rows that are
    not the sidebar's entries stay: Sakuna's and Residents' group tabs (pages the sidebar shows as one group entry), a board's view chips,
    a record's own tabs and filters.
+7. **A dropped connection takes nothing away** (25 Dec 2026). Until a page is open, the root shows the loading line or "This page
+   couldn't load. Check your connection." with Try again, never an empty screen (`app.ts`). With a page open, that page stays
+   and a toast says the same (`core/stale-build.ts`).
 
 ## Shared pieces
 

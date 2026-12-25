@@ -1,12 +1,26 @@
 import { Location } from '@angular/common';
-import { inject } from '@angular/core';
+import { InjectionToken, WritableSignal, inject, signal } from '@angular/core';
 import { NavigationError, Router } from '@angular/router';
+import { AccessService } from './access';
+import { Toasts } from './toast';
 
 /**
  * After a deploy, a tab opened on the previous build still asks for that build's page files, which no longer exist.
  * The browser then cannot load the page and the sidebar seems to do nothing. These helpers spot that failure so the
  * portal can load the new build once, at the address the person asked for.
+ *
+ * A dropped connection fails in the same way (25 Dec 2026). Loading the address then puts the browser's own error page over
+ * the page the person was reading, so the portal is asked first whether it answers; until it does, the open page stays.
  */
+
+/** What the person reads when a page, or the answer that opens the portal, doesn't come. */
+export const PAGE_NOT_LOADED = "This page couldn't load. Check your connection.";
+
+/** Set when the portal's first page didn't open and nothing more is on its way: what Try again does. The root says it (app.ts). */
+export const FIRST_PAGE_FAILED = new InjectionToken<WritableSignal<(() => void) | null>>('the first page did not open', {
+  providedIn: 'root',
+  factory: () => signal<(() => void) | null>(null),
+});
 
 /** True when a navigation failed because a page's code file could not be loaded (Chrome, Firefox, Safari wording). */
 export function isStaleBuildError(error: unknown): boolean {
@@ -39,30 +53,77 @@ export function reloadForNewBuild(
   return true;
 }
 
+/** How long the portal's own address may take to answer. */
+const ANSWER_MS = 10_000;
+/** Whether an address of the portal can be loaded now. */
+async function portalAnswers(): Promise<boolean> {
+  if (!navigator.onLine) return false;
+  try {
+    return (await fetch(document.baseURI, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(ANSWER_MS) })).ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * The browser's Back or Forward to such a page: the browser already shows its address, and right after this the router goes
- * back to the page that stays open (app.config.ts, "computed"), which would stop the load. For that moment the address
- * carries no page number, so the router moves nothing; then the number is back and the page loads where it is, and Back and
- * Forward still count right.
+ * A page that fails while the browser already shows its address: its Back or Forward, or the portal's first page. Right after
+ * this the router goes back to the page that stays open (app.config.ts, "computed"), which would stop the load; after a reload
+ * it even counts from the wrong page and leaves the portal. For that moment the address carries no page number, so the router
+ * moves nothing; then the number is back, the page can load where it is, and Back and Forward still count right.
  */
-function loadInPlace(at: Location, load: () => void) {
+function keepPlace(at: Location): Promise<void> {
   const url = at.path(true),
     place = at.getState() as Record<string, unknown> | null;
   at.replaceState(url, '', { ...place, ɵrouterPageId: undefined });
-  queueMicrotask(() => {
-    at.replaceState(url, '', place);
-    load();
-  });
+  return Promise.resolve().then(() => at.replaceState(url, '', place));
 }
 
-/** The router's error handler: a stale page file loads the address asked for afresh; anything else is left to the router. */
-export function handleStaleBuild(e: NavigationError, deps: Parameters<typeof reloadForNewBuild>[1] & { reload?: () => void } = {}): void {
-  if (!isStaleBuildError(e.error)) return;
-  const at = inject(Location),
-    { reload = () => location.reload(), ...rest } = deps;
-  const byBrowser = inject(Router).currentNavigation()?.trigger === 'popstate';
-  reloadForNewBuild(e.url, byBrowser ? { ...rest, assign: () => loadInPlace(at, reload) } : rest);
+type Deps = Parameters<typeof reloadForNewBuild>[1] & { reload?: () => void; answers?: () => Promise<boolean> };
+
+/**
+ * The router's error handler. A page file that doesn't load has the address asked for loaded afresh, once and only when the
+ * portal answers. Otherwise the person reads why and can try again: over the page that stays open, or on the root's plain
+ * screen when no page is open yet. Any other error over an open page is left to the router.
+ */
+export function handleStaleBuild(e: NavigationError, deps: Deps = {}): void {
+  const { reload = () => location.reload(), assign = (url: string) => location.assign(url), answers = portalAnswers, ...rest } = deps;
+  const router = inject(Router),
+    at = inject(Location),
+    toasts = inject(Toasts),
+    failed = inject(FIRST_PAGE_FAILED),
+    signedIn = !!inject(AccessService).signedIn(),
+    stale = isStaleBuildError(e.error);
+
+  if (!router.lastSuccessfulNavigation()) {
+    const tryAgain = async () => {
+      failed.set(null);
+      if (await answers()) reload();
+      else failed.set(tryAgain);
+    };
+    void keepPlace(at).then(async () => {
+      if (!(stale && (await answers()) && reloadForNewBuild(e.url, { ...rest, assign: reload }))) failed.set(tryAgain);
+    });
+    return;
+  }
+  if (!stale) return;
+  // Signed out: nothing of that person may stay on the screen, so the sign-in page is loaded whatever the connection.
+  if (!signedIn) return assign(e.url);
+
+  const say = () => toasts.show('info', PAGE_NOT_LOADED, { label: 'Try again', run: () => void load(true) });
+  /** Loads the address asked for, unless the person has gone on to another page while the portal was asked. */
+  const load = async (pressed = false) => {
+    const from = pathOf(router.url),
+      ok = await answers();
+    if (router.currentNavigation() || pathOf(router.url) !== from) return;
+    if (ok && pressed) assign(e.url);
+    else if (!ok || !reloadForNewBuild(e.url, { ...rest, assign })) say();
+  };
+  if (router.currentNavigation()?.trigger !== 'popstate') return void load();
+  // The browser's Back and Forward can't wait for an answer: the router goes back to the open page right after this.
+  if (!navigator.onLine || !reloadForNewBuild(e.url, { ...rest, assign: () => void keepPlace(at).then(reload) })) say();
 }
+
+const pathOf = (url: string) => url.split(/[?#]/)[0];
 
 function safeSession(): Storage | null {
   try {

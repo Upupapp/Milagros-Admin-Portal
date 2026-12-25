@@ -32,11 +32,12 @@ export const guestGuard: CanActivateFn = async () => {
   const typed = inject(TypedKeep);
   // Sign out (shell.ts) comes here still signed in, so a page with typed work has asked first and the person may stay.
   const leaving = (router.currentNavigation()?.extras.info as { signOut?: boolean } | undefined)?.signOut;
-  await access.ready();
+  // Signing out also ends a first check that still waits for the server's answer.
   if (leaving) {
     access.signOut();
     typed.drop();
   }
+  await access.ready();
   return access.signedIn() ? router.createUrlTree(['/']) : true;
 };
 

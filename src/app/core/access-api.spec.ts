@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../app.routes';
-import { fakeBackend } from '../../testing/fake-api';
+import { envelope, fakeBackend } from '../../testing/fake-api';
 import { STAFF_ME } from '../../testing/staff-me.fixtures';
 import { until } from '../../testing/until';
 import {
@@ -18,6 +18,7 @@ import {
 } from './access';
 import { API_CONFIG } from './api-config';
 import { ApiError } from './api-client';
+import { LIST_TIMEOUT_MS } from './remote-list';
 import { API_SESSION_KEY, lastPerson } from './session';
 
 const tabKeys = (a: AccessService) => a.tabs().map((t) => t.key);
@@ -229,6 +230,85 @@ describe('access from the server (API mode)', () => {
     await access.ready();
     expect(access.signedIn()?.id).toBe('tawad1');
     expect(tabKeys(access)).toEqual(['dashboard', 'residents', 'dokyu', 'sakuna']);
+  });
+
+  describe('the first check after a reload gets no answer (weak connection, 25 Dec 2026)', () => {
+    const saved = () => JSON.parse(sessionStorage.getItem(API_SESSION_KEY) ?? 'null') as { viewAs: string | null } | null;
+    const dropped = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    afterEach(() => vi.restoreAllMocks());
+    beforeEach(async () => {
+      // The Super Admin was viewing the portal as someone when they reloaded it.
+      const before = setup();
+      await before.signInWithPassword('sa@milagros-admin.test', 'demo');
+      await before.viewAs('editor1');
+      TestBed.resetTestingModule();
+    });
+    function check() {
+      const access = setup();
+      let passed = false;
+      void access.ready().then(() => (passed = true));
+      return { access, passed: () => passed };
+    }
+
+    it('keeps the sign-in and whom they were viewing, shows nothing of it, and goes on from there once it answers', async () => {
+      // Their own check passes, then the connection drops.
+      let down = true;
+      api.on((c) => (down && c.path.startsWith('/staff/view-as/') ? dropped() : undefined));
+      const { access, passed } = check();
+      await until(() => !!access.unanswered());
+      expect(passed()).toBe(false);
+      expect(access.signedIn()).toBeNull();
+      expect(access.current().id).toBe('');
+      expect(access.tabs()).toEqual([]);
+      expect(saved()?.viewAs).toBe('editor1');
+      down = false;
+      access.unanswered()!();
+      await until(passed);
+      expect(access.unanswered()).toBeNull();
+      expect(access.signedIn()?.id).toBe('sa');
+      expect(access.current().id).toBe('editor1');
+    });
+    it('the person they were viewing is gone: back to their own view, still signed in', async () => {
+      api.on((c) => (c.path.startsWith('/staff/view-as/') ? envelope(404, 'NOT_FOUND') : undefined));
+      const { access, passed } = check();
+      await until(passed);
+      expect(access.signedIn()?.id).toBe('sa');
+      expect(access.viewingAs()).toBe(false);
+      expect(saved()?.viewAs).toBeNull();
+    });
+    it('a check that hangs is given up like a list that does, and can be asked again', async () => {
+      const limits: AbortController[] = [];
+      const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+        limits.push(new AbortController());
+        return limits.at(-1)!.signal;
+      });
+      const answering = globalThis.fetch;
+      let hangs = true;
+      globalThis.fetch = ((url, init) =>
+        hangs
+          ? new Promise((_, lost) => init!.signal!.addEventListener('abort', () => lost(init!.signal!.reason)))
+          : answering(url, init)) as typeof fetch;
+      const { access, passed } = check();
+      expect(timeout).toHaveBeenCalledExactlyOnceWith(LIST_TIMEOUT_MS);
+      limits[0].abort(new DOMException('Timed out', 'TimeoutError'));
+      await until(() => !!access.unanswered());
+      expect(saved()).not.toBeNull();
+      hangs = false;
+      access.unanswered()!();
+      await until(passed);
+      expect(access.signedIn()?.id).toBe('sa');
+    });
+    it('signing out ends the wait', async () => {
+      api.on(() => envelope(503, 'UNAVAILABLE'));
+      const { access, passed } = check();
+      await until(() => !!access.unanswered());
+      access.signOut();
+      await until(passed);
+      expect(access.signedIn()).toBeNull();
+      expect(saved()).toBeNull();
+    });
   });
 
   it('signs out: drops the token and the person', async () => {
