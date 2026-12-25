@@ -255,7 +255,9 @@ describe('access from the server (API mode)', () => {
     it('keeps the sign-in and whom they were viewing, shows nothing of it, and goes on from there once it answers', async () => {
       // Their own check passes, then the connection drops.
       let down = true;
-      api.on((c) => (down && c.path.startsWith('/staff/view-as/') ? dropped() : undefined));
+      const looks = () => api.calls.filter((c) => c.path.startsWith('/staff/view-as/')).length;
+      const before = looks();
+      api.on((c) => (down && c.headers['x-view-as'] ? dropped() : undefined));
       const { access, passed } = check();
       await until(() => !!access.unanswered());
       expect(passed()).toBe(false);
@@ -269,14 +271,17 @@ describe('access from the server (API mode)', () => {
       expect(access.unanswered()).toBeNull();
       expect(access.signedIn()?.id).toBe('sa');
       expect(access.current().id).toBe('editor1');
+      // It is the same look going on: the audit log gets no second "Viewed the portal as …" (B28, 26 Dec 2026).
+      expect(looks()).toBe(before);
     });
-    it('the person they were viewing is gone: back to their own view, still signed in', async () => {
-      api.on((c) => (c.path.startsWith('/staff/view-as/') ? envelope(404, 'NOT_FOUND') : undefined));
+    it('the person they were viewing is gone: back to their own view, still signed in, and the page can say why', async () => {
+      api.on((c) => (c.headers['x-view-as'] ? envelope(404, 'NOT_FOUND') : undefined));
       const { access, passed } = check();
       await until(passed);
       expect(access.signedIn()?.id).toBe('sa');
       expect(access.viewingAs()).toBe(false);
       expect(saved()?.viewAs).toBeNull();
+      expect(access.viewEnded()).toContain('You are back in your own view.');
     });
     it('a check that hangs is given up like a list that does, and can be asked again', async () => {
       const limits: AbortController[] = [];
@@ -341,29 +346,21 @@ describe('access from the server (API mode)', () => {
     });
     it('the view a reload interrupted is given up like the check itself, and comes back with Try again', async () => {
       const answering = globalThis.fetch;
-      // Either of its two requests can hang: starting the view, and the access of the person viewed.
-      for (const hangs of [
-        (url: string) => url.endsWith('/staff/view-as/editor1'),
-        (url: string, viewed: boolean) => url.endsWith('/staff/me') && viewed,
-      ]) {
-        const { limits, end } = timeLimits();
-        let down = true;
-        globalThis.fetch = ((url, init) =>
-          down && hangs(String(url), 'x-view-as' in (init!.headers as object))
-            ? new Promise((_, lost) => init!.signal!.addEventListener('abort', () => lost(init!.signal!.reason)))
-            : answering(url, init)) as typeof fetch;
-        const { access, passed } = check();
-        await until(() => limits.length === 2);
-        end(1);
-        await until(() => !!access.unanswered());
-        expect(saved()?.viewAs).toBe('editor1');
-        down = false;
-        access.unanswered()!();
-        await until(passed);
-        expect(access.current().id).toBe('editor1');
-        TestBed.resetTestingModule();
-        vi.restoreAllMocks();
-      }
+      const { limits, end } = timeLimits();
+      let down = true;
+      globalThis.fetch = ((url, init) =>
+        down && 'x-view-as' in (init!.headers as object)
+          ? new Promise((_, lost) => init!.signal!.addEventListener('abort', () => lost(init!.signal!.reason)))
+          : answering(url, init)) as typeof fetch;
+      const { access, passed } = check();
+      await until(() => limits.length === 2);
+      end(1);
+      await until(() => !!access.unanswered());
+      expect(saved()?.viewAs).toBe('editor1');
+      down = false;
+      access.unanswered()!();
+      await until(passed);
+      expect(access.current().id).toBe('editor1');
       globalThis.fetch = answering;
     });
     it('signing out ends the wait', async () => {
@@ -463,6 +460,96 @@ describe('access from the server (API mode)', () => {
     expect(access.viewingAs()).toBe(false);
     expect(access.current().id).toBe('sa');
     expect(body.querySelector('header.top .me b')!.textContent).toBe('Super Admin');
+  });
+
+  /**
+   * B3, 26 Dec 2026: whom the page shows and as whom it reads and saves are one thing. The second of the two answers could be
+   * lost: the page still showed the Super Admin while every call went out as the other person, or the other way round.
+   */
+  describe('the portal changes to another person as a whole or not at all', () => {
+    const viewed = () => api.calls.at(-1)!.headers['x-view-as'];
+    const looks = () => api.calls.filter((c) => c.path.startsWith('/staff/view-as/')).length;
+    async function asSuperAdmin() {
+      const access = setup();
+      await access.signInWithPassword('sa@milagros-admin.test', 'demo');
+      return access;
+    }
+
+    it('their access never arrived: still my own view, and the next call goes out as myself', async () => {
+      const access = await asSuperAdmin();
+      let down = true;
+      api.on((c) => (down && c.headers['x-view-as'] ? envelope(503, 'UNAVAILABLE') : undefined));
+      await expect(access.viewAs('mswdo2')).rejects.toBeInstanceOf(ApiError);
+      expect(access.viewingAs()).toBe(false);
+      expect(access.current().id).toBe('sa');
+      expect(access.switchingTo()).toBeNull();
+      expect(JSON.parse(sessionStorage.getItem(API_SESSION_KEY)!).viewAs).toBeNull();
+      await access.refresh();
+      expect(viewed()).toBeUndefined();
+      down = false;
+      await access.viewAs('mswdo2');
+      expect(access.current().id).toBe('mswdo2');
+      expect(viewed()).toBe('mswdo2');
+    });
+
+    it('pressed twice, it is asked and logged once, and says for whom it waits', async () => {
+      const access = await asSuperAdmin();
+      const first = access.viewAs('editor1');
+      expect(access.switchingTo()).toBe('editor1');
+      const second = access.viewAs('editor1');
+      await Promise.all([first, second]);
+      expect(looks()).toBe(1);
+      expect(access.switchingTo()).toBeNull();
+      expect(access.current().id).toBe('editor1');
+    });
+
+    it('back to my own view works at once, also with no connection', async () => {
+      const access = await asSuperAdmin();
+      await access.viewAs('editor1');
+      api.on(() => {
+        throw new TypeError('Failed to fetch');
+      });
+      void access.viewAs('sa');
+      expect(access.viewingAs()).toBe(false);
+      expect(access.current().id).toBe('sa');
+      expect(tabKeys(access)).toHaveLength(14);
+      expect(viewed()).toBeUndefined();
+      await access.refresh();
+      expect(access.current().id).toBe('sa');
+    });
+
+    it('from one person to the next: never the first one’s page with the second one’s calls', async () => {
+      const access = await asSuperAdmin();
+      await access.viewAs('editor1');
+      api.on((c) => (c.headers['x-view-as'] === 'mswdo2' ? envelope(503, 'UNAVAILABLE') : undefined));
+      await access.viewAs('mswdo2').catch(() => undefined);
+      expect(access.current().id).toBe('sa');
+      await access.refresh();
+      expect(viewed()).toBeUndefined();
+    });
+
+    it('their account is deleted while I look: my own view again, with the reason', async () => {
+      const access = await asSuperAdmin();
+      await access.viewAs('editor1');
+      api.on((c) => (c.headers['x-view-as'] === 'editor1' ? envelope(404, 'NOT_FOUND') : undefined));
+      expect(await access.refresh()).toBe(true);
+      expect(access.viewingAs()).toBe(false);
+      expect(access.current().id).toBe('sa');
+      expect(access.viewEnded()).toBe(
+        "You are back in your own view. The portal can't be shown as Content Editor 1 any more; their account may have been deleted.",
+      );
+      await access.viewAs('tawad1');
+      expect(access.viewEnded()).toBe('');
+    });
+
+    it('a server that is only busy ends nothing: the view of that person stays', async () => {
+      const access = await asSuperAdmin();
+      await access.viewAs('editor1');
+      api.on((c) => (c.headers['x-view-as'] ? envelope(503, 'UNAVAILABLE') : undefined));
+      expect(await access.refresh()).toBe(false);
+      expect(access.current().id).toBe('editor1');
+      expect(access.viewEnded()).toBe('');
+    });
   });
 
   describe('the page a session ended on opens again only for the same person (shared computers, 25 Dec 2026)', () => {
