@@ -572,6 +572,8 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
       .srs > * { grid-column: 1; } .srs > .bhead, .srs > .note { grid-column: 1 / -1; }
       .srs > .timeline, .srs > .bempty { grid-area: 2 / 2 / span 2 / auto; align-content: start; }
       .srs:not(:has(> .due)) > .timeline, .srs:not(:has(> .due)) > .bempty { grid-row: 2; }
+      /* A completed disaster has neither: its SitReps take the whole width, not the right half beside nothing. */
+      .srs:not(:has(> .due)):not(:has(> .bnote)) > .timeline, .srs:not(:has(> .due)):not(:has(> .bnote)) > .bempty { grid-column: 1 / -1; }
     }
     .sched { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3); }
     .sched .field { flex: 1 1 12rem; align-self: flex-start; }
