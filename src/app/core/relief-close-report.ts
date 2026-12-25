@@ -32,6 +32,8 @@ export interface CloseReportInput {
   sites: CloseReportSite[];
   /** The plan (`sites`) isn't here yet, or couldn't be read: never passed off as "nothing" or "no plan". */
   unread?: 'reading' | 'failed';
+  /** P3-7 (26 Dec 2026): figures that could not be read again, so they are older than the print: from when ("26 Dec, 3:42 PM"). */
+  olderFrom?: string;
 }
 export interface CloseReport {
   families: string;
@@ -72,20 +74,22 @@ export function closeReport(i: CloseReportInput): CloseReport {
 
 /** The same report on A4, for the MSWDO's file and the terminal report. */
 export function closeReportSheet(i: CloseReportInput, by: string): PrintSheet {
-  const r = closeReport(i);
+  const r = closeReport(i),
+    when = i.olderFrom ? 'on ' + i.olderFrom : 'when this was printed';
   return {
     title: 'Closing report: ' + i.name,
     lines: [
       i.code + ' · ' + i.dates,
       ...(i.reason ? ['Why it closed: ' + i.reason] : []),
+      ...(i.olderFrom ? [`Not all figures could be read again when this was printed. The oldest are from ${i.olderFrom}.`] : []),
       'Families handed out to: ' + r.families,
       ...(i.ownOnly && i.families
         ? ['Only families in the relief programs and barangays open to the person who printed this page are counted']
         : []),
       'Handed out: ' + r.given,
       // 25 Dec 2026: these are counted now, not kept from the day it closed; packs approved before are still handed out after it.
-      'Approved, not collected when this was printed: ' + r.approved,
-      'Under review or waiting when this was printed: ' + r.pending,
+      `Approved, not collected ${when}: ${r.approved}`,
+      `Under review or waiting ${when}: ${r.pending}`,
     ],
     heads: [],
     rows: [],

@@ -147,6 +147,9 @@ export function dayTime(v: When, now: When = Date.now()): string {
  */
 export const shownFrom = (at: When): string => (at ? ' What you see is from ' + dayTime(at) + '.' : '');
 
+/** The earliest of these ISO times ('' when there is none): from when a page is whose parts were read one by one. */
+export const oldest = (times: string[]): string => times.filter(Boolean).sort()[0] ?? '';
+
 /**
  * "15 Oct 2026, 12:05:05 AM": the exact instant, with seconds, for audit and legal records (incident command, relief,
  * damage, centre and access records). "Not recorded" when there is none.

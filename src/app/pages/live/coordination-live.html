@@ -670,7 +670,7 @@
     (click)="filter.set(t.key)"
   >
     <span class="ic" aria-hidden="true"><app-icon [name]="t.icon" [size]="16" /></span
-    ><span><b>{{counts()[t.key]}}{{next()?'+':''}}</b><small>{{t.label}}</small></span></button
+    ><span><b>{{listAt()?counts()[t.key]+(next()?'+':''):'–'}}</b><small>{{t.label}}</small></span></button
   >}
 </div>
 <div class="svc seg" role="group" aria-label="Service">
@@ -732,6 +732,8 @@
             <p role="status" class="muted">Loading…</p>
             }@else if(noScope()){
             <p class="note" role="status">{{noScopeNote}}</p>
+            }@else if(!listAt()){
+            <p class="muted">The contacts could not be read.</p>
             }@else if(rows().length&&disaster()&&!taggedCounts().get(disaster())){
             <p class="muted">{{notMarked()}}</p>
             }@else if(rows().length){
@@ -747,8 +749,8 @@
   </div>
   <div class="dfoot">
     <span class="muted"
-      >{{rows().length}} {{rows().length===1?'contact':'contacts'}}{{next()?(busy()?' so far, reading the rest':' read so far; the numbers above count only these'):''}}
-      · Staff only contacts never show in the app.</span
+      >@if(listAt()){ {{rows().length}} {{rows().length===1?'contact':'contacts'}}{{next()?(busy()?' so far, reading the rest':' read so far; the numbers above count only these'):''}}
+      · }Staff only contacts never show in the app.</span
     ><app-pager [total]="shown().length" [size]="dirSize" [(page)]="dirPage" label="Pages of contacts" />@if(next()){<button
       class="btn"
       [disabled]="busy()"

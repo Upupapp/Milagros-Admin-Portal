@@ -484,4 +484,56 @@ describe('ReliefQrLookupPage', () => {
       () => x.render(),
     );
   });
+
+  it('P3-7 (26 Dec 2026): the families ready to hand out stay when they can’t be read again, and say from when they are', async () => {
+    const ready = (id: string, family_name: string) => ({
+      intake: { id, decision: { kind: 'approve', recorded_at: '2026-12-20T02:00:00Z', citizen_reason: null }, history: [] },
+      family: { family_id: id, family_name, members: [] },
+      program: { key: 'p', label: 'Sample relief program', label_source: 'current_lookup' },
+    });
+    const one = ready('intake-1', 'First sample family (synthetic)'),
+      two = ready('intake-2', 'Second sample family (synthetic)'),
+      network = () => new ApiError(0, 'NETWORK', 'x');
+    const x = await setup({ waiting: [one] }),
+      list = () => x.el().querySelector('app-relief-handout-waiting')!,
+      families = () => [...list().querySelectorAll('tbody th')].map((h) => h.textContent!.trim()),
+      older = () => list().textContent!.includes('What you see is from'),
+      press = (name: string) =>
+        [...list().querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent!.trim()) === name)!.click();
+    await until(
+      () => families().length === 1,
+      () => x.render(),
+    );
+    x.queue.mockRejectedValueOnce(network());
+    press('Refresh the list');
+    await until(older, () => x.render());
+    expect(families()).toEqual(['First sample family (synthetic)']);
+    x.queue.mockResolvedValueOnce({ items: [one, two], next_cursor: 'c2' });
+    press('Try again');
+    await until(
+      () => families().length === 2 && !older(),
+      () => x.render(),
+    );
+    // Show more that fails: Try again asks for the same next families, and the ones shown stay.
+    x.queue.mockRejectedValueOnce(network());
+    press('Show more families');
+    await until(older, () => x.render());
+    expect(families()).toHaveLength(2);
+    x.queue.mockResolvedValueOnce({ items: [ready('intake-3', 'Third sample family (synthetic)')], next_cursor: null });
+    press('Try again');
+    await until(
+      () => families().length === 3 && !older(),
+      () => x.render(),
+    );
+    expect(x.queue).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'c2' }), expect.anything());
+    // Refused: they aren't this person's to see any more.
+    x.queue.mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'x'));
+    press('Refresh the list');
+    await until(
+      () => !!list().querySelector('[role="alert"]'),
+      () => x.render(),
+    );
+    expect(families()).toEqual([]);
+    expect(older()).toBe(false);
+  });
 });

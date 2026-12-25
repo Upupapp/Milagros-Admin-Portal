@@ -56,6 +56,14 @@ describe('DR-48: the closing report of a relief operation', () => {
     expect(sheet.sections![0]!.rows[0]).toEqual(['Tawad', 'Family food pack', '8 packs', '8 families']);
   });
 
+  it('P3-7 (26 Dec 2026): figures that could not be read again never pass for the ones of the print', () => {
+    const { lines } = closeReportSheet({ ...base, olderFrom: '26 Dec, 3:42 PM' }, 'MSWDO Staff 2');
+    expect(lines).toContain('Not all figures could be read again when this was printed. The oldest are from 26 Dec, 3:42 PM.');
+    expect(lines).toContain('Approved, not collected on 26 Dec, 3:42 PM: 2 families');
+    expect(lines).toContain('Under review or waiting on 26 Dec, 3:42 PM: 4 families');
+    expect(closeReportSheet(base, 'MSWDO Staff 2').lines!.join(' ')).not.toContain('could be read again');
+  });
+
   it('D2 (25 Dec 2026): says whose families it counts when the person who prints it can’t open every request', () => {
     const line = 'Only families in the relief programs and barangays open to the person who printed this page are counted';
     expect(closeReportSheet({ ...base, families: { n: 0, more: false }, ownOnly: true }, 'MSWDO Staff 2').lines).toContain(line);

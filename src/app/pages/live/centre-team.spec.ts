@@ -182,6 +182,37 @@ describe('manager and approver of a center (Kim, 16 Dec 2026)', () => {
     expect(page.error()).not.toBe('');
   });
 
+  it('P3-7 (26 Dec 2026): read again with the page, the two stay when that fails; an open box is not changed under the person', async () => {
+    const named = (id: string, name: string) => ({ ...who(id, name), version: 1, has_access: true });
+    const { f, page, api, text } = await card(team({ managers: [named('one', 'Staff One')] }));
+    const said: string[] = [];
+    page.reread.subscribe((why) => said.push(why));
+    api.team.mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'x'));
+    f.componentRef.setInput('seen', 1);
+    await until(
+      () => said.length === 1,
+      () => f.detectChanges(),
+    );
+    expect(said[0]).not.toBe('');
+    expect(text()).toContain('Staff One');
+    // A colleague changed them while the box is open: Save must still meet that change, not write over it unseen.
+    page.open();
+    let answer!: () => void;
+    const held = new Promise<void>((done) => (answer = done)),
+      read = vi.fn(async () => {
+        await held;
+        return team({ revision: 'r9', managers: [named('two', 'Staff Two')] });
+      });
+    api.team.mockImplementationOnce(read);
+    f.componentRef.setInput('seen', 2);
+    f.detectChanges();
+    expect(read).toHaveBeenCalled();
+    answer();
+    await read.mock.results[0].value;
+    await f.whenStable();
+    expect(page.team()!.revision).toBe('r1');
+  });
+
   it('takes first and last initials', () => {
     expect(initialsOf('Sample Staff One')).toBe('SO');
     expect(initialsOf('')).toBe('');

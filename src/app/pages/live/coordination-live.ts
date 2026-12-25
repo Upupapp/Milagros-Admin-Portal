@@ -57,7 +57,7 @@ import { ContactTimeline } from './contact-timeline';
 import { printSheet } from '../../core/print';
 import { localPhone } from '../../core/phone';
 import { Clock } from '../../core/clock';
-import { dateTime, fmtDate, fromManilaInput, manilaDay } from '../../core/dates';
+import { dateTime, fmtDate, fromManilaInput, manilaDay, shownFrom } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { Icon, ROW_FILTER_CSS } from '../../core/ui';
 import {
@@ -182,11 +182,13 @@ export class LiveCoordinationPage {
   readonly search = signal('');
   /** The search the list was read with: words typed since and not searched yet are not in it. */
   private readonly searched = signal('');
+  /** P3-7 (26 Dec 2026): when the list was read; '' until it was: no count and no "no contacts" is claimed before that. */
+  readonly listAt = signal('');
   /** Live run X6 (25 Dec 2026): the list follows what is typed, after a short pause; Enter is not needed. */
   protected readonly searchBox = searchWhenIdle(
     () => this.busy(),
     () => {
-      if (this.search().trim() !== this.searched()) this.refresh();
+      if (this.search().trim() !== this.searched()) void this.refresh();
     },
   );
   readonly person = signal('');
@@ -335,6 +337,7 @@ export class LiveCoordinationPage {
     this.context.set(null);
     this.ownScope.set(null);
     this.rows.set([]);
+    this.listAt.set('');
     this.contact.set(null);
     this.latest.set(null);
     this.catalogue.set(null);
@@ -395,6 +398,7 @@ export class LiveCoordinationPage {
         if (e instanceof ApiError && [401, 403].includes(e.status)) {
           this.contact.set(null);
           this.rows.set([]);
+          this.listAt.set('');
           this.audit.set([]);
           this.context.set(null);
           this.assignment.set(null);
@@ -1352,26 +1356,44 @@ export class LiveCoordinationPage {
   protected unload(e: BeforeUnloadEvent) {
     if (this.unsaved()) e.preventDefault();
   }
-  refresh(more = false) {
-    void this.run((g) => this.readDirectory(g, more ? this.next() : null));
+  async refresh(more = false) {
+    if (this.busy()) return;
+    await this.run((g) => this.readDirectory(g, more ? this.next() : null));
+    // The contacts read before stay on the list, and the reason says from when they are.
+    if (this.error() && this.rows().length) this.error.update((why) => why + shownFrom(this.listAt()));
   }
   /**
    * Edge matrix O6 (25 Dec 2026): every contact is read, page after page, because the tiles count them: with the first 25
    * only, "Check due in 30 days" left out contacts whose check was running out. What is still not read is said ("25+").
+   * P3-7 (26 Dec 2026): the same list read again stays whole until all of it is in, and when that fails; contacts found
+   * for other words don't stay under the words that could not be searched.
    */
   private async readDirectory(g: number, from: string | null = null) {
-    const search = from ? this.searched() : this.search();
-    let cursor = from;
-    for (let n = 0; n < DIRECTORY_READS; n++) {
-      const page = await this.api.list({ search, limit: 50, cursor: cursor ?? undefined }, this.controller?.signal);
-      if (g !== this.generation) return;
-      this.searched.set(search.trim());
-      const had = cursor ? this.rows() : [],
-        ids = new Set(had.map((c) => c.id));
-      this.rows.set([...had, ...page.items.filter((c) => !ids.has(c.id))]);
-      this.next.set(page.next_cursor);
-      cursor = page.next_cursor;
-      if (!cursor) return;
+    const search = from ? this.searched() : this.search(),
+      again = !from && !!this.listAt() && search.trim() === this.searched();
+    let cursor = from,
+      rows = from ? this.rows() : [];
+    try {
+      for (let n = 1; n <= DIRECTORY_READS; n++) {
+        const page = await this.api.list({ search, limit: 50, cursor: cursor ?? undefined }, this.controller?.signal);
+        if (g !== this.generation) return;
+        const ids = new Set(rows.map((c) => c.id));
+        rows = [...rows, ...page.items.filter((c) => !ids.has(c.id))];
+        cursor = page.next_cursor;
+        if (again && cursor && n < DIRECTORY_READS) continue;
+        this.searched.set(search.trim());
+        this.rows.set(rows);
+        this.next.set(cursor);
+        if (!from) this.listAt.set(new Date().toISOString());
+        if (!cursor) return;
+      }
+    } catch (e) {
+      if (g === this.generation && !from && search.trim() !== this.searched()) {
+        this.rows.set([]);
+        this.next.set(null);
+        this.listAt.set('');
+      }
+      throw e;
     }
   }
   private key(action: string, body: unknown) {

@@ -1367,6 +1367,29 @@ describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before
     expect(s.page.shiftOpen()).toBe(false);
     expect(s.page.typed.dirty()).toBe(false);
   });
+  it('P3-7 (26 Dec 2026): Reload resources that fails keeps the teams and says from when they are; another barangay’s never stand in', async () => {
+    const s = await loaded(setup('resources')),
+      down = () => new ApiError(503, 'UNAVAILABLE', 'x'),
+      names = () => s.page.resources().map((r) => r.resource.name);
+    s.api.resources.mockResolvedValueOnce({ items: [team('a')], next_cursor: null });
+    await s.page.loadResources();
+    s.api.resources.mockRejectedValueOnce(down());
+    await s.page.loadResources();
+    expect(names()).toEqual(['Sample Team A']);
+    expect(s.page.error()).toMatch(/What you see is from .+ [AP]M\.$/);
+    s.api.resources.mockResolvedValueOnce({ items: [team('a'), team('b')], next_cursor: null });
+    await s.page.loadResources();
+    expect(names()).toEqual(['Sample Team A', 'Sample Team B']);
+    expect(s.page.error()).toBe('');
+    // Another barangay whose teams can't be read: no old rows, and (with no time of reading) not "no teams serve it".
+    s.api.resources.mockRejectedValueOnce(down());
+    s.page.changeResourceBarangay('other');
+    await until(() => !s.page.busy());
+    expect(names()).toEqual([]);
+    expect(s.page.resourcesAt()).toBe('');
+    expect(s.page.error()).not.toBe('');
+    expect(s.page.error()).not.toContain('What you see is from');
+  });
   it('choosing a disaster or a phase on the queue is not typed work', async () => {
     const s = await loaded(setup('queue'));
     typing(s, () => s.page.eventId.set('ev1'));

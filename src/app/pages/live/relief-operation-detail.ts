@@ -5,7 +5,8 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
-import { fmtDate } from '../../core/dates';
+import { dayTime, fmtDate, oldest, shownFrom } from '../../core/dates';
+import { isRefused, notTheirs } from '../../core/refused-read';
 import {
   ReliefApi,
   type ReliefCloseImpact,
@@ -86,9 +87,9 @@ import { printSheet } from '../../core/print';
       </header>
       @if (missing()) {
         <app-not-here what="relief operation" [why]="missing()" to="/sakuna/relief-and-logistics/operations" label="Back to Operations" />
-      } @else if (error()) {
+      } @else if (failure(); as why) {
         <div class="rnote bad" role="alert">
-          <p>{{ error() }}</p>
+          <p>{{ why }}</p>
           <div class="racts"><button type="button" class="btn small" [disabled]="busy()" (click)="load()">Try again</button></div>
         </div>
       } @else if (!op()) {
@@ -149,7 +150,9 @@ import { printSheet } from '../../core/print';
                 <!-- D2 (25 Dec 2026): only the Super Admin is sent every program, so only they read that there is none. -->
                 <p class="rhint">{{ ownOnly() ? (open() ? 'No program you can see gives relief in it yet.' : 'None you can see.') : open() ? 'No program gives relief in it yet.' : 'None now.' }}</p>
               }
-              @if (programsFailed()) {
+              @if (programsFrom(); as from) {
+                <p class="rnote warn" role="status">What families get could not be read again.{{ from }} <button type="button" class="rlink" (click)="readPrograms()">Try again</button></p>
+              } @else if (programsFailed()) {
                 <p class="rnote warn" role="status">The relief programs could not all be read, so this can’t show everything families get. <button type="button" class="rlink" (click)="readPrograms()">Try again</button></p>
               }
             } @else {
@@ -200,10 +203,11 @@ import { printSheet } from '../../core/print';
                   <div><dt>Handed out</dt><dd [class.wait]="h === 'reading' || h === 'failed'">{{ handedText(h) }}</dd></div>
                 }
               </dl>
-            } @else if (impactError()) {
-              <p class="rhint" role="status">{{ impactError() }}</p>
-            } @else {
-              <p class="rhint" role="status">Counting its requests…</p>
+            } @else if (!impactError()) {
+              <p class="rhint" role="status">{{ busy() ? 'Counting its requests…' : 'Its requests are not counted yet.' }}</p>
+            }
+            @if (countsNote(); as note) {
+              <p class="rhint" role="status">{{ note }} <button type="button" class="rlink" [disabled]="busy()" (click)="load()">Try again</button></p>
             }
             <div class="racts rfoot">
               <a class="btn small" routerLink="/sakuna/relief-and-logistics/needs" [queryParams]="{ cycle_id: id, stage: 'all' }">Requests</a>
@@ -295,7 +299,7 @@ import { printSheet } from '../../core/print';
                 <p class="rnote warn" role="status">{{ note }}</p>
               }
             } @else if (!planError()) {
-              <p class="rhint" role="status">Reading the plan against the stock now…</p>
+              <p class="rhint" role="status">{{ busy() || planReading() ? 'Reading the plan against the stock now…' : 'The plan is not read yet.' }}</p>
             }
           </section>
         }
@@ -375,6 +379,41 @@ export class ReliefOperationDetailPage {
   readonly archiveDone = signal('');
   readonly impact = signal<ReliefCloseImpact | null>(null);
   readonly impactError = signal('');
+  /**
+   * P3-7 (26 Dec 2026): what can't be read again stays on the page and says from when it is. When each part was last read
+   * (ISO, '' before that); Handed out keeps its own time.
+   */
+  private readonly readAt = signal('');
+  private readonly impactAt = signal('');
+  private readonly planAt = signal('');
+  /** The operation itself could not be read again, so everything on the page is from before. */
+  private readonly stale = signal(false);
+  /** The oldest figure here that could not be read again; '' while they are all as new as the page. */
+  private readonly olderAt = computed(() => {
+    const all = this.stale(),
+      h = this.handed();
+    return oldest([
+      all ? this.readAt() : '',
+      this.impact() && (all || this.impactError()) ? this.impactAt() : '',
+      this.plan() && (all || this.planError()) ? this.planAt() : '',
+      h && typeof h === 'object' && (all || h.old) ? (h.at ?? '') : '',
+    ]);
+  });
+  /** Why the page isn't new, and from when it is: one message for all its parts. */
+  readonly failure = computed(() => {
+    if (!this.error() || !this.stale()) return this.error();
+    const programs = this.current.stale?.() ? this.current.shownAt() : null;
+    return this.error() + shownFrom(oldest([this.olderAt(), programs ? new Date(programs).toISOString() : '']));
+  });
+  /** Under Families, when its figures could not be counted again while the operation itself could be read. */
+  protected readonly countsNote = computed(() => {
+    if (this.stale()) return '';
+    const h = this.handed(),
+      handedAt = h && typeof h === 'object' && h.old && this.impact() ? (h.at ?? '') : '',
+      why = this.impactError();
+    if (why) return why + shownFrom(oldest([this.impact() ? this.impactAt() : '', handedAt]));
+    return handedAt ? 'Handed out could not be counted again.' + shownFrom(handedAt) : '';
+  });
   /** Barangay names by ID, read only when the operation names its barangays. */
   readonly barangayNames = signal(new Map<string, string>());
   /** Relief stage C: New operation opens for someone who can start one (the same check as Operations' New operation). */
@@ -475,6 +514,7 @@ export class ReliefOperationDetailPage {
       const c = await this.api.cycle(this.id, signal);
       if (epoch !== this.epoch) return;
       this.op.set(c);
+      this.readAt.set(new Date().toISOString());
       if (!this.mayPlan()) {
         this.planDone.set('This operation was closed or changed meanwhile, so its plan can’t be changed any more.');
         // Its closing report counts what was handed out: everything is read again, and until then nothing older stands in it.
@@ -486,7 +526,11 @@ export class ReliefOperationDetailPage {
       }
       if (c.sites?.length) await this.readPlan(epoch, signal);
     } catch (e) {
-      if (epoch === this.epoch && !signal.aborted) this.planError.set('The plan could not be read again. ' + describeError(e));
+      // "No plan yet" is from before too.
+      if (epoch === this.epoch && !signal.aborted)
+        this.planError.set(
+          'The plan could not be read again. ' + describeError(e) + shownFrom(this.plan() ? this.planAt() : this.readAt()),
+        );
       return;
     } finally {
       this.opening.set(false);
@@ -505,6 +549,7 @@ export class ReliefOperationDetailPage {
   }
   protected planSaved(c: ReliefCycle) {
     this.op.set(c);
+    this.readAt.set(new Date().toISOString());
     this.plan.set(null);
     this.planPage.set(0);
     this.planDone.set(c.sites?.length ? 'The plan is saved.' : 'Saved without a plan: staff choose the warehouse on hand-out day.');
@@ -546,6 +591,8 @@ export class ReliefOperationDetailPage {
   );
   /** The relief programs, or one of them, could not be read: an empty list doesn't mean that nothing is given here. */
   readonly programsFailed = computed(() => !!this.current.rows() && !this.current.complete());
+  /** What families get stays when it can't be read again; '' while it is as new as the page, or the page itself says it. */
+  protected readonly programsFrom = computed(() => (this.current.stale?.() && !this.stale() ? shownFrom(this.current.shownAt()) : ''));
   protected readPrograms() {
     void this.current.load(true);
   }
@@ -605,6 +652,7 @@ export class ReliefOperationDetailPage {
       ...(c.sites?.length && !this.plan()
         ? { unread: this.busy() || this.planReading() ? ('reading' as const) : ('failed' as const) }
         : {}),
+      ...(this.olderAt() ? { olderFrom: dayTime(this.olderAt()) } : {}),
     };
   }
   /** DR-48: a closed operation's closing report (none while it is open or a draft). */
@@ -612,9 +660,10 @@ export class ReliefOperationDetailPage {
     const c = this.op();
     return c && !c.draft && !this.open() ? closeReport(this.reportInput(c)) : null;
   });
-  private readonly planReading = signal(false);
+  protected readonly planReading = signal(false);
+  private readonly counting = signal(false);
   /** A figure of the closing report is on its way, so it isn't printed yet: the paper would keep the older one. */
-  protected readonly reportReading = computed(() => this.busy() || this.planReading() || this.handed() === 'reading');
+  protected readonly reportReading = computed(() => this.busy() || this.planReading() || this.counting());
   printReport() {
     const c = this.op();
     if (c) printSheet(closeReportSheet(this.reportInput(c), this.access.current().role));
@@ -661,22 +710,34 @@ export class ReliefOperationDetailPage {
       this.stockNames.set(ctx.inventory ?? null);
       this.unassigned.set(ctx.warehouse_ids?.length === 0);
       this.plan.set(plan);
+      this.planAt.set(new Date().toISOString());
     } catch (e) {
-      if (epoch === this.epoch && !signal.aborted)
-        this.planError.set('The plan could not be read against the stock now. ' + describeError(e));
+      if (epoch === this.epoch && !signal.aborted) {
+        if (isRefused(e)) this.plan.set(null);
+        this.planError.set(
+          'The plan could not be read against the stock now. ' + describeError(e) + (this.plan() ? shownFrom(this.planAt()) : ''),
+        );
+      }
     } finally {
       if (epoch === this.epoch) this.planReading.set(false);
     }
   }
-  /** Handed out in this operation (as on Operations); a draft takes no requests. */
+  /**
+   * Handed out in this operation (as on Operations); a draft takes no requests. The number counted before stays until the
+   * new one is there, and when it can't be counted again.
+   */
   private async countHanded(c: ReliefCycle, epoch: number, signal: AbortSignal) {
     if (c.draft) return this.handed.set({ n: 0, more: false });
-    this.handed.set('reading');
+    this.handed.update((h) => (h && typeof h === 'object' && h.at ? h : 'reading'));
+    this.counting.set(true);
     try {
       const n = await countHandedOut(this.intakes, c.id, signal);
-      if (epoch === this.epoch) this.handed.set(n);
-    } catch {
-      if (epoch === this.epoch && !signal.aborted) this.handed.set('failed');
+      if (epoch === this.epoch) this.handed.set({ ...n, at: new Date().toISOString() });
+    } catch (e) {
+      if (epoch === this.epoch && !signal.aborted)
+        this.handed.update((h) => (h && typeof h === 'object' && !isRefused(e) ? { ...h, old: true } : 'failed'));
+    } finally {
+      if (epoch === this.epoch) this.counting.set(false);
     }
   }
   protected day(iso: string) {
@@ -686,7 +747,8 @@ export class ReliefOperationDetailPage {
   async archive(c: ReliefCycle, archive: boolean) {
     if (this.busy()) return;
     this.busy.set(true);
-    this.error.set('');
+    // A page that could not be read again goes on saying so: only the operation itself is new after this.
+    if (!this.stale()) this.error.set('');
     this.archiveDone.set('');
     try {
       this.op.set(await this.api.archiveCycle(c.id, { client_uuid: crypto.randomUUID(), expected_version: c.version }, archive));
@@ -707,15 +769,18 @@ export class ReliefOperationDetailPage {
       epoch = ++this.epoch;
     this.busy.set(true);
     this.error.set('');
+    this.stale.set(false);
     this.missing.set('');
     this.impactError.set('');
     this.planError.set('');
     this.planReading.set(false);
+    this.counting.set(false);
     void this.current.load(true);
     try {
       const c = await this.api.cycle(this.id, controller.signal);
       if (epoch !== this.epoch) return;
       this.op.set(c);
+      this.readAt.set(new Date().toISOString());
       if (c.event_id && canReadDisasters(this.access.current()))
         void this.disasters.get(c.event_id, controller.signal).then(
           (d) => epoch === this.epoch && d.disaster.id === c.event_id && this.disaster.set({ id: d.disaster.id, name: d.disaster.name }),
@@ -738,19 +803,34 @@ export class ReliefOperationDetailPage {
       if (epoch === this.epoch && !controller.signal.aborted) {
         // This reading cut off the count of an earlier one, which would say "Counting" for good.
         this.handed.update((h) => (h === 'reading' ? 'failed' : h));
+        // Refused, or not there for this person: what was read of it before goes too.
+        if (notTheirs(e)) {
+          this.op.set(null);
+          this.impact.set(null);
+          this.plan.set(null);
+          this.handed.set(null);
+        }
         if (e instanceof ApiError && (e.status === 404 || e.status === 400))
           this.missing.set('It may have been removed, or the link may be wrong.');
-        else this.error.set(describeError(e));
+        else {
+          this.error.set(describeError(e));
+          this.stale.set(!!this.op());
+        }
       }
       if (epoch === this.epoch) this.busy.set(false);
       return;
     }
     try {
       const n = await this.api.closeImpact(this.id, controller.signal);
-      if (epoch === this.epoch) this.impact.set(n);
+      if (epoch === this.epoch) {
+        this.impact.set(n);
+        this.impactAt.set(new Date().toISOString());
+      }
     } catch (e) {
-      if (epoch === this.epoch && !controller.signal.aborted)
-        this.impactError.set('Its requests could not be counted. ' + describeError(e));
+      if (epoch === this.epoch && !controller.signal.aborted) {
+        if (isRefused(e)) this.impact.set(null);
+        this.impactError.set(`Its requests could not be counted${this.impact() ? ' again' : ''}. ` + describeError(e));
+      }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

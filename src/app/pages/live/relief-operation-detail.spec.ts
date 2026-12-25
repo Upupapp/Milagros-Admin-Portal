@@ -4,6 +4,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { AccessService, type Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
+import { shownFrom } from '../../core/dates';
 import { ReliefApi, type ReliefCloseImpact, type ReliefCycle, type ReliefPlanRead } from '../../core/relief-api';
 import { CurrentRound, type CurrentRoundRow } from '../../core/relief-current-round';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
@@ -177,6 +178,8 @@ async function setup(
     rows: signal<CurrentRoundRow[] | null>(opts.rows ?? [round('Sample food packs'), round('Other program', 'other-op')]),
     summaries: signal(opts.summaries ?? []),
     complete: signal(opts.complete ?? true),
+    stale: signal(false),
+    shownAt: signal<number | null>(null),
     load: vi.fn().mockResolvedValue(undefined),
   };
   TestBed.configureTestingModule({
@@ -492,7 +495,123 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
   it('keeps the page when its requests cannot be counted, and says so', async () => {
     const x = await setup({ impactFails: true });
     expect(x.render()).toContain('Its requests could not be counted.');
+    // Never counted: there is no older figure to give a time for.
+    expect(x.render()).not.toContain('What you see is from');
     expect(x.el.querySelector('.rhead h2')!.textContent).toBe('Sample relief operation (synthetic)');
+  });
+
+  describe('P3-7 (26 Dec 2026): a reading that fails', () => {
+    const network = () => new ApiError(0, 'NETWORK', 'x'),
+      running = () => cycle({ archived_at: null, status: 'open', sites: [site(TAWAD, '150'), site(BARA, '50')] });
+    const parts = (x: Awaited<ReturnType<typeof setup>>) => ({
+      figures: () => [...x.el.querySelectorAll('.fams .figs dd')].map((d) => d.textContent),
+      rows: () => x.el.querySelectorAll('[aria-labelledby="op-plan"] tbody tr').length,
+      from: (part: Element | null = x.el) => (part?.textContent ?? '').split('What you see is from').length - 1,
+      again: () => [...x.el.querySelectorAll('button')].filter((b) => b.textContent!.trim() === 'Try again'),
+      refresh: () => x.el.querySelector<HTMLButtonElement>('[aria-label="Refresh"]')!.click(),
+    });
+
+    it('keeps the figures, Handed out and the plan, and says once from when they are', async () => {
+      const x = await setup({ op: running() }),
+        p = parts(x);
+      await until(
+        () => p.figures()[3] === '2' && p.rows() === 2,
+        () => x.render(),
+      );
+      x.api.cycle.mockRejectedValueOnce(network());
+      p.refresh();
+      await until(
+        () => p.from() > 0,
+        () => x.render(),
+      );
+      expect(p.figures()).toEqual(['3', '2', '1', '2']);
+      expect(p.rows()).toBe(2);
+      expect(p.from()).toBe(1);
+      expect(p.again()).toHaveLength(1);
+      // Its button reads the page again: the new figure is there, and the message is gone.
+      x.api.closeImpact.mockResolvedValue({ ...impact, approved: 5 });
+      p.again()[0]!.click();
+      await until(
+        () => p.figures()[0] === '5' && p.from() === 0,
+        () => x.render(),
+      );
+    });
+
+    it('of one part keeps that part and says under it from when it is', async () => {
+      const x = await setup({ op: running() }),
+        p = parts(x),
+        families = () => x.el.querySelector('.fams'),
+        plan = () => x.el.querySelector('[aria-labelledby="op-plan"]');
+      await until(
+        () => p.figures()[3] === '2' && p.rows() === 2,
+        () => x.render(),
+      );
+      x.api.closeImpact.mockRejectedValueOnce(network());
+      x.api.cyclePlan.mockRejectedValueOnce(network());
+      x.queue.mockRejectedValueOnce(network());
+      p.refresh();
+      await until(
+        () => p.from(families()) === 1 && p.from(plan()) === 1,
+        () => x.render(),
+      );
+      expect(families()!.textContent).toContain('Its requests could not be counted again.');
+      expect(p.figures()).toEqual(['3', '2', '1', '2']);
+      expect(p.rows()).toBe(2);
+      // Only Handed out can't be counted again.
+      x.queue.mockRejectedValueOnce(network());
+      await until(
+        () => !x.fixture.componentInstance.busy(),
+        () => x.render(),
+      );
+      p.refresh();
+      await until(
+        () => !x.fixture.componentInstance.busy() && x.render().includes('Handed out could not be counted again. What you see is from'),
+        () => x.render(),
+      );
+      expect(p.figures()).toEqual(['3', '2', '1', '2']);
+      expect(p.from()).toBe(1);
+    });
+
+    it('of what families get keeps the list; when the page can’t be read either, there is one message with the older time', async () => {
+      const x = await setup(),
+        p = parts(x),
+        at = Date.parse('2026-12-21T07:42:00Z'),
+        gets = () => x.el.querySelector('section[aria-labelledby="op-programs"]')!;
+      x.current.stale.set(true);
+      x.current.shownAt.set(at);
+      x.render();
+      expect(gets().textContent).toContain('What families get could not be read again.' + shownFrom(at));
+      expect([...gets().querySelectorAll('.gets b')].map((b) => b.textContent!.trim())).toEqual(['Sample food packs']);
+      x.current.load.mockClear();
+      p.again()[0]!.click();
+      expect(x.current.load.mock.calls).toEqual([[true]]);
+      x.api.cycle.mockRejectedValueOnce(network());
+      p.refresh();
+      await until(
+        () => !!x.el.querySelector('[role="alert"]'),
+        () => x.render(),
+      );
+      expect(p.from()).toBe(1);
+      expect(x.el.querySelector('[role="alert"]')!.textContent).toContain(shownFrom(at).trim());
+    });
+
+    it('because the operation isn’t this person’s any more takes it off the screen', async () => {
+      const x = await setup({ op: running() }),
+        p = parts(x);
+      await until(
+        () => p.rows() === 2,
+        () => x.render(),
+      );
+      x.api.cycle.mockRejectedValueOnce(new ApiError(403, 'FORBIDDEN', 'x'));
+      p.refresh();
+      await until(
+        () => !!x.el.querySelector('[role="alert"]'),
+        () => x.render(),
+      );
+      expect(x.el.querySelector('.fams')).toBeNull();
+      expect(p.rows()).toBe(0);
+      expect(p.from()).toBe(0);
+    });
   });
 
   it('offers a draft Finish and start (to New operation) and Put the draft away, never Close operation', async () => {
