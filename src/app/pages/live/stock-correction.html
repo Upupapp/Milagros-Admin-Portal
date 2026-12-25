@@ -243,13 +243,30 @@
                       Enter a number in {{ unit(2, l.unit.unit_code) }}{{ l.unit.precision ? ', up to ' + l.unit.precision + ' decimal places' : '' }}.
                     </p>
                   }
+                  @if (since(); as s) {
+                    <!-- A count typed in later (25 Dec 2026): what went out or came in after it, and the number for now. -->
+                    <div class="rnote warn since" role="alert" data-reveal>
+                      <p>{{ s.text }}</p>
+                      <div class="racts">
+                        @if (s.now) {
+                          <button type="button" class="btn primary" [disabled]="locked()" (click)="useSince()">Use {{ amount(s.now, l.unit.unit_code) }}</button>
+                        }
+                        @if (s.again) {
+                          <button type="button" class="btn" [disabled]="locked()" (click)="prepareReview()">Try again</button>
+                        }
+                        <button type="button" class="btn" [disabled]="locked()" (click)="countAgain()">Count again</button>
+                      </div>
+                    </div>
+                  }
                   <div class="racts rfoot">
                     <button type="button" class="btn rbtn" [disabled]="locked()" (click)="choosing.set(true)"><app-icon name="back" [size]="16" />Back</button>
                     <span class="sp"></span>
-                    @if (missing()) {
+                    @if (checking()) {
+                      <span class="rhint" role="status">Checking what went out after you counted…</span>
+                    } @else if (missing()) {
                       <span class="rhint">{{ missing() }}</span>
                     }
-                    <button class="btn primary" [disabled]="!valid() || locked() || !canAdjust() || !l.adjust?.allowed || storageError()">Review count</button>
+                    <button class="btn primary" [disabled]="!valid() || !!since() || locked() || !canAdjust() || !l.adjust?.allowed || storageError()">Review count</button>
                   </div>
                 </form>
               }
@@ -276,7 +293,7 @@
                     </div>
                     <div>
                       <dt>Counted</dt>
-                      <dd>{{ when(input().occurred) }}</dd>
+                      <dd>{{ worked() || when(input().occurred) }}</dd>
                     </div>
                     <div>
                       <dt>Counted by</dt>

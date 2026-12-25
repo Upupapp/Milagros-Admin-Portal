@@ -2,7 +2,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DidNote } from '../../core/did-note';
 import { SavedCard } from '../saved-card';
 import { batchName } from '../../core/relief-batch-name';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -18,14 +18,15 @@ import {
   STOCK_ENTRY_MAX,
 } from '../../core/relief-stock-api';
 import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText, previewCount } from '../../core/stock-correction-api';
+import { LedgerTooLong, movedSince, readLedger } from '../../core/relief-stock-tally';
 import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
-import { dateTime, fmtDate } from '../../core/dates';
+import { dateTime, dayTime, fmtDate, manilaDay, timeOfDay } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { typedWork } from '../../core/typed-work';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
-import { revealRefusals } from '../reveal-alert';
-import { qtyUnit, unitFor } from '../../core/relief-qty';
+import { revealAlert, revealRefusals } from '../reveal-alert';
+import { plainQty, qtyUnit, unitFor } from '../../core/relief-qty';
 import { BackLink } from '../back-link';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { StockHistory } from './stock-history';
@@ -39,6 +40,19 @@ type Pending = {
   binding: { item: string; warehouse: string; unit: string; precision: number; before: string; held: string; quarantined: string };
 };
 const blank = (): Input => ({ count: '', occurred: '', source: '', reason: '' });
+/** Why a count made earlier can't be reviewed yet: the batch moved after it, or that could not be checked. */
+interface Since {
+  text: string;
+  /** The count and the time it is about, as typed. */
+  count: string;
+  at: string;
+  /** What should be there now, as the count box takes it; '' when only a new count can tell. */
+  now: string;
+  /** Where `now` comes from, in words, for the review and the record. */
+  worked: string;
+  /** Reading again may help. */
+  again: boolean;
+}
 /**
  * Matrix G G-DATA-10 (DR-53): why a count differs, chosen from a list, with a note. The server keeps one line of text, so
  * the choice leads it ("Pests: torn open by rats"); "Other" needs the note.
@@ -67,6 +81,8 @@ export function readCountReason(reason: string): { why: string; note: string } {
   return { why: '', note: reason };
 }
 const string = (v: unknown, max: number): v is string => typeof v === 'string' && !!v.trim() && v.length <= max;
+/** "9:00 AM" today, "24 Dec, 9:00 AM" on another day. */
+const clockOf = (iso: string) => (manilaDay(iso) === manilaDay() ? timeOfDay(iso) : dayTime(iso));
 function validCorrectionPending(value: unknown, actor: string): value is Pending {
   if (!value || typeof value !== 'object') return false;
   const p = value as Partial<Pending>,
@@ -115,6 +131,7 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
     .rkv.three>div:last-child{grid-column:1/-1}
     @media (min-width:641px){.batch{display:grid;grid-template-columns:minmax(12rem,1fr) minmax(0,2fr);align-content:start}.batch>*{grid-column:1/-1}.batch>.who{grid-column:1;align-self:center}.batch>.rkv{grid-column:2}
       .rkv.three{grid-template-columns:repeat(3,minmax(0,1fr))}.rkv.three>div:last-child{grid-column:auto}}
+    .since{display:flex;flex-direction:column;gap:var(--s-2)}
     .move{padding:var(--s-3) 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:var(--s-1)}.move p{margin:0}`,
   ],
 })
@@ -146,6 +163,19 @@ export class StockCorrectionPage {
     ask: 'This count isn’t saved yet. Leave this page and discard what you entered?',
   });
   readonly review = signal(false);
+  /**
+   * A count typed in later (25 Dec 2026): 200 packs counted at 9:00 and typed at 10:00 put back the 15 handed out in
+   * between. Review count waits while this is shown, and it goes once the count or the time is changed.
+   */
+  readonly since = signal<Since | null>(null);
+  /** The last one shown, kept while the count is typed over: the number it gave is for now, not for the time in the box. */
+  private told: Since | null = null;
+  /** "200 packs counted 25 Dec 2026, 9:00 AM; 15 packs went out after that", when the count was worked out that way. */
+  readonly worked = signal('');
+  /** The batch's history is being read for {@link since}. */
+  readonly checking = signal(false);
+  /** Nothing moved between this minute and the batch as it was read (what moves after that, the server refuses). */
+  private soundFrom = '';
   readonly pending = signal<Pending | null>(null);
   readonly outcome = signal<CorrectionOutcome | null>(null);
   readonly entries = signal<LedgerEntry[]>([]);
@@ -191,6 +221,8 @@ export class StockCorrectionPage {
     if (!d.count.trim()) return 'Enter what you counted';
     if (!this.preview()) return '';
     if (this.tooMany()) return 'Check the number';
+    const s = this.since();
+    if (s) return (s.now ? 'Use ' + s.now + ', or count' : s.again ? 'Try again, or count' : 'Count') + ' again first';
     if (!d.occurred) return 'Enter when you counted';
     if (!Number.isFinite(Date.parse(d.occurred))) return 'Check when you counted';
     if (Date.parse(d.occurred) > Date.now()) return 'When you counted can’t be later than now';
@@ -226,6 +258,8 @@ export class StockCorrectionPage {
   readonly time = (iso: string) => reliefLocalTime(iso).slice(0, 16); // whole minutes, as on New operation
   private epoch = 0;
   private controller: AbortController | null = null;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   constructor() {
     revealRefusals(() => this.error());
     effect(() => {
@@ -287,6 +321,8 @@ export class StockCorrectionPage {
     this.item.set('');
     this.input.set(blank());
     this.review.set(false);
+    this.forgetSince();
+    this.checking.set(false);
     this.choosing.set(false);
     this.pending.set(null);
     this.outcome.set(null);
@@ -381,6 +417,7 @@ export class StockCorrectionPage {
     this.cursor.set(null);
     this.input.set(blank());
     this.review.set(false);
+    this.forgetSince();
     this.typed.settled();
     await this.inventory();
   }
@@ -404,6 +441,7 @@ export class StockCorrectionPage {
     this.entries.set([]);
     this.input.set(blank());
     this.review.set(false);
+    this.forgetSince();
     this.error.set('');
     this.notice.set('');
     this.typed.settled();
@@ -415,8 +453,9 @@ export class StockCorrectionPage {
       if (epoch === this.epoch) {
         if (l.lot_id !== id) throw new ApiError(409, 'TARGET_MISMATCH', 'Returned batch differs');
         this.selected.set(l);
+        this.soundFrom = reliefNowToMinute();
         // As on Receive stock: the count time starts at now, and can be changed.
-        if (!this.input().occurred) this.input.update((d) => ({ ...d, occurred: reliefNowToMinute() }));
+        if (!this.input().occurred) this.input.update((d) => ({ ...d, occurred: this.soundFrom }));
         // Who counted starts as this person; they add how, or change it.
         if (!this.input().source)
           this.input.update((d) => ({ ...d, source: 'Counted by ' + (this.access.signedIn()?.name || this.access.current().name) }));
@@ -448,6 +487,10 @@ export class StockCorrectionPage {
     if (this.locked()) return;
     this.input.update((d) => ({ ...d, [key]: value }));
     this.review.set(false);
+    if (key === 'count' || key === 'occurred') {
+      this.since.set(null);
+      this.worked.set('');
+    }
     this.error.set('');
   }
   setTime(value: string) {
@@ -459,8 +502,99 @@ export class StockCorrectionPage {
   setNote(note: string) {
     this.set('reason', countReason(this.why().why, note));
   }
-  prepareReview() {
-    if (this.valid() && this.canAdjust() && this.selected()?.adjust?.allowed && !this.locked()) this.review.set(true);
+  async prepareReview() {
+    const l = this.selected(),
+      d = this.input(),
+      told = this.told;
+    if (!l || !this.valid() || !this.canAdjust() || !l.adjust?.allowed || this.locked()) return;
+    if (Date.parse(d.occurred) >= Date.parse(this.soundFrom)) return this.review.set(true);
+    // "185 should be there now", typed over the 200 with the time left as it was: taken as that number.
+    if (told?.now && told.at === d.occurred && exactDecimalEquivalent(d.count, told.now, l.unit.precision)) return this.useSince(told);
+    await this.checkSince(l, d);
+  }
+  /**
+   * Reads what went out and came in after the time typed, then the batch again, so the number offered is for now and the
+   * save has the shortest time in which another desk can change the batch. Nothing moved: on to the review.
+   */
+  private async checkSince(l: StockLot, d: Input) {
+    const epoch = this.epoch,
+      signal = this.controller?.signal,
+      after = 'after ' + clockOf(d.occurred),
+      cannot = 'What went out or came in ' + after + ' can’t be checked for this batch. Count it again now.';
+    const say = (text: string, more: Partial<Since> = {}) => {
+      this.told = { text: text + ' Nothing is saved yet.', count: d.count, at: d.occurred, now: '', worked: '', again: false, ...more };
+      this.since.set(this.told);
+      revealAlert(this.host, this.injector);
+    };
+    if (!this.context()?.capabilities.view_ledger) return say(cannot);
+    this.busy.set(true);
+    this.checking.set(true);
+    this.since.set(null);
+    this.error.set('');
+    try {
+      const entries = await readLedger(this.stock, l.item.id, l.warehouse.id, signal, l.lot_id),
+        now = await this.stock.balance(l.lot_id, signal);
+      if (epoch !== this.epoch) return;
+      if (now.lot_id !== l.lot_id) throw new ApiError(409, 'TARGET_MISMATCH', 'Returned batch differs');
+      this.selected.set(now);
+      this.soundFrom = reliefNowToMinute();
+      const p = now.unit.precision,
+        counted = countAtoms(d.count, p),
+        m = movedSince(entries, now, d.occurred),
+        amount = (n: bigint) => qtyUnit(countText(n, p), now.unit.unit_code);
+      if (counted === null || !m) return say(cannot);
+      if (m.counted) return say('This batch has a newer count, from ' + clockOf(m.counted) + '. Count it again now.');
+      const total = counted + m.came - m.out,
+        moved = [m.out ? amount(m.out) + ' went out' : '', m.came ? amount(m.came) + ' came in' : ''].filter(Boolean).join(' and ');
+      if (!moved) this.soundFrom = d.occurred;
+      if (total === counted) this.review.set(this.valid());
+      else if (total < 0n)
+        say(moved + ' ' + after + ', so a count of ' + plainQty(d.count) + ' can’t be right. Check the number and time, or count again.');
+      else {
+        const there = plainQty(countText(total, p));
+        say(moved + ' ' + after + ', so ' + there + ' should be there now, not ' + plainQty(d.count) + '.', {
+          now: there,
+          worked: amount(counted) + ' counted ' + dateTime(d.occurred) + '; ' + moved + ' after that',
+        });
+      }
+    } catch (e) {
+      if (epoch !== this.epoch) return;
+      if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+      else if (e instanceof LedgerTooLong) say(cannot);
+      else say('What went out or came in ' + after + ' couldn’t be read. ' + describeError(e), { again: true });
+    } finally {
+      if (epoch === this.epoch) {
+        this.busy.set(false);
+        this.checking.set(false);
+      }
+    }
+  }
+  /** Takes the number for now: what was counted, less what went out and plus what came in after it. */
+  useSince(s = this.since()) {
+    if (!s?.now || this.locked()) return;
+    this.input.update((d) => ({ ...d, count: s.now, occurred: reliefNowToMinute() }));
+    this.since.set(null);
+    this.worked.set(s.worked);
+    this.error.set('');
+    if (this.valid()) this.review.set(true);
+  }
+  /** A new count, made now: the count box, empty, with the time of now. */
+  countAgain() {
+    if (this.locked()) return;
+    this.set('count', '');
+    this.set('occurred', reliefNowToMinute());
+    this.host.nativeElement.querySelector<HTMLInputElement>('input[name="counted-total"]')?.focus();
+  }
+  private forgetSince() {
+    this.since.set(null);
+    this.told = null;
+    this.worked.set('');
+  }
+  /** Who counted, as it is recorded: a count worked out from an earlier one says so. */
+  private countedBy() {
+    const by = this.input().source.trim(),
+      whole = this.worked() ? by + ' · ' + this.worked() : by;
+    return whole.length <= 2000 ? whole : by;
   }
   private retained(p: Pending) {
     try {
@@ -502,7 +636,7 @@ export class StockCorrectionPage {
         client_uuid: crypto.randomUUID(),
         expected_version: l.lot_version,
         expected_item_version: l.item.version,
-        fields: { counted_on_hand: d.count, occurred_at: d.occurred, source: d.source.trim(), reason: d.reason.trim() },
+        fields: { counted_on_hand: d.count, occurred_at: d.occurred, source: this.countedBy(), reason: d.reason.trim() },
       },
       binding: {
         item: l.item.id,
@@ -595,6 +729,7 @@ export class StockCorrectionPage {
     this.clear(p);
     this.input.set(blank());
     this.review.set(false);
+    this.forgetSince();
     this.conflict.set(false);
     this.toasts.success(result.original.changed ? 'Stock correction recorded.' : 'Count recorded with no stock change.');
     // The saved card says what was saved; the toast confirms it. No second line above.
@@ -707,8 +842,16 @@ export class StockCorrectionPage {
     this.entries.set([]);
     this.conflict.set(false);
     this.review.set(false);
-    this.input.update((d) => ({ ...d, count: '', occurred: '' }));
-    this.notice.set('The current batch is loaded. Recount and enter a new count and time before you review a new correction.');
+    // A count worked out from an earlier one goes back to that count and its time: Review count works it out again.
+    const paper = this.worked() ? this.told : null;
+    this.forgetSince();
+    this.soundFrom = reliefNowToMinute();
+    this.input.update((d) => ({ ...d, count: paper?.count ?? '', occurred: paper?.at ?? '' }));
+    this.notice.set(
+      paper
+        ? 'The current batch is loaded, and your own count and its time are back. Press Review count to work out the number for now.'
+        : 'The current batch is loaded. Recount and enter a new count and time before you review a new correction.',
+    );
   }
   private async readLedger() {
     const l = this.selected();

@@ -238,7 +238,13 @@ export function heldLine(row: Pick<ItemRow, 'held' | 'precision'>): string {
 /** At most this many pages (50 entries each) of one row's stock record are read; a longer record is not counted. */
 export const LEDGER_PAGES = 40;
 
-/** Every entry of one item's stock record in one warehouse (all its batches), newest first as the server lists them. */
+/** A stock record with more entries than {@link LEDGER_PAGES} hold: reading it again gives the same answer. */
+export class LedgerTooLong extends Error {}
+
+/**
+ * Every entry of one item's stock record in one warehouse (all its batches, or the one given), read to its end: the server
+ * lists the oldest first, so the newest are on the last page.
+ */
 export async function readLedger(
   api: Pick<ReliefStockApi, 'ledger'>,
   item: string,
@@ -254,7 +260,53 @@ export async function readLedger(
     if (!r.next_cursor) return out;
     cursor = r.next_cursor;
   }
-  throw new Error('The stock record is too long to count here.');
+  throw new LedgerTooLong('The stock record is too long to count here.');
+}
+
+/** What changed a batch's on hand after a time, in the unit's smallest step ({@link movedSince}). */
+export interface MovedSince {
+  /** Left the batch: handed out, or moved to another warehouse. */
+  out: bigint;
+  /** Came into it: delivered, or moved in from another warehouse. */
+  came: bigint;
+  /** When the batch was counted again after that time; '' when it was not. */
+  counted: string;
+}
+
+/**
+ * What left and came into one batch after it was counted, for a count that is typed in later (25 Dec 2026: 200 packs
+ * counted at 9:00 and typed at 10:00 put back the 15 handed out in between). It goes by when each thing happened, not when
+ * it was saved: a hand-out typed late was already missing from the shelf. Holds change nothing on hand. A correction of the
+ * same count (same time) is not a newer count. `now` is the batch read after its history: what left while the history was
+ * being read is in it, and is counted too. Null when an entry can't be read exactly.
+ */
+export function movedSince(entries: readonly LedgerEntry[], now: StockLot, at: string): MovedSince | null {
+  const p = now.unit.precision,
+    from = Date.parse(at),
+    moved: MovedSince = { out: 0n, came: 0n, counted: '' },
+    seen = new Set<string>(),
+    add = (d: bigint) => {
+      if (d < 0n) moved.out -= d;
+      else moved.came += d;
+    };
+  let last: LedgerEntry | null = null;
+  for (const e of entries) {
+    if (e.lot_id !== now.lot_id || seen.has(e.movement_id)) continue;
+    seen.add(e.movement_id);
+    if (!last || e.lot_after_version > last.lot_after_version) last = e;
+    const when = Date.parse(e.occurred_at),
+      before = atoms(e.before.on_hand ?? '0', p),
+      after = atoms(e.after.on_hand, p);
+    if (before === null || after === null || !Number.isFinite(when)) return null;
+    if (e.kind === 'stock_adjustment' || e.kind === 'stock_opening') {
+      if (when > from && (!moved.counted || when > Date.parse(moved.counted))) moved.counted = e.occurred_at;
+    } else if (when >= from) add(after - before);
+  }
+  const held = atoms(now.balance.on_hand, p),
+    known = last ? atoms(last.after.on_hand, p) : held;
+  if (held === null || known === null) return null;
+  add(held - known);
+  return moved;
 }
 
 /**

@@ -8,7 +8,9 @@ import {
   groupExpiry,
   groupStatus,
   heldLine,
+  LedgerTooLong,
   matchesTally,
+  movedSince,
   readLedger,
   stockEvents,
   tallyAddsUp,
@@ -298,8 +300,38 @@ describe('Inventory as a plain stock tally: reading the stock record', () => {
     expect(await readLedger({ ledger }, 'i1', 'w1')).toHaveLength(3);
     expect(ledger.mock.calls[0]!.slice(0, 4)).toEqual(['i1', 'w1', undefined, undefined]);
     const endless = vi.fn(async () => ({ items: [], next_cursor: 'more', server_time: '' }));
-    await expect(readLedger({ ledger: endless }, 'i1', 'w1')).rejects.toThrow();
+    await expect(readLedger({ ledger: endless }, 'i1', 'w1')).rejects.toBeInstanceOf(LedgerTooLong);
     expect(endless).toHaveBeenCalledTimes(40);
+  });
+
+  it('what went out and came in after a count goes by when it happened, not by when it was saved (25 Dec 2026)', () => {
+    const on = (time: string, saved = time) => ({
+      occurred_at: '2026-12-25T' + time + ':00Z',
+      recorded_at: '2026-12-25T' + saved + ':05Z',
+    });
+    const now = (on_hand: string) => lot('a', north, 'Food pack', { on_hand, available: on_hand }),
+      nine = '2026-12-25T09:00:00Z';
+    const morning = [
+      entry('stock_opening', 'a', null, '201', on('08:00')),
+      entry('stock_reserve', 'a', '201', '201', on('09:10')),
+      entry('stock_release', 'a', '201', '196', on('09:11')),
+      // Given on paper at 8:30 and typed at 9:20: the count at 9:00 did not find it on the shelf either.
+      entry('stock_release', 'a', '196', '195', on('08:30', '09:20')),
+      entry('stock_transfer_out', 'a', '195', '185', on('09:30')),
+      entry('stock_receive', 'a', '185', '285', on('09:40')),
+      entry('stock_release', 'b', '50', '40', on('09:41')),
+    ];
+    expect(movedSince(morning, now('285'), nine)).toEqual({ out: 15n, came: 100n, counted: '' });
+    expect(movedSince(morning, now('285'), '2026-12-25T09:45:00Z')).toEqual({ out: 0n, came: 0n, counted: '' });
+    // Read a moment later, the batch holds 283: two more left while its history was being read.
+    expect(movedSince(morning, now('283'), nine)).toEqual({ out: 17n, came: 100n, counted: '' });
+    expect(movedSince([...morning].reverse(), now('283'), nine)).toEqual({ out: 17n, came: 100n, counted: '' });
+    // The same count, typed wrong and corrected, is not a newer one; a count made at 9:50 is.
+    const slip = entry('stock_adjustment', 'a', '285', '20', on('09:00', '09:45'));
+    expect(movedSince([...morning, slip], now('20'), nine)).toEqual({ out: 15n, came: 100n, counted: '' });
+    const newer = entry('stock_adjustment', 'a', '20', '283', on('09:50'));
+    expect(movedSince([...morning, slip, newer], now('283'), nine)!.counted).toBe('2026-12-25T09:50:00Z');
+    expect(movedSince([entry('stock_release', 'a', 'x', '1', on('09:10'))], now('1'), nine)).toBeNull();
   });
 
   it('reads a record that does not add up once more, then gives up rather than show a wrong figure', async () => {
