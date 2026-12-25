@@ -86,12 +86,12 @@ function savedSlots(c: Row | null | undefined): string[] {
                 @if (d.disaster.state === 'completed') { <p class="bnote">This disaster is completed, so its teams can no longer change.</p> }
                 @else { <p class="bnote">Staff who manage disasters assign the teams.</p> }
               }
-              <h3 class="sub">History</h3>
               @if (history().length) {
+                <h3 class="sub">History</h3>
                 <ul class="hist">@for (h of history(); track h.id) {
                   <li><span class="when">{{ short(h.recorded_at) }}</span><span>{{ h.by }}: {{ describe(h) }}</span></li>
                 }</ul>
-              } @else { <p class="bnote">No changes yet.</p> }
+              } @else { <p class="bnote">History: no changes yet.</p> }
             } @else { <p class="bempty">Choose a center to see its team.</p> }
           </aside>
         </div>

@@ -325,26 +325,27 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                   @if (canLink()) { <a class="btn small" routerLink="/sakuna/incident-reports" [queryParams]="{ event: 'none', link_to: it.disaster.id }">Link an incident</a> }</div>
                 @if (it.figures.incidents; as inc) {
                   @if (linked().length) {
-                    <div class="scroll-x"><table class="blist q"><caption class="sr-only">Incidents linked to this disaster</caption>
+                    <div class="scroll-x"><table class="blist q as-cards"><caption class="sr-only">Incidents linked to this disaster</caption>
                       <thead><tr><th>Reference</th><th>Type</th><th>Barangay</th><th>Phase</th><th class="r">Updated</th></tr></thead>
                       <tbody>@for (x of linked(); track x.kind + x.id) {
-                        <tr><td><a [routerLink]="route(x)">{{ x.ref }}</a></td><td>{{ typeWords(x.type) }}</td><td>{{ x.barangay || 'Not recorded' }}</td>
-                          <td><span [class]="'tag ' + phasePill(x)">{{ phaseOf(x) }}</span></td><td class="r bnote">{{ ago(x.updated_at) }} ago</td></tr>
+                        <tr><td><a [routerLink]="route(x)">{{ x.ref }}</a></td><td data-label="Type">{{ typeWords(x.type) }}</td><td data-label="Barangay">{{ x.barangay || 'Not recorded' }}</td>
+                          <td data-label="Phase"><span [class]="'tag ' + phasePill(x)">{{ phaseOf(x) }}</span></td><td class="r bnote" data-label="Updated">{{ ago(x.updated_at) }} ago</td></tr>
                       }</tbody>
                     </table></div>
                   } @else if (incRows()) { <p class="bempty">No incident reports are linked to this disaster yet.</p> }
-                  @if (inc.by_barangay.length) {
-                    <button type="button" class="btn small" aria-controls="dz-brgy" [attr.aria-expanded]="byBarangay()" (click)="byBarangay.set(!byBarangay())">{{ byBarangay() ? 'Hide incidents by barangay' : 'Show incidents by barangay' }}</button>
-                    @if (byBarangay()) {
-                      <ul id="dz-brgy" class="rows" aria-label="Incidents by barangay">@for (b of inc.by_barangay; track b.barangay) {
-                        <li><span class="bn">{{ b.barangay }}</span><span class="bv">{{ b.open }} open · {{ b.total }} in all</span></li>
-                      }</ul>
-                    }
+                  @if (byBarangay() && inc.by_barangay.length) {
+                    <ul id="dz-brgy" class="rows" aria-label="Incidents by barangay">@for (b of inc.by_barangay; track b.barangay) {
+                      <li><span class="bn">{{ b.barangay }}</span><span class="bv">{{ b.open }} open · {{ b.total }} in all</span></li>
+                    }</ul>
                   }
-                  @if (canIncidents()) { <a class="more" routerLink="/sakuna/incident-reports" [queryParams]="{ event: it.disaster.id }">See all {{ inc.total }} in Incident reports</a> }
+                  <!-- 25 Dec 2026: both on one line at the card's bottom, not two short lines beside an empty half. -->
+                  <div class="acts foot">
+                    @if (inc.by_barangay.length) { <button type="button" class="btn small" aria-controls="dz-brgy" [attr.aria-expanded]="byBarangay()" (click)="byBarangay.set(!byBarangay())">{{ byBarangay() ? 'Hide incidents by barangay' : 'Show incidents by barangay' }}</button> }
+                    @if (canIncidents()) { <a class="more" routerLink="/sakuna/incident-reports" [queryParams]="{ event: it.disaster.id }">See all {{ inc.total }} in Incident reports</a> }
+                  </div>
                 } @else { <p class="bempty">Incident figures need Incident reports access.</p> }
               </section>
-              <section class="bcard rise d2" aria-labelledby="dz-adv-h">
+              <section class="bcard rise d2 advc" aria-labelledby="dz-adv-h">
                 <h2 id="dz-adv-h">{{ advLinked() ? 'Advisories for this disaster' : 'Advisories in effect' }}</h2>
                 @if (advState() === 'ok' && !advLinked()) { <p class="bnote">Advisories aren’t linked to a disaster yet; these are all the advisories in effect now{{ ownArea() ? ' that you are given' : '' }}.</p> }
                 @if (advList().length && ownArea()) { <p class="bnote">{{ leftOut(ownArea()) }}</p> }
@@ -425,7 +426,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
             <div class="col">
               <div class="col">
                 @if (it.sitrep; as sr) {
-                  <section class="bcard rise d1" aria-labelledby="dz-sr-h">
+                  <section class="bcard rise d1 srs" aria-labelledby="dz-sr-h">
                     <div class="bhead"><div><h2 id="dz-sr-h">SitReps</h2><p class="bnote">@if (sr.every_hours) { Due every {{ hours(sr.every_hours) }} · {{ showsLevel(it.disaster) ? levelLabel[it.disaster.level] : hazardLabel[it.disaster.hazard] }}{{ it.disaster.state === 'monitoring' ? ' (monitoring)' : '' }} } @else if (it.disaster.state === 'completed') { None due: this disaster is completed. A final SitRep saves its figures at the close. } @else { None due }</p></div>
                       @if (canMake()) { <button type="button" class="btn primary" [disabled]="saving()" (click)="makeSitrep()">{{ sitrepUnsure() ? 'Check and generate' : it.disaster.state === 'completed' ? 'Generate final SitRep' : 'Generate SitRep' }}</button> }</div>
                     @if (sr.next_due_at; as due) {
@@ -522,7 +523,13 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
     .rgrid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s-4); align-items: stretch; }
     .bars.fill { flex: 1; justify-content: space-evenly; }
     .rgrid > .bcard > a:last-child { margin-top: auto; }
-    @media (max-width: 1000px) { .rgrid { grid-template-columns: minmax(0, 1fr); } }
+    .acts.foot { align-items: center; justify-content: space-between; margin-top: auto; }
+    @media (max-width: 920px), (min-width: 1001px) and (max-width: 1040px) {
+      .rgrid { grid-template-columns: minmax(0, 1fr); }
+      /* Across the page the advisories' button stands beside their words, not under them. */
+      .advc { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; column-gap: var(--s-4); }
+      .advc > * { grid-column: 1; } .advc > .advs { grid-column: 1 / -1; } .advc > .btn { grid-column: 2; align-self: end; }
+    }
     .chk { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--ctl-sm); font-size: var(--fs-sm); color: var(--text); cursor: pointer; } .chk input { margin: 0; accent-color: var(--brand); }
     .state { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2) var(--s-4); align-items: start; }
     .finals h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
@@ -535,7 +542,8 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
     .bcard > .btn.small { align-self: flex-start; }
     .confirm { display: flex; flex-direction: column; gap: var(--s-2); } .confirm p { margin: 0; }
     .confirm .left { margin: 0; padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); }
-    @media (max-width: 800px) { .state { grid-template-columns: minmax(0, 1fr); } .state > * { grid-column: 1 !important; } }
+    /* One column on a phone: the heading first, then its fields. */
+    @media (max-width: 640px) { .state { grid-template-columns: minmax(0, 1fr); } .state > * { grid-area: auto / 1 !important; } }
     .q td { white-space: nowrap; } .q a { color: var(--ink); font-weight: 500; }
 
     .more { font-size: var(--fs-sm); font-weight: 500; align-self: flex-start; min-height: var(--ctl-sm); display: inline-flex; align-items: center; }
@@ -556,6 +564,13 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
     .timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .timeline li { display: flex; flex-direction: column; gap: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-2) var(--s-3); font-size: var(--fs-xs); color: var(--muted); }
     .timeline a { font-weight: 600; color: var(--ink); }
+    /* The SitReps card uses its width: how it stands and its note at the left, the SitReps made at the right. */
+    @media (min-width: 640px) {
+      .srs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-3) var(--s-4); }
+      .srs > * { grid-column: 1; } .srs > .bhead, .srs > .note { grid-column: 1 / -1; }
+      .srs > .timeline, .srs > .bempty { grid-area: 2 / 2 / span 2 / auto; align-content: start; }
+      .srs:not(:has(> .due)) > .timeline, .srs:not(:has(> .due)) > .bempty { grid-row: 2; }
+    }
     .sched { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3); }
     .sched .field { flex: 1 1 12rem; align-self: flex-start; }
     .hrs { display: flex; align-items: center; gap: var(--s-2); } .hrs input { max-width: 6rem; } .hrs span { font-weight: 400; color: var(--muted); }

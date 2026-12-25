@@ -94,7 +94,8 @@ const fmt = (v: number | string | null | undefined) =>
   styles:
     BOARD_STYLES +
     `
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--s-3); }
+    /* The last row shares out what is left, so no card stands alone beside an empty space (25 Dec 2026). */
+    .grid { display: flex; flex-wrap: wrap; gap: var(--s-3); } .grid > .bcard { flex: 1 1 300px; min-width: 0; }
     .figs { display: grid; gap: var(--s-1); margin: 0; }
     .figs div { display: flex; justify-content: space-between; gap: var(--s-2); padding: var(--s-1) 0; border-bottom: 1px dashed var(--line); font-size: var(--fs-sm); }
     .figs dt { color: var(--muted); } .figs dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
