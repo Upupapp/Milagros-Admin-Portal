@@ -229,14 +229,14 @@ export function requestError(e: unknown): string {
 
         <section class="card stack next" aria-labelledby="n-h" aria-live="polite">
           <h2 id="n-h" tabindex="-1">Next step</h2>
-          @if (d.can_work && !CLOSED.has(d.status)) {
+          @if (canWork() && !CLOSED.has(d.status)) {
             <div class="claim">
               @if (d.claimed_by_name) {
                 <span class="muted">{{ mineClaim() ? 'You are working on this.' : d.claimed_by_name + ' is working on this.' }}</span>
-                @if (mineClaim() && canProcess()) { <button type="button" class="btn small" [disabled]="busy() || uncertain()" (click)="claim(false)">Stop working on this</button> }
+                @if (mineClaim()) { <button type="button" class="btn small" [disabled]="busy() || uncertain()" (click)="claim(false)">Stop working on this</button> }
               } @else {
                 <span class="muted">Nobody is working on this yet.</span>
-                @if (canProcess()) { <button type="button" class="btn small" [disabled]="busy() || uncertain()" (click)="claim(true)">Claim it</button> }
+                <button type="button" class="btn small" [disabled]="busy() || uncertain()" (click)="claim(true)">Claim it</button>
               }
             </div>
           }
@@ -294,7 +294,7 @@ export function requestError(e: unknown): string {
             @else if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
             @if (d.wrong_level) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
             @else if (lockedLine()) { <p class="muted">{{ lockedLine() }}</p> }
-            @if (d.status === 'Mark to Release' && canProcess()) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="confirmReissue.set(true)">Send the resident a new claim code</button> }
+            @if (d.status === 'Mark to Release' && canWork()) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="confirmReissue.set(true)">Send the resident a new claim code</button> }
             @if (confirmReissue()) {
               <app-confirm-dialog title="Send a new claim code?" confirmLabel="Send new code" [busy]="busy()" (confirm)="reissue()" (cancel)="confirmReissue.set(false)">
                 <p>The resident's current claim code stops working, and they get a notice with the new one. Send it only if they lost the code or it expired.</p>
@@ -543,10 +543,19 @@ export class LiveRequestPage {
       ? 'Requirements are ticked while the request is being checked.'
       : 'Your access does not include ticking requirements here.';
   });
+  /**
+   * Claiming a request, ticking its requirements and sending a new claim code all need Process on its item. An older
+   * server's `can_work` leaves that out, so someone who can only view got buttons that were refused (review, 25 Dec 2026).
+   */
+  protected readonly canWork = computed(() => {
+    const d = this.r();
+    const me = this.access.current();
+    return !!d && !!me && d.can_work && can(me, d.kind, d.item, 'Process');
+  });
   /** Ticking needs Process on the item, which the server reports as a working "Flag a requirement" step. */
   protected readonly canTick = computed(() => {
     const d = this.r();
-    return !!d && d.can_work && TICKABLE.has(d.status) && !d.wrong_level && !d.missing_actions.includes('Process');
+    return !!d && this.canWork() && TICKABLE.has(d.status) && !d.wrong_level && !d.missing_actions.includes('Process');
   });
   /**
    * How an unpaid fee gets paid, for everyone who cannot record it: the resident's GCash or Maya payment goes through in
@@ -583,12 +592,6 @@ export class LiveRequestPage {
     if (p.method === 'GCash' || p.method === 'Maya') return 'Not yet paid · by ' + p.method + ' in the app';
     if (p.method === 'Onsite') return 'Not yet paid · to be paid at the counter' + (p.reference ? ' (' + p.reference + ')' : '');
     return 'Not yet paid';
-  });
-  /** Claiming a request and sending a new claim code need Process on the item; an older server's `can_work` doesn't ask for it. */
-  protected readonly canProcess = computed(() => {
-    const d = this.r();
-    const me = this.access.current();
-    return !!d && !!me && d.can_work && can(me, d.kind, d.item, 'Process');
   });
   /** Setting an assessed fee is office work (Process on the item, at the request's level), not cashiering. */
   protected readonly canSetFee = computed(() => {

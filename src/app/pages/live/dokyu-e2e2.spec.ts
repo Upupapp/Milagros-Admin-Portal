@@ -7,8 +7,10 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiClient, ApiError } from '../../core/api-client';
 import { FilesApi } from '../../core/files-api';
+import { ResidentsApi } from '../../core/residents-api';
 import { Payment, RequestDetail, ServicesApi } from '../../core/services-api';
 import { until } from '../../../testing/until';
+import { LiveAppeals } from './appeals';
 import { LiveRequestPage } from './request-page';
 import { LiveDokyuPickup } from './dokyu-pickup';
 import { LiveDokyuCatalogueReference } from './dokyu-catalogue-reference';
@@ -171,27 +173,76 @@ describe('E2E2-14 claim-code reissue asks first', () => {
   });
 });
 
-describe('Claiming and a new claim code need Process (review, 25 Dec 2026)', () => {
-  const paid = { required: true, fee: '₱50', needs_fee: false, paid: true, method: 'Onsite', reference: 'PAY-2026-0001' };
-  const ready = { status: 'Mark to Release', payment: paid } as Partial<RequestDetail>;
-  // Today's server answers can_work: true to anyone at the request's level, also to someone who can only view.
-  it('offers neither to someone who can only view, who still reads whether anyone is working on it', async () => {
-    const viewer = who('mayor', 'lgu', { 'Barangay Clearance': ['View'] });
-    const t = page(viewer, { request: vi.fn().mockResolvedValue(detail()) });
-    await until(() => t.text().includes('Nobody is working on this yet.'), t.tick);
-    expect(t.button('Claim it')).toBeUndefined();
+describe('What needs Process or Approve is offered only to someone who has it (review, 25 Dec 2026)', () => {
+  // Today's server answers can_work: true to everyone at the request's level, also to someone who can only view.
+  const viewer = () => who('mayor', 'lgu', { 'Barangay Clearance': ['View'] });
+  const ready = {
+    status: 'Mark to Release',
+    payment: { required: true, fee: '₱50', needs_fee: false, paid: true, method: 'Onsite', reference: 'PAY-2026-0001' },
+  } as Partial<RequestDetail>;
+  /** While an appeal waits, its only steps need Approve, so the server names no missing Process. */
+  const appealed = {
+    status: 'Under Review',
+    appeal_state: 'open',
+    missing_actions: ['Approve'],
+    requirements: [{ label: 'Valid ID', mandatory: true, received: false, flag: null, file_ids: [] }],
+  } as Partial<RequestDetail>;
+
+  it('claiming and a new claim code', async () => {
+    for (const over of [{}, ready]) {
+      TestBed.resetTestingModule();
+      const t = page(viewer(), { request: vi.fn().mockResolvedValue(detail(over)) });
+      await until(() => t.text().includes('DOK-2026-0001'), t.tick);
+      expect(t.button('Claim it')).toBeUndefined();
+      expect(t.button('Send the resident a new claim code')).toBeUndefined();
+    }
     TestBed.resetTestingModule();
-    const later = page(viewer, { request: vi.fn().mockResolvedValue(detail(ready)) });
-    await until(() => later.text().includes('Nobody is working on this yet.'), later.tick);
-    expect(later.button('Claim it')).toBeUndefined();
-    expect(later.button('Send the resident a new claim code')).toBeUndefined();
-  });
-  it('offers both to someone with Process', async () => {
     const t = page(who('barangay-secretary', ['Tawad'], { 'Barangay Clearance': ['View', 'Process'] }), {
       request: vi.fn().mockResolvedValue(detail(ready)),
     });
     await until(() => !!t.button('Claim it'), t.tick);
     expect(t.button('Send the resident a new claim code')).toBeTruthy();
+  });
+
+  it('ticking a requirement while an appeal waits', async () => {
+    for (const [person, boxes] of [
+      [viewer(), 0],
+      [who('barangay-secretary', ['Tawad'], { 'Barangay Clearance': ['View', 'Process'] }), 1],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const t = page(person, { request: vi.fn().mockResolvedValue(detail(appealed)) });
+      await until(() => !!t.button(/^\s*Requirements/), t.tick);
+      t.button(/^\s*Requirements/)!.click();
+      t.tick();
+      expect(t.el.querySelectorAll('.req').length).toBe(1);
+      expect(t.el.querySelectorAll('.req input[type=checkbox]').length, person.role).toBe(boxes);
+    }
+  });
+
+  it('Decide on an appeal in Rejected & appeals; everyone else gets Open', async () => {
+    const row = detail({ ...appealed, reference_no: 'DOK-2026-0009' });
+    for (const [person, action] of [
+      [viewer(), 'Open'],
+      [who('barangay-secretary', ['Tawad'], { 'Barangay Clearance': ['View', 'Process', 'Release'] }), 'Open'],
+      [who('punong-barangay', ['Tawad']), 'Decide'],
+    ] as const) {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL') } },
+          { provide: ServicesApi, useValue: { requests: vi.fn().mockResolvedValue({ items: [row], total: 1, next_cursor: null }) } },
+          { provide: ResidentsApi, useValue: {} },
+        ],
+      });
+      const fixture = TestBed.createComponent(LiveAppeals);
+      const link = () => (fixture.nativeElement as HTMLElement).querySelector('li.row a.btn');
+      await until(
+        () => !!link(),
+        () => fixture.detectChanges(),
+      );
+      expect(link()!.textContent!.trim(), person.role).toBe(action);
+    }
   });
 });
 
