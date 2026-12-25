@@ -5,6 +5,7 @@ import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
 import { AccessService, canOpenSub } from '../core/access';
 import { ApiClient } from '../core/api-client';
+import { canOpenOverview } from '../core/overview';
 import { PageData } from '../core/page-data';
 import {
   CATEGORY_ICON,
@@ -177,7 +178,7 @@ function bellItem(c: WorkCard, server: boolean): BellItem {
             }
           </div>
         } @else if (!error() && !(shownView() === 'system' && notices.missing())) {
-          <p class="note muted">{{ loaded() ? emptyText() : 'Loading…' }}</p>
+          <p class="note muted">{{ loaded() ? emptyText() : 'Loading…' }}@if (loaded() && sakunaList()) { &ngsp;<a routerLink="/sakuna/overview" [queryParams]="{ part: 'mine' }" (click)="close()">See Waiting for me in Sakuna</a> }</p>
         }
         <!-- Both lead to My work queue (its System tab lists every notice): only for people who can open it. -->
         @if (canQueue()) {
@@ -373,7 +374,19 @@ export class NotificationBell {
   protected readonly emptyText = computed(() => {
     if (this.unreadOnly() || this.kind() || this.group()) return 'Nothing matches these filters.';
     if (this.shownView() === 'system') return 'No system notices.';
+    if (this.sakunaList())
+      return 'Nothing in My work queue is waiting for you. Advisories to approve and other Sakuna work have their own list.';
     return 'Nothing is waiting for you.';
+  });
+  /**
+   * 25 Dec 2026: the server's list has no advisories, contacts, damage reports or relief batches, so a head with an advisory
+   * to approve read "Nothing is waiting for you." Whoever acts on Sakuna records is sent to the list that has them.
+   */
+  protected readonly sakunaList = computed(() => {
+    const me = this.access.current();
+    if (this.access.mode !== 'api' || this.shownView() === 'system' || this.unreadOnly() || this.kind() || this.group()) return false;
+    const acts = me.superAdmin || Object.values(me.tabs['sakuna']?.items ?? {}).some((own) => own.some((a) => a !== 'View'));
+    return acts && canOpenOverview(me, 'sakuna');
   });
 
   constructor() {
