@@ -62,20 +62,28 @@ export class ListState {
  * list or figures change while it stays open, at the end of a row that is already there. Give it the time of the last
  * good read, so a refresh that fails leaves the old time; what the page shows stays too, and its reason ends with
  * `shownFrom()` (core/dates.ts). Until something was read there is nothing to refresh, so nothing shows: the page's own
- * "Loading…" or "Try again" stands there. What is between the tags (an info button) comes in front of the time.
+ * "Loading…" or "Try again" stands there. What is between the tags (an info button) stands between the time and the button.
+ *
+ * The words give way first (26 Dec 2026): in a row with little room they wrap to a second line that is out of sight, and
+ * only the button stays, so nothing beside it moves to a line of its own. A screen reader still reads the time, and
+ * pointing at the button says it.
  */
 @Component({
   selector: 'app-as-of',
   imports: [Icon],
   host: { '[style.display]': "at() ? null : 'none'" },
-  template: `@if (at()) { <ng-content /><span class="at" [title]="full()"><span class="of">As of </span>{{ clock() }}</span><button type="button" class="again" [attr.aria-label]="label()" [title]="label()" [disabled]="busy()" (click)="again.emit()"><app-icon name="rotate" [size]="16" /></button> }`,
+  template: `@if (at()) { <span class="at" [title]="full()"><span class="of">As of </span>{{ clock() }}</span><ng-content /><button type="button" class="again" [attr.aria-label]="label()" [title]="label() + '. As of ' + clock()" [disabled]="busy()" (click)="again.emit()"><app-icon name="rotate" [size]="16" /></button> }`,
   styles: `
-    :host { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); font-weight: 400; color: var(--slate); }
+    /* The host asks a row for the button's width only, and takes what is free up to its full words. The last line of its own
+       (the button's) stands at the top; a line that doesn't fit is below it and cut off. */
+    :host { display: inline-flex; flex: 999 0 var(--ctl-sm); flex-wrap: wrap-reverse; align-content: flex-end; align-items: center; justify-content: flex-end; gap: var(--s-2) var(--s-1); min-width: 0; max-width: max-content; height: var(--ctl-sm); overflow: clip; font-size: var(--fs-sm); font-weight: 400; color: var(--slate); }
     .at { white-space: nowrap; }
     /* On a phone the time stands beside its button without the two words, so it doesn't need a line of its own. */
     @media (max-width: 500px) { .of { display: none; } }
     .again { display: inline-grid; place-items: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--brand-700); cursor: pointer; }
     .again:hover { background: var(--brand-50); } .again:disabled { opacity: .5; cursor: default; }
+    /* The ring stands inside the round button: what is outside the host is cut off. */
+    .again:focus-visible { outline-offset: calc(-1 * var(--s-0)); }
   `,
 })
 export class AsOf {

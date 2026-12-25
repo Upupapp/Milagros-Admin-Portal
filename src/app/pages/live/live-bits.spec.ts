@@ -60,7 +60,7 @@ describe('P3-7 (26 Dec 2026): “As of” with the button that reads a page agai
     };
   };
 
-  it('shows nothing until something was read, then the time, with what the page puts in front of it', () => {
+  it('shows nothing until something was read, then the time, what the page puts beside it, and the button', () => {
     const x = open();
     expect(x.button()).toBeNull();
     expect(x.text()).toBe('');
@@ -68,8 +68,10 @@ describe('P3-7 (26 Dec 2026): “As of” with the button that reads a page agai
     x.host.at.set(now);
     x.render();
     expect(x.el.querySelector('.at')!.textContent).toBe('As of ' + timeOfDay(now));
-    expect(x.el.querySelector('.tip')!.nextElementSibling!.className).toBe('at');
+    expect([...x.el.querySelector('app-as-of')!.children].map((c) => c.className)).toEqual(['at', 'tip', 'again']);
     expect(x.button()!.getAttribute('aria-label')).toBe('Refresh the reports');
+    // In a row with little room the words give way: pointing at the button says the time too.
+    expect(x.button()!.title).toBe('Refresh the reports. As of ' + timeOfDay(now));
   });
 
   it('says the day too when the last good reading is not of today', () => {

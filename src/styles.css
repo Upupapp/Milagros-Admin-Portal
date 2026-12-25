@@ -824,6 +824,10 @@ label.field > .req-mark {
 .viewrow:has(> app-as-of) > .vfields {
   margin-left: 0;
 }
+/* With an info button in it, that button stays beside the round one when the words give way. */
+.viewrow > app-as-of:has(app-info) {
+  flex-basis: calc(var(--s-6) + var(--s-1) + var(--ctl-sm));
+}
 @media (max-width: 700px) {
   .viewrow:has(> app-as-of) {
     justify-content: flex-start;
