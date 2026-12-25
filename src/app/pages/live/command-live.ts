@@ -200,8 +200,8 @@ const COMMAND_FIELD_LABELS: Record<string, FieldLabels> = {
     '/closure/people': 'People helped',
     '/closure/exception': 'Why some proof is missing',
     '/closure/no_handoff_reason': 'Why not',
-    '/closure/followup_owner_person_id': 'Follow-up owner',
-    '/closure/followup': 'Accountable follow-up action',
+    '/closure/followup_owner_person_id': 'Who follows it up',
+    '/closure/followup': 'What still needs to be done',
     '/public_message': 'Closing message for the resident',
   },
   'closure-review': {
@@ -933,11 +933,11 @@ export class LiveCommandPage {
       case 'closure-review':
         return done
           ? 'Closed. The resident’s app shows ' + (this.residentSees(i)?.status ?? 'Completed') + '.'
-          : this.closureByMe()
-            ? 'You proposed this closure. Another MDRRMO officer approves it.'
-            : this.transportReviewBlock()
-              ? 'Another MDRRMO officer approves it.' + (this.transportReviewBlock()!.sendBack ? ' You can still send it back.' : '')
-              : 'Open the proof, then approve or send it back.';
+          : this.approverIsSomeoneElse()
+            ? (this.closureByMe() && !this.access.viewingAs?.() ? 'You proposed this closure. ' : '') +
+              'Another MDRRMO officer approves it.' +
+              (this.reviewerNeeded()?.sendBack ? ' You can still send it back.' : '')
+            : 'Open the proof, then approve or send it back.';
     }
     return '';
   }
@@ -1544,7 +1544,7 @@ export class LiveCommandPage {
   ) {
     this.readPending();
     if (this.pendingAll().some((p) => this.pendingScope(p) === (target ?? '')) || this.pendingStorageError()) {
-      this.error.set('An earlier command needs recovery. No replacement command was sent.');
+      this.error.set('Your last action is still unconfirmed, so nothing new was sent. Check it at the top of this page first.');
       return;
     }
     // UI review FE-02: the incident number goes with the reference, so the card can name the action in words.
@@ -1568,7 +1568,9 @@ export class LiveCommandPage {
       if (readCommandPending(storageKey)?.client_uuid !== client_uuid) throw new Error('Reference not retained');
     } catch {
       this.pendingStorageError.set(true);
-      this.error.set('Cannot retain a safe command reference. No command was sent; keep this input and restore browser storage.');
+      this.error.set(
+        'This browser doesn’t let the portal store anything, so nothing was sent. What you typed is still here. Allow this site to store data, then try again.',
+      );
       return;
     }
     this.readPending();
@@ -2437,13 +2439,14 @@ export class LiveCommandPage {
   /** Why a command form is locked, in plain words, or '' when it is open (Final-QA L-6). Mirrors the fieldset's lock. */
   formLock(action: string) {
     if (this.writing()) return 'Saving… wait for it to finish.';
-    if (this.pendingHere()) return 'An earlier command is still unconfirmed; resolve it at the top of this page first.';
-    if (this.pendingStorageError()) return 'This browser cannot keep a safe command reference; restore browser storage first.';
+    if (this.pendingHere()) return 'Your last action is still unconfirmed. Check it at the top of this page first.';
+    if (this.pendingStorageError())
+      return 'This browser doesn’t let the portal store anything. Allow this site to store data, then reload the page.';
     if (!this.permission(action)) return `Your access does not include ${action} for Command & response.`;
-    if (this.conflict()) return 'The incident changed since it was loaded; load the latest version first.';
-    if (this.requiresReload()) return 'Reload the current incident before another command.';
+    if (this.conflict()) return 'Someone changed this incident. Compare with their version first.';
+    if (this.requiresReload()) return 'Reload the incident first.';
     if (this.uploading()) return 'Wait for the uploads to finish.';
-    if (this.busy() || this.writing()) return 'Wait for the current request to finish.';
+    if (this.busy() || this.writing()) return 'Wait for the page to finish loading.';
     return '';
   }
   /** Round 5 board 38 B: the staff intake's lock in a few words, for its header chip and beside the disabled Submit (null when
@@ -2451,13 +2454,13 @@ export class LiveCommandPage {
   intakeLock(): { chip: string; why: string } | null {
     if (this.writing()) return { chip: 'saving', why: 'Saving…' };
     if (this.pendingHere()) return { chip: 'last action unconfirmed', why: 'Check your last action first' };
-    if (this.pendingStorageError()) return { chip: 'browser storage unavailable', why: 'Restore browser storage first' };
+    if (this.pendingStorageError()) return { chip: 'this browser stores nothing', why: 'Allow this site to store data first' };
     if (!this.permission('Edit')) return { chip: 'no Edit access', why: 'Needs Edit for Command & response' };
-    if (this.conflict()) return { chip: 'incident changed', why: 'Load the latest version first' };
-    if (this.requiresReload()) return { chip: 'reload needed', why: 'Reload before another command' };
+    if (this.conflict()) return { chip: 'incident changed', why: 'Compare with their version first' };
+    if (this.requiresReload()) return { chip: 'reload needed', why: 'Reload the incident first' };
     if (this.uploading()) return { chip: 'uploading', why: 'Wait for the uploads to finish' };
-    if (this.busy() || this.writing()) return { chip: 'working', why: 'Wait for the current request' };
-    if (this.bundle()) return { chip: 'submitted', why: 'Submitted · prepare another below' };
+    if (this.busy() || this.writing()) return { chip: 'loading', why: 'Wait for the page to finish loading' };
+    if (this.bundle()) return { chip: 'added', why: 'Added. You can add another below' };
     return null;
   }
   /** Why closure cannot be proposed yet, when the form is open but the proposal button is not. */
@@ -2586,7 +2589,7 @@ export class LiveCommandPage {
     // Flow 2 review (16 Dec 2026): until a decision is chosen the button says "Choose a decision first"; the transport
     // sentence is only for a transport.
     if (!this.reviewDecision() || !i.evacuees_transported) return '';
-    return 'To approve closing a transport, every admission must be confirmed, and you must tick the box above.';
+    return 'To approve this closure, the check-in of everyone the team took must be confirmed, and both boxes ticked.';
   }
   /**
    * E2E round 9 (11 Dec 2026): the closure was sent (it waits for review, or the incident is closed). Its form then shows
@@ -2648,7 +2651,31 @@ export class LiveCommandPage {
     };
   });
   /** Live run R-A7.5 (25 Dec 2026): the step says it waits for another officer to anyone who can't approve, not "Your turn". */
-  readonly approverIsSomeoneElse = computed(() => this.closureByMe() || !!this.transportReviewBlock());
+  readonly approverIsSomeoneElse = computed(() => !!this.reviewerNeeded());
+  /**
+   * Live run L2.5 (25 Dec 2026): up to five notes said, each its own way, that this person can't approve. They are one
+   * now: another MDRRMO officer reviews it, why, and what this person can still do. Null for someone who can approve.
+   */
+  readonly reviewerNeeded = computed(() => {
+    const i = this.bundle()?.incident;
+    if (i?.phase !== 'closure_review') return null;
+    const tb = this.transportReviewBlock(),
+      viewing = !!this.access.viewingAs?.(),
+      close = this.permission('Close');
+    if (close && !tb && !this.closureByMe()) return null;
+    const why = [
+      ...(viewing ? [reviewReasonWords('ACTUAL_MDRRMO_REVIEWER_REQUIRED')] : []),
+      ...(close ? [] : [reviewReasonWords('MISSING_ACTION')]),
+      ...(this.closureByMe() && !viewing ? [reviewReasonWords('INDEPENDENT_CLOSURE_REVIEW_REQUIRED')] : []),
+      ...(tb?.why ?? []),
+    ];
+    return {
+      why: [...new Set(why)],
+      assignment: !!tb?.assignment,
+      canAssign: !!tb?.canAssign,
+      sendBack: close && !viewing,
+    };
+  });
   /** The closure is waiting for its decision (the review form is open only then). */
   reviewOpen() {
     return this.casePhase('closure_review');
@@ -3857,7 +3884,7 @@ export class LiveCommandPage {
     this.conflict.set(false);
     this.keys.clear();
     this.error.set('');
-    this.notice.set('New staff intake started. The earlier saved record is unchanged.');
+    this.notice.set('New report started. The one you saved stays as it is.');
     this.typed.settled();
   }
   saveFields() {
@@ -4890,7 +4917,7 @@ export class LiveCommandPage {
     }
     this.closureTried.set(false);
     if (b.incident.evacuees_transported && !this.admissionReview()?.ready) {
-      this.error.set('A current complete admission confirmation is required before proposing transported closure.');
+      this.error.set('The team took people to a center. Confirm their check-in under this form first, then send the closure.');
       return;
     }
     // E2E (11 Dec 2026): the server refuses a closure without this reason (CLOSURE_EVIDENCE_REQUIRED); say so first.
@@ -4913,11 +4940,13 @@ export class LiveCommandPage {
     if (!b) return;
     const decision = this.reviewDecision();
     if (b.incident.evacuees_transported && decision === 'approve' && !this.reviewEligible()) {
-      this.error.set('Only an MDRRMO reviewer can approve this, and every admission must be confirmed first.');
+      this.error.set(
+        'Another MDRRMO officer must review this closure, and the check-in of everyone the team took must be confirmed first.',
+      );
       return;
     }
     if (!decision) {
-      this.error.set('Decision: choose Approve or Return. Nothing was sent.');
+      this.error.set('Decision: choose Approve and close, or Send it back. Nothing was sent.');
       this.reveal();
       return;
     }
@@ -4976,7 +5005,7 @@ export class LiveCommandPage {
     this.correcting.set(false);
     this.readPending();
     if (this.pendingHere() || this.pendingStorageError()) {
-      this.error.set('Keep the unresolved submission. Compare current data without replacing its draft.');
+      this.error.set('Your last action is still unconfirmed. Check it at the top of this page first; what you typed is kept.');
       return;
     }
     const id = this.bundle()?.incident.id ?? this.id(),
@@ -4990,7 +5019,7 @@ export class LiveCommandPage {
       this.requiresReload.set(false);
       this.keys.clear();
       this.error.set('');
-      this.notice.set('Current saved case loaded. Your earlier draft was replaced.');
+      this.notice.set('The saved version is shown now. What you had typed was replaced.');
       await this.supporting();
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
@@ -5021,7 +5050,7 @@ export class LiveCommandPage {
     this.requiresReload.set(false);
     this.keys.clear();
     this.error.set('');
-    this.notice.set('Latest saved case loaded without saving yours. Your kept input was replaced.');
+    this.notice.set('Their version is shown now. Yours was not saved.');
     await this.supporting();
   }
   /** What this person typed on the step they are on, for the comparison. */
@@ -5138,6 +5167,13 @@ export class LiveCommandPage {
     stillTyped();
     return reportChanged;
   }
+  /** What the check of the household or family a report was made for found, in words (it showed codes and an ID). */
+  readonly relationWords = {
+    none: 'This report isn’t linked to a household or family on record.',
+    unavailable: 'The household or family on record can’t be read now. Try again later.',
+    scope_mismatch: 'The household or family on record is outside the barangays you can see.',
+    resolved: 'The household or family is on record. Whether they need extra help isn’t confirmed yet.',
+  };
   async resolveRelation() {
     const b = this.bundle(),
       epoch = this.epoch;
@@ -5800,8 +5836,6 @@ export class LiveCommandPage {
   showPart(label: string) {
     this.parts()?.show(label);
   }
-  /** Close-B: the closure review's side shows the decision; the map and record details open under it on request. */
-  readonly showRail = signal(false);
   readonly outcome = outcomeWord;
   /**
    * E2E (10 Dec 2026): "Find lead" and "Find team member" said nothing until the name came back (the lead's name was
@@ -5857,7 +5891,7 @@ export class LiveCommandPage {
       data = structuredClone(this.resourceFields()),
       readiness = structuredClone(this.readiness());
     if (this.id() && !r) {
-      this.error.set('Resource unavailable; return to the registry. No replacement resource is created.');
+      this.error.set('This team or asset can’t be opened. Go back to Response teams & assets.');
       return;
     }
     if (check && !r) return;
@@ -5980,7 +6014,7 @@ export class LiveCommandPage {
   async reloadResource(compare = false) {
     this.readPending();
     if (!compare && (this.pendingHere() || this.pendingStorageError())) {
-      this.error.set('Keep the unresolved submission. Compare current data without replacing its draft.');
+      this.error.set('Your last action is still unconfirmed. Check it at the top of this page first; what you typed is kept.');
       return;
     }
     const id = this.resource()?.id ?? this.id(),
