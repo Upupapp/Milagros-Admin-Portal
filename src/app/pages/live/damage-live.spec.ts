@@ -402,6 +402,19 @@ describe('Review an assessment, as cards', () => {
     await settle(() => card('Your decision').textContent!.includes('Synthetic refusal'));
     expect(Array.from(el.querySelectorAll('[role="alert"]'))).toHaveLength(1);
   });
+  it('25 Dec 2026: when the first read fails, it says why once, and never that the person has no access', async () => {
+    const { fixture, page } = setup(async () => bundle(), 'review'),
+      el = fixture.nativeElement as HTMLElement;
+    page.api.context = async () => {
+      throw new ApiError(0, 'NETWORK', 'Network error');
+    };
+    await until(
+      () => !page.busy() && el.textContent!.includes('This page could not be loaded'),
+      () => fixture.detectChanges(),
+    );
+    expect(el.textContent!.split("The server can't be reached.")).toHaveLength(2);
+    expect(el.textContent).not.toContain('access unavailable');
+  });
   it('says who validated it and the note, and offers Return for correction', async () => {
     const { el, card, button, text, settle } = await open(
       (b) => {
@@ -1182,6 +1195,24 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     el.querySelector<HTMLButtonElement>('button[aria-label="Try synthetic-sketch.png again"]')!.click();
     await settle(() => !!page.bundle()?.assessment.data.evidence_ids.includes('synthetic-file') && !page.writing());
     expect(upload).toHaveBeenCalledTimes(2);
+  });
+  it('25 Dec 2026: on a weak signal the page says it could not be loaded, not that access is missing, and Try again opens it', async () => {
+    const { api, page, el, settle } = fresh(),
+      context = api.context;
+    Object.assign(api, {
+      context: async () => {
+        throw new ApiError(0, 'NETWORK', 'Network error');
+      },
+    });
+    await settle(() => !page.busy() && el.textContent!.includes('This page could not be loaded'));
+    expect(el.textContent).toContain("The server can't be reached. Check your connection and try again.");
+    expect(el.textContent).not.toContain('access unavailable');
+    Object.assign(api, { context });
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'Try again')!
+      .click();
+    await settle(() => !!page.draft() && !page.busy());
+    expect(el.textContent).not.toContain('This page could not be loaded');
   });
   it('matrix G G-DATA-3: a listed need takes its one unit and names the office that hands it out', async () => {
     const { page, el, settle } = fresh({ id: true });
