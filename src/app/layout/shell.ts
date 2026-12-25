@@ -625,7 +625,7 @@ export class Shell {
     if (this.menuOpen()) this.menuOpen.set(false);
   }
 
-  /** The open page's own menu link was pressed: it opens afresh, with no filter and no search (core/menu-link.ts). */
+  /** The open page opens afresh, with no filter and no search, as when its own menu link is pressed (core/menu-link.ts). */
   private async openAgain() {
     this.menuOpen.set(false);
     const outlet = this.outlet();
@@ -642,19 +642,8 @@ export class Shell {
     this.toasts.success('As Super Admin you can work in every relief office, warehouse and program.');
     // What is being typed there stays, and is not asked about: the next relief page reads with the new access.
     if (this.router.url !== url || this.typedOnPage()) return;
-    // The menu passes by the first page and back: it stays where the person had it.
-    const at = this.sideList()?.nativeElement.scrollTop ?? 0;
-    await this.router.navigateByUrl('/', { skipLocationChange: true });
-    await this.router.navigateByUrl(url);
-    if (this.gone) return;
-    afterNextRender(
-      () => {
-        const list = this.sideList()?.nativeElement;
-        if (list) list.scrollTop = at;
-        this.showOwnLink();
-      },
-      { injector: this.injector },
-    );
+    // In its place: passing by the first page and back put that page on the trail, so the Back link named it (25 Dec 2026).
+    await this.openAgain();
   }
 
   /** Something typed on the open page isn't saved yet: its one question knows (core/typed-work.ts), or the page's own. */

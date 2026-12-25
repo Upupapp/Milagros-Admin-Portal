@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { until } from '../../testing/until';
 import { AccessService } from '../core/access';
 import { keepSearch } from '../core/list-search';
+import { NavHistory } from '../core/nav-history';
 import { SuperAdminRelief } from '../core/super-admin-relief';
 import { leaveTyped, typedWork } from '../core/typed-work';
 import { DialogKeys } from '../pages/dialog';
@@ -191,6 +192,16 @@ describe('the side menu’s link of the page already open', () => {
     await shell['openReliefToSuperAdmin'](FORM);
     expect(FormPage.made).toBe(2);
     expect(router.url).toBe(FORM);
+  });
+  it('the page read again for it keeps its Back link: no other page opens on the way', async () => {
+    TestBed.overrideProvider(SuperAdminRelief, { useValue: { ensure: async () => true } });
+    const { router, harness } = await open(LIST);
+    await router.navigateByUrl(FORM);
+    const go = vi.spyOn(router, 'navigateByUrl');
+    await (harness.routeDebugElement!.componentInstance as Shell)['openReliefToSuperAdmin'](FORM);
+    expect(FormPage.made).toBe(2);
+    expect(go).not.toHaveBeenCalled();
+    expect(TestBed.inject(NavHistory).previous()?.url).toBe(LIST);
   });
 
   describe('folded away on a tablet or a phone', () => {
