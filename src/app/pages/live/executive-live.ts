@@ -572,6 +572,13 @@ export class LiveExecutivePage {
     const q = this.query(),
       id = q.get('snapshot');
     if (!this.context() || !this.canView()) return;
+    // The browser's Back, or another report's address, asks before an open box with something typed is lost, as Close
+    // does (25 Dec 2026). "Stay" puts the report back in the address.
+    const open = this.report()?.id;
+    if (open && id !== open && id !== this.opening && !this.typed.leave()) {
+      this.show(open);
+      return;
+    }
     if (id) {
       if (id !== this.report()?.id && id !== this.opening) void this.open(id);
       return;

@@ -3,6 +3,7 @@ import { signal, type WritableSignal } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { until } from '../../../testing/until';
+import { asTyped } from '../../../testing/typed';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import {
@@ -595,7 +596,7 @@ describe('Reports: six cards, one place to make a report', () => {
       fixture.detectChanges();
     };
     await settle();
-    return { fixture, page, el, api, went, settle };
+    return { fixture, page, el, api, went, params, settle };
   }
   const words = (e: Element | null | undefined) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const press = (root: ParentNode, name: string | RegExp) =>
@@ -881,6 +882,36 @@ describe('Reports: six cards, one place to make a report', () => {
     expect(page.typed.leave()).toBe(false);
     ask.mockReturnValue(true);
     escape();
+    expect(page.pop()).toBe('');
+  });
+  it('25 Dec 2026: Back with a half-filled improvement asks first; "stay" keeps the report, the box and the words', async () => {
+    const { page, el, fixture, went, params, settle } = await library([saved('r', 'afteraction', 1), saved('other', 'damage', 2)], {
+      snapshot: 'r',
+    });
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    /** The browser's own Back (or Forward) only changes the address. */
+    const address = async (query: Record<string, string>) => {
+      params.next(convertToParamMap(query));
+      await settle();
+    };
+    press(el, 'Improvement');
+    fixture.detectChanges();
+    asTyped(el, () => page.setPlan('finding', 'Sample: the radio had no spare battery.'));
+    await address({});
+    expect(ask).toHaveBeenCalledWith('This improvement isn’t saved. Discard what you typed?');
+    expect(page.report()?.id).toBe('r');
+    expect(page.pop()).toBe('plan');
+    expect(page.plan().finding).toBe('Sample: the radio had no spare battery.');
+    expect(went.mock.calls.at(-1)![1]).toMatchObject({ queryParams: { snapshot: 'r' } });
+    // Forward to another report asks the same.
+    await address({ snapshot: 'other' });
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(page.report()?.id).toBe('r');
+    expect(page.pop()).toBe('plan');
+    ask.mockReturnValue(true);
+    await address({});
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(page.report()).toBeNull();
     expect(page.pop()).toBe('');
   });
   it('closes an improvement only with what shows it is done and the tick', async () => {
