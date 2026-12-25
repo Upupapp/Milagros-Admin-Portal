@@ -34,6 +34,19 @@ describe('confirm dialog', () => {
     cancel().click();
     expect(fixture.componentInstance.closed).toBe(3);
   });
+
+  it('is never higher than the window: only what stands between its title and its buttons scrolls (26 Dec 2026)', () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement,
+      box = el.querySelector<HTMLElement>('.box')!,
+      what = el.querySelector<HTMLElement>('.what')!;
+    expect(getComputedStyle(box).maxHeight).toBe('100%');
+    expect(getComputedStyle(what).overflowY).toBe('auto');
+    expect(what.querySelector('[id$="-d"]')!.id).toBe(box.getAttribute('aria-describedby'));
+    expect(what.querySelector('h2, button')).toBeNull();
+    expect([...box.children].map((x) => x.className || x.tagName)).toEqual(['H2', 'what', 'wrap']);
+  });
 });
 
 @Component({
