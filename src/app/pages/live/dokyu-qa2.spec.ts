@@ -53,6 +53,7 @@ const pay = (id: string, over: Partial<Payment> = {}) =>
     item: 'Live Birth copy',
     handled_by: 'lgu',
     refunds: [],
+    or_number: null,
     version: 1,
     ...over,
   }) as Payment;
@@ -181,6 +182,23 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
     expect(document.querySelector('[role=alertdialog]')).toBeNull();
     expect(markPaid.mock.calls[0][1]).toBe('0012345');
     expect(t.text()).toContain('OR no. 0012345');
+  });
+
+  it('an older server keeps no Official Receipt no., so Mark paid does not ask for one it would lose', async () => {
+    const older = pay('3', { request_status: 'Approved' });
+    delete older.or_number;
+    const markPaid = vi.fn().mockResolvedValue({ ...older, status: 'paid', paid_at: '2026-11-17T03:00:00Z' });
+    const t = transactions(treasurer, [older], { markPaid });
+    await until(() => !!t.row('PAY-2026-0003'), t.tick);
+    t.button(t.row('PAY-2026-0003'), 'Mark paid')!.click();
+    t.tick();
+    const dialog = document.querySelector('[role=alertdialog]')!;
+    expect(dialog.querySelector('input')).toBeNull();
+    expect(dialog.textContent).not.toContain('Official Receipt no.');
+    expect(t.button(dialog, 'Mark paid')!.disabled).toBe(false);
+    t.button(dialog, 'Mark paid')!.dispatchEvent(new Event('click'));
+    await until(() => markPaid.mock.calls.length === 1 && t.text().includes('PAY-2026-0003 marked paid.'), t.tick);
+    expect(markPaid.mock.calls[0][1]).toBe('');
   });
 
   it('a 409 REQUEST_CLOSED (the request closed meanwhile) is worded by its code and the list is read again', async () => {

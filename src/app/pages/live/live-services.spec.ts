@@ -263,6 +263,34 @@ describe('services from the server (API mode, A3)', () => {
     expect(rel).toMatchObject({ to: 'Released', claim_code: 'ABCD-2345', payout: { amount_centavos: 250050 } });
   });
 
+  it('an older server keeps neither the approved amount nor the receipt number, so the pages ask for neither', async () => {
+    const r = svc.db.requests.find((x) => x.id === 'tul-1')!;
+    r.status = 'Under Verification';
+    r.requirements.forEach((q) => Object.assign(q, { received: true, flag: null }));
+    r.request = { purpose: 'Employment' };
+    const { settle, text, click, body } = await open('sa', '/requests/tulong/tul-1');
+    await settle(() => text().includes('TUL-2026-0001'));
+    click('Approve');
+    expect(body.querySelector('[role=dialog] input[type=number]')).toBeNull();
+    click('Approve', '[role=dialog] button.go');
+    await settle(() => calls('/staff/requests/tul-1/transition', 'POST').length === 1 && !text().includes('Saving…'));
+    expect(calls('/staff/requests/tul-1/transition', 'POST')[0].body).not.toHaveProperty('amount_approved_centavos');
+  });
+
+  it('an older server: a counter payment is recorded without asking for a receipt number it would lose', async () => {
+    const r = svc.db.requests.find((x) => x.id === 'req-tawad')!;
+    r.status = 'Approved';
+    delete r.payment.or_number;
+    const { settle, text, click, find } = await open('sa', '/requests/dokyu/req-tawad');
+    await settle(() => text().includes('DOK-2026-0002'));
+    click('Payment');
+    expect(text()).not.toContain('Official Receipt no.');
+    expect((find(/^Record ₱50\.00$/) as HTMLButtonElement).disabled).toBe(false);
+    click(/^Record ₱50\.00$/);
+    await settle(() => text().includes('Payment recorded at the counter.'));
+    expect(calls('/staff/requests/req-tawad/payment', 'POST')[0].body).toEqual({ method: 'Onsite' });
+  });
+
   it('Kim, 25 Dec 2026: a Tulong approval can carry the amount, shown in Details and put in the release form', async () => {
     const r = svc.db.requests.find((x) => x.id === 'tul-1')!;
     r.status = 'Under Verification';

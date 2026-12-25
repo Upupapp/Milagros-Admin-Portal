@@ -457,7 +457,7 @@ export class ServicesApi {
     return this.api.get<{ items: Payment[]; total?: number; next_cursor?: string | null }>('/staff/payments', { query: q });
   }
   markPaid(id: string, orNumber: string) {
-    return this.api.post<Payment>('/staff/payments/' + this.id(id) + '/mark-paid', { or_number: orNumber });
+    return this.api.post<Payment>('/staff/payments/' + this.id(id) + '/mark-paid', orNumber ? { or_number: orNumber } : {});
   }
   refund(id: string, reason: string, amountCentavos?: number) {
     return this.api.post<Payment>(

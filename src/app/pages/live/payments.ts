@@ -77,9 +77,11 @@ const PAGE = 50;
         <p>{{ p.amount }} {{ p.method === 'Onsite' ? 'in cash' : 'by ' + p.method + ' at the counter' }} for {{ p.request_reference }}, {{ serviceOf(p) }}, Barangay {{ p.barangay }}.</p>
         <p>Mark it paid only once the money is in hand. The resident's receipt is issued straight away; only a refund undoes it.</p>
         <!-- Kim, 25 Dec 2026: the paper receipt's number goes on the resident's receipt in the app. -->
-        <label class="field full">{{ OR_NUMBER.label }}<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [attr.maxlength]="OR_NUMBER.max" autocomplete="off" aria-describedby="or-hint or-need" [value]="orNumber()" (input)="orNumber.set($any($event.target).value)" /></label>
-        <p class="hint" id="or-hint">{{ OR_HINT }}</p>
-        <p class="hint" id="or-need" [class.short]="!orOk()">{{ orNeed() }}</p>
+        @if (keepsOr(p)) {
+          <label class="field full">{{ OR_NUMBER.label }}<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [attr.maxlength]="OR_NUMBER.max" autocomplete="off" aria-describedby="or-hint or-need" [value]="orNumber()" (input)="orNumber.set($any($event.target).value)" /></label>
+          <p class="hint" id="or-hint">{{ OR_HINT }}</p>
+          <p class="hint" id="or-need" [class.short]="!orOk()">{{ orNeed() }}</p>
+        }
       </app-confirm-dialog>
     }
     @if (refunding(); as p) {
@@ -123,7 +125,11 @@ export class LivePayments {
   protected readonly confirming = signal<Payment | null>(null);
   /** Mark paid: the Official Receipt no., and why the button is off until it is filled. */
   protected readonly orNumber = signal('');
-  protected readonly orOk = computed(() => orNumberOk(this.orNumber()));
+  protected readonly orOk = computed(() => !this.keepsOr(this.confirming()) || orNumberOk(this.orNumber()));
+  /** An older server sends no `or_number` and drops the number without a word, so it isn't asked for there (25 Dec 2026). */
+  protected keepsOr(p: Payment | null) {
+    return p?.or_number !== undefined;
+  }
   protected readonly OR_NUMBER = OR_NUMBER;
   protected readonly OR_HINT = OR_HINT;
   protected readonly orNeed = computed(() => {
@@ -229,7 +235,7 @@ export class LivePayments {
   private pendingAction: 'mark' | 'refund' = 'mark';
   protected markPaid(p: Payment) {
     if (this.busy() || !this.canMark(p) || this.requestClosed(p) || !this.orOk()) return;
-    const or = this.orNumber().trim();
+    const or = this.keepsOr(p) ? this.orNumber().trim() : '';
     this.pendingId = p.id;
     this.pendingAction = 'mark';
     void this.write(() => this.api.markPaid(p.id, or), p.ref + ' marked paid. The request has its receipt.');

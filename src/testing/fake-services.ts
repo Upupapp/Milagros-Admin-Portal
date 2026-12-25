@@ -31,7 +31,7 @@ function request(over: Partial<RequestDetail> & Pick<RequestDetail, 'id' | 'refe
       { label: 'One (1) valid government-issued ID', mandatory: true, received: false, flag: null, file_ids: [] },
       { label: 'Proof of residency', mandatory: true, received: false, flag: null, file_ids: [] },
     ],
-    payment: { required: true, fee: '₱50.00', needs_fee: false, paid: false, method: null, reference: null },
+    payment: { required: true, fee: '₱50.00', needs_fee: false, paid: false, method: null, reference: null, or_number: null },
     history: [{ status: 'Submitted', at: T0, remarks: 'Request submitted via mobile app.', actor: 'Resident', by_user_id: null }],
     steps: [],
     missing_actions: [],
@@ -62,7 +62,7 @@ export const REQUESTS = (): RequestDetail[] => [
     item: 'Indigency',
     service_key: 'dokyu_indigency',
     requires_payment: false,
-    payment: { required: false, fee: 'Free', needs_fee: false, paid: false, method: null, reference: null },
+    payment: { required: false, fee: 'Free', needs_fee: false, paid: false, method: null, reference: null, or_number: null },
     rejection: { reason: 'The income certificate is from 2023.', guidance: 'Submit a new application.', rejected_at: T0 },
   }),
   request({
@@ -75,7 +75,8 @@ export const REQUESTS = (): RequestDetail[] => [
     type_name: 'Medical Assistance (AICS)',
     requires_payment: false,
     handled_by: 'lgu',
-    payment: { required: false, fee: 'Free', needs_fee: false, paid: false, method: null, reference: null },
+    payment: { required: false, fee: 'Free', needs_fee: false, paid: false, method: null, reference: null, or_number: null },
+    request: { purpose: 'Employment', amount_approved_centavos: null },
   }),
 ];
 

@@ -181,12 +181,12 @@ export function requestError(e: unknown): string {
                     <label class="field" style="flex: 0 1 220px">How was it paid?
                       <select (change)="method.set($any($event.target).value)">@for (m of methods; track m) { <option [selected]="m === method()">{{ m }}</option> }</select>
                     </label>
-                    @if (method() === 'Onsite') {
+                    @if (asksOr()) {
                       <label class="field" style="flex: 1 1 220px">{{ OR_NUMBER.label }}<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [attr.maxlength]="OR_NUMBER.max" autocomplete="off" aria-describedby="or-hint or-short" [value]="orNumber()" (input)="orNumber.set($any($event.target).value)" /></label>
                     }
-                    <button type="button" class="btn primary" [attr.aria-describedby]="method() === 'Onsite' && !orOk() ? 'or-short' : null" [disabled]="busy() || uncertain() || (method() === 'Onsite' && !orOk())" (click)="pay()">Record {{ withoutSampleNote(d.payment.fee) }}</button>
+                    <button type="button" class="btn primary" [attr.aria-describedby]="asksOr() && !orOk() ? 'or-short' : null" [disabled]="busy() || uncertain() || (asksOr() && !orOk())" (click)="pay()">Record {{ withoutSampleNote(d.payment.fee) }}</button>
                   </div>
-                  @if (method() === 'Onsite') {
+                  @if (asksOr()) {
                     <p class="muted" id="or-hint">{{ OR_HINT }}</p>
                     @if (!orOk()) { <p class="fill" id="or-short">To record the payment, fill in: {{ OR_NUMBER.label }}{{ orNumber().trim() ? ' (at least ' + OR_NUMBER.min + ' characters)' : '' }}</p> }
                   }
@@ -305,7 +305,7 @@ export function requestError(e: unknown): string {
       </div>
     }
     @if (decision(); as dc) {
-      <app-action-dialog [kind]="dc.kind" [ctx]="dc.ctx" [resident]="dc.resident" [requirements]="flaggable()" [preselect]="dc.preselect" [askAmount]="dc.kind === 'approve' && r()?.kind === 'tulong'" [busy]="busy()" [error]="decisionError()" [fieldErrors]="decisionFields()" fallbackFocus="n-h" (confirm)="decide($event)" (cancel)="closeDecision()" />
+      <app-action-dialog [kind]="dc.kind" [ctx]="dc.ctx" [resident]="dc.resident" [requirements]="flaggable()" [preselect]="dc.preselect" [askAmount]="dc.kind === 'approve' && keepsAmount()" [busy]="busy()" [error]="decisionError()" [fieldErrors]="decisionFields()" fallbackFocus="n-h" (confirm)="decide($event)" (cancel)="closeDecision()" />
     }
   `,
   styleUrl: '../request-page.css',
@@ -394,8 +394,15 @@ export class LiveRequestPage {
   /** The Official Receipt no. of a counter payment (Kim, 25 Dec 2026). */
   protected readonly orNumber = signal('');
   protected readonly orOk = computed(() => orNumberOk(this.orNumber()));
+  /** Asked for a counter payment, and only when the server keeps it: an older one drops the number without a word (25 Dec 2026). */
+  protected readonly asksOr = computed(() => this.method() === 'Onsite' && this.r()?.payment.or_number !== undefined);
   protected readonly OR_NUMBER = OR_NUMBER;
   protected readonly OR_HINT = OR_HINT;
+  /** Tulong: the approver may enter an amount, but only when the server keeps it (an older one drops it without a word). */
+  protected readonly keepsAmount = computed(() => {
+    const d = this.r();
+    return d?.kind === 'tulong' && d.request?.amount_approved_centavos !== undefined;
+  });
   /** Tulong: the amount approved, as text ('' for none, and on a server that does not send it). */
   protected readonly amountApproved = computed(() => {
     const d = this.r(),
@@ -727,10 +734,10 @@ export class LiveRequestPage {
   }
   protected pay() {
     const d = this.r();
-    const onsite = this.method() === 'Onsite';
-    if (d && (!onsite || this.orOk()))
+    const or = this.asksOr();
+    if (d && (!or || this.orOk()))
       void this.write(
-        () => (onsite ? this.api.pay(d.id, 'Onsite', this.orNumber().trim()) : this.api.pay(d.id, this.method())),
+        () => (or ? this.api.pay(d.id, 'Onsite', this.orNumber().trim()) : this.api.pay(d.id, this.method())),
         this.method() === 'Onsite'
           ? "Payment recorded at the counter. The resident's receipt was issued."
           : 'Test payment recorded. A receipt was issued.',

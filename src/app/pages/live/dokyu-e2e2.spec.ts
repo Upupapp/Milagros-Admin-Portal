@@ -334,6 +334,7 @@ describe("E2E2-02 (QA follow-up) Payments › Transactions offers Mark paid only
       barangay: 'Tawad',
       item,
       refunds: [],
+      or_number: null,
       version: 1,
       ...(handled_by === undefined ? {} : { handled_by }),
     }) as Payment;
