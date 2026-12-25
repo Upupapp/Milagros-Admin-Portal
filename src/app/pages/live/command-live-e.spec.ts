@@ -818,6 +818,42 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       expect(s.page.responseMissing().map((m) => m.key)).toEqual(expect.arrayContaining(['people', 'notes']));
       expect(s.page.responseBad('notes')).toBe(true);
     });
+    it('CMD-1: a report holds one “Evacuees transported” update; the next trip is an Update, also one typed before', async () => {
+      const s = await loaded(setup('response'));
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      const offered = () => s.page.responseChoices().map((a) => a[0] as string),
+        words = 'Sample: the second boat, three families.',
+        trip = () =>
+          typing(s, () => {
+            s.page.setResponse('action', 'evacuees_transported');
+            s.page.setResponse('people', 12);
+            s.page.setResponse('notes', words);
+          });
+      s.page['applyCase'](bundle({ phase: 'responding' }));
+      expect(offered()).toContain('evacuees_transported');
+      trip();
+      expect(s.page.response().action).toBe('evacuees_transported');
+      // Another desk posted the one trip meanwhile: "Keep what I typed" keeps the words, as an Update.
+      const theirs = (version: number) => bundle({ phase: 'responding', evacuees_transported: true, version });
+      s.page.latest.set(theirs(2));
+      await s.page.keepMine();
+      expect(offered()).toEqual(['update', 'en_route', 'arrived', 'assistance_started', 'escalation']);
+      expect(s.page.response()).toMatchObject({ action: 'update', people: 12, notes: words });
+      expect(s.page.historyWord('response:evacuees_transported')).toBe('Evacuees transported');
+      // The same for what was held while the page had to clear itself.
+      s.page['applyCase'](bundle({ phase: 'responding', version: 3 }));
+      trip();
+      s.page['handle'](new ApiError(403, 'NO_ACCESS', 'x'));
+      s.page.bundle.set(theirs(4));
+      expect(s.page.typed.bringBack()).toBe(true);
+      expect(s.page.response()).toMatchObject({ action: 'update', people: 12, notes: words });
+      // And it is never sent a second time.
+      const execute = vi.spyOn(s.page, 'executeCase').mockResolvedValue();
+      s.page.setResponse('action', 'evacuees_transported');
+      s.page.recordResponse();
+      expect(execute).not.toHaveBeenCalled();
+      expect(s.page.error()).toContain('Choose Update instead. Nothing was sent.');
+    });
     it('the receiver is picked from the receiving office’s staff, and every empty box is named', async () => {
       const s = await loaded(setup('response'));
       s.page.bundle.set(bundle({ phase: 'responding' }));

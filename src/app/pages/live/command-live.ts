@@ -991,6 +991,20 @@ export class LiveCommandPage {
     ['evacuees_transported', 'Evacuees transported'],
     ['escalation', 'Escalate'],
   ] as const;
+  /**
+   * CMD-1 (25 Dec 2026): a center confirms one "Evacuees transported" update per report, for one family and exactly its
+   * number. A second trip could never be confirmed, so the report could not be closed and its team could not go anywhere
+   * else. Once a report has one, the choice is gone and further trips are written as an Update.
+   */
+  readonly responseChoices = computed(() => this.responseActions.filter(([key]) => key !== 'evacuees_transported' || !this.hasTrip()));
+  /** The report already has its one "Evacuees transported" update. */
+  hasTrip() {
+    return !!this.bundle()?.incident.evacuees_transported;
+  }
+  /** What was typed keeps its words; the choice this report no longer has becomes an Update. */
+  private postable(r: ResponseDraft): ResponseDraft {
+    return r.action === 'evacuees_transported' && this.hasTrip() ? { ...r, action: 'update' } : r;
+  }
   readonly urgency = urgencyWord;
   readonly unitCount = unitCount;
   /** E2E (10 Dec 2026): file limits read "50 MB", not "52428800 total bytes". */
@@ -3067,7 +3081,7 @@ export class LiveCommandPage {
       // The teams are ticked again once the list has loaded, if they can still go.
       if (v.dispatch.teams.length) this.restoreSelection = v.dispatch.teams;
       this.cancelReason.set(v.dispatch.cancel_reason);
-      this.response.set(v.response);
+      this.response.set(this.postable(v.response));
       this.handoffDraft.set(v.handoff);
       this.acknowledgement.set(v.acknowledgement);
       this.closure.set(v.closure);
@@ -4940,6 +4954,11 @@ export class LiveCommandPage {
   recordResponse() {
     const b = this.bundle();
     if (!b) return;
+    if (this.response().action === 'evacuees_transported' && this.hasTrip()) {
+      this.error.set('This report already has its “Evacuees transported” update. Choose Update instead. Nothing was sent.');
+      this.reveal();
+      return;
+    }
     const missing = this.responseMissing();
     this.responseTried.set(missing.length > 0);
     if (missing.length) {
@@ -5581,7 +5600,7 @@ export class LiveCommandPage {
       }));
       this.resetChecks('triage-');
     }
-    this.response.set(mine.response);
+    this.response.set(this.postable(mine.response));
     this.closure.set(keepTyped(closureWas, mine.closure, this.closureOf(now)));
     this.refilled = refilled;
     this.closureMine = closureMine;
