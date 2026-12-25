@@ -100,7 +100,7 @@ import { DupSubject, PossibleDuplicates } from './possible-duplicates';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
-import { dateTime, dayLabel, dayTime, fmtDate, manilaDay, ManilaPipe, timeOfDay } from '../../core/dates';
+import { dateTime, dayLabel, dayTime, fmtDate, manilaDay, ManilaPipe, shownFrom, timeOfDay } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { PHASE_LABELS, RESIDENT_PHASE, incidentState, noTeamOutcome, residentView } from '../../core/status';
 import { InfoTip } from '../info-tip';
@@ -3484,6 +3484,7 @@ export class LiveCommandPage {
     this.assignments.set([]);
     this.assignmentCursor.set(null);
     this.resources.set([]);
+    this.resourcesAt.set('');
     this.resourceCursor.set(null);
     this.selectedResources.set([]);
     this.dispatchLead.set('');
@@ -3846,6 +3847,7 @@ export class LiveCommandPage {
     this.conflict.set(false);
     this.selectedResources.set([]);
     this.resources.set([]);
+    this.resourcesAt.set('');
     this.resourceCursor.set(null);
     this.relation.set(null);
     this.handoff.set(null);
@@ -3937,12 +3939,18 @@ export class LiveCommandPage {
     }
     if (look) void this.baseline();
   }
+  /** P3-7 (26 Dec 2026): when the teams of the chosen barangay were read; '' until they were. */
+  readonly resourcesAt = signal('');
+  /** What the page says about a list of teams that could not be read; it goes with the next good one. */
+  private resourcesSaid = '';
   async loadResources(more = false) {
     const epoch = this.epoch,
       sequence = ++this.resourceSequence;
     if (!this.barangayId()) return;
     this.busy.set(true);
     if (!more) this.resourcesLoading.set(true);
+    if (this.resourcesSaid && this.error() === this.resourcesSaid) this.error.set('');
+    this.resourcesSaid = '';
     try {
       const r = await this.api.resources(
         this.barangayId(),
@@ -3954,10 +3962,18 @@ export class LiveCommandPage {
         const kept = more ? [] : this.outsideChosen().filter((o) => !r.items.some((x) => x.resource.id === o.resource.id));
         this.resources.set(more ? [...this.resources(), ...r.items] : [...r.items, ...kept]);
         this.resourceCursor.set(r.next_cursor);
-        if (!more) this.applyKeptSelection();
+        if (!more) {
+          this.resourcesAt.set(new Date().toISOString());
+          this.applyKeptSelection();
+        }
       }
     } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
+      if (epoch === this.epoch && sequence === this.resourceSequence) {
+        this.handle(e);
+        // The teams read before stay on the list, and the reason says from when they are.
+        if (!more && this.view === 'resources' && this.resources().length) this.error.update((x) => x + shownFrom(this.resourcesAt()));
+        this.resourcesSaid = this.error();
+      }
     } finally {
       if (epoch === this.epoch && sequence === this.resourceSequence) {
         this.busy.set(false);
@@ -4029,6 +4045,7 @@ export class LiveCommandPage {
         this.resourceSequence++;
         this.barangayId.set(batch[at].id);
         this.resources.set(pages[at]!.items);
+        this.resourcesAt.set(new Date().toISOString());
         this.resourceCursor.set(pages[at]!.next_cursor);
         return;
       }
@@ -4038,6 +4055,7 @@ export class LiveCommandPage {
   changeResourceBarangay(id: string) {
     this.barangayId.set(id);
     this.resources.set([]);
+    this.resourcesAt.set('');
     this.resourceCursor.set(null);
     this.selectedResources.set([]);
     this.dispatchLead.set('');

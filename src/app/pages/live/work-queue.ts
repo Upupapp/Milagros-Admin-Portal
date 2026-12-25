@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked, vie
 import { NgTemplateOutlet } from '@angular/common';
 import { AccessService, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
+import { shownFrom } from '../../core/dates';
 import { tabByKey } from '../../core/nav';
 import { load, save } from '../../core/persist';
 import { StaffNoticesApi } from '../../core/staff-notices-api';
@@ -25,7 +26,7 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
       desc="Records waiting for an action from you." />
     <app-notice-tabs [(tab)]="view" [waiting]="waiting()" [unread]="notices.summary()?.unread ?? 0">
       @if (view() === 'work') {
-        @if (allowed() && !denied() && result()) { <app-live-updates [fresh]="freshText()" [checkedAt]="checkedAt()" [failing]="stale()" (seen)="markSeen()" /> }
+        @if (allowed() && !denied() && result()) { <app-live-updates [fresh]="freshText()" [checkedAt]="checkedAt()" [failing]="stale() && !error()" (seen)="markSeen()" /> }
         <!-- One row (owner, 17 Dec 2026): the tabs, then the board's search and filters, then Refresh. -->
         @if (board(); as b) { <ng-container [ngTemplateOutlet]="b.bar()" /> }
         <button type="button" class="rf" (click)="refresh()" [disabled]="loading() || !allowed()" title="Refresh queue"><app-icon name="rotate" [size]="14" /><span class="lbl">Refresh</span></button>
@@ -38,12 +39,13 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
         @if (allowed() && !denied() && result(); as queue) { <p class="sr-only" role="status">{{ waiting() }} waiting</p> }
         @if (!allowed() || denied()) {
           <p class="note warn" role="status">Your current access does not include this queue. No records are displayed.</p>
-        } @else if (loading()) {
+        } @else if (loading() && !result()) {
           <p role="status">Loading current work…</p>
         } @else if (error()) {
           <p class="note bad" role="alert">{{ error() }}</p>
-          <p>No saved queue is shown. Use Refresh queue to try again.</p>
-        } @else if (result(); as queue) {
+          @if (!result()) { <p>No saved queue is shown. Use Refresh queue to try again.</p> }
+        }
+        @if (result(); as queue) {
           @if (access.scopeFilter() !== 'ALL') {
             <p class="note warn">Header barangay selection: {{ access.scopeFilter() }}. This selection does not filter the records shown here.</p>
           }
@@ -159,10 +161,13 @@ export class LiveWorkQueue {
     this.stale.set(false);
     this.checkedAt.set(null);
   }
+  /** P3-7 (26 Dec 2026): what was read before stays while it is read again and when that fails, with its time in the reason. */
   async refresh() {
-    this.clear();
-    if (!this.allowed()) return;
-    const epoch = this.epoch;
+    if (!this.allowed()) return this.clear();
+    const epoch = ++this.epoch;
+    this.abort?.abort();
+    this.error.set('');
+    this.denied.set(false);
     const owner = this.access.current();
     const actor = this.access.signedIn();
     const abort = (this.abort = new AbortController());
@@ -173,13 +178,16 @@ export class LiveWorkQueue {
       if (current()) {
         this.result.set(queue);
         this.markSeen();
+        this.stale.set(false);
         this.checkedAt.set(new Date().toISOString());
         this.recordVisit(queue);
       }
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
-      if (e instanceof ApiError && [401, 403].includes(e.status)) this.denied.set(true);
-      else this.error.set(describeError(e));
+      if (e instanceof ApiError && [401, 403].includes(e.status)) {
+        this.clear();
+        this.denied.set(true);
+      } else this.error.set(describeError(e) + shownFrom(this.checkedAt()));
     } finally {
       if (epoch === this.epoch) this.loading.set(false);
     }
@@ -201,6 +209,7 @@ export class LiveWorkQueue {
       if (!current()) return true;
       this.result.set(queue);
       this.stale.set(false);
+      this.error.set('');
       this.checkedAt.set(new Date().toISOString());
       return true;
     } catch (e) {

@@ -57,21 +57,45 @@ describe('API work queue currentness and privacy', () => {
     expect(s.fixture.nativeElement.querySelector('a[href="/requests/dokyu/request-1"]')).not.toBeNull();
     expect(s.fixture.nativeElement.textContent).toContain('Next: Approve');
   });
-  it('does not show a fake zero or retained records while a read is loading or failing', async () => {
-    const s = setup();
+  it('P3-7 (26 Dec 2026): Refresh keeps the records while it reads and when it fails, and says from when they are', async () => {
+    const s = setup(),
+      el: HTMLElement = s.fixture.nativeElement;
     await settled(s);
     let reject!: (e: unknown) => void;
     s.get.mockImplementationOnce(() => new Promise((_r, j) => (reject = j)));
     const task = s.page.refresh();
     s.fixture.detectChanges();
-    expect(s.page.result()).toBeNull();
-    expect(s.fixture.nativeElement.textContent).toContain('Loading current work');
+    expect(el.textContent).toContain('Synthetic citizen');
+    expect(el.textContent).not.toContain('Loading current work');
     reject(new ApiError(0, 'NETWORK', 'lost'));
     await task;
+    // A quiet re-read that fails as well adds no second message.
+    s.get.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await s.page.poll();
     s.fixture.detectChanges();
-    expect(s.fixture.nativeElement.textContent).not.toContain('Synthetic citizen');
-    expect(s.fixture.nativeElement.textContent).toContain('No saved queue');
+    expect(el.textContent).toContain('Synthetic citizen');
+    expect(el.querySelector('.note.bad')!.textContent).toMatch(/What you see is from .+ [AP]M\.$/);
+    expect(el.textContent).not.toMatch(/No saved queue|Could not update automatically/);
+    s.get.mockResolvedValueOnce({ total: 1, counts: { dokyu: 1 }, items: [{ ...item, id: 'request-2', who: 'Synthetic newcomer' }] });
+    await s.page.refresh();
+    s.fixture.detectChanges();
+    expect(el.textContent).toContain('Synthetic newcomer');
+    expect(el.textContent).not.toContain('Synthetic citizen');
+    expect(el.querySelector('.note.bad')).toBeNull();
+  });
+  it('a first read that fails shows no records and no zero', async () => {
+    let reject!: (e: unknown) => void;
+    const s = setup(vi.fn().mockImplementation(() => new Promise((_r, j) => (reject = j)))),
+      el: HTMLElement = s.fixture.nativeElement;
+    s.fixture.detectChanges();
+    expect(el.textContent).toContain('Loading current work');
+    reject(new ApiError(0, 'NETWORK', 'lost'));
+    await settled(s);
+    await settled(s);
     expect(s.page.result()).toBeNull();
+    expect(s.page.waiting()).toBeNull();
+    expect(el.textContent).toContain('No saved queue');
+    expect(el.textContent).not.toContain('What you see is from');
   });
   it('refreshes after an action and shows canonical empty rather than a locally removed row', async () => {
     const s = setup();
