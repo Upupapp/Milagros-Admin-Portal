@@ -5,7 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { GroupBar } from '../core/group-bar';
 import { MENU_LINK } from '../core/menu-link';
 import { Tab } from '../core/nav';
-import { Icon } from '../core/ui';
+import { ChipRow, Icon } from '../core/ui';
 import { AccessTabs } from './access-tabs';
 import { PageGuide } from './page-guide';
 import { PAGE_GUIDES } from '../core/page-guides';
@@ -24,7 +24,7 @@ export interface BannerFigure {
 /** The top of every sub function page: banner and four figures. */
 @Component({
   selector: 'app-page-frame',
-  imports: [Icon, NgTemplateOutlet, AccessTabs, RouterLink, PageGuide],
+  imports: [ChipRow, Icon, NgTemplateOutlet, AccessTabs, RouterLink, PageGuide],
   template: `
     <!-- One projection slot, shown by whichever banner renders (a second <ng-content> would take the content away). -->
     <ng-template #inBannerSlot><ng-content select="[inBanner]" /></ng-template>
@@ -96,7 +96,7 @@ export interface BannerFigure {
       <div class="viewrow"><app-access-tabs [section]="active()" /><ng-container [ngTemplateOutlet]="besideTabsSlot" /></div>
     } @else if (groupRow(); as row) {
       <div class="viewrow">
-        <nav class="grouptabs segbar" [attr.aria-label]="row.label + ' sections'">
+        <nav class="grouptabs segbar" appChipRow [attr.aria-label]="row.label + ' sections'">
           @for (t of row.tabs; track t.path) {
             <a [routerLink]="t.path" [info]="menuLink" [attr.aria-current]="t === row.current ? 'page' : null">{{ t.label }}</a>
           }
@@ -150,14 +150,14 @@ export interface BannerFigure {
     .bfig.fig-danger { background: var(--rose-50); } .bfig.fig-danger dd, .bfig.fig-danger dt { color: var(--rose); }
     .bfig.fig-warning { background: var(--gold-50); } .bfig.fig-warning dd, .bfig.fig-warning dt { color: var(--gold-800); }
     .bfig.fig-info { background: var(--processing-50); } .bfig.fig-info dd, .bfig.fig-info dt { color: var(--processing-700); }
-    @media (max-width: 480px) { .bfigs { width: 100%; } .bfig { flex: 1 1 40%; min-width: 0; } }
     @media (max-width: 480px) { :host(.ov) .banner > .wrap { flex: 1 1 100%; } :host(.ov) .banner .btn.gold { flex: 1 1 100%; justify-content: center; } }
     /* UI review FE-12 (3 Dec 2026): on a phone the banner keeps its title and buttons; the description goes, and the
-       figures are one row of compact tiles that scrolls sideways, so the list starts on the first screen. */
+       figures are compact tiles. Look check P2 (25 Dec 2026): two in a row; in one row that scrolled sideways the last
+       ones were out of sight and nothing showed it. */
     @media (max-width: 600px) {
       .board .btext p, .banner .stack > p { display: none; }
-      .bfigs { width: 100%; flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: var(--s-1); }
-      .bfig { flex: none; min-width: 0; min-height: calc(var(--s-8) + var(--s-4)); justify-content: center; scroll-snap-align: start; }
+      .bfigs { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .bfig { min-width: 0; min-height: calc(var(--s-8) + var(--s-4)); justify-content: center; } .bfig:last-child:nth-child(odd) { grid-column: 1 / -1; }
       .bfig dd { font-size: var(--fs-lg); }
     }`,
   host: { '[class.ov]': 'actionExpanded() !== null' },

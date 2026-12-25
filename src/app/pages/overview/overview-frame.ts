@@ -18,7 +18,7 @@ import {
   MAX_RANGE_DAYS_OF,
 } from '../../core/overview';
 import { PageFrame } from '../page-frame';
-import { Icon } from '../../core/ui';
+import { ChipRow, Icon } from '../../core/ui';
 import { KpiCard, KpiDelta } from '../kpi-card';
 import { duration } from '../../core/sakuna-analytics-api';
 import { SectionCard, SectionCards } from './section-cards';
@@ -127,7 +127,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
 
 @Component({
   selector: 'app-overview-frame',
-  imports: [PageFrame, OverviewExport, Icon, KpiCard, SectionCards, NgTemplateOutlet],
+  imports: [PageFrame, OverviewExport, ChipRow, Icon, KpiCard, SectionCards, NgTemplateOutlet],
   template: `
     <app-page-frame [tab]="tab()" active="overview" [title]="title()" [desc]="desc()" [live]="true" [pill]="pill()" [chip]="chip()"
       [action]="canExport() ? 'Export summary' : ''" [actionExpanded]="canExport() ? exporting() : null" actionControls="ov-export" (act)="toggleExport()">
@@ -180,7 +180,7 @@ const badge0 = (c: { arrow: string } | null | undefined) => !c || c.arrow === '=
     <div class="fbar" [class.has-parts]="parts().length > 0">
       @if (parts().length) {
         <!-- Owner-approved boards (30 Nov 2026): a long overview in parts, each with its own four figures and blocks. -->
-        <div class="parts segbar" role="group" aria-label="Overview parts">
+        <div class="parts segbar" appChipRow role="group" aria-label="Overview parts">
           @for (p of parts(); track p.key) {
             <button type="button" [class.on]="p.key === part()" [attr.aria-pressed]="p.key === part()" (click)="partChange.emit(p.key)">{{ p.label }}</button>
           }

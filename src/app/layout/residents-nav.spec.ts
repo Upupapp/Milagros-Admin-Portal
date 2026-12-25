@@ -164,6 +164,8 @@ describe('the Residents pages in the shell', () => {
         expect(t.router.url, url).toBe(url);
         expect(t.side(), url).toContain(entry);
         expect(t.tabs(), url).toEqual(tabs);
+        // Look check P2 (25 Dec 2026): on a phone the row moves to the chosen tab (ChipRow in core/ui.ts).
+        expect(t.body.querySelector('main nav.grouptabs')!.classList.contains('chiprow'), url).toBe(true);
         expect(t.body.querySelector('main h1'), url).not.toBeNull();
       }
       expect(t.tabLinks()).toEqual(['/residents/households', '/residents/household-vulnerability']);

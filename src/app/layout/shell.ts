@@ -41,7 +41,7 @@ import { NavHistory } from '../core/nav-history';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
 import { ASKING_PORTAL } from '../core/stale-build';
-import { Icon, initials } from '../core/ui';
+import { ChipRow, Icon, initials } from '../core/ui';
 import { describeError } from '../core/api-client';
 import { bringInto, cutOff } from './menu-scroll';
 import { NotificationBell } from './notification-bell';
@@ -57,7 +57,7 @@ const OPENING_AFTER_MS = 500;
 @Component({
   selector: 'app-shell',
   host: { '(document:keydown)': 'shortcut($event)' },
-  imports: [RouterOutlet, RouterLink, Icon, NotificationBell, ToastHost],
+  imports: [RouterOutlet, RouterLink, ChipRow, Icon, NotificationBell, ToastHost],
   template: `
     <a class="skip" href="#main" (click)="skipToPage($event)">Skip to content</a>
     <div class="shell">
@@ -162,7 +162,7 @@ const OPENING_AFTER_MS = 500;
             <!-- FE-01: a board page draws the group's tabs itself, as chips under its banner; any other page with a
                  banner draws them under it too (core/group-bar.ts). Only a page with no banner gets them here. -->
             @if (!boardPage() && !bar.owner()) {
-            <nav class="grouptabs segbar" [attr.aria-label]="row.label + ' sections'">
+            <nav class="grouptabs segbar" appChipRow [attr.aria-label]="row.label + ' sections'">
               @for (t of row.tabs; track t.path) {
                 <a [routerLink]="t.path" [info]="menuLink" [class.active]="t === row.current" [attr.aria-current]="t === row.current ? 'page' : null">{{ t.label }}</a>
               }
@@ -460,7 +460,8 @@ export class Shell {
   });
   protected readonly scopeAll = computed(() => {
     const n = this.barangays().length;
-    return n === BARANGAYS.length ? 'Whole LGU · 27 barangays' : 'My ' + n + (n === 1 ? ' barangay' : ' barangays');
+    // Look check P2 (25 Dec 2026): "Whole LGU · 27 barangays" broke in two lines in the box on a tablet and a phone.
+    return n === BARANGAYS.length ? 'All 27 barangays' : 'My ' + n + (n === 1 ? ' barangay' : ' barangays');
   });
   protected readonly myInitials = computed(() => initials(this.access.current().name));
 

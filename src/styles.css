@@ -758,10 +758,12 @@ label.field > .req-mark {
     overflow-x: auto;
     scrollbar-width: none;
   }
+  /* No snapping here: it could pull the bar back from the chosen tab, which it is moved to when the page opens. */
   .segbar.chiprow {
     gap: var(--s-0) !important;
     padding-bottom: var(--s-0);
     mask-image: none;
+    scroll-snap-type: none;
   }
   .segbar > * {
     flex: none;
