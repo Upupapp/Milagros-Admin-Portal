@@ -102,6 +102,13 @@
 .dtable td p {
   margin: 0;
 }
+/* Beside the menu on a narrower window the cells stand closer, so the table fits (25 Dec 2026). */
+@media (min-width: 961px) and (max-width: 1280px) {
+  .dtable th,
+  .dtable td {
+    padding-inline: var(--s-2);
+  }
+}
 /* FI-57 (24 Dec 2026): as cards, the fields sit close together. */
 @media (max-width: 960px) {
   .dtable table.wide td {

@@ -796,7 +796,9 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--brand-700);
-  white-space: nowrap;
+  /* A long website address breaks instead of making the table scroll sideways (25 Dec 2026). */
+  min-width: 9rem;
+  overflow-wrap: anywhere;
 }
 .life {
   display: grid;
@@ -932,4 +934,27 @@
 /* The hidden "Open" column name is positioned; without this it sits outside the scroll box and widens the page. */
 .dtable .scroll-x {
   position: relative;
+}
+/* Beside the menu on a narrower window; at its narrowest the arrow goes too, as the name is already the link. */
+@media (min-width: 961px) and (max-width: 1240px) {
+  .dtable table,
+  .who {
+    min-width: 0;
+  }
+  .dtable td.main {
+    min-width: 9rem;
+    overflow-wrap: anywhere;
+  }
+  .dtable td.num {
+    min-width: 8rem;
+  }
+  .life {
+    min-width: 6rem;
+  }
+}
+@media (min-width: 1001px) and (max-width: 1099px) {
+  .dtable th:last-child,
+  .dtable td.go {
+    display: none;
+  }
 }
