@@ -1826,9 +1826,7 @@ export class LiveCentreProfiles {
           '“' +
           e.subject +
           '” ' +
-          (e.reasons.some((x) => x === 'EVIDENCE_ENDED' || x === 'EVIDENCE_NOT_EFFECTIVE')
-            ? 'isn’t in date.'
-            : this.savedBefore(e)),
+          (e.reasons.some((x) => x === 'EVIDENCE_ENDED' || x === 'EVIDENCE_NOT_EFFECTIVE') ? 'isn’t in date.' : this.savedBefore(e)),
         part: e.kind === 'assessment' ? 'assessment' : 'capacity',
         evidence: e.id,
       });

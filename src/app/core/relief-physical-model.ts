@@ -457,11 +457,7 @@ export class ReliefPhysicalModel {
     }
     if (['reserve', 'release', 'deliver', 'receive'].includes(kind)) requireOperation(sameOperationValue(body['unit'], c.approved.unit));
     if (['release', 'deliver', 'receive'].includes(kind))
-      requireOperation(
-        body['physical_confirmed'] === true &&
-          operationDate(body['occurred_at']) &&
-          text(body['source']),
-      );
+      requireOperation(body['physical_confirmed'] === true && operationDate(body['occurred_at']) && text(body['source']));
     if (['cancel', 'expire', 'release'].includes(kind))
       requireOperation(
         sameOperationValue(body['expected_reservation'], expectedReservation) &&

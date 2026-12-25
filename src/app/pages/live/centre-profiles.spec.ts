@@ -1207,7 +1207,12 @@ describe('center page: Readiness sends what Setup holds', () => {
     physical_execution: 'unavailable',
   });
   it('EC-2: after a profile change the page still counts the people inside, and leads to their names and to Setup', async () => {
-    const { page: p, el, button, current } = await opened(
+    const {
+      page: p,
+      el,
+      button,
+      current,
+    } = await opened(
       readiness({
         basis: null,
         counter: { ...onRecord('placed'), counts: { ...basis.counts, present: 60, present_families: 14 } },
@@ -1397,7 +1402,12 @@ describe('center page: Readiness sends what Setup holds', () => {
   });
   it('EC-4: a need of someone inside reads as check-in stopped for now, and a send the server would refuse isn’t sent', async () => {
     const rosa = { member_id: 'm1', room_id: 'r2', label: 'Rosa Sample', mobility: 'none', medical: 'required', assisted: 'none' };
-    const { page: p, fixture, el, button } = await opened(
+    const {
+      page: p,
+      fixture,
+      el,
+      button,
+    } = await opened(
       readiness({
         basis: { ...basis, present: [rosa] },
         declaration: {

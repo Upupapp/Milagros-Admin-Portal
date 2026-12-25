@@ -295,13 +295,7 @@ describe('FI-29 Waiting for me', () => {
     expect(text).toContain('Receive 2 people on the way');
     // Left out: my own closure, preparedness and make-up pack; the advisory I wrote; a published one; an approved
     // center; a validated report; a confirmed handover; a request under review.
-    for (const gone of [
-      'IR-2026-0102',
-      'Barangay Tawad',
-      'Sample Santos family',
-      'Sample advisory I wrote',
-      'Sample published advisory',
-    ])
+    for (const gone of ['IR-2026-0102', 'Barangay Tawad', 'Sample Santos family', 'Sample advisory I wrote', 'Sample published advisory'])
       expect(items()).not.toContain(gone);
     for (const gone of ['Sample Center B', 'IR-2026-0104', 'Sample Lopez family']) expect(text).not.toContain(gone);
   });
@@ -631,8 +625,7 @@ describe('FI-29 Waiting for me', () => {
     expect(r.el.textContent).toContain('Nothing is waiting for you in the lists read so far.');
     expect(r.el.textContent).toContain('Handovers sent to you could not be read.');
     (Array.from(r.el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Try again') as HTMLButtonElement).click();
-    const now =
-      'Nothing is waiting for you in the lists under Show. New SOS and reports, and teams to send, are in Command & response.';
+    const now = 'Nothing is waiting for you in the lists under Show. New SOS and reports, and teams to send, are in Command & response.';
     await until(
       () => !!r.el.textContent?.includes(now),
       () => r.f.detectChanges(),

@@ -87,9 +87,13 @@ export function centresInside(r: CentreAnalytics | null | undefined, o: { everyO
   if (!m && !here) return null;
   const whole = !!here && o.everyOffice && !o.area,
     at = new Map((here?.by_centre ?? []).map((c) => [c.centre_id, c])),
-    approved = (m?.by_centre ?? []).map(
-      (c): CentreInside => ({ id: c.centre_id, name: c.name, present: c.present, capacity: c.capacity, out: '' }),
-    ),
+    approved = (m?.by_centre ?? []).map((c): CentreInside => ({
+      id: c.centre_id,
+      name: c.name,
+      present: c.present,
+      capacity: c.capacity,
+      out: '',
+    })),
     named = new Set(approved.map((c) => c.id)),
     rest: (CentreInside & { families: number; exact: boolean })[] = [];
   const add = (id: string, name: string, out: LeftOut, sent?: Excluded) => {

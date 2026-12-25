@@ -243,13 +243,11 @@ describe('API work queue currentness and privacy', () => {
     const sos: StaffWorkItem = { ...item, kind: 'command_incident', id: 'case-9', ref: 'IR-2026-0031', title: 'SOS', action: 'Verify' };
     const all = [...old, sos];
     const s = setup(
-      vi
-        .fn()
-        .mockImplementation(async (_path: string, o: { query: { limit: number } }) => ({
-          total: all.length,
-          counts: {},
-          items: all.slice(0, o.query.limit),
-        })),
+      vi.fn().mockImplementation(async (_path: string, o: { query: { limit: number } }) => ({
+        total: all.length,
+        counts: {},
+        items: all.slice(0, o.query.limit),
+      })),
     );
     await settled(s);
     const text = s.fixture.nativeElement.textContent as string;

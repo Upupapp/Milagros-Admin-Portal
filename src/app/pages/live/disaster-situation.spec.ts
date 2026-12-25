@@ -23,7 +23,10 @@ describe('an advisory naming another signal than the disaster is at (matrix S S2
     expect(outdatedSignal({ title }, { ...dante, level: 'signal_4' }, false)).toBe('');
     expect(outdatedSignal({ title }, { ...dante, level: 'signal_5' }, false)).toBe('');
     expect(outdatedSignal({ title }, dante, false)).toBe('Names Signal no. 4 or 5; Sample typhoon is at Signal no. 3 now');
-    const second = draftTitle(ADVISORY_DRAFTS.find((x) => x.key === 'typhoon-2')!, dante.name);
+    const second = draftTitle(
+      ADVISORY_DRAFTS.find((x) => x.key === 'typhoon-2')!,
+      dante.name,
+    );
     expect(outdatedSignal({ title: second }, dante, false)).toBe('Names Signal no. 2; Sample typhoon is at Signal no. 3 now');
   });
 

@@ -333,7 +333,12 @@ describe('a batch’s own page (master table, Ella, 22 Dec 2026)', () => {
   });
 
   it('a history longer than one reading says its newest changes are missing, and reads on from there', async () => {
-    const x = await render(['View'], {}, undefined, Array.from({ length: 43 }, (_, i) => [entry(i + 1)]));
+    const x = await render(
+      ['View'],
+      {},
+      undefined,
+      Array.from({ length: 43 }, (_, i) => [entry(i + 1)]),
+    );
     const press = () => {
       const button = [...x.el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Show newer changes')!;
       button.click();

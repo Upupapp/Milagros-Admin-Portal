@@ -179,7 +179,10 @@ async function setup(
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id }), queryParamMap: convertToParamMap(opts.query ?? {}) } } },
+      {
+        provide: ActivatedRoute,
+        useValue: { snapshot: { paramMap: convertToParamMap({ id }), queryParamMap: convertToParamMap(opts.query ?? {}) } },
+      },
       { provide: AccessService, useValue: { current: signal(who), signedIn: signal({ id: who.id }), viewingAs: signal(null) } },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
       { provide: ReliefApi, useValue: api },
@@ -718,6 +721,27 @@ describe('R6 (25 Dec 2026): the plan of an operation that is already running', (
     const sites = x.api.editCycle.mock.calls[0]![1].data.sites!;
     expect(sites[0]).toMatchObject({ id: 's1', planned_quantity: '150', note: 'SYNTHETIC note' });
     expect(sites[1]).toMatchObject({ id: 's2', starts_at: '2026-12-27T16:00:00.000Z' });
+  });
+
+  it('a server that leaves out what was handed out already is not said to count it (next server, 25 Dec 2026)', async () => {
+    const x = await setup({
+      op: planned(),
+      plan: served(),
+      stock: stock('50'),
+      edit: async () => {
+        throw new ApiError(409, 'RELIEF_SITE_SHORT', 'x', { warehouse_id: W_A, item_id: ITEM, planned: '60', giveable: '50' });
+      },
+      query: { plan: '1' },
+    });
+    await opened(x);
+    type(x, 'Hand out from, row 2', '2026-12-28');
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('The plan wasn’t saved.'),
+      () => x.render(),
+    );
+    expect(x.el.textContent).toContain('has only 50');
+    expect(x.el.textContent).not.toContain('Packs already handed out count in it too');
   });
 
   it('says that nothing was saved and why, and sends a save whose answer was lost again as it was', async () => {

@@ -321,8 +321,7 @@ export class ReliefBoard {
   protected readonly noStock = computed(() => {
     const c = this.inv();
     if (!c) return 'Stock recording is not available yet.';
-    if (this.noWarehouse())
-      return 'You aren’t assigned to a warehouse yet, so no stock shows here. Ask the Super Admin.';
+    if (this.noWarehouse()) return 'You aren’t assigned to a warehouse yet, so no stock shows here. Ask the Super Admin.';
     if (!c.capabilities.view_inventory) return 'Your current access does not include the stock inventory.';
     return this.ownOnly() ? 'No stock yet in your warehouses. Receive stock to start.' : 'No stock yet. Receive stock to start.';
   });

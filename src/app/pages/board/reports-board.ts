@@ -442,13 +442,7 @@ export class ReportsBoard {
       left: show(c?.left),
       families: show(c?.families),
       open: show(c?.open ?? this.cen()?.open_centres),
-      said: c
-        ? c.notes.join(' ')
-        : !this.cen()
-          ? this.refused().has('cen')
-            ? 'Not in your access'
-            : ''
-          : this.state(this.cen()?.managed),
+      said: c ? c.notes.join(' ') : !this.cen() ? (this.refused().has('cen') ? 'Not in your access' : '') : this.state(this.cen()?.managed),
       centres,
     };
   });

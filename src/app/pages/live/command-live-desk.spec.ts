@@ -446,9 +446,11 @@ describe('R2 and RG4h: a new report whose answer got lost', () => {
     ['sending it again', 'Send the report again'],
   ])('“I confirmed it on the call”: after %s it is still validated, and Dispatch opens', async (_how, press) => {
     const create = vi.fn().mockRejectedValueOnce(lost()).mockResolvedValue(made()),
-      verify = vi.fn().mockResolvedValue(
-        made({ version: 2, phase: 'validated', verified_revision: 1, triage: { ...emptyCommandTriage(), decision: 'validate' } }),
-      );
+      verify = vi
+        .fn()
+        .mockResolvedValue(
+          made({ version: 2, phase: 'validated', verified_revision: 1, triage: { ...emptyCommandTriage(), decision: 'validate' } }),
+        );
     const { el, tick, navigate } = await sent({ create, verify }, true);
     button(el, press)!.click();
     await until(() => navigate.mock.calls.length > 0, tick);

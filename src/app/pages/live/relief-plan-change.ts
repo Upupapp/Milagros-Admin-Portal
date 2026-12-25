@@ -163,6 +163,18 @@ export class ReliefPlanChange implements OnInit {
       },
     };
   }
+  /**
+   * Whether the server that refused still counts what was handed out already. The one of 25 Dec 2026 adds up the whole plan;
+   * the next one takes off what has gone, so its `planned` is less than the rows ask of that warehouse.
+   */
+  private countsGone(details: unknown): boolean {
+    const d = (details && typeof details === 'object' ? details : {}) as Record<string, unknown>,
+      asked = this.rows().filter((r) => r.warehouse_id === d['warehouse_id'] && r.item_id === d['item_id']);
+    return (
+      asked.some((r) => (this.out().get(r.id) ?? 0n) > 0n) &&
+      Number(d['planned']) >= asked.reduce((n, r) => n + Number(r.planned_quantity), 0)
+    );
+  }
   private refused(e: unknown): string {
     if (noAnswer(e))
       return 'No clear answer came back, so the plan may already be saved. Press Save the plan again when the signal is back: it is never saved twice.';
@@ -172,8 +184,7 @@ export class ReliefPlanChange implements OnInit {
       return 'Someone else changed this operation while you worked, so your plan wasn’t saved. Look at the plan as it is now, then make your change again.';
     }
     const why = planError(e, this.stock.look()) ?? describeError(e);
-    // Until the server leaves them out, what was handed out already still counts against what the warehouse has now.
-    return code === 'RELIEF_SITE_SHORT' && this.out().size
+    return code === 'RELIEF_SITE_SHORT' && this.countsGone((e as ApiError).details)
       ? `The plan wasn’t saved. ${why} Packs already handed out count in it too: receive more there first, or lower a barangay that is done.`
       : `The plan wasn’t saved. ${why}`;
   }

@@ -560,7 +560,11 @@ describe('Section 33: the contact on one page', () => {
     const STAFF = ALL.filter((a) => !a.startsWith('Publish') && !a.startsWith('Revoke'));
     const AFTER = { entity_id: 'contact', version: 2, command_uuid: 'r', recorded_at: 'now', content_revision: 2 };
     const HEAD = 'the MDRRMO head, or someone else who can put contacts in the app,';
-    const words = (el: HTMLElement, id: string) => el.querySelector('#' + id)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const words = (el: HTMLElement, id: string) =>
+      el
+        .querySelector('#' + id)
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim() ?? '';
     const notice = (el: HTMLElement) => el.querySelector('p[role=status]:not([id])')?.textContent?.trim() ?? '';
     const lives = (over: Partial<CoordinationData> = {}) => live('contact', { source_expires_at: '2099-06-08T03:59:00.000Z', ...over });
     /** The contact as the server leaves it: a change takes the check and the app away, a check the app only. */

@@ -434,7 +434,12 @@ describe('FI-49 upkeep list', () => {
       const a = apis(),
         open = { available: true, reasons: [] },
         approved = (expires: string | null) => ({ state: 'approved', material: { expires, evidence: [{ id: 'e1', version: 1 }] } }),
-        checks = (expires: string | null) => ({ evidence: [{ id: 'e1', expires }, { id: 'unused', expires: '2026-12-25T07:00:00Z' }] });
+        checks = (expires: string | null) => ({
+          evidence: [
+            { id: 'e1', expires },
+            { id: 'unused', expires: '2026-12-25T07:00:00Z' },
+          ],
+        });
       const views: Record<string, object> = {
         c1: { applicability: open, declaration: approved('2026-12-25T13:00:00Z'), basis: checks(null) },
         c2: { applicability: open, declaration: approved('2026-12-30T13:00:00Z'), basis: checks('2026-12-26T01:30:00Z') },

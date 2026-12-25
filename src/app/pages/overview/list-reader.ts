@@ -94,9 +94,7 @@ export abstract class ListReader<K extends string, R extends { kind: K }> {
     if (!force && this.loadedFor === who) return;
     this.loadedFor = who;
     this.rows.set([]);
-    this.states.set(
-      Object.fromEntries(this.all.map((k): [string, ListState] => [k.key, { state: may[k.key] ? 'loading' : 'off' }])),
-    );
+    this.states.set(Object.fromEntries(this.all.map((k): [string, ListState] => [k.key, { state: may[k.key] ? 'loading' : 'off' }])));
     void this.pass();
   }
   /** Try again: the lists that failed show as being read, the others stay as they are. */
