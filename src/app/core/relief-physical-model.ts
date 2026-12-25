@@ -567,13 +567,20 @@ export class ReliefPhysicalModel {
       epoch = this.epoch;
     if (this.locked() || !first || handOverBlockers(first).length) return { saved, stopped: 'reserve' };
     const stop = (kind: 'reserve' | 'release' | 'receive') => {
+      const done = saved.length ? ` Saved: ${saved.map((k) => handOverWords[k]).join(' and ')}.` : '',
+        why = this.notSent || this.error();
       // Staff went on to another request meanwhile: nothing of this family is said on that one.
-      if (saved.length && epoch === this.epoch) {
-        const done = saved.map((k) => handOverWords[k]).join(' and '),
-          why = this.notSent || this.error();
-        this.error.set(
-          `Hand over stopped. Saved: ${done}. Not saved: ${handOverWords[kind]}.${why ? ' ' + why : ''} Carry on with the steps below; what is saved stays saved.`,
-        );
+      if (epoch === this.epoch) {
+        // The step went out and no answer came back: it may be saved, so it is not called "Not saved", and the check comes
+        // before anything else (every step stays locked until then).
+        if (this.pending())
+          this.error.set(
+            `Hand over stopped.${done} Not confirmed yet: ${handOverWords[kind]}. Press Check if it was saved before doing anything else.`,
+          );
+        else if (saved.length)
+          this.error.set(
+            `Hand over stopped.${done} Not saved: ${handOverWords[kind]}.${why ? ' ' + why : ''} Carry on with the steps below; what is saved stays saved.`,
+          );
       }
       return { saved, stopped: kind };
     };

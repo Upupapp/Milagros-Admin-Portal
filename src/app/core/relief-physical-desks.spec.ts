@@ -462,6 +462,10 @@ describe('A1 (25 Dec 2026): several desks hand out from one batch at the same ti
     // The server saved the release; this desk can't know yet, so every other press sends nothing.
     expect(x.saved).toEqual(['reserve', 'release']);
     expect(x.m.pending()?.kind).toBe('release');
+    // It may be saved: it is never called "Not saved", and the check comes before the steps below.
+    expect(x.m.error()).toBe(
+      'Hand over stopped. Saved: stock held. Not confirmed yet: released from the warehouse. Press Check if it was saved before doing anything else.',
+    );
     x.neighbour();
     expect((await x.handOver()).saved).toEqual([]);
     expect(await x.m.command('release', x.body(1))).toBe(false);
@@ -488,5 +492,14 @@ describe('A1 (25 Dec 2026): several desks hand out from one batch at the same ti
     expect(await x.m.command('receive', receipt)).toBe(true);
     expect(x.saved).toEqual(['reserve', 'release', 'receive']);
     expect(x.lot.onHand).toBe(480 - 2 - 1);
+  });
+
+  it('says the hold is not confirmed yet when its own answer was lost', async () => {
+    const x = await desk();
+    x.meanwhile.lost = 'reserve';
+    expect(await x.handOver()).toEqual({ saved: [], stopped: 'reserve' });
+    expect(x.m.error()).toBe('Hand over stopped. Not confirmed yet: stock held. Press Check if it was saved before doing anything else.');
+    expect([x.m.pending()?.kind, x.m.locked()]).toEqual(['reserve', true]);
+    expect(x.sent()).toEqual(['reserve']);
   });
 });
