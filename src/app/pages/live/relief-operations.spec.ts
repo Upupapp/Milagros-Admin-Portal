@@ -1058,6 +1058,16 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
         ],
       });
       expect(x.listed()).toEqual(['Sample family Waits · On the waiting list', 'Sample family Stayed · Under review']);
+      // A colleague closes that other operation while the card is open: its request is named before this one closes too.
+      x.tick();
+      x.api.cycles.mockResolvedValue({
+        items: [op(1, now), op(2, { ...closed, archived_at: null }), op(3, { ...closed, archived_at: null })],
+        next_cursor: null,
+      });
+      x.press();
+      await x.see(() => x.says('Not closed yet: there are 2 families’ requests that this card didn’t show.'));
+      expect(x.listed()).toContain('New · Sample family Elsewhere · Under review');
+      expect(x.closeCycle).not.toHaveBeenCalled();
     });
 
     it('says that no request is open only when the list was read', async () => {

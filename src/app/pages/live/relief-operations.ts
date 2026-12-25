@@ -737,16 +737,7 @@ export class ReliefOperationsPage {
     this.reading.set(true);
     const programs = this.current.load(true);
     try {
-      const out: ReliefCycle[] = [];
-      let cursor: string | undefined,
-        more = false;
-      for (let i = 0; i < 4; i++) {
-        const page = await this.api.cycles({ cursor, limit: 50 });
-        out.push(...page.items);
-        cursor = page.next_cursor ?? undefined;
-        if (!cursor) break;
-        more = i === 3;
-      }
+      const { rows: out, more } = await this.readOperations();
       if (run !== this.run) return;
       // Open operations first, then the newest.
       out.sort((a, b) => Number(this.isOpen(b)) - Number(this.isOpen(a)) || b.opens_at.localeCompare(a.opens_at));
@@ -789,6 +780,18 @@ export class ReliefOperationsPage {
     } finally {
       if (run === this.run) this.reading.set(false);
     }
+  }
+  /** The relief operations, 200 at most (`more`: there are others). */
+  private async readOperations(): Promise<{ rows: ReliefCycle[]; more: boolean }> {
+    const rows: ReliefCycle[] = [];
+    let cursor: string | undefined;
+    for (let i = 0; i < 4; i++) {
+      const page = await this.api.cycles({ cursor, limit: 50 });
+      rows.push(...page.items);
+      cursor = page.next_cursor ?? undefined;
+      if (!cursor) break;
+    }
+    return { rows, more: !!cursor };
   }
   /** Review of the leave questions (25 Dec 2026): a typed reason, or a tick given, isn't lost to the side menu or Back. */
   readonly typed = typedWork({
@@ -897,7 +900,8 @@ export class ReliefOperationsPage {
    * has only the counts), and the programs whose requests this person isn't shown. None while they carry on in another open
    * operation. One not matched to an open operation is among them when this one gives its program now, or, with no program
    * chosen, when no other open operation gives one. `again`: the programs are read anew before another operation is trusted
-   * to take a request. A reading that fails is thrown, so nothing is ever closed on it.
+   * to take a request, and so are the operations, for one a colleague closed meanwhile. A reading that fails is thrown, so
+   * nothing is ever closed on it.
    */
   private async leftBehind(id: string, n: ReliefCloseImpact, again = false): Promise<LeftBehind> {
     const none: StuckRequest[] = [],
@@ -911,8 +915,9 @@ export class ReliefOperationsPage {
       if (isRefused(e)) return null;
       throw e;
     };
-    const over = (this.rows() ?? []).filter((c) => c.id !== id && ['Closed', 'Archived'].includes(operationStatus(c).label)),
-      programs = n.programs.map((p) => p.key);
+    const programs = n.programs.map((p) => p.key),
+      known = again && programs.length ? (await this.readOperations()).rows : (this.rows() ?? []),
+      over = known.filter((c) => c.id !== id && ['Closed', 'Archived'].includes(operationStatus(c).label));
     const [matched, loose] = await Promise.all([
       n.under_review || n.waiting ? openRequests(this.intakes, id).catch(refusedIsNull) : none,
       programs.length ? looseRequests(this.intakes, programs, new Set(over.map((c) => c.id))) : { list: none, refused: nobody },
