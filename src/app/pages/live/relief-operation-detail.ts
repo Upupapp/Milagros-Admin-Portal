@@ -207,6 +207,8 @@ import { printSheet } from '../../core/print';
               <div><dt>Approved, not collected</dt><dd>{{ r.approved }}</dd></div>
               <div><dt>Under review or waiting</dt><dd>{{ r.pending }}</dd></div>
             </dl>
+            <!-- D2 (25 Dec 2026): that count comes from the requests this person may open; the others are the operation's own. -->
+            @if (ownOnly()) { <p class="rhint">Families handed out to are counted only in the relief programs and barangays you can open.</p> }
             @if (r.rows.length) {
               <div class="scroll-x">
                 <table class="ptable as-cards wide">
@@ -444,6 +446,7 @@ export class ReliefOperationDetailPage {
       dates: operationDates(c),
       reason: c.close_reason ?? null,
       families: h === 'reading' ? 'reading' : h && h !== 'failed' ? h : null,
+      ownOnly: this.ownOnly(),
       open: n ? { approved: n.approved, under_review: n.under_review, waiting: n.waiting } : null,
       sites: (this.plan()?.sites ?? []).map((s) => ({
         barangay: names.get(s.barangay_id) ?? 'A barangay',

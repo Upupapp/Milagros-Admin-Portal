@@ -43,4 +43,12 @@ describe('DR-48: the closing report of a relief operation', () => {
     expect(sheet.by).toBe('MSWDO Staff 2');
     expect(sheet.sections![0]!.rows[0]).toEqual(['Tawad', 'Family food pack', '8 packs', '8 families']);
   });
+
+  it('D2 (25 Dec 2026): says whose families it counts when the person who prints it can’t open every request', () => {
+    const line = 'Only families in the relief programs and barangays open to the person who printed this page are counted';
+    expect(closeReportSheet({ ...base, families: { n: 0, more: false }, ownOnly: true }, 'MSWDO Staff 2').lines).toContain(line);
+    expect(closeReportSheet({ ...base, ownOnly: false }, 'Super Admin').lines).not.toContain(line);
+    // Nothing was counted, so there is nothing to explain.
+    expect(closeReportSheet({ ...base, families: null, ownOnly: true }, 'MSWDO Staff 2').lines).not.toContain(line);
+  });
 });

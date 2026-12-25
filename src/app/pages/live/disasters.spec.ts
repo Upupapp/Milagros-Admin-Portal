@@ -1432,8 +1432,13 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     expect(none).not.toContain('No relief operation is recorded for this disaster');
     const some = await printed(everyone(), [op('o1')]);
     expect(some).toContain('Only the relief operations of the office that printed this page are listed; another office may have one');
+    // Its families are counted from the requests this person may open.
+    expect(some).toContain('in the relief programs and barangays open to the person who printed this page');
     const all = await printed({ ...everyone(), superAdmin: true }, []);
     expect(all).toContain('No relief operation is recorded for this disaster.');
+    const whole = await printed({ ...everyone(), superAdmin: true }, [op('o1')]);
+    expect(whole).toContain('Families served: families whose relief was handed out');
+    expect(whole).not.toContain('open to the person who printed this page');
   });
 
   it('D2 (25 Dec 2026): before completing a disaster, staff read that other offices’ relief operations aren’t listed', async () => {

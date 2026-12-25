@@ -440,6 +440,11 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     expect(rows[0]).toEqual(['Tawad', 'Family food pack', '2 packs', '2 families']);
     expect(rows[1]).toEqual(['Bara', 'Family food pack', 'None', '0 families']);
     expect([...report.querySelectorAll('button')].some((b) => b.textContent!.includes('Print'))).toBe(true);
+    // D2 (25 Dec 2026): the families are counted from the requests this person may open; only the Super Admin opens all.
+    expect(report.textContent).toContain('counted only in the relief programs and barangays you can open');
+    TestBed.resetTestingModule();
+    const all = await setup({ op: cycle({ active: false, closed_at: '2026-12-18T05:00:00Z', archived_at: null }), superAdmin: true });
+    expect(all.el.querySelector('#op-report')!.textContent).not.toContain('you can open');
     TestBed.resetTestingModule();
     // An open operation has no closing report yet.
     const open = await setup({ op: cycle({ archived_at: null, status: 'open' }) });

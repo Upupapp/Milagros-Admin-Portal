@@ -210,10 +210,12 @@ function reliefPart(s: Situation): PrintSection {
     title: 'Relief operations',
     lines: r?.length
       ? [
-          'Families served: families whose relief was handed out',
           ...(s.ownRelief
-            ? ['Only the relief operations of the office that printed this page are listed; another office may have one']
-            : []),
+            ? [
+                'Families served: families whose relief was handed out, in the relief programs and barangays open to the person who printed this page',
+                'Only the relief operations of the office that printed this page are listed; another office may have one',
+              ]
+            : ['Families served: families whose relief was handed out']),
         ]
       : [],
     heads: ['Operation', 'State', 'Families served'],
