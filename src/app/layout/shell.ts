@@ -220,10 +220,10 @@ import { Toasts } from '../core/toast';
       .me .who { display: none; }
     }
     /* Live test (25 Dec 2026): the menu folded only under 760 px, but the page needed 560 px beside its 264, so from 761 to
-       about 840 px the whole menu stood above every page and its title began 1,364 px down. It folds under 60rem now, the
-       width at which wide lists become cards too, and opens over the page (it used to push the page, and the Menu button
-       with it, one screen down). The bell and the chats keep their counts in the top bar at every width. */
-    @media (max-width: 960px) {
+       about 840 px the whole menu stood above every page and its title began 1,364 px down. It folds under 1000 px now, so a
+       page beside it never has less than about 700 px, and opens over the page (it used to push the page, and the Menu
+       button with it, one screen down). The bell and the chats keep their counts in the top bar at every width. */
+    @media (max-width: 1000px) {
       .side { display: none; position: fixed; inset: 0 auto 0 0; z-index: 70; width: min(20rem, calc(100% - var(--s-8))); max-width: none; overflow-y: auto; overscroll-behavior: contain; border-right: 0; box-shadow: var(--shadow-lift); }
       .side.open { display: flex; }
       .side > * { flex: none; }
@@ -239,7 +239,7 @@ import { Toasts } from '../core/toast';
       .grow { display: none; }
       .menu { margin-right: auto; }
       .top > .field { order: 8; }
-      .gsearch { order: 9; flex: 1 1 0; min-width: 0; max-width: none; }
+      .gsearch { order: 9; flex: 1 1 7rem; min-width: 7rem; max-width: none; }
       .top > .field { min-width: 0; flex: 0 1 auto; }
       .field select { max-width: 160px; }
     }
