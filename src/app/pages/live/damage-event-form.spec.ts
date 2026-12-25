@@ -1,4 +1,6 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { AccessService } from '../../core/access';
 import { DamageApi } from '../../core/damage-api';
 import { API_CONFIG } from '../../core/api-config';
 import { manilaDay } from '../../core/dates';
@@ -22,11 +24,14 @@ describe('DR-1: Damage & needs starts a disaster with the shared fields', () => 
       providers: [
         { provide: DamageApi, useValue: api },
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
+        { provide: AccessService, useValue: { current: signal({ id: 'staff' }), signedIn: signal({ id: 'staff' }) } },
       ],
     });
     const fixture = TestBed.createComponent(DamageEventForm);
-    const added = vi.fn();
+    const added = vi.fn(),
+      closed = vi.fn();
     fixture.componentInstance.added.subscribe(added);
+    fixture.componentInstance.closed.subscribe(closed);
     const el = () => {
       fixture.detectChanges();
       return fixture.nativeElement as HTMLElement;
@@ -34,10 +39,14 @@ describe('DR-1: Damage & needs starts a disaster with the shared fields', () => 
     const set = (id: string, v: string, ev = 'input') => {
       const i = el().querySelector<HTMLInputElement | HTMLSelectElement>('#' + id)!;
       i.value = v;
-      i.dispatchEvent(new Event(ev));
+      i.dispatchEvent(new Event(ev, { bubbles: true }));
     };
     const submit = () => el().querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
-    return { api, el, set, submit, added };
+    const cancel = () =>
+      Array.from(el().querySelectorAll('button'))
+        .find((b) => b.textContent!.trim() === 'Cancel')!
+        .click();
+    return { api, el, set, submit, added, closed, cancel, page: fixture.componentInstance };
   }
 
   it('asks Name, Kind (nothing chosen) and Started on, and sends nothing until the kind is chosen', async () => {
@@ -78,5 +87,21 @@ describe('DR-1: Damage & needs starts a disaster with the shared fields', () => 
     expect(second.level).toBe('none');
     // Changed details are a new record, not a resend of the first.
     expect(second.client_uuid).not.toBe(first.client_uuid);
+  });
+
+  it('Cancel asks before a typed disaster is lost, and only then (25 Dec 2026)', async () => {
+    const s = await setup(),
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    s.cancel();
+    expect(s.closed).toHaveBeenCalledTimes(1);
+    expect(ask).not.toHaveBeenCalled();
+    s.set('ev-name', 'Sample flood');
+    s.cancel();
+    expect(ask).toHaveBeenCalledWith('The new disaster isn’t started yet. Close this and discard what you typed?');
+    expect(s.closed).toHaveBeenCalledTimes(1);
+    ask.mockReturnValue(true);
+    s.cancel();
+    expect(s.closed).toHaveBeenCalledTimes(2);
+    ask.mockRestore();
   });
 });

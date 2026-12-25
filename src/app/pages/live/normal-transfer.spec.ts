@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
+import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -65,12 +66,31 @@ describe('normal transfer actual staff and attestation controls', () => {
     const { page, fixture } = await setup(),
       el = fixture.nativeElement as HTMLElement,
       ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    el.dispatchEvent(new Event('keydown'));
-    page.source('Seen at the gate');
-    el.dispatchEvent(new Event('input'));
+    asTyped(el, () => page.source('Seen at the gate'));
     expect(page.typed.leave()).toBe(false);
     expect(ask).toHaveBeenCalledWith('What you typed about this transfer isn’t recorded. Leave this page and discard it?');
     page.clearPhysical();
+    expect(page.typed.leave()).toBe(true);
+    ask.mockRestore();
+  });
+  it('people and a destination chosen and not reserved ask before the page is left; a sent or a later step does not (25 Dec 2026)', async () => {
+    const { page, fixture } = await setup(),
+      el = fixture.nativeElement as HTMLElement,
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false),
+      choose = (change: () => void) => asTyped(el, change);
+    choose(() => page.model.selected.set(['member-1']));
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This transfer isn’t reserved yet. Leave this page and discard what you chose?');
+    choose(() => page.model.selected.set([]));
+    expect(page.typed.leave()).toBe(true);
+    choose(() => page.model.selection.set({ destination: { centre_id: 'c', room_id: 'r' } } as never));
+    expect(page.typed.leave()).toBe(false);
+    // Sent, and the answer not here yet: it is kept, and checked when the family opens again.
+    page.model.pending.set({} as never);
+    expect(page.typed.leave()).toBe(true);
+    page.model.pending.set(null);
+    // A recorded transfer's own people and destination are not a choice made here.
+    page.model.phase.set('depart');
     expect(page.typed.leave()).toBe(true);
     ask.mockRestore();
   });

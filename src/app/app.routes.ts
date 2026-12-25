@@ -187,6 +187,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'damage-and-needs' },
         title: 'Damage and needs · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/board/damage-board').then((m) => m.DamageBoard),
       },
       // Owner (17 Dec 2026): the list and the summary are on the page itself; their old addresses lead there.

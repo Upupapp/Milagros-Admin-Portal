@@ -69,6 +69,7 @@ describe('consolidated connected navigation boundaries', () => {
       'sakuna/relief-and-logistics/warehouses',
       'sakuna/relief-and-logistics/operations',
       'sakuna/relief-and-logistics/program-rules/:programKey',
+      'sakuna/damage-and-needs',
       'sakuna/damage-and-needs/capture',
       'sakuna/damage-and-needs/review/:id',
       'sakuna/reports-and-executive/library',

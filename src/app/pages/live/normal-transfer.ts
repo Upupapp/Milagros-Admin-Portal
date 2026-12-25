@@ -58,10 +58,26 @@ export class NormalTransferPage {
   readonly starting = signal(false);
   readonly physical = signal(false);
   readonly manualSource = signal('');
-  /** How the family was checked, typed and not recorded, isn't lost to a link or Back unasked. */
+  /**
+   * How the family was checked, and the people and the destination chosen for a transfer that isn't reserved yet, aren't
+   * lost to a link or Back unasked. On a later step the people and the destination are the transfer's own.
+   */
   readonly typed = typedWork({
-    read: () => ({ checked: this.manualSource().trim() }),
-    ask: 'What you typed about this transfer isn’t recorded. Leave this page and discard it?',
+    read: () => {
+      const { phase, selected, selection } = this.model,
+        to = phase() === 'reserve' ? selection()?.destination : null;
+      return {
+        checked: this.manualSource().trim(),
+        people: phase() === 'reserve' ? selected() : [],
+        to: to ? [to.centre_id, to.room_id] : [],
+      };
+    },
+    // Sent and not answered yet: the page keeps it and checks it when the family is opened again.
+    saved: () => !!this.model.pending(),
+    ask: () =>
+      this.manualSource().trim()
+        ? 'What you typed about this transfer isn’t recorded. Leave this page and discard it?'
+        : 'This transfer isn’t reserved yet. Leave this page and discard what you chose?',
   });
   readonly finalReviewed = signal(false);
   readonly now = signal(Date.now());

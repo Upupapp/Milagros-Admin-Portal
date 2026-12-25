@@ -157,6 +157,34 @@ describe('FE-01 Damage & needs board', () => {
     ]);
   });
 
+  it('a new disaster typed on the board asks before the page is left (25 Dec 2026)', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        disasters,
+        provideRouter([]),
+        {
+          provide: AccessService,
+          useValue: access(person({ 'Damage & needs': ['View', 'Consolidate assessments'] }, ['damage-and-needs'])),
+        },
+        { provide: DamageApi, useValue: api },
+      ],
+    });
+    const f = TestBed.createComponent(DamageBoard),
+      el = f.nativeElement as HTMLElement,
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    f.componentInstance['toggleNewDisaster']();
+    await until(
+      () => !!el.querySelector('#ev-name'),
+      () => f.detectChanges(),
+    );
+    const name = el.querySelector<HTMLInputElement>('#ev-name')!;
+    name.value = 'Sample flood';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(f.componentInstance.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('The new disaster isn’t started yet. Leave this page and discard what you typed?');
+    ask.mockRestore();
+  });
+
   it('says once, in one card with one button, that there is no disaster event yet', async () => {
     TestBed.configureTestingModule({
       providers: [

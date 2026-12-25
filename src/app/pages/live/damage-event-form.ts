@@ -9,6 +9,7 @@ import {
   firstDisasterStartError,
 } from '../../core/disaster-start';
 import { Toasts } from '../../core/toast';
+import { typedPart, typedWork } from '../../core/typed-work';
 import { DisasterStartFields } from './disaster-start-fields';
 
 /**
@@ -28,7 +29,7 @@ import { DisasterStartFields } from './disaster-start-fields';
       <form novalidate (submit)="$event.preventDefault(); add()">
         <div class="evgrid"><app-disaster-start-fields prefix="ev" [(value)]="draft" [tried]="tried()" [disabled]="busy()" /></div>
         @if (error()) { <p class="bad" role="alert">{{ error() }}</p> }
-        <div class="acts"><button type="button" class="btn" (click)="closed.emit()">Cancel</button><button type="submit" class="btn primary" [disabled]="busy()">Start disaster record</button></div>
+        <div class="acts"><button type="button" class="btn" (click)="cancel()">Cancel</button><button type="submit" class="btn primary" [disabled]="busy()">Start disaster record</button></div>
       </form>
     </section>
   `,
@@ -55,6 +56,19 @@ export class DamageEventForm {
   /** One key per set of details, so pressing twice (or again after a lost reply) adds one event. */
   private key = crypto.randomUUID();
   private sent = '';
+  /** Cancel, and the button that opened this card, ask before what was typed is lost; the page asks for a link or Back. */
+  readonly typed = typedWork({
+    read: () => this.draft(),
+    ask: 'The new disaster isn’t started yet. Close this and discard what you typed?',
+  });
+
+  constructor() {
+    typedPart(() => (this.typed.dirty() ? this.draft() : null));
+  }
+
+  cancel() {
+    if (this.typed.leave()) this.closed.emit();
+  }
 
   async add() {
     if (this.busy()) return;
@@ -75,6 +89,7 @@ export class DamageEventForm {
     try {
       const event = await this.api.createEvent({ client_uuid: this.key, ...body });
       this.toasts.success('Disaster record started: ' + event.name + '.');
+      this.typed.settled();
       this.added.emit(event);
     } catch (e) {
       this.error.set(damageError(e));

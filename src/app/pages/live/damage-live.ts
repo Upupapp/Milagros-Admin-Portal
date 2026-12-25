@@ -61,7 +61,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { tabByKey } from '../../core/nav';
 import { dateTime, ManilaPipe, manilaDay, timeOfDay } from '../../core/dates';
 import { Toasts } from '../../core/toast';
-import { typedWork } from '../../core/typed-work';
+import { TypedParts, typedWork } from '../../core/typed-work';
 import { InfoTip } from '../info-tip';
 import { DAMAGE_STATUS } from '../../core/status';
 /** What was just done on this page, so the next step can be offered beside the message (FI-27). */
@@ -110,6 +110,7 @@ const minuteNow = () => new Date(Math.floor(Date.now() / 60_000) * 60_000).toISO
   ],
   templateUrl: './damage-live.html',
   styleUrls: ['../vulnerability.css', '../centres.css', './damage-live.css'],
+  providers: [TypedParts],
 })
 export class LiveDamagePage {
   readonly api = inject(DamageApi);
@@ -151,6 +152,13 @@ export class LiveDamagePage {
   /** The banner's figures, for the event of this assessment. */
   readonly figures = signal<BannerFigure[]>([]);
   readonly addingEvent = signal(false);
+  private readonly newDisaster = viewChild(DamageEventForm);
+  /** "+ New disaster" opens the card; pressed again it closes it, asking first when something was typed there. */
+  toggleNewDisaster() {
+    const form = this.newDisaster();
+    if (form) form.cancel();
+    else this.addingEvent.set(!this.addingEvent());
+  }
   readonly eventId = signal('');
   readonly officeId = signal('');
   readonly barangayId = signal('');
@@ -204,21 +212,26 @@ export class LiveDamagePage {
   readonly commandSource = signal('');
   readonly reason = signal('');
   readonly checks = signal([false, false, false]);
+  private readonly typedCards = inject(TypedParts);
   /**
    * Asked about before it is lost (live run L1.7, 25 Dec 2026): a review's reason, and a new report before its first save.
    * Typing on a saved report needs no question: it is kept, and is back when the report opens again (`damage-draft.ts`).
    */
-  readonly typed = typedWork({
+  readonly typed = typedWork<Record<string, unknown>>({
     read: () =>
       this.view === 'review'
         ? { reason: this.reason(), source: this.commandSource() }
-        : this.bundle()
-          ? {}
-          : { event: this.eventId(), office: this.officeId(), barangay: this.barangayId(), draft: this.draft() },
+        : {
+            // The small "Start a disaster record" card on this page.
+            disaster: this.typedCards.read(),
+            ...(!this.bundle() && { event: this.eventId(), office: this.officeId(), barangay: this.barangayId(), draft: this.draft() }),
+          },
     ask: () =>
       this.view === 'review'
         ? 'Your decision on this damage report isn’t saved. Leave this page and discard what you typed?'
-        : 'This damage report isn’t saved yet. Leave this page and discard what you entered?',
+        : this.bundle()
+          ? 'The new disaster isn’t started yet. Leave this page and discard what you typed?'
+          : 'This damage report isn’t saved yet. Leave this page and discard what you entered?',
   });
   /** The choice open in the decision card. A validated report has none until Return for correction is pressed. */
   readonly choice = signal<'' | 'validate' | 'correction'>('');
@@ -657,6 +670,8 @@ export class LiveDamagePage {
     this.correctionKey = crypto.randomUUID();
   }
   private apply(b: DamageBundle) {
+    // A disaster still being typed in its card is not part of the report: saving the report doesn't save it.
+    const notInReport = this.typed.carry(['disaster']);
     this.bundle.set(structuredClone(b));
     this.draft.set(structuredClone(b.assessment.data));
     this.setWaysFrom(b.assessment.data.method);
@@ -680,6 +695,7 @@ export class LiveDamagePage {
     this.saveKey = crypto.randomUUID();
     this.rotateCommands();
     this.typed.settled();
+    notInReport();
   }
   /** A failed read only hides the figures: the form does not need them. */
   private async loadFigures(event: string) {

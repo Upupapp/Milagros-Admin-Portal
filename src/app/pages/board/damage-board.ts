@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -32,6 +32,7 @@ import { aggregateFor, inScope } from '../../core/damage-scope';
 import { barangayName } from '../../core/barangays';
 import { printSheet } from '../../core/print';
 import { textHas } from '../../core/text-match';
+import { TypedParts, typedWork } from '../../core/typed-work';
 import { ScopeNote } from '../scope-note';
 
 const BASE = '/sakuna/damage-and-needs';
@@ -66,7 +67,7 @@ interface Tile {
         <!-- Test matrix A (23 Dec 2026): who may do both gets both, so a new disaster is never hidden behind Assessment. -->
         @if (canCapture() && events().length) { <a class="btn light" [routerLink]="[base, 'capture']" [queryParams]="eventId() ? { event: eventId() } : {}"><app-icon name="plus" [size]="16" />Assessment</a> }
         @if (canStartDisaster() && events().length) { <a class="btn light" routerLink="/sakuna/disasters" [queryParams]="{ start: 1, then: 'damage' }"><app-icon name="plus" [size]="16" />New disaster</a> }
-        @else if (!canCapture() && canAddEvent() && events().length) { <button type="button" class="btn light" [attr.aria-expanded]="adding()" (click)="adding.set(!adding())"><app-icon name="plus" [size]="16" />New disaster</button> }
+        @else if (!canCapture() && canAddEvent() && events().length) { <button type="button" class="btn light" [attr.aria-expanded]="adding()" (click)="toggleNewDisaster()"><app-icon name="plus" [size]="16" />New disaster</button> }
       </div>
     </app-page-frame>
     <!-- One bar per page (owner, 11 Dec 2026): the two tabs are the bar; the dropdowns sit at the end of its row. -->
@@ -251,6 +252,7 @@ interface Tile {
       .list .f { grid-area: 2 / 1; color: var(--slate); } .list .st { grid-area: 1 / 2; justify-self: end; } .list .go { grid-area: 2 / 2; width: auto; }
     }
   `,
+  providers: [TypedParts],
 })
 export class DamageBoard {
   private readonly access = inject(AccessService);
@@ -334,6 +336,18 @@ export class DamageBoard {
   protected readonly query = signal('');
   protected readonly showAll = signal(false);
   protected readonly adding = signal(false);
+  private readonly newDisaster = viewChild(DamageEventForm);
+  private readonly parts = inject(TypedParts);
+  /** A disaster typed in its card and not started asks before the page is left (25 Dec 2026). */
+  readonly typed = typedWork({
+    read: () => ({ disaster: this.parts.read() }),
+    ask: 'The new disaster isn’t started yet. Leave this page and discard what you typed?',
+  });
+  protected toggleNewDisaster() {
+    const form = this.newDisaster();
+    if (form) form.cancel();
+    else this.adding.set(!this.adding());
+  }
   readonly aggregate = signal<DamageAggregate | null>(null);
   protected readonly sumError = signal('');
   private epoch = 0;

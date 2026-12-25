@@ -1,5 +1,6 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
+import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
 import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
@@ -885,6 +886,31 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     expect(page.failedUploads()).toBe(false);
     expect(page.draft()?.evidence_ids).toEqual([]);
   });
+  it('a new disaster typed in its card asks before the page or the card is left, also once the report is saved (25 Dec 2026)', async () => {
+    const { page, el, settle } = fresh({ id: true }),
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await settle(() => !!page.bundle() && !page.busy());
+    page.toggleNewDisaster();
+    await settle(() => !!el.querySelector('#ev-name'));
+    expect(page.typed.leave()).toBe(true);
+    const name = el.querySelector<HTMLInputElement>('#ev-name')!;
+    name.value = 'Sample flood';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenLastCalledWith('The new disaster isn’t started yet. Leave this page and discard what you typed?');
+    page['apply'](page.bundle()!);
+    expect(page.typed.leave()).toBe(false);
+    page.toggleNewDisaster();
+    expect(ask).toHaveBeenLastCalledWith('The new disaster isn’t started yet. Close this and discard what you typed?');
+    expect(page.addingEvent()).toBe(true);
+    ask.mockReturnValue(true);
+    page.toggleNewDisaster();
+    await settle(() => !el.querySelector('#ev-name'));
+    ask.mockClear();
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    ask.mockRestore();
+  });
   it('chooses a disaster event that was just added', async () => {
     const { page, settle } = fresh();
     await settle(() => !!page.draft() && !page.busy());
@@ -1000,9 +1026,7 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
     x.el.dispatchEvent(new Event('click'));
     expect(x.page.typed.leave()).toBe(true);
-    x.el.dispatchEvent(new Event('keydown'));
-    x.page.addDamage('housing');
-    x.el.dispatchEvent(new Event('input'));
+    asTyped(x.el, () => x.page.addDamage('housing'));
     expect(x.page.typed.leave()).toBe(false);
     expect(ask).toHaveBeenCalledWith('This damage report isn’t saved yet. Leave this page and discard what you entered?');
     const place = { navigationId: 7, ɵrouterPageId: 3 },
