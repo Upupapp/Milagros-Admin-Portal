@@ -83,4 +83,12 @@ describe('Edge checks: the start day', () => {
     const picked = withDisasterField(old, 'started_on', '2026-12-24');
     expect(freshDisasterStart(picked, today, true)).toBe(picked);
   });
+
+  it('comes back to today from a day after it, which can’t be saved (the computer ran ahead); a day staff picked stays (26 Dec 2026)', () => {
+    const ahead = blankDisasterStart('2026-12-27');
+    expect(freshDisasterStart(ahead, today).started_on).toBe(today);
+    expect(freshDisasterStart({ ...ahead, name: 'Sample fire', hazard: 'fire' }, today).started_on).toBe(today);
+    const picked = withDisasterField(ahead, 'started_on', '2026-12-26');
+    expect(freshDisasterStart(picked, today, true)).toBe(picked);
+  });
 });

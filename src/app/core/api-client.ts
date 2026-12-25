@@ -451,7 +451,8 @@ export class ApiClient {
       const text = await res.text();
       const answer = (text ? JSON.parse(text) : undefined) as T;
       // Only a fresh read: a save sent a second time gets its first answer back, with the server's time of then.
-      if (method === 'GET') this.serverClock.learn(answer, sent, got);
+      // The `Date` header only of a signed-in read: no cache keeps that answer, so the time on it is the time of now.
+      if (method === 'GET') this.serverClock.learn(answer, sent, got, token ? res.headers.get('date') : null);
       return answer;
     }
 

@@ -43,10 +43,12 @@ export function withDisasterField(d: DisasterStart, k: DisasterStartField, v: st
 
 /**
  * J1 (25 Dec 2026): the draft of a page left open past midnight. A start day nobody picked follows today when the form
- * opens (`opening`), and while nothing is filled in; once staff are filling it in, it stays as they see it.
+ * opens (`opening`), and while nothing is filled in; once staff are filling it in, it stays as they see it. A day after
+ * today can't be saved, so that one always comes back: the computer's clock ran ahead, and the server's day is known now.
  */
 export function freshDisasterStart(d: DisasterStart, today: string, opening = false): DisasterStart {
-  const follows = !d.day_set && d.started_on < today && (opening || (!d.name.trim() && !d.hazard));
+  const old = d.started_on < today && (opening || (!d.name.trim() && !d.hazard)),
+    follows = !d.day_set && (old || d.started_on > today);
   return follows ? { ...d, started_on: today } : d;
 }
 
