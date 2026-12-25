@@ -12,6 +12,7 @@ import { CentreReadinessApi, RView } from '../../core/centre-readiness-api';
 import { recentAdmissions } from '../../core/command-admission-api';
 import { EvacIdentity, EvacuationApi } from '../../core/evacuation-api';
 import { NAArriveBody, NADraft, NADraftBody, NAKey, NASelection, NormalArrivalApi } from '../../core/normal-arrival-api';
+import { arrivalRequestHash } from '../../core/normal-arrival-model';
 import { load } from '../../core/persist';
 import { VulnerabilityApi } from '../../core/vulnerability-api';
 import { CheckInPage } from './check-in';
@@ -1333,9 +1334,22 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
       page.chooseCheck('Barangay ID shown');
       page.inPerson.set(true);
       // Another desk checks someone in at this center in the same moment, and the line drops right after.
-      api.arrivals.arrive.mockImplementationOnce(async () => {
+      api.arrivals.arrive.mockImplementationOnce(async (_id, body) => {
         api.arrivals.current.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
-        throw new ApiError(409, 'ARRIVAL_SELECTION_CHANGED', 'x');
+        // As the server says it: refused, and nothing was saved under this number.
+        const rejection = {
+          namespace: body.contract,
+          client_uuid: body.client_uuid,
+          attempt_id: body.attempt_id,
+          kind: 'arrive',
+          actor_user_id: actor.user_id,
+          acting_person_id: actor.person_id,
+          request_hash: await arrivalRequestHash(body),
+          invocation: 'rejected_no_commit',
+          original_uuid: 'not_resolved_by_this_proof',
+          first_dispatch_only: true,
+        };
+        throw new ApiError(409, 'ARRIVAL_SELECTION_CHANGED', 'x', { rejection });
       });
       await page.record();
       await until(() => page.roomsUnread() && !!button('Check again'), tick);

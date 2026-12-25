@@ -84,7 +84,9 @@ describe('FI-50 Centers board: which centers can take people now', () => {
 
   /** `over` replaces a center's readiness record; null refuses it, as when a family inside is outside the reader's access. */
   async function open(url: string, barangays = [{ id: 'b-tawad', name: 'Tawad' }], over: Record<string, unknown> = {}) {
-    const served: Record<string, unknown> = { ...records, ...over };
+    const served: Record<string, unknown> = { ...records, ...over },
+      /** A center's record that is held back until the promise resolves. */
+      held: Record<string, Promise<void>> = {};
     api.on((c: Call) => {
       if (c.path === '/staff/centre-profiles')
         return {
@@ -114,6 +116,7 @@ describe('FI-50 Centers board: which centers can take people now', () => {
       if (m)
         return {
           status: 200,
+          after: held[m[1]],
           body: { centre: { id: m[1], name: m[1], profile_revision: 1, configuration_id: null }, ...(served[m[1]] as object) },
         };
       // c3 has no setup yet; the others have a room each.
@@ -139,7 +142,7 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     const settle = (ready: () => boolean) => until(ready, () => harness.detectChanges());
     const names = () => Array.from(body.querySelectorAll('main .ccard h2')).map((h) => h.textContent!.trim());
     const select = () => body.querySelector('main select[aria-label="Filter by status"]') as HTMLSelectElement;
-    return { harness, body, settle, names, select, served };
+    return { harness, body, settle, names, select, served, held };
   }
 
   it('reads an approval as lapsed once its setup or count changed, or while it is approved again', () => {
@@ -308,11 +311,14 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     await t.settle(() => !!again());
     expect(t.body.textContent).toContain('The count of 1 center could not be read, so the places used leave it out.');
     expect(card('Four').textContent).toContain('Not counted · 20 places');
+    let arrives!: () => void;
     t.served['c4'] = records['c4'];
+    t.held['c4'] = new Promise((r) => (arrives = r));
     again().click();
     await t.settle(() => t.names().length === 4 && card('Four').textContent!.includes('Reading the count…'));
     expect(card('Four').textContent).toContain('Reading its readiness…');
     expect(card('Four').textContent).not.toContain('not shown');
+    arrives();
     await t.settle(() => card('Four').textContent!.includes('of 20 · 100%'));
     expect(again()).toBeUndefined();
     expect(t.body.textContent).not.toContain('could not be read');

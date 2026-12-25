@@ -10,7 +10,8 @@ export interface Call {
   search: string;
 }
 
-type Reply = { status: number; body?: unknown; headers?: Record<string, string> };
+/** `after`: the answer is held back until this resolves, to look at the page while it waits. */
+type Reply = { status: number; body?: unknown; headers?: Record<string, string>; after?: Promise<unknown> };
 type Handler = (call: Call) => Reply | undefined;
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -199,6 +200,7 @@ export function fakeBackend(base = 'http://api.test/api/v1') {
     };
     calls.push(call);
     const r = route(call)!;
+    if (r.after) await r.after;
     return json(r.status, r.body, r.headers);
   }) as typeof fetch;
 
