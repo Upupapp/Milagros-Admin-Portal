@@ -277,7 +277,7 @@ const SECTION_ICON: Record<string, string> = {
 
       <app-overview-block heading="Operational reports" span="one" subject="Operational reports" [state]="reportsState()" emptyText="None of these reports is in your access.">
         <ul class="reps">@for (r of opReports(); track r.name) {
-          <li><app-icon name="doc" [size]="16" /><span><span class="t">{{ r.name }}</span><span class="s">{{ r.sub }}</span></span><a [routerLink]="r.path" [attr.aria-label]="'View ' + r.name">View</a></li>
+          <li><app-icon name="doc" [size]="16" /><span><span class="t">{{ r.name }}</span><span class="s">{{ r.sub }}</span></span><a [routerLink]="r.path" [queryParams]="r.query" [attr.aria-label]="'View ' + r.name">View</a></li>
         }</ul>
       </app-overview-block>
       } @else if (evRows()[1].note) { <p class="muted rowfold">{{ evRows()[1].note }}</p> }
@@ -833,16 +833,27 @@ export class SakunaOverview {
       })),
   );
   /** Board 2's operational reports: each opens the report page it names, for someone who can open it (owner, 1 Dec 2026: Relief distribution has its page). */
-  protected readonly opReports = computed(() =>
+  protected readonly opReports = computed<{ name: string; sub: string; path: string; query?: Record<string, string> }[]>(() =>
     canOpenSub(this.access.current(), 'sakuna', 'reports-and-executive')
       ? [
-          { name: 'SitRep', sub: 'A situation report from the latest figures', path: '/sakuna/reports-and-executive/situation' },
+          this.sitrepRow(),
           { name: 'Evacuation summary', sub: 'Centers, families and people now', path: '/sakuna/reports-and-executive/evacuation' },
           { name: 'Damage & needs', sub: 'Assessments and requests', path: '/sakuna/reports-and-executive/damage' },
           { name: 'Relief distribution', sub: 'Releases by barangay and item', path: '/sakuna/reports-and-executive/relief' },
         ]
       : [],
   );
+  /**
+   * 25 Dec 2026: a SitRep is made and kept on its disaster's page. This row opened a new Incidents report, which takes the
+   * disaster's next SitRep number and starts its clock again. With one open disaster it opens that one's SitReps.
+   */
+  private sitrepRow() {
+    const open = this.openDisasters(),
+      base = '/sakuna/disasters';
+    return open.length === 1
+      ? { name: 'SitRep', sub: 'On the page of ' + open[0].name, path: base + '/' + open[0].id, query: { tab: 'sitreps' } }
+      : { name: 'SitRep', sub: 'On each disaster’s own page', path: base };
+  }
   protected readonly reportsState = computed<BlockState>(() => (this.opReports().length ? 'ok' : 'denied'));
   readonly centreTable = signal(false);
   readonly kpis = computed<Kpi[]>(() => {
