@@ -104,6 +104,9 @@ export function changedSince(was: StockLot, now: StockLot): boolean {
               @for (l of movable(); track l.lot_id) {
                 <option [value]="l.lot_id">{{ l.item.name }} · {{ batchName(l.lot_code) }} · {{ qty(l.balance.available, l) }} free</option>
               }
+              @if (stuck(); as l) {
+                <option [value]="l.lot_id">{{ l.item.name }} · {{ batchName(l.lot_code) }} · {{ l.balance.available === null ? 'not counted yet' : 'none free to move' }}</option>
+              }
             </select></label
           >
         </div>
@@ -195,6 +198,11 @@ export class StockMovePage {
   readonly lot = computed(() => this.lots().find((l) => l.lot_id === this.lotId()) ?? null);
   /** Walkthrough (22 Dec 2026): only batches with stock free to give can move, so only they are offered. */
   readonly movable = computed(() => this.lots().filter((l) => (countAtoms(l.balance.available ?? '', l.unit.precision) ?? 0n) > 0n));
+  /** The batch the page opened with, when nothing in it can move: its box still names it (it stood empty, 25 Dec 2026). */
+  readonly stuck = computed(() => {
+    const l = this.lot();
+    return l && !this.movable().includes(l) ? l : null;
+  });
   readonly draft = signal<Draft>(blank());
   readonly busy = signal(false);
   readonly sending = signal(false);

@@ -195,6 +195,27 @@ describe('normal physical action presentation boundaries', () => {
     await show(physicalFixture('reserved'));
     expect(page.nextWhy()).toBe('');
   });
+  it('look check (25 Dec 2026): a finished request no longer says that its approval must be checked again', async () => {
+    const changed = (stage: 'approved' | 'received' | 'cancelled') => {
+      const c = physicalFixture(stage);
+      c.approved.reasons = [{ code: 'APPROVED_SOURCE_CHANGED', detail: 'SYNTHETIC' }];
+      return c;
+    };
+    const { fixture } = await setup(changed('approved')),
+      host = fixture.nativeElement as HTMLElement,
+      show = async (c: ReturnType<typeof changed>, embedded: boolean) => {
+        fixture.componentRef.setInput('embedded', embedded);
+        fixture.componentRef.setInput('context', c);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        return host.textContent;
+      };
+    for (const embedded of [true, false]) {
+      expect(await show(changed('approved'), embedded)).toContain('The approval must be checked again.');
+      expect(await show(changed('received'), embedded)).not.toContain('The approval must be checked again.');
+      expect(await show(changed('cancelled'), embedded)).not.toContain('The approval must be checked again.');
+    }
+  });
   it('offers to hold stock again once an ended hold was freed', async () => {
     const c = physicalFixture();
     c.reservation = { ...physicalFixture('reserved').reservation!, state: 'expired' };
