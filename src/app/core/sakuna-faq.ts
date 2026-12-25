@@ -563,6 +563,16 @@ const FAQ_GROUPS: FaqGroup[] = [
         where: 'Advisories & alerts, Command overview',
       },
       {
+        // WA2 (25 Dec 2026): publishing ends no older advisory, and residents read "prepare to evacuate" beside "evacuate now".
+        id: 'signal-changed',
+        q: 'The signal changed. What do I do with the advisory for the old one?',
+        a: [
+          'Open it on [[Advisories & alerts]] and press Write its replacement. The new one starts as a copy: choose the ready-made draft for the new signal, or change what is different, then save it and send it for review as usual.',
+          'Publishing the new one does not end the old one. Residents have both until someone who can publish ends it: the new advisory’s page lists the older ones still in effect, each with Replace it with this one. An advisory about something else, such as drinking water or a closed road, can stay.',
+        ],
+        where: 'Advisories & alerts',
+      },
+      {
         id: 'targeting',
         q: 'How do I read community targeting?',
         a: [

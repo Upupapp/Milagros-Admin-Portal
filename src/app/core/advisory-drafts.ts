@@ -169,6 +169,33 @@ export const ADVISORY_DRAFTS: readonly AdvisoryDraft[] = [
   },
 ];
 
+/** The most letters an advisory's title holds (the app and the server's own limit). */
+const TITLE_MAX = 140;
+/**
+ * WA2 (25 Dec 2026): a ready-made title with the disaster's name in front ("Typhoon Ben, Signal No. 2 over Milagros:
+ * prepare to evacuate"), so residents and the disaster's own page can tell which typhoon it is about: without the name the
+ * page could never say that an advisory names an old signal. A comma, so the text message stays plain; a name too long for
+ * the box gives way to the words that say what to do.
+ */
+export function draftTitle(s: Pick<AdvisoryDraft, 'title'>, disaster = ''): string {
+  const name = disaster.trim();
+  if (!name) return s.title;
+  const rest = s.title.startsWith('Signal') ? s.title : s.title.charAt(0).toLowerCase() + s.title.slice(1);
+  return name.slice(0, TITLE_MAX - 2 - rest.length).trim() + ', ' + rest;
+}
+/** The disaster a signal advisory's title starts with ("Typhoon Ben, Signal No. 2 over …": "Typhoon Ben"), or ''. */
+export const disasterInTitle = (title: string) => /^\s*(\S.*?)\s*[,:]\s*signal\b/i.exec(title)?.[1] ?? '';
+/**
+ * The signals an advisory's title names: "Signal no. 2", "Signal #2" and "signal 2" one, "Signal No. 4 or 5" (a ready-made
+ * draft) both, so at Signal no. 5 it was no longer read as Signal no. 4; none when it names none.
+ */
+export function signalsNamed(title: string): number[] {
+  const m = /\bsignal\s*(?:no\.?|number|#)?\s*([1-5])\b(?:\s*(?:or|and|to|&|\/)\s*([1-5])\b)?/i.exec(title);
+  if (!m) return [];
+  const [a, b] = [Number(m[1]), Number(m[2] ?? m[1])].sort();
+  return Array.from({ length: b - a + 1 }, (_, i) => a + i);
+}
+
 /** The picker's groups, in the order above. */
 export function advisoryDraftGroups(): { hazard: string; drafts: AdvisoryDraft[] }[] {
   const out: { hazard: string; drafts: AdvisoryDraft[] }[] = [];

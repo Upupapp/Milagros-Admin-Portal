@@ -1,4 +1,4 @@
-import { ADVISORY_DRAFTS, advisoryDraftGroups } from '../../core/advisory-drafts';
+import { ADVISORY_DRAFTS, advisoryDraftGroups, disasterInTitle, draftTitle, signalsNamed } from '../../core/advisory-drafts';
 import { PlainRecord } from '../plain-record';
 import { DidNote } from '../../core/did-note';
 import { AdvisorySummary } from './advisory-summary';
@@ -99,6 +99,9 @@ const FOLLOWUP_LABELS: FieldLabels = {
   '/action': 'Action',
   '/due_on': 'Due date',
 };
+
+/** When residents first had an advisory; for one not published yet, when it was written. */
+const shownFrom = (a: CanonicalAlert) => Date.parse(a.published_at ?? (a.state === 'Published' ? a.content.issued_at : a.created_at)) || 0;
 
 /** What can be typed beside an advisory: its own record doesn't hold it, so a newer version says nothing about it. */
 type TypedBeside = 'reason' | 'replacement' | 'outreach' | 'followup' | 'source';
@@ -822,6 +825,9 @@ export class LiveAlertsPage {
     this.staleMembers.set({});
     this.ask.set(null);
     this.replacements.set([]);
+    this.older.set([]);
+    this.allUp.set(false);
+    this.given.set({});
     this.replacementError.set('');
     this.completionSource.set('');
     this.completeTried.set(false);
@@ -980,6 +986,7 @@ export class LiveAlertsPage {
             issued_at: d.issued_at || new Date(start).toISOString(),
             expires_at: d.expires_at || new Date(start + 24 * 3_600_000).toISOString(),
           }));
+          this.given.set(this.draft());
         }
         if (!kept && this.typed.bringBack() && !this.error()) this.notice.set('What you typed before is back. Check it, then save it.');
         for (const id of this.draft().community_ids) void this.loadStale(id);
@@ -1125,20 +1132,43 @@ export class LiveAlertsPage {
     const s = ADVISORY_DRAFTS.find((x) => x.key === this.starter());
     return s ? s.hazard + ', ' + s.name : '';
   });
-  /** A ready-made draft fills an empty title and message only, so nothing typed is lost. */
-  readonly starterBlocked = computed(() => {
-    const d = this.draft();
-    return !!(d.title.trim() || d.body.trim() || (d.protective_action ?? '').trim());
-  });
-  /** DR-57: fills the title, severity, message, what to do and assistance; the push and text follow the message. */
+  /**
+   * WA2 and S2.7 (25 Dec 2026): what the page itself put in the message, and nobody typed: the title from a link, the copy
+   * of an advisory being replaced, a ready-made draft. Opened from a disaster, "Typhoon Dante advisory" in the title greyed
+   * the ready-made drafts out, and so did the copy of the Signal no. 2 advisory when Signal no. 3 was raised.
+   */
+  private readonly given = signal<Partial<AlertContent>>({});
+  /** Something in this box that the page did not put there. */
+  private own(key: 'title' | 'body' | 'protective_action' | 'assistance' | 'push_text' | 'sms_text') {
+    const now = this.draft()[key] ?? '';
+    return !!now.trim() && now !== this.given()[key];
+  }
+  /** A ready-made draft takes the place of an empty title and message, or of what the page filled in: nothing typed is lost. */
+  readonly starterBlocked = computed(() => this.own('title') || this.own('body') || this.own('protective_action'));
+  /** The disaster this is about, when the page knows it: from the disaster's own page, or the title of the one replaced. */
+  private disasterName() {
+    const asked = (this.route.snapshot.queryParamMap?.get('disaster') ?? '').trim().slice(0, 80);
+    return asked || disasterInTitle(this.replacing()?.title ?? '');
+  }
+  /**
+   * DR-57: fills the title (the disaster's name first, WA2), severity, message, what to do and assistance; the push and
+   * text follow the message.
+   */
   useStarter(key: string) {
     const s = ADVISORY_DRAFTS.find((x) => x.key === key);
     if (!s || this.starterBlocked()) return;
+    const typed = (['assistance', 'push_text', 'sms_text'] as const).filter((k) => this.own(k)),
+      before = this.given();
     this.setField('level', s.level);
-    this.setField('title', s.title);
+    this.setField('title', draftTitle(s, this.disasterName()));
     this.setField('body', s.body);
     this.setField('protective_action', s.protective_action);
-    this.setField('assistance', s.assistance);
+    if (!typed.includes('assistance')) this.setField('assistance', s.assistance);
+    // A copied advisory's own push and text still name the old signal: they follow the new message too.
+    const auto = autoChannelText(this.draft());
+    if (!typed.includes('push_text')) this.setField('push_text', auto.push_text);
+    if (!typed.includes('sms_text')) this.setField('sms_text', auto.sms_text);
+    this.given.set({ ...this.draft(), ...Object.fromEntries(typed.map((k) => [k, before[k] ?? ''])) });
     this.starter.set(key);
   }
   setField<K extends keyof AlertContent>(key: K, value: AlertContent[K]) {
@@ -1610,6 +1640,16 @@ export class LiveAlertsPage {
     // FI-37: the follow-up that was the last one needed says publishing is next.
     if (kind === 'followup' && !r.advisory.published_at && !this.isEnded(r.advisory.state) && !missing.length)
       return 'Follow-up created. No other follow-up is needed before publishing.';
+    // WA2 (25 Dec 2026): publishing ends no other advisory, so the person who published reads which ones residents still see.
+    const old = this.replacing(),
+      up = this.stillUp().length + (old && !old.ended ? 1 : 0);
+    if (kind === 'publish' && up)
+      return (
+        NEXT_STEP['publish'] +
+        (up === 1
+          ? ' An older advisory is still in effect beside it: end it below if this one takes its place.'
+          : ` ${up} older advisories are still in effect beside it: end below each one this takes the place of.`)
+      );
     return NEXT_STEP[kind] ?? 'Saved.';
   }
   /** FI-35: the advisory was published on this page just now, so its next steps show beside it. */
@@ -1968,8 +2008,36 @@ export class LiveAlertsPage {
     return this.replacements().find((r) => r.id === this.replacement())?.content.title ?? '';
   }
   /**
+   * WA2 (25 Dec 2026): the older advisories of this office still in effect beside this one. Publishing ends none of them:
+   * the head opened the Signal no. 3 advisory from the board, published it and saw nothing, and residents read "prepare to
+   * evacuate" beside "evacuate now" all night. Shown to whoever can end them, while this one is in effect itself (the
+   * server takes no other as a replacement); those naming another signal come first.
+   */
+  private readonly older = signal<CanonicalAlert[]>([]);
+  readonly stillUp = computed(() => {
+    const a = this.bundle()?.advisory,
+      now = this.now();
+    if (!a || a.state !== 'Published' || Date.parse(a.content.issued_at) > now || Date.parse(a.content.expires_at) <= now) return [];
+    const mine = signalsNamed(a.content.title);
+    return this.older()
+      .filter((x) => x.id !== this.replacing()?.id && Date.parse(x.content.expires_at) > now)
+      .map((x) => {
+        const names = signalsNamed(x.content.title);
+        return {
+          id: x.id,
+          title: x.content.title,
+          published: x.published_at ?? x.content.issued_at,
+          otherSignal: !!mine.length && !!names.length && !names.some((n) => mine.includes(n)),
+        };
+      })
+      .sort((x, y) => Number(y.otherSignal) - Number(x.otherSignal));
+  });
+  /** A long list shows its first three until asked for the rest: what to do next stays near the top. */
+  readonly allUp = signal(false);
+  /**
    * E2E (10 Dec 2026): the advisories the server accepts as a replacement (REPLACEMENT_NOT_CURRENT otherwise): published,
    * from the same issuing office, in effect now, and not this one. Read for the picker instead of a typed ID.
+   * WA2 (25 Dec 2026): only newer ones. The older one was offered too, and choosing it ended the new advisory.
    */
   async loadReplacements() {
     const b = this.bundle(),
@@ -1981,10 +2049,13 @@ export class LiveAlertsPage {
       const all = await everyAdvisory(this.api, { state: 'Published', office_id: b.advisory.office_id }, this.controller?.signal);
       if (epoch !== this.epoch || this.bundle()?.advisory.id !== b.advisory.id) return;
       const now = this.now(),
-        fit = all
+        mine = shownFrom(b.advisory),
+        up = all
           .filter((x) => x.id !== b.advisory.id && Date.parse(x.content.issued_at) <= now && Date.parse(x.content.expires_at) > now)
-          .sort((x, y) => Date.parse(y.content.issued_at) - Date.parse(x.content.issued_at));
+          .sort((x, y) => shownFrom(y) - shownFrom(x)),
+        fit = up.filter((x) => shownFrom(x) >= mine);
       this.replacements.set(fit);
+      this.older.set(up.filter((x) => shownFrom(x) < mine));
       // Matrix S S2.75: from the new advisory's page, the old one opens with the new one chosen and the reason written.
       const wanted = (this.route.snapshot.queryParamMap?.get('replacement') ?? '').trim(),
         found = wanted ? fit.find((x) => x.id === wanted) : undefined;

@@ -1698,16 +1698,25 @@ describe('End-to-end test fixes (10 Dec 2026)', () => {
     current.set(actor(['View', 'Publish']));
     fixture.detectChanges();
     const now = Date.now(),
-      row = (id: string, from: number, to: number) => ({
+      row = (id: string, from: number, to: number, published = from) => ({
         id,
+        published_at: new Date(now + published).toISOString(),
         content: { title: 'Sample ' + id, issued_at: new Date(now + from).toISOString(), expires_at: new Date(now + to).toISOString() },
       });
     const list = vi.fn().mockResolvedValue({
-      items: [row('a', -1000, 60_000), row('in-effect', -1000, 60_000), row('ended', -60_000, -1000), row('later', 60_000, 120_000)],
+      items: [
+        row('a', -1000, 60_000),
+        // WA2 (25 Dec 2026): the older one was offered too, and choosing it ended the new advisory.
+        row('older', -90_000, 60_000),
+        row('in-effect', -1000, 60_000),
+        row('ended', -60_000, -1000),
+        row('later', 60_000, 120_000),
+      ],
       next_cursor: null,
     });
     Object.assign(api, { list });
-    page.bundle.set({ ...bundle(), advisory: { ...bundle().advisory, office_id: 'o1' } } as AlertBundle);
+    const published_at = new Date(now - 30_000).toISOString();
+    page.bundle.set({ ...bundle(), advisory: { ...bundle().advisory, office_id: 'o1', published_at } } as AlertBundle);
     page.now.set(now);
     await page.loadReplacements();
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ state: 'Published', office_id: 'o1' }), expect.anything());
@@ -2483,7 +2492,12 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     const fresh = live('Published');
     fresh.advisory.content = { ...fresh.advisory.content, title: 'Signal no. 3: Sample creek warning' };
     const old = live('Published');
-    old.advisory = { ...old.advisory, id: 'old1', content: { ...old.advisory.content, title: 'Signal no. 2: Sample creek warning' } };
+    old.advisory = {
+      ...old.advisory,
+      id: 'old1',
+      published_at: new Date(Date.now() - HOUR).toISOString(),
+      content: { ...old.advisory.content, title: 'Signal no. 2: Sample creek warning' },
+    };
     const { el, api, page, fixture } = await open('review', fresh, undefined, { replaces: 'old1' });
     // The old advisory is read for its title.
     api.get.mockImplementation(async (id: string) => (id === 'old1' ? old : fresh));
@@ -2517,6 +2531,119 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     const note = writer.el.querySelector('#replace-old')!;
     expect(text(note)).toContain('Someone who can publish ends it from its page.');
     expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/review/old1');
+  });
+
+  describe('WA2 (25 Dec 2026): the older advisories still in effect beside a published one', () => {
+    /** This advisory names Signal No. 3, published just now, opened from the board: no link says what it replaces. */
+    const signal3 = () => {
+      const b = live('Published');
+      b.advisory.content = { ...b.advisory.content, title: 'Typhoon Ben, Signal No. 3 over Milagros: evacuate now' };
+      return b;
+    };
+    const older = (id: string, title: string, hoursAgo: number, over: object = {}) => {
+      const a = live('Published').advisory;
+      return { ...a, id, published_at: new Date(Date.now() - hoursAgo * HOUR).toISOString(), content: { ...a.content, title, ...over } };
+    };
+    /** The office's published advisories, as the server lists them. */
+    const published = (...items: object[]) => ({
+      list: vi.fn().mockResolvedValue({ items: [signal3().advisory, ...items], next_cursor: null }),
+    });
+    const rows = (el: HTMLElement) => Array.from(el.querySelectorAll('#still-up li > span')).map((s) => text(s.firstChild as Element));
+
+    it('are listed for whoever can end them, another signal first, each with the link that ends it', async () => {
+      const all = published(
+        older('old2', 'Typhoon Ben, Signal No. 2 over Milagros: prepare to evacuate', 9),
+        older('water', 'Boil water before drinking', 3),
+        older('over', 'Sample road closed', 5, { expires_at: new Date(Date.now() - 1000).toISOString() }),
+      );
+      const { el, page } = await open('review', signal3(), undefined, {}, all);
+      expect(rows(el)).toEqual(['“Typhoon Ben, Signal No. 2 over Milagros: prepare to evacuate”', '“Boil water before drinking”']);
+      const box = el.querySelector('#still-up')!;
+      expect(box.classList.contains('warn')).toBe(true);
+      expect(text(box)).toContain('2 older advisories are still in effect beside this one. End each one this takes the place of.');
+      expect(text(box.querySelector('li')!)).toContain('names another signal');
+      const end = box.querySelector<HTMLAnchorElement>('li a')!;
+      expect(end.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/review/old2?replacement=a');
+      // Neither may replace this one: they are older.
+      expect(page.replacements()).toEqual([]);
+      // What publishing says, once the advisory is out.
+      expect(page.nextStep('publish', page.bundle()!)).toBe(
+        'Published in the app. Residents in its audience have it in their inbox. 2 older advisories are still in effect beside it: end below each one this takes the place of.',
+      );
+    });
+
+    it('are not shown to someone who can’t end one, nor beside an advisory that has not started', async () => {
+      const both = published(older('old2', 'Typhoon Ben, Signal No. 2 over Milagros: prepare to evacuate', 9));
+      const writer = await open('review', signal3(), ['View', 'Edit advisory'], {}, both);
+      expect(writer.el.querySelector('#still-up')).toBeNull();
+      expect(writer.page.nextStep('publish', writer.page.bundle()!)).not.toContain('older');
+      TestBed.resetTestingModule();
+      const later = signal3();
+      later.advisory.content = { ...later.advisory.content, issued_at: new Date(Date.now() + HOUR / 2).toISOString() };
+      const waiting = await open('review', later, undefined, {}, both);
+      // The server takes no advisory that has not started as a replacement: the old one stays until then.
+      expect(waiting.el.querySelector('#still-up')).toBeNull();
+    });
+
+    it('a long list shows three and the rest on request, and the one it was written to replace is said once', async () => {
+      const many = ['b1', 'b2', 'b3', 'b4'].map((id, i) => older(id, 'Sample notice ' + id, i + 2));
+      const listed = published(...many, older('old1', 'Sample creek warning', 8));
+      const { el, fixture } = await open('review', signal3(), undefined, { replaces: 'old1' }, listed);
+      expect(rows(el)).toEqual(['“Sample notice b1”', '“Sample notice b2”', '“Sample notice b3”']);
+      expect(el.querySelector('#still-up')!.classList.contains('warn')).toBe(false);
+      const all = Array.from(el.querySelectorAll<HTMLButtonElement>('#still-up button')).find((b) => text(b) === 'Show all 4')!;
+      all.click();
+      fixture.detectChanges();
+      expect(rows(el).length).toBe(4);
+      expect(el.querySelector('#replace-old')).not.toBeNull();
+    });
+  });
+
+  it('WA2 and S2.7 (25 Dec 2026): from a disaster’s page the ready-made drafts are open and their title starts with its name', async () => {
+    const { el, page, fixture } = await open('compose', live('Draft'), undefined, { disaster: 'Typhoon Ben', event: 'ev1' });
+    expect(page.draft().title).toBe('Typhoon Ben advisory');
+    const pick = el.querySelector<HTMLSelectElement>('.starter select')!;
+    expect(pick.disabled).toBe(false);
+    const choose = (key: string) => {
+      pick.value = key;
+      pick.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    choose('typhoon-2');
+    expect(page.draft().title).toBe('Typhoon Ben, Signal No. 2 over Milagros: prepare to evacuate');
+    expect(page.draft().sms_text).toBe(page.draft().title + ': ' + page.draft().body);
+    // The wrong level at 2 AM: another is one choice away while nothing was typed.
+    choose('typhoon-3');
+    expect(page.draft().title).toBe('Typhoon Ben, Signal No. 3 over Milagros: evacuate now if you are told to');
+    expect(page.draft().level).toBe('danger');
+    choose('surge');
+    expect(page.draft().title).toBe('Typhoon Ben, storm surge warning: move away from the shore');
+    // Something typed stays: the drafts close.
+    page.setField('body', page.draft().body + ' Sample line.');
+    fixture.detectChanges();
+    expect(pick.disabled).toBe(true);
+    page.useStarter('typhoon-3');
+    expect(page.draft().title).toBe('Typhoon Ben, storm surge warning: move away from the shore');
+  });
+
+  it('WA2: a replacement for a new signal starts from the ready-made draft, with the typhoon’s name and its audience kept', async () => {
+    const old = live('Published');
+    old.advisory.content = {
+      ...old.advisory.content,
+      title: 'Typhoon Ben, Signal No. 2 over Milagros: prepare to evacuate',
+      body: 'Sample body for Signal No. 2.',
+      push_text: 'Sample push for Signal No. 2.',
+      sms_text: 'Sample text for Signal No. 2.',
+    };
+    const { page } = await open('compose', old, undefined, { replaces: 'old1' });
+    expect(page.starterBlocked()).toBe(false);
+    page.useStarter('typhoon-3');
+    const d = page.draft();
+    expect(d.title).toBe('Typhoon Ben, Signal No. 3 over Milagros: evacuate now if you are told to');
+    expect(d.community_ids).toEqual(['c1']);
+    // The push and the text of the copy named the old signal.
+    expect([d.push_text, d.sms_text].join(' ')).not.toContain('Signal No. 2');
+    expect(d.push_text).toBe(d.body);
   });
 });
 
