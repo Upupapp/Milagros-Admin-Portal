@@ -552,14 +552,17 @@ describe('Final-QA F-3b: human-paced physical records', () => {
     expect(f.m.error()).toContain('the physical records');
     expect(f.m.pending()).toBeNull();
   });
-  it('sends nothing and names the batch when the chosen stock changed', async () => {
+  it('sends nothing and names the batch when the chosen batch became a different one', async () => {
     const c = physicalFixture(),
       f = fixture(c);
     await f.m.initialize(actor.person_id, c.intake.id);
     await f.m.loadStock();
     const reviewed = fields(c),
       moved = renewedStock(c, 2);
+    // A1 (25 Dec 2026): its version and free amount alone stop nothing (relief-physical-desks.spec.ts); its expiry does.
     moved.items[0].lot_version++;
+    moved.items[0].expiry_kind = 'known';
+    moved.items[0].expires_on = '2099-01-31';
     f.api.stock.mockResolvedValue(moved);
     expect(await f.m.command('reserve', reviewed)).toBe(false);
     expect(f.api.command).not.toHaveBeenCalled();
@@ -568,12 +571,45 @@ describe('Final-QA F-3b: human-paced physical records', () => {
     );
     expect(f.m.options()?.items[0].lot_version).toBe(moved.items[0].lot_version);
   });
+  it('cancels, or frees an ended hold, with the batch number just read when another desk moved the batch (A1)', async () => {
+    for (const mode of ['reserved', 'due'] as const) {
+      const c = physicalFixture(mode),
+        f = fixture(c);
+      await f.m.initialize(actor.person_id, c.intake.id);
+      const moved = renewed(c, 2);
+      moved.reservation!.lot.lot_version += 2;
+      f.api.context.mockResolvedValue(moved);
+      f.api.command.mockRejectedValue(new ApiError(502, 'UNCONFIRMED', 'Unconfirmed'));
+      const { unit: _unit, quantity: _quantity, physical_confirmed: _seen, occurred_at: _at, source, ...base } = release(c);
+      if (mode === 'reserved')
+        await f.m.command('cancel', { ...base, reason: 'SYNTHETIC reason', citizen_reason: 'SYNTHETIC safe reason' });
+      else await f.m.command('expire', { ...base, source });
+      expect(f.api.command).toHaveBeenCalledTimes(1);
+      expect((f.api.command.mock.calls[0][2] as T.B2Cancel).expected_lot_version).toBe(c.reservation!.lot.lot_version + 2);
+    }
+  });
   it('treats a renewed binding, validity window or read time as no change', () => {
     const c = physicalFixture('reserved');
     expect(physicalBasisChanges(c, renewed(c, 4))).toEqual([]);
     const other = renewed(c, 4);
     other.physical.version++;
     expect(physicalBasisChanges(c, other)).toEqual(['the physical records']);
+  });
+  it('treats the batch moved by another desk as no change, and stock taken off Free to give as one until the release (A1)', () => {
+    const moved = (mode: 'reserved' | 'released', quarantined = '0.000') => {
+      const c = renewed(physicalFixture(mode), 5),
+        lot = c.reservation!.lot;
+      lot.lot_version += 2;
+      lot.balance = { on_hand: '3.000', reserved: '1.000', quarantined, available: '2.000' };
+      return c;
+    };
+    expect(physicalBasisChanges(physicalFixture('reserved'), moved('reserved'))).toEqual([]);
+    expect(physicalBasisChanges(physicalFixture('released'), moved('released'))).toEqual([]);
+    expect(physicalBasisChanges(physicalFixture('reserved'), moved('reserved', '1.000'))).toEqual(['the physical records']);
+    expect(physicalBasisChanges(physicalFixture('released'), moved('released', '1.000'))).toEqual([]);
+    const other = moved('reserved');
+    other.reservation!.lot.expires_on = '2099-01-31';
+    expect(physicalBasisChanges(physicalFixture('reserved'), other)).toEqual(['the physical records']);
   });
 });
 

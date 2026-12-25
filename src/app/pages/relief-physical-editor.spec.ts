@@ -316,6 +316,29 @@ describe('normal physical action presentation boundaries', () => {
       now.mockRestore();
     }
   });
+  it('A1 (25 Dec 2026): keeps the entries and both checks when another desk only moved the held batch', async () => {
+    const c = physicalFixture('reserved'),
+      { fixture, page } = await setup(c);
+    page.choose('release');
+    page.update('source', 'SYNTHETIC logbook page 4');
+    page.physical.set(true);
+    page.reviewed.set(true);
+    expect(page.canSubmit()).toBe(true);
+    const next = physicalClone(c),
+      lot = next.reservation!.lot;
+    lot.lot_version += 2;
+    lot.balance = { ...lot.balance!, on_hand: '4.000', available: '3.000' };
+    next.binding += ' moved';
+    fixture.componentRef.setInput('context', next);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.changed()).toBe(false);
+    expect([page.physical(), page.reviewed()]).toEqual([true, true]);
+    const emit = vi.spyOn(page.action, 'emit');
+    page.submit();
+    expect(emit).toHaveBeenCalledOnce();
+    expect(emit.mock.calls[0][0]).toMatchObject({ kind: 'release', fields: { expected_lot_version: lot.lot_version } });
+  });
   it('clears the previous actor private form and stock options on an actual actor change', async () => {
     const c = physicalFixture('released'),
       { fixture, page } = await setup(c);
