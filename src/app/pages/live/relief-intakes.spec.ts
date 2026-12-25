@@ -184,6 +184,8 @@ describe('ReliefIntakesPage', () => {
       x.page.list.applied.set({ ...x.page.list.filter(), query: x.page.list.filter().query.trim() });
     });
     x.render();
+    // A form's box answers to typing only once Angular has registered it, just after it is drawn.
+    await x.harness.fixture.whenStable();
     const box = (x.harness.routeNativeElement as HTMLElement).querySelector<HTMLInputElement>('input[name="query"]')!;
     const type = (words: string) => {
       box.value = words;

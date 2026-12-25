@@ -583,7 +583,9 @@ describe('transport admission: someone else’s change never costs the typing', 
     await see(() => !!correct() && !correct()!.disabled);
     correct()!.click();
     const source = () =>
-      [...el.querySelectorAll('label')].find((l) => l.textContent!.includes('Source for this incident'))?.querySelector('textarea');
+      [...el.querySelectorAll('label')]
+        .find((l) => l.textContent!.includes('How you know they belong to this incident'))
+        ?.querySelector('textarea');
     await see(() => source()?.value === 'Synthetic trip sheet');
     expect(p.selected()).toEqual(['one']);
     // The button gave way to the line that says where the form is; it has the focus and stays in view.

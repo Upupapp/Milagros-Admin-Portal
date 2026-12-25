@@ -867,8 +867,11 @@ describe('Reports: six cards, one place to make a report', () => {
     expect(ask).not.toHaveBeenCalled();
     page.startMake('situation');
     fixture.detectChanges();
+    // A form's box answers to a choice only once Angular has registered it, just after it is drawn.
+    await fixture.whenStable();
     const kind = el.querySelector<HTMLSelectElement>('[role="dialog"] select[name="report-area"]')!;
-    kind.value = kind.options[kind.options.length - 1].value;
+    // Another choice than the one it opened with (its only barangay).
+    kind.value = 'some';
     kind.dispatchEvent(new Event('change', { bubbles: true }));
     fixture.detectChanges();
     escape();

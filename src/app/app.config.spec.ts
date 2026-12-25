@@ -39,6 +39,8 @@ describe('The browser’s Back on a page that asks before typed work is lost (li
       { path: 'advisories', component: Blank, title: 'Advisories & alerts' },
       { path: 'compose', component: Blank, title: 'New advisory', canDeactivate: [() => (asked++, leave)] },
     ]);
+    // The portal's start turns this on: the router follows the browser's Back and Forward.
+    router.setUpLocationChangeListener();
     const h = await RouterTestingHarness.create();
     for (const url of ['/disasters', '/advisories', '/compose']) await h.navigateByUrl(url);
 
@@ -70,6 +72,8 @@ describe('The browser’s Back on a page that asks before typed work is lost (li
       { path: 'compose', component: Report, canDeactivate: [leaveTyped] },
       { path: 'compose/:id', component: Report, canDeactivate: [leaveTyped] },
     ]);
+    // The portal's start turns this on: the router follows the browser's Back and Forward.
+    router.setUpLocationChangeListener();
     const h = await RouterTestingHarness.create();
     for (const url of ['/disasters', '/advisories', '/compose']) await h.navigateByUrl(url);
     location.replaceState('/compose/7', '', location.getState());

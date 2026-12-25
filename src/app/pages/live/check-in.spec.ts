@@ -703,7 +703,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
   it('live run L2.18 (25 Dec 2026): what was ticked and chosen for a family is asked about before it is lost', async () => {
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await openFamily();
-    await ready();
+    await until(() => !page.reading() && page.members().length > 0, tick);
     expect(page.typed.leave()).toBe(true);
     // Opened and closed with nothing changed: the needs box asks nothing.
     page.openNeeds('juan');

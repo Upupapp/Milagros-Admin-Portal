@@ -640,6 +640,8 @@ describe('ReliefReferencesPanel', () => {
     x.api.item.mockResolvedValue(item());
     await x.panel.edit('item', itemId);
     x.render();
+    // A form's box answers to typing only once Angular has registered it, just after it is drawn.
+    await x.fixture.whenStable();
     const name = () => x.el().querySelector<HTMLInputElement>('form input[name="ref-name"]')!;
     name().dispatchEvent(new Event('click', { bubbles: true }));
     expect(x.panel.typed.leave()).toBe(true);

@@ -78,8 +78,10 @@ describe('stale build after a deploy', () => {
       ],
     });
     const router = TestBed.inject(Router),
-      location = TestBed.inject(Location),
-      h = await RouterTestingHarness.create('/a'),
+      location = TestBed.inject(Location);
+    // The portal's start turns this on: the router follows the browser's Back and Forward.
+    router.setUpLocationChangeListener();
+    const h = await RouterTestingHarness.create('/a'),
       place = location.getState();
     await h.navigateByUrl('/b');
     router.resetConfig([

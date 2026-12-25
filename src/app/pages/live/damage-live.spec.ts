@@ -1026,7 +1026,10 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
     x.el.dispatchEvent(new Event('click'));
     expect(x.page.typed.leave()).toBe(true);
+    // An opened kind of damage with nothing in it is nothing to lose.
     asTyped(x.el, () => x.page.addDamage('housing'));
+    expect(x.page.typed.leave()).toBe(true);
+    asTyped(x.el, () => x.page.category(0, 'description', 'Roof of the day care center'));
     expect(x.page.typed.leave()).toBe(false);
     expect(ask).toHaveBeenCalledWith('This damage report isn’t saved yet. Leave this page and discard what you entered?');
     const place = { navigationId: 7, ɵrouterPageId: 3 },

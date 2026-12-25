@@ -843,7 +843,8 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     t.button('Acknowledge')!.click();
     await t.settle(() => t.text().includes('Acknowledged. The resident sees'));
     expect(t.calls('/staff/incidents/i1/transition', 'POST')[0].body).toEqual({ to: 'Acknowledged', version: 1 });
-    t.button('Close')!.click();
+    // The page's own Close: the side menu, folded on a phone, has one too.
+    t.button('Close', t.body.querySelector('main')!)!.click();
     t.harness.detectChanges();
     const dialog = t.body.querySelector('[role=alertdialog]')!;
     expect(t.button('Close', dialog)!.disabled).toBe(true);
