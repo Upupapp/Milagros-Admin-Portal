@@ -1511,6 +1511,94 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(rows()).toEqual([2, 2, 2, 2, 1]);
     expect(el.querySelectorAll('fieldset > .formgrid')[1].textContent).toContain('What still needs to be done');
   });
+  describe('Coordinator (25 Dec 2026): who follows up a closure is picked by name, on both servers', () => {
+    const STAFF_ID = '5b0d6c1e-0000-4000-8000-00000000a3f1';
+    const closing = async (responders: ReturnType<typeof vi.fn>) => {
+      const reviewed = { ...caseAt('responding', null), triage: { decision: 'validate' } } as unknown as CommandCase;
+      const r = await render(['View', 'Respond'], reviewed, 'closure', 'label.filepick', {
+        responders,
+        person: vi.fn().mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'x')),
+      });
+      r.page.setClosure('outcome', 'unable_to_complete');
+      await until(
+        () => ['ready', 'unread'].includes(r.page.followersState()),
+        () => r.fixture.detectChanges(),
+      );
+      r.fixture.detectChanges();
+      const field = () => r.el.querySelector('label[for="fu-who"]')!.closest<HTMLElement>('.field')!;
+      const press = (words: string) => {
+        Array.from(field().querySelectorAll('button'))
+          .find((b) => b.textContent!.trim() === words)!
+          .click();
+        r.fixture.detectChanges();
+      };
+      return { ...r, field, press };
+    };
+    it('the list is there: a name is chosen and shown, never the ID', async () => {
+      const { fixture, page, field, press } = await closing(
+        vi.fn().mockResolvedValue({ items: [{ person_id: STAFF_ID, name: 'MDRRMO Staff 3', role: 'Dispatcher' }] }),
+      );
+      const box = field().querySelector<HTMLInputElement>('app-person-pick input#fu-who')!;
+      expect(box.placeholder).toBe('Search the staff by name');
+      box.click();
+      fixture.detectChanges();
+      const option = field().querySelector<HTMLElement>('li[role="option"]')!;
+      expect(words(option.querySelectorAll('span'))).toEqual(['MDRRMO Staff 3', 'Dispatcher · Sample office']);
+      option.click();
+      fixture.detectChanges();
+      expect(page.closure().followup_owner_person_id).toBe(STAFF_ID);
+      expect(page.typed.dirty()).toBe(true);
+      expect(field().querySelector('.tname')!.textContent).toContain('MDRRMO Staff 3');
+      expect(field().textContent).not.toContain(STAFF_ID);
+      expect(field().querySelector('input')).toBeNull();
+      // Refused by the server: in red with the reason, and Change offers the others.
+      page.cannotFollow.set({ [STAFF_ID]: 'isn’t an active staff member' });
+      fixture.detectChanges();
+      expect(field().querySelector('.tname.missing')).not.toBeNull();
+      expect(field().querySelector('.note.bad')!.textContent).toBe('MDRRMO Staff 3 isn’t an active staff member. Choose someone else.');
+      press('Change');
+      expect(page.closure().followup_owner_person_id).toBeNull();
+      expect(field().querySelector('app-person-pick')).not.toBeNull();
+    });
+    it('no list on the server: the ID is typed, with where to find it, and is kept', async () => {
+      const responders = vi.fn().mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'x'));
+      const { fixture, page, field, press } = await closing(responders);
+      expect(field().querySelector('app-person-pick')).toBeNull();
+      const box = field().querySelector<HTMLInputElement>('input#fu-who')!;
+      expect(field().querySelector('#' + box.getAttribute('aria-describedby'))!.textContent).toBe(
+        'The staff names can’t be shown right now. Whoever manages Admin users can tell you a person’s staff ID.',
+      );
+      box.value = STAFF_ID;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+      expect(page.closure().followup_owner_person_id).toBe(STAFF_ID);
+      expect(page.typed.dirty()).toBe(true);
+      press('I will follow it up');
+      expect(page.closure().followup_owner_person_id).toBe('staff');
+      press('Try the names again');
+      expect(responders).toHaveBeenCalledTimes(2);
+    });
+    it('the reviewer reads the name too', async () => {
+      const sent = {
+        ...caseAt('closure_review', null),
+        closure: {
+          ...closureOf('Sample: no photos.'),
+          outcome: 'unable_to_complete',
+          followup_owner_person_id: STAFF_ID,
+          followup: 'Sample: the bridge.',
+        },
+      } as unknown as CommandCase;
+      const { fixture, el } = await render(['View', 'Close'], sent, 'closure-review', '.rpanel', {
+        person: vi.fn().mockResolvedValue({ person_id: STAFF_ID, name: 'MDRRMO Staff 3' }),
+      });
+      const who = () => Array.from(el.querySelectorAll('.crows > div')).find((d) => d.textContent!.includes('Who follows it up'))!;
+      await until(
+        () => who().textContent!.includes('MDRRMO Staff 3'),
+        () => fixture.detectChanges(),
+      );
+      expect(who().textContent).not.toContain(STAFF_ID);
+    });
+  });
   describe('live run L2.5 (25 Dec 2026): who must review the closure is said once, in plain words', () => {
     const proposed = () => ({ ...caseAt('closure_review', null), closure: closureOf('Sample: no photos.') }) as unknown as CommandCase;
     const note = (el: HTMLElement) => el.querySelector('.rpanel #review-who');

@@ -58,8 +58,8 @@ import {
 import { IncidentRegisterApi, typeLabel } from '../../core/incident-register-api';
 import { DisastersApi, canReadDisasters as readsDisasters } from '../../core/disasters-api';
 import { AdminPermissionsApi } from '../../core/admin-permissions-api';
-import { OfficeAccessApi, domainSpec, officeAccessGate, readsOfficeLists } from '../../core/office-access-api';
-import { PersonChoice, PersonPick } from '../person-pick';
+import { OfficeAccessApi, domainSpec, hasFunction, officeAccessGate, readsOfficeLists } from '../../core/office-access-api';
+import { PersonChoice, PersonPick, staffIdWords } from '../person-pick';
 import { plainKey } from '../../core/plain-words';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { CommandFieldsEditor } from './command-fields';
@@ -111,6 +111,8 @@ const ACTOR_RULES = [
   'ACTUAL_RECEIVER_REQUIRED',
   'ADMISSION_ACTUAL_RECORDER_REQUIRED',
 ];
+/** The server's refusals of the person chosen to follow a closure up. */
+const FOLLOWER_REFUSED = ['FOLLOWUP_OWNER_OUT_OF_SCOPE', 'INVALID_RESPONDER'];
 /** An unconfirmed action older than this is checked with the server when the page loads (QA flow 05). */
 export const PENDING_STALE_MS = 15 * 60_000;
 
@@ -2328,6 +2330,16 @@ export class LiveCommandPage {
       const key = this.otherTeamsWanted();
       if (key) untracked(() => void this.findOtherTeams(key));
     });
+    // Who follows up a closure that could not be completed: the names are read once that outcome is chosen.
+    effect(() => {
+      const key = this.followersFor(),
+        state = this.followersState();
+      if (key && (!state || key !== this.followersKey)) untracked(() => void this.loadFollowers());
+    });
+    effect(() => {
+      const id = this.followerToName();
+      if (id) untracked(() => void this.nameFollower(id));
+    });
     effect(() => {
       this.actor();
       this.id();
@@ -2980,6 +2992,9 @@ export class LiveCommandPage {
     this.handoffAgain.set(false);
     this.handoffTried.set(false);
     this.receiverChoices.set([]);
+    this.followers.set([]);
+    this.followersState.set('');
+    this.cannotFollow.set({});
     this.resourceTried.set(false);
     this.capError.set('');
     this.acknowledgement.set('');
@@ -3033,6 +3048,10 @@ export class LiveCommandPage {
       this.clear();
       this.busy.set(false);
       this.error.set(describeError(e));
+      return;
+    }
+    if (e instanceof ApiError && this.view === 'closure' && FOLLOWER_REFUSED.includes(e.code) && this.followerProblem()) {
+      this.error.set('Who follows it up: ' + this.followerProblem() + ' Nothing was sent; your entries are kept.');
       return;
     }
     const shortfall = e instanceof ApiError && e.code === 'CAPABILITY_SHORTFALL' ? this.shortfallText(e) : null;
@@ -4906,10 +4925,168 @@ export class LiveCommandPage {
   whyNotMissing() {
     return !this.closure().handoff_required && !this.closure().no_handoff_reason.trim();
   }
+  /**
+   * Coordinator (25 Dec 2026): "Who follows it up" took a typed staff ID, which nobody knows on a disaster day. It is
+   * picked by name now, from the staff set up for the incident's office (GET /staff/command-people, the list the
+   * handover and the teams use; anyone who may open the incident may read it). The server also wants a person whose own
+   * access covers the barangay and the disaster, which that list doesn't say (see `outOfReach`).
+   */
+  readonly followers = signal<PersonChoice[]>([]);
+  /** 'unread': the names could not be read, so the staff ID is typed, with a hint. */
+  readonly followersState = signal<'' | 'loading' | 'ready' | 'unread'>('');
+  /** Staff who can't follow this incident up, with why. They are not offered; one chosen before says so. */
+  readonly cannotFollow = signal<Record<string, string>>({});
+  readonly cannotFollowIds = computed(() => Object.keys(this.cannotFollow()));
+  private followersKey = '';
+  /** The office, barangay and disaster to list staff for, while the closure asks who follows it up; else ''. */
+  readonly followersFor = computed(() => {
+    const i = this.bundle()?.incident;
+    return i && this.view === 'closure' && this.closure().outcome === 'unable_to_complete' && !this.closureSent()
+      ? [i.office_id, i.barangay, i.event_id ?? ''].join('|')
+      : '';
+  });
+  async loadFollowers() {
+    const i = this.bundle()?.incident,
+      key = this.followersFor(),
+      epoch = this.epoch;
+    if (!i || !key) return;
+    const stale = () => epoch !== this.epoch || key !== this.followersKey;
+    this.followersKey = key;
+    this.followersState.set('loading');
+    this.cannotFollow.set({});
+    try {
+      const { items } = await this.api.responders(i.office_id, this.controller?.signal);
+      const out = await this.outOfReach(i);
+      if (stale()) return;
+      const me = this.context()?.person_id,
+        office = this.officeName(i.office_id);
+      this.people.update((all) => ({ ...all, ...Object.fromEntries(items.map((p) => [i.office_id + '|' + p.person_id, p.name])) }));
+      this.cannotFollow.set(out);
+      this.followers.set(
+        items.map((p) => ({
+          id: p.person_id,
+          name: p.name,
+          note: [p.person_id === me ? 'You' : '', p.role, office].filter(Boolean).join(' · '),
+        })),
+      );
+      this.followersState.set('ready');
+    } catch {
+      if (stale()) return;
+      this.followersState.set('unread');
+      void this.nameFollower(this.closure().followup_owner_person_id);
+    }
+  }
+  /**
+   * Of the office's staff, those who can't open this incident: their barangays or disasters don't cover it, or their role
+   * has no Command & response. Known only to someone who may open Office access; for anyone else the server says it when
+   * the closure is sent (`followerRefusal`).
+   */
+  private async outOfReach(i: CommandCase): Promise<Record<string, string>> {
+    const domain = domainSpec('command'),
+      out: Record<string, string> = {};
+    if (!domain || this.access.viewingAs?.() || officeAccessGate(this.access.current()) !== 'ok') return out;
+    try {
+      const [staff, { holdings }] = await Promise.all([
+        this.officeAccess.staff(this.controller?.signal),
+        this.officeAccess.holdings(domain, this.controller?.signal),
+      ]);
+      for (const s of staff) {
+        const scope = (s.person as Partial<Person> | undefined)?.scope,
+          events = s.super_admin ? null : holdings.get(s.person_id)?.extra;
+        if (Array.isArray(scope) && !scope.includes(i.barangay)) out[s.person_id] = 'can’t open reports of Brgy. ' + i.barangay;
+        else if (i.event_id && events && !events.includes(i.event_id)) out[s.person_id] = 'isn’t assigned to ' + this.incidentDisaster(i);
+        else if (s.person && !s.super_admin && !hasFunction(s.person, domain)) out[s.person_id] = 'can’t open Command & response';
+      }
+      return out;
+    } catch {
+      // A help, never a blocker: the office's whole list is offered, and the server checks the person.
+      return {};
+    }
+  }
+  private incidentDisaster(i: CommandCase) {
+    return this.events().find((e) => e.id === i.event_id)?.name ?? 'this disaster';
+  }
+  /** Someone chosen whose name the list didn't give: a typed staff ID, or the person on a closure that was sent. */
+  private readonly followerToName = computed(() => {
+    const i = this.bundle()?.incident,
+      c = this.closure(),
+      id = c.followup_owner_person_id;
+    if (!i || !id || c.outcome !== 'unable_to_complete' || !['closure', 'closure-review'].includes(this.view)) return '';
+    if (this.view === 'closure' && !this.closureSent() && this.followersState() !== 'ready') return '';
+    return this.receiverName(id, i.office_id) ? '' : id;
+  });
+  /** Looks one person up by staff ID, and says so when they can't follow this incident up. */
+  async nameFollower(id: string | null) {
+    const i = this.bundle()?.incident,
+      epoch = this.epoch;
+    if (!i || !id || this.receiverName(id, i.office_id)) return;
+    const key = i.office_id + '|' + id;
+    this.finding.update((all) => [...new Set([...all, key])]);
+    try {
+      const p = await this.api.person(id, i.office_id, this.controller?.signal);
+      if (epoch === this.epoch) this.people.update((all) => ({ ...all, [key]: p.name }));
+    } catch (e) {
+      // With no list either, a 404 may only mean this server can't look names up: the server checks the ID when it is sent.
+      const unknown = e instanceof ApiError && (e.code === 'INVALID_RESPONDER' || (e.status === 404 && this.followersState() === 'ready'));
+      if (epoch === this.epoch && unknown && !this.closureSent())
+        this.cannotFollow.update((all) => ({ ...all, [id]: 'doesn’t belong to anyone set up for ' + this.officeName(i.office_id) }));
+    } finally {
+      if (epoch === this.epoch) this.finding.update((all) => all.filter((k) => k !== key));
+    }
+  }
+  /** Who follows it up, by name; their staff ID in words only while no name is known. */
+  followerWords(id: string) {
+    const office = this.bundle()?.incident.office_id ?? '',
+      name = this.receiverName(id, office);
+    if (name) return name;
+    if (this.finding().includes(office + '|' + id)) return 'Looking up the name…';
+    return id === this.context()?.person_id ? 'You' : staffIdWords(id);
+  }
+  /** Why the person chosen can't follow it up, or ''. */
+  readonly followerProblem = computed(() => {
+    const id = this.closure().followup_owner_person_id,
+      why = id && this.cannotFollow()[id];
+    return why ? `${this.followerWords(id)} ${why}. Choose someone else.` : '';
+  });
+  /** The box is empty after Send for approval was pressed, or the person in it can't follow the incident up. */
+  followerBad() {
+    return (this.closureTried() && !this.closure().followup_owner_person_id) || !!this.followerProblem();
+  }
+  setFollower(id: string | null | undefined) {
+    this.setClosure('followup_owner_person_id', id?.trim() || null);
+  }
+  /**
+   * The server refused the person chosen to follow it up: the box says so by name and they are not offered again. Its 403
+   * about the disaster has the same code as the sender's own lost access, so the incident is read once more: still open to
+   * the sender means it is about the person chosen, and the page stays.
+   */
+  private async followerRefusal(i: CommandCase, id: string | null, e: unknown): Promise<unknown> {
+    if (!id || !(e instanceof ApiError)) return e;
+    const event = e.code === 'COMMAND_EVENT_OUT_OF_SCOPE' && id !== this.context()?.person_id;
+    if (!event && !FOLLOWER_REFUSED.includes(e.code)) return e;
+    if (event) {
+      try {
+        await this.api.get(i.id, this.controller?.signal);
+      } catch {
+        return e;
+      }
+    }
+    const why = event
+      ? 'isn’t assigned to ' + this.incidentDisaster(i)
+      : e.code === 'INVALID_RESPONDER'
+        ? 'isn’t an active staff member'
+        : 'isn’t set up for ' + this.officeName(i.office_id) + ' in Brgy. ' + i.barangay;
+    this.cannotFollow.update((all) => ({ ...all, [id]: why }));
+    return event ? new ApiError(400, 'FOLLOWUP_OWNER_OUT_OF_SCOPE', e.serverMessage) : e;
+  }
   proposeClosure() {
     const b = this.bundle();
     if (!b) return;
+    const unable = this.closure().outcome === 'unable_to_complete';
     const missing = [
+      ...(unable && !this.closure().followup_owner_person_id ? ['Who follows it up: choose who.'] : []),
+      ...(unable && this.followerProblem() ? ['Who follows it up: ' + this.followerProblem()] : []),
+      ...(unable && !this.closure().followup.trim() ? ['What still needs to be done: say what is left.'] : []),
       ...(!this.closure().summary.trim() ? ['What was done: say what the team did.'] : []),
       ...(!this.closurePeopleOk() ? ['People helped: enter how many, or 0 if none.'] : []),
       ...(this.exceptionMissing() ? ['Why some proof is missing: ' + this.exceptionNeed()] : []),
@@ -4935,11 +5112,18 @@ export class LiveCommandPage {
       return;
     }
     const payload = {
-      closure: structuredClone(this.closure()),
+      // The follow-up is asked only of a response that could not be completed: an answer hidden since is not sent.
+      closure: { ...structuredClone(this.closure()), ...(unable ? {} : { followup_owner_person_id: null, followup: '' }) },
       public_message: this.publicMessage(),
       ...(b.incident.evacuees_transported ? { expected_admission_revision: this.admissionReview()!.revision } : {}),
     };
-    void this.executeCase('closure', 'Respond', payload, (key) => this.api.closure(b.incident.id, { ...key, ...payload }));
+    void this.executeCase('closure', 'Respond', payload, async (key) => {
+      try {
+        return await this.api.closure(b.incident.id, { ...key, ...payload });
+      } catch (e) {
+        throw await this.followerRefusal(b.incident, payload.closure.followup_owner_person_id, e);
+      }
+    });
   }
   review() {
     const b = this.bundle();
@@ -5076,7 +5260,15 @@ export class LiveCommandPage {
       case 'response':
         return { response: this.response(), handover: this.handoffDraft().summary, ...admission };
       case 'closure':
-        return { closure: this.closure(), public_message: this.publicMessage(), ...admission };
+        return {
+          closure: this.closure(),
+          // The record's own IDs are not shown, so the person chosen goes by name.
+          ...(this.closure().followup_owner_person_id
+            ? { who_follows_it_up: this.followerWords(this.closure().followup_owner_person_id!) }
+            : {}),
+          public_message: this.publicMessage(),
+          ...admission,
+        };
       case 'closure-review':
         return { decision: this.reviewDecision(), reason: this.reviewReason(), public_message: this.publicMessage(), ...admission };
       default:

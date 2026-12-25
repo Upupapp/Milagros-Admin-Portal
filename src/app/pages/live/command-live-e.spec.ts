@@ -82,6 +82,15 @@ const loaded = async (s: ReturnType<typeof setup>) => {
   );
   return s;
 };
+type Setup = ReturnType<typeof setup>;
+/** Someone types in the page (its template is left out here): the change is made by a key press inside it. */
+const typing = (s: Setup, change: () => void, how: 'input' | 'click' = 'input') => {
+  const box = document.createElement('input');
+  (s.fixture.nativeElement as HTMLElement).append(box);
+  box.addEventListener(how, change);
+  box.dispatchEvent(new Event(how, { bubbles: true }));
+  box.remove();
+};
 /** An incident with what applyCase reads. */
 const bundle = (over: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) =>
   ({
@@ -1035,15 +1044,6 @@ describe('Test matrix E and flow improvements on Command & response', () => {
 
 describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before typed work is lost', () => {
   afterEach(() => vi.restoreAllMocks());
-  type Setup = ReturnType<typeof setup>;
-  /** Someone types in the page (its template is left out here): the change is made by a key press inside it. */
-  const typing = (s: Setup, change: () => void, how: 'input' | 'click' = 'input') => {
-    const box = document.createElement('input');
-    (s.fixture.nativeElement as HTMLElement).append(box);
-    box.addEventListener(how, change);
-    box.dispatchEvent(new Event(how, { bubbles: true }));
-    box.remove();
-  };
   const note = (s: Setup, notes: string) => s.page.triage.update((t) => ({ ...t, notes }));
   /** The center admission's own form, as its box fills it in: the page holds what is on it. */
   const writes = (s: Setup, association: string) =>
@@ -1181,5 +1181,246 @@ describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before
       expect(own('/' + view + '/:id').canDeactivate).toEqual([leaveTyped]);
     for (const path of ['', '/command', '/intake']) expect(own(path).canDeactivate).toEqual([leaveTyped]);
     for (const path of ['/queue', '/resources', '/chat/:id']) expect(own(path).canDeactivate).toBeUndefined();
+  });
+});
+
+/**
+ * Coordinator (25 Dec 2026): the closure's "Who follows it up" is picked by name; the staff ID goes behind it. Both servers
+ * (staging 409c87c and main 7f3337e) answer GET /staff/command-people the same way. A server without it keeps the typed ID.
+ */
+describe('Closure that could not be completed: who follows it up', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  const STAFF = [
+    { person_id: 'me', name: 'MDRRMO Staff 2', role: 'Response officer' },
+    { person_id: 'p-3', name: 'MDRRMO Staff 3', role: null },
+    { person_id: 'p-4', name: 'MDRRMO Staff 4', role: 'Dispatcher' },
+    { person_id: 'p-5', name: 'MDRRMO Staff 5', role: null },
+  ];
+  const incident = (over: Record<string, unknown> = {}) =>
+    bundle({ phase: 'responding', barangay: 'Tawad', event_id: 'ev1', response_evidence_ids: ['r1'], ...over });
+  /** The closure step with everything but the follow-up answered. */
+  const closing = async (s: Setup, list: () => Promise<unknown> = async () => ({ items: STAFF })) => {
+    const closure = vi.fn();
+    Object.assign(s.api, { closure });
+    s.api.responders.mockImplementation(list);
+    await loaded(s);
+    vi.spyOn(s.page, 'supporting').mockResolvedValue();
+    s.page['applyCase'](incident());
+    s.page.setClosure('summary', 'Sample: the road was cleared as far as the bridge.');
+    s.page.setClosure('people', 0);
+    s.page.setClosure('no_handoff_reason', 'Sample: no other office needed.');
+    s.fixture.detectChanges();
+    expect(s.api.responders).not.toHaveBeenCalled();
+    s.page.setClosure('outcome', 'unable_to_complete');
+    await until(
+      () => ['ready', 'unread'].includes(s.page.followersState()),
+      () => s.fixture.detectChanges(),
+    );
+    return { ...s, closure };
+  };
+  const settled = (s: Setup) =>
+    until(
+      () => !!s.page.error() && !s.page.writing(),
+      () => s.fixture.detectChanges(),
+    );
+
+  it('both servers: the staff of the incident’s office by name and office, and the ID goes behind the name', async () => {
+    const s = await closing(setup('closure'));
+    expect(s.api.responders.mock.calls[0][0]).toBe('o1');
+    expect(s.page.followersState()).toBe('ready');
+    expect(s.page.followers()).toEqual([
+      { id: 'me', name: 'MDRRMO Staff 2', note: 'You · Response officer · ' + OFFICES[0].name },
+      { id: 'p-3', name: 'MDRRMO Staff 3', note: OFFICES[0].name },
+      { id: 'p-4', name: 'MDRRMO Staff 4', note: 'Dispatcher · ' + OFFICES[0].name },
+      { id: 'p-5', name: 'MDRRMO Staff 5', note: OFFICES[0].name },
+    ]);
+    // This person can't open Office access, so nobody is left out by a guess.
+    expect(s.page.cannotFollowIds()).toEqual([]);
+    s.page.setFollower('p-4');
+    s.page.setClosure('followup', 'Sample: clear the far side of the bridge.');
+    expect(s.page.followerWords('p-4')).toBe('MDRRMO Staff 4');
+    s.closure.mockReturnValue(new Promise(() => {}));
+    s.page.proposeClosure();
+    await until(() => s.closure.mock.calls.length > 0);
+    expect(s.closure.mock.calls[0][1]).toMatchObject({
+      closure: {
+        outcome: 'unable_to_complete',
+        followup_owner_person_id: 'p-4',
+        followup: 'Sample: clear the far side of the bridge.',
+      },
+    });
+    // The names are read once, not again for each answer.
+    expect(s.api.responders).toHaveBeenCalledTimes(1);
+    expect(s.api.person).not.toHaveBeenCalled();
+  });
+  it('someone who may open Office access is offered only staff who can open this report', async () => {
+    const s = setup('closure');
+    const command = person().tabs['sakuna'];
+    s.current.set(
+      person(ALL, {
+        tabs: { sakuna: command, access: { subs: ['permissions', 'admin-users'], items: { Permissions: ['View'] } } },
+      }),
+    );
+    const row = (person_id: string, scope: Person['scope'], tabs: Person['tabs'] = { sakuna: command }) => ({
+      person_id,
+      super_admin: false,
+      person: { superAdmin: false, tabs, scope },
+    });
+    Object.assign(s.officeAccess, {
+      staff: vi.fn().mockResolvedValue([row('me', 'lgu'), row('p-3', ['Bacolod']), row('p-4', ['Tawad']), row('p-5', 'lgu', {})]),
+    });
+    s.officeAccess.holdings.mockResolvedValue({
+      holdings: new Map<string, { extra: string[] | null }>([
+        ['me', { extra: null }],
+        ['p-3', { extra: null }],
+        ['p-4', { extra: ['another'] }],
+        ['p-5', { extra: null }],
+      ]),
+      offices: [],
+    });
+    const { page } = await closing(s);
+    expect(page.cannotFollow()).toEqual({
+      'p-3': 'can’t open reports of Brgy. Tawad',
+      'p-4': 'isn’t assigned to Typhoon Sample',
+      'p-5': 'can’t open Command & response',
+    });
+  });
+  it('asks for the person and what is left before anything is sent, and sends neither once the outcome changes', async () => {
+    const s = await closing(setup('closure'));
+    s.page.proposeClosure();
+    expect(s.page.error()).toContain('Who follows it up: choose who.');
+    expect(s.page.error()).toContain('What still needs to be done: say what is left.');
+    expect(s.page.followerBad()).toBe(true);
+    expect(s.closure).not.toHaveBeenCalled();
+    s.page.setFollower('p-3');
+    expect(s.page.followerBad()).toBe(false);
+    s.page.setClosure('outcome', 'resolved');
+    s.closure.mockReturnValue(new Promise(() => {}));
+    s.page.proposeClosure();
+    await until(() => s.closure.mock.calls.length > 0);
+    expect(s.closure.mock.calls[0][1]).toMatchObject({ closure: { outcome: 'resolved', followup_owner_person_id: null, followup: '' } });
+  });
+  it('a person the server refuses is named, kept on screen and not offered again', async () => {
+    const s = await closing(setup('closure'));
+    s.page.setFollower('p-3');
+    s.page.setClosure('followup', 'Sample: clear the far side of the bridge.');
+    s.closure.mockRejectedValue(new ApiError(400, 'FOLLOWUP_OWNER_OUT_OF_SCOPE', 'x'));
+    s.page.proposeClosure();
+    await settled(s);
+    expect(s.page.error()).toBe(
+      'Who follows it up: MDRRMO Staff 3 isn’t set up for ' +
+        OFFICES[0].name +
+        ' in Brgy. Tawad. Choose someone else. Nothing was sent; your entries are kept.',
+    );
+    expect(s.page.closure().followup_owner_person_id).toBe('p-3');
+    expect(s.page.followerBad()).toBe(true);
+    expect(s.page.cannotFollowIds()).toEqual(['p-3']);
+    // Pressing Send again says the same without asking the server.
+    s.page.proposeClosure();
+    expect(s.closure).toHaveBeenCalledTimes(1);
+    expect(s.page.error()).toContain('MDRRMO Staff 3 isn’t set up for');
+    s.page.setFollower('p-4');
+    expect(s.page.followerBad()).toBe(false);
+  });
+  it('a person without this disaster doesn’t put the page away; the sender’s own lost access still does', async () => {
+    const s = await closing(setup('closure'));
+    const send = () => {
+      s.page.setClosure('followup', 'Sample: clear the far side of the bridge.');
+      s.page.proposeClosure();
+      return settled(s);
+    };
+    s.closure.mockRejectedValue(new ApiError(403, 'COMMAND_EVENT_OUT_OF_SCOPE', 'x'));
+    s.api.get.mockResolvedValue(incident());
+    s.page.setFollower('p-3');
+    await send();
+    expect(s.page.error()).toContain('MDRRMO Staff 3 isn’t assigned to Typhoon Sample. Choose someone else.');
+    expect(s.page.bundle()).not.toBeNull();
+    expect(s.page.closure().summary).toBe('Sample: the road was cleared as far as the bridge.');
+    // The incident no longer opens for the sender either.
+    s.page.error.set('');
+    s.api.get.mockRejectedValue(new ApiError(403, 'COMMAND_EVENT_OUT_OF_SCOPE', 'x'));
+    s.page.setFollower('p-4');
+    await send();
+    expect(s.page.bundle()).toBeNull();
+  });
+  it('a server without the list: the staff ID is typed, and only the server judges it', async () => {
+    const s = await closing(setup('closure'), async () => {
+      throw new ApiError(404, 'NOT_FOUND', 'x');
+    });
+    expect(s.page.followersState()).toBe('unread');
+    typing(s, () => s.page.setFollower(' p-9 '));
+    expect(s.page.closure().followup_owner_person_id).toBe('p-9');
+    // Its name can't be looked up on that server either: no reason to refuse it here.
+    await s.page.nameFollower('p-9');
+    expect(s.page.followerWords('p-9')).toBe('Staff ID p-9');
+    expect(s.page.followerBad()).toBe(false);
+    s.page.setClosure('followup', 'Sample: clear the far side of the bridge.');
+    s.closure.mockRejectedValue(new ApiError(400, 'INVALID_RESPONDER', 'x'));
+    s.page.proposeClosure();
+    await settled(s);
+    expect(s.closure.mock.calls[0][1].closure.followup_owner_person_id).toBe('p-9');
+    expect(s.page.error()).toContain('Who follows it up: Staff ID p-9 isn’t an active staff member. Choose someone else.');
+    expect(s.page.closure().followup_owner_person_id).toBe('p-9');
+    // The names come back: the box becomes the picker, with what was typed still chosen.
+    s.api.responders.mockResolvedValue({ items: [...STAFF, { person_id: 'p-9', name: 'MDRRMO Staff 9', role: null }] });
+    await s.page.loadFollowers();
+    expect(s.page.followersState()).toBe('ready');
+    expect(s.page.followerWords('p-9')).toBe('MDRRMO Staff 9');
+    expect(s.page.closure().followup_owner_person_id).toBe('p-9');
+  });
+  it('an ID typed in the picker that belongs to nobody in the office is said on the spot', async () => {
+    const s = await closing(setup('closure'));
+    s.page.setFollower('p-9');
+    await until(
+      () => !!s.page.followerProblem(),
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.api.person.mock.calls[0].slice(0, 2)).toEqual(['p-9', 'o1']);
+    expect(s.page.followerProblem()).toBe('Staff ID p-9 doesn’t belong to anyone set up for ' + OFFICES[0].name + '. Choose someone else.');
+  });
+  it('picked or typed, it asks before leaving and stays when someone else changes the incident', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    for (const list of [async () => ({ items: STAFF }), async () => Promise.reject(new ApiError(404, 'NOT_FOUND', 'x'))]) {
+      localStorage.clear();
+      ask.mockClear();
+      const s = await loaded(setup('closure'));
+      s.api.responders.mockImplementation(list);
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      const open = {
+        outcome: 'unable_to_complete',
+        summary: 'Sample: the road was cleared as far as the bridge.',
+        people: 0,
+        evidence_ids: [],
+        exception: '',
+        handoff_required: false,
+        no_handoff_reason: 'Sample: no other office needed.',
+        followup_owner_person_id: null,
+        followup: 'Sample: clear the far side of the bridge.',
+      };
+      s.page['applyCase'](incident({ closure: open }));
+      await until(
+        () => ['ready', 'unread'].includes(s.page.followersState()),
+        () => s.fixture.detectChanges(),
+      );
+      expect(s.page.typed.leave()).toBe(true);
+      typing(s, () => s.page.setFollower('p-3'), s.page.followersState() === 'ready' ? 'click' : 'input');
+      expect(s.page.typed.leave()).toBe(false);
+      expect(ask).toHaveBeenCalledTimes(1);
+      s.api.get.mockResolvedValue(incident({ closure: open, version: 2, updated_at: '2026-12-24T02:00:00Z' }));
+      await s.page['pollCase']();
+      await s.page.compare();
+      expect(s.page.typedHere()).toMatchObject({
+        who_follows_it_up: s.page.followersState() === 'ready' ? 'MDRRMO Staff 3' : 'Staff ID p-3',
+      });
+      await s.page.keepMine();
+      expect(s.page.bundle()!.incident.version).toBe(2);
+      expect(s.page.closure().followup_owner_person_id).toBe('p-3');
+      expect(s.page.typed.dirty()).toBe(true);
+      TestBed.resetTestingModule();
+    }
   });
 });
