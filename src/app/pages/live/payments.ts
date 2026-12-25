@@ -294,6 +294,8 @@ export class LivePayments {
       this.confirming.set(null);
       this.notice.set(done);
       this.toasts.success(done);
+      // After a refund the fee can wait at the counter again, as a new payment that this answer doesn't carry.
+      if (this.pendingAction === 'refund') await this.load();
     } catch (e) {
       this.refunding.set(null);
       this.confirming.set(null);

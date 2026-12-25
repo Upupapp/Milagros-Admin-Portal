@@ -694,8 +694,11 @@ describe('services from the server (API mode, A3)', () => {
     );
     expect((field('Why is it refunded?') as unknown as HTMLTextAreaElement).rows).toBe(3);
     type(field('Why is it refunded?'), 'Recorded on the wrong request.');
+    const reads = calls('/staff/payments').length;
     click('Refund', '[role=alertdialog] button.danger');
-    await settle(() => calls('/staff/payments/pay-9/refund', 'POST').length === 1 && text().includes('Refunded'));
+    // The list is read again afterwards: the fee can wait at the counter again, as a new payment (review, 25 Dec 2026).
+    await settle(() => calls('/staff/payments').length > reads && text().includes('PAY-2026-0009 refunded.'));
+    expect(calls('/staff/payments/pay-9/refund', 'POST').length).toBe(1);
   });
 
   it('shows a view-only person the request and the service with no actions', async () => {

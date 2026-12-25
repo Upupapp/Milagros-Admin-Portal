@@ -252,6 +252,29 @@ describe('Transactions on a slow line (review, 25 Dec 2026)', () => {
     t.tick();
     expect(ask('PAY-2026-0004').value).toBe('');
   });
+
+  it('reads the list again after a refund, so a fee that waits at the counter again is on it', async () => {
+    const paid = pay('2', { status: 'paid', paid_at: '2026-11-17T02:00:00Z', request_status: 'Under Verification' });
+    const refunded = { ...paid, status: 'refunded', refunded_centavos: 15500, version: 2 } as Payment;
+    const again = pay('5', { request_status: 'Under Verification' });
+    const payments = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [paid], next_cursor: null })
+      .mockResolvedValue({ items: [again, refunded], next_cursor: null });
+    const t = transactions(treasurer, [], { payments, refund: vi.fn().mockResolvedValue(refunded) });
+    await until(() => !!t.row('PAY-2026-0002'), t.tick);
+    t.button(t.row('PAY-2026-0002'), 'Refund')!.click();
+    t.tick();
+    const reason = dialog()!.querySelector('textarea')!;
+    reason.value = 'Recorded on the wrong request.';
+    reason.dispatchEvent(new Event('input'));
+    t.tick();
+    t.button(dialog()!, 'Refund')!.dispatchEvent(new Event('click'));
+    await until(() => !!t.row('PAY-2026-0005'), t.tick);
+    expect(t.button(t.row('PAY-2026-0005'), 'Mark paid')).toBeTruthy();
+    expect(t.row('PAY-2026-0002').textContent).toContain('Refunded');
+    expect(t.text()).toContain('PAY-2026-0002 refunded.');
+  });
 });
 
 describe('FE-18 (QA-02 LOW) Transactions names the service, not its access item', () => {
