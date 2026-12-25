@@ -1,6 +1,7 @@
 import { plainKey } from '../../core/plain-words';
 import { DidNote } from '../../core/did-note';
 import {
+  ONLY_APPROVER_NOTE,
   OPENING_PLANS,
   hasOpening,
   openingPlanFor,
@@ -20,6 +21,7 @@ import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
 import {
   CentreReadinessApi,
   isReadinessPhysicalExecution,
+  sentByThisPerson,
   RPhysicalExecution,
   RView,
   RMaterial,
@@ -30,6 +32,7 @@ import {
   RDeclaration,
 } from '../../core/centre-readiness-api';
 import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
+import { noAnswer } from '../../core/lost-answer';
 import { plural } from '../../core/overview';
 import { typedWork } from '../../core/typed-work';
 import { Toasts } from '../../core/toast';
@@ -166,6 +169,8 @@ export function readinessSubmitBlockers(reasons: readonly string[]): string[] {
   return reasons.filter((r) => SUBMIT_BLOCKERS.has(r));
 }
 const localDate = (s: string | null) => (s ? manilaInput(s) : '');
+/** The server said no: nothing was saved. Its "too many records to check" is a 503, and just as sure. */
+const definiteNo = (e: unknown) => !noAnswer(e) || (e instanceof ApiError && e.code === 'READINESS_LOCAL_LIMIT');
 @Component({
   selector: 'app-live-centre-readiness',
   imports: [DidNote, BackLink, NotHere, FormsModule, RouterLink, Icon, TabKeys],
@@ -234,6 +239,7 @@ export class LiveCentreReadiness {
   readonly stateLabel = readinessStateLabel;
   readonly actionLabel = readinessActionLabel;
   readonly reasonLabel = readinessReasonLabel;
+  readonly onlyApprover = ONLY_APPROVER_NOTE;
   readonly plans = OPENING_PLANS;
   readonly planNote = openingPlanNote;
   readonly hasOpening = hasOpening;
@@ -263,12 +269,15 @@ export class LiveCentreReadiness {
       can(this.access.current(), 'sakuna', 'Centre readiness', 'Submit centre readiness') &&
       !!this.detail()?.capabilities.submit,
   );
+  /** Whoever sent the center for approval doesn't decide it: both servers say this person may, and only the newer one refuses. */
+  readonly ownSubmission = computed(() => sentByThisPerson(this.detail()));
   readonly canDecide = computed(
     () =>
       this.privateAllowed() &&
       this.actual() &&
       can(this.access.current(), 'sakuna', 'Centre readiness', 'Approve centre readiness') &&
-      !!this.detail()?.capabilities.approve,
+      !!this.detail()?.capabilities.approve &&
+      !this.ownSubmission(),
   );
   readonly currentSubmission = computed(() => {
     const d = this.detail();
@@ -408,6 +417,8 @@ export class LiveCentreReadiness {
   }
   private fail(e: unknown) {
     this.error.set(this.errorMessage(e));
+    // It says who decides, not what this person may see: the center and what was typed stay.
+    if (e instanceof ApiError && e.code === 'READINESS_SELF_DECISION') return;
     if (e instanceof ApiError && [401, 403].includes(e.status)) {
       this.clearPrivate();
       this.rows.set([]);
@@ -792,9 +803,10 @@ export class LiveCentreReadiness {
     const d = this.detail();
     if (!d) return;
     const epoch = this.epoch,
+      key = this.storageKey(),
       p: Pending = { namespace: 'S05-READINESS-1', uuid: crypto.randomUUID(), centre: d.centre.id, kind, actor: this.actor() };
     try {
-      sessionStorage.setItem(this.storageKey(), JSON.stringify(p));
+      sessionStorage.setItem(key, JSON.stringify(p));
     } catch {
       this.storageError.set(true);
       this.error.set('Save-status protection is unavailable. Nothing was sent.');
@@ -805,41 +817,28 @@ export class LiveCentreReadiness {
     this.error.set('');
     this.diagnosticCode.set('');
     this.notice.set('');
+    let answered = false;
     try {
       const outcome = await send(p);
+      answered = true;
       if (epoch !== this.epoch) return;
       this.accept(outcome, p);
     } catch (e) {
-      if (epoch !== this.epoch) return;
-      // This is the newly generated UUID's first dispatch only; recovery never clears an uncertain marker on rejection.
-      const rejected =
-        e instanceof ApiError &&
-        ([400, 422].includes(e.status) ||
-          (e.status === 403 &&
-            [
-              'MISSING_ACTION',
-              'NO_ACCESS',
-              'OUT_OF_SCOPE',
-              'READINESS_ASSIGNMENT_REQUIRED',
-              'READINESS_ACTUAL_ACTOR',
-              'STAFF_ONLY',
-            ].includes(e.code)) ||
-          (e.status === 409 &&
-            [
-              'VERSION_CONFLICT',
-              'READINESS_MATERIAL_CONFLICT',
-              'READINESS_BASIS_CHANGED',
-              'READINESS_SUBMISSION_CHANGED',
-              'READINESS_RESUBMISSION_REQUIRED',
-              'READINESS_PREPARER_CHANGED',
-              'READINESS_NOT_APPLICABLE',
-              'READINESS_OPENING_EXISTS',
-              'READINESS_OPENING_UNKNOWN',
-              'READINESS_RECONCILIATION_REQUIRED',
-              'READINESS_DECLARATION_REQUIRED',
-            ].includes(e.code)));
+      // Only the answer to this first sending counts; a later check of an unknown result never clears its mark. Whatever
+      // either server refused was not saved, so no mark stays to lock every center in this tab (final check, 25 Dec 2026:
+      // READINESS_SELF_DECISION was missing from a list of known refusals). A refusal that signs the person out, or that
+      // comes once they opened another center, takes its mark away too.
+      const rejected = !answered && definiteNo(e),
+        shown = rejected && this.dropMark(key, p);
+      if (epoch !== this.epoch) {
+        if (!shown) return;
+        // Another center is open by now, with this save marked as unknown: it says how that ended.
+        const centre = this.centreLabel(p.centre);
+        this.notice.set('');
+        this.error.set('Nothing was saved' + (centre ? ' for ' + centre : '') + ': your last save was refused. ' + this.errorMessage(e));
+        return;
+      }
       if (rejected) {
-        this.clearPending();
         if (e instanceof ApiError && e.status === 409) {
           this.conflict.set(true);
           this.error.set(this.errorMessage(e));
@@ -902,6 +901,18 @@ export class LiveCentreReadiness {
     } catch {
       this.storageError.set(true);
     }
+  }
+  /** The mark of a refused save goes from the browser, under whoever sent it, and from the page. True when the page showed it. */
+  private dropMark(key: string, p: Pending): boolean {
+    const shown = this.pending()?.uuid === p.uuid;
+    try {
+      const kept = sessionStorage.getItem(key);
+      if (kept && (JSON.parse(kept) as Pending).uuid === p.uuid) sessionStorage.removeItem(key);
+      if (shown) this.pending.set(null);
+    } catch {
+      this.storageError.set(true);
+    }
+    return shown;
   }
   async recover() {
     const p = this.pending(),

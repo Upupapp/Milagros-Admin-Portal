@@ -65,13 +65,20 @@ import {
   RTotals,
   RView,
   approvalEndsNote,
+  sentByThisPerson,
 } from '../../core/centre-readiness-api';
 import { CentreConfigurationApi, OHistory, OView, SETUP_PART_COUNT, resultOf, setupParts } from '../../core/centre-configuration-api';
 import { LiveCentreConfiguration } from './centre-configuration';
 import { CentreInside } from './centre-inside';
 import { CentreTeam } from './centre-team';
 import { plural } from '../../core/overview';
-import { OPENING_PLANS, openingPlanFor, openingPlanProblem, readinessActionLabel } from '../../core/centre-readiness-copy';
+import {
+  ONLY_APPROVER_NOTE,
+  OPENING_PLANS,
+  openingPlanFor,
+  openingPlanProblem,
+  readinessActionLabel,
+} from '../../core/centre-readiness-copy';
 import { DISASTER_SUBS, DisastersApi, PINNED_LIMIT, PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
 import { destinationUrl, mapPoint, viewportTiles } from '../../core/centre-map';
 import { load as loadPref, save as savePref } from '../../core/persist';
@@ -1831,12 +1838,11 @@ export class LiveCentreProfiles {
     if (!this.canSend() && s !== 'approved' && s !== 'submitted') return asked + senders + (fix ? ' Still missing in Setup:' : '');
     if (s === 'approved')
       return d?.material?.expires ? 'Until ' + this.dateOnly(d.material.expires) + ', when its evidence ends' : 'No end date';
-    if (s === 'submitted')
-      return this.readiness()?.capabilities.approve
-        ? 'Review it to approve or ask for changes.'
-        : this.ownSubmission()
-          ? 'Waiting for the center’s approver. If that is you, choose another approver in Manager and approver.'
-          : 'Waiting for the center’s approver (see Manager and approver).';
+    if (s === 'submitted') {
+      const approves = this.readiness()?.capabilities.approve;
+      if (this.ownSubmission()) return 'You sent this, so another approver decides it.' + (approves ? ' ' + ONLY_APPROVER_NOTE : '');
+      return approves ? 'Review it to approve or ask for changes.' : 'Waiting for the center’s approver (see Manager and approver).';
+    }
     if (s === 'changes') return asked + (fix ? 'Fix these, then send again:' : 'Send it again when ready.') + who;
     if (s === 'changed') return (fix ? 'Send it again once these are fixed:' : 'Send it for approval again.') + who;
     if (s === 'new') return (fix ? 'Fix these in Setup first:' : 'Room limits and what each room can take come from Setup.') + who;
@@ -1983,9 +1989,9 @@ export class LiveCentreProfiles {
    * for both); the server checks this too.
    */
   ownSubmission() {
-    const r = this.readiness();
-    return !!r?.declaration?.submission && r.declaration.submission.preparer_person_id === r.actor.person_id;
+    return sentByThisPerson(this.readiness());
   }
+  readonly onlyApprover = ONLY_APPROVER_NOTE;
   async decide(decision: 'approved' | 'changes_requested') {
     const r = this.readiness(),
       d = r?.declaration,

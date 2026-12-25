@@ -1037,6 +1037,8 @@ describe('center page: Readiness sends what Setup holds', () => {
       declaration: { ...sent.declaration, submission: { ...sent.declaration.submission, preparer_person_id: 'actor' } },
     });
     expect(p.ownSubmission()).toBe(true);
+    // The card says who decides and how to go on, never "Review it to approve" (D1, 25 Dec 2026).
+    expect(p.readySub()).toContain('You sent this, so another approver decides it. If you are its only approver, ask the center’s manager');
     // Data review (24 Dec 2026): the one who sent it neither approves nor asks for changes (403 READINESS_SELF_DECISION).
     decide.mockClear();
     p.openReview();

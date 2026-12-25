@@ -5,7 +5,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { keepInAddress } from '../../core/address-filters';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfilesApi, ManagedCentre, normalizedReportedServices } from '../../core/centre-profiles-api';
-import { CentreReadinessApi, RTotals, RView } from '../../core/centre-readiness-api';
+import { CentreReadinessApi, RTotals, RView, sentByThisPerson } from '../../core/centre-readiness-api';
 import { readinessReasonLabel } from '../../core/centre-readiness-copy';
 import { tabByKey } from '../../core/nav';
 import { printSheet } from '../../core/print';
@@ -59,6 +59,7 @@ export function readinessNow(v: Pick<RView, 'declaration' | 'counter'> & { appli
   return d?.state === 'submitted' ? 'waiting' : 'not-set-up';
 }
 type ReadinessRecord = Pick<RView, 'declaration' | 'counter'> & {
+  actor?: RView['actor'];
   applicability?: RView['applicability'];
   capabilities?: RView['capabilities'];
 };
@@ -77,12 +78,13 @@ export function lapseReason(v: ReadinessRecord): string {
 }
 /**
  * R13: what this person can do on the readiness page to get a lapsed approval back, from the server's answer for the
- * center: send it again (its manager or the MDRRMO), or review what was sent (its approver); '' when neither.
+ * center: send it again (its manager or the MDRRMO), or review what was sent (its approver, unless they sent it
+ * themselves: nobody approves their own work); '' when neither.
  */
 export function reapproval(v: ReadinessRecord): '' | 'send' | 'review' {
   const k = v.capabilities;
   if (!k) return '';
-  if (v.declaration?.state === 'submitted') return k.approve ? 'review' : '';
+  if (v.declaration?.state === 'submitted') return k.approve && !sentByThisPerson(v) ? 'review' : '';
   return k.prepare && k.submit ? 'send' : '';
 }
 

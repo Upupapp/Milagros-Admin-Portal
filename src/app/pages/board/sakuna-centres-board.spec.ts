@@ -182,6 +182,17 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     expect(reapproval({ declaration: { state: 'submitted' }, counter: null, capabilities: can(true, false) } as never)).toBe('');
     expect(reapproval({ declaration: { state: 'submitted' }, counter: null, capabilities: can(false, true) } as never)).toBe('review');
     expect(reapproval({ declaration: { state: 'approved' }, counter: null } as never)).toBe('');
+    // D1 (25 Dec 2026): the approver who sent it themselves gets no "Review approval": someone else decides it.
+    const sent = (person: string, user: string) =>
+      reapproval({
+        actor: { user_id: 'my-account', person_id: 'me', viewing_as: false },
+        declaration: { state: 'submitted', submission: { preparer_person_id: person, preparer_user_id: user } },
+        counter: null,
+        capabilities: can(true, true),
+      } as never);
+    expect(sent('me', 'my-account')).toBe('');
+    expect(sent('someone-else', 'my-account')).toBe('');
+    expect(sent('someone-else', 'other-account')).toBe('review');
   });
 
   it('opens filtered from the URL: Can take people now leaves out lapsed, not set up and full centers', async () => {

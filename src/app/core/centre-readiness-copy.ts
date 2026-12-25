@@ -1,4 +1,5 @@
 import type { RBasis, RCounter, RView } from './centre-readiness-api';
+import { serverCopy } from './error-copy';
 import { num } from './money';
 
 /** Staff copy only. Wire values and authority decisions stay unchanged. */
@@ -79,6 +80,12 @@ const reasons: Record<string, string> = {
   READINESS_SOURCE_CHANGED: 'The source changed. Compare the latest details, review and send the current material again.',
   READINESS_SYNTHETIC_SOURCE: 'This source can’t be used for readiness. Use the center’s own records.',
 };
+/**
+ * For the approver who sent the center themselves (final check, 25 Dec 2026): the way on that works. Choosing another
+ * approver then does not: it ends the sender's own part, and the server takes only a center that is sent again.
+ */
+export const ONLY_APPROVER_NOTE =
+  'If you are its only approver, ask the center’s manager to save it and send it in Center readiness. Then you can approve it.';
 export function readinessStateLabel(value?: string | null): string {
   return value ? (states[value] ?? 'Status unavailable') : 'No declaration';
 }
@@ -98,7 +105,12 @@ export function readinessReasonLabel(code: string, state?: string): string {
     return 'The saved draft is not submitted yet. Review it, then submit it for MDRRMO approval.';
   if (code === 'APPROVED_MATERIAL_CHANGED' && (state === 'draft' || state === 'submitted'))
     return 'The earlier approval no longer applies: newer material was saved.';
-  return reasons[code] ?? 'Readiness could not be confirmed. Review the source and current center details before you continue.';
+  // A refusal this page has no words of its own for (the newer server's READINESS_SELF_DECISION) reads as everywhere else.
+  return (
+    reasons[code] ??
+    serverCopy(code, null) ??
+    'Readiness could not be confirmed. Review the source and current center details before you continue.'
+  );
 }
 
 /** How a readiness declaration treats the opening count (the server's `opening.intent`). */

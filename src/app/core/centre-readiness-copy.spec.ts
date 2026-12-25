@@ -24,6 +24,11 @@ describe('staff readiness guidance', () => {
       expect(readinessReasonLabel('APPROVED_MATERIAL_CHANGED', state)).not.toContain('submit a new material revision');
     }
     expect(readinessReasonLabel('APPROVED_MATERIAL_CHANGED', 'approved')).toContain('submit a new material revision');
+    // The newer server's refusals this page has no words of its own for read as in every other message (D1, 25 Dec 2026).
+    expect(readinessReasonLabel('READINESS_SELF_DECISION')).toBe(
+      'You sent this center for approval, so another approver decides it. You can still save a new revision.',
+    );
+    expect(readinessReasonLabel('READINESS_DESIGNATION_CHANGED')).toContain('Ask the Super Admin');
     const unknown = readinessReasonLabel('FUTURE_NOT_READY');
     expect(unknown).toContain('could not be confirmed');
     expect(unknown).not.toContain('FUTURE_NOT_READY');
