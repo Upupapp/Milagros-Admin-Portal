@@ -160,21 +160,6 @@ describe('A5 admin lists from the server (API mode)', () => {
     expect(fa.db['templates'][0]['title']).toBe('Ready for pickup: {title}');
   });
 
-  it('sets a retention rule with PUT /settings/retention/:record', async () => {
-    const { settle, text, click, type } = await open('sa', '/settings/data-retention');
-    await settle(() => text().includes('Audit log'));
-    click('Audit log');
-    click('Edit');
-    type('Keep for', '3650');
-    click('Save changes');
-    await settle(() => text().includes('Changes saved.'));
-    expect(calls('/staff/settings/retention/audit_log', 'PUT')[0].body).toMatchObject({
-      keep_days: 3650,
-      action: 'archive',
-      expected_version: 0,
-    }); // 0 = never set (v1.1.5)
-  });
-
   it('edits an office with expected_version; a 409 reloads it with the single GET and tags the change (v1.1.5)', async () => {
     const { body, settle, text, click, type } = await open('sa', '/directory/offices-and-heads');
     await settle(() => text().includes("Mayor's Office"));

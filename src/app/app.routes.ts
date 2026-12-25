@@ -1449,9 +1449,9 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         canDeactivate: [leaveTyped],
-        data: { tab: 'settings', sub: 'data-retention', area: 'retention' },
+        data: { tab: 'settings', sub: 'data-retention' },
         title: 'Data retention · Milagros Admin',
-        loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
+        loadComponent: () => import('./pages/live/retention-live').then((m) => m.LiveRetention),
       },
       {
         path: 'settings/barangays',
