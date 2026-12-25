@@ -32,7 +32,7 @@ import { PlanStock, fromSites, fromUnits, planError, planProblem, toSites, toUni
 import { unitFor } from '../../core/relief-qty';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import { CurrentRound, canStartRound } from '../../core/relief-current-round';
-import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
+import { reliefCatalogueShown, seesAllRelief } from '../../core/relief-catalogue-access';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { nextOperationCode, operationWord } from '../../core/relief-cycle-code';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
@@ -130,6 +130,10 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
       </div>
     } @else if (current.rows() !== null && !mayStart()) {
       <p class="rnote" role="status">Starting a relief operation needs Manage relief catalogue and the right to publish the allowance of every relief program. Ask the Super Admin if you need it.</p>
+    } @else if (programsHidden() && !done() && !busy()) {
+      <!-- Found with an office head on staging (22 Dec 2026): programs exist, but none is assigned to this person. 25 Dec
+           2026: they could still start an operation that no program joins, so nobody could send a request to it. -->
+      <p class="rnote warn" role="status">You can’t see the relief programs because you aren’t assigned to one yet. Ask your office head or the Super Admin. Without a program, a new operation would get no requests.</p>
     } @else if (done(); as d) {
       @if (d.draft) {
         <app-saved-card
@@ -198,12 +202,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
           } @else {
             <!-- 19 Dec 2026: no relief program yet (a new system). The first operation is made here, then a program gets its
                  allowance on the operation's own page (Add a program). -->
-            @if (programsHidden()) {
-              <!-- Found with an office head on staging (22 Dec 2026): programs exist, but none is assigned to this person. -->
-              <p class="now">You can’t see the relief programs because you aren’t assigned to one yet. Ask your office head or the Super Admin.</p>
-            } @else {
-              <p class="now">No program gives relief yet. Start an operation, then set what families get.</p>
-            }
+            <p class="now">{{ ownOnly() ? 'No program you can see gives relief yet.' : 'No program gives relief yet.' }} Start an operation, then set what families get.</p>
             @if (offices(); as list) {
               <label class="rfield"
                 >Office<span class="req-mark" aria-hidden="true">*</span><select name="round-office" aria-required="true" [ngModel]="office()" (ngModelChange)="office.set($event); touched.set(true)" [disabled]="busy()">
@@ -477,6 +476,8 @@ export class ReliefNextRoundPage {
   readonly mayStart = computed(() =>
     canStartRound(reliefCatalogueShown(this.access, this.config), this.current.rows(), this.current.complete()),
   );
+  /** D2 (25 Dec 2026): only the Super Admin is sent every relief program. */
+  protected readonly ownOnly = computed(() => !seesAllRelief(this.access));
   protected readonly day = fmtDate;
   protected openEnded(r: { opens_at: string; closes_at: string }) {
     return Date.parse(r.closes_at) - Date.parse(r.opens_at) > 200 * 86400_000;
@@ -1051,7 +1052,7 @@ export class ReliefNextRoundPage {
   async start(asDraft = false) {
     this.clock.tick();
     const kind = this.kind();
-    if (!kind || this.problem() || this.planProblem() || this.busy() || !this.mayStart()) return;
+    if (!kind || this.problem() || this.planProblem() || this.busy() || !this.mayStart() || this.programsHidden()) return;
     const programs = asDraft ? [] : this.moving(),
       draft = this.draftOf(),
       office = this.officeId(),

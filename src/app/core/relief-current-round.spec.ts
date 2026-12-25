@@ -33,6 +33,10 @@ describe('canStartRound (relief plan B2)', () => {
     expect(canStartRound(true, [], false)).toBe(false);
     expect(canStartRound(true, [row(true)], false)).toBe(true);
   });
+  it('does not offer it to someone who can open no relief program: no program would join it (25 Dec 2026)', () => {
+    expect(canStartRound(true, [], true, false)).toBe(false);
+    expect(canStartRound(true, [row(true)], true, false)).toBe(true);
+  });
   it('waits while the programs are still being read', () => {
     expect(canStartRound(true, null)).toBe(false);
   });

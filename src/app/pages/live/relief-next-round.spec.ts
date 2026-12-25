@@ -295,12 +295,20 @@ describe('New relief operation with no relief program yet (19 Dec 2026)', () => 
     expect(text).toContain(
       'You can’t see the relief programs because you aren’t assigned to one yet. Ask your office head or the Super Admin.',
     );
-    expect(text).not.toContain('No program gives relief yet');
+    expect(text).not.toContain('gives relief yet');
+    // 25 Dec 2026: and nothing can be started: no program would join it, so nobody could send a request to it.
+    expect(text).toContain('Without a program, a new operation would get no requests.');
+    expect(text).not.toContain('What is the new operation for?');
+    none.page.office.set(office);
+    none.page.choose('regular');
+    await none.page.start();
+    expect(none.api.createCycle).not.toHaveBeenCalled();
     TestBed.resetTestingModule();
     const some = await setup({ assignments: [{ scope: { kind: 'tulong_overall' } }] });
     await vi.waitFor(() => expect(some.intakes.context).toHaveBeenCalled());
     expect(some.page.programsHidden()).toBe(false);
-    expect(some.render()).toContain('No program gives relief yet');
+    expect(some.render()).toContain('No program you can see gives relief yet. Start an operation');
+    expect(some.render()).toContain('What is the new operation for?');
   });
 
   it('does not offer the first operation when the programs could not all be read', async () => {

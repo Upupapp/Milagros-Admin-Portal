@@ -369,7 +369,9 @@ export class ReliefOperationsPage {
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics'),
   );
   readonly catalogue = computed(() => reliefCatalogueShown(this.access, this.config));
-  readonly mayStart = computed(() => canStartRound(this.catalogue(), this.current.rows(), this.current.complete()));
+  readonly mayStart = computed(() =>
+    canStartRound(this.catalogue(), this.current.rows(), this.current.complete(), !this.ownOnly() || this.current.summaries().length > 0),
+  );
   /** Who may start one is known only once the programs are read: until then the empty list doesn't say "ask". */
   readonly startKnown = computed(() => Array.isArray(this.current.rows()));
   /** Anyone but the Super Admin is sent only their own relief office's operations and their own programs (D2). */

@@ -338,7 +338,9 @@ export class ReliefOperationDetailPage {
   /** Barangay names by ID, read only when the operation names its barangays. */
   readonly barangayNames = signal(new Map<string, string>());
   /** Relief stage C: New operation opens for someone who can start one (the same check as Operations' New operation). */
-  readonly mayStart = computed(() => canStartRound(this.catalogue(), this.current.rows(), this.current.complete()));
+  readonly mayStart = computed(() =>
+    canStartRound(this.catalogue(), this.current.rows(), this.current.complete(), !this.ownOnly() || this.current.summaries().length > 0),
+  );
   readonly plan = signal<ReliefPlanRead | null>(null);
   readonly planError = signal('');
   readonly stockNames = signal<ReliefContextInventory | null>(null);

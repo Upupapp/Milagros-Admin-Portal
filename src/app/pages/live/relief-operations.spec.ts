@@ -567,8 +567,12 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
 
     it('the disaster office, with no operation and no program of its own, is never told that none is open, or to start one', async () => {
       const x = await setup([]);
-      expect(x.page.mayStart()).toBe(true);
-      expect(x.render()).toContain('No operation of your relief office is open. Another office may have one.');
+      // No program of theirs could join it, so New operation isn't offered either.
+      expect(x.page.mayStart()).toBe(false);
+      expect(x.el.querySelector('a[href*="/next-round"]')).toBeNull();
+      expect(x.render()).toContain(
+        'No operation of your relief office is open. Another office may have one. If not, ask the Super Admin to start one.',
+      );
       expect(x.render()).not.toContain('No operation is open');
       expect(x.render()).not.toContain('Start one to accept requests');
       x.page.eventId.set('ev-ben');

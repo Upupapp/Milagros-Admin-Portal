@@ -148,9 +148,11 @@ export function getsByOperation(rows: CurrentRoundRow[] | null, summaries: Progr
  * someone who can add operations (Manage relief catalogue, on their own account) and may save and publish the rule of
  * every program it moves. With no relief program yet (a new system) there is nothing to move, so the catalogue right is
  * enough: the first operation is made before any program can be given an allowance (19 Dec 2026). Null: still reading.
+ * `sees` (25 Dec 2026): someone who can open no relief program at all is not on a new system, only not assigned to one:
+ * no program would join the operation they start, so it would get no requests.
  */
-export function canStartRound(catalogue: boolean, rows: CurrentRoundRow[] | null, complete = true): boolean {
+export function canStartRound(catalogue: boolean, rows: CurrentRoundRow[] | null, complete = true, sees = true): boolean {
   // An empty list counts as a new system only when every program was read: a failed read must not offer the first
   // operation to a system that has relief programs.
-  return catalogue && Array.isArray(rows) && (rows.length ? rows.every((r) => r.canMove) : complete);
+  return catalogue && Array.isArray(rows) && (rows.length ? rows.every((r) => r.canMove) : complete && sees);
 }
