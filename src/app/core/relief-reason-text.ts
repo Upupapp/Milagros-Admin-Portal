@@ -79,6 +79,11 @@ const TEXT: Record<string, string> = {
   // Matching the request to a program
   ASSESSMENT_STAGE_REQUIRED: 'Start the review of this request first.',
   MAPPING_OR_PUBLICATION_CHANGED: 'Choose a published program, relief operation and item for this request first.',
+  // 26 Dec 2026: named by a newer server, where the general line above left staff looking for what changed.
+  RELIEF_PROGRAM_ARCHIVED:
+    'This program was archived, so nothing can be approved from it. Turn the request down with a reason, or choose another program on the What to give step.',
+  RELIEF_PROGRAM_PAUSED:
+    'This program is paused, so nothing can be approved from it until it is resumed. Ask whoever paused it, in Tulong, Programs.',
   MAPPING_QUANTITY_RULE: "The quantity does not follow this program's allowance. Check the allowed amount.",
   MAPPING_REFERENCE_REQUIRED: "Choose the relief operation and item from this program's list.",
   MAPPING_HISTORY_INCONSISTENT: `This request's program history cannot be confirmed. ${SYSTEM}`,
@@ -147,7 +152,11 @@ const TEXT: Record<string, string> = {
 
   // Stock and hand-out
   APPROVED_SOURCE_CHANGED:
-    "The program's allowance was stopped, its item or the family changed after approval, or the item is past its “Check again by” day. The approval must be checked again.",
+    'The program was paused or archived, its allowance was stopped, its item or the family changed after approval, or the item is past its “Check again by” day. The approval must be checked again.',
+  APPROVED_PROGRAM_ARCHIVED:
+    'This program was archived, so nothing can be handed out from it. Cancel this approval with a reason the family can read, or have the program restored first, in Tulong, Programs.',
+  APPROVED_PROGRAM_PAUSED:
+    'This program is paused, so nothing can be handed out from it until it is resumed. The approval stays. Ask whoever paused it, in Tulong, Programs.',
   PHYSICAL_RESERVE_UNAVAILABLE: 'Hold stock only for a current approval, from a batch you choose.',
   PHYSICAL_CANCEL_UNAVAILABLE: 'Relief can be cancelled only before it is released.',
   PHYSICAL_EXPIRE_UNAVAILABLE: 'Only a hold that has passed its end time can be freed.',

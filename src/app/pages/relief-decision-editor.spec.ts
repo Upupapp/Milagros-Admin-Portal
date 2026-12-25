@@ -842,6 +842,53 @@ describe('live test G2.8 (24 Dec 2026): the server says the relief operation has
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Choose the operation now running on the What to give step, then decide. Or decline it below.');
   });
+  it('a program archived meanwhile is named, with the way on: another program, or a decline (26 Dec 2026)', async () => {
+    const { fixture, page } = await setup();
+    const archived = (c: DecisionDetailR2): DecisionDetailR2 => ({
+      ...c,
+      coverage: { ...c.coverage, status: 'needs_verification' },
+      evaluation: {
+        status: 'needs_configuration',
+        intake_id: c.intake.id,
+        intake_version: c.intake.version,
+        operation_version: c.operation.version,
+        mapping_version: 1,
+        publication_id: id(11),
+        publication_revision: 1,
+        material_hash: 'a'.repeat(64),
+        identity_fingerprint: 'SYNTHETIC fingerprint',
+        coverage_generation: 'SYNTHETIC generation',
+        binding: 'SYNTHETIC binding',
+        reasons: [{ code: 'RELIEF_PROGRAM_ARCHIVED', detail: 'SYNTHETIC' }],
+        evaluated_at: time,
+        valid_until: null,
+        manual_approval_recorded: false,
+        stock_effect: 'none',
+      },
+      capabilities: { approve: { allowed: false, reasons: closed.reasons }, decline: { allowed: true, reasons: [] } },
+    });
+    fixture.componentRef.setInput('context', archived(context()));
+    const intents: unknown[] = [];
+    page.action.subscribe((i) => intents.push(i));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement,
+      words = () => el.textContent!.replace(/\s+/g, ' ');
+    expect(words()).toContain('Its program was archived');
+    expect(words()).toContain('Choose another program on the What to give step, then decide. Or decline it below.');
+    expect(words()).toContain('Program archived · checked');
+    // Said once: no general line beside it.
+    expect(words()).not.toContain('Choose a published program');
+    expect(words()).not.toContain('You can approve once the checks above are done');
+    [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Choose another program')!.click();
+    expect(intents).toEqual([{ kind: 'mapping' }]);
+    page.update('decision', 'approve');
+    expect(page.decideBlocker()).toBe('Its program was archived. Choose another program first (the button above).');
+    // An appeal: its past relief isn't asked for again, since nothing can be approved from this program.
+    fixture.componentRef.setInput('context', archived(appeal(false)));
+    fixture.detectChanges();
+    expect(words()).toContain('Or keep the decline below.');
+    expect(page.recheckCoverage()).toBe(false);
+  });
   it('the server’s word wins over the older signs; without it, the older signs are read as before', async () => {
     const { fixture, page } = await setup();
     const signs = { ...appeal(false), capabilities: { approve: closed, decline: closed } };

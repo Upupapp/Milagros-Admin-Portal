@@ -29,7 +29,7 @@ const MOVE_COPY: Record<Move, { label: string; title: string; body: string; done
   pause: {
     label: 'Pause new requests',
     title: 'Pause new requests?',
-    body: 'The app shows it as closed and takes no new requests. Requests already filed carry on as usual.',
+    body: "The app shows it as closed and takes no new requests. Requests already filed carry on as usual, but relief packs from it can't be approved or handed out until it is resumed.",
     done: 'Paused. The app no longer takes new requests for it.',
   },
   resume: {
@@ -41,7 +41,7 @@ const MOVE_COPY: Record<Move, { label: string; title: string; body: string; done
   archive: {
     label: 'Archive',
     title: 'Archive it?',
-    body: 'It leaves the app. Requests already filed carry on and stay in the queue. It can be restored later.',
+    body: "It leaves the app. Requests already filed carry on and stay in the queue, but relief packs from it can't be approved or handed out. It can be restored later.",
     done: 'Archived. It is no longer in the app.',
   },
   restore: { label: 'Restore', title: 'Restore it?', body: 'It comes back to the app as open.', done: 'Restored. It is back in the app.' },

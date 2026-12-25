@@ -149,6 +149,14 @@ export class ReliefDecisionEditor {
       (this.appealing() && codes.has('MAPPING_OR_PUBLICATION_CHANGED') && !c.capabilities.decline.allowed)
     );
   });
+  /**
+   * 26 Dec 2026: the request's program was archived meanwhile, as a newer server says. Nothing can be approved from it: the
+   * request is matched to another program in step 2, or declined.
+   */
+  readonly programArchived = computed(() => {
+    const c = this.context();
+    return decisionOpen(c) && !this.operationEnded() && !!c.evaluation?.reasons.some((r) => r.code === 'RELIEF_PROGRAM_ARCHIVED');
+  });
   /** Live test G2.8: the words for an appeal (or decline) of an ended operation, where the decline is still taken. */
   protected readonly endedLine = ENDED_OPERATION_LINE;
   /** G2.9: an appeal whose past-relief check went stale since the decline is approved only after it is checked again. */
@@ -158,16 +166,17 @@ export class ReliefDecisionEditor {
       this.appealing() &&
       decisionOpen(c) &&
       !this.operationEnded() &&
+      !this.programArchived() &&
       (c.coverage.status !== 'current' || c.coverage.gaps.length > 0 || this.blockCodes().has('COVERAGE_REVIEW_REQUIRED'))
     );
   });
   /**
    * Why Approve is not open, plainly; the reason the server names rather than the general line where it names one. Left
-   * out when the waiting list beside it already says "Not yet", or a card above says what to do (operation ended, check
-   * past relief again).
+   * out when the waiting list beside it already says "Not yet", or a card above says what to do (operation ended, program
+   * archived, check past relief again).
    */
   protected approveNotes(): string[] {
-    if (this.operationEnded() || this.recheckCoverage()) return [];
+    if (this.operationEnded() || this.programArchived() || this.recheckCoverage()) return [];
     const notes = this.context()
       .capabilities.approve.reasons.filter((r) => !(this.notYet() && r.code === 'MANUAL_DECISION_UNAVAILABLE'))
       .flatMap((r) => (r.code === 'MANUAL_DECISION_UNAVAILABLE' ? reasonDetailTexts(r) : [this.text(r.code)]))
@@ -276,9 +285,11 @@ export class ReliefDecisionEditor {
         ? this.appealing() && this.mayDecline()
           ? 'Its relief operation has ended: approving needs a new request in an open operation.'
           : 'Its relief operation has ended.'
-        : this.recheckCoverage()
-          ? 'Check past relief again first (the button above).'
-          : (this.approveNotes()[0] ?? 'You can approve once the checks above are done.');
+        : this.programArchived()
+          ? 'Its program was archived. Choose another program first (the button above).'
+          : this.recheckCoverage()
+            ? 'Check past relief again first (the button above).'
+            : (this.approveNotes()[0] ?? 'You can approve once the checks above are done.');
     if (f.decision === 'approve' && !this.quantityValid()) {
       const m = this.context().mapping;
       return m

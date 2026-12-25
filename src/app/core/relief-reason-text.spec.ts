@@ -19,6 +19,10 @@ describe('relief reason text', () => {
       expect(said).toContain('Ask whoever manages the relief catalogue to check it again');
     }
     expect(reasonText('APPROVED_SOURCE_CHANGED')).toContain('or the item is past its “Check again by” day');
+    // 26 Dec 2026: an archived or paused program is named, with what to do.
+    expect(reasonText('APPROVED_PROGRAM_ARCHIVED')).toContain('Cancel this approval with a reason');
+    expect(reasonText('APPROVED_PROGRAM_PAUSED')).toContain('until it is resumed. The approval stays.');
+    expect(reasonText('RELIEF_PROGRAM_PAUSED')).toContain('This program is paused');
   });
 
   it('never shows the server message or the code for an unknown code', () => {
