@@ -307,10 +307,10 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         // Test matrix E1.17 (24 Dec 2026): leaving a half-filled team or asset asks first; N25 (25 Dec 2026): so does every
-        // step of an incident, the intake and the inbox.
+        // step of an incident, the intake, the inbox and the shift check on the Teams list.
         ...(view === 'resource-edit'
           ? { canDeactivate: [leaveCommandResource] }
-          : ['queue', 'resources', 'chat'].includes(view)
+          : ['queue', 'chat'].includes(view)
             ? {}
             : { canDeactivate: [leaveTyped] }),
         data: {

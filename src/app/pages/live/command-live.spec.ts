@@ -1103,10 +1103,13 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         provideRouter([]),
         { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
         { provide: CommandApi, useValue: api },
-        // The queue's address names no incident.
+        // The queue's address names no incident, and the Teams list's no team.
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap(view === 'queue' ? {} : { id: 'a' })) },
+          useValue: {
+            snapshot: { data: { view } },
+            paramMap: of(convertToParamMap(['queue', 'resources'].includes(view) ? {} : { id: 'a' })),
+          },
         },
       ],
     });
@@ -2726,6 +2729,53 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       expect(el.querySelectorAll('li.cstep.skipped').length).toBe(2);
       TestBed.resetTestingModule();
     }
+  });
+  it('25 Dec 2026: the shift check asks before it is left once something on it was changed, and not after Close', async () => {
+    const resource = {
+      id: 't1',
+      version: 1,
+      updated_at: '2026-11-09T00:00:00Z',
+      name: 'Sample rescue team',
+      kind: 'team',
+      office_id: 'office',
+      barangay_ids: ['b1'],
+      lead_person_id: 'p1',
+      member_person_ids: ['p1'],
+      quantity: 1,
+      reserved_quantity: 0,
+      capabilities: [],
+      notes: '',
+      readiness: null,
+    };
+    const { fixture, el, page } = await render(['View', 'Verify'], caseAt('validated', null), 'resources', '#rs-h', {
+      resources: vi.fn().mockResolvedValue({
+        items: [{ resource, readiness_current: false, reason: 'readiness_missing_or_expired', available_quantity: 1 }],
+        next_cursor: null,
+      }),
+    });
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const press = async (name: string) => {
+      Array.from(el.querySelectorAll('button'))
+        .find((b) => b.textContent!.trim() === name)!
+        .click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await press('Check teams for this shift');
+    // It opens with the teams that need a check already ticked: nobody is asked about that.
+    expect(el.querySelector<HTMLInputElement>('.shiftname input')!.checked).toBe(true);
+    expect(page.typed.leave()).toBe(true);
+    const who = el.querySelector<HTMLInputElement>('.shift label.field input')!;
+    who.value = 'Team leads, at the roll call';
+    who.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('What you entered isn’t saved. Leave this page and discard it?');
+    await press('Close');
+    expect(el.querySelector('.shift')).toBeNull();
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(1);
+    ask.mockRestore();
   });
 });
 
