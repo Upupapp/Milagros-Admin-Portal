@@ -91,6 +91,8 @@ export interface ReliefPlanRead {
     approved_waiting: number;
     handed_out: number;
     handed_out_quantity?: string;
+    /** Newer server: what left the warehouse and isn't received yet. An older one counts it in `handed_out_quantity`. */
+    released_waiting_quantity?: string;
     unit_code: string;
   }[];
   server_time: string;

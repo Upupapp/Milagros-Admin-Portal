@@ -244,7 +244,7 @@ import { printSheet } from '../../core/print';
                       <tr>
                         <td>{{ r.barangay }}</td><td data-label="From warehouse">{{ r.warehouse }}</td><td data-label="Item">{{ r.item }}</td>
                         <td class="num" data-label="To give">{{ r.planned }}</td>
-                        <td class="num" data-label="Free to give" [class.short]="r.short">{{ r.free }}@if (r.short) { <span class="sr-only"> (less than planned)</span> }</td>
+                        <td class="num" data-label="Free to give" [class.short]="r.short">{{ r.free }}@if (r.short) { <span class="sr-only"> (less than is still to hand out)</span> }</td>
                         <td class="num" data-label="Approved">{{ r.waiting }}</td><td class="num" data-label="Handed out">{{ r.handed }}</td>
                       </tr>
                     }
@@ -351,11 +351,16 @@ export class ReliefOperationDetailPage {
       inv = this.stockNames(),
       names = this.barangayNames();
     if (!p) return null;
-    const planned = new Map<string, bigint>(),
+    // N2 (25 Dec 2026): what is free falls with every pack that leaves, so it is compared with what is still to hand out.
+    // Compared with the whole plan, a hand-out going as planned asked for stock that nobody needs.
+    const left = new Map<string, bigint>(),
       prec = (item: string) => inv?.items.find((i) => i.id === item)?.precision ?? 0;
     for (const s of p.sites) {
-      const k = planKey(s.warehouse_id, s.item_id);
-      planned.set(k, (planned.get(k) ?? 0n) + (toUnits(s.planned_quantity, prec(s.item_id)) ?? 0n));
+      const k = planKey(s.warehouse_id, s.item_id),
+        units = (v: string | undefined) => toUnits(v, prec(s.item_id)) ?? 0n,
+        rest = units(s.planned_quantity) - units(s.handed_out_quantity) - units(s.released_waiting_quantity);
+      // A barangay that got more than planned takes nothing off what the others still need.
+      if (rest > 0n) left.set(k, (left.get(k) ?? 0n) + rest);
     }
     return p.sites.map((s) => {
       const k = planKey(s.warehouse_id, s.item_id),
@@ -369,8 +374,9 @@ export class ReliefOperationDetailPage {
         // Beginner-clear pass (22 Dec 2026): "100 packs", and each figure says what it counts (families, packs).
         planned: qtyUnit(s.planned_quantity, s.unit_code),
         free: qtyUnit(s.giveable_now, s.unit_code),
-        short: (planned.get(k) ?? 0n) > free,
-        total: qtyUnit(fromUnits(planned.get(k) ?? 0n, prec(s.item_id)), s.unit_code),
+        // A closed operation hands out nothing more, so it needs no stock.
+        short: this.open() && (left.get(k) ?? 0n) > free,
+        left: qtyUnit(fromUnits(left.get(k) ?? 0n, prec(s.item_id)), s.unit_code),
         waiting: s.approved_waiting === 1 ? '1 family' : `${s.approved_waiting} families`,
         handed: s.handed_out_quantity
           ? qtyUnit(s.handed_out_quantity, s.unit_code)
@@ -381,16 +387,17 @@ export class ReliefOperationDetailPage {
     });
   });
   readonly shownPlan = computed(() => pageOf(this.planRows() ?? [], this.planPage()).rows);
-  /** Stock is held on hand-out day, so a plan can come to need more than is free; said once per warehouse and item. */
+  /** Stock is held on hand-out day, so more can be left to hand out than is free; said once per warehouse and item. */
   readonly shortNote = computed(() => {
     const seen = new Set<string>(),
       out: string[] = [];
     for (const r of this.planRows() ?? [])
       if (r.short && !seen.has(r.warehouseId + r.item)) {
         seen.add(r.warehouseId + r.item);
-        out.push(`${r.warehouse} has ${r.free} of ${r.item} free, and the plan needs ${r.total}`);
+        const be = r.left.startsWith('1 ') ? 'is' : 'are';
+        out.push(`${r.warehouse} has ${r.free} of ${r.item} free, and ${r.left} ${be} still to hand out`);
       }
-    return out.length ? out.join('; ') + '. Receive or move stock there before hand-out day.' : '';
+    return out.length ? out.join('; ') + '. Receive or move stock there before the next hand-out.' : '';
   });
   readonly busy = signal(false);
   readonly error = signal('');
