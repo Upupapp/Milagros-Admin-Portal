@@ -142,6 +142,8 @@ function apis() {
       refresh: vi.fn(async () => undefined),
       items: signal([{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]),
       ordered: signal([{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]),
+      every: signal<object[]>([]),
+      open: vi.fn(async () => [{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]),
     },
     intakes: {
       queue: vi.fn(async () => ({
@@ -394,6 +396,132 @@ describe('FI-29 Waiting for me', () => {
     expect(r.items()).not.toContain('Sample Reyes family');
     expect(r.items()).toContain('IR-2026-0103');
     expect(r.el.textContent).toContain('Make-up packs to approve could not be read.');
+  });
+
+  describe('what never reached the list (25 Dec 2026)', () => {
+    const only = (sub: string, item: string, ...actions: string[]): Person => ({
+      ...ADMIN,
+      superAdmin: false,
+      tabs: { sakuna: { subs: [sub], items: { [item]: ['View', ...actions] } } },
+    });
+    const receiver = only('command-and-response', 'Command & response', 'Respond');
+
+    it('O2: a closure sent for review while the part stays open, without a reload; the rows stay until the new answer is in', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const a = apis(),
+          first = await a.command.list(),
+          r = await renderList(ADMIN, a),
+          before = r.items();
+        const sent = { ...first.items[0], id: 'k3', ref: 'IR-2026-0109' };
+        a.command.list.mockImplementation(async () => ({ ...first, items: [...first.items, sent] }));
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+        vi.setSystemTime(Date.now() + 2 * 60_000);
+        // Back on the tab two minutes later.
+        document.dispatchEvent(new Event('visibilitychange'));
+        r.f.detectChanges();
+        expect(r.items()).toEqual(before);
+        await until(
+          () => r.items().includes('IR-2026-0109 · Flooding'),
+          () => r.f.detectChanges(),
+        );
+        expect(r.items()).toHaveLength(before.length + 1);
+      } finally {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+      }
+    });
+    it('a new handover after the person’s first hundred: the inbox lists the oldest first, confirmed ones too', async () => {
+      const a = apis();
+      a.command.receiving.mockImplementation((async (cursor?: string) => {
+        const page = Number(cursor ?? 0),
+          old = { id: 'old' + page, incident_ref: 'IR-2026-01' + page, summary: '', current: true, created_at: ago(90) },
+          done = { ...old, state: 'acknowledged' },
+          sent = { ...old, id: 'new', incident_ref: 'IR-2026-0199', state: 'pending', created_at: ago(1) };
+        return { items: page < 6 ? [done] : [sent], next_cursor: page < 6 ? String(page + 1) : null };
+      }) as never);
+      expect((await renderList(receiver, a)).items()).toEqual(['IR-2026-0199']);
+    });
+    it('O5: a make-up pack after the town’s first hundred requests; only the open requests are gone through', async () => {
+      const a = apis();
+      const queue = vi.fn(async (q: { stage?: string; cursor?: string }) => {
+        const page = Number(q.cursor ?? 0),
+          intake = { id: 'i1', stage: 'make_up_pending', program: null },
+          pack = { intake, family: { family_name: 'Sample Reyes family' }, program: null };
+        return { items: page < 7 ? [] : [pack], next_cursor: page < 7 ? String(page + 1) : null };
+      });
+      Object.assign(a.intakes, { queue });
+      const r = await renderList(only('relief-and-logistics', 'Relief & logistics', 'Approve make-up packs'), a);
+      expect(r.items()).toEqual(['Sample Reyes family']);
+      expect(queue.mock.calls.every(([q]) => q.stage === undefined)).toBe(true);
+      expect(r.el.textContent).not.toContain('requests were read');
+    });
+    it('O4: a damage report of a disaster completed this week, which can still be validated; not one of months ago', async () => {
+      const a = apis();
+      const done = { state: 'completed', updated_at: ago(1) };
+      a.pinned.every.set([
+        { ...done, id: 'd0', name: 'Sample Flood', completed_at: ago(48) },
+        { ...done, id: 'd-old', name: 'Sample Storm', completed_at: ago(24 * 90) },
+      ]);
+      Object.assign(a.damage, {
+        list: vi.fn(async (event: string) => ({
+          items: [{ id: 'r-' + event, barangay: 'Tawad', status: 'submitted', updated_at: ago(event === 'd1' ? 8 : 60) }],
+          next_cursor: null,
+        })),
+      });
+      const r = await renderList(ADMIN, a);
+      expect(r.items().filter((x) => x?.startsWith('Barangay Tawad'))).toEqual([
+        'Barangay Tawad · Sample Flood',
+        'Barangay Tawad · Sample Typhoon',
+      ]);
+      expect(r.hrefs()).toContain('/sakuna/damage-and-needs/review/r-d0');
+    });
+    it('open disasters that could not be read are a list that could not be read, not a town without reports', async () => {
+      const a = apis();
+      a.pinned.open.mockRejectedValue(new ApiError(0, 'NETWORK', 'x'));
+      const r = await renderList(ADMIN, a);
+      expect(r.el.textContent).toContain('Damage reports to validate could not be read.');
+    });
+  });
+
+  it('O2 (25 Dec 2026): an empty list says what it covers and where new reports are; an unread list is never called clear', async () => {
+    const receiver: Person = {
+      ...ADMIN,
+      superAdmin: false,
+      tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View', 'Respond', 'Close'] } } },
+    };
+    const a = apis(),
+      none = { items: [], next_cursor: null };
+    a.command.list.mockResolvedValue(none as never);
+    a.command.receiving.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x')).mockResolvedValue(none as never);
+    const r = await renderList(receiver, a);
+    expect(r.el.textContent).toContain('Nothing is waiting for you in the lists read so far.');
+    expect(r.el.textContent).toContain('Handovers sent to you could not be read.');
+    (Array.from(r.el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Try again') as HTMLButtonElement).click();
+    const now =
+      'Nothing is waiting for you in the lists under Show. New SOS and reports, and teams to send, are in Command & response.';
+    await until(
+      () => !!r.el.textContent?.includes(now),
+      () => r.f.detectChanges(),
+    );
+    expect(r.el.textContent).not.toContain('Relief requests are in');
+  });
+
+  it('O2: a barangay that leaves every row out says so, instead of that nothing waits', async () => {
+    const closer: Person = {
+      ...ADMIN,
+      superAdmin: false,
+      tabs: { sakuna: { subs: ['command-and-response'], items: { 'Command & response': ['View', 'Close'] } } },
+    };
+    const r = await renderList(closer);
+    expect(r.items()).toEqual(['IR-2026-0101 · Flooding']);
+    r.f.componentInstance.barangay.set('Bara');
+    await until(
+      () => !r.items().length,
+      () => r.f.detectChanges(),
+    );
+    expect(r.el.textContent).toContain('Your filters leave these out.');
+    expect(r.el.textContent).not.toContain('Nothing is waiting');
   });
 
   it('waitingShown keeps one barangay and the rows for the whole LGU', () => {

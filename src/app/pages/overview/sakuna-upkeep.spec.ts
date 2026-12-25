@@ -71,7 +71,12 @@ function apis() {
         staff: [],
       })),
     },
-    pinned: { refresh: vi.fn(async () => {}), items: signal([{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]), ordered: signal([]) },
+    pinned: {
+      refresh: vi.fn(async () => {}),
+      items: signal([{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]),
+      ordered: signal([]),
+      open: vi.fn(async () => [{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]),
+    },
     command: {
       context: vi.fn(async () => ({ barangays: [{ id: 'b-tawad', name: 'Tawad' }] })),
       resources: vi.fn(async () => ({

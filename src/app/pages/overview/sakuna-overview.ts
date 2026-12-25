@@ -94,6 +94,9 @@ const HEAT_WORDS = ['0', '1–2', '3–5', '6–9', '10 or more'];
 const heatBand = (n: number) => (n <= 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ? 3 : 4);
 /** S-4: each type keeps its board colour whatever its rank. */
 const TYPE_TONE: Record<string, string> = { sos: 'var(--rose)', flood: 'var(--brand)', rescue: 'var(--gold)' };
+/** Under a figure counted from the lists below it: since when it is old, that it is a minimum, or what it counts. */
+const listsSub = (sub: string, n: number, short: boolean, since: string) =>
+  since ? 'Could not update since ' + since : short ? 'At least ' + formatCount(n) + '; some lists could not be read in full' : sub;
 /** GF-03: the section cards' icons, as on the board. */
 const SECTION_ICON: Record<string, string> = {
   'incident-reports': 'alert',
@@ -591,19 +594,20 @@ export class SakunaOverview {
     if (!want.length) return { key, label, state: 'denied' };
     if (want.some((k) => st[k]?.state === 'loading')) return { key, label, state: 'loading' };
     const n = waitingShown(this.waiting.rows(), this.ctl.filters().barangay, show, this.waiting.now()).length;
-    const short = want.some((k) => st[k]?.state !== 'ok'),
+    const since = this.waiting.staleSince(want),
+      short = want.some((k) => st[k]?.state !== 'ok'),
       { show: _was, ...query } = this.allQuery();
     return {
       key,
       label,
       state: short ? 'partial' : 'ok',
       value: formatCount(n),
-      sub: short ? 'At least ' + formatCount(n) + '; some lists could not be read in full' : sub,
+      sub: listsSub(sub, n, short, since),
       link: { path: '/sakuna/overview', query: { ...query, part: 'mine', ...(show ? { show } : {}) } },
     };
   }
   readonly waitingKpis = computed<Kpi[]>(() => [
-    this.waitingKpi('mine-all', 'Waiting for me', null, '', 'Across every Sakuna list you act on'),
+    this.waitingKpi('mine-all', 'Waiting for me', null, '', 'In the list below'),
     this.waitingKpi('mine-old', 'Waiting over a day', null, 'old', 'Oldest first in the list'),
     this.waitingKpi('mine-incidents', 'Incidents', ['closures', 'handovers'], 'incidents', 'Closures to review and handovers'),
     this.waitingKpi(
@@ -630,18 +634,19 @@ export class SakunaOverview {
     if (!want.length) return { key, label, state: 'denied' };
     if (want.some((k) => st[k]?.state === 'loading')) return { key, label, state: 'loading' };
     const n = upkeepShown(this.upkeep.rows(), this.ctl.filters().barangay, show, this.upkeep.today()).length;
-    const short = want.some((k) => st[k]?.state !== 'ok');
+    const since = this.upkeep.staleSince(want),
+      short = want.some((k) => st[k]?.state !== 'ok');
     return {
       key,
       label,
       state: short ? 'partial' : 'ok',
       value: formatCount(n),
-      sub: short ? 'At least ' + formatCount(n) + '; some lists could not be read in full' : sub,
+      sub: listsSub(sub, n, short, since),
       link: { path: '/sakuna/overview', query: { ...this.allQuery(), part: 'upkeep', show } },
     };
   }
   readonly upkeepKpis = computed<Kpi[]>(() => [
-    this.upkeepKpi('upkeep-late', 'Overdue or due today', null, 'late', 'Across every upkeep list'),
+    this.upkeepKpi('upkeep-late', 'Overdue or due today', null, 'late', 'In the list below'),
     this.upkeepKpi('upkeep-soon', 'Due in the next 30 days', null, 'soon', 'Plan these before they run out'),
     this.upkeepKpi('upkeep-centres', 'Centers not ready', ['readiness'], 'readiness', 'Cannot take people now'),
     this.upkeepKpi('upkeep-stock', 'Stock expiring', ['stock'], 'stock', 'Batches expiring within 60 days'),

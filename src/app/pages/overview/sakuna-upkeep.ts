@@ -1,10 +1,9 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
 import { AlertsApi, CanonicalAlert, everyAdvisory } from '../../core/alerts-api';
-import { ApiError, describeError } from '../../core/api-client';
 import { canManageAudiences } from '../../core/audiences';
 import { bareBarangay, barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
@@ -18,6 +17,7 @@ import { BlockState } from '../../core/overview';
 import { ReliefStockApi, StockLot } from '../../core/relief-stock-api';
 import { RiskProfileApi } from '../../core/risk-profile-api';
 import { Pager, pageOf } from '../pager';
+import { ListReader, RunList } from './list-reader';
 import { OverviewBlock } from './overview-block';
 
 /**
@@ -63,13 +63,6 @@ export interface UpkeepRow {
   link: string[];
   query?: Record<string, string>;
 }
-export type UpkeepState = 'off' | 'loading' | 'ok' | 'partial' | 'denied' | 'error';
-export interface UpkeepKindState {
-  state: UpkeepState;
-  /** Why the list is incomplete or missing, in a sentence. */
-  note?: string;
-}
-
 /** "Overdue since 3 Dec", "Due today", "In 12 days · 5 Jan". */
 export function dueWords(due: string, today: string): { text: string; tone: string } {
   const days = Math.round(((instant(due) ?? 0) - (instant(today) ?? 0)) / DAY);
@@ -105,11 +98,8 @@ export function upkeepAccess(me: Person, mode: 'api' | 'local'): Record<UpkeepKi
   };
 }
 
-/**
- * The upkeep lists, read when the Upkeep part opens (not with every overview read) and again on Try again. Each list
- * fills in as it arrives; one that fails says so and leaves the others standing.
- */
-export class UpkeepReader {
+/** The upkeep lists, read when the Upkeep part opens (not with every overview read) and again while it stays open (list-reader.ts). */
+export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
   private readonly access = inject(AccessService);
   private readonly ids = inject(BarangayIds);
   private readonly readinessApi = inject(CentreReadinessApi);
@@ -122,69 +112,28 @@ export class UpkeepReader {
   private readonly risk = inject(RiskProfileApi);
   private readonly stockApi = inject(ReliefStockApi);
 
-  readonly rows = signal<UpkeepRow[]>([]);
-  readonly states = signal<Partial<Record<UpkeepKind, UpkeepKindState>>>({});
   /** The Manila day the lists were read for. */
   readonly today = signal(manilaDay());
-  private abort: AbortController | null = null;
-  private loadedFor = '';
+
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.abort?.abort());
+    super(UPKEEP_KINDS);
   }
-
-  /** The lists this person can read (not "off"). */
-  readonly kinds = computed(() => UPKEEP_KINDS.filter((k) => (this.states()[k.key]?.state ?? 'off') !== 'off'));
-  readonly loading = computed(() => this.kinds().filter((k) => this.states()[k.key]?.state === 'loading'));
-  readonly failed = computed(() => this.kinds().some((k) => this.states()[k.key]?.state === 'error'));
-  /** One sentence per list that could not be read in full. */
-  readonly notes = computed(() =>
-    this.kinds()
-      .map((k) => this.states()[k.key]?.note ?? '')
-      .filter(Boolean),
-  );
-
-  /** Reads every list once per signed-in person; `force` reads them again. */
-  load(force = false): void {
-    const me = this.access.current();
-    if (!force && this.loadedFor === me.id) return;
-    this.loadedFor = me.id;
-    this.abort?.abort();
-    const ctl = new AbortController();
-    this.abort = ctl;
-    const s = ctl.signal;
-    const now = Date.now();
+  protected allowed(): Record<UpkeepKind, boolean> {
+    return upkeepAccess(this.access.current(), this.access.mode === 'local' ? 'local' : 'api');
+  }
+  protected who(): string {
+    return this.access.current().id;
+  }
+  protected begin(now: number): void {
     this.today.set(manilaDay(now));
-    this.rows.set([]);
-    const may = upkeepAccess(me, this.access.mode === 'local' ? 'local' : 'api');
-    this.states.set(
-      Object.fromEntries(
-        UPKEEP_KINDS.map((k): [UpkeepKind, UpkeepKindState] => [k.key, { state: may[k.key] ? 'loading' : 'off' }]),
-      ) as Partial<Record<UpkeepKind, UpkeepKindState>>,
-    );
+  }
+  protected readLists(s: AbortSignal, run: RunList<UpkeepKind, UpkeepRow>): void {
+    const now = Date.now();
     // Barangay id → name, for lists that name barangays by id. Without it those rows say "Not recorded" for the place.
     const names = this.ids
       .byName()
       .then((m) => new Map([...m].map(([name, id]) => [id, name])))
       .catch(() => new Map<string, string>());
-    const run = (kind: UpkeepKind, read: () => Promise<{ rows: UpkeepRow[]; note?: string }>) => {
-      if (!may[kind]) return;
-      read().then(
-        (r) => {
-          if (s.aborted) return;
-          this.rows.update((all) => [...all.filter((x) => x.kind !== kind), ...r.rows]);
-          this.set(kind, r.note ? { state: 'partial', note: r.note } : { state: 'ok' });
-        },
-        (e) => {
-          if (s.aborted) return;
-          this.set(
-            kind,
-            e instanceof ApiError && e.status === 403
-              ? { state: 'denied', note: KIND[kind].label + ' are not in your access.' }
-              : { state: 'error', note: KIND[kind].label + ' could not be read. ' + describeError(e) },
-          );
-        },
-      );
-    };
     const day = (days: number) => manilaDay(now + days * DAY);
     const today = manilaDay(now);
     run('readiness', () => this.readReadiness(s, names, today));
@@ -195,9 +144,6 @@ export class UpkeepReader {
     run('preparedness', () => this.readPreparedness(s, day(UPKEEP_DAYS.preparedness)));
     run('stock', () => this.readStock(s, names, day(UPKEEP_DAYS.stock)));
     run('followups', () => this.readFollowups(s, today, day(UPKEEP_DAYS.followups)));
-  }
-  private set(kind: UpkeepKind, st: UpkeepKindState) {
-    this.states.update((all) => ({ ...all, [kind]: st }));
   }
 
   /** A center that cannot take people now: no readiness, not approved yet, or an approval that no longer applies. */
@@ -257,8 +203,7 @@ export class UpkeepReader {
 
   /** For each open disaster, the centers in use or on standby that have no team or no leader. */
   private async readTeams(s: AbortSignal, today: string) {
-    await this.pinned.refresh();
-    const open = this.pinned.items();
+    const open = await this.pinned.open();
     const all = await Promise.all(
       open.slice(0, 5).map((d) =>
         this.disasters.teams(d.id, s).then(
@@ -561,7 +506,7 @@ export function upkeepShown(rows: UpkeepRow[], barangay: string, show: string, t
   host: { style: 'display: contents' },
   template: `
     <app-overview-block heading="Upkeep list" span="full" subject="Upkeep lists" [state]="state()" [notes]="notes()" [filteredOut]="filteredOut()"
-      aside="Soonest first" emptyText="Nothing is due. Every list you can see is up to date." (retry)="reader().load(true)">
+      aside="Soonest first" [emptyText]="emptyText()" (retry)="reader().retry()">
       <span head class="show"><label>Show
         <select (change)="setShow($any($event.target).value)">
           <option value="" [selected]="show() === ''">Everything ({{ count('') }})</option>
@@ -583,7 +528,7 @@ export function upkeepShown(rows: UpkeepRow[], barangay: string, show: string, t
         <app-pager [total]="shown().length" [(page)]="page" label="Pages of the upkeep list" />
       }
       @if (reader().loading().length && state() !== 'loading') { <p class="muted" role="status">Still reading: {{ stillReading() }}.</p> }
-      @if (reader().failed() && state() !== 'error') { <button type="button" class="btn small again" (click)="reader().load(true)">Try again</button> }
+      @if (reader().failed() && state() !== 'error') { <button type="button" class="btn small again" (click)="reader().retry()">Try again</button> }
     </app-overview-block>
   `,
   styles: `
@@ -617,16 +562,26 @@ export class SakunaUpkeepList {
       this.barangay();
       untracked(() => this.page.set(0));
     });
+    // Left open, the lists are read again every few minutes (O2, 25 Dec 2026).
+    effect((onCleanup) => {
+      const reader = this.reader();
+      untracked(() => onCleanup(reader.watch()));
+    });
   }
   protected readonly shown = computed(() => upkeepShown(this.reader().rows(), this.barangay(), this.show(), this.reader().today()));
   protected readonly paged = computed(() => pageOf(this.shown(), this.page()));
-  protected readonly filteredOut = computed(() => !!this.show() && !this.shown().length && !!this.reader().rows().length);
+  protected readonly filteredOut = computed(() => !this.shown().length && !!this.reader().rows().length);
   protected readonly notes = computed(() => this.reader().notes());
+  protected readonly emptyText = computed(() =>
+    this.reader().loading().length || this.reader().failed()
+      ? 'Nothing is due in the lists read so far.'
+      : 'Nothing is due in the lists under Show.',
+  );
   protected readonly state = computed<BlockState>(() => {
     const r = this.reader(),
       kinds = r.kinds();
     if (!kinds.length) return 'denied';
-    if (r.loading().length === kinds.length) return 'loading';
+    if (r.loading().length === kinds.length && !r.rows().length) return 'loading';
     if (kinds.every((k) => r.states()[k.key]?.state === 'error')) return 'error';
     return this.shown().length ? 'ok' : 'empty';
   });
