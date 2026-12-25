@@ -298,7 +298,7 @@ describe('transport admission coded adapter boundary', () => {
     expect(p.statusLabel()).toBe('Admission confirmed · closure review done');
     p.context.set({ ...c, state: 'review_needed' });
     expect(p.reviewRecorded()).toBe(false);
-    expect(p.statusLabel()).toContain('reconfirmation');
+    expect(p.statusLabel()).toContain('confirm it again');
     p.context.set({ ...c, case_version: 6 });
     expect(p.reviewRecorded()).toBe(false);
     p.context.set({ ...c, link: { ...c.link, mdrrmo_review: { ...c.link.mdrrmo_review!, link_revision: 1 } } });
@@ -579,7 +579,7 @@ describe('transport admission: someone else’s change never costs the typing', 
     await see(() => el.textContent!.includes('confirmed while you were still filling in the form'));
     expect(p.formOpen()).toBe(false);
     expect(el.querySelector<HTMLDetailsElement>('details.adone')!.open).toBe(true);
-    const correct = () => [...el.querySelectorAll('button')].find((b) => b.textContent!.includes('Prepare a correction'));
+    const correct = () => [...el.querySelectorAll('button')].find((b) => b.textContent!.includes('Correct it and confirm again'));
     await see(() => !!correct() && !correct()!.disabled);
     correct()!.click();
     const source = () =>
@@ -616,7 +616,7 @@ describe('transport admission: someone else’s change never costs the typing', 
       api.get.mockRejectedValue(e);
       await p.load(true);
       expect(p.error()).not.toBe('');
-      expect(p.error()).not.toContain('not available yet');
+      expect(p.error()).not.toContain('can’t be linked yet');
       expect(p.formOpen()).toBe(true);
       expect(p.preview()).toBeNull();
       expect(p.association()).toBe('Synthetic trip sheet');
