@@ -6,6 +6,7 @@ import { DamageApi } from '../../core/damage-api';
 import { API_CONFIG } from '../../core/api-config';
 import { manilaDay } from '../../core/dates';
 import { PinnedDisasters } from '../../core/disasters-api';
+import { ServerClock } from '../../core/server-clock';
 import { DamageEventForm } from './damage-event-form';
 import { until } from '../../../testing/until';
 
@@ -68,6 +69,20 @@ describe('DR-1: Damage & needs starts a disaster with the shared fields', () => 
     await until(() => s.el().textContent!.includes('Choose what kind of disaster it is.'));
     expect(s.api.createEvent).not.toHaveBeenCalled();
     expect(s.el().querySelector('#ev-hazard')!.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('goes by the server’s day where the computer’s clock is a day ahead, as the Disasters page does (26 Dec 2026)', async () => {
+    const s = await setup(),
+      there = Date.now() - 86_400_000;
+    TestBed.inject(ServerClock).learn({}, Date.now(), Date.now(), new Date(there).toUTCString());
+    const day = () => s.el().querySelector<HTMLInputElement>('#ev-start')!;
+    expect([day().value, day().max]).toEqual([manilaDay(there), manilaDay(there)]);
+    s.set('ev-name', 'Sample flood');
+    s.set('ev-hazard', 'flood', 'change');
+    s.set('ev-start', manilaDay());
+    s.submit();
+    await until(() => s.el().textContent!.includes('The start day can’t be after today.'));
+    expect(s.api.createEvent).not.toHaveBeenCalled();
   });
 
   it('sends the kind and the signal level of a typhoon, and none for a flood', async () => {

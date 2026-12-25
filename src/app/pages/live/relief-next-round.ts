@@ -499,7 +499,7 @@ export class ReliefNextRoundPage {
   protected readonly local = (v: string) => (v ? reliefLocalTime(v).slice(0, 16) : '');
   readonly kind = signal<Kind | ''>('');
   /** DR-1: the new disaster, asked with the shared "Start a disaster" fields; no kind is chosen until staff choose. */
-  readonly newEvent = signal<DisasterStart>(blankDisasterStart(this.clock.today()));
+  readonly newEvent = signal<DisasterStart>(blankDisasterStart(this.serverClock.today(this.clock.now())));
   /** The new disaster's name, for the operation's name and the Review step. */
   readonly event = computed(() => this.newEvent().name);
   /** Each missing field of the new disaster says what to fix once something was typed or Start was pressed. */
@@ -687,7 +687,7 @@ export class ReliefNextRoundPage {
         if (!this.disasters()?.some((e) => e.id === this.disaster())) return 'Choose which disaster the operation is for.';
       } else if (!this.canRecordDisaster()) return 'Choose which disaster the operation is for.';
       else {
-        const e = disasterStartErrors(this.newEvent(), this.clock.today()),
+        const e = disasterStartErrors(this.newEvent(), this.serverClock.today(this.clock.now())),
           first = firstDisasterStartError(e);
         if (first) return e[first];
       }

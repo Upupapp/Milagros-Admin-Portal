@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, model, untracked } from '@angular/core';
 import { HAZARDS, HAZARD_LABEL, Hazard, LEVELS, LEVEL_LABEL, usesSignal } from '../../core/disasters-api';
 import { Clock } from '../../core/clock';
+import { ServerClock } from '../../core/server-clock';
 import {
   DISASTER_NAME_MAX,
   DISASTER_START_MIN,
@@ -132,11 +133,13 @@ export class DisasterStartFields {
   protected readonly levelLabel = LEVEL_LABEL;
   protected readonly nameMax = DISASTER_NAME_MAX;
   protected readonly earliest = DISASTER_START_MIN;
-  /** Today as the host's own check has it, when it goes by the server's clock (Disasters); not given, the computer's day. */
-  readonly today = input<string>();
   private readonly clock = inject(Clock);
-  /** J1: from the shared clock, so the picker and its check move past midnight together with the host’s own check. */
-  protected readonly latest = computed(() => this.today() ?? this.clock.today());
+  private readonly serverClock = inject(ServerClock);
+  /**
+   * J1: from the shared clock, so the picker and its check move past midnight together with the host’s own check. By the
+   * server's day (26 Dec 2026), as every host checks it: a computer a day ahead offered a start day the server refuses.
+   */
+  protected readonly latest = computed(() => this.serverClock.today(this.clock.now()));
   protected readonly fmtDate = fmtDate;
   protected readonly signal = computed(() => !!this.value().hazard && usesSignal(this.value().hazard as Hazard));
   protected readonly errors = computed(() =>

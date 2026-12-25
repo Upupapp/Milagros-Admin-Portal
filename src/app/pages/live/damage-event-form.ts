@@ -1,5 +1,6 @@
 import { Component, inject, output, signal } from '@angular/core';
 import { Clock } from '../../core/clock';
+import { ServerClock } from '../../core/server-clock';
 import { DamageApi, DamageEvent, damageError, noAnswerLine } from '../../core/damage-api';
 import { PinnedDisasters } from '../../core/disasters-api';
 import { noAnswer } from '../../core/lost-answer';
@@ -50,9 +51,10 @@ export class DamageEventForm {
   private readonly pinned = inject(PinnedDisasters);
   private readonly toasts = inject(Toasts);
   private readonly clock = inject(Clock);
+  private readonly serverClock = inject(ServerClock);
   readonly added = output<DamageEvent>();
   readonly closed = output<void>();
-  protected readonly draft = signal<DisasterStart>(blankDisasterStart(this.clock.today()));
+  protected readonly draft = signal<DisasterStart>(blankDisasterStart(this.serverClock.today(this.clock.now())));
   protected readonly tried = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -75,7 +77,8 @@ export class DamageEventForm {
 
   async add() {
     if (this.busy()) return;
-    const errors = disasterStartErrors(this.draft(), this.clock.tick()),
+    this.clock.tick();
+    const errors = disasterStartErrors(this.draft(), this.serverClock.today(this.clock.now())),
       first = firstDisasterStartError(errors);
     if (first) {
       this.tried.set(true);

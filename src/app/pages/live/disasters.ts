@@ -191,7 +191,7 @@ const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'ac
           <div class="bhead"><h2 id="dz-form-h">Start a disaster record</h2></div>
           <div class="fgrid">
             <!-- DR-1: the same Name, Kind (required, nothing chosen first), Signal level and Started on as Damage & needs and Relief. -->
-            <app-disaster-start-fields prefix="dz" [value]="draft()" (valueChange)="setStart($event)" [tried]="tried()" [disabled]="saving()" [today]="today()" />
+            <app-disaster-start-fields prefix="dz" [value]="draft()" (valueChange)="setStart($event)" [tried]="tried()" [disabled]="saving()" />
             <div class="field states" role="radiogroup" aria-labelledby="dz-state-l"><span id="dz-state-l">State</span>
               <span class="opts">
                 <label class="check"><input type="radio" name="dz-state" value="active" [checked]="draft().state === 'active'" (change)="set('state', 'active')" />Active</label>
