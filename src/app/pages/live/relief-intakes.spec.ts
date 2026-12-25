@@ -9,6 +9,7 @@ import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { ReliefCoverageApi } from '../../core/relief-coverage-api';
 import { ReliefIntakeAssessmentModel } from '../../core/relief-intake-assessment';
 import type { StaffDetail } from '../../core/relief-intake-types';
+import type { DecisionDetailR2 } from '../../core/relief-coverage-extension';
 import { ReliefIntakesPage, requestNow, requestSteps } from './relief-intakes';
 import { stepRecord } from './relief-step-record';
 import { ApiError } from '../../core/api-client';
@@ -1006,12 +1007,12 @@ describe('ReliefIntakesPage', () => {
         manual_decision: null,
         capabilities: { approve: { allowed: !codes.length, reasons: [] }, decline: { allowed: true, reasons: [] } },
         ...over,
-      }) as never;
+      }) as unknown as DecisionDetailR2;
     const CHANGED = 'MAPPING_OR_PUBLICATION_CHANGED',
       ARCHIVED = 'RELIEF_PROGRAM_ARCHIVED';
-    const steps = (stage: string, decision: never, own = decision) =>
+    const steps = (stage: string, decision: DecisionDetailR2, own = decision) =>
       requestSteps({ intake: { id: 'i2', stage, history: [] }, program: null } as unknown as StaffDetail, decision, null, own);
-    const states = (s: ReturnType<typeof steps>) => s.map((x) => x.state).join(' ');
+    const states = (s: ReturnType<typeof requestSteps>) => s.map((x) => x.state).join(' ');
 
     it('What to give is the next step, before past relief is checked for a choice that has to change', () => {
       const s = steps('under_review', read([CHANGED], { coverage: { status: 'needs_verification' } }));
@@ -1057,7 +1058,7 @@ describe('ReliefIntakesPage', () => {
       expect(steps('appeal_under_review', read([CHANGED], { ...own, ...closed }))[3].line).not.toContain('step 2');
     });
 
-    async function appealed(step: string, first: never) {
+    async function appealed(step: string, first: DecisionDetailR2) {
       TestBed.overrideComponent(ReliefDecisionPage, { set: { template: '' } });
       TestBed.overrideComponent(ReliefOperationPage, { set: { template: '' } });
       vi.spyOn(ReliefDecisionModel.prototype, 'initialize').mockResolvedValue(undefined as never);

@@ -247,7 +247,9 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
     return fixture.componentInstance;
   }
   it('a choice that can’t be given any more opens the form at once, filled in as it was where it is still offered (26 Dec 2026)', async () => {
-    const { page, fixture } = await setup();
+    TestBed.configureTestingModule({ imports: [ReliefAssessmentEditor] });
+    const fixture = TestBed.createComponent(ReliefAssessmentEditor),
+      page = fixture.componentInstance;
     const base = context(),
       pack = { unit_code: 'pack', precision: 0, item_version: 1 },
       program = (key: string, amount = '3') => ({
