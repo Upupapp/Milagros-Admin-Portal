@@ -1144,6 +1144,59 @@ describe('center page: Readiness sends what Setup holds', () => {
     p.openSetup('rooms');
     expect(p.setupFocus()).toBe('');
   });
+
+  // Center review of 25 Dec 2026: the page as it opens on a center whose readiness reads like this, or is refused.
+  afterEach(() => vi.restoreAllMocks());
+  async function opened(view: unknown, saved = setupOf({ people: 50, accessible: 'No' })) {
+    const { CentreReadinessApi } = await import('../../core/centre-readiness-api');
+    const { CentreConfigurationApi } = await import('../../core/centre-configuration-api');
+    const read = vi.spyOn(CentreReadinessApi.prototype, 'get');
+    if (view instanceof ApiError) read.mockRejectedValue(view);
+    else read.mockResolvedValue(view as any);
+    vi.spyOn(CentreConfigurationApi.prototype, 'centres').mockResolvedValue({
+      items: [{ id: 'centre', configuration_id: 'cfg' }],
+      next_cursor: null,
+    } as any);
+    vi.spyOn(CentreConfigurationApi.prototype, 'get').mockResolvedValue(saved);
+    const s = await setup(),
+      el = s.fixture.nativeElement as HTMLElement;
+    await until(
+      () => s.page.setupKnown(),
+      () => s.fixture.detectChanges(),
+    );
+    s.fixture.detectChanges();
+    const button = (label: string, within: Element = el) =>
+      Array.from(within.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === label);
+    return { ...s, el, read, button };
+  }
+  /** What the server says of applicability, with these reasons. */
+  const applies = (...reasons: string[]) => ({
+    available: !reasons.length,
+    reasons,
+    source_authority: 'unavailable',
+    physical_execution: 'unavailable',
+  });
+  it('EC-2: after a profile change the page still counts the people inside, and leads to their names and to Setup', async () => {
+    const { page: p, el, button, current } = await opened(
+      readiness({
+        basis: null,
+        counter: { ...onRecord('placed'), counts: { ...basis.counts, present: 60, present_families: 14 } },
+        declaration: { id: 'd', version: 3, material_version: 2, state: 'approved', decision: { kind: 'approved' }, material: null },
+        applicability: applies('READINESS_SOURCE_CHANGED'),
+      }),
+    );
+    const inside = el.querySelector('#inside')!;
+    expect(inside.textContent).toContain('14 families, 60 people');
+    expect(inside.textContent).toContain('by the saved count');
+    expect(inside.textContent).not.toContain('No one is inside');
+    expect(inside.querySelector('a.btn')!.getAttribute('href')).toBe('/sakuna/evacuee-monitoring?center=centre&status=inside');
+    button('Open Setup', inside)!.click();
+    expect(p.dialog()).toBe('setup');
+    expect(p.setupPart()).toBe('rooms');
+    // The way to Evacuees is only for someone who can open it.
+    current.set({ id: 'actor', superAdmin: false, tabs: { sakuna: { subs: ['centre-readiness'], items: {} } } } as any);
+    expect(p.canOpenEvacuees()).toBe(false);
+  });
 });
 
 /** FI-50 (24 Dec 2026): the center page names who leads it for each open disaster, one click from its Center teams. */

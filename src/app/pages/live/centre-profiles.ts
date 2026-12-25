@@ -1155,6 +1155,11 @@ export class LiveCentreProfiles {
       ['View', 'View evacuee needs', 'Register evacuees', 'Manage evacuation'].every((a) => can(p, 'sakuna', 'Evacuee monitoring', a))
     );
   }
+  /** EC-2 (25 Dec 2026): Evacuees lists the families inside by name when this page can't. */
+  canOpenEvacuees() {
+    const p = this.access.current();
+    return canOpenSub(p, 'sakuna', 'evacuee-monitoring') && can(p, 'sakuna', 'Evacuee monitoring', 'View');
+  }
   canCheckOut() {
     const p = this.access.current();
     return (

@@ -58,6 +58,14 @@ export function readinessNow(v: Pick<RView, 'declaration' | 'counter'> & { appli
   if (v.counter || d?.decision?.kind === 'approved') return 'lapsed';
   return d?.state === 'submitted' ? 'waiting' : 'not-set-up';
 }
+/**
+ * EC-2 (25 Dec 2026): who is inside and held, from the list or, when the list can't be read, the count saved with the last
+ * check-in or check-out, as the center's own page shows it. After a new phone number in the profile the card read "Not
+ * counted · No one checked in on record", and the center left "With people inside", with 60 people inside.
+ */
+function countsOf(v: RView | null): RTotals | null {
+  return v?.basis?.counts ?? v?.counter?.counts ?? null;
+}
 type ReadinessRecord = Pick<RView, 'declaration' | 'counter'> & {
   actor?: RView['actor'];
   applicability?: RView['applicability'];
@@ -99,6 +107,8 @@ interface Card {
   contact: string;
   /** From the centre's readiness record; null when the person cannot read it or it has none. */
   counts: RTotals | null;
+  /** EC-2: the record was read and holds no count: no one was ever checked in there. */
+  uncounted: boolean;
   services: number;
   sample: boolean;
   lat: number | null;
@@ -593,7 +603,7 @@ export class SakunaCentresBoard {
         }),
       );
       if (epoch !== this.epoch) return;
-      const got = views.map(([id, v]) => [id, v?.basis?.counts ?? null] as const);
+      const got = views.map(([id, v]) => [id, countsOf(v)] as const);
       const by = new Map(views);
       this.cards.update((all) =>
         all.map((c) => {
@@ -601,7 +611,8 @@ export class SakunaCentresBoard {
           if (!v) return c;
           return {
             ...c,
-            counts: v.basis?.counts ?? c.counts,
+            counts: countsOf(v) ?? c.counts,
+            uncounted: !countsOf(v) && !v.applicability?.reasons.includes('READINESS_PRIVATE_REQUIRED'),
             // The approved limit, as on the center's own page ("0 of 40 approved places"), before the reported size.
             capacity: v.declaration?.material?.centre_limit ?? c.capacity,
             approved: v.declaration?.state === 'approved',
@@ -678,6 +689,7 @@ export class SakunaCentresBoard {
       status: p.reported_status,
       capacity: p.reported_capacity && p.reported_capacity > 0 ? p.reported_capacity : null,
       counts: null,
+      uncounted: false,
       contact: [p.manager, p.contact]
         .map((x) => (x ?? '').trim())
         .filter(Boolean)
@@ -768,6 +780,8 @@ export class SakunaCentresBoard {
     return c.capacity ? 'of ' + this.fmt(c.capacity) + ' · ' + this.pct(c) + '%' : '· capacity not recorded';
   }
   protected sub(c: Card) {
+    // EC-2 (25 Dec 2026): a record that wasn't read, or whose count is private, says nothing about who is inside.
+    if (!c.counts && !c.uncounted) return 'People inside not shown';
     if (!c.counts) return c.capacity ? 'No one checked in on record' : 'No capacity on record';
     const f = c.counts.present_families,
       r = c.counts.reserved;
