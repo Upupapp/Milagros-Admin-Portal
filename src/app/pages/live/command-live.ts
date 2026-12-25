@@ -3,7 +3,7 @@ import { DidNote } from '../../core/did-note';
 import { DisasterStates, NO_STATES, currentFirst, eventChoice, onlyOpen, readDisasterStates, saysEnded } from '../../core/disaster-states';
 import { CommandOverviewPanel } from './command-overview';
 import { AUTO_REFRESH, AutoRefresh, LiveUpdates } from './live-refresh';
-import { arrivalSoundOn, countedTitle, playChime, queueGroup, queueOrder, saveArrivalSound } from './arrival-alert';
+import { arrivalSoundOn, countedTitle, helpCall, playChime, queueGroup, queueOrder, saveArrivalSound } from './arrival-alert';
 import { Title } from '@angular/platform-browser';
 import {
   Component,
@@ -69,7 +69,16 @@ import { ASSIGNMENT_REASONS, AdmissionCommand, AdmissionReviewState, reviewReaso
 import { OFFICE_ACCESS_PATH, OfficeAssignmentHint } from './office-access';
 import { typedWork } from '../../core/typed-work';
 import { PageParts } from '../page-parts';
-import { CommandFieldsSummary, filesCount, outcomeWord, queuePeople, queueWaiting, sinceDispatch, urgencyWord } from './command-fields';
+import {
+  CommandFieldsSummary,
+  filesCount,
+  howLong,
+  outcomeWord,
+  queuePeople,
+  queueWaiting,
+  sinceDispatch,
+  urgencyWord,
+} from './command-fields';
 import { revealAlert, revealPart, revealRefusals } from '../reveal-alert';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -345,10 +354,13 @@ export function savedText(
       );
     // CMD-6 (25 Dec 2026): it names the kind that was posted, as the form chooses the usual next one beforehand.
     case 'response': {
-      const named = TEAM_UPDATES.find((a) => a[0] !== 'update' && a[0] === i.last_response?.action)?.[1];
+      const kind = i.last_response?.action,
+        named = TEAM_UPDATES.find((a) => a[0] !== 'update' && a[0] === kind)?.[1];
       return (
         (named ? '“' + named + '” posted for ' + i.ref + '.' : 'Update for ' + i.ref + ' posted.') +
-        (i.phase === before ? '' : ' It moved to ' + (PHASE_LABELS[i.phase] ?? i.phase) + '.')
+        (i.phase === before ? '' : ' It moved to ' + (PHASE_LABELS[i.phase] ?? i.phase) + '.') +
+        // CMD-4: the queue marks it, and only a call makes sure that someone looks now.
+        (kind === 'escalation' ? ' It is at the top of the incident queue now. Call the command desk too.' : '')
       );
     }
     case 'closure':
@@ -973,7 +985,9 @@ export class LiveCommandPage {
   /** CMD-6 (25 Dec 2026): where the team is, from what was posted since it was sent; it read "on site" after En route already. */
   private teamStands(i: CommandCase): string {
     const posted = sinceDispatch(i),
-      then = 'Post what it does; when the work is done, go to Close the incident below.';
+      then = 'Post what it does; when the work is done, go to Close the incident below.',
+      help = this.helpOf(i);
+    if (help) return 'The team asks for more help' + (help.note ? ': “' + help.note + '”' : '') + '. Post an Update once help is arranged.';
     if (['arrived', 'assistance_started', 'evacuees_transported'].some((k) => posted.includes(k))) return 'The team is on site. ' + then;
     return posted.includes('en_route') ? 'The team is on its way. Post Arrived when it gets there.' : 'The team is out. ' + then;
   }
@@ -1435,8 +1449,23 @@ export class LiveCommandPage {
   }
   /** DR-17: how long a report has waited for staff; read again with each live check, so it moves without a reload. */
   waitingOf(c: CommandCase) {
+    return queueWaiting(c, this.rowClock());
+  }
+  private rowClock() {
     const checked = this.liveCheckedAt();
-    return queueWaiting(c, Math.max(Date.now(), checked ? Date.parse(checked) : 0));
+    return Math.max(Date.now(), checked ? Date.parse(checked) : 0);
+  }
+  /**
+   * CMD-4 (25 Dec 2026): what a team that asks for more help needs, and how long ago it asked, until its next update. The
+   * note is cut at `most` letters (2,000 fit in it).
+   */
+  helpOf(c: CommandCase, most = 200): { ago: string; note: string } | null {
+    const h = helpCall(c);
+    if (!h) return null;
+    return {
+      ago: howLong(Math.max(0, Math.floor((this.rowClock() - Date.parse(h.at)) / 60_000))) + ' ago',
+      note: h.note.length > most ? h.note.slice(0, most).trimEnd() + '…' : h.note,
+    };
   }
   bar(phase: string) {
     return phaseBar(phaseAt(phase));
@@ -2238,6 +2267,24 @@ export class LiveCommandPage {
       next = countedTitle(now, n);
     if (next !== now) this.tabTitle.setTitle(next);
   }
+  /** Calls for more help this page has met, by report and time, so each rings once. */
+  private heardHelp = new Set<string>();
+  private noteHelp(c: CommandCase): boolean {
+    const h = helpCall(c),
+      key = c.id + (h?.at ?? '');
+    if (!h || this.heardHelp.has(key)) return false;
+    this.heardHelp.add(key);
+    return true;
+  }
+  /**
+   * CMD-4 (25 Dec 2026): a team's call for more help rings when a refresh finds it, and is no new incident. A look (without
+   * `known`) only takes note of the ones on the list. A report that came in with this same refresh rang already: `known` are
+   * the new ones from before it.
+   */
+  private hearHelp(known?: ReadonlySet<string>) {
+    const asking = this.cases().filter((c) => this.noteHelp(c));
+    if (known && this.sound() && asking.some((c) => known.has(c.id) || !this.arrivalIds().has(c.id))) this.chime();
+  }
   readonly liveCheckedAt = signal<string | null>(null);
   readonly liveFailing = signal(false);
   /**
@@ -2429,6 +2476,7 @@ export class LiveCommandPage {
         this.queueSize = open.complete ? open.rows.length : null;
       }
       this.firstPart.set(false);
+      this.hearHelp();
     } catch (e) {
       if (!live()) return;
       if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
@@ -2452,7 +2500,8 @@ export class LiveCommandPage {
     const epoch = this.epoch,
       seq = this.listSequence,
       live = () => epoch === this.epoch && seq === this.listSequence && !this.busy(),
-      before = this.queueKey();
+      before = this.queueKey(),
+      known = this.arrivalIds();
     try {
       const small = this.queueSize !== null && this.queueSize <= AUTO_REFRESH.fullReadPages * QUEUE_PAGE,
         tailOnly = !!this.phase() && (this.queueSize ?? 0) > AUTO_REFRESH.maxPages * QUEUE_PAGE;
@@ -2473,9 +2522,13 @@ export class LiveCommandPage {
           return this.liveOk();
         }
         // Read to its end, so all of it is on screen. When the look's own read of the rest had failed, this one finishes
-        // the look: a report from before it is not new, one from after it is.
+        // the look: a report, or a call for more help, from before it is not new, one from after it is.
         if (this.phased() || this.firstPart()) this.caseCursor.set(null);
-        if (this.firstPart()) for (const c of w.rows) if (!(Date.parse(c.created_at) > this.lookedAt)) this.seenCases.add(c.id);
+        if (this.firstPart())
+          for (const c of w.rows) {
+            if (!(Date.parse(c.created_at) > this.lookedAt)) this.seenCases.add(c.id);
+            if (!(Date.parse(c.updated_at) > this.lookedAt)) this.noteHelp(c);
+          }
         this.firstPart.set(false);
         this.tail = { cursor: w.last, phase: this.phased() ? 'received' : undefined };
         this.queueSize = w.rows.length;
@@ -2487,6 +2540,7 @@ export class LiveCommandPage {
         this.tail = w.complete ? { ...tail, cursor: w.last } : null;
         this.applyTailRead(w.rows);
       }
+      this.hearHelp(known);
       if (this.queueKey() !== before) this.queueChanged();
       return this.liveOk();
     } catch (e) {
@@ -3162,6 +3216,7 @@ export class LiveCommandPage {
     this.queueCycle = 0;
     this.queueSize = null;
     this.seenCases = new Set();
+    this.heardHelp = new Set();
     this.arrivals.set([]);
     this.seenPhases.set(null);
     this.tail = null;
@@ -3654,6 +3709,7 @@ export class LiveCommandPage {
           this.firstPart.set(false);
           this.queueSize = this.cases().length;
         }
+        this.hearHelp();
       }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);

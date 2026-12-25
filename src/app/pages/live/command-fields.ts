@@ -106,6 +106,14 @@ function sentAt(c: Tracking): string | null {
   const all = c.public_updates ?? [];
   return all[all.map((u) => u.phase !== 'dispatched').lastIndexOf(true) + 1]?.occurred_at ?? null;
 }
+/** A length of time in the queue's words: "under a minute", "23 min", "1 h 20 min", "5 h", "2 days". */
+export function howLong(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  if (minutes < 1) return 'under a minute';
+  if (minutes < 60) return minutes + ' min';
+  if (h < 3 && minutes % 60) return `${h} h ${minutes % 60} min`;
+  return h < 48 ? h + ' h' : Math.floor(h / 24) + ' days';
+}
 /**
  * DR-17: how long a report has waited for staff: since it came in while it waits for review, and since it was validated
  * while it waits for a team. "waiting 23 min", "waiting 1 h 20 min", "waiting 5 h", "waiting 2 days". CMD-3 (25 Dec 2026):
@@ -121,10 +129,7 @@ export function queueWaiting(
   const t = from ? Date.parse(from) : NaN;
   if (!Number.isFinite(t)) return null;
   const min = Math.max(0, Math.floor((now - t) / 60_000)),
-    h = Math.floor(min / 60),
-    d = Math.floor(h / 24);
-  const text =
-    min < 1 ? 'under a minute' : min < 60 ? min + ' min' : h < 3 && min % 60 ? `${h} h ${min % 60} min` : h < 48 ? h + ' h' : d + ' days';
+    text = howLong(min);
   return { text: sent ? `sent ${text} ago, no update yet` : 'waiting ' + text, minutes: min };
 }
 /**

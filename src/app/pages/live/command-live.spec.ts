@@ -2193,6 +2193,55 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       expect(says(['update'], { public_updates: [] })).toBe('The team is out. ' + work);
     });
   });
+  describe('CMD-4 (25 Dec 2026): a team that asks for more help is seen on the queue and on the report', () => {
+    const need = 'Sample: 2 more boats, 15 people on roofs.',
+      long = need + ' Sample.'.repeat(40);
+    const team = (notes: string, action = 'escalation') => {
+      const at = new Date(Date.now() - 12.5 * 60_000).toISOString();
+      return {
+        ...caseAt('responding', null),
+        last_response: { action, people: null, notes, occurred_at: at },
+        public_updates: [{ phase: 'responding', kind: action, message: 'Sample', occurred_at: at, recorded_at: at }],
+      } as unknown as CommandCase;
+    };
+    it('its row says what it needs and since when, above a report that waits', async () => {
+      const waiting = { ...caseAt('received', null), id: 'b', ref: 'IR-2026-0011' } as unknown as CommandCase,
+        list = vi.fn().mockResolvedValue({ items: [waiting, team(long)], next_cursor: null });
+      const { fixture, el, page } = await render(['View'], waiting, 'queue', '.blist', { list });
+      const rows = () => Array.from(el.querySelectorAll('.blist tbody tr')).filter((r) => r.querySelector('a.ref')),
+        refs = () => rows().map((r) => r.querySelector('a.ref')!.textContent),
+        said = () => rows().map((r) => r.querySelector('.s.wait')?.textContent ?? '');
+      expect(refs()).toEqual(['IR-2026-0010', 'IR-2026-0011']);
+      expect(said()[0]).toContain('Asks for more help, 12 min ago: ' + need);
+      // A long note is cut on the row.
+      expect(said()[0]).toHaveLength('Asks for more help, 12 min ago: '.length + 121);
+      expect(said()[1]).toBe('');
+      page.cases.set([waiting, team('')]);
+      fixture.detectChanges();
+      expect(said()[0]).toBe('Asks for more help, 12 min ago');
+      page.cases.set([waiting, team('Sample: the boats are here.', 'update')]);
+      fixture.detectChanges();
+      expect(refs()).toEqual(['IR-2026-0011', 'IR-2026-0010']);
+      expect(said()).toEqual(['', '']);
+    });
+    it('Response shows the whole of it, and the Escalate choice says to call the command desk too', async () => {
+      const { fixture, el, page } = await render(['View', 'Respond'], team(long), 'response', '#cl-people');
+      const asks = () => el.querySelector('.sofar .note.warn')?.textContent ?? '';
+      expect(asks()).toBe('The team asks for more help, 12 min ago: ' + long);
+      expect(page.stepLine('response')).toMatch(/^The team asks for more help: “Sample: 2 more boats.*…”\. Post an Update once help/);
+      expect(el.textContent).not.toContain('Call the command desk too.');
+      Array.from(el.querySelectorAll<HTMLButtonElement>('button[role="radio"]'))
+        .find((b) => b.textContent!.trim() === 'Escalate')!
+        .click();
+      fixture.detectChanges();
+      expect(el.textContent).toContain('Write in the note what the team needs.');
+      expect(el.textContent).toContain('Call the command desk too.');
+      page.bundle.set(bundleOf(team('Sample: the boats are here.', 'update')));
+      fixture.detectChanges();
+      expect(asks()).toBe('');
+      expect(page.stepLine('response')).toContain('The team is out.');
+    });
+  });
   it('E2E (11 Dec 2026): a report reviewed as not actionable shows what the resident’s app says now', async () => {
     const reviewed = {
       ...caseAt('received', null),
@@ -3774,6 +3823,10 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     expect(savedText('response', posted('en_route'), 'dispatched')).toBe('“En route” posted for IR-2026-0004. It moved to Responding.');
     expect(savedText('response', posted('arrived'), 'responding')).toBe('“Arrived” posted for IR-2026-0004.');
     expect(savedText('response', posted('update'), 'responding')).toBe('Update for IR-2026-0004 posted.');
+    // CMD-4: a call for more help also asks for a phone call.
+    expect(savedText('response', posted('escalation'), 'responding')).toBe(
+      '“Escalate” posted for IR-2026-0004. It is at the top of the incident queue now. Call the command desk too.',
+    );
     // After a proposal the closure form no longer says closure "can be proposed once…".
     const { page } = setup('closure');
     page.bundle.set({

@@ -223,6 +223,71 @@ describe('Test matrix E and flow improvements on Command & response', () => {
         () => s.fixture.detectChanges(),
       );
     });
+    it('CMD-4 (25 Dec 2026): a team’s call for more help rings once, goes on top and is no new incident', async () => {
+      const team = (hour: number, action = 'escalation') => {
+        const at = `2026-12-24T0${hour}:00:00Z`;
+        return c('bb', {
+          phase: 'responding',
+          last_response: { action, people: null, notes: 'Sample: 2 more boats', occurred_at: at },
+          public_updates: [{ phase: 'responding', kind: action, message: 'Sample', occurred_at: at, recorded_at: at }],
+        });
+      };
+      const s = await loaded(setup('queue', ['View']));
+      const chime = vi.fn(),
+        title = TestBed.inject(Title),
+        ids = () => s.page.filteredCases().map((x) => x.id);
+      s.page.chime = chime;
+      title.setTitle('Command queue');
+      // Asked before the page was opened: on top, and not heard.
+      s.api.list.mockResolvedValueOnce({ items: [c('a'), team(3)], next_cursor: null });
+      await s.page.loadCases();
+      const refresh = async (...items: CommandCase[]) => {
+        s.api.list.mockResolvedValueOnce({ items, next_cursor: null });
+        s.page.liveCheckedAt.set('2000-01-01T00:00:00Z');
+        await s.page.poll();
+        s.fixture.detectChanges();
+      };
+      await refresh(c('a'), team(3));
+      expect(ids()).toEqual(['bb', 'a']);
+      expect(chime).not.toHaveBeenCalled();
+      // It posts an update, then asks again while the queue is open: heard once, however often the list is read.
+      await refresh(c('a'), team(4, 'update'));
+      expect(ids()).toEqual(['a', 'bb']);
+      expect(chime).not.toHaveBeenCalled();
+      await refresh(c('a'), team(5));
+      expect(chime).toHaveBeenCalledTimes(1);
+      await refresh(c('a'), team(5));
+      expect(chime).toHaveBeenCalledTimes(1);
+      expect(ids()).toEqual(['bb', 'a']);
+      expect(s.page.freshText()).toBe('');
+      expect(title.getTitle()).toBe('Command queue');
+      // The switch beside the list turns this off too.
+      s.page.setSound(false);
+      await refresh(c('a'), team(6));
+      expect(chime).toHaveBeenCalledTimes(1);
+    });
+    it('CMD-4: a report that comes in with its team already asking for help rings once, as a new incident', async () => {
+      const asking = c('bb', {
+        phase: 'responding',
+        last_response: { action: 'escalation', people: null, notes: '', occurred_at: '2026-12-24T03:00:00Z' },
+        public_updates: [],
+      });
+      const s = await loaded(setup('queue', ['View']));
+      s.api.list.mockResolvedValueOnce({ items: [c('a')], next_cursor: null });
+      await s.page.loadCases();
+      const chime = vi.fn();
+      s.page.chime = chime;
+      s.api.list.mockResolvedValue({ items: [c('a'), asking], next_cursor: null });
+      for (let n = 0; n < 2; n++) {
+        s.page.liveCheckedAt.set('2000-01-01T00:00:00Z');
+        await s.page.poll();
+        await until(
+          () => s.page.freshCount() === 1 && chime.mock.calls.length > 0,
+          () => s.fixture.detectChanges(),
+        );
+      }
+      expect(chime).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('FI-7: the incident and the overview refresh by themselves', () => {
