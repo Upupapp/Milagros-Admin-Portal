@@ -170,7 +170,15 @@ export function requestSteps(
   const done: Record<RequestStep, string> = {
     request: started ? 'Review started ' + dateTime(started.recorded_at) : 'Review started',
     program: mapping
-      ? `${mapping.program.label} · ${mapping.line.item.label}: ${qtyUnit(mapping.line.quantity, mapping.line.item.unit.unit_code)}`
+      ? `${mapping.program.label} · ${mapping.line.item.label}: ${qtyUnit(mapping.line.quantity, mapping.line.item.unit.unit_code)}` +
+        // An appeal keeps this step ticked: it says itself that the choice doesn't hold, not only step 4 (26 Dec 2026).
+        (stage !== 'appeal_under_review' || !opened
+          ? ''
+          : changed
+            ? '. Choose it again to approve on appeal.'
+            : lapse === 'archived'
+              ? '. Its program was archived: choose another one to approve on appeal.'
+              : '')
       : given || 'Program chosen',
     coverage: staleAppeal ? 'Checked before the decline. Check it again to approve on appeal.' : 'Checked.',
     decision:
@@ -508,6 +516,7 @@ export class ReliefIntakesPage {
       ? {
           ...read,
           operation: own.operation,
+          identity: own.identity,
           evaluation: own.evaluation,
           allowance: own.allowance,
           make_up_evaluation: own.make_up_evaluation,
@@ -531,8 +540,10 @@ export class ReliefIntakesPage {
   readonly decisionRefused = signal<{ code: string; message: string } | null>(null);
   readonly ready = computed(() => {
     const d = this.detail();
-    return !!d && (d.intake.stage === 'requested' || this.decisionFor() === d.intake.id);
+    return !!d && !this.onward() && (d.intake.stage === 'requested' || this.decisionFor() === d.intake.id);
   });
+  /** An appeal whose What to give was just saved again (its request's id), until its next step opens: see `moved`. */
+  private readonly onward = signal('');
   readonly steps = computed(() => {
     const d = this.detail();
     if (!d || !this.ready()) return [];
@@ -650,12 +661,26 @@ export class ReliefIntakesPage {
         this.decision.set(null);
         this.decisionFor.set('');
         this.told.set(null);
+        this.onward.set('');
         if (allowed && this.enabled && id) void this.model.initialize(this.access.current().id, id);
       });
     });
     effect(() => {
       const c = this.deciding()?.model.context();
       if (c) untracked(() => this.told.set(c));
+    });
+    // The decision read after that save says whether past relief is still to be checked for the new choice.
+    effect(() => {
+      const id = this.onward();
+      if (!id || (this.decisionFor() !== id && this.id() === id)) return;
+      untracked(() => {
+        const read = this.decision(),
+          check = read?.intake.id === id && read.coverage.status !== 'current';
+        if (this.id() !== id) return this.onward.set('');
+        void this.router
+          .navigate(this.stepLink(check ? 'coverage' : null), { replaceUrl: true, queryParams: this.listQuery() })
+          .finally(() => this.onward.set(''));
+      });
     });
     effect(() => {
       const page = this.list.page();
@@ -835,9 +860,10 @@ export class ReliefIntakesPage {
   }
   /**
    * A step was saved: read the request again and open the step to do next. The list is read again too, since an
-   * approved or declined request leaves it.
+   * approved or declined request leaves it. An appeal stays at the decision, but its approval needs past relief checked for
+   * what was just chosen again, so that step opens, not the decision with a button to it (26 Dec 2026).
    */
-  async moved() {
+  async moved(from: RequestStep | null = null) {
     if (!this.canView() || !this.enabled || !this.id()) return;
     const id = this.id();
     // It was saved, so opening the next step has nothing to ask about.
@@ -847,7 +873,8 @@ export class ReliefIntakesPage {
     this.decisionFor.set('');
     await this.model.initialize(this.access.current().id, id);
     if (this.id() !== id) return;
-    if (this.stepParam() || this.badStep()) void this.router.navigate([BASE, id], { replaceUrl: true, queryParams: this.listQuery() });
+    if (from === 'program' && this.detail()?.intake.stage === 'appeal_under_review') this.onward.set(id);
+    else if (this.stepParam() || this.badStep()) void this.router.navigate([BASE, id], { replaceUrl: true, queryParams: this.listQuery() });
     void this.samePage();
   }
   /**

@@ -30,6 +30,7 @@ import { ReliefDecisionPage } from './relief-decision';
 import { ReliefOperationPage } from './relief-operation';
 import { ReliefDecisionModel } from '../../core/relief-decision-model';
 import { ReliefOperationModel } from '../../core/relief-operation-model';
+import { ReliefCoverageModel } from '../../core/relief-coverage-model';
 
 @Component({ template: '' })
 class Elsewhere {}
@@ -1055,8 +1056,14 @@ describe('ReliefIntakesPage', () => {
     it('an appeal names the new choice only on a server that opens step 2 for it', () => {
       const own = { manual_decision: { kind: 'decline' } },
         closed = { capabilities: { approve: { allowed: false, reasons: [] }, decline: { allowed: false, reasons: [] } } };
-      expect(steps('appeal_under_review', read([CHANGED], own))[3].line).toContain('choose what to give again in step 2 first');
-      expect(steps('appeal_under_review', read([CHANGED], { ...own, ...closed }))[3].line).not.toContain('step 2');
+      const asked = steps('appeal_under_review', read([CHANGED], own)),
+        refused = steps('appeal_under_review', read([CHANGED], { ...own, ...closed }));
+      expect(asked[3].line).toContain('choose what to give again in step 2 first');
+      expect(refused[3].line).not.toContain('step 2');
+      // Step 2 stays ticked in an appeal, so it says the same as step 4.
+      expect(asked[1].line).toContain('. Choose it again to approve on appeal.');
+      expect(refused[1].line).not.toContain('Choose it again');
+      expect(steps('appeal_under_review', read([ARCHIVED], own))[1].line).toContain('Its program was archived: choose another one');
     });
 
     async function appealed(step: string, first: DecisionDetailR2) {
@@ -1064,6 +1071,7 @@ describe('ReliefIntakesPage', () => {
       TestBed.overrideComponent(ReliefOperationPage, { set: { template: '' } });
       vi.spyOn(ReliefDecisionModel.prototype, 'initialize').mockResolvedValue(undefined as never);
       vi.spyOn(ReliefOperationModel.prototype, 'initialize').mockResolvedValue(undefined as never);
+      vi.spyOn(ReliefCoverageModel.prototype, 'initialize').mockResolvedValue(undefined as never);
       const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i2/' + step });
       vi.mocked(TestBed.inject(ReliefCoverageApi).decision).mockResolvedValue(first);
       x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
@@ -1103,6 +1111,29 @@ describe('ReliefIntakesPage', () => {
         x = await appealed('assessment', read([], { ...appeal, ...sent, mapping: { recorded_at: '2026-12-26T00:40:00.000Z' } }));
       expect(x.page.record()).toBeNull();
       expect(x.part(ReliefOperationPage)!.again()).toBe('');
+    });
+
+    it('saved again in an appeal, past relief opens next, unless it is checked already; the decision follows', async () => {
+      for (const [status, step] of [
+        ['needs_verification', 'coverage'],
+        ['current', 'decision'],
+      ]) {
+        const x = await appealed('assessment', read([CHANGED], appeal)),
+          initialize = vi.spyOn(x.page.model, 'initialize').mockImplementation(async () => {
+            x.page.model.detail.update((d) => ({ ...d! }));
+          });
+        vi.mocked(TestBed.inject(ReliefCoverageApi).decision).mockResolvedValue(read([], { ...appeal, coverage: { status } }));
+        await x.page.moved('program');
+        await until(
+          () => x.page.ready() && x.page.open() === step,
+          () => x.render(),
+        );
+        expect(initialize).toHaveBeenCalledOnce();
+        // The decision is the step to do, so it needs no address of its own.
+        expect(TestBed.inject(Router).url).toMatch(step === 'coverage' ? /\/needs\/i2\/coverage$/ : /\/needs\/i2$/);
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+      }
     });
 
     it('stays a record in an appeal whose choice holds, whose operation has ended, or on a server that refuses it', async () => {

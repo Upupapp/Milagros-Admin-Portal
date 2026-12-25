@@ -168,6 +168,25 @@ export class ReliefAssessmentEditor {
     const at = this.operation()?.opens_at;
     return at && Date.parse(at) > Date.parse(this.context().server_time) ? fmtDate(at) : '';
   });
+  /** The operation picked for staff: the newest one open now, else the next to open; an ended one only when none is left. */
+  private readonly best = computed(() => {
+    const now = Date.parse(this.context().server_time),
+      all = this.operations(),
+      running = all.filter((o) => !o.ended_on),
+      open = running.filter((o) => !(Date.parse(o.opens_at ?? '') > now)),
+      ops = open.length ? open : running.length ? running : all;
+    return ops.find((o) => o.latest) ?? ops[0] ?? null;
+  });
+  /** Under the list of operations: which one was picked, and why. An ended one and one that opens later have their own line. */
+  protected readonly operationHint = computed(() => {
+    const op = this.operation(),
+      best = this.best();
+    if (!op || this.endedOn() || this.opensOn()) return '';
+    if (op.id !== best?.id) return "An earlier operation is chosen. Keep it only if the family's relief belongs there.";
+    if (op.latest) return "The newest is picked. Choose an earlier one that is still open only if the family's relief belongs there.";
+    const next = this.operations().find((o) => o.latest && !o.ended_on)?.opens_at;
+    return 'The one running now is picked.' + (next ? ` The newest opens on ${fmtDate(next)}.` : '');
+  });
   /** What the family already got, shown under the operation so staff see it before they choose (Ella, 20 Dec 2026). */
   readonly pastNotice = computed(() => {
     const op = this.operation(),
@@ -324,13 +343,9 @@ export class ReliefAssessmentEditor {
     // An amount the allowance no longer takes gives way to the one it gives now.
     if (rule && (this.allowanceProblem() || !exactDecimalValid(was.quantity, precision))) this.quantity.set(rule.amount);
   }
-  /** The newest relief operation is picked, and its item when it has one (Ella, 20 Dec 2026). */
+  /** The newest relief operation is picked, and its item when it has one (Ella, 20 Dec 2026); see `best`. */
   private pickNewest() {
-    // Never an ended one while another is running (26 Dec 2026).
-    const all = this.operations(),
-      running = all.filter((o) => !o.ended_on),
-      ops = running.length ? running : all;
-    this.cycleId.set((ops.find((o) => o.latest) ?? ops[0])?.id ?? '');
+    this.cycleId.set(this.best()?.id ?? '');
     const items = this.operation()?.items ?? [];
     this.itemId.set(items.length === 1 ? items[0].id : '');
   }

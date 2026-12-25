@@ -82,7 +82,7 @@
         <ol class="checklist">@for(event of detail.intake.history;track event.id){<li class="ok"><span class="mark"><app-icon name="tick" [size]="14"/></span><span class="what"><b>{{historyLabel(event.kind)}}</b><span class="muted">{{event.recorded_at|manila:'exact'}}@if(event.kind==='under_review'){ · by {{assessmentActor(detail)}}}</span></span></li>}</ol>
        }
       }
-      @case('program'){<app-live-relief-operation [intake]="id()" [embedded]="true" [again]="lapsed()" (changed)="moved()"/>}
+      @case('program'){<app-live-relief-operation [intake]="id()" [embedded]="true" [again]="lapsed()" (changed)="moved('program')"/>}
       @case('coverage'){<app-live-relief-coverage [intake]="id()" [embedded]="true" (changed)="moved()"/>}
       @case('decision'){<app-live-relief-decision [intake]="id()" [embedded]="true" [waitsUntil]="detail.intake.eligible_from" (backInReview)="backInReview()" (changed)="moved()"/>}
       @case('handout'){<app-live-relief-physical [intake]="id()" [embedded]="true" (changed)="moved()"/>}
