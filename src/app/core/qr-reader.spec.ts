@@ -42,7 +42,7 @@ function copyOf(p: Picture, w: number, h: number): Uint8ClampedArray {
 /** The library itself reads here; only the browser's picture and canvas, which the test page doesn't have, are stood in for. */
 function open(picture: Picture | null, widest = Infinity) {
   const widths: number[] = [];
-  let light = new Uint8ClampedArray();
+  let light: Uint8ClampedArray = new Uint8ClampedArray();
   const canvas = {
     width: 0,
     height: 0,
