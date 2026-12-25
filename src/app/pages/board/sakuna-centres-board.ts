@@ -205,6 +205,7 @@ type View = 'grid' | 'list' | 'map';
     <!-- One bar per page (owner, 11 Dec 2026): the sections are the bar; Status and Sort are dropdowns on its row. -->
     <div class="viewrow">
       <app-board-tabs label="Evacuation centers sections" [tabs]="chips()" [selected]="'/sakuna/evacuation-centres'" />
+      <app-as-of [at]="asOf()" [busy]="busy()" label="Refresh the centers" (again)="load()" />
       <div class="vfields">
         <!-- Barangay filter (owner, 15 Dec 2026): a checklist in a pop-up card, shared with Map. -->
         @if (brgyOptions().length > 1) { <app-barangay-filter [options]="brgyOptions()" [shown]="shown().length" /> }
@@ -234,8 +235,7 @@ type View = 'grid' | 'list' | 'map';
         </div>
         <!-- Owner (17 Dec 2026, "tidy up this UI"): Print prints the list as filtered, so it sits with the filters; the
              banner keeps the three things people start (four buttons wrapped onto a second line). -->
-        @if (listed()) { <button type="button" class="btn small" [disabled]="waiting()" (click)="print()"><app-icon name="print" [size]="16" />Print</button> }
-        <app-as-of [at]="asOf()" [busy]="busy()" label="Refresh the centers" (again)="load()" />
+        @if (listed()) { <button type="button" class="btn small" title="Print this list" [disabled]="waiting()" (click)="print()"><app-icon name="print" [size]="16" /><span class="sr-only">Print</span></button> }
       </div>
     </div>
     <app-barangay-chips [options]="brgyOptions()" />
@@ -296,10 +296,12 @@ type View = 'grid' | 'list' | 'map';
     `
     /* No dead space (owner, 15 Dec 2026): an empty chips row or list state takes no gap above the centers. */
     app-barangay-chips:empty, app-list-state:empty { display: none; }
-    /* The time and Refresh stand at the end of the filters; where they don't fit in one line, the filters take a second. */
     .viewrow > .vfields { flex-wrap: wrap; justify-content: flex-end; }
-    @media (max-width: 700px) { .viewrow > .vfields { justify-content: flex-start; } }
-    /* One row at 1440 (owner, 15 Dec 2026): the view switch is three icon buttons, named for screen readers and on hover. */
+    /* On a phone the tabs fill their own line, so here the time comes after the last filter. */
+    @media (max-width: 700px) { .viewrow > .vfields { display: contents; } .viewrow > app-as-of { order: 1; } }
+    /* One row at 1440 (owner, 15 Dec 2026), and at 1366 with the time and Refresh in it (26 Dec 2026): the view switch and
+       Print are icon buttons, named for screen readers and on hover, and the boxes stand closer. */
+    @media (min-width: 1340px) and (max-width: 1440px) { .viewrow { column-gap: var(--s-2); } .viewrow > .vfields { gap: var(--s-1); } }
     .seg .vbtn { display: inline-flex; align-items: center; justify-content: center; min-width: var(--ctl-sm); padding: 0 var(--s-2); }
     .meter { flex: 0 1 320px; min-width: 0; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--on-brand-soft); border: 1px solid var(--on-brand-line); color: var(--white); }
     .mtop { display: flex; align-items: baseline; gap: var(--s-2); font-size: var(--fs-xs); }

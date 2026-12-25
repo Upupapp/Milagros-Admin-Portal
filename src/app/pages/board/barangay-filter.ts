@@ -44,7 +44,8 @@ export class BarangayFilterState {
   host: { '(document:click)': 'outside($event)', '(keydown.escape)': 'escape($event)' },
   template: `
     <button type="button" class="vfield bfbtn" [class.on]="narrowed()" [attr.aria-expanded]="open()" aria-haspopup="dialog" (click)="toggle()">
-      <span>Barangays</span><b>{{ label() }}</b><i class="cv" aria-hidden="true"></i>
+      <!-- "All 27" is only read out: with nothing left out the word alone says it, and the row keeps its one line. -->
+      <span>Barangays</span><b [class.sr-only]="!narrowed()">{{ label() }}</b><i class="cv" aria-hidden="true"></i>
     </button>
     @if (open()) {
       <div class="bfpop" [class.left]="left()" role="dialog" aria-label="Filter by barangay">

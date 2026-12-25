@@ -30,6 +30,8 @@ export const REPORTS_LIBRARY = REPORTS_BASE + '/library';
     </app-page-frame>
     <div class="viewrow">
       <app-board-tabs label="Report views" [tabs]="tabs" [selected]="selected()" />
+      <!-- The time with its refresh button stands on the tabs' line; everything else projected is a filter. -->
+      <ng-content select="app-as-of" />
       <div class="vfields"><ng-content /></div>
     </div>
   `,

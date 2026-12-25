@@ -118,10 +118,11 @@ export function periodRange(v: string, today: string): { from: string; to: strin
         </select></label>
         <button type="button" class="act" (click)="pop.set('details')"><app-icon name="info" [size]="16" />Details</button>
         <!-- FI-56: every card on one printed sheet, with the period, disaster and barangay chosen. -->
-        <button type="button" class="act" [disabled]="busy() && first()" (click)="printAll()"><app-icon name="print" [size]="16" />Print this page</button>
+        <button type="button" class="act" title="Print every card on one sheet" [disabled]="busy() && first()" (click)="printAll()"><app-icon name="print" [size]="16" />Print all</button>
         @if (busy() && first()) { <small class="sm">Printing waits for the figures to load.</small> }
-        <app-as-of [at]="readAt()" [busy]="busy()" label="Refresh the figures" (again)="load()" />
       }
+      <!-- In a block of its own, so it goes to its place on the tabs' line. -->
+      @if (canView()) { <app-as-of [at]="readAt()" [busy]="busy()" label="Refresh the figures" (again)="load()" /> }
     </app-reports-head>
     @if (!canView()) {
       <p class="say">This page needs Reports &amp; executive access. Ask an administrator for it.</p>

@@ -170,6 +170,8 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
       }
       <section class="rcard">
         <div class="rtitle"><h2>Operations</h2><span class="sp"></span>
+          <!-- P3-7 (26 Dec 2026): what a colleague started or closed meanwhile comes in from here. -->
+          <app-as-of [at]="readAt()" [busy]="reading()" label="Refresh the operations" (again)="load()" />
           @if (archiveOn()) {
             <!-- Archived operations (22 Dec 2026): a closed operation can be put away; it is kept for the records. -->
             <div class="segbar" role="group" aria-label="Show">
@@ -179,8 +181,6 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
           } @else if (rows() || !failure()) {
             <span class="rhint">{{ rows() === null ? 'Reading…' : rows()!.length + (more() ? '+' : '') + (rows()!.length === 1 && !more() ? ' operation' : ' operations') }}</span>
           }
-          <!-- P3-7 (26 Dec 2026): what a colleague started or closed meanwhile comes in from here. -->
-          <app-as-of [at]="readAt()" [busy]="reading()" label="Refresh the operations" (again)="load()" />
         </div>
         @if (failure()) {
           <div class="rnote bad racts" role="alert"><span>{{ failure() }}</span><span class="sp"></span><button type="button" class="btn small" (click)="load()">Try again</button></div>

@@ -68,10 +68,12 @@ export class ListState {
   selector: 'app-as-of',
   imports: [Icon],
   host: { '[style.display]': "at() ? null : 'none'" },
-  template: `@if (at()) { <ng-content /><span class="at" [title]="full()">As of {{ clock() }}</span><button type="button" class="again" [attr.aria-label]="label()" [title]="label()" [disabled]="busy()" (click)="again.emit()"><app-icon name="rotate" [size]="16" /></button> }`,
+  template: `@if (at()) { <ng-content /><span class="at" [title]="full()"><span class="of">As of </span>{{ clock() }}</span><button type="button" class="again" [attr.aria-label]="label()" [title]="label()" [disabled]="busy()" (click)="again.emit()"><app-icon name="rotate" [size]="16" /></button> }`,
   styles: `
     :host { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); font-weight: 400; color: var(--slate); }
     .at { white-space: nowrap; }
+    /* On a phone the time stands beside its button without the two words, so it doesn't need a line of its own. */
+    @media (max-width: 500px) { .of { display: none; } }
     .again { display: inline-grid; place-items: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--brand-700); cursor: pointer; }
     .again:hover { background: var(--brand-50); } .again:disabled { opacity: .5; cursor: default; }
   `,

@@ -7,8 +7,8 @@
 <label class="vfield"><span>Disaster</span><select aria-label="Disaster" (change)="pickEvent($any($event.target).value)">@if(!scope()?.event_id){<option value="" selected>Choose the disaster</option>}@for(e of context()!.events;track e.id){<option [value]="e.id" [selected]="e.id===scope()?.event_id">{{eventLabel(e)}}</option>}</select></label>
 <label class="vfield"><span>Barangay</span><select aria-label="Barangay" (change)="pickArea($any($event.target).value)"><option value="" [selected]="!area()">All {{context()!.barangays.length}}</option>@if(area()==='some'){<option value="some" selected>{{scope()!.barangay_ids.length}} barangays</option>}@for(b of context()!.barangays;track b.id){<option [value]="b.id" [selected]="b.id===area()">{{b.name}}</option>}</select></label>
 @if(!allOffices()){<button type="button" class="act" (click)="everyOffice()">Show every office</button>}
-<app-as-of [at]="listAt()" [busy]="busy()||writing()" label="Refresh the reports" (again)="loadLibrary()" />
 }
+@if(canView()&&!report()&&context()?.events?.length){<app-as-of [at]="listAt()" [busy]="busy()||writing()" label="Refresh the reports" (again)="loadLibrary()" />}
 </app-reports-head>
 
 <!-- What went wrong, or a note: on the page, or inside the pop-up while one is open. -->

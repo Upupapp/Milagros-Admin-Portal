@@ -185,8 +185,8 @@ describe('Reports & executive: Overview (API mode)', () => {
     // Test matrix F4.5 (24 Dec 2026): what is left is the batch's, not the warehouse's.
     expect(words(t.main())).toContain('Batch B-a: 0 packs left');
     // The printed page says the counts are not confirmed, in the same words as the screen.
-    await t.settle(() => button(t.main(), 'Print this page')?.disabled === false);
-    button(t.main(), 'Print this page')!.click();
+    await t.settle(() => button(t.main(), 'Print all')?.disabled === false);
+    button(t.main(), 'Print all')!.click();
     const low = sheet()!.querySelectorAll('.ps-section')[4];
     expect(low.querySelector('h2')!.textContent).toBe('Low relief stock');
     expect(Array.from(low.querySelectorAll('.ps-line')).map((l) => l.textContent)).toEqual(['2 of 9 batches low', STOCK_NOTE]);
@@ -262,13 +262,13 @@ describe('Reports & executive: Overview (API mode)', () => {
     (Array.from(t.card('rb-r').querySelectorAll('button')) as HTMLButtonElement[]).find((b) => b.textContent!.trim() === 'Print')!.click();
     expect(sheet()!.querySelector('h1')!.textContent).toBe('Relief distribution');
     expect(lines()).toContain('Disaster: Typhoon Carina (ended)');
-    button(t.main(), 'Print this page')!.click();
+    button(t.main(), 'Print all')!.click();
     expect(sheet()!.querySelector('h1')!.textContent).toBe('Sakuna report');
     expect(lines()).toContain('Disaster: Typhoon Carina (ended)');
     pick().value = '';
     pick().dispatchEvent(new Event('change'));
-    await t.settle(() => button(t.main(), 'Print this page')?.disabled === false && !asked.at(-1)!.includes('event_id'));
-    button(t.main(), 'Print this page')!.click();
+    await t.settle(() => button(t.main(), 'Print all')?.disabled === false && !asked.at(-1)!.includes('event_id'));
+    button(t.main(), 'Print all')!.click();
     expect(lines()).toContain('Every disaster');
   });
 
@@ -311,7 +311,7 @@ describe('Reports & executive: Overview (API mode)', () => {
         return c.path === '/staff/sakuna-analytics/summary' ? { status: 200, body: { stock } } : undefined;
       }, true);
       const t = await open(() => ({ status: 200, body: nothing }));
-      await t.settle(() => words(t.card('rb-r')).includes('No release yet') && button(t.main(), 'Print this page')?.disabled === false);
+      await t.settle(() => words(t.card('rb-r')).includes('No release yet') && button(t.main(), 'Print all')?.disabled === false);
       return t;
     };
     const parts = () => Array.from(sheet()!.querySelectorAll('.ps-section')).map((p) => p.textContent!);
@@ -326,7 +326,7 @@ describe('Reports & executive: Overview (API mode)', () => {
       expect(words(t.main().querySelector('app-report-pop'))).toContain(OWN);
       (t.main().querySelector('app-report-pop [aria-label="Close"]') as HTMLButtonElement).click();
       await t.settle(() => !t.main().querySelector('app-report-pop'));
-      button(t.main(), 'Print this page')!.click();
+      button(t.main(), 'Print all')!.click();
       const [low, given] = parts().slice(4);
       expect(low).toContain(PRINTED);
       expect(low).toContain('No stock yet in those warehouses.');
@@ -345,7 +345,7 @@ describe('Reports & executive: Overview (API mode)', () => {
       expect(words(t.main())).not.toContain('your warehouses');
       expect(words(t.main())).not.toContain(OWN);
       expect(words(t.card('rb-s'))).toContain('No stock yet');
-      button(t.main(), 'Print this page')!.click();
+      button(t.main(), 'Print all')!.click();
       expect(parts()[5]).toContain('No relief was released in this period.');
       expect(sheet()!.textContent).not.toContain(PRINTED);
     });
@@ -505,12 +505,10 @@ describe('Reports & executive: Overview (API mode)', () => {
     });
   });
 
-  it('FI-56: "Print this page" prints every card, with the period and barangay', async () => {
+  it('FI-56: "Print all" prints every card, with the period and barangay', async () => {
     const t = await open();
-    await t.settle(
-      () => words(t.card('rb-r')).includes('Bacolod Sample food pack') && button(t.main(), 'Print this page')?.disabled === false,
-    );
-    button(t.main(), 'Print this page')!.click();
+    await t.settle(() => words(t.card('rb-r')).includes('Bacolod Sample food pack') && button(t.main(), 'Print all')?.disabled === false);
+    button(t.main(), 'Print all')!.click();
     expect(print).toHaveBeenCalledTimes(1);
     expect(sheet()!.querySelector('h1')!.textContent).toBe('Sakuna report');
     expect(Array.from(sheet()!.querySelectorAll('.ps-section h2')).map((h) => h.textContent)).toEqual([
@@ -559,10 +557,8 @@ describe('Reports & executive: Overview (API mode)', () => {
         c.path === '/staff/sakuna-analytics/evacuation-centres' ? { status: 200, body: { contract: 'c', managed, roster } } : undefined,
       );
       const t = await open();
-      await t.settle(
-        () => words(t.card('rb-c')).includes('Tawad Covered Court') && button(t.main(), 'Print this page')?.disabled === false,
-      );
-      button(t.main(), 'Print this page')!.click();
+      await t.settle(() => words(t.card('rb-c')).includes('Tawad Covered Court') && button(t.main(), 'Print all')?.disabled === false);
+      button(t.main(), 'Print all')!.click();
       const part = sheet()!.querySelectorAll('.ps-section')[1];
       return {
         card: t.card('rb-c'),

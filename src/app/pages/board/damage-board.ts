@@ -101,16 +101,17 @@ interface Tile {
     <div class="viewrow">
       <app-board-tabs label="Damage views" [tabs]="views()" [selected]="view()" />
       @if (canView() && events().length) {
+        @if (view() === 'summary' && aggregate()) {
+          <app-as-of [at]="aggregate()!.cutoff" [busy]="busy()" label="Refresh the summary" (again)="refresh()"><app-info about="the summary"><p>Only validated reports count. Totals are what each barangay reported, so a family may be counted twice. Kinds of damage can overlap, so use the total cost as a guide.@if (noAmount(); as n) { No amount given: {{ n }}. }</p></app-info></app-as-of>
+        } @else if (view() === 'board' && !unread()) {
+          <!-- P3-7 (26 Dec 2026): on the Overview too, so new reports come in without leaving the page. -->
+          <app-as-of [at]="readAt()" [busy]="busy()" label="Refresh the reports" (again)="refresh()" />
+        }
         <div class="vfields">
           @if (view() === 'summary' && aggregate()) {
             <!-- FI-33: validated needs lead to a relief operation for this disaster, and the summary prints for the briefing. -->
             @if (canPlanRelief()) { <a class="btn small" routerLink="/sakuna/relief-and-logistics/next-round" [queryParams]="{ kind: 'disaster', event: eventId(), plan: 1 }">Plan relief for these needs</a> }
             <button type="button" class="btn small" (click)="print()"><app-icon name="print" [size]="16" />Print</button>
-            <app-as-of [at]="aggregate()!.cutoff" [busy]="busy()" label="Refresh the summary" (again)="refresh()"><app-info about="the summary"><p>Only validated reports count. Totals are what each barangay reported, so a family may be counted twice. Kinds of damage can overlap, so use the total cost as a guide.@if (noAmount(); as n) { No amount given: {{ n }}. }</p></app-info></app-as-of>
-          }
-          @else if (view() === 'board' && !unread()) {
-            <!-- P3-7 (26 Dec 2026): on the Overview too, so new reports come in without leaving the page. -->
-            <app-as-of [at]="readAt()" [busy]="busy()" label="Refresh the reports" (again)="refresh()" />
           }
           <label class="vfield"><span>Disaster</span><select aria-label="Disaster event" (change)="pickEvent($any($event.target).value)">@for (e of eventOptions(); track e.id) { <option [value]="e.id" [selected]="e.id === eventId()">{{ e.label }}</option> }</select></label>
           @if (view() === 'board' && tiles().length) { <app-board-tabs field="Status" label="Filter by status" [tabs]="statusChips()" [(selected)]="status" /> }
