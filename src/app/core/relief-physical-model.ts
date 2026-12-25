@@ -86,7 +86,9 @@ function heldBatchGone(before: T.B2Context, now: T.B2Context, changes: string[])
   if (changes.some((part) => part !== 'the physical records' && part !== 'what you may record')) return '';
   if (!now.capabilities.release.allowed && lot.expires_on && lot.expires_on < manilaDay(now.server_time))
     return "The batch held for this family has expired, so it can't be released.";
-  if (was.balance?.quarantined !== lot.balance?.quarantined)
+  // Stock put back to Free is named with the rest: nothing was taken off then.
+  const aside = (l: T.B2Lot) => (l.balance ? physicalAtoms(l.balance.quarantined, l.unit.precision) : 0n);
+  if (aside(lot) > aside(was))
     return 'Some of the batch held for this family was taken off Free to give. Check the batch before you release it.';
   return '';
 }

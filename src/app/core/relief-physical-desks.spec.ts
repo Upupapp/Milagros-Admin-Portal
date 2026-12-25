@@ -208,17 +208,19 @@ function server(free: number, expires: string | null = null) {
   return { now, lot, saved, originals, context, stock, save };
 }
 
-/** One desk with a family in front of it: the request is open, and the batch is read and chosen. */
-async function desk(free = 480, expires: string | null = null) {
-  const s = server(free, expires),
-    rows = new Map<string, string>(),
+/**
+ * One desk with a family in front of it: the request is open, and the batch is read and chosen. `s` is another desk's
+ * server, for two desks with the same family.
+ */
+async function desk(free = 480, expires: string | null = null, s: ReturnType<typeof server> = server(free, expires)) {
+  const rows = new Map<string, string>(),
     store = {
       getItem: (k: string) => rows.get(k) ?? null,
       setItem: (k: string, v: string) => void rows.set(k, v),
       removeItem: (k: string) => void rows.delete(k),
     };
   /** What the other desks do just before this one's records are read, or while its step is on the way. */
-  const meanwhile: { read: () => void; send: (kind: T.B2Kind) => void; lost: T.B2Kind | null } = {
+  const meanwhile: { read: () => void; send: (kind: T.B2Kind) => unknown; lost: T.B2Kind | null } = {
     read: () => {},
     send: () => {},
     lost: null,
@@ -241,7 +243,7 @@ async function desk(free = 480, expires: string | null = null) {
     original: vi.fn<ReliefPhysicalApi['original']>(async (uuid) => ({ original: clone(s.originals.get(uuid)!), current: s.context() })),
   };
   api.command.mockImplementation(async (_, kind, body) => {
-    meanwhile.send(kind);
+    await meanwhile.send(kind);
     const outcome = await s.save(kind, body as unknown as Sent);
     if (meanwhile.lost === kind) throw new TypeError('Failed to fetch');
     return outcome;
@@ -398,6 +400,49 @@ describe('A1 (25 Dec 2026): several desks hand out from one batch at the same ti
     expect(x.m.error()).toBe(
       'Hand over stopped. Saved: stock held. Not saved: released from the warehouse. Some of the batch held for this family was taken off Free to give. Check the batch before you release it. Carry on with the steps below; what is saved stays saved.',
     );
+  });
+
+  it('never says stock was taken off Free to give when it was put back', async () => {
+    const x = await desk();
+    x.lot.version++;
+    x.lot.aside = 100;
+    x.meanwhile.read = () => {
+      if (x.saved.length !== 1) return;
+      x.lot.version++;
+      x.lot.aside = 0;
+    };
+    expect(await x.handOver()).toEqual({ saved: ['reserve'], stopped: 'release' });
+    expect(x.m.error()).toContain('Not saved: released from the warehouse. Changed since you reviewed it: the physical records.');
+    expect(x.m.error()).not.toContain('taken off');
+  });
+
+  it('never gives one family two packs: another desk served it between the review and the press', async () => {
+    const x = await desk(),
+      other = await desk(480, null, x);
+    expect(await other.handOver()).toEqual(DONE);
+    expect(await x.handOver()).toEqual({ saved: [], stopped: 'reserve' });
+    expect(x.sent()).toEqual([]);
+    expect(x.m.error()).toContain('Nothing was sent. Changed since you reviewed it: the request');
+    // What is on screen now is the family's receipt from the other desk.
+    expect(x.m.context()?.receipt).not.toBeNull();
+    expect(x.saved).toEqual(['reserve', 'release', 'receive']);
+    expect(x.lot.onHand).toBe(479);
+  });
+
+  it('nor when the other desk served the same family while this one’s hold was on its way', async () => {
+    const x = await desk(),
+      other = await desk(480, null, x);
+    let served: unknown = null;
+    x.meanwhile.send = async () => {
+      served ??= await other.handOver();
+    };
+    expect(await x.handOver()).toEqual({ saved: [], stopped: 'reserve' });
+    expect(served).toEqual(DONE);
+    // Refused once with the proof that nothing was saved, read again, and not sent a second time.
+    expect(x.sent()).toEqual(['reserve']);
+    expect(x.m.pending()).toBeNull();
+    expect(x.saved).toEqual(['reserve', 'release', 'receive']);
+    expect(x.lot.onHand).toBe(479);
   });
 
   it('stops the release when the held batch expired meanwhile, in plain words', async () => {
