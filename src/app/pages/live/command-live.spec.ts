@@ -382,6 +382,18 @@ describe('S03 protected command state', () => {
     expect(execute.mock.calls[0][2]).not.toHaveProperty('expected_admission_revision');
     page.reviewDecision.set('approve');
     expect(page.reviewEligible()).toBe(false);
+    // Reasons about the closure itself, not the person, add no empty "You can’t approve this closure." beside the real one.
+    const reasoned = (reasons: string[]) => ({
+      revision: 2,
+      ready: true,
+      can_review: false,
+      review: { allowed: false, reasons: reasons as never, mdrrmo_assignment: { held: false, office_id: null, can_assign: false } },
+    });
+    const stage = ['ADMISSION_REVIEW_REQUIRED', 'CENTRE_ADMISSION_DEPENDENCY_UNAVAILABLE'];
+    page.admissionReview.set(reasoned(['MDRRMO_ASSIGNMENT_SUPER_ADMIN', ...stage]));
+    expect(page.transportReviewBlock()!.why).toEqual(block.why);
+    page.admissionReview.set(reasoned(stage));
+    expect(page.transportReviewBlock()!.why).toEqual(['You can’t approve this closure.']);
     // An older server sends no reasons: the review says it in general words.
     page.admissionReview.set({ revision: 2, ready: true, can_review: false });
     expect(page.transportReviewBlock()!.why).toEqual(['You don’t have a current MDRRMO review assignment for this incident.']);
@@ -4364,9 +4376,19 @@ describe('Edge case N10 (25 Dec 2026): a link to a report or a team that is not 
     expect(el.querySelector('app-not-here')!.textContent).toContain('That response team or asset is not here');
     expect(el.querySelector('app-not-here a')!.getAttribute('href')).toBe('/sakuna/command-and-response/resources');
   });
+  it('a report of a disaster this person isn’t assigned to says whom to ask, without a "Try again" that can’t work', async () => {
+    const { page, el } = await render('incident', new ApiError(403, 'COMMAND_EVENT_OUT_OF_SCOPE', 'no'));
+    expect(page.missing()).toBe(false);
+    expect(el.textContent).toContain(
+      'This incident is part of a disaster you are not assigned to. Ask the Super Admin to assign you to it.',
+    );
+    expect(el.textContent).not.toContain('This page could not be loaded');
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent!.trim() === 'Try again')).toBe(false);
+  });
   it('a lost connection keeps the page and says so', async () => {
     const { page } = await render('incident', new ApiError(0, 'NETWORK', 'offline'));
     expect(page.missing()).toBe(false);
+    expect(page.notMine()).toBe(false);
     expect(page.error()).not.toBe('');
   });
 });

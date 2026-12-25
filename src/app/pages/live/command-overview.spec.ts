@@ -201,7 +201,9 @@ describe('staff operational overview semantics', () => {
     const { p, section } = await setup(o);
     expect(p.countsCurrent()).toBe(false);
     expect(section('stock-title').textContent).toContain('Partly available');
-    expect(section('stock-title').textContent).toContain('Too many batches to add up here. Open Stock inventory instead.');
+    expect(section('stock-title').textContent).toContain(
+      'Too many batches to add up here. Open Inventory under Relief & logistics instead.',
+    );
     expect(p.stock()?.data?.groups[0].ledger_unheld).toBe('7.000');
   });
   it('does not turn a legacy null projection or malformed quantity into zero', async () => {
@@ -373,7 +375,7 @@ describe('staff operational overview semantics', () => {
     expect(cards.map((c) => c.querySelector('.sfoot a')!.textContent)).toEqual([
       'Open Resources',
       'Open Center readiness',
-      'Open Stock inventory',
+      'Open Inventory',
       'Open Advisories',
     ]);
     // The state chip sits on each source that has one.

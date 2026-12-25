@@ -712,12 +712,34 @@ describe('DB-13 Sakuna overview', () => {
     expect(card('Damage & needs')).toContain('Not in your access');
   });
 
-  it('lists centers fullest first with numbers only (no band words), and carries the Sample chip', async () => {
+  it('the Relief card counts "batches", the word of the stock card and the Inventory page (25 Dec 2026)', async () => {
+    const { el } = await render();
+    const cards = [...el.querySelectorAll('.card-s')].map((c) => words(c));
+    expect(cards.some((c) => c.includes('Requests pending · 1 batch low'))).toBe(true);
+  });
+
+  it('marks the occupancy as sample only while a center’s own record is one: a real head count reads as real (25 Dec 2026)', async () => {
+    for (const [samples, marked] of [
+      [0, false],
+      [2, true],
+    ] as const) {
+      const profiles = ok({ ...CENTRES.profiles.data, sample_origin: samples });
+      const { el, block } = await render({ centres: { ...CENTRES, profiles } }, {}, [], 'evacuation');
+      const card = [...el.querySelectorAll('app-overview-block')].find(
+        (b) => b.querySelector('h2')?.textContent === 'Evacuation center occupancy',
+      )!;
+      expect([...card.querySelectorAll('.head .pill')].some((p) => p.textContent?.trim() === 'Sample')).toBe(marked);
+      expect(block('Evacuation center occupancy').includes('Center names are samples until the LGU confirms them.')).toBe(marked);
+      expect(block('Evacuation center occupancy')).toContain('Used is people present plus places reserved');
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('lists centers fullest first with numbers only (no band words)', async () => {
     const { block, el, f } = await render({}, {}, [], 'evacuation');
     // Board 2: one bar per centre with its families, band and capacity left in the block's summary row.
     expect(block('Evacuation center occupancy')).toContain('Sample center A (test only) 240 families 982 / 1,000 99%');
     expect(block('Evacuation center occupancy')).toContain('688 places left of 1,680 approved');
-    expect(block('Evacuation center occupancy')).toContain('Sample');
     expect(block('Evacuation center occupancy')).not.toMatch(/\b(Critical|Nearly full|Full)\b/);
     // The table stays, behind "View as table".
     (Array.from(el.querySelectorAll('button')) as HTMLButtonElement[]).find((b) => b.textContent?.includes('View as table'))!.click();

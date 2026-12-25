@@ -363,7 +363,7 @@ describe('S05-O frozen API integration safety', () => {
     const leave = leaveConfiguration as unknown as (page: LiveCentreConfiguration) => boolean;
     expect(c.unsaved()).toBe(true);
     expect(TestBed.runInInjectionContext(() => leave(c))).toBe(false);
-    expect(ask).toHaveBeenCalledOnce();
+    expect(ask).toHaveBeenCalledExactlyOnceWith('What you typed isn’t saved. Leave this page and discard it?');
     ask.mockRestore();
     api.get.mockResolvedValue({ ...oFixture(5), inventory: { zones: [zone('z9', 'Saved meanwhile')], rooms: [] } });
     c.connected();

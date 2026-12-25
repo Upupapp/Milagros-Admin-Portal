@@ -234,7 +234,7 @@ const SECTION_ICON: Record<string, string> = {
 
       @if (evRows()[0].show) {
       <app-overview-block heading="Evacuation center occupancy" [span]="needsHidden() ? 'full' : 'two'" subject="Evacuation center figures" [state]="centreState()" [source]="managed()" [error]="cen.error()" (retry)="cen.retry()"
-        aside="People present / capacity" emptyText="No center has people checked in." [chips]="['Sample']" [footnote]="centreFoot" [link]="evacueesLink()">
+        aside="People present / capacity" emptyText="No center has people checked in." [chips]="sampleCentres() ? ['Sample'] : []" [footnote]="centreFoot()" [link]="evacueesLink()">
         <span head><button type="button" class="linkish" [attr.aria-expanded]="centreTable()" (click)="centreTable.set(!centreTable())">{{ centreTable() ? 'Hide the table' : 'View as table' }}</button></span>
         @if (centreTable()) {
           <div class="scroll-x fit" tabindex="0" role="region" aria-label="Evacuation centers table; scroll sideways for every column"><table class="as-cards"><caption class="sr-only">Evacuation centers</caption>
@@ -1303,9 +1303,14 @@ export class SakunaOverview {
     this.sources().map((x) => ({ label: x.label, tone: x.tone, value: formatCount(x.value) })),
   );
   /** S-6: the board's summary row over the centres table, and the bands' note (Q-67). */
-  protected readonly centreFoot =
-    'Center names are samples until the LGU confirms them. Used is people present plus places reserved, out of approved capacity; the hatched part of each bar is the places reserved. ' +
-    OCCUPANCY_NOTE;
+  /** Only while a center's own record is a sample: the real head count must not read as a trial (25 Dec 2026). */
+  protected readonly sampleCentres = computed(() => (figuresOf(sourceFrom(this.cen, (d) => d.profiles))?.sample_origin ?? 0) > 0);
+  protected readonly centreFoot = computed(
+    () =>
+      (this.sampleCentres() ? 'Center names are samples until the LGU confirms them. ' : '') +
+      'Used is people present plus places reserved, out of approved capacity; the hatched part of each bar is the places reserved. ' +
+      OCCUPANCY_NOTE,
+  );
   protected readonly centreHead = computed(() => {
     const m = figuresOf(this.managed());
     if (!m) return [];
@@ -1499,7 +1504,7 @@ export class SakunaOverview {
           say: r && typeof r.pending_review !== 'number' ? this.pendingReview(r) : '',
           sub: [
             r ? 'Requests pending' : '',
-            st && (st.low_stock_lots || !this.ownRelief()) ? plural(st.low_stock_lots, 'lot low', 'lots low') : '',
+            st && (st.low_stock_lots || !this.ownRelief()) ? plural(st.low_stock_lots, 'batch low', 'batches low') : '',
           ]
             .filter(Boolean)
             .join(' · '),

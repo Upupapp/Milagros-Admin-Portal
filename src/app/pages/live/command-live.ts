@@ -65,7 +65,13 @@ import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { CommandFieldsEditor } from './command-fields';
 import { CommandOriginal } from './command-original';
 import { AdmissionDraft, CommandAdmissionPanel, admissionTyped, emptyAdmissionDraft } from './command-admission';
-import { ASSIGNMENT_REASONS, AdmissionCommand, AdmissionReviewState, reviewReasonWords } from '../../core/command-admission-api';
+import {
+  ASSIGNMENT_REASONS,
+  AdmissionCommand,
+  AdmissionReviewState,
+  CLOSURE_STAGE_REASONS,
+  reviewReasonWords,
+} from '../../core/command-admission-api';
 import { OFFICE_ACCESS_PATH, OfficeAssignmentHint } from './office-access';
 import { TypedKeep, typedWork } from '../../core/typed-work';
 import { PageParts } from '../page-parts';
@@ -665,6 +671,8 @@ export class LiveCommandPage {
   readonly error = signal('');
   /** N10: the address leads to no report (or response team): `app-not-here` in place of the page, with the way back. */
   readonly missing = signal(false);
+  /** The report or team in the address is not in this person's access: only someone else can change that (25 Dec 2026). */
+  readonly notMine = signal(false);
   readonly notice = signal('');
   /**
    * E2E (10 Dec 2026): the last action's result, shown in the card where it was done (a toast alone was missed: a
@@ -3065,10 +3073,12 @@ export class LiveCommandPage {
     const i = this.bundle()?.incident,
       a = this.admissionReview();
     if (!i?.evacuees_transported || i.phase !== 'closure_review' || !a || a.can_review) return null;
-    const reasons = a.review?.reasons;
+    // What is still open in the closure itself reads only "You can't approve this closure.", so it is said when nothing else is.
+    const own = a.review?.reasons.filter((r) => !CLOSURE_STAGE_REASONS.includes(r));
+    const reasons = own?.length ? own : a.review?.reasons;
     // "You proposed this closure" already has its own note.
     const why = reasons
-      ? reasons.filter((r) => r !== 'INDEPENDENT_CLOSURE_REVIEW_REQUIRED' || !this.closureByMe()).map(reviewReasonWords)
+      ? [...new Set(reasons.filter((r) => r !== 'INDEPENDENT_CLOSURE_REVIEW_REQUIRED' || !this.closureByMe()).map(reviewReasonWords))]
       : ['You don’t have a current MDRRMO review assignment for this incident.'];
     if (!why.length) return null;
     const assignment = !reasons || reasons.some((r) => ASSIGNMENT_REASONS.includes(r)),
@@ -3346,6 +3356,7 @@ export class LiveCommandPage {
     this.typed.keep();
     this.admissionDraft.set(emptyAdmissionDraft());
     this.missing.set(false);
+    this.notMine.set(false);
     this.queueRead = null;
     this.queueCycle = 0;
     this.queueSize = null;
@@ -3609,6 +3620,7 @@ export class LiveCommandPage {
     // them, and so does a failed read (owner: old figures must never pass for current ones).
     this.error.set('');
     this.missing.set(false);
+    this.notMine.set(false);
     this.busy.set(true);
     // N10: true only while the report or team in the address is being read, so only that read can say it is not there.
     let opening = false;
@@ -3692,7 +3704,10 @@ export class LiveCommandPage {
       if (epoch === this.epoch && (e as Error)?.name !== 'AbortError') {
         if (this.view === 'command') this.overview.set(null);
         if (opening && noSuchRecord(e)) this.missing.set(true);
-        else this.handle(e);
+        else {
+          this.handle(e);
+          this.notMine.set(opening && e instanceof ApiError && e.status === 403);
+        }
       }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);

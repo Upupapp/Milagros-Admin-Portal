@@ -76,7 +76,7 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
         </table></div>
       </app-overview-block>
 
-      <app-overview-block heading="Ready for pickup, waiting for pickup" span="one" subject="Requests waiting for pickup" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block heading="Waiting for pickup" span="one" subject="Requests waiting for pickup" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
         caption="Longest waiting first · reference numbers only" emptyText="Nothing is waiting for pickup." [link]="pickupLink()" [bareEmpty]="true">
         @if (pk(); as p) { <p class="big"><b>{{ p.waiting }}</b> {{ p.waiting === 1 ? 'document' : 'documents' }}, longest waiting first</p> }
         <ul class="wl">@for (w of pickupRows(); track w.id) {
@@ -561,7 +561,7 @@ export class DokyuOverview {
       [rowBlock(this.queueState(), 'Where open requests are', this.queue())],
       [
         rowBlock(this.serviceState(), 'How each document service is doing', this.queue()),
-        rowBlock(this.pickupState(), 'Ready for pickup, waiting', this.pickup()),
+        rowBlock(this.pickupState(), 'Waiting for pickup', this.pickup()),
       ],
       [
         rowBlock(this.heatState(), 'Requests by day', this.heatSrc() ?? this.queue()),

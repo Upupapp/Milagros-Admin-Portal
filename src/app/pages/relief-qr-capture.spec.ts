@@ -15,6 +15,7 @@ async function setup() {
   const decoded = vi.spyOn(fixture.componentInstance.decoded, 'emit');
   return { fixture, page: fixture.componentInstance, reader, getUserMedia, stop, stream, decoded };
 }
+const RELIEF_CODE = 'MLG-RD1.11111111-1111-4111-8111-111111111111';
 function imageEvent(file: File) {
   return { target: { files: [file], value: 'selected' } } as unknown as Event;
 }
@@ -41,9 +42,9 @@ describe('Local relief QR capture', () => {
     });
     await x.page.start();
     expect(x.page.active()).toBe(true);
-    receive('untrusted reference');
-    receive('second reference');
-    expect(x.decoded).toHaveBeenCalledExactlyOnceWith('untrusted reference');
+    receive(RELIEF_CODE);
+    receive('MLG-RD1.22222222-2222-4222-8222-222222222222');
+    expect(x.decoded).toHaveBeenCalledExactlyOnceWith(RELIEF_CODE);
     expect(x.stop).toHaveBeenCalled();
     expect(stopReader).toHaveBeenCalledOnce();
   });
@@ -99,17 +100,37 @@ describe('Local relief QR capture', () => {
     await x.page.start();
     expect(x.page.message()).toContain('Camera could not start');
   });
+  it('a family QR, a Resident ID or any other QR is named at once, with what to do, and never reads as being looked up', async () => {
+    const x = await setup(),
+      next = ' Ask the family to show the relief QR in their app, or find them under Ready to hand out.',
+      file = () => imageEvent(new File(['x'], 'qr.png', { type: 'image/png' }));
+    x.fixture.componentRef.setInput('ready', true);
+    for (const [text, what] of [
+      ['MLG-EVAC-FAMILY1:11111111-1111-4111-8111-111111111111', 'This is the family’s QR for check-in at a center, not their relief QR.'],
+      ['eyJhbGciOiJFZERTQSJ9.eyJuIjoic2FtcGxlIn0.c2FtcGxl', 'This is a Resident ID, not the relief QR.'],
+      ['https://example.com/menu', 'This is not a relief QR.'],
+    ]) {
+      x.reader.image.mockResolvedValue(text);
+      await x.page.readImage(file());
+      expect(x.page.message()).toBe(what + next);
+    }
+    x.reader.image.mockResolvedValue(RELIEF_CODE);
+    await x.page.readImage(file());
+    expect(x.page.message()).toBe('Code read. Looking up the family.');
+    // Nothing to look up in the first three; the page only closes the family it had open.
+    expect(x.decoded.mock.calls).toEqual([[''], [''], [''], [RELIEF_CODE]]);
+  });
   it('stops a decoder that finishes opening after its first result or destruction', async () => {
     const x = await setup(),
       stopReader = vi.fn();
     x.reader.camera.mockImplementation(async (_v, cb) => {
-      cb('ref');
+      cb(RELIEF_CODE);
       return stopReader;
     });
     await x.page.start();
     expect(stopReader).toHaveBeenCalledOnce();
     expect(x.page.active()).toBe(false);
-    expect(x.decoded).toHaveBeenCalledExactlyOnceWith('ref');
+    expect(x.decoded).toHaveBeenCalledExactlyOnceWith(RELIEF_CODE);
     x.fixture.destroy();
   });
 });
