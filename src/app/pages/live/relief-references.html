@@ -61,6 +61,7 @@
      <button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit(s.kind,s.record.id)">Edit this {{kindLabel[s.kind].toLowerCase()}}</button>
     </section>
    }
+   @if(asking();as q){<app-confirm-dialog [title]="'Save this change to '+q.name+'?'" confirmLabel="Save anyway" cancelLabel="Not now" (confirm)="save(true)" (cancel)="asking.set(null)"><p>{{q.text}}</p><p>If families are waiting for their packs, hand those out first.</p></app-confirm-dialog>}
    @if(removing();as w){<app-confirm-dialog [title]="'Remove '+w.name+'?'" confirmLabel="Remove" [danger]="true" [busy]="writing()" (confirm)="setActive(w,false)" (cancel)="removing.set(null)"><p>{{removeText}}</p></app-confirm-dialog>}
   }
  }

@@ -137,6 +137,14 @@ function optional(key: 'address' | 'description' | 'category', v: string, was?: 
   if (v.trim()) return { [key]: v.trim() };
   return was && (was as unknown as Record<string, unknown>)[key] ? { [key]: null } : {};
 }
+/**
+ * R2 (25 Dec 2026): what a change to an item does to the packs already approved with it. An older server refuses all of them
+ * after any change, even of the low-stock level; a newer one only when the item is taken out of use. So a change says "may".
+ */
+const itemChangeText = {
+  off: 'This takes the item out of use. Packs already approved with it can’t be handed out after that.',
+  edit: 'Packs already approved with this item may be refused at the hand-out after this change. Those families would have to ask again, and the allowance may have to be published again.',
+};
 const usedByLabel: Record<string, string> = {
   stock_batches: 'stock batches',
   stock_movements: 'stock movements',
@@ -437,6 +445,8 @@ export class ReliefReferencesPanel {
   readonly writing = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
+  /** The question before a change that can stop packs already approved (R2, 25 Dec 2026); null when none is open. */
+  readonly asking = signal<{ name: string; text: string } | null>(null);
   readonly actual = computed(
     () => !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs(),
   );
@@ -594,6 +604,7 @@ export class ReliefReferencesPanel {
     this.view.set('in-use');
     this.holding.set(new Map());
     this.removing.set(null);
+    this.asking.set(null);
     this.formOpen.set(false);
     this.lookupOpen.set(false);
     this.busy.set(false);
@@ -770,9 +781,21 @@ export class ReliefReferencesPanel {
     return kind === 'warehouse' ? this.api.warehouse(id, signal) : kind === 'item' ? this.api.item(id, signal) : this.api.cycle(id, signal);
   }
 
-  /** Saves the form: a create, or an edit of the record being edited at its last-read version. */
-  async save() {
+  /**
+   * Whether this change can stop packs already approved: a real change to an item in use. An item out of use or past its
+   * "Check again by" has its packs refused already, so saving it can only help.
+   */
+  private stopsPacks(e: { kind: ReliefReferenceKind; record: ReferenceRecord }, data: ReferenceData): boolean {
+    const r = e.record;
+    return e.kind === 'item' && r.active && Date.parse(r.provenance.expires_at) > Date.now() && !referenceMatches(r, r.id, data);
+  }
+  /**
+   * Saves the form: a create, or an edit of the record being edited at its last-read version. A change that can stop packs
+   * already approved is asked about first; `sure` is the answer.
+   */
+  async save(sure = false) {
     if (this.sample || !this.canManage() || this.busy() || this.formLocked()) return;
+    this.asking.set(null);
     const kind = this.kind(),
       editing = this.editing(),
       checked = referenceData(kind, this.draft(), Date.now(), editing?.record);
@@ -790,6 +813,8 @@ export class ReliefReferencesPanel {
       return;
     }
     this.invalid.set([]);
+    if (editing && !sure && this.stopsPacks(editing, checked.data))
+      return this.asking.set({ name: editing.record.name, text: this.draft().active ? itemChangeText.edit : itemChangeText.off });
     if (editing) {
       const version = editing.record.version,
         id = editing.record.id;
