@@ -823,7 +823,7 @@ describe('family identity registry: the selected family’s next step', () => {
     current.set(person('actor', ['View']));
     expect(page.nextSteps(four([])).map((s) => s.text)).toEqual(['Open family']);
   });
-  it('D8 (25 Dec 2026): a family whose household record can’t be read says why, never “0 members”, and offers only Open family', async () => {
+  it('D8 (25 Dec 2026): a family whose household record can’t be read says why, never “0 members”, and offers no page that is refused too', async () => {
     const { page, fixture, api } = await setup('registry');
     // The newer server lists it with no members and its own reason; an older one never sends family_check.
     const unread = (code: string): EvacBundle => ({
@@ -842,7 +842,8 @@ describe('family identity registry: the selected family’s next step', () => {
     expect(panel()!.querySelector('.note')!.textContent).toContain('This household record needs correcting first');
     for (const wrong of ['Current members', 'Family head', 'Not recorded', 'Current resident identity is unavailable'])
       expect(panel()!.textContent).not.toContain(wrong);
-    expect(Array.from(panel()!.querySelectorAll('.next a')).map((a) => a.textContent)).toEqual(['Open family']);
+    // Its own page reads the same household record, so the server refuses that one as well.
+    expect(panel()!.querySelector('.next')).toBeNull();
     expect(fixture.nativeElement.querySelector('.blist tbody .tag')!.textContent).toBe('Family record needs fixing');
     // What is known of the family still shows: one of them is at a center.
     expect(panel()!.querySelector('.loc')!.textContent).toBe('1 member checked in');

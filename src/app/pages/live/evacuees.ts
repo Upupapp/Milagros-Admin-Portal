@@ -495,7 +495,8 @@ export class LiveEvacuees {
   readonly checkText = familyCheckText;
   /**
    * The selected family's buttons (Kim, 16 Dec 2026): the next step first, then Open family. Planning and a transfer are
-   * on the family's own page. While its record needs fixing the server refuses the others (D8).
+   * on the family's own page. While its record needs fixing the server refuses that page and every step (D8), so there are
+   * none: the panel says why and who can fix it.
    */
   nextSteps(c: EvacBundle): { text: string; link: string[] }[] {
     const id = c.aggregate.id,
@@ -503,7 +504,7 @@ export class LiveEvacuees {
       out = this.canCheckout() && inside > 0 ? [{ text: 'Check out', link: ['/sakuna/evacuee-monitoring/checkout', id] }] : [],
       open = { text: 'Open family', link: ['/sakuna/evacuee-monitoring/family', id] },
       left = this.can('Manage evacuation') ? arrivable(c) : [];
-    if (c.family_check) return [open];
+    if (c.family_check) return [];
     if (!left.length) return [...out, open];
     const text = !inside
       ? 'Check in'

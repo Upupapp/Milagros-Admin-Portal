@@ -40,7 +40,7 @@
       @if(c.display.members.length>1){<ul class="mlist" aria-label="Current members">@for(m of c.display.members.slice(0,namesShown);track m.member_id){<li><span class="av" aria-hidden="true">{{m.name.charAt(0)}}</span><span class="t">{{m.name}}</span>@if(m.is_head){<span class="pill plain tone-brand-soft">family head</span>}</li>}
         @if(c.display.members.length>namesShown){<li class="fine">and {{c.display.members.length-namesShown}} more on the family’s page</li>}</ul>}
       <p class="loc">{{stateText(c)}}</p>
-      <div class="bfoot next">@for(s of nextSteps(c);track s.text;let main=$first){<a [class]="main?'btn primary':'btn soft'" [routerLink]="s.link">{{s.text}}</a>}</div>
+      @if(nextSteps(c).length){<div class="bfoot next">@for(s of nextSteps(c);track s.text;let main=$first){<a [class]="main?'btn primary':'btn soft'" [routerLink]="s.link">{{s.text}}</a>}</div>}
     </div>}@else{<p class="bempty">Choose a family to see its status and next steps.</p>}
   </aside>}
 </div>}
