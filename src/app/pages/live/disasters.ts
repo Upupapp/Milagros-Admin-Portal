@@ -49,7 +49,8 @@ import {
 } from '../../core/disaster-start';
 import { NOT_IN_ACCESS, isRefused, readProblem } from '../../core/refused-read';
 import { DisasterStartFields } from './disaster-start-fields';
-import { FinalReport, finalReports } from '../../core/final-reports';
+import { FinalReport, SavedReports, addedAfterDue, finalReports, savedReports } from '../../core/final-reports';
+import { ExecutiveApi } from '../../core/executive-api';
 import { canImportSakuna } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -412,13 +413,18 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
               @if (it.disaster.state === 'completed' && it.disaster.ended_on) {
                 <section class="bcard finals rise d3" id="dz-finals" tabindex="-1" aria-labelledby="dz-finals-h">
                   <h2 id="dz-finals-h">Final reports to file</h2>
-                  <ul class="flist">@for (f of finals(it.disaster.ended_on, it.sitrep?.reports, it.disaster.updated_at, it.disaster.completed_at); track f.key) {
+                  @if (addedAfterDue(it.disaster.ended_on, it.disaster.created_at)) {
+                    <p class="bnote">This disaster was added here on {{ day(it.disaster.created_at) }}, after its final reports were due, so none is asked for.@if (seesReports()) { If one is still needed, <a routerLink="/sakuna/reports-and-executive/library" [queryParams]="{ event: it.disaster.id }">make it in Reports</a>. }</p>
+                  } @else {
+                  <ul class="flist">@for (f of finals(); track f.key) {
                     <li>
-                      <div class="fh"><b>{{ f.title }}</b>@if (f.made) { <span class="tag tone-green">Made: {{ f.made }}</span> } @else if (f.check) { <span class="tag tone-gold">Check {{ f.check }}</span> } @else { <span [class]="'tag ' + (f.due && f.due < today() ? 'tone-rose' : 'tone-gold')">{{ f.due ? (f.due < today() ? 'Was due ' : 'Due ') + day(f.due) : 'Make it now' }}</span> }</div>
-                      <span class="bnote">To {{ f.to }}. {{ f.basis }}</span>
-                      @if (finalLink(f.key, it); as l) { <a class="btn small" [routerLink]="l.link" [queryParams]="l.query">{{ l.label }}</a> }
+                      <div class="fh"><b>{{ f.title }}</b>@if (f.made) { <span class="tag tone-green">Made: {{ f.made }}</span> } @else if (f.check) { <span class="tag tone-gold">Check {{ f.check }}</span> } @else { <span [class]="'tag ' + (f.due && f.due < today() && saved()?.state === 'read' ? 'tone-rose' : 'tone-gold')">{{ f.due ? (f.due < today() ? 'Was due ' : 'Due ') + day(f.due) : 'Make it now' }}</span> }</div>
+                      <span class="bnote">To {{ f.to }}{{ f.made && f.due ? ', by ' + day(f.due) : '' }}. {{ f.basis }}</span>
+                      @if (finalLink(f, it); as l) { <a class="btn small" [routerLink]="l.link" [queryParams]="l.query">{{ l.label }}</a> }
                     </li>
                   }</ul>
+                  @if (savedSay(); as s) { <p class="bnote" role="status">{{ s }}@if (saved()?.state === 'failed') { <button type="button" class="btn small" (click)="loadSaved()">Try again</button> }</p> }
+                  }
                 </section>
               }
           }
@@ -540,6 +546,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
     .flist li { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); }
     .flist .fh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-2); }
     .flist .btn { margin-top: auto; align-self: flex-start; }
+    .finals > .bnote { margin-top: var(--s-2); }
     .state > h2, .state > .tags, .state > .bnote { grid-column: 1; } .state > .kl, .state > .acts, .state > .note { grid-column: 2; }
     .state > .kl { grid-row: 1 / 3; align-self: end; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); } .state > .acts { grid-row: 3; } .state > .kept { grid-column: 2; grid-row: 1 / 3; align-self: end; }
     .bcard > .btn.small { align-self: flex-start; }
@@ -929,13 +936,46 @@ export class Disasters {
           : '';
   });
   /** DR-74: the reports a completed disaster still needs, with their due dates. */
-  protected readonly finals = finalReports;
+  protected readonly finals = computed(() => {
+    const it = this.item(),
+      d = it?.disaster;
+    return d?.ended_on ? finalReports(d.ended_on, it?.sitrep?.reports, d.updated_at, d.completed_at, this.saved()?.reports) : [];
+  });
+  protected readonly addedAfterDue = addedAfterDue;
+  protected readonly seesReports = computed(() => opensReports(this.access.current()));
+  private readonly reportsApi = inject(ExecutiveApi);
+  /** E6 (25 Dec 2026): the DSWD and OCD reports already made in Reports; the page kept asking for them. Null while read. */
+  protected readonly saved = signal<SavedReports | null>(null);
+  private savedEpoch = 0;
+  protected async loadSaved() {
+    const epoch = ++this.savedEpoch,
+      id = this.item()?.disaster.id,
+      me = this.access.current();
+    this.saved.set(null);
+    if (!id) return;
+    // One barangay's own report is not the town's, so it is never called made.
+    const got: SavedReports =
+      opensReports(me) && wholeMunicipality(me) ? await savedReports(this.reportsApi, id) : { state: 'none', reports: [] };
+    if (epoch === this.savedEpoch) this.saved.set(got);
+  }
+  /** What the list can't know about the DSWD and OCD reports it still asks for; '' once both are made. */
+  protected readonly savedSay = computed(() => {
+    const state = this.saved()?.state;
+    if (this.finals().every((f) => f.made || !f.due)) return '';
+    if (!state) return 'Checking which ones are made already…';
+    if (state === 'read') return 'A report made for other offices or barangays doesn’t show as made here.';
+    return state === 'none'
+      ? 'With your access this page can’t tell whether the DSWD and OCD reports are made already.'
+      : 'Not every saved report could be checked, so one listed as due may be made already. ';
+  });
   /** Matrix S S2.82: what completing it today starts, said in the question. */
   protected finalsAhead() {
     const today = this.today(),
       on = this.endDraft() || today,
       [, dromic, ocd] = finalReports(on),
       by = (d: string) => this.day(d) + (d < today ? ' (already past)' : '');
+    if (addedAfterDue(on, this.item()?.disaster.created_at ?? ''))
+      return 'With an end date of ' + this.day(on) + ', its final reports were due before it was added here, so none is asked for.';
     return (
       (on === today ? 'Completing it today' : 'An end date of ' + this.day(on)) +
       ' starts the final reports: the final SitRep now, the DROMIC terminal report by ' +
@@ -948,9 +988,15 @@ export class Disasters {
   private readonly injector = inject(Injector);
   /** DR-74: where each final report is made, only for someone who can make it there. */
   protected finalLink(
-    key: FinalReport['key'],
+    { key, id }: FinalReport,
     it: DisasterItem,
   ): { link: unknown[] | string; query: Record<string, string>; label: string } | null {
+    if (id)
+      return {
+        link: '/sakuna/reports-and-executive/library',
+        query: { snapshot: id },
+        label: key === 'dromic' ? 'Open the evacuation & relief report' : 'Open the after-action report',
+      };
     if (key === 'sitrep') return it.sitrep ? { link: [BASE, it.disaster.id], query: { tab: 'sitreps' }, label: 'Open SitReps' } : null;
     if (!this.canGenerate()) return null;
     return key === 'dromic'
@@ -1717,6 +1763,13 @@ export class Disasters {
     });
     effect(() => {
       if (this.part() === 'evacuation' && shownId()) untracked(() => void this.loadEvacuation());
+    });
+    // E6: what was already made is read once a completed disaster shows, and again once it is completed here.
+    const ended = computed(() => (this.item()?.disaster.state === 'completed' ? shownId() : undefined));
+    effect(() => {
+      if (!ended()) return;
+      this.access.current();
+      untracked(() => void this.loadSaved());
     });
     // The Overview's old "Affected families" tab (`?tab=affected`) is the disaster's Affected people page now.
     route.queryParamMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((q) => {

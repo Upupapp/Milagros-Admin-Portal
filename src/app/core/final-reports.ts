@@ -18,13 +18,17 @@ export interface FinalReport {
   /** "2026-12-31", or null when it is due now. */
   due: string | null;
   basis: string;
-  /** Matrix S S7.21 (25 Dec 2026): the final SitRep once made ("SitRep 3"), so the list stops asking for it. */
+  /** Matrix S S7.21, E6 (25 Dec 2026): the final one once made ("SitRep 3", "26 Dec 2026"), so the list stops asking for it. */
   made?: string;
-  /** Review (25 Dec 2026): a SitRep made on the day it ended that may be from before it was completed ("SitRep 3"). */
+  /** Review (25 Dec 2026): one that may be from before the disaster was completed ("SitRep 3", "the one of 22 Dec 2026"). */
   check?: string;
+  /** E6: the saved report meant by `made` or `check`, for its link. */
+  id?: string;
 }
 
-import { manilaDay } from './dates';
+import { fmtDate, manilaDay } from './dates';
+import type { ExecutiveApi, ExecutiveKind } from './executive-api';
+import { isRefused } from './refused-read';
 
 const DAY = 86_400_000;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -42,6 +46,65 @@ export function addWorkingDays(from: string, n: number): string {
   return iso(t);
 }
 export const addDays = (from: string, n: number) => iso(at(from) + n * DAY);
+
+/** The DROMIC terminal report's working days; the last of the due dates. */
+const DROMIC_DAYS = 14;
+/**
+ * E6 (25 Dec 2026): a disaster from before the portal was in use, added from an old list: its record was made here after
+ * the last of the due dates had passed. A 2024 typhoon read "Was due 3 Sep 2024" in red as soon as it was added.
+ */
+export const addedAfterDue = (endedOn: string, createdAt: string) => manilaDay(createdAt) > addWorkingDays(endedOn, DROMIC_DAYS);
+
+/** A report made in Reports, as this list needs it. */
+export interface SavedReport {
+  id: string;
+  kind: ExecutiveKind;
+  created_at: string;
+}
+export interface SavedReports {
+  /** `read`: the whole list; `part`: not all of it (one outside the person's access); `none`: not theirs to see; `failed`: no answer. */
+  state: 'read' | 'part' | 'none' | 'failed';
+  reports: SavedReport[];
+}
+/** As many pages as the Library reads, oldest first. */
+const MAX_PAGES = 12;
+/** E6: a disaster's saved reports, as the Library lists them: those made for all of this person's offices and barangays. */
+export async function savedReports(api: Pick<ExecutiveApi, 'context' | 'list'>, event_id: string): Promise<SavedReports> {
+  const reports: SavedReport[] = [];
+  try {
+    const c = await api.context(),
+      ids = (xs: { id: string }[]) => xs.map((x) => x.id);
+    if (!c.offices.length || !c.barangays.length) return { state: 'none', reports };
+    let cursor: string | null = null;
+    for (let page = 0; page < MAX_PAGES && (page === 0 || cursor); page++) {
+      const got: Awaited<ReturnType<ExecutiveApi['list']>> = await api.list(
+        { event_id, office_ids: ids(c.offices), barangay_ids: ids(c.barangays) },
+        cursor ?? undefined,
+      );
+      reports.push(...got.items.map((r) => ({ id: r.id, kind: r.manifest.kind, created_at: r.created_at })));
+      cursor = got.next_cursor;
+    }
+    return { state: cursor ? 'part' : 'read', reports };
+  } catch (e) {
+    return { state: isRefused(e) ? 'part' : 'failed', reports };
+  }
+}
+
+/** The newest of `rows` (given newest first) that surely came after the completion, or one that may have. */
+function sinceCompleted<T extends { created_at: string }>(
+  endedOn: string,
+  rows: T[],
+  changedAt: string,
+  completedAt: string | null,
+): { made?: T; check?: T } {
+  const completed = Date.parse(completedAt ?? '');
+  if (Number.isFinite(completed)) return { made: rows.find((r) => Date.parse(r.created_at) >= completed) };
+  const after = Date.parse(changedAt),
+    known = Number.isFinite(after),
+    made = known ? rows.find((r) => Date.parse(r.created_at) >= after) : undefined;
+  if (made || (known && manilaDay(after) <= endedOn)) return { made };
+  return { check: rows.find((r) => manilaDay(r.created_at) >= endedOn) };
+}
 
 type SitrepRow = { number: number; created_at: string; kind: string };
 /**
@@ -64,22 +127,28 @@ export function finalSitrep(
   completedAt: string | null = null,
 ): { made?: string; check?: string } {
   const sitreps = reports.filter((r) => r.kind === 'sitrep').sort((a, b) => b.number - a.number),
-    completed = Date.parse(completedAt ?? '');
-  if (Number.isFinite(completed)) {
-    const final = sitreps.find((r) => Date.parse(r.created_at) >= completed);
-    return final ? { made: 'SitRep ' + final.number } : {};
-  }
-  const after = Date.parse(changedAt),
-    known = Number.isFinite(after),
-    made = known ? sitreps.find((r) => Date.parse(r.created_at) >= after) : undefined;
-  if (made) return { made: 'SitRep ' + made.number };
-  if (known && manilaDay(after) <= endedOn) return {};
-  const maybe = sitreps.find((r) => manilaDay(r.created_at) >= endedOn);
-  return maybe ? { check: 'SitRep ' + maybe.number } : {};
+    { made, check } = sinceCompleted(endedOn, sitreps, changedAt, completedAt);
+  return made ? { made: 'SitRep ' + made.number } : check ? { check: 'SitRep ' + check.number } : {};
 }
 
-export function finalReports(endedOn: string, reports: SitrepRow[] = [], changedAt = '', completedAt: string | null = null): FinalReport[] {
+export function finalReports(
+  endedOn: string,
+  reports: SitrepRow[] = [],
+  changedAt = '',
+  completedAt: string | null = null,
+  saved: SavedReport[] = [],
+): FinalReport[] {
   const { made, check } = finalSitrep(endedOn, reports, changedAt, completedAt);
+  /** E6: the DSWD or OCD report already made. One from after the end but before the completion may be the final one too. */
+  const inReports = (kind: ExecutiveKind, basis: string): Pick<FinalReport, 'basis' | 'made' | 'check' | 'id'> => {
+    const rows = saved.filter((r) => r.kind === kind).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
+      since = sinceCompleted(endedOn, rows, changedAt, completedAt),
+      maybe = since.check ?? rows.find((r) => manilaDay(r.created_at) > endedOn);
+    if (since.made) return { basis, made: fmtDate(since.made.created_at), id: since.made.id };
+    if (!maybe) return { basis };
+    const one = 'the one of ' + fmtDate(maybe.created_at);
+    return { basis: basis + ' Open ' + one + ' and check that it is the final one. If not, make a new one.', check: one, id: maybe.id };
+  };
   return [
     {
       key: 'sitrep',
@@ -95,15 +164,15 @@ export function finalReports(endedOn: string, reports: SitrepRow[] = [], changed
       key: 'dromic',
       title: 'DROMIC terminal report',
       to: 'DSWD',
-      due: addWorkingDays(endedOn, 14),
-      basis: '14 working days after the last evacuation center closed, counted here from the day it was completed.',
+      due: addWorkingDays(endedOn, DROMIC_DAYS),
+      ...inReports('evacuation', '14 working days after the last evacuation center closed, counted here from the day it was completed.'),
     },
     {
       key: 'ocd',
       title: 'Final report with lessons learned',
       to: 'OCD',
       due: addDays(endedOn, 14),
-      basis: 'Within 2 weeks of the end of the disaster.',
+      ...inReports('afteraction', 'Within 2 weeks of the end of the disaster.'),
     },
   ];
 }

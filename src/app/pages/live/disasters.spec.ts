@@ -8,6 +8,7 @@ import { ApiError } from '../../core/api-client';
 import { Clock } from '../../core/clock';
 import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, DisasterEnds, PinnedDisasters } from '../../core/disasters-api';
 import { Disasters, day, disasterViews, endRefusal } from './disasters';
+import { ExecutiveApi } from '../../core/executive-api';
 import { IncidentRegisterApi, RegisterItem } from '../../core/incident-register-api';
 import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
 import { ReliefApi, ReliefCycle } from '../../core/relief-api';
@@ -204,6 +205,11 @@ async function setup(
   };
   const relief = { cycles: vi.fn().mockResolvedValue({ items: opts.relief ?? [], next_cursor: null }) };
   const intake = { queue: vi.fn().mockResolvedValue({ items: [], next_cursor: null }) };
+  /** The reports saved in Reports, for the final reports of a completed disaster. */
+  const reports = {
+    context: vi.fn().mockResolvedValue({ offices: [{ id: 'o1', name: 'Sample office' }], barangays: [{ id: 'b1', name: 'Bangad' }] }),
+    list: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+  };
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
@@ -227,6 +233,7 @@ async function setup(
       { provide: SakunaAnalyticsApi, useValue: analytics },
       { provide: ReliefApi, useValue: relief },
       { provide: ReliefIntakeApi, useValue: intake },
+      { provide: ExecutiveApi, useValue: reports },
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -242,7 +249,7 @@ async function setup(
     await harness.navigateByUrl(url);
     await new Promise((r) => setTimeout(r));
   };
-  return { harness, page, api, pinned, el, text, go, register, analytics, relief, intake };
+  return { harness, page, api, pinned, el, text, go, register, analytics, relief, intake, reports };
 }
 
 describe('Sakuna step 2: Disasters', () => {
@@ -1883,6 +1890,68 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     expect(morning).not.toContain('Made');
     const open = await setup({ url: '/sakuna/disasters/d1' });
     expect(open.el().querySelector('#dz-finals')).toBeNull();
+  });
+
+  describe('E6 (25 Dec 2026): the final reports stop being asked for once they are made', () => {
+    /** The page of a disaster completed on 30 Sep, once its saved reports were read. */
+    const finals = async (over: Partial<Disaster> = {}, extra: Partial<Person> = {}) => {
+      const s = await setup({
+        url: '/sakuna/disasters/d1',
+        who: person({ 'Reports & executive': ['View', 'Generate reports'] }, extra),
+        one: item(disaster({ state: 'completed', ended_on: '2026-09-30', completed_at: '2026-09-30T05:00:00Z', ...over })),
+      });
+      const card = () => s.el().querySelector('#dz-finals')!;
+      const words = () => card().textContent!.replace(/\s+/g, ' ');
+      const read = () => until(() => !words().includes('Checking which ones are made already…'));
+      await read();
+      return { ...s, card, words, read };
+    };
+
+    it('says which are made and by when they are to be sent, and opens them', async () => {
+      const s = await finals();
+      expect(s.words()).toContain('Was due 20 Oct 2026');
+      expect(s.words()).toContain('A report made for other offices or barangays doesn’t show as made here.');
+      const made = (id: string, kind: string) => ({ id, created_at: '2026-10-01T02:00:00Z', manifest: { kind } });
+      s.reports.list.mockResolvedValue({ items: [made('dswd', 'evacuation'), made('ocd', 'afteraction')], next_cursor: null });
+      await (s.page as unknown as { loadSaved: () => Promise<void> }).loadSaved();
+      const rows = Array.from(s.card().querySelectorAll('li')).map((l) => l.textContent!.replace(/\s+/g, ' '));
+      expect(rows[1]).toContain('Made: 1 Oct 2026');
+      expect(rows[1]).toContain('To DSWD, by 20 Oct 2026.');
+      expect(rows[2]).toContain('Made: 1 Oct 2026');
+      expect(s.words()).not.toContain('Was due');
+      expect(s.words()).not.toContain('doesn’t show as made here');
+      expect(
+        Array.from(s.card().querySelectorAll('a'))
+          .slice(1)
+          .map((a) => [a.textContent!.trim(), a.getAttribute('href')]),
+      ).toEqual([
+        ['Open the evacuation & relief report', '/sakuna/reports-and-executive/library?snapshot=dswd'],
+        ['Open the after-action report', '/sakuna/reports-and-executive/library?snapshot=ocd'],
+      ]);
+    });
+    it('says so when it can’t know: after a failed read with Try again, and with one barangay’s access', async () => {
+      const s = await finals();
+      s.reports.list.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+      await (s.page as unknown as { loadSaved: () => Promise<void> }).loadSaved();
+      expect(s.words()).toContain('Not every saved report could be checked, so one listed as due may be made already.');
+      // A date that has passed isn't marked as late while nobody could check.
+      expect(s.card().querySelector('.tone-rose')).toBeNull();
+      Array.from(s.card().querySelectorAll('button'))
+        .find((b) => b.textContent!.trim() === 'Try again')!
+        .click();
+      await s.read();
+      expect(s.words()).not.toContain('could be checked');
+      TestBed.resetTestingModule();
+      const one = await finals({}, { scope: ['Bangad'] });
+      expect(one.words()).toContain('With your access this page can’t tell whether the DSWD and OCD reports are made already.');
+      expect(one.reports.list).not.toHaveBeenCalled();
+    });
+    it('asks for none when the disaster was added here after they were due', async () => {
+      const s = await finals({ started_on: '2024-08-12', ended_on: '2024-08-14', completed_at: null });
+      expect(s.words()).toContain('This disaster was added here on 24 Sep 2026, after its final reports were due, so none is asked for.');
+      expect(s.words()).not.toContain('Was due');
+      expect(s.card().querySelector('a')!.getAttribute('href')).toBe('/sakuna/reports-and-executive/library?event=d1');
+    });
   });
 
   it('L1: a completed disaster offers a final SitRep and says what it is', async () => {
