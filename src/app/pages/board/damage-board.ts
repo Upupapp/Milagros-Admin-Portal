@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import {
+  DAMAGE_KINDS,
   DAMAGE_LABELS,
   DamageAggregate,
   DamageApi,
@@ -24,14 +25,27 @@ import { OfficeAssignmentHint } from '../live/office-access';
 import { InfoTip } from '../info-tip';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
-import { DamageSummary, PLACE_WORDS, leftOutOf, summaryNeeds, summaryPlaces } from './damage-summary';
+import {
+  DamageSummary,
+  PLACE_WORDS,
+  Place,
+  SummaryCount,
+  leftOutOf,
+  noAmountOf,
+  noCount,
+  summaryCost,
+  summaryFigure,
+  summaryNeeds,
+  summaryPlaces,
+} from './damage-summary';
 import { dateTime, timeOfDay } from '../../core/dates';
 import { DAMAGE_STATUS } from '../../core/status';
 import { DisastersApi, canManageDisasters, canReadDisasters } from '../../core/disasters-api';
 import { DisasterStates, eventChoice, isEnded, openFirst, readDisasterStates } from '../../core/disaster-states';
 import { aggregateFor, inScope } from '../../core/damage-scope';
 import { barangayName } from '../../core/barangays';
-import { printSheet } from '../../core/print';
+import { num } from '../../core/money';
+import { PrintSection, printSheet } from '../../core/print';
 import { textHas } from '../../core/text-match';
 import { TypedParts, typedWork } from '../../core/typed-work';
 import { ScopeNote } from '../scope-note';
@@ -546,18 +560,19 @@ export class DamageBoard {
     return `${next}The green figures at the top and the SitRep still count ${it}.`;
   });
 
-  /** FI-33: the Summary on paper for the briefing: each barangay's report, then the needs totalled by unit. */
+  /** FI-33: the Summary on paper for the briefing: the totals, each barangay's report, then the needs totalled by unit. */
   protected print() {
     const agg = this.aggregate();
     if (!agg) return;
     const s = this.scoped(agg),
-      rows = this.scopedRows();
+      rows = this.scopedRows(),
+      places = summaryPlaces(this.places(), rows, s);
     printSheet({
       title: 'Damage & needs summary: ' + (this.event()?.name ?? 'Disaster'),
       lines: [
         'As of ' + this.when(agg.cutoff),
         ...(this.scope() === 'ALL' ? [] : [this.scopeName() + ' only']),
-        'Only validated reports are counted in the totals.',
+        this.countedLine(places, rows),
         ...(this.leftOut().length ? [this.leftOutLine()] : []),
       ],
       heads: [],
@@ -565,10 +580,11 @@ export class DamageBoard {
       empty: '',
       by: this.access.current().role,
       sections: [
+        this.totalsPart(s),
         {
           title: 'Reports',
           heads: ['Barangay', 'Report', 'Families affected'],
-          rows: summaryPlaces(this.places(), rows, s).map((p) => [p.name, PLACE_WORDS[p.state], p.families ?? p.say]),
+          rows: places.map((p) => [p.name, PLACE_WORDS[p.state], p.families ?? p.say]),
           empty: 'No barangay in this list.',
         },
         {
@@ -587,20 +603,64 @@ export class DamageBoard {
     });
   }
 
-  /** The same on paper, where nothing can be pressed. */
+  /** DMG-7 (25 Dec 2026): the Mayor and the province read this sheet, so it says which barangays its totals don't have yet. */
+  private countedLine(places: Place[], rows: DamageAssessment[]) {
+    const part = (status: DamageAssessment['status'], words: string) => {
+      const mine = rows.filter((r) => r.status === status),
+        // A draft was never sent, so its count isn't given.
+        families = status === 'draft' ? 0 : mine.reduce((sum, r) => sum + (r.data.families ?? 0), 0);
+      return mine.length ? `${mine.length} ${words}${families ? ` (${num(families)} ${families === 1 ? 'family' : 'families'})` : ''}` : '';
+    };
+    const none = places.filter((p) => p.state === 'none').length,
+      out = [
+        part('submitted', 'waiting for review'),
+        part('correction', 'returned for correction'),
+        part('draft', 'still in draft'),
+        none ? `${none} with no report` : '',
+      ].filter(Boolean),
+      counted = places.filter((p) => p.state === 'validated').length,
+      share = `${counted} of ${places.length} ${places.length === 1 ? 'barangay' : 'barangays'}`;
+    return `Only validated reports are counted in the totals: ${share}.` + (out.length ? ` Not counted yet: ${out.join(', ')}.` : '');
+  }
+  /** Each total with the counted reports that gave no figure for it. */
+  private totalsPart(s: DamageAggregate): PrintSection {
+    const count = (label: string, key: SummaryCount) => {
+      const { value, unknown } = summaryFigure(s, key);
+      return [label, value ?? 'Not recorded', unknown ? noCount(unknown) : '–'];
+    };
+    return {
+      title: 'Totals',
+      lines: [
+        'Totals are what each barangay reported, so a family may be counted twice. Kinds of damage can overlap, so use the total cost as a guide.',
+      ],
+      heads: ['Figure', 'Total', 'Not in the total'],
+      rows: [
+        count('Families affected', 'families'),
+        count('People affected', 'people'),
+        count('Houses totally damaged', 'houses_total'),
+        count('Houses partly damaged', 'houses_partial'),
+        ['Damage cost', summaryCost(s) || 'Not recorded', this.noAmount() ? 'Reports without an amount: ' + this.noAmount() : '–'],
+      ],
+      empty: 'No totals.',
+    };
+  }
+
+  /** The validated reports left out, on paper, where nothing can be pressed. */
   private leftOutLine() {
     const out = this.leftOut(),
       names = out.map((r) => this.placeOf(r) + familiesOf(r)).join(', ');
     return `Not in the totals: ${names}. ${this.leftOutWhy()} The SitRep still counts ${out.length === 1 ? 'it' : 'them'}.`;
   }
 
-  /** "Housing 2, Livelihood 1": counted barangays that gave no amount, by kind (in the "i"). */
-  protected readonly noAmount = computed(() =>
-    (this.aggregate()?.category_estimates ?? [])
-      .filter((c) => c.unknown_record_count)
-      .map((c) => DAMAGE_LABELS[c.kind] + ' ' + c.unknown_record_count)
-      .join(', '),
-  );
+  /** "Housing 2, Livelihood 1": counted reports with damage of a kind but no amount for it (in the "i" and on paper). */
+  protected readonly noAmount = computed(() => {
+    const agg = this.aggregate();
+    if (!agg) return '';
+    return DAMAGE_KINDS.map((kind) => ({ kind, reports: noAmountOf(this.scopedRows(), agg, kind) }))
+      .filter((k) => k.reports)
+      .map((k) => DAMAGE_LABELS[k.kind] + ' ' + k.reports)
+      .join(', ');
+  });
   protected houseCount(r: DamageAssessment) {
     const { houses_total: a, houses_partial: b } = r.data;
     return a === null && b === null ? '–' : (a ?? 0) + (b ?? 0);

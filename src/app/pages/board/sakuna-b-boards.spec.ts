@@ -308,6 +308,12 @@ describe('FE-01 Damage & needs board', () => {
     expect(el.querySelector('.banner h1')!.textContent).toBe('Damage & needs');
   });
 
+  /** The same report with lost boats described but no amount given for them. */
+  const boats = (r: DamageAssessment): DamageAssessment => ({
+    ...r,
+    data: { ...r.data, categories: r.data.categories.map((c) => (c.kind === 'livelihood' ? { ...c, description: 'Boats lost' } : c)) },
+  });
+
   it('counts only current validated reports, adds the four amounts exactly, and says what was left blank', async () => {
     const { el, settle } = await summary(
       async () =>
@@ -323,7 +329,7 @@ describe('FE-01 Damage & needs board', () => {
             { kind: 'livelihood', known_sum_php: null, unknown_record_count: 1 },
           ] as DamageAggregate['category_estimates'],
         }),
-      rows,
+      [boats(rows[0]), rows[1], rows[2]],
     );
     await settle(() => el.querySelectorAll('app-damage-summary .c').length === 5);
     const text = el.querySelector('app-damage-summary')!.textContent!.replace(/\s+/g, ' ');
@@ -367,6 +373,96 @@ describe('FE-01 Damage & needs board', () => {
     const { el, settle } = await summary(async () => sums({ sources: [{ id: 'a' }] as DamageAggregate['sources'] }), rows);
     await settle(() => !!el.querySelector('app-damage-summary'));
     expect(el.querySelector('.linknote')).toBeNull();
+  });
+
+  describe('DMG-7 (25 Dec 2026): a total says how many of the counted reports it is without', () => {
+    const counts = (known_sum: number | null, unknown_record_count: number) => ({ known_sum, unknown_record_count });
+    const none = (['housing', 'infrastructure', 'agriculture', 'livelihood'] as const).map((kind) => ({
+      kind,
+      known_sum_php: null,
+      unknown_record_count: 1,
+    }));
+    const words = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
+    const card = (el: HTMLElement, name: string) =>
+      Array.from(el.querySelectorAll('app-damage-summary .c')).find((c) => c.querySelector('h2')!.textContent === name)!;
+
+    it('on Families, People and each of the two house counts', async () => {
+      const { el, settle } = await summary(
+        async () =>
+          sums({
+            sources: [{ id: 'a' }, { id: 'd' }] as DamageAggregate['sources'],
+            families: counts(12, 1),
+            people: counts(null, 2),
+            houses_total: counts(3, 0),
+            houses_partial: counts(1, 1),
+          }),
+        [...rows, assessment('d', 'Synthetic D', 'validated', null)],
+      );
+      await settle(() => el.querySelectorAll('app-damage-summary .c').length === 5);
+      expect(words(card(el, 'Families affected'))).toContain('12 families');
+      expect(words(card(el, 'Families affected'))).toContain('1 report gave no family count · 2 reports gave no people count');
+      const houses = Array.from(card(el, 'Houses damaged').querySelectorAll('.pair > div'));
+      expect(houses.map((h) => Array.from(h.children).map(words))).toEqual([
+        ['Totally', '3'],
+        ['Partly', '1', '1 report gave no count'],
+      ]);
+    });
+
+    it('reads "Not recorded", never 0 or "No report", when the counted reports gave no house count and no amount', async () => {
+      const { el, settle } = await summary(
+        async () =>
+          sums({
+            sources: [{ id: 'a' }] as DamageAggregate['sources'],
+            families: counts(12, 0),
+            people: counts(40, 0),
+            houses_total: counts(null, 1),
+            houses_partial: counts(null, 1),
+            category_estimates: none,
+          }),
+        [boats(rows[0]), rows[1], rows[2]],
+      );
+      await settle(() => el.querySelectorAll('app-damage-summary .c').length === 5);
+      const houses = words(card(el, 'Houses damaged')),
+        cost = card(el, 'Damage cost');
+      expect(houses).toContain('Not recorded');
+      expect(houses).not.toContain('0 houses');
+      expect(houses).not.toContain('No report');
+      expect(words(cost)).not.toContain('₱0.00');
+      // Only the lost boats have no amount; the other kinds of damage weren't there, as the Review page says it.
+      expect(Array.from(cost.querySelectorAll('.costs b')).map(words)).toEqual(['None', 'None', 'None', 'Not recorded']);
+      expect(words(el)).toContain('No amount given: Livelihood 1.');
+      expect(words(card(el, 'Needs'))).not.toContain('No report');
+    });
+
+    it('prints the totals first, each with what it is without, and which barangays are not counted yet', async () => {
+      const { el, settle } = await summary(
+        async () =>
+          sums({
+            sources: [{ id: 'a' }] as DamageAggregate['sources'],
+            families: counts(12, 0),
+            people: counts(null, 1),
+            houses_total: counts(3, 0),
+            houses_partial: counts(1, 0),
+            category_estimates: none.map((c) => (c.kind === 'housing' ? { ...c, known_sum_php: '1500.50', unknown_record_count: 0 } : c)),
+          }),
+        [boats(rows[0]), rows[1], { ...rows[2], status: 'correction' }],
+      );
+      await settle(() => !!el.querySelector('app-damage-summary'));
+      const sheet = printed(el),
+        totals = sheet.querySelector('.ps-section')!;
+      expect(Array.from(sheet.querySelectorAll('.ps-head .ps-line')).map(words)).toContain(
+        'Only validated reports are counted in the totals: 1 of 4 barangays. Not counted yet: 1 waiting for review (86 families), ' +
+          '1 returned for correction (9 families), 1 with no report.',
+      );
+      expect(totals.querySelector('h2')!.textContent).toBe('Totals');
+      expect(Array.from(totals.querySelectorAll('tbody tr')).map((r) => Array.from(r.children).map(words))).toEqual([
+        ['Families affected', '12', '–'],
+        ['People affected', 'Not recorded', '1 report gave no count'],
+        ['Houses totally damaged', '3', '–'],
+        ['Houses partly damaged', '1', '–'],
+        ['Damage cost', '₱1,500.50', 'Reports without an amount: Livelihood 1'],
+      ]);
+    });
   });
 
   it('takes the old totals away while it refreshes and when the read fails, and loads again on Try again', async () => {

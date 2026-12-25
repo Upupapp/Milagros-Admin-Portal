@@ -1,6 +1,14 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { DAMAGE_KINDS, DAMAGE_LABELS, DamageAggregate, DamageAssessment, damageMoney, damageTotal } from '../../core/damage-api';
+import {
+  DAMAGE_KINDS,
+  DAMAGE_LABELS,
+  DamageAggregate,
+  DamageAssessment,
+  damageFilled,
+  damageMoney,
+  damageTotal,
+} from '../../core/damage-api';
 import { needGroups } from '../../core/damage-needs';
 import { num } from '../../core/money';
 import { DAMAGE_STATUS } from '../../core/status';
@@ -53,6 +61,32 @@ export function leftOutOf(rows: DamageAssessment[], agg: DamageAggregate): Damag
   return rows.filter((r) => r.status === 'validated' && !counted.has(r.id));
 }
 
+export type SummaryCount = 'families' | 'people' | 'houses_total' | 'houses_partial';
+/** A total of the counted reports: 0 when there are none, null when none of them gave the figure; and how many gave none. */
+export function summaryFigure(agg: DamageAggregate, key: SummaryCount): { value: string | null; unknown: number } {
+  const s = agg[key];
+  if (!agg.sources.length) return { value: '0', unknown: 0 };
+  return { value: s.known_sum === null ? null : num(s.known_sum), unknown: s.unknown_record_count };
+}
+/** "2 reports gave no count", beside a total. */
+export function noCount(n: number, of = ''): string {
+  return `${num(n)} ${n === 1 ? 'report' : 'reports'} gave no ${of}count`;
+}
+/** Their damage cost the same way; '' when none of them gave an amount. */
+export function summaryCost(agg: DamageAggregate): string {
+  const total = damageTotal(agg.category_estimates);
+  return total === null && agg.sources.length ? '' : damageMoney(total ?? '0');
+}
+/**
+ * How many counted reports describe damage of a kind but give no amount for it. The server's own number also has the reports
+ * with no such damage at all, which leave nothing out.
+ */
+export function noAmountOf(rows: DamageAssessment[], agg: DamageAggregate, kind: (typeof DAMAGE_KINDS)[number]): number {
+  const counted = new Set(agg.sources.map((s) => s.id)),
+    left = (r: DamageAssessment) => r.data.categories.some((c) => c.kind === kind && c.estimate_php === null && damageFilled(c));
+  return rows.filter((r) => counted.has(r.id) && left(r)).length;
+}
+
 /** Matrix G G-DATA-3: the needs one line per need and unit, the barangays' quantities added up. */
 export function summaryNeeds(rows: DamageAssessment[], agg: DamageAggregate) {
   const at = new Map(rows.map((r) => [r.id, r.barangay]));
@@ -63,7 +97,8 @@ export function summaryNeeds(rows: DamageAssessment[], agg: DamageAggregate) {
  * Damage & needs › Summary (owner, 17 Dec 2026): the municipal totals as five cards on one screen. Totals come from the
  * server's consolidation, so only validated reports that are still current count; the reports themselves say which
  * barangay is where. The cards and their charts keep their size and place with few reports or none: the values read 0
- * and the empty bars "No report". A figure a validated report left blank reads "not recorded", never 0.
+ * and the empty bars "No report". A figure a validated report left blank reads "not recorded", never 0, and a total says
+ * how many of the counted reports gave no count (DMG-7, 25 Dec 2026).
  */
 @Component({
   selector: 'app-damage-summary',
@@ -78,7 +113,8 @@ export function summaryNeeds(rows: DamageAssessment[], agg: DamageAggregate) {
 
     <section class="c fam" aria-labelledby="su-f">
       <header><h2 id="su-f">Families affected</h2><app-icon name="users" [size]="20" /></header>
-      <p class="big">@if (families(); as v) { <b>{{ v }}</b> families } @else { <b class="words">Not recorded</b> }<em>{{ people() }}</em></p>
+      <p class="big">@if (families(); as v) { <b>{{ v }}</b> {{ v === '1' ? 'family' : 'families' }} } @else { <b class="words">Not recorded</b> }<em>{{ people() }}</em></p>
+      @if (gaps(); as g) { <p class="gaps">{{ g }}</p> }
       <div class="scroll" tabindex="0" role="region" aria-label="Families affected by barangay">
         <ul class="bars">
           @for (p of places(); track p.id) {
@@ -91,21 +127,24 @@ export function summaryNeeds(rows: DamageAssessment[], agg: DamageAggregate) {
 
     <section class="c" aria-labelledby="su-c">
       <header><h2 id="su-c">Damage cost</h2><app-icon name="peso" [size]="20" /></header>
-      <p class="big"><b [class.long]="cost().length > 12">{{ cost() }}</b></p>
+      <p class="big">@if (cost(); as v) { <b [class.long]="v.length > 12">{{ v }}</b> } @else { <b class="words">Not recorded</b> }</p>
       <ul class="costs">
         @for (k of kinds(); track k.kind) {
-          <li><span>{{ k.label }}<b [class.off]="!k.amount">{{ k.amount || 'No report' }}</b></span><div><i [style.width.%]="k.share * 100"></i></div></li>
+          <li><span>{{ k.label }}<b [class.off]="!k.amount">{{ k.amount || k.say }}</b></span><div><i [style.width.%]="k.share * 100"></i></div></li>
         }
       </ul>
     </section>
 
     <section class="c" aria-labelledby="su-h">
       <header><h2 id="su-h">Houses damaged</h2><app-icon name="home" [size]="20" /></header>
-      <p class="big"><b>{{ houses().all }}</b> houses</p>
+      <p class="big">@if (houses().all; as v) { <b>{{ v }}</b> {{ v === '1' ? 'house' : 'houses' }} } @else { <b class="words">Not recorded</b> }</p>
       <div class="split" aria-hidden="true">
-        @if (houses().known) { <i [style.flex-grow]="houses().total"></i><i class="part" [style.flex-grow]="houses().partial"></i> } @else { <u>No report</u> }
+        @if (houses().known) { <i [style.flex-grow]="houses().total"></i><i class="part" [style.flex-grow]="houses().partial"></i> } @else { <u>{{ houses().say }}</u> }
       </div>
-      <dl class="pair"><div><dt><i></i>Totally</dt><dd>{{ figure('houses_total').value ?? '–' }}</dd></div><div><dt><i class="part"></i>Partly</dt><dd>{{ figure('houses_partial').value ?? '–' }}</dd></div></dl>
+      <dl class="pair">
+        <div><dt><i></i>Totally</dt><dd>{{ figure('houses_total').value ?? '–' }}</dd>@if (figure('houses_total').unknown; as n) { <dd class="gap">{{ noCount(n) }}</dd> }</div>
+        <div><dt><i class="part"></i>Partly</dt><dd>{{ figure('houses_partial').value ?? '–' }}</dd>@if (figure('houses_partial').unknown; as n) { <dd class="gap">{{ noCount(n) }}</dd> }</div>
+      </dl>
     </section>
 
     <section class="c" aria-labelledby="su-n">
@@ -118,7 +157,7 @@ export function summaryNeeds(rows: DamageAssessment[], agg: DamageAggregate) {
         </div>
       } @else {
         <p class="sr-only">No needs reported.</p>
-        <ul class="needs" aria-hidden="true">@for (x of blank; track x) { <li class="off"><u>No report</u><b>0</b></li> }</ul>
+        <ul class="needs" aria-hidden="true">@for (x of blank; track x) { <li class="off"><u>{{ reported() ? 'None reported' : 'No report' }}</u><b>0</b></li> }</ul>
       }
     </section>
   `,
@@ -127,6 +166,9 @@ export function summaryNeeds(rows: DamageAssessment[], agg: DamageAggregate) {
     :host { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: 21.5rem 23.5rem; gap: var(--s-4); }
     .fam { grid-row: span 2; }
     .big em { margin-left: auto; font-style: normal; }
+    /* How many counted reports gave no count: under the total, and under each of the two house counts. */
+    .gaps { margin: 0; color: var(--slate); font-size: var(--fs-sm); } .pair > div { justify-content: flex-end; }
+    .pair .gap { order: -1; margin-top: var(--s-0); color: var(--slate); font-size: var(--fs-xs); font-weight: 400; line-height: 1.3; }
     .green .big, .green .big b { color: var(--white); } .green header app-icon { background: var(--on-brand-soft); color: var(--white); }
     .squares { flex: 1; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--s-1); min-height: 0; } .squares i { border-radius: var(--r-sm); }
     .validated { background: var(--white); } .waiting { background: var(--brand-200); } .draft { background: color-mix(in srgb, var(--brand-300) 75%, transparent); } .none { background: var(--on-brand-chip); box-shadow: inset 0 0 0 1px var(--on-brand-edge); }
@@ -166,24 +208,36 @@ export class DamageSummary {
   }
   protected readonly most = computed(() => Math.max(1, ...this.places().map((p) => p.families ?? 0)));
 
-  /** A total: 0 with no counted report, null when the counted ones gave no figure. */
-  protected figure(key: 'families' | 'people' | 'houses_total' | 'houses_partial') {
-    const s = this.aggregate()[key],
-      none = !this.aggregate().sources.length;
-    return { value: none ? '0' : s.known_sum === null ? null : num(s.known_sum), unknown: none ? 0 : s.unknown_record_count };
+  /** At least one report counts: a blank is then a figure nobody gave, not a missing report. */
+  protected readonly reported = computed(() => this.aggregate().sources.length > 0);
+  protected figure(key: SummaryCount) {
+    return summaryFigure(this.aggregate(), key);
   }
+  protected readonly noCount = noCount;
   protected readonly families = computed(() => this.figure('families').value);
   protected readonly people = computed(() => {
-    const p = this.figure('people');
-    if (p.value === null) return 'People not recorded';
-    return p.value + ' people' + (p.unknown ? ' · ' + p.unknown + ' not recorded' : '');
+    const p = this.figure('people').value;
+    return p === null ? 'People not recorded' : p + (p === '1' ? ' person' : ' people');
+  });
+  protected readonly gaps = computed(() => {
+    const families = this.figure('families').unknown,
+      people = this.figure('people').unknown;
+    return [families && noCount(families, 'family '), people && noCount(people, 'people ')].filter(Boolean).join(' · ');
   });
   protected readonly houses = computed(() => {
-    const total = this.aggregate().houses_total.known_sum ?? 0,
-      partial = this.aggregate().houses_partial.known_sum ?? 0;
-    return { total, partial, known: total + partial > 0, all: num(total + partial) };
+    const { houses_total: t, houses_partial: p } = this.aggregate(),
+      total = t.known_sum ?? 0,
+      partial = p.known_sum ?? 0,
+      given = !this.reported() || t.known_sum !== null || p.known_sum !== null;
+    return {
+      total,
+      partial,
+      known: total + partial > 0,
+      all: given ? num(total + partial) : '',
+      say: !this.reported() ? 'No report' : given ? 'No houses damaged' : 'Not recorded',
+    };
   });
-  protected readonly cost = computed(() => damageMoney(damageTotal(this.aggregate().category_estimates) ?? '0'));
+  protected readonly cost = computed(() => summaryCost(this.aggregate()));
   protected readonly kinds = computed(() => {
     const sums = DAMAGE_KINDS.map((kind) => this.aggregate().category_estimates.find((c) => c.kind === kind)?.known_sum_php ?? null),
       most = Math.max(1, ...sums.map((v) => Number(v ?? 0)));
@@ -191,6 +245,8 @@ export class DamageSummary {
       kind,
       label: DAMAGE_LABELS[kind],
       amount: sums[i] === null ? '' : damageMoney(sums[i]),
+      // The words of the Review page: "Not recorded" for damage with no amount, "None" for no damage of that kind.
+      say: !this.reported() ? 'No report' : noAmountOf(this.rows(), this.aggregate(), kind) ? 'Not recorded' : 'None',
       share: Number(sums[i] ?? 0) / most,
     }));
   });
