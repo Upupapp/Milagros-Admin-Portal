@@ -716,6 +716,8 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     await openFamily();
     page.tick('juan', true);
     await shows('Full: these people would pass the person limit.');
+    // EC-6 (25 Dec 2026): the room has 10 places free, so the center's own limit stops them; only a room without places is full.
+    expect(page.roomLabel(page.rooms()[0])).toBe('Main room · not enough places left in the center');
     page.noneNeeds.set(true);
     page.chooseCheck('Barangay ID shown');
     page.inPerson.set(true);
@@ -723,6 +725,15 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(page.problem()).toBe('Full: these people would pass the person limit.');
     expect(page.source()).toBe('Barangay ID shown');
     expect(api.arrivals.draft).not.toHaveBeenCalled();
+    const read = api.arrivals.options.getMockImplementation()!;
+    api.arrivals.options.mockImplementation(async (id, ids) => {
+      const o = await read(id, ids);
+      o.items[0].rooms[0].person_limit = 0;
+      return o;
+    });
+    page.tick('juan', false);
+    page.tick('juan', true);
+    await until(() => page.roomLabel(page.rooms()[0]) === 'Main room · full', tick);
   });
 
   it('live run L2.18 (25 Dec 2026): what was ticked and chosen for a family is asked about before it is lost', async () => {

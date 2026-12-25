@@ -179,6 +179,12 @@ const SEND_REASONS: Record<string, string> = {
   DUPLICATE_EVIDENCE: 'The same evidence was listed twice.',
 };
 
+/** EC-6 (25 Dec 2026): the rooms take more people than the center limit lets in; '' when not, or when a limit isn't known. */
+function overCentreLimit(rooms: { limit: number | null }[], limit: number | null | undefined): string {
+  const places = rooms.reduce((a, r) => a + (r.limit ?? NaN), 0);
+  if (typeof limit !== 'number' || !(places > limit)) return '';
+  return `The rooms add up to ${places} places, but the center limit is ${limit}, so only ${plural(limit, 'person', 'people')} can be checked in.`;
+}
 /** Names as a sentence list: "A", "A and B", "A, B and C". */
 function listOf(names: string[]) {
   return names.length < 2 ? (names[0] ?? '') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
@@ -1758,6 +1764,14 @@ export class LiveCentreProfiles {
     const list = this.sendEvidence();
     return list.find((e) => e.kind === 'capacity' && !e.room_id) ?? list.find((e) => e.kind === 'capacity') ?? list[0] ?? null;
   });
+  /**
+   * EC-6: said before sending and before approving, never a stop: a lower limit can be meant. Saved again after rooms were
+   * added, the evidence kept its old limit, and check-in then called empty rooms full.
+   */
+  readonly sendOver = computed(() => overCentreLimit(this.sendRooms(), this.sendLimit()?.limit));
+  reviewOver(m: RMaterial) {
+    return overCentreLimit(m.rooms, m.centre_limit);
+  }
   /** The earliest end among the evidence sent: readiness lasts no longer than its evidence. */
   readonly sendEnds = computed(
     () =>

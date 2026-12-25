@@ -1331,6 +1331,35 @@ describe('center page: Readiness sends what Setup holds', () => {
     const { el } = await opened(new ApiError(status, code, 'x'));
     expect(el.querySelector('.cempty')!.textContent).toContain(words);
   });
+  it('EC-6: rooms that add up to more than the center limit are said before sending and before approving, and stop neither', async () => {
+    const setupLimit = (limit: number, people: number | null = 50) => ({
+      ...setupOf({ people, accessible: 'No' }),
+      evidence: [{ id: 'cap', kind: 'capacity', room_id: null, limit, withdrawn: false }],
+    });
+    const { page: p, fixture, el, button } = await opened(readiness(), setupLimit(60));
+    const words = 'The rooms add up to 150 places, but the center limit is 60, so only 60 people can be checked in.';
+    p.openSend();
+    p.sendChecked.set(true);
+    fixture.detectChanges();
+    const box = el.querySelector('[role="dialog"]')!;
+    expect(box.textContent).toContain(words + ' If rooms were added, change the limit in Capacity evidence first.');
+    expect(button('Send for approval', box)!.disabled).toBe(false);
+    button('Fix in Setup', box)!.click();
+    expect([p.dialog(), p.setupPart(), p.setupFocus()]).toEqual(['setup', 'capacity', 'cap']);
+    p.setupView.set(setupLimit(150));
+    expect(p.sendOver()).toBe('');
+    p.setupView.set(setupLimit(60, null));
+    expect(p.sendOver()).toBe('');
+  });
+  it('EC-6: the approver reads it too, and can still approve', async () => {
+    const sent = sentFor('b'.repeat(64), { capabilities: approver });
+    sent.declaration.material = { ...material, centre_limit: 60 };
+    const { box, button } = await reviewing(sent);
+    expect(box.textContent).toContain(
+      'but the center limit is 60, so only 60 people can be checked in. If that isn’t meant, ask for changes.',
+    );
+    expect(button('Approve', box)!.disabled).toBe(false);
+  });
   it('EC-4: a need of someone inside reads as check-in stopped for now, and a send the server would refuse isn’t sent', async () => {
     const rosa = { member_id: 'm1', room_id: 'r2', label: 'Rosa Sample', mobility: 'none', medical: 'required', assisted: 'none' };
     const { page: p, fixture, el, button } = await opened(

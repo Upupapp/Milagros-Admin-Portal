@@ -358,10 +358,12 @@ export class CheckInPage {
           .filter((k) => !lacks.includes(k))
           .map((k) => GIVES[k])
           .join(', '),
+        // EC-6 (25 Dec 2026): a room with places left isn't full: it is the center's own limit they would pass.
+        full = (r.counts.available ?? 0) >= Math.max(1, people.length) ? 'not enough places left in the center' : 'full',
         note = !why.length
           ? gap
           : (support ? gap : '') ||
-            (support ? 'can’t give the help they need' : why.includes('ARRIVAL_CAPACITY') ? 'full' : 'can’t take them');
+            (support ? 'can’t give the help they need' : why.includes('ARRIVAL_CAPACITY') ? full : 'can’t take them');
       // Review (25 Dec 2026): the server refuses a room that lacks help someone needs (ARRIVAL_SUPPORT; a fact not recorded
       // counts as lacking), so such a room can't be picked; it says what it lacks, and for whom.
       return {
