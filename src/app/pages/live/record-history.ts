@@ -19,6 +19,7 @@ import { TABS, tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
+import { APP_SCREENS } from './content-areas';
 import { timeRange } from './contact-timeline';
 import { readRoleKeys, readStaffNames } from './live-bits';
 
@@ -93,6 +94,8 @@ export function valueWords(key: string, v: unknown): string {
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
   if (typeof v === 'number') return key.endsWith('_centavos') ? peso(v) : String(v);
   if (key === 'scope' && v === 'lgu') return 'Whole LGU';
+  // Where a banner goes: the app screen's name, as the banner's own page says it.
+  if (key === 'link' && typeof v === 'string' && APP_SCREENS[v]) return APP_SCREENS[v];
   if (typeof v === 'string') return /^\d{4}-\d{2}-\d{2}T/.test(v) ? fmtDate(v) + ', ' + timeOfDay(v) : v;
   if (Array.isArray(v)) {
     if (!v.length) return '—';

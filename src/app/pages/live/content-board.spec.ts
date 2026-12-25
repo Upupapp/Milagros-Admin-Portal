@@ -178,6 +178,15 @@ describe('A4 content pages from the server (API mode)', () => {
     await ui.settle(() => ui.text().includes('PR-2026-0002'));
     ui.click('PR-2026-0002');
     await ui.settle(() => !!ui.find('Close'));
+    // SUP-13: a reply too short to send says why its button is off.
+    const dialog = () => ui.body.querySelector('[role=alertdialog]')!.textContent!;
+    ui.click('Reply');
+    expect(dialog()).toContain('Write at least 10 characters.');
+    ui.type('Reply to the resident', 'Too short');
+    expect(dialog()).toContain('Write at least 10 characters.');
+    ui.type('Reply to the resident', 'Long enough now.');
+    expect(dialog()).not.toContain('Write at least');
+    ui.click('Cancel', '[role=alertdialog] button');
     ui.click('Close');
     ui.type('Closing note for the resident', 'Fixed in the latest app update.');
     ui.click('Close', '[role=alertdialog] button');
@@ -447,6 +456,26 @@ describe('A4 content pages from the server (API mode)', () => {
     );
   });
 
+  it('events: publishing one that is already over asks first; one still to come does not (content-30)', async () => {
+    fc.db['events'].push(
+      { ...fc.db['events'][0], id: 'e2', title: 'Past drive', status: 'Draft', starts_on: '2020-12-02', ends_on: null },
+      { ...fc.db['events'][0], id: 'e3', title: 'Coming drive', status: 'Draft', starts_on: '2099-12-02', ends_on: null },
+    );
+    const ui = await open('sa', '/balita/events');
+    await ui.settle(() => ui.text().includes('Past drive'));
+    const publishes = () => ui.body.querySelectorAll('[role=alertdialog]').length;
+    ui.click('Past drive');
+    ui.click('Publish');
+    expect(ui.body.querySelector('[role=alertdialog]')!.textContent).toContain('This event is already over. Publish it anyway?');
+    expect(calls('/staff/events/e2/publish', 'POST')).toHaveLength(0);
+    ui.click('Publish', '[role=alertdialog] button');
+    await ui.settle(() => ui.text().includes('The event is published.'));
+    ui.click('Coming drive');
+    ui.click('Publish');
+    expect(publishes()).toBe(0);
+    await ui.settle(() => calls('/staff/events/e3/publish', 'POST').length === 1);
+  });
+
   it('events: asks who it is for, checks the dates before sending, and says a refusal beside Save (content-14, X01)', async () => {
     const ui = await open('sa', '/balita/events');
     await ui.settle(() => ui.text().includes('Eye screening'));
@@ -713,6 +742,18 @@ describe('A4 review fixes (Ericson)', () => {
     expect(find('Publish')!.classList.contains('primary')).toBe(true); // unpublished changes: the main step
     const title = body.querySelector('.side .title')!;
     expect(getComputedStyle(title).flexDirection).toBe('column'); // status pill under the title
+  });
+
+  it("shows the app's built-in picture beside the live one when the unpublished copy has none", async () => {
+    fc.db['banners'][1]['draft'] = { alt: 'Park Naton at dusk', caption: '', photo_file_id: null, link: null };
+    const { settle, body, click } = await open('sa', '/app-content/home-banners');
+    await settle(() => !!body.querySelector('td.pic img'));
+    click('Park Naton at dusk');
+    await settle(() => body.querySelectorAll('.pair img').length === 2);
+    const draft = body.querySelectorAll('.pair figure')[1];
+    expect(draft.querySelector('img')!.getAttribute('src')).toBe('img/banner2.jpg');
+    expect(draft.textContent).toContain('Built-in picture');
+    expect(draft.textContent).not.toContain('Image not available yet');
   });
 
   it('uploads a new picture in the editor and saves it on the banner', async () => {

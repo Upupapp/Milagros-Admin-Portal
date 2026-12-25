@@ -199,6 +199,24 @@ describe('A5 admin lists from the server (API mode)', () => {
     expect(text()).toContain('Updated');
   });
 
+  it("locks the Head of the Mayor's and Vice Mayor's offices, which the app takes from Elected officials (desk-X01)", async () => {
+    fa.db['offices'][0]['key'] = 'mayors-office';
+    fa.db['offices'].push({ ...fa.db['offices'][0], id: 'o2', key: 'treasurer', name: 'Treasury Office' });
+    const { body, settle, text, click } = await open('sa', '/directory/offices-and-heads');
+    await settle(() => text().includes('Treasury Office'));
+    const head = () => [...body.querySelectorAll('label')].find((l) => l.textContent!.trim().startsWith('Head'))!;
+    click("Mayor's Office");
+    click('Edit');
+    expect(head().querySelector('input')!.disabled).toBe(true);
+    expect(head().textContent!.replace(/\s+/g, ' ')).toContain('Change the name in Elected officials.');
+    expect(head().querySelector('a')!.getAttribute('href')).toBe('/directory/elected-officials');
+    click('Cancel');
+    click('Treasury Office');
+    click('Edit');
+    expect(head().querySelector('input')!.disabled).toBe(false);
+    expect(head().textContent).not.toContain('Elected officials');
+  });
+
   it('marks a privacy request verified with a note, then shows it after the reload', async () => {
     const { body, settle, text, click, type } = await open('sa', '/support/privacy-requests');
     await settle(() => text().includes('DP-2026-0001'));

@@ -15,6 +15,7 @@ export interface StaffWorkItem {
   ref: string;
   title: string;
   who: string | null;
+  /** The record's place; "Whole LGU" on an advisory for the whole municipality (newer servers). */
   barangay: string | null;
   status: string;
   since: string;
@@ -143,10 +144,14 @@ export function workDestination(item: StaffWorkItem): (WorkTarget & { commands: 
   if (item.kind === 'verification') return { commands: ['/residents/verification', item.id], exact: true };
   if (item.kind === 'dokyu' || item.kind === 'tulong') return { commands: ['/requests', item.kind, item.id], exact: true };
   if (item.kind === 'duplicate') return { commands: ['/residents/duplicate-accounts'], exact: true, query: { open: item.id } };
-  // A fee waiting at the counter (E2E 24 Dec 2026): Transactions, showing the pending payments, where Mark paid is.
-  // Money owed back to a resident opens the payments to refund.
+  // A fee waiting at the counter (E2E 24 Dec 2026), or money owed back: Transactions searched for that payment, where
+  // Mark paid and Refund are. Without a payment number: every pending payment, or every one to refund.
   if (item.kind === 'payment')
-    return { commands: ['/payments/transactions'], exact: true, query: { status: item.action === 'Refund' ? 'refund_due' : 'pending' } };
+    return {
+      commands: ['/payments/transactions'],
+      exact: true,
+      query: item.ref ? { q: item.ref } : { status: item.action === 'Refund' ? 'refund_due' : 'pending' },
+    };
   // An app or staff incident under Command & response opens its own case. The server's link is used only when it is
   // exactly that in-app address; anything else is rebuilt from the case id.
   if (item.kind === 'command_incident') {

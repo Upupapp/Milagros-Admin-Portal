@@ -218,7 +218,12 @@ export class LivePayments {
       .queryParamMap?.pipe(takeUntilDestroyed())
       .subscribe((m) => {
         const q = m.get('q');
-        if (q !== null) this.q.set(q.trim());
+        if (q === null) return;
+        this.q.set(q.trim());
+        // Also when this page is already open with other filters on: they must not hide the payment asked for.
+        const asked = (all: string[], v: string | null) => (v && all.includes(v) ? v : 'All');
+        this.status.set(asked(this.statuses, m.get('status')));
+        this.method.set(asked(this.methods, m.get('method')));
       });
     // The row carries the item; the catalogue names it as residents see it. Without the catalogue the item stays.
     Promise.resolve()

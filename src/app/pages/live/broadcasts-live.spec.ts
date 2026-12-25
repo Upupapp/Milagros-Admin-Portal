@@ -195,6 +195,23 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     ...o,
   });
 
+  it('lets the time and the buttons wrap, so the Delivery log buttons are not cut off at 1024 wide (dash-24)', async () => {
+    api.on(
+      (c) =>
+        c.path === '/staff/broadcasts' && c.method === 'GET'
+          ? { status: 200, body: { items: [row({ id: 'b1', scheduled_at: '2099-01-01T00:00:00.000Z' })] } }
+          : undefined,
+      true,
+    );
+    const { body, settle } = await open('/notifications/broadcasts');
+    await settle(() => !!body.querySelector('.scroll-x tbody tr'));
+    const cells = [...body.querySelectorAll<HTMLElement>('.scroll-x tbody tr td')];
+    expect(cells[3].textContent).toContain('Goes out');
+    expect(cells[3].classList.contains('nowrap')).toBe(false);
+    expect(cells[5].querySelector('.wrap')!.textContent!.replace(/\s+/g, ' ')).toMatch(/Delivery log ?Cancel/);
+    expect(cells[5].classList.contains('nowrap')).toBe(false);
+  });
+
   it('sends after the confirm, polls while it is sending, and stops once it is Sent', async () => {
     fakeClock();
     const { body, settle, poll, text, click, type } = await open('/notifications/broadcasts');

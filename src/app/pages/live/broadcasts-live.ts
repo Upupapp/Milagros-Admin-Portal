@@ -204,7 +204,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
         <div class="head"><h2 id="bc-h">Broadcasts</h2>@if (polling()) { <span class="muted" role="status">Sending… the list updates by itself.</span> }@if (canSend() && !composing()) { <button type="button" class="btn primary small new" (click)="startNew()">+ New broadcast</button> }</div>
         <app-list-state [loading]="loading() && !items().length" [error]="error()" [count]="items().length" what="broadcasts" empty="No broadcasts yet." (retry)="load()" />
         @if (items().length) {
-          <div class="tablewrap"><table><caption class="sr-only">Broadcasts</caption>
+          <div class="scroll-x"><table><caption class="sr-only">Broadcasts</caption>
             <thead><tr><th>Notice</th><th>For</th><th>Status</th><th>When</th><th class="reach">Reached</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               @for (b of items(); track b.id) {
@@ -212,12 +212,12 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
                   <td><button type="button" class="link t" [attr.aria-pressed]="opened()?.id === b.id" (click)="openOne(b)">{{ b.title }}</button><div class="muted small">{{ category(b) }} · {{ b.level === 'warning' ? 'Warning' : 'Information' }}</div></td>
                   <td>{{ audienceText(b) }}</td>
                   <td class="nowrap"><span [class]="'pill tone-' + tone(b)">{{ phase(b) }}</span></td>
-                  <td class="nowrap">{{ whenText(b) }}</td>
+                  <td>{{ whenText(b) }}</td>
                   <td class="reach">{{ reached(b) }}@if (phones(b); as ph) { <div class="muted small">Phones: {{ ph }}</div> }</td>
-                  <td class="nowrap">
+                  <td><div class="wrap acts">
                     <a class="btn small" [routerLink]="['/notifications/delivery-log']" [queryParams]="{ broadcast: b.id }">Delivery log</a>
                     @if (b.status === 'Scheduled' && canSend()) { <button type="button" class="btn small danger" [disabled]="busy()" (click)="cancelling.set(b)">{{ phase(b) === 'Sending' ? 'Stop sending' : 'Cancel' }}</button> }
-                  </td>
+                  </div></td>
                 </tr>
               }
             </tbody>
@@ -249,7 +249,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     .head .new { margin-left: auto; }
     .staff { display: block; margin-top: var(--s-3); }
     .head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
-    .reach { min-width: 200px; } .read h2 { overflow-wrap: anywhere; } .msg { margin: 0 0 var(--s-3); white-space: pre-line; overflow-wrap: anywhere; }
+    .reach { min-width: 180px; } .acts { gap: var(--s-1); } .acts .btn { white-space: nowrap; } .read h2 { overflow-wrap: anywhere; } .msg { margin: 0 0 var(--s-3); white-space: pre-line; overflow-wrap: anywhere; }
     .t { font-weight: 500; } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .edit { display: flex; flex-direction: column; gap: var(--s-1); border: 0; padding: 0; margin: 0; } .edit legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); }

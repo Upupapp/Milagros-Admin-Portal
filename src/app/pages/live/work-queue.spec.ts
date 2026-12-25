@@ -318,14 +318,34 @@ describe('My work queue by phase (Kim, 25 Nov 2026)', () => {
     expect(phaseOf('Mark paid', 'Pending')).toBe('work');
   });
 
-  it('opens a fee waiting at the counter on Transactions, showing the pending payments', () => {
-    expect(workDestination({ ...item, kind: 'payment', id: 'pay-1', link: '/payments/transactions?open=PAY-2026-0001' })).toEqual({
-      commands: ['/payments/transactions'],
-      exact: true,
-      query: { status: 'pending' },
-    });
-    // PAY-12: money owed back opens the payments to refund.
+  it('opens a fee at the counter, or money owed back, on Transactions searched for that payment', () => {
+    const pay = { ...item, kind: 'payment', id: 'pay-1', ref: 'PAY-2026-0001' };
+    expect(workDestination(pay)).toEqual({ commands: ['/payments/transactions'], exact: true, query: { q: 'PAY-2026-0001' } });
     expect(phaseOf('Refund', 'Paid')).toBe('work');
-    expect(workDestination({ ...item, kind: 'payment', id: 'pay-2', action: 'Refund' })?.query).toEqual({ status: 'refund_due' });
+    expect(workDestination({ ...pay, action: 'Refund' })?.query).toEqual({ q: 'PAY-2026-0001' });
+    // Without a number: every pending payment, or every one to refund (PAY-12).
+    expect(workDestination({ ...pay, ref: '' })?.query).toEqual({ status: 'pending' });
+    expect(workDestination({ ...pay, ref: '', action: 'Refund' })?.query).toEqual({ status: 'refund_due' });
+  });
+
+  it('says who an advisory is for, and never "No barangay supplied" on one', async () => {
+    const advisory: StaffWorkItem = {
+      ...item,
+      kind: 'advisory_approval',
+      id: 'adv-1',
+      ref: '',
+      who: null,
+      barangay: null,
+      status: 'In review',
+    };
+    const items = [
+      { ...advisory, barangay: 'Whole LGU' },
+      { ...advisory, id: 'adv-2' },
+      { ...item, barangay: null },
+    ];
+    const s = setup(vi.fn().mockResolvedValue({ total: 3, counts: {}, items }));
+    await settled(s);
+    const lines = [...(s.fixture.nativeElement as HTMLElement).querySelectorAll('li.card-item > .muted')].map((x) => x.textContent!.trim());
+    expect(lines).toEqual(['Whole LGU · In review', 'In review', 'No barangay supplied · Under Review']);
   });
 });

@@ -34,6 +34,13 @@ describe('Record history: what a change did, field by field (owner, 18 Dec 2026)
     expect(valueWords('scope', 'lgu')).toBe('Whole LGU');
     expect(valueWords('office_access', [{}, {}])).toBe('Set in 2 Sakuna sections');
   });
+  it('names the app screen a banner opens, and keeps a web address', () => {
+    expect(changedFields({ before: { link: null, alt: 'x' }, after: { link: 'milagros://dokyu', alt: 'x' } })[0]).toMatchObject({
+      label: 'When tapped',
+      after: 'Dokyu',
+    });
+    expect(valueWords('link', 'https://example.test/')).toBe('https://example.test/');
+  });
   it('tells an app content edit field by field, and a picture as added, changed or taken off (content-21)', () => {
     expect(
       changedFields({

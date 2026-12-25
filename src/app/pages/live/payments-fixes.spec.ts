@@ -627,15 +627,22 @@ describe('Dokyu for staff', () => {
 describe('Transactions opened from the search', () => {
   it('starts already searched for the payment (dash-07)', async () => {
     const payments = vi.fn().mockResolvedValue({ items: [], total: 0 });
+    const asked = new BehaviorSubject(convertToParamMap({ q: 'PAY-2026-0001' }));
     TestBed.overrideProvider(ActivatedRoute, {
       useValue: {
         paramMap: new BehaviorSubject(convertToParamMap({})),
-        queryParamMap: new BehaviorSubject(convertToParamMap({ q: 'PAY-2026-0001' })),
+        queryParamMap: asked,
       },
     });
     const t = mount(LivePayments, treasurer, { payments });
     t.tick();
     await until(() => payments.mock.calls.length > 0, t.tick);
     expect(JSON.stringify(payments.mock.calls.at(-1))).toContain('PAY-2026-0001');
+    // Another payment opened from the bell while the list is on Paid: that filter does not hide it.
+    [...t.el.querySelectorAll<HTMLButtonElement>('.segbar button')].find((b) => /paid/i.test(b.textContent!))!.click();
+    await until(() => payments.mock.lastCall![0].status === 'paid', t.tick);
+    asked.next(convertToParamMap({ q: 'PAY-2026-0002' }));
+    await until(() => payments.mock.lastCall![0].q === 'PAY-2026-0002', t.tick);
+    expect(payments.mock.lastCall![0].status).toBeUndefined();
   });
 });

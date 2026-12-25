@@ -173,7 +173,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
             @if (changedPicture(x)) {
               <div class="pair">
                 <figure><app-content-thumb [fileId]="img(x, 'live')" [expiresAt]="exp(x, 'live')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Live in the app" [builtIn]="builtIn(x)" /><figcaption>Live in the app</figcaption></figure>
-                <figure><app-content-thumb [fileId]="img(x, 'draft')" [expiresAt]="exp(x, 'draft')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Not published yet" /><figcaption><b>Not published yet</b></figcaption></figure>
+                <figure><app-content-thumb [fileId]="img(x, 'draft')" [expiresAt]="exp(x, 'draft')" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" alt="Not published yet" [builtIn]="builtIn(x)" /><figcaption><b>Not published yet</b></figcaption></figure>
               </div>
             } @else {
               <figure class="preview" [class.tall]="isTall()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [big]="true" [alt]="area.name(x)" [builtIn]="builtIn(x)" /></figure>
@@ -234,10 +234,11 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
                   @case ('select') { <select [value]="str(f.key)" [disabled]="!!f.fixed && !!ed.id" (change)="set(f.key, $any($event.target).value)" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required">@for (o of optionsOf(f); track o.value) { <option [value]="o.value" [selected]="str(f.key) === o.value">{{ o.label }}</option> }</select> }
                   @case ('number') { <input type="number" inputmode="numeric" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.min]="f.min ?? null" [attr.max]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
                   @case ('date') { <input type="date" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
-                  @default { <input type="text" [value]="str(f.key)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
+                  @default { <input type="text" [value]="str(f.key)" [disabled]="!!f.keptIn?.when(ed)" (input)="set(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" [attr.aria-required]="f.required ? 'true' : null" [required]="!!f.required" /> }
                 }
                 @if (f.count) { <span class="muted hint">{{ str(f.key).trim().length }} of {{ f.max }} characters</span> }
                 @if (f.fixed && ed.id) { <span class="muted hint">{{ f.fixed }}</span> }
+                @else if (f.keptIn?.when(ed) && f.keptIn; as k) { <span class="muted hint">{{ k.text }} @if (mayOpen(k.tab, k.sub)) { <a class="lnk" [routerLink]="['/', k.tab, k.sub]">{{ k.label }}</a> } @else {{{ k.label }}}.</span> }
                 @else if (f.hint) { <span class="muted hint">{{ f.hint }}</span> }
               }
             </label>
@@ -262,6 +263,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
             @if (f.type === 'select') { <select [attr.aria-required]="f.required ? 'true' : null" [value]="askStr(f)" (change)="setAsk(f.key, $any($event.target).value)">@for (o of f.options; track o) { <option [value]="o" [selected]="askStr(f) === o">{{ o }}</option> }</select> }
             @else if (f.type === 'textarea') { <textarea rows="3" [attr.aria-required]="f.required ? 'true' : null" [value]="askStr(f)" (input)="setAsk(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null"></textarea> }
             @else { <input type="text" [attr.aria-required]="f.required ? 'true' : null" [value]="askStr(f)" (input)="setAsk(f.key, $any($event.target).value)" [attr.maxlength]="f.max ?? null" /> }
+            @if (tooShort(f)) { <span class="muted hint">Write at least {{ f.min }} characters.</span> }
           </label>
         }
       </app-confirm-dialog>
@@ -821,6 +823,12 @@ export class LiveContentBoard {
     return String(v);
   }
 
+  /** A dialog's text with fewer characters than the server takes: the button is off, and this says why. */
+  protected tooShort(f: Field) {
+    return (
+      f.type !== 'select' && f.type !== 'number' && (f.min ?? 0) > 1 && this.askStr(f).trim().length < f.min! && !this.ok(f, this.askStr(f))
+    );
+  }
   private ok(f: Field, v: unknown): boolean {
     const t = v === null || v === undefined ? '' : String(v).trim();
     if (f.required && !t) return false;
@@ -835,6 +843,9 @@ export class LiveContentBoard {
   private may(action: string) {
     const me = this.me();
     return !!me && can(me, this.area.tab, this.area.item, action);
+  }
+  protected mayOpen(tab: string, sub: string) {
+    return canOpenSub(this.me(), tab, sub);
   }
   protected canEdit(x: ContentItem) {
     return this.mayEdit(x) && !this.editLocked(x);
@@ -868,7 +879,8 @@ export class LiveContentBoard {
 
   protected choose(x: ContentItem, a: Action) {
     this.clearMessages();
-    if (!a.confirm && !a.ask) {
+    const question = typeof a.confirm === 'function' ? a.confirm(x) : a.confirm;
+    if (!question && !a.ask) {
       void this.run(x, a);
       return;
     }

@@ -80,7 +80,8 @@ import {
                   <div class="top"><span class="kind">{{ kind(item.kind).label }}</span><span class="age">{{ waited(item.since) }}</span>@if (isNew()(item)) { <span class="pill tone-gold">New</span> }</div>
                   <strong>{{ item.title }}</strong>
                   @if (item.ref || item.who) { <span class="ref">{{ item.ref }}@if (item.ref && item.who) { · }{{ item.who }}</span> }
-                  <span class="muted">{{ item.barangay || 'No barangay supplied' }} · {{ statusText(item.status) }}</span>
+                  <!-- An advisory is not about one barangay: with no place from the server, the line says only its status. -->
+                  <span class="muted">@if (item.barangay || item.kind !== 'advisory_approval') {{{ item.barangay || 'No barangay supplied' }} · }{{ statusText(item.status) }}</span>
                   <div class="foot"><span class="next">{{ item.onResident ? onResident : item.canAct ? (item.action ? 'Next: ' + item.action : '') : 'View only' }}</span>
                     @if (item.to; as target) {
                       <a class="btn small" [routerLink]="target.commands" [queryParams]="target.query ?? null">{{ !item.canAct ? 'View record' : target.exact ? 'Open record' : 'Open section' }}<span class="sr-only">: {{ item.ref || item.title }}</span></a>

@@ -28,6 +28,8 @@ export interface Field {
   count?: boolean;
   /** Set once: locked when editing a saved record, with this reason under it. */
   fixed?: string;
+  /** Locked on the records whose value is kept on another page: "{text} {link}." under the field names that page. */
+  keptIn?: { when: (x: ContentItem) => boolean; text: string; label: string; tab: string; sub: string };
   /** Left out of the form (and never asked for) while this is false. */
   showWhen?: (vals: Record<string, unknown>) => boolean;
   /** What is wrong with a filled-in value, checked before saving (null: nothing). */
@@ -48,7 +50,7 @@ export interface Action {
   need: string;
   when: (x: ContentItem) => boolean;
   done: string | ((x: ContentItem) => string);
-  /** Shown in a dialog first. Destructive ones get the solid danger button. */
+  /** Shown in a dialog first ('' for a record that needs no question). Destructive ones get the solid danger button. */
   confirm?: string | ((x: ContentItem) => string);
   danger?: boolean;
   /** The main next step: the blue primary button. */
@@ -203,6 +205,7 @@ const notArchived = (x: ContentItem) => x.status !== 'Archived';
 const publishWhenLive = (x: ContentItem) => (x.status === 'Published' ? 'Publish' : null);
 /** Not over yet, on the Manila calendar: moving or archiving it alerts the residents who marked it Interested. */
 const upcoming = (x: ContentItem) => (s(x['ends_on']) || s(x['starts_on'])) >= manilaDay();
+const over = (x: ContentItem) => !!s(x['starts_on']) && !upcoming(x);
 /** "7 Oct 2026" on one line; a range breaks only between its two dates. */
 const eventDates = (x: ContentItem) =>
   [x['starts_on'], x['ends_on']]
@@ -219,7 +222,7 @@ export const taken = (key: string, value: string, c: FieldContext) =>
  * Where a banner can take residents inside the app: the app's own links (Milagros-Mobile `navigation/deep_links.dart`)
  * that the server takes on a banner (appcontent/routes.ts APP_LINK).
  */
-const APP_SCREENS: Record<string, string> = {
+export const APP_SCREENS: Record<string, string> = {
   'milagros://tulong': 'Tulong',
   'milagros://dokyu': 'Dokyu',
   'milagros://balita': 'Balita',
@@ -575,7 +578,7 @@ export const AREAS: Record<string, Area> = {
       summary: nullIfBlank(v['summary']),
     }),
     actions: [
-      publishing('event')[0],
+      { ...publishing('event')[0], confirm: (x) => (over(x) ? 'This event is already over. Publish it anyway?' : '') },
       {
         ...publishing('event')[1],
         confirm: (x) =>
