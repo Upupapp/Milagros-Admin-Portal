@@ -430,8 +430,10 @@ describe('Review an assessment, as cards', () => {
     await settle(() => el.querySelectorAll('.steps2 li').length === 2);
     expect(text(el.querySelector('.steps2 .next')!)).toBe('Waiting for your decision');
     // Live run H1.16: the needs take the row's width and the history sits under the decision, so neither card is stretched.
+    // L2.4 (25 Dec 2026): the barangay's other records too, outside the column of the files and the decision.
     expect(el.querySelector('section.c.wide h2')!.textContent).toBe('Needs');
-    expect(el.querySelector('.review > .side + .past')).not.toBeNull();
+    expect(el.querySelector('.review > .side + app-damage-barangay-records + .past')).not.toBeNull();
+    expect(el.querySelector('.side app-damage-barangay-records')).toBeNull();
     const staff = structuredClone(person);
     staff.tabs['sakuna']!.items['Damage & needs'] = ['View'];
     actor.set(staff);
@@ -439,6 +441,33 @@ describe('Review an assessment, as cards', () => {
     expect(text(card('Decision'))).toContain('Waiting for municipal review');
     expect(el.querySelector('textarea')).toBeNull();
     expect(text(el.querySelector('.steps2 .next')!)).toBe('Waiting for the decision');
+  });
+  it('live run L2.4: a first report’s history is folded and says when it was sent; what helps to decide is open', async () => {
+    const { el, text, settle } = await open(undefined, (b) => [entry(b, 1, 'create'), entry(b, 2, 'submit')]);
+    const history = el.querySelector<HTMLDetailsElement>('.past details')!,
+      others = el.querySelector<HTMLDetailsElement>('app-damage-barangay-records details')!;
+    await settle(() => text(history.querySelector('summary')!).includes('Sent for review'));
+    expect(text(history.querySelector('summary')!)).toMatch(/^History\s*Sent for review 1 Jan 2020/);
+    expect(history.open).toBe(false);
+    expect(others.open).toBe(true);
+  });
+  it('live run L2.4: a report returned before opens its history; a decided one folds the other records', async () => {
+    const again = await open(undefined, (b) => [entry(b, 1, 'submit'), entry(b, 2, 'correction', 'Count again'), entry(b, 3, 'submit')]);
+    await again.settle(() => again.el.querySelectorAll('.steps2 li').length === 4);
+    expect(again.el.querySelector<HTMLDetailsElement>('.past details')!.open).toBe(true);
+    // Each step is one row: what happened, when, and the note under them.
+    const back = again.el.querySelector('.steps2 .returned')!;
+    expect(again.text(back.querySelector('b')!)).toBe('Returned');
+    expect(back.querySelector('.when')).not.toBeNull();
+    expect(again.text(back.querySelector('q')!)).toBe('Count again');
+    TestBed.resetTestingModule();
+    const done = await open(
+      (b) => (b.assessment.status = 'validated'),
+      (b) => [entry(b, 1, 'submit'), entry(b, 2, 'validate', 'Checked')],
+    );
+    await done.settle(() => done.el.querySelectorAll('.steps2 li').length === 2);
+    expect(done.el.querySelector<HTMLDetailsElement>('.past details')!.open).toBe(true);
+    expect(done.el.querySelector<HTMLDetailsElement>('app-damage-barangay-records details')!.open).toBe(false);
   });
   it('has nothing to decide on a draft', async () => {
     const { el, card, text } = await open((b) => (b.assessment.status = 'draft'));

@@ -45,7 +45,7 @@ export interface AdmissionDraft {
   members: string[];
   association: string;
   correction: string;
-  /** "Prepare a correction" was pressed: the form is open though the admission is confirmed already. */
+  /** "Correct it and confirm again" was pressed: the form is open though the admission is confirmed already. */
   correcting: boolean;
 }
 export const emptyAdmissionDraft = (): AdmissionDraft => ({
@@ -105,10 +105,10 @@ export class CommandAdmissionPanel {
   readonly stateLabel = {
     not_transported: 'No transport recorded',
     pending: 'Admission confirmation pending',
-    partial: 'Selection not fully covered',
+    partial: 'Not everyone is covered yet',
     confirmed: 'Admission confirmed · closure review still needed',
-    review_needed: 'Correction or reconfirmation required',
-    unavailable: 'Admission evidence unavailable',
+    review_needed: 'Correct it or confirm it again',
+    unavailable: 'The admission can’t be read now',
   };
   readonly reviewRecorded = computed(() => {
     const c = this.context(),
@@ -334,7 +334,7 @@ export class CommandAdmissionPanel {
       this.reviewState.emit(null);
       this.error.set(
         e instanceof ApiError && e.status === 404 && !withPreview
-          ? 'Admission linking is not available yet. Transport closure stays blocked.'
+          ? 'The admission can’t be linked yet, so this incident can’t be closed.'
           : describeError(e),
       );
       if (refused) {

@@ -8,7 +8,7 @@ import { ApiClient, ApiError, FieldLabels, describeError } from '../../core/api-
 import { Clock } from '../../core/clock';
 import { ManilaPipe, dateTime, fmtDate, manilaDay } from '../../core/dates';
 import { DidNote } from '../../core/did-note';
-import { DisastersApi } from '../../core/disasters-api';
+import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
 import {
   ExecutiveApi,
   ExecutiveComparison,
@@ -29,7 +29,15 @@ import { REPORT_KINDS, comparedFigures, reportView } from '../../core/report-vie
 import { reportFigures, reportGaps, reportNotes } from '../../core/report-words';
 import { Toasts } from '../../core/toast';
 import { typedWork } from '../../core/typed-work';
-import { NO_STATES, eventChoice, openFirst, type EventStatus } from '../../core/disaster-states';
+import {
+  NO_STATES,
+  currentFirst,
+  eventChoice,
+  readDisasterStates,
+  saysEnded,
+  type DisasterStates,
+  type EventStatus,
+} from '../../core/disaster-states';
 import { Icon } from '../../core/ui';
 import { revealRefusals } from '../reveal-alert';
 import { PlainRecord } from '../plain-record';
@@ -496,11 +504,14 @@ export class LiveExecutivePage {
       if (epoch !== this.epoch) return;
       // F4.1 (24 Dec 2026): the newest disaster first, and the library opens on it unless the address names one. Live
       // test 24 Dec: the disasters still going on come before the ended ones (by the server's `open`), so it opens on an
-      // open disaster rather than a completed one; an older server's list is by date alone.
-      const events = openFirst(
-        [...context.events].sort((a, b) => (b.started_on ?? '').localeCompare(a.started_on ?? '')),
-        NO_STATES,
-      );
+      // open disaster rather than a completed one. Live run L1.2 (25 Dec 2026): an older server's list doesn't say which
+      // are over (New report opened on a drought that had ended), so the disaster register does.
+      const states = saysEnded(context.events)
+        ? NO_STATES
+        : await readDisasterStates(this.disasters, canReadDisasters(this.access.current()), this.controller?.signal);
+      if (epoch !== this.epoch) return;
+      this.states.set(states);
+      const events = currentFirst(context.events, states);
       this.context.set({ ...context, events, barangays: [...context.barangays].sort((a, b) => a.name.localeCompare(b.name)) });
       // N6 (25 Dec 2026): a link to a disaster that isn't in the list leaves the box empty and says so, never another one.
       const asked = this.query().get('event'),
@@ -632,8 +643,10 @@ export class LiveExecutivePage {
   }
   /** Live test F4.1 (24 Dec 2026): a disaster's name in the pickers, "(ended)" once the server says it is completed. */
   eventLabel(e: EventStatus & { name: string }) {
-    return eventChoice(e, NO_STATES);
+    return eventChoice(e, this.states());
   }
+  /** Each disaster's state from the register, when the server's own list doesn't say. */
+  private readonly states = signal<DisasterStates>(NO_STATES);
   /** The library follows the disaster at once. */
   pickEvent(id: string) {
     this.setScope({ event_id: id });

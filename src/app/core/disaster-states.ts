@@ -78,6 +78,20 @@ export function openFirst<T extends EventStatus>(events: readonly T[], states: D
     .map((x) => x.e);
 }
 
+/**
+ * Live run L1.2 (25 Dec 2026): the order of a new report's Disaster list: the ones going on now, the newest start first,
+ * then the ended ones the same way, whatever order the server sent.
+ */
+export function currentFirst<T extends EventStatus & { started_on?: string | null }>(events: readonly T[], states: DisasterStates): T[] {
+  return openFirst(
+    [...events].sort((a, b) => (b.started_on ?? '').localeCompare(a.started_on ?? '')),
+    states,
+  );
+}
+
+/** Whether the list itself says which disasters are over; an older server's doesn't, so the disaster register is read. */
+export const saysEnded = (events: readonly EventStatus[]) => events.some((e) => typeof e.open === 'boolean' || !!e.state);
+
 /** A disaster's name in a picker: "Typhoon Carina (ended)" once it is over. */
 export const eventChoice = (e: EventStatus & { name: string }, states: DisasterStates) =>
   isEnded(states, e) ? e.name + ' (ended)' : e.name;
@@ -87,7 +101,7 @@ export const eventChoice = (e: EventStatus & { name: string }, states: DisasterS
  * otherwise (none or several open, or an older server that doesn't say). Intake starts linked to it.
  */
 export function onlyOpen(events: readonly EventStatus[]): string {
-  if (!events.some((e) => typeof e.open === 'boolean' || !!e.state)) return '';
+  if (!saysEnded(events)) return '';
   const open = events.filter((e) => !isEnded(NO_STATES, e));
   return open.length === 1 ? open[0].id : '';
 }

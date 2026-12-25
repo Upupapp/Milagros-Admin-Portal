@@ -92,7 +92,7 @@ function setup(person: Person, over: { incidents?: () => Promise<unknown>; relie
     get: vi.fn(
       over.relief ??
         (async () => ({
-          test_data: false,
+          test_data: true,
           by_barangay: [{ barangay_id: 'brgy-1', barangay: 'Tawad', releases: 3, families: 2, items: [] }],
         })),
     ),
@@ -161,6 +161,8 @@ describe('damage review: the barangay’s other records (FI-34)', () => {
       expect.anything(),
     );
     expect(t.part('Relief in this disaster')!.textContent).toContain('Handed out 3 times');
+    // Live run X5: no test wording on the page, whatever the server marks.
+    expect(t.text()).not.toContain('test data');
     const [words, href] = t.links('Relief in this disaster')[0];
     expect(words).toBe('See these hand-outs in Reports');
     expect(href).toContain('/sakuna/reports-and-executive?period=custom&from=2026-12-01');

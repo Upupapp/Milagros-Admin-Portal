@@ -112,7 +112,7 @@ export function incidentSeverity(reviewed?: string | null, reported?: string | n
     .lt { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     .loc p { flex: 1 1 100%; margin: 0; font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
     /* Owner (16 Dec 2026): the panel's buttons sit in one row; a long label wraps inside its button. */
-    .foot { display: flex; gap: var(--s-2); align-items: stretch; padding-top: var(--s-3); border-top: 1px solid var(--line); }
+    .foot { display: flex; gap: var(--s-2); align-items: stretch; margin-top: auto; padding-top: var(--s-3); border-top: 1px solid var(--line); }
     .foot > .btn { flex: 1 1 auto; min-width: 0; min-height: var(--ctl); justify-content: center; text-align: center; white-space: normal; }
     .foot > .btn:not(.primary) { flex: 0 1 auto; }
   `,

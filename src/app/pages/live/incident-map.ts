@@ -89,7 +89,7 @@ const PAD = 28;
             [attr.aria-pressed]="p.pin.id === selected()" [attr.aria-label]="pinLabel(p.pin)" [title]="pinLabel(p.pin)" (click)="toggle(p.pin.id)"><span aria-hidden="true"></span></button>
         }
         @if (!placed().length) { <p class="none" role="status">{{ emptyText() }}</p> }
-        @if (picked(); as p) {
+        @if (card() && picked(); as p) {
           <div class="card" role="region" aria-label="Selected incident">
             <b>{{ p.ref }} · {{ p.type }}</b>
             <span>{{ p.barangay ? 'Brgy. ' + p.barangay : 'Barangay not recorded' }} · {{ phase(p.phase) }}@if (p.updated_at) { · {{ ago(p.updated_at) }} ago }</span>
@@ -128,7 +128,7 @@ const PAD = 28;
     .im { display: flex; flex-direction: column; gap: var(--s-2); }
     /* Tall: the map takes the height its card has (the list beside it), so no blank is left under it. */
     :host(.tall) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-    :host(.tall) .im { flex: 1 1 auto; min-height: 0; } :host(.tall) .map { flex: 1 1 auto; min-height: 20rem; } :host(.tall) .plist { min-height: 0; overflow-y: auto; }
+    :host(.tall) .im { flex: 1 1 auto; min-height: 0; } :host(.tall) .map { flex: 1 1 auto; min-height: var(--map-min, 20rem); } :host(.tall) .plist { min-height: 0; overflow-y: auto; }
     .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-3); }
     .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); color: var(--text); }
     .legend li { display: inline-flex; align-items: center; gap: var(--s-1); }
@@ -165,6 +165,8 @@ export class IncidentMap {
   readonly emptyText = input('No incident with a location to show.');
   /** Offer the street map (OpenStreetMap tiles). */
   readonly streetMap = input(true);
+  /** Show the selected incident's card on the map; off where the page shows its details beside it. */
+  readonly card = input(true);
   /** The selected pin's id ('' for none); a page can follow it (the Incident reports list selects the same row). */
   readonly selected = model('');
   protected readonly w = W;

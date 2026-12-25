@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { CommandApi, CommandBundle, CommandCase, CommandOverview, CommandResourceBundle, emptyCommandFields } from '../../core/command-api';
+import { DisastersApi } from '../../core/disasters-api';
 import { OfficeAccessApi } from '../../core/office-access-api';
 import { until } from '../../../testing/until';
 import { LiveCommandPage } from './command-live';
@@ -751,6 +752,24 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       await s.page.load();
       expect(s.page.eventId()).toBeNull();
       expect(s.page.eventOptions().map((e) => e.label)).toEqual(['Sample flooding', 'Sample Typhoon Ben']);
+    });
+    it('live run L1.2: an older server’s list is marked from the disaster register: current first, newest first, ended last', async () => {
+      const s = setup('intake');
+      const items = [
+        { disaster: { id: 'flood', state: 'completed' } },
+        { disaster: { id: 'ben', state: 'active' } },
+        { disaster: { id: 'ada', state: 'monitoring' } },
+      ];
+      vi.spyOn(TestBed.inject(DisastersApi), 'list').mockResolvedValue({ items } as never);
+      await loaded(s);
+      const ada = { id: 'ada', version: 1, name: 'Sample Typhoon Ada', started_on: '2026-12-16' };
+      s.api.events.mockResolvedValue({ items: [ada, flood, ben], next_cursor: null });
+      await s.page.load();
+      await until(
+        () => s.page.eventOptions().some((e) => e.label.endsWith('(ended)')),
+        () => s.fixture.detectChanges(),
+      );
+      expect(s.page.eventOptions().map((e) => e.label)).toEqual(['Sample Typhoon Ben', 'Sample Typhoon Ada', 'Sample flooding (ended)']);
     });
   });
 

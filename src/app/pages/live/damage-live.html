@@ -105,7 +105,6 @@
 @if(digestRefreshRequired()){<p class="note warn">A file came back. Reload the assessment before you validate it. <button class="btn small" [disabled]="busy()||writing()" (click)="reload()">Reload</button></p>}
 <ul [class.many]="b.evidence.length>4">@for(e of b.evidence;track e.id){<li><app-damage-original [row]="true" [opened]="inspected().includes(e.id)" [assessment]="b.assessment.id" [fileId]="e.id" [metadata]="e" context="" (inspected)="originalInspected($event)" (failed)="originalFailed($event,e.id)" /></li>}@empty{<li class="empty">No files attached</li>}</ul></section>
 
-<app-damage-barangay-records [eventId]="b.assessment.event_id" [barangayId]="b.assessment.barangay_id" [barangay]="b.assessment.barangay" [events]="events()" />
 <section class="card decision" aria-labelledby="rv-d"><h2 id="rv-d">{{deciding()&&b.assessment.status==='submitted'?'Your decision':'Decision'}}</h2>
 @if(b.assessment.status==='submitted'&&reviewWarnings().length){<div class="note warn" role="status"><b>Counts to check</b><ul class="warns">@for(w of reviewWarnings();track w){<li>{{w}}</li>}</ul></div>}
 @if(deciding()){<fieldset class="plain" [disabled]="busy()||writing()||requiresReload()||conflict()">
@@ -118,9 +117,13 @@
 @else if(sentByMe()){<div class="result wait"><span class="mark"><app-icon name="clock" [size]="28" /></span><b>Sent by you</b><p>Another person validates it: someone else who checks damage reports for the municipality.</p></div>}
 @else{<div class="result wait"><span class="mark"><app-icon [name]="b.assessment.status==='correction'?'rotate':'clock'" [size]="28" /></span><b>{{b.assessment.status==='submitted'?'Waiting for municipal review':b.assessment.status==='draft'?'Still a draft':'Returned for correction'}}</b>@if(b.assessment.status!=='submitted'){<p>It can be reviewed once it is sent{{b.assessment.status==='correction'?' again':''}}.</p>}</div>}}</section></div>
 
-<section class="card past" aria-labelledby="rv-h"><h2 id="rv-h">History</h2>
+<!-- Live run L2.4 (25 Dec 2026): the barangay's other records run across the page (in the side column they stretched the
+     cards beside it), and what is over folds: these once the report is decided, a first history until then. -->
+<app-damage-barangay-records [eventId]="b.assessment.event_id" [barangayId]="b.assessment.barangay_id" [barangay]="b.assessment.barangay" [events]="events()" [open]="b.assessment.status==='submitted'" />
+
+<section class="card past" aria-labelledby="rv-h"><details class="part" [open]="historyOpen()"><summary><h2 id="rv-h">History</h2>@if(lastMoment();as l){<span class="last">{{l}}</span>}</summary>
 @if(historyError()){<p class="note bad" role="alert">{{historyError()}}</p><div><button class="btn small" (click)="loadHistory()">Try again</button></div>}
-<ol class="steps2">@for(m of moments();track m.id){<li [class.returned]="m.back"><span class="dot"><app-icon [name]="m.icon" [size]="18" /></span><div><b>{{m.label}}</b>@if(m.who){<small>{{m.who}}</small>}<small>{{when(m.at)}}</small><ng-container [ngTemplateOutlet]="more" [ngTemplateOutletContext]="{$implicit:m}" /></div></li>}@if(nextUp();as t){<li class="next"><span class="dot"><app-icon name="clock" [size]="18" /></span><div><b>{{t}}</b></div></li>}</ol></section></div>
+<ol class="steps2">@for(m of moments();track m.id){<li [class.returned]="m.back"><span class="dot"><app-icon [name]="m.icon" [size]="16" /></span><div><b>{{m.label}}</b>@if(m.who){<small class="who">{{m.who}}</small>}<small class="when">{{when(m.at)}}</small><ng-container [ngTemplateOutlet]="more" [ngTemplateOutletContext]="{$implicit:m}" /></div></li>}@if(nextUp();as t){<li class="next"><span class="dot"><app-icon name="clock" [size]="16" /></span><div><b>{{t}}</b></div></li>}</ol></details></section></div>
 @if(sentThen()){<section class="card"><ng-container [ngTemplateOutlet]="then" [ngTemplateOutletContext]="{$implicit:b}" /></section>}
 }@else if(!busy()){<section class="card"><h2>Assessment unavailable</h2><p>Choose an assessment from Damage &amp; needs.</p></section>}}
 

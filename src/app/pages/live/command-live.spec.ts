@@ -326,7 +326,8 @@ describe('S03 protected command state', () => {
     expect(page.reviewEligible()).toBe(false);
   });
   it('S3.19: says before anything is filled in why approving a transport’s closure is not theirs, and still lets it go back', () => {
-    const { page } = setup();
+    const { page, current } = setup();
+    current.set(person(['View', 'Close']));
     page.bundle.set({
       incident: {
         id: 'case',
@@ -357,6 +358,8 @@ describe('S03 protected command state', () => {
     expect(page.stepLine('closure-review')).toContain('Another MDRRMO officer approves it.');
     expect(block.why).toEqual(['A Super Admin can’t hold the MDRRMO assignment, so an MDRRMO officer approves it.']);
     expect(block.assignment).toBe(true);
+    // Live run L2.5 (25 Dec 2026): the review says it in one note, with what this person can still do.
+    expect(page.reviewerNeeded()).toMatchObject({ why: block.why, assignment: true, sendBack: true });
     // Sending it back needs no MDRRMO assignment (the server's rule), and sends no admission fields.
     page.reviewDecision.set('return');
     page.reviewReason.set('Sample: add the photo of the drop-off.');
@@ -1436,7 +1439,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(limited.check.disabled).toBe(true);
     expect(limited.el.querySelector('details.tfold')!.textContent).toContain(words);
   });
-  it('Close-B: the closure review shows the report on the left and the decision in the side column, the map one press away', async () => {
+  it('Close-B: the closure review shows the report, then the decision under it in the same step', async () => {
     const proposed = {
       ...caseAt('closure_review', null),
       closure: {
@@ -1459,7 +1462,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     expect(report.querySelector('h2')!.textContent).toBe('What the responder reported');
     expect(words(report.querySelectorAll('.ctiles dd'))).toEqual(['Resolved', '6', '9 Nov 2026, 2:55 PM']);
     expect(report.querySelector('.crows')!.textContent).toContain('missing: Sample drill, no photos');
-    const panel = el.querySelector('.railcol .rpanel')!;
+    const panel = el.querySelector('.cstep.open .rpanel')!;
     expect(panel.querySelector('h2')!.textContent).toBe('Your review');
     expect(panel.querySelector('button.primary')!.textContent!.trim()).toBe('Choose a decision first');
     // S8 (25 Dec 2026): a decision with no Reason marks the box and ties the words to it, until one is typed.
@@ -1475,10 +1478,89 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     expect(reason.getAttribute('aria-invalid')).toBeNull();
     expect(panel.querySelector('#review-why')).toBeNull();
-    expect(el.querySelector('#cl-disaster-now')).toBeNull();
-    click(panel as HTMLElement, 'Map and record details');
+    // Live run L2.1 (25 Dec 2026): the report's place, people and disaster are always there, above the steps.
+    expect(el.querySelector('#cl-rail #cl-disaster-now')).not.toBeNull();
+    // This person can approve: nothing says someone else must.
+    expect(panel.querySelector('#review-who')).toBeNull();
+  });
+  it('live run L2.1 (25 Dec 2026): one column: "About this report" is a strip above the steps, and nothing stands beside them', async () => {
+    const { el } = await render(['View', 'Respond'], caseAt('responding', null), 'response');
+    const strip = el.querySelector('aside#cl-rail')!,
+      steps = el.querySelector('ol.csteps')!;
+    expect(strip.nextElementSibling).toBe(steps);
+    expect(el.querySelector('.bsplit')).toBeNull();
+    expect(words(strip.querySelectorAll('dt'))).toEqual(['Location', 'People · households']);
+    // What was done so far belongs to the open step, under its form.
+    const open = steps.querySelector('.cstep.open .sbody')!;
+    expect(open.lastElementChild!.querySelector('h2')!.textContent).toBe('So far');
+    expect(open.lastElementChild!.textContent).toContain('Full timeline');
+  });
+  it('live run L2.1: the closure’s answers stand two a row, and Send for approval is at the foot', async () => {
+    const reviewed = { ...caseAt('responding', null), triage: { decision: 'validate' } } as unknown as CommandCase;
+    const { fixture, el, page } = await render(['View', 'Respond'], reviewed, 'closure', 'label.filepick');
+    const rows = () => Array.from(el.querySelectorAll('fieldset > .formgrid')).map((r) => r.children.length);
+    expect(rows()).toEqual([2, 2, 2, 2]);
+    expect(el.querySelector('fieldset > .actions:last-child')!.textContent).toContain('Send for approval');
+    // The message goes to the resident before the approval, so it stands beside what staff read, not under the proof.
+    const said = Array.from(el.querySelectorAll('fieldset > .formgrid')).find((r) => r.textContent!.includes('What was done'))!;
+    expect(said.textContent).toContain('Closing message for the resident');
+    page.answerHandoff(true);
+    page.setClosure('outcome', 'unable_to_complete');
     fixture.detectChanges();
-    expect(el.querySelector('#cl-disaster-now')).not.toBeNull();
+    // A Yes needs no reason, so the question takes its row alone; the follow-up comes right under the outcome that asks for it.
+    expect(rows()).toEqual([2, 2, 2, 2, 1]);
+    expect(el.querySelectorAll('fieldset > .formgrid')[1].textContent).toContain('What still needs to be done');
+  });
+  describe('live run L2.5 (25 Dec 2026): who must review the closure is said once, in plain words', () => {
+    const proposed = () => ({ ...caseAt('closure_review', null), closure: closureOf('Sample: no photos.') }) as unknown as CommandCase;
+    const note = (el: HTMLElement) => el.querySelector('.rpanel #review-who');
+    const lines = (el: HTMLElement) => words(note(el)!.querySelectorAll('p'));
+    it('to the person who proposed it: another officer must, and it can still go back', async () => {
+      const { fixture, el, page } = await render(['View', 'Respond', 'Close'], proposed(), 'closure-review', '.rpanel', {
+        history: vi.fn().mockResolvedValue({
+          items: [
+            {
+              id: 'h1',
+              action: 'closure',
+              acting_person_id: 'staff',
+              occurred_at: '2026-11-09T06:55:00Z',
+              recorded_at: '2026-11-09T06:55:00Z',
+              snapshot: { phase: 'closure_review' },
+            },
+          ],
+          next_cursor: null,
+        }),
+      });
+      await until(
+        () => !!note(el),
+        () => fixture.detectChanges(),
+      );
+      expect(lines(el)).toEqual([
+        'Another MDRRMO officer must review this closure.',
+        'You proposed this closure, so someone else approves it.',
+        'You can still send it back to the responder.',
+      ]);
+      // No words for whoever tests the portal, and no codes.
+      expect(el.textContent).not.toMatch(/second staff account|To try it yourself|Evidence check code|signed-in user/);
+      expect(el.querySelector('li.cstep.open .nowtag')!.textContent).toBe('Waiting for another officer');
+      expect(page.stepLine('closure-review')).toBe(
+        'You proposed this closure. Another MDRRMO officer approves it. You can still send it back.',
+      );
+      const choice = (name: string) =>
+        Array.from(el.querySelectorAll<HTMLButtonElement>('.rpanel [role="radio"]')).find((b) => b.textContent!.trim() === name)!;
+      expect(choice('Approve and close').disabled).toBe(true);
+      expect(choice('Send it back').disabled).toBe(false);
+    });
+    it('to someone whose role can’t close incidents: the same note, and no form that can’t be used', async () => {
+      const { el } = await render(['View', 'Respond'], proposed(), 'closure-review', '.rpanel #review-who');
+      expect(lines(el)).toEqual([
+        'Another MDRRMO officer must review this closure.',
+        'Your role can’t close incidents on Command & response.',
+      ]);
+      expect(el.querySelector('.rpanel fieldset')).toBeNull();
+      expect(el.querySelector('#review-lock')).toBeNull();
+      expect(el.querySelector('li.cstep.open .nowtag')!.textContent).toBe('Waiting for another officer');
+    });
   });
   it('Owner (17 Dec 2026): the People pickers offer the office’s staff by name, from the server, to any officer', async () => {
     const resource = {
@@ -1844,7 +1926,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       person,
       review,
     });
-    const panel = el.querySelector('.railcol .rpanel')!;
+    const panel = el.querySelector('.cstep.open .rpanel')!;
     await until(
       () => panel.querySelector('.rdone')!.textContent!.includes('MDRRMO Staff 2'),
       () => fixture.detectChanges(),
@@ -1906,7 +1988,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       history: vi.fn().mockResolvedValue({ items: [approvedEntry(closed)], next_cursor: null }),
       person: vi.fn().mockResolvedValue({ person_id: 'reviewer', name: 'MDRRMO Staff 2' }),
     });
-    const panel = el.querySelector('.railcol .rpanel')!;
+    const panel = el.querySelector('.cstep.open .rpanel')!;
     expect(panel.querySelector('h2')!.textContent).toBe('Closure decision');
     expect(words(panel.querySelectorAll('button'))).not.toContain('Reopen this incident');
     expect(panel.querySelector('select')).toBeNull();
@@ -3256,7 +3338,7 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     const execute = vi.spyOn(page, 'executeCase').mockResolvedValue();
     page.review();
     expect(execute).not.toHaveBeenCalled();
-    expect(page.error()).toContain('Decision: choose Approve or Return.');
+    expect(page.error()).toContain('Decision: choose Approve and close, or Send it back.');
   });
 
   it('refuses to send a closure decision without a reason (live Flow 2, 14 Dec 2026)', () => {

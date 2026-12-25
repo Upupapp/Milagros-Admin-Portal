@@ -38,7 +38,7 @@ import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { damageCountWarnings, damageFieldLabels, damageValueProblems } from '../../core/damage-checks';
 import { NEED_NAMES, needOffice, needUnit } from '../../core/damage-needs';
 import { dropDamageDraft, keepDamageDraft, keptDamageDraft } from '../../core/damage-draft';
-import { DisasterStates, eventChoice, isEnded, openFirst, readDisasterStates } from '../../core/disaster-states';
+import { DisasterStates, currentFirst, eventChoice, isEnded, readDisasterStates } from '../../core/disaster-states';
 import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
 import { barangayName } from '../../core/barangays';
 import { NotHere } from '../not-here';
@@ -131,9 +131,9 @@ export class LiveDamagePage {
   readonly events = signal<DamageEvent[]>([]);
   /** Each disaster's state, so an ended one is marked and listed last (matrix G); empty when it can't be read. */
   readonly states = signal<DisasterStates>(new Map());
-  /** The disasters to choose from: the ones still going on first, the ended ones last and marked "(ended)". */
+  /** The disasters to choose from: the ones still going on first, newest first, the ended ones last and marked "(ended)". */
   readonly eventOptions = computed(() =>
-    openFirst(this.events(), this.states()).map((e) => ({ ...e, label: eventChoice(e, this.states()) })),
+    currentFirst(this.events(), this.states()).map((e) => ({ ...e, label: eventChoice(e, this.states()) })),
   );
   /** The chosen disaster has ended: said under the box. */
   readonly eventEnded = computed(
@@ -421,6 +421,18 @@ export class LiveDamagePage {
       ),
       earlier: h.action === 'submit' && h !== lastSent,
     }));
+  });
+  /**
+   * Live run L2.4 (25 Dec 2026): on the Review page the history folds while a report waits for its first decision (it says
+   * only when it was sent); one that was returned before opens it, and so does a decided report or a history not read.
+   */
+  readonly historyOpen = computed(
+    () => this.bundle()?.assessment.status !== 'submitted' || !!this.historyError() || this.moments().some((m) => m.back),
+  );
+  /** Beside a folded history: the last thing that happened. */
+  readonly lastMoment = computed(() => {
+    const m = this.moments().at(-1);
+    return m ? m.label + ' ' + this.when(m.at) : '';
   });
   /** An earlier sent version, opened from the History line. */
   readonly openSent = signal('');
@@ -718,7 +730,7 @@ export class LiveDamagePage {
         const asked = this.route.snapshot.queryParamMap?.get('event') ?? '',
           askedEvent = events.find((e) => e.id === asked)?.id;
         this.eventMissing.set(!!asked && !askedEvent);
-        const open = openFirst(events, states).find((e) => !isEnded(states, e))?.id ?? '';
+        const open = currentFirst(events, states).find((e) => !isEnded(states, e))?.id ?? '';
         this.eventId.set(this.eventId() || askedEvent || (asked ? '' : open));
         // Moving on saves a draft for this barangay, so it is picked by the person unless there is only one.
         const only = (list: { id: string }[]) => (list.length === 1 ? list[0].id : '');
