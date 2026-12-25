@@ -113,8 +113,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           'No. Unknown is not zero, and a blank count means unknown. A count is zero only when someone recorded a zero from a source, such as a counted empty batch or a sourced head count. Nothing is assumed: not an empty list, not a zero opening, not a decision. Missing support details mean unknown, not none, and a restriction that is not recorded is no proof that there is none.',
           'When details are withheld from your access, or are offline or not loaded, that says nothing about what exists. There may still be records, original files, history events, sources, people in a center, a policy or an approval.',
         ],
-        where:
-          'Command overview, Center readiness, Center configuration, Original evidence, Relief stock, Stock correction, Damage & needs, the sample tools',
+        where: 'Command overview, Center readiness, Center configuration, Evidence files, Relief stock, Stock correction, Damage & needs',
       },
       {
         id: 'empty-list',
@@ -132,16 +131,15 @@ const FAQ_GROUPS: FaqGroup[] = [
           'No. Each count is what the server held when it was read ("Last checked", "Server checked", "As of"). It is not a live head count or a fresh physical observation, and it may already be out of date. A recorded status is not someone checking the person now.',
           'A lookup or a comparison shows one moment. It is no guarantee that it still holds, and it gives no authority or approval to act. Read again before you rely on a figure, and check the physical records again before any physical action.',
         ],
-        where: 'Family registry, Record departures, relief QR lookup, the sample tools',
+        where: 'Family registry, Record departures, relief QR lookup',
       },
       {
         id: 'drafts',
         q: 'Does a saved draft count as done?',
         a: [
           'No. A saved draft is not a submitted request, a check-in or validated evidence. Saving or opening a draft does not send a command, record an arrival, or approve, reserve, promise or deliver relief. Draft history is not a stock movement ledger.',
-          'In the sample tools, only recorded arrivals change presence and counts. A draft, a confirmation, a planning fit or an unknown result is not a check-in.',
         ],
-        where: 'Relief references & family drafts, Check in, Damage & needs, Sample arrival',
+        where: 'Relief references & family drafts, Check in, Damage & needs',
       },
       {
         id: 'history',
@@ -155,7 +153,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         id: 'summed',
         q: 'Do summed counts tell me how many households or people are affected?',
         a: [
-          'No. Reported household and people counts are summed across reports. Reports can overlap and their references are not deduplicated or verified, so a sum is not a count of unique households or people.',
+          'No. The household and people counts of all the reports are added together. Two reports can count the same family, and nobody has taken out the doubles, so the sum is not the number of households or people affected.',
           'When identity coverage is incomplete, the identified count is not the total affected population, and no claim is made that every barangay has reported. Incident counts are recorded cases, not population or hazard coverage.',
         ],
         where: 'Command overview, Damage & needs summary',
@@ -228,7 +226,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         a: [
           'Only a completed physical admission (a recorded arrival or destination receipt) linked to the recorded trip. A dispatch, an office acknowledgment or a family registration does not establish physical admission.',
           'Linking evidence does not admit people again or change occupancy, and later movement does not erase an admission already recorded. If current movement is unavailable, that does not mean the people departed or that the center is empty.',
-          'Registrations have no event field, so a missing event does not mean a match.',
+          'A check-in does not say which disaster it was for, so check that yourself.',
         ],
         where: 'Transport manifest and admission evidence',
       },
@@ -244,7 +242,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         id: 'location',
         q: 'Can I plan a route from the coordinates on a report?',
         a: [
-          'Not on their own. The staff form records where a location came from; it does not request GPS or confirm a device fix, and a manual location stays unverified until checked. No route is worked out for you: map and navigation need authoritative location services. Do not infer a safe route from coordinates.',
+          'Not on their own. The form records where a location came from. It does not read the phone’s own location, and a location typed by hand stays unconfirmed until someone checks it. The portal works out no route: ask people who know the area which way is safe.',
         ],
         where: 'Add a report',
       },
@@ -255,7 +253,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           "No. File details alone do not count as checking or reviewing evidence; open the original. A file's identity does not establish its authenticity or safety, an assessor's qualification or any authority to admit people, and a file on its own is not a qualification. A virus scan result does not prove that a file is clean.",
           'Original files stay private and their history is kept. Copies from the older app are labeled as copies. Saved proposal inputs and original files are administrative evidence only.',
         ],
-        where: 'Incident evidence, Original evidence',
+        where: 'Incident evidence, Evidence files',
       },
     ],
   },
@@ -277,7 +275,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         q: 'Does an approved readiness declaration or a saved configuration open a center for admission?',
         a: [
           'No. Approving a readiness declaration does not admit, move or reserve anyone; arrivals are still recorded in the arrival screen. [[Center configuration]] is administrative only: it is not official approval or certification, and usable capacity and physical admission are not part of it.',
-          'Saving or binding evidence does not certify a claim or verify its authority.',
+          'Saving a file as evidence does not mean that what it says is true or official. Someone still has to check it.',
         ],
         where: 'Center readiness, Center configuration',
       },
@@ -288,16 +286,16 @@ const FAQ_GROUPS: FaqGroup[] = [
           'Capacity residual is not a guarantee of assignable beds: room and support requirements may be tighter. On the [[Command overview]], the capacity quantities cover only the comparable centers it counts.',
           'Bed and family counts are not limits on people, and a center without a known unsupported need is not thereby suitable for every person. No placements, rooms or zones on record does not mean the center is empty or that space is available: a sourced head count is still needed.',
         ],
-        where: 'Command overview, Center readiness, Center configuration, Evacuation planning',
+        where: 'Command overview, Center readiness, Center configuration',
       },
       {
         id: 'registration',
         q: 'A family is registered or found in the registry. Have they arrived?',
         a: [
-          'No. Registration, finding a family, identity verification, a QR check, saved preparation, a readiness approval or a planning fit does not record an arrival or change occupancy. Only the arrival screen records who is in a center. A departure preparation does not prove that the family is present or that a valid transfer exists, and missing center authority is not a placement.',
+          'No. Registration, finding a family, identity verification, a QR check, saved preparation or a readiness approval does not record an arrival or change occupancy. Only the arrival screen records who is in a center. A departure preparation does not prove that the family is present or that a valid transfer exists, and missing center authority is not a placement.',
           'The family registry lists registered identities. It is not an evacuation head count, and an empty registry does not mean there are no evacuees.',
         ],
-        where: 'Family registry, Check in, Family transfer, Sample arrival',
+        where: 'Family registry, Check in, Family transfer',
       },
       {
         id: 'family-reference',
@@ -330,7 +328,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           '"No recorded stay" means the registry has no stay record for that person; it does not prove physical absence. An archived or expired admission source does not by itself require anyone to remain, and when a departure is blocked until the records are reconciled, that does not mean the people must stay.',
           'Admission warnings are separate from the exit rules.',
         ],
-        where: 'Check in, Record departures, Sample checkout',
+        where: 'Check in, Record departures',
       },
       {
         id: 'assistance',
@@ -631,7 +629,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         q: 'What period do report figures cover?',
         a: [
           'Damage indicators are snapshots: the latest observation up to the end of the period that was known at the cutoff. They can include observations from before the period start, so they are not only the damage that happened in the period. Flows over a period include its first and last day.',
-          'With a past cutoff, it is not known whether past files and memberships were current at that time, and recorded values stay Preliminary even if their past stage says validated. Current mode reads the sources when the report is generated; saved values and downloads stay locked until you generate a new report.',
+          'A report on what was recorded by a past time can’t tell whether the files and family members on record then were up to date, so its figures stay Preliminary, even those validated back then. A report on what the system knows now reads the records when you generate it; its figures and downloads do not change until you generate a new one.',
         ],
         where: 'Reports',
       },
@@ -639,7 +637,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         id: 'report-totals',
         q: 'Can I add up the figures in a report?',
         a: [
-          'No. Reported population sums can overlap and are not deduplicated totals. Separate peso loss categories are not added together, statuses and units are never merged, and each status, unit and qualification stays with its value. A relief stock ledger group is not distributed aid.',
+          'No. The same people can be in more than one figure, so adding them counts some of them twice. Keep the kinds of peso loss apart, and never add figures with different statuses or units. Relief stock moved in or out of a warehouse is not relief given to families.',
           'Missing coverage is not zero. No figure rows does not mean zero impact, and an empty report list does not mean there was no disaster activity.',
         ],
         where: 'Reports',
@@ -648,7 +646,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         id: 'report-sources',
         q: 'Why can a saved report differ from what a source shows now?',
         a: [
-          'A saved report is locked at its cutoff. Each source keeps its own authority and the scope it was evaluated in: partial figures cover only the part you were allowed to evaluate, and a denied source shows no counts or hidden scope.',
+          'A saved report keeps the figures as they were at its date and time. A figure marked partial covers only the part your access reached when the report was made, and a part you can’t open shows no counts.',
           'Opening a source now checks it against your current access. It does not change the saved report or show what was current then. Source references do not open private household or incident records.',
         ],
         where: 'Reports',
