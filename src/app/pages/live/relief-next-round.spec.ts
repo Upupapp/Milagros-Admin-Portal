@@ -6,7 +6,7 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { DamageApi, type DamageEvent } from '../../core/damage-api';
-import { DisastersApi } from '../../core/disasters-api';
+import { DisastersApi, PinnedDisasters } from '../../core/disasters-api';
 import { Clock } from '../../core/clock';
 import { manilaDay } from '../../core/dates';
 import type { ReliefContext, ReliefCycle } from '../../core/relief-api';
@@ -373,6 +373,7 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('records a new disaster first, then makes the operation with kind disaster and that event', async () => {
+    const read = vi.spyOn(PinnedDisasters.prototype, 'refresh').mockResolvedValue();
     const { page, api, damage, render } = await setup({ who: recorder() });
     await vi.waitFor(() => expect(page.office()).toBe(office));
     page.choose('disaster');
@@ -395,6 +396,9 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
     expect(api.createCycle).toHaveBeenCalledTimes(1);
     expect(api.createCycle.mock.calls[0]![0].data).toMatchObject({ kind: 'disaster', event_id: newEvent });
     expect(damage.createEvent.mock.invocationCallOrder[0]).toBeLessThan(api.createCycle.mock.invocationCallOrder[0]!);
+    // The menu and the overview read the open disasters again (desk check O3).
+    expect(read).toHaveBeenCalledWith(true);
+    read.mockRestore();
   });
 
   it('Edge check J1 (25 Dec 2026): left open past midnight, a new disaster starts on the new day and nothing counts as typed', async () => {

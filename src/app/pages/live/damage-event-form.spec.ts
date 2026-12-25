@@ -4,6 +4,7 @@ import { AccessService } from '../../core/access';
 import { DamageApi } from '../../core/damage-api';
 import { API_CONFIG } from '../../core/api-config';
 import { manilaDay } from '../../core/dates';
+import { PinnedDisasters } from '../../core/disasters-api';
 import { DamageEventForm } from './damage-event-form';
 import { until } from '../../../testing/until';
 
@@ -87,6 +88,17 @@ describe('DR-1: Damage & needs starts a disaster with the shared fields', () => 
     expect(second.level).toBe('none');
     // Changed details are a new record, not a resend of the first.
     expect(second.client_uuid).not.toBe(first.client_uuid);
+  });
+
+  it('has the open disasters read again once it is started, so the menu and the overview know of it', async () => {
+    const read = vi.spyOn(PinnedDisasters.prototype, 'refresh').mockResolvedValue();
+    const s = await setup();
+    s.set('ev-name', 'Sample flood');
+    s.set('ev-hazard', 'flood', 'change');
+    s.submit();
+    await until(() => s.added.mock.calls.length > 0);
+    expect(read).toHaveBeenCalledWith(true);
+    read.mockRestore();
   });
 
   it('Cancel asks before a typed disaster is lost, and only then (25 Dec 2026)', async () => {

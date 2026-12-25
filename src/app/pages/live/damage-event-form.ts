@@ -1,6 +1,7 @@
 import { Component, inject, output, signal } from '@angular/core';
 import { Clock } from '../../core/clock';
 import { DamageApi, DamageEvent, damageError } from '../../core/damage-api';
+import { PinnedDisasters } from '../../core/disasters-api';
 import {
   DisasterStart,
   blankDisasterStart,
@@ -45,6 +46,7 @@ import { DisasterStartFields } from './disaster-start-fields';
 })
 export class DamageEventForm {
   private readonly api = inject(DamageApi);
+  private readonly pinned = inject(PinnedDisasters);
   private readonly toasts = inject(Toasts);
   private readonly clock = inject(Clock);
   readonly added = output<DamageEvent>();
@@ -88,6 +90,7 @@ export class DamageEventForm {
     this.error.set('');
     try {
       const event = await this.api.createEvent({ client_uuid: this.key, ...body });
+      void this.pinned.refresh(true);
       this.toasts.success('Disaster record started: ' + event.name + '.');
       this.typed.settled();
       this.added.emit(event);

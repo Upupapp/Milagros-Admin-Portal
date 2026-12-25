@@ -26,6 +26,7 @@ import { filter, map, startWith } from 'rxjs';
 import { AccessService, canOpenChats, canOpenSub } from '../core/access';
 import type { ChatSample } from '../core/chat-sample';
 import { BARANGAYS } from '../core/barangays';
+import { Clock } from '../core/clock';
 import { displayLabel } from '../core/display-text';
 import { CLUSTERS, tabByKey } from '../core/nav';
 import { canOpenOverview, isOverviewTab } from '../core/overview';
@@ -283,6 +284,7 @@ export class Shell {
   protected readonly access = inject(AccessService);
   /** Sakuna step 2: active and monitoring disasters, pinned under Disasters in the sidebar. */
   protected readonly pinnedDisasters = inject(PinnedDisasters);
+  private readonly clock = inject(Clock);
   private readonly router = inject(Router);
   private readonly recordTab = inject(RecordTab);
   protected readonly bar = inject(GroupBar);
@@ -474,9 +476,13 @@ export class Shell {
     // Every form in the portal says when a box is at its limit.
     inject(BoxLimits);
     this.bar.connect(() => (this.boardPage() ? null : this.groupRow()));
+    // Asked again as time passes and on coming back to the tab; the server is asked only when the list is a few minutes old.
     effect(() => {
       this.access.current();
-      untracked(() => void this.pinnedDisasters.refresh());
+      this.clock.now();
+      untracked(() => {
+        if (!document.hidden || !this.pinnedDisasters.known()) void this.pinnedDisasters.refresh();
+      });
     });
     // A shell torn down before the chat code arrives (sign-out, a test) takes nothing from it.
     if (this.access.mode === 'local')

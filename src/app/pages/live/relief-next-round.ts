@@ -6,7 +6,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { allDamageEvents, DamageApi, type DamageEvent } from '../../core/damage-api';
-import { DisastersApi, canReadDisasters, type Hazard } from '../../core/disasters-api';
+import { DisastersApi, PinnedDisasters, canReadDisasters, type Hazard } from '../../core/disasters-api';
 import { eventChoice, openFirst, readDisasterRegister, type DisasterStates } from '../../core/disaster-states';
 import { Clock } from '../../core/clock';
 import { fmtDate } from '../../core/dates';
@@ -469,6 +469,7 @@ export class ReliefNextRoundPage {
   private readonly intakes = inject(ReliefIntakeApi);
   private readonly damage = inject(DamageApi);
   private readonly register = inject(DisastersApi);
+  private readonly pinned = inject(PinnedDisasters);
   /** Families approved (or with stock reserved) and not yet collected; null while counting, -1 when it can't be read. */
   readonly waitingPacks = signal<number | null>(null);
   readonly waitingMore = signal(false);
@@ -986,6 +987,7 @@ export class ReliefNextRoundPage {
     try {
       const saved = await this.damage.createEvent({ client_uuid: event.client_uuid, ...body });
       event.id = saved.id;
+      void this.pinned.refresh(true);
       this.disasters.update((list) => [saved, ...(list ?? [])]);
       // Its hazard too: the operation's code starts with it, and a second press works the code out again.
       this.disasterHazards.update((all) => new Map(all).set(saved.id, body.hazard));

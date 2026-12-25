@@ -124,7 +124,7 @@ const SECTION_ICON: Record<string, string> = {
             <a class="odchip" [routerLink]="['/sakuna/disasters', d.id]"><span [class]="'pill ' + (d.state === 'active' ? 'tone-rose' : 'tone-gold')">{{ d.state === 'active' ? 'Active' : 'Monitoring' }}</span><b>{{ d.name }}</b><span class="muted">{{ levelLabel[d.level] }}</span></a>
           }
         </nav>
-      }
+      } @else if (disastersUnread()) { <p lead class="muted" role="status">The open disasters could not be read. The page tries again by itself.</p> }
 
       @if (part() === 'response') {
       @if (rows()[0].show) {
@@ -1386,6 +1386,8 @@ export class SakunaOverview {
   private readonly pinnedDisasters = inject(PinnedDisasters);
   /** The open disasters (active first), as the sidebar pins them, for the line above the blocks. */
   protected readonly openDisasters = computed(() => this.pinnedDisasters.ordered());
+  /** No answer yet, so whether a disaster is open is not known: the page never says there is none (desk check O3). */
+  protected readonly disastersUnread = computed(() => !this.pinnedDisasters.known() && !!this.pinnedDisasters.failed());
   protected readonly levelLabel = LEVEL_LABEL;
   protected readonly sections = computed<SectionCard[]>(() => {
     const me = this.access.current(),
@@ -1428,6 +1430,7 @@ export class SakunaOverview {
     switch (key) {
       case 'disasters': {
         // Sakuna step 2: the disasters pinned in the sidebar (active and monitoring), from GET /staff/disasters.
+        if (!this.pinnedDisasters.known()) return this.disastersUnread() ? { say: 'Could not load' } : {};
         const all = this.pinnedDisasters.items(),
           active = all.filter((d) => d.state === 'active').length,
           watching = all.length - active;
