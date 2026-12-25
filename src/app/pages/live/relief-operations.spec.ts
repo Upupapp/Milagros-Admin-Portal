@@ -306,6 +306,7 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     const x = await setup([op(1, { archived_at: null, status: 'open' })]);
     const impact = { cycle_id: op(1).id, open: true, programs: [], server_time: '2026-12-23T00:00:00Z' };
     x.page.closing.set(op(1));
+    x.page.stuck.set([]);
     x.page.impact.set({ ...impact, approved: 0, under_review: 0, waiting: 0 });
     let text = x.render();
     expect(text).toContain('No approved family is still waiting to collect.');
@@ -825,29 +826,50 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       family: { family_name: 'Sample family ' + name },
       operation: { id: op(1).id },
     });
-    /** A request not matched to an operation yet, for a program or for none. */
-    const asked = (name: string, program: string | null, stage = 'requested') => ({
+    /** A request not matched to an operation yet, for a program or for none; or one that stayed with another operation. */
+    const asked = (name: string, program: string | null, stage = 'requested', operation: { id: string } | null = null) => ({
       intake: { id: 'req-' + name, stage },
       family: { family_name: 'Sample family ' + name },
       program: program && { key: program, label: program },
-      operation: null,
+      operation,
     });
     /**
-     * Operation 1 with its Close card open and a reason typed; `open` are its open requests and `loose` the ones not
-     * matched yet, which a test adds to. `programs` gives relief in it; `rows` says where each program gives relief.
+     * Operation 1 with its Close card open and a reason typed; `open` are its open requests and `loose` the others, oldest
+     * first, which a test adds to. `programs` gives relief in it; `rows` says where each program gives relief; `others` are
+     * more operations on the page. `refused`: the server lists this person no requests; `notMine`: none for these
+     * programs ('' = none chosen).
      */
     async function opened(
       open: ReturnType<typeof family>[],
-      opts: { refused?: boolean; loose?: ReturnType<typeof asked>[]; programs?: string[]; rows?: CurrentRoundRow[] } = {},
+      opts: {
+        refused?: boolean;
+        notMine?: string[];
+        loose?: ReturnType<typeof asked>[];
+        programs?: string[];
+        rows?: CurrentRoundRow[];
+        others?: ReliefCycle[];
+      } = {},
     ) {
       const waits = (r: ReturnType<typeof family>) => r.intake.stage === 'waiting';
       const queue = vi.fn(async (q: StaffQueueQuery) => {
         if (q.stage === 'given_out') return { items: [], next_cursor: null };
         if (opts.refused) throw new ApiError(403, 'INTAKE_ASSIGNMENT_REQUIRED', 'Current assignment required');
-        if (!q.cycle_id) return { items: (opts.loose ?? []).filter((r) => r.intake.stage === q.stage), next_cursor: null };
+        if (!q.cycle_id) {
+          const key = q.unassigned_only ? '' : q.program_key;
+          if (key !== undefined && opts.notMine?.includes(key))
+            throw new ApiError(403, 'INTAKE_ASSIGNMENT_REQUIRED', 'Filter outside current assignments');
+          const all = (opts.loose ?? []).filter(
+              (r) => r.intake.stage === q.stage && (key === undefined || (r.program ? r.program.key : '') === key),
+            ),
+            from = Number(q.cursor ?? 0);
+          return { items: all.slice(from, from + 20), next_cursor: from + 20 < all.length ? String(from + 20) : null };
+        }
         return { items: open.filter((r) => waits(r) === (q.stage === 'waiting')), next_cursor: null };
       });
-      const x = await setup([op(1, now)], { queue: queue as unknown as ReturnType<typeof given>, rows: opts.rows });
+      const x = await setup([op(1, now), ...(opts.others ?? [])], {
+        queue: queue as unknown as ReturnType<typeof given>,
+        rows: opts.rows,
+      });
       const closeImpact = vi.fn(async (id: string) => ({
         cycle_id: id,
         open: true,
@@ -861,7 +883,8 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       Object.assign(x.api, { closeImpact, closeCycle });
       vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       const see = (ready: () => boolean) => until(ready, () => x.render());
-      x.button('Close operation')!.click();
+      const line = [...x.el.querySelectorAll('tbody tr')].find((tr) => tr.textContent!.includes('Sample operation 1'))!;
+      line.querySelector<HTMLButtonElement>('button')!.click();
       await see(() => x.page.stuck() !== null || x.page.stuckFailed());
       const box = x.el.querySelector<HTMLTextAreaElement>('textarea')!;
       box.value = 'The flood response has ended.';
@@ -995,6 +1018,59 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       x.tick();
       x.press();
       await x.see(() => x.closeCycle.mock.calls.length === 1);
+    });
+
+    it('asks for each of its programs, and names the one this person isn’t assigned to; the rest is still listed', async () => {
+      // 120 older requests for food, which another operation gives: among all of them the one for a kit was never reached.
+      const loose = Array.from({ length: 120 }, (_, i) => asked('Food ' + i, 'tulong_food'));
+      loose.push(asked('Kit', 'tulong_hygiene'));
+      const notMine: string[] = [];
+      const x = await opened([], { loose, programs: ['tulong_hygiene', 'tulong_medical'], notMine });
+      expect(x.listed()).toEqual(['Sample family Kit · Not started']);
+      expect(x.says('couldn’t be listed')).toBe(false);
+      x.tick();
+      // The assignment to one of them ends while the card is open: that is said before anything is closed.
+      notMine.push('tulong_medical');
+      x.press();
+      await x.see(() => x.says('Not closed yet: something changed meanwhile.'));
+      expect(x.says('Open requests for tulong_medical couldn’t be listed, because you aren’t assigned to review them.')).toBe(true);
+      expect(x.listed()).toEqual(['Sample family Kit · Not started']);
+      expect(x.closeCycle).not.toHaveBeenCalled();
+      // One of the lists fails: nothing is closed on what is left.
+      x.queue.mockRejectedValueOnce(lost());
+      x.press();
+      await x.see(() => x.says('Nothing was closed, because the open requests could not be checked first.'));
+      expect(x.closeCycle).not.toHaveBeenCalled();
+      x.press();
+      await x.see(() => x.closeCycle.mock.calls.length === 1);
+    });
+
+    it('lists the requests that stayed with an operation closed before, when this one gives their program now', async () => {
+      const x = await opened([], {
+        programs: ['tulong_food'],
+        others: [op(2, { ...closed, archived_at: null }), op(3, now)],
+        loose: [
+          asked('Stayed', 'tulong_food', 'under_review', { id: op(2).id }),
+          asked('Waits', 'tulong_food', 'waiting', { id: op(2).id }),
+          // That operation is still open: staff can approve it there.
+          asked('Elsewhere', 'tulong_food', 'under_review', { id: op(3).id }),
+          asked('Later', 'tulong_food', 'waiting', { id: op(3).id }),
+        ],
+      });
+      expect(x.listed()).toEqual(['Sample family Waits · On the waiting list', 'Sample family Stayed · Under review']);
+    });
+
+    it('says that no request is open only when the list was read', async () => {
+      const x = await opened([], { refused: true, programs: ['tulong_food'] });
+      expect(x.says('No request is under review or waiting.')).toBe(false);
+      expect(x.says('Open requests for tulong_food, and those with no program chosen, couldn’t be listed')).toBe(true);
+      // The same when the list could not be read at all.
+      x.page.notShown.set([]);
+      x.page.stuck.set(null);
+      x.page.stuckFailed.set(true);
+      x.render();
+      expect(x.says('No request is under review or waiting.')).toBe(false);
+      expect(x.says('The open requests couldn’t be listed.')).toBe(true);
     });
 
     it('asks the programs again before it believes that the requests carry on in another operation', async () => {
