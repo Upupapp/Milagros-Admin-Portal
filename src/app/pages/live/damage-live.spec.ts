@@ -1,9 +1,10 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
 import { signal } from '@angular/core';
-import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { DamageApi, DamageBundle, DamageEvent, DamageHistory, emptyDamageContent } from '../../core/damage-api';
@@ -1165,9 +1166,10 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     await settle(() => !!next());
     expect(page.locked()).toBe(true);
     next()!.click();
-    // The report just sent goes at once, and the address follows as before.
+    // The report just sent goes at once, and the address follows, in its place: one press of the phone's Back leaves the page.
     expect(page.bundle()).toBeNull();
     expect(go).toHaveBeenCalledOnce();
+    expect(go.mock.calls[0][1]).toMatchObject({ replaceUrl: true });
     await settle(() => !!page.draft() && !page.busy());
     // Nothing is typed on the empty form yet, so leaving it asks nothing.
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
@@ -1181,6 +1183,16 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     expect(await page.save()).toBe(true);
     const filed = api.create.mock.calls.map(([b]) => (b as unknown as { barangay_id: string }).barangay_id);
     expect(filed).toEqual(['barangay-id', 'barangay-1']);
+  });
+  it('25 Dec 2026: + Assessment on the new-report form adds no step to the phone’s Back; from an opened report it does', async () => {
+    const replaces = async (x: ReturnType<typeof fresh>) => {
+      const link = () => x.fixture.debugElement.query(By.css('.add a'));
+      await x.settle(() => !!x.page.draft() && !x.page.busy() && !!link());
+      return link().injector.get(RouterLink).replaceUrl;
+    };
+    expect(await replaces(fresh())).toBe(true);
+    TestBed.resetTestingModule();
+    expect(await replaces(fresh({ id: true }))).toBe(false);
   });
   it('matrix G I45: a failed upload says why in plain words and offers Try again for that file', async () => {
     const { api, page, el, settle } = fresh({ id: true });

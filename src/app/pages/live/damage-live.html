@@ -1,5 +1,5 @@
 <!-- The same banner as the Damage & needs page (owner, 17 Dec 2026); the name of this page is beside its tabs, or beside Locked once it is sent. -->
-<app-page-frame [tab]="tab" active="damage-and-needs" title="Damage &amp; needs" [board]="true" [live]="true" icon="home" [figures]="figures()" desc="Barangay damage and needs reports."><div bannerAside class="add">@if(permission('Edit assessment')){<a class="btn light" [routerLink]="link('capture')" [queryParams]="eventId()?{event:eventId()}:{}" (click)="startNew()"><app-icon name="plus" [size]="16" />Assessment</a>}</div></app-page-frame>
+<app-page-frame [tab]="tab" active="damage-and-needs" title="Damage &amp; needs" [board]="true" [live]="true" icon="home" [figures]="figures()" desc="Barangay damage and needs reports."><div bannerAside class="add">@if(permission('Edit assessment')){<a class="btn light" [routerLink]="link('capture')" [queryParams]="eventId()?{event:eventId()}:{}" [replaceUrl]="view==='capture'&&!id()" (click)="startNew()"><app-icon name="plus" [size]="16" />Assessment</a>}</div></app-page-frame>
 <div class="viewrow"><app-board-tabs label="Damage views" [tabs]="views()" />@if(!locked()){<h2 class="pagename">{{heading()}}</h2>}</div>
 
 <!-- What an assessment says, one fact per row: used for the history and the comparison. -->
@@ -12,8 +12,9 @@
 @if(!canView()){<section class="card"><h2>This page needs Damage &amp; needs access</h2><p>Ask an administrator for it.</p></section>}@else{
 @if(error()&&context()&&view!=='capture'&&!deciding()){<p class="note bad" role="alert">{{error()}}</p>}
 @if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}
-<!-- FI-27: after sending or deciding, the next barangay or the next report waiting, and the way back to the board. -->
-@if(nextSteps().length){<div class="nexts">@for(n of nextSteps();track n.label){<a class="btn" [class.primary]="n.primary" [routerLink]="n.link" [queryParams]="n.query??{}" (click)="n.query?.['barangay']&&startNew(n.query!['barangay'])">{{n.label}}</a>}</div>}
+<!-- FI-27: after sending or deciding, the next barangay or the next report waiting, and the way back to the board. The next form takes
+     this one's place in the browser's history (25 Dec 2026), so one press of the phone's Back leaves it. -->
+@if(nextSteps().length){<div class="nexts">@for(n of nextSteps();track n.label){<a class="btn" [class.primary]="n.primary" [routerLink]="n.link" [queryParams]="n.query??{}" [replaceUrl]="!!n.query?.['barangay']" (click)="n.query?.['barangay']&&startNew(n.query!['barangay'])">{{n.label}}</a>}</div>}
 @if(busy()){<p class="note" role="status" aria-busy="true">Loading…</p>}
 @if(requiresReload()&&!writing()){<section class="note warn"><h2>Saved, but the page could not refresh</h2><p>Reload the assessment before you change or send it.</p><button class="btn" [disabled]="busy()||uploading()" (click)="reload()">Reload the assessment</button></section>}
 
