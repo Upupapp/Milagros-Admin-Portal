@@ -136,6 +136,17 @@ export function autoChannelText(d: Pick<AlertContent, 'title' | 'body'>) {
     body = d.body.trim();
   return { push_text: body.slice(0, 1000), sms_text: (title && body ? title + ': ' + body : title || body).slice(0, 1000) };
 }
+/**
+ * What was typed here, on the advisory as someone else saved it. 25 Dec 2026: a push or SMS text that only follows the title
+ * and message wasn't typed. It counted as typed, so with a new title here the text message kept the older message.
+ */
+export function joinDraft(was: AlertContent, typed: AlertContent, saved: AlertContent): AlertContent {
+  const out = keepTyped(was, typed, saved),
+    follows = (d: AlertContent, k: 'push_text' | 'sms_text') => !d[k].trim() || d[k] === autoChannelText(d)[k];
+  for (const k of ['push_text', 'sms_text'] as const)
+    if (follows(typed, k)) out[k] = follows(saved, k) ? autoChannelText(out)[k] : saved[k];
+  return out;
+}
 
 /** Final run (11 Dec 2026): an advisory's level as the app shows it, a tinted label on its row and page (Info grey, Warning gold, Danger red). */
 const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
@@ -1012,10 +1023,21 @@ export class LiveAlertsPage {
       if (this.view === 'compose') {
         const kept = this.stash.take<AlertContent>('api:' + (this.id() ?? ''));
         if (kept) {
+          // 25 Dec 2026: someone may have saved it meanwhile. The whole kept draft went over their words on the newer
+          // version, without a word. Only the boxes changed here go on it now, as with "Keep what I typed".
+          const now = this.bundle(),
+            was = kept.saved,
+            newer = !!now && !!was && !sameBoxes(was, now.advisory.content);
           this.typed.settled();
-          this.draft.set(kept.draft);
+          this.draft.set(newer ? joinDraft(was, kept.draft, now.advisory.content) : kept.draft);
           this.reason.set(kept.reason);
           if (kept.typed) this.typed.touch();
+          if (newer)
+            this.notice.set(
+              kept.typed && this.keepable(now)
+                ? 'Someone else saved this advisory while you were away. What you typed is kept on the newer version. Check it, then save it.'
+                : 'This is the advisory as it is saved now. Someone else saved it while you were away.',
+            );
         }
         // QA (10 Dec 2026): a new advisory starts now and runs 24 hours, so it can be reviewed and approved at once
         // (the server reviews only between the issue and expiry times). Both stay editable.
@@ -2545,7 +2567,7 @@ export class LiveAlertsPage {
     const b = this.latest(),
       was = this.bundle() ?? this.lastRead;
     if (!b || !was || !this.keepable(b) || this.busy() || this.writing()) return;
-    const content = keepTyped(was.advisory.content, this.draft(), b.advisory.content),
+    const content = joinDraft(was.advisory.content, this.draft(), b.advisory.content),
       stillTyped = this.typed.carry(TYPED_BESIDE);
     this.apply(b);
     this.draft.set(content);
@@ -2685,7 +2707,9 @@ export class LiveAlertsPage {
   }
   /** FE-24: the header's "Audiences" (owner, 14 Dec 2026; was "Manage audiences") keeps this draft for the way back; the audiences are read again on return. */
   keepDraft() {
-    this.stash.keep('api:' + (this.id() ?? ''), this.draft(), this.reason(), this.typed.dirty());
+    // 25 Dec 2026: a draft first saved on this page has no id in its link. It came back as a new one, and Save made a second advisory.
+    const saved = (this.bundle() ?? this.lastRead)?.advisory.content ?? null;
+    this.stash.keep('api:' + (this.id() || this.currentId()), this.draft(), this.reason(), this.typed.dirty(), saved);
     this.typed.settled();
   }
   /**

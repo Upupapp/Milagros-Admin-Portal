@@ -6,9 +6,10 @@ import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { AlertBundle, AlertDelivery, AlertSmsNeeds, AlertTask, AlertsApi, emptyAlertContent } from '../../core/alerts-api';
 import { dateTime } from '../../core/dates';
-import { LiveAlertsPage } from './alerts-live';
+import { LiveAlertsPage, joinDraft } from './alerts-live';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
+import { ComposeStash } from '../../core/audiences';
 import { hintText, officeHint, settleHint } from '../../../testing/office-hint';
 import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
@@ -471,6 +472,16 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect(Array.from(el.querySelectorAll('button')).map((b) => b.textContent!.trim())).not.toContain('Keep what I typed');
     expect(el.textContent).toContain('its words can’t be changed any more');
     expect(page.draft().title).toBe('Typed title');
+  });
+  it('a draft first saved on the New advisory page comes back from Audiences as that same draft, never as a new one (25 Dec 2026)', async () => {
+    const { page, api, el, fixture } = await render();
+    page['apply'](await api.get('a'));
+    page.setField('title', 'Typed after the first save');
+    fixture.detectChanges();
+    const out = Array.from(el.querySelectorAll('a')).find((a) => a.textContent!.trim() === 'Audiences')!;
+    expect(decodeURIComponent(out.getAttribute('href')!)).toContain('/audiences?back=compose/a');
+    page.keepDraft();
+    expect(TestBed.inject(ComposeStash).take('api:a')).toMatchObject({ draft: { title: 'Typed after the first save' } });
   });
   it('a draft saved on the New advisory page is never saved as a second one while its copy can’t be read (I45)', async () => {
     const { page, api } = await render();
@@ -2970,6 +2981,42 @@ describe('Edge cases N27 and N29 (25 Dec 2026): a typed advisory is not lost wit
     const back = await make();
     expect(back.page.draft().title).toBe('Boil water');
     expect(back.page.typed.leave()).toBe(false);
+  });
+  it('back from Audiences after someone else saved the advisory: their words stay, and only what was typed here goes on top (25 Dec 2026)', async () => {
+    const { page, api, fixture, type, make } = await open('a1');
+    type('New title');
+    page.keepDraft();
+    fixture.destroy();
+    const theirs = saved();
+    theirs.advisory.version = 3;
+    Object.assign(theirs.advisory.content, {
+      body: 'Their message',
+      push_text: 'Their message',
+      sms_text: 'Saved title: Their message',
+    });
+    api.get.mockResolvedValue(theirs);
+    const back = await make();
+    expect(back.page.draft()).toMatchObject({
+      title: 'New title',
+      body: 'Their message',
+      push_text: 'Their message',
+      sms_text: 'New title: Their message',
+    });
+    expect(back.page.notice()).toBe(
+      'Someone else saved this advisory while you were away. What you typed is kept on the newer version. Check it, then save it.',
+    );
+    expect(back.page.typed.dirty()).toBe(true);
+    expect(api.edit).not.toHaveBeenCalled();
+  });
+  it('a text message someone else wrote by hand stays when only the title was typed here (25 Dec 2026)', () => {
+    const was = saved().advisory.content,
+      typed = { ...was, title: 'New title', sms_text: 'New title: Saved message' };
+    expect(joinDraft(was, typed, { ...was, sms_text: 'Written by hand' })).toMatchObject({
+      title: 'New title',
+      sms_text: 'Written by hand',
+    });
+    // And the one written by hand here stays too.
+    expect(joinDraft(was, { ...typed, sms_text: 'Mine' }, { ...was, body: 'Their message' }).sms_text).toBe('Mine');
   });
   it.each([
     [403, 'FORBIDDEN'],
