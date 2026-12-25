@@ -21,7 +21,7 @@
    @if(list.busy()&&!rows().length){<p class="muted" role="status">Loading requests…</p>}
    <!-- Owner (17 Dec 2026): "make this a table list". With no request open the requests are one table; a row opens on
         a double click (or its family name), the same as every other list. With a request open they stay a narrow list. -->
-   @if(!id()){<div class="table-wrap reqwrap"><table class="reqtable as-cards wide"><caption class="sr-only">Relief requests</caption>
+   @if(!id()){<div class="table-wrap reqwrap"><table class="reqtable"><caption class="sr-only">Relief requests</caption>
     <thead><tr><th scope="col">Family</th><th scope="col">What they need</th><th scope="col">Relief</th>@if(opOn()){<th scope="col">Operation</th>}<th scope="col">Status</th><th scope="col">Sent</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
     <tbody>@for(row of rows();track row.intake.id){<tr [appRowOpen]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [appRowOpenQuery]="listQuery()">
      <td class="famcell"><a [routerLink]="['/sakuna/relief-and-logistics/needs',row.intake.id]" [queryParams]="listQuery()">{{row.family.family_name}}</a>@if(familyPlace(row.family);as place){<span class="fambrgy">{{place}}</span>}</td>

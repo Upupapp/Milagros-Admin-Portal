@@ -1158,14 +1158,25 @@ input.switch:disabled {
   align-items: center;
   gap: var(--s-2) var(--s-3);
 }
+/* No dead space (live test X4, 25 Dec 2026): the message's column and the phone's card end at one line, whichever is
+   longer. Under 1100 px they stand one under the other, as in Compose. */
 .rvgrid {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26rem;
+  align-items: stretch;
   gap: var(--s-3);
 }
+@media (max-width: 1279px) {
+  .rvgrid {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+  }
+}
+@media (max-width: 1100px) {
+  .rvgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .rvmain {
-  flex: 999 1 34rem;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1307,25 +1318,33 @@ input.switch:disabled {
 .rvfbody .note {
   margin: 0;
 }
+/* A long history shows three entries and the top of the next, and scrolls inside its card; an opened entry has all its room. */
+.rvfbody .hlist.many:not(:has(details[open])) {
+  max-height: calc(3.5 * (var(--ctl-sm) + 2 * var(--s-3)));
+  overflow-y: auto;
+}
 .rvfbody .chans > .note {
   margin-top: var(--s-2);
 }
 /* Owner (14 Dec 2026): the right column is wide enough for a phone with a phone's proportions and holds only the
    phone, at its top; review and approve sit at the bottom of the left column. */
 .rvright {
-  flex: 1 1 25rem;
-  max-width: 26rem;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
 }
 .rvphone {
-  flex: none;
+  flex: 1;
   margin: 0;
   display: flex;
   flex-direction: column;
   gap: var(--s-3);
+}
+/* Beside a long message the phone stays in view while the page scrolls. */
+.rvphone > app-advisory-phone {
+  position: sticky;
+  top: var(--s-4);
 }
 .rvphone h2 {
   margin: 0;
@@ -1333,26 +1352,19 @@ input.switch:disabled {
   font-weight: 600;
 }
 /* Under the message in the left column, compressed (owner, 14 Dec 2026): the track across the top, the lists and
-   channels at the left and the confirmation and button beside them, no taller than its content. */
+   channels at the left and the confirmation and button beside them. It takes what the column has left beside the phone:
+   the lists share it and the button sits at the bottom. */
 .rvside {
-  flex: none;
+  flex: 1 0 auto;
   margin: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--s-3) var(--s-4);
 }
 .rvside > .rvtrack,
 .rvside > .ended {
   grid-column: 1 / -1;
-}
-.rvside > .rvact {
-  justify-content: flex-start;
-}
-@media (max-width: 700px) {
-  .rvside {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .rvtrack {
   list-style: none;
@@ -1404,6 +1416,7 @@ input.switch:disabled {
   padding: var(--s-3);
   display: flex;
   flex-direction: column;
+  justify-content: space-evenly;
   gap: var(--s-2);
   border-radius: var(--r-md);
   background: var(--paper);
@@ -1504,8 +1517,16 @@ input.switch:disabled {
 /* FI-35: right after publishing, the next steps (send now, back to the disaster) under "Published". */
 .rvnext {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: var(--s-2);
+}
+/* Two to a row where they fit, so the card stays short beside its lists; a note keeps a row of its own. */
+.rvnext > .btn {
+  flex: 1 1 12rem;
+  width: auto;
+}
+.rvnext > p {
+  flex: 1 0 100%;
 }
 /* DR-57 (24 Dec 2026): the ready-made draft picker at the top of the message, with its one line beside it. */
 .starter {

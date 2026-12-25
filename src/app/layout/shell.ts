@@ -1,4 +1,16 @@
-import { Component, DestroyRef, Injector, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   ChildrenOutletContexts,
@@ -40,11 +52,15 @@ import { Toasts } from '../core/toast';
   template: `
     <a class="skip" href="#main">Skip to content</a>
     <div class="shell">
-      <nav class="side" [class.open]="menuOpen()" id="side" aria-label="Portal sections">
-        <a class="brand" routerLink="/">
-          <img src="img/seal.png" alt="Seal of the Municipality of Milagros" width="40" height="40" />
-          <span><b>Milagros Admin</b><small>Milagros, Masbate</small></span>
-        </a>
+      <nav class="side" [class.open]="menuOpen()" id="side" aria-label="Portal sections" (click)="picked($event)">
+        <div class="sidetop">
+          <a class="brand" routerLink="/">
+            <img src="img/seal.png" alt="Seal of the Municipality of Milagros" width="40" height="40" />
+            <span><b>Milagros Admin</b><small>Milagros, Masbate</small></span>
+          </a>
+          <!-- Only while the menu is folded (under 60rem) and open over the page. -->
+          <button #menuShut type="button" class="shutmenu" (click)="closeMenu()"><app-icon name="x" [size]="16" />Close</button>
+        </div>
         @for (c of clusters(); track c.label) {
           <div class="cluster">
             <button type="button" class="cluster-head" (click)="toggle(c.label)" [attr.aria-expanded]="c.open">
@@ -67,10 +83,11 @@ import { Toasts } from '../core/toast';
           </div>
         }
       </nav>
+      @if (menuOpen()) { <div class="shade" aria-hidden="true" (click)="closeMenu()"></div> }
 
-      <div class="main">
+      <div class="main" (focusin)="pageFocused()">
         <header class="top">
-          <button type="button" class="menu" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-controls="side"><app-icon [name]="menuOpen() ? 'x' : 'layout'" />Menu</button>
+          <button #menuButton type="button" class="menu" (click)="menuOpen() ? closeMenu() : openMenu()" [attr.aria-expanded]="menuOpen()" aria-controls="side"><app-icon name="list" />Menu</button>
           <!-- FE-16 (owner, 13 Nov): no breadcrumb trail; the page names itself and the sidebar marks where it is. -->
           <span class="grow"></span>
           <!-- A tab with no barangay data has nothing to filter, so the selector steps aside. -->
@@ -167,8 +184,10 @@ import { Toasts } from '../core/toast';
     .viewing { padding: var(--s-2) var(--s-5); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); } .viewing button { min-height: var(--ctl-sm); border: 0; background: transparent; color: var(--brand-700); font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
 
     .skip { position: absolute; left: -9999px; } .skip:focus { left: 12px; top: 12px; z-index: 10; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--white); }
-    .shell { min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch; }
+    .shell { min-height: 100vh; display: flex; align-items: stretch; }
     .side { flex: 0 0 264px; max-width: 264px; min-width: 0; padding: var(--s-4) var(--s-3) var(--s-4); background: var(--white); color: var(--ink); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--s-1); }
+    .sidetop { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); }
+    .shutmenu { display: none; align-items: center; gap: var(--s-1); min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
     .brand { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-2) var(--s-3); text-decoration: none; color: var(--ink); }
     .brand img { border-radius: 50%; background: var(--white); padding: var(--s-0); box-shadow: var(--shadow-sm); }
     .brand span { display: flex; flex-direction: column; gap: 1px; } .brand b { font-size: var(--fs-md); font-weight: 600; } .brand small { font-size: var(--fs-xs); color: var(--muted); }
@@ -189,24 +208,31 @@ import { Toasts } from '../core/toast';
     .pdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--rose); } .pdot.monitoring { background: var(--gold); }
     li a:hover { background: var(--brand-wash); color: var(--ink); } li a.active { color: var(--brand-700); font-weight: 500; background: var(--brand-wash); }
     /* The app's pale green glow behind the top of every page. */
-    .main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; background: var(--overview-mesh); }
+    .main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; background: var(--overview-mesh); }
     /* Kim's boards: the overview pages and the Dashboard sit on the boards' layered mesh; other pages keep the glow. */
     /* Kim (demo round): every page sits on the boards' page mesh; cards stay white. */
     .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-5); background: var(--white); border-bottom: 1px solid var(--line); }
     .grow { flex: 1 1 0; min-width: 0; }
     .field { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--brand); background: var(--brand-50); color: var(--brand-700); }
     .field select { padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font-size: var(--fs-sm); font-weight: 500; min-height: var(--ctl); max-width: 210px; cursor: pointer; text-overflow: ellipsis; --chev: var(--brand-700); --chev-x: var(--s-0); }
-    .menu { display: none; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); align-items: center; gap: var(--s-2); cursor: pointer; }
+    .menu { display: none; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid var(--brand); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-md); font-weight: 500; align-items: center; gap: var(--s-2); cursor: pointer; }
     @media (max-width: 1099px) {
       .me .who { display: none; }
     }
-    @media (max-width: 760px) {
-      .side { display: none; max-width: none; flex-basis: 100%; }
+    /* Live test (25 Dec 2026): the menu folded only under 760 px, but the page needed 560 px beside its 264, so from 761 to
+       about 840 px the whole menu stood above every page and its title began 1,364 px down. It folds under 60rem now, the
+       width at which wide lists become cards too, and opens over the page (it used to push the page, and the Menu button
+       with it, one screen down). The bell and the chats keep their counts in the top bar at every width. */
+    @media (max-width: 960px) {
+      .side { display: none; position: fixed; inset: 0 auto 0 0; z-index: 70; width: min(20rem, calc(100% - var(--s-8))); max-width: none; overflow-y: auto; overscroll-behavior: contain; border-right: 0; box-shadow: var(--shadow-lift); }
       .side.open { display: flex; }
+      .side > * { flex: none; }
+      .shutmenu { display: inline-flex; }
+      .shade { position: fixed; inset: 0; z-index: 69; background: var(--brand-veil); }
       .menu { display: inline-flex; }
       .top { padding: var(--s-2) var(--s-3); }
-      .field select { max-width: 200px; }
-      main { padding: var(--s-3) var(--s-3) var(--s-6); }
+      .field select { max-width: 180px; }
+      .gsearch { flex-basis: 120px; }
     }
     /* Phones: the banner carries the page title, so the top bar keeps two rows: menu and account, then scope and search. */
     @media (max-width: 600px) {
@@ -238,7 +264,10 @@ export class Shell {
   protected readonly bar = inject(GroupBar);
   private readonly toasts = inject(Toasts);
   private readonly shut = signal<Record<string, boolean>>({});
+  /** The folded side menu (a window under 60rem) is open over the page. */
   protected readonly menuOpen = signal(false);
+  private readonly menuButton = viewChild<ElementRef<HTMLElement>>('menuButton');
+  private readonly menuShut = viewChild<ElementRef<HTMLElement>>('menuShut');
   protected readonly menuLink = MENU_LINK;
   private readonly outlet = viewChild(RouterOutlet);
   private readonly outlets = inject(ChildrenOutletContexts);
@@ -465,6 +494,27 @@ export class Shell {
     });
   }
 
+  /** The Menu button: the menu opens over the page and the keyboard goes into it. */
+  protected openMenu() {
+    this.menuOpen.set(true);
+    afterNextRender(() => this.menuShut()?.nativeElement.focus(), { injector: this.injector });
+  }
+  /** Close, Escape, a press beside the menu or a chosen page: the keyboard is back on the Menu button. */
+  protected closeMenu() {
+    if (!this.menuOpen()) return;
+    this.menuOpen.set(false);
+    this.menuButton()?.nativeElement.focus({ preventScroll: true });
+  }
+  /** A page chosen in the open menu closes it at once; one opened in another tab leaves it as it is. */
+  protected picked(event: MouseEvent) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if ((event.target as Element).closest('a')) this.closeMenu();
+  }
+  /** Tab went past the menu's last link into the page: the menu does not stay over what has the focus. */
+  protected pageFocused() {
+    if (this.menuOpen()) this.menuOpen.set(false);
+  }
+
   /** The open page's own menu link was pressed: it opens afresh, with no filter and no search (core/menu-link.ts). */
   private async openAgain() {
     this.menuOpen.set(false);
@@ -506,8 +556,15 @@ export class Shell {
   protected readonly active = signal(-1);
   protected readonly suggestions = computed(() => (this.typed().trim().length >= 2 ? this.searchSvc.search(this.typed()).slice(0, 6) : []));
 
-  /** Ctrl+K or Cmd+K jumps to the search box. */
+  /**
+   * Ctrl+K or Cmd+K jumps to the search box; Escape closes the open menu, and only it: a box or a filter panel open in the
+   * page under it stays (the key is marked as used, as `appDialog` does). A box that opens over the menu folds the menu.
+   */
   protected shortcut(event: KeyboardEvent) {
+    if (event.key === 'Escape' && this.menuOpen()) {
+      event.preventDefault();
+      this.closeMenu();
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
       document.getElementById('gsearch')?.focus();

@@ -198,29 +198,6 @@
                 (ngModelChange)="setArray('barangay_ids',$event)"
               />} }
             </div>
-            <div class="field">
-              <span class="flabel" id="ev-l">Also for a disaster</span>
-              @if(eventOptions().length){
-              <div class="chips" role="group" aria-labelledby="ev-l">
-                @for(o of eventOptions();track o.id){<button
-                  type="button"
-                  class="chipb"
-                  [class.on]="draft().event_ids.includes(o.id)"
-                  [attr.aria-pressed]="draft().event_ids.includes(o.id)"
-                  (click)="toggleId('event_ids',o.id,!draft().event_ids.includes(o.id))"
-                >
-                  <app-icon [name]="draft().event_ids.includes(o.id)?'tick':'alert'" [size]="14" />{{label(o)}}</button
-                >}
-              </div>
-              <span class="phint">Optional. Tap to add.</span>
-              }@else if(context()){
-              <span class="phint">No disaster events to choose from.</span>
-              }@else{
-              <span class="phint">Loading the disasters…</span>
-              }
-            </div>
-          </div>
-          <div class="rowx">
             <label class="sw"
               ><input
                 type="checkbox"
@@ -231,20 +208,45 @@
               /><span class="track" aria-hidden="true"></span
               ><span><b>For residents too</b><small>After you save it: verify it, then press Put in the app. Off: staff only.</small></span></label
             >
-            <div class="adds">
-              @if(!shows('website')){<button type="button" class="add" (click)="openExtra('website')">
-                <app-icon name="plus" [size]="14" />Website</button
-              >}@if(!shows('public_location')){<button type="button" class="add" (click)="openExtra('public_location')">
-                <app-icon name="plus" [size]="14" />Location residents see</button
-              >}@if(!shows('private_note')&&!hiddenPrivate('private_note')){<button
+          </div>
+          <!-- Live test L2.5 (25 Dec 2026): the disasters have the card's whole width. Beside Covers their list left 233 px empty
+               under it; the switch for residents, as short as Covers, stands there instead. -->
+          <div class="field">
+            <span class="flabel" id="ev-l">Also for a disaster</span>
+            @if(eventOptions().length){
+            <div class="chips" role="group" aria-labelledby="ev-l">
+              @for(o of eventOptions();track o.id){<button
                 type="button"
-                class="add"
-                (click)="openExtra('private_note')"
+                class="chipb"
+                [class.on]="draft().event_ids.includes(o.id)"
+                [attr.aria-pressed]="draft().event_ids.includes(o.id)"
+                (click)="toggleId('event_ids',o.id,!draft().event_ids.includes(o.id))"
               >
-                <app-icon name="lock" [size]="14" />Staff note</button
+                <app-icon [name]="draft().event_ids.includes(o.id)?'tick':'alert'" [size]="14" />{{label(o)}}</button
               >}
             </div>
+            <span class="phint">Optional. Tap to add.</span>
+            }@else if(context()){
+            <span class="phint">No disaster events to choose from.</span>
+            }@else{
+            <span class="phint">Loading the disasters…</span>
+            }
           </div>
+          @if(!shows('website')||!shows('public_location')||(!shows('private_note')&&!hiddenPrivate('private_note'))){
+          <div class="adds">
+            @if(!shows('website')){<button type="button" class="add" (click)="openExtra('website')">
+              <app-icon name="plus" [size]="14" />Website</button
+            >}@if(!shows('public_location')){<button type="button" class="add" (click)="openExtra('public_location')">
+              <app-icon name="plus" [size]="14" />Location residents see</button
+            >}@if(!shows('private_note')&&!hiddenPrivate('private_note')){<button
+              type="button"
+              class="add"
+              (click)="openExtra('private_note')"
+            >
+              <app-icon name="lock" [size]="14" />Staff note</button
+            >}
+          </div>
+          }
           @if(shows('website')||shows('public_location')||shows('private_note')||shows('private_location')){
           <div class="g2">
             @if(shows('website')){<label class="field"

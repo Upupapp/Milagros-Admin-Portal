@@ -35,7 +35,7 @@ import { Icon } from '../../core/ui';
   `,
   styles: `
     :host { display: block; }
-    .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); margin: 0 auto; padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; }
+    .phone { width: min(100%, var(--phone-w)); min-height: 0; aspect-ratio: var(--phone-ratio); margin: 0 auto; padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; }
     .phone.fit { aspect-ratio: auto; max-height: calc(var(--phone-w) / (var(--phone-ratio))); }
     .screen { position: relative; flex: 1; min-height: 0; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); padding-top: var(--s-7); }
     .screen.lock { background: linear-gradient(var(--brand-800), var(--brand-900)); color: var(--white); }

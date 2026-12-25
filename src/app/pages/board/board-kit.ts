@@ -32,7 +32,7 @@ export interface BoardTab {
         </select>
       </label>
     } @else {
-    <!-- UI review FE-11: one line that scrolls sideways on a phone. -->
+    <!-- Live test L1.4 and L1.11 (25 Dec 2026): on a phone the bar wraps, so every tab is in sight and the page keeps the screen's width. -->
     <nav class="btabs segbar" appChipRow [attr.aria-label]="label()">
       @for (t of shown(); track t.label) {
         @if (t.link) {
@@ -58,6 +58,9 @@ export interface BoardTab {
     :host { display: block; min-width: 0; }
     :host:has(.btabs-field) { display: inline-block; }
     .btabs { overflow: visible; }
+    /* The bar's overflow stays open for the "More" menu, so on a phone its one line pushed the whole page wide (967 px in
+       500): it wraps there instead, over the shared one-line rule (styles.css, .chiprow). */
+    @media (max-width: 720px) { .btabs { flex-wrap: wrap !important; } }
   `,
 })
 export class BoardTabs {

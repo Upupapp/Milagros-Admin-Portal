@@ -99,9 +99,9 @@ export class FilterPanel {
   protected outside(e: Event) {
     if (this.open() && e.target instanceof Node && !this.host.contains(e.target)) this.open.set(false);
   }
-  /** Escape closes a list that is open in the panel first, then the panel. */
+  /** Escape closes a list that is open in the panel, or the side menu open over the page, first; then the panel. */
   protected escape(e: Event) {
-    if (!listHasKey(e)) this.close(true);
+    if (!e.defaultPrevented && !listHasKey(e)) this.close(true);
   }
   protected close(focus: boolean) {
     if (!this.open()) return;

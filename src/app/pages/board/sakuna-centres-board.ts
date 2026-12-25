@@ -182,7 +182,7 @@ type View = 'grid' | 'list' | 'map';
       [hint]="cards().length ? '' : 'Centers you add show up here.'" (retry)="load()" />
     @if (shown().length) {
       @if (view() === 'grid') {
-        <div class="grid" [attr.aria-busy]="loading()">
+        <div class="gridbox"><div class="grid" [attr.aria-busy]="loading()">
           @for (c of shown(); track c.id) {
             <article class="ccard">
               <div class="chead">
@@ -205,7 +205,7 @@ type View = 'grid' | 'list' | 'map';
               </div>
             </article>
           }
-        </div>
+        </div></div>
         <p class="bnote">The hatched part of each bar is places held for families on their way.</p>
       } @else if (view() === 'list') {
         <!-- FI-57 (24 Dec 2026): below 60rem each center is a short card (styles.css, table.as-cards.wide). -->
@@ -244,7 +244,30 @@ type View = 'grid' | 'list' | 'map';
     .mbar .held { background: repeating-linear-gradient(135deg, var(--gold) 0 3px, transparent 3px 6px); }
     .mfoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); opacity: .85; }
     @media (max-width: 480px) { .meter { flex: 1 1 100%; } }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--s-4); }
+    /* No dead space (live test, 25 Dec 2026): the cards fill every row whatever their number. Twelve parts to a row: three
+       cards of four (two of six, or four of three, by the room there is); when one or two would be left alone in the last
+       row, the last cards share it evenly: four centers stand two and two, five stand three and two. */
+    .gridbox { container: centres / inline-size; }
+    .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s-4); }
+    .grid > .ccard { grid-column: span 12; }
+    @container centres (min-width: 39rem) and (max-width: 58.99rem) {
+      .grid > .ccard { grid-column: span 6; }
+      .grid > .ccard:last-child:nth-child(2n + 1) { grid-column: span 12; }
+    }
+    @container centres (min-width: 59rem) and (max-width: 78.99rem) {
+      .grid > .ccard { grid-column: span 4; }
+      .grid:has(> .ccard:last-child:nth-child(3n + 1)) > .ccard:nth-last-child(-n + 4):not(:only-child),
+      .grid:has(> .ccard:last-child:nth-child(3n + 2)) > .ccard:nth-last-child(-n + 2) { grid-column: span 6; }
+      .grid > .ccard:only-child { grid-column: span 12; }
+    }
+    @container centres (min-width: 79rem) {
+      .grid > .ccard { grid-column: span 3; }
+      .grid:has(> .ccard:last-child:nth-child(4n + 1)) > .ccard:nth-last-child(-n + 5):not(:only-child),
+      .grid:has(> .ccard:last-child:nth-child(4n + 3)) > .ccard:nth-last-child(-n + 3) { grid-column: span 4; }
+      .grid:has(> .ccard:last-child:nth-child(4n + 1)) > .ccard:nth-last-child(-n + 2):not(:only-child),
+      .grid:has(> .ccard:last-child:nth-child(4n + 2)) > .ccard:nth-last-child(-n + 2) { grid-column: span 6; }
+      .grid > .ccard:only-child { grid-column: span 12; }
+    }
     .ccard { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow-sm); min-width: 0; }
     .chead { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); }
     .cname { min-width: 0; flex: 1 1 200px; }

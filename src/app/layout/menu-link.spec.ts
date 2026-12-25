@@ -6,10 +6,13 @@ import { until } from '../../testing/until';
 import { AccessService } from '../core/access';
 import { keepSearch } from '../core/list-search';
 import { leaveTyped, typedWork } from '../core/typed-work';
+import { DialogKeys } from '../pages/dialog';
 import { GroupRow } from '../pages/group-row';
 import { Shell } from './shell';
 
 /**
+ * The folded side menu (a window under 60rem, 25 Dec 2026): it opens over the page, and works by keyboard alone.
+ *
  * The menu's own link of the page already open (25 Dec 2026): the address is the same, so nothing happened and a search
  * stayed on. It opens the page afresh, and asks first when something typed would be lost.
  */
@@ -44,8 +47,23 @@ class FormPage {
 }
 @Component({ template: 'record' })
 class RecordPage {}
+/** A page with a box open over it. */
+@Component({
+  imports: [DialogKeys],
+  template: `@if (box()) {
+    <div role="dialog" aria-modal="true" aria-label="Sample box" appDialog (dismiss)="box.set(false)"><button type="button">In the box</button></div>
+  }`,
+})
+class BoxPage {
+  static open: BoxPage;
+  readonly box = signal(false);
+  constructor() {
+    BoxPage.open = this;
+  }
+}
 const LIST = '/residents/resident-registry',
-  FORM = '/residents/households';
+  FORM = '/residents/households',
+  BOX = '/residents/barangays';
 const routes: Routes = [
   {
     path: '',
@@ -53,6 +71,7 @@ const routes: Routes = [
     children: [
       { path: LIST.slice(1), component: ListPage },
       { path: FORM.slice(1), component: FormPage, canDeactivate: [leaveTyped] },
+      { path: BOX.slice(1), component: BoxPage },
       { path: '**', component: RecordPage },
     ],
   },
@@ -130,5 +149,62 @@ describe('the side menu’s link of the page already open', () => {
     expect(ask).toHaveBeenLastCalledWith('Leave this page?');
     expect(FormPage.open.words()).toBe('');
     await see(() => document.activeElement === el.querySelector('#main'));
+  });
+
+  describe('folded away on a tablet or a phone', () => {
+    async function opened(url = LIST) {
+      const s = await open(url);
+      const menu = s.el.querySelector<HTMLButtonElement>('button.menu')!;
+      menu.focus();
+      menu.click();
+      await s.see(() => !!s.el.querySelector('nav.side.open') && document.activeElement === s.el.querySelector('button.shutmenu'));
+      expect(menu.getAttribute('aria-expanded')).toBe('true');
+      return { ...s, menu, shut: () => !s.el.querySelector('nav.side.open') && !s.el.querySelector('.shade') };
+    }
+    it('Menu puts the keyboard in it; Escape and Close bring it back to Menu', async () => {
+      const { el, menu, see, shut } = await opened();
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await see(shut);
+      expect(document.activeElement).toBe(menu);
+      expect(menu.getAttribute('aria-expanded')).toBe('false');
+      menu.click();
+      await see(() => document.activeElement === el.querySelector('button.shutmenu'));
+      el.querySelector<HTMLButtonElement>('button.shutmenu')!.click();
+      await see(shut);
+      expect(document.activeElement).toBe(menu);
+    });
+    it('Escape closes the menu over an open box and leaves the box; the next one is the box’s', async () => {
+      const { el, menu, see, shut } = await opened(BOX);
+      const press = () =>
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      // A box that opens over the menu takes the focus, which folds the menu.
+      BoxPage.open.box.set(true);
+      await see(() => !!el.querySelector('[role="dialog"]') && shut());
+      menu.click();
+      await see(() => document.activeElement === el.querySelector('button.shutmenu'));
+      press();
+      await see(shut);
+      expect(BoxPage.open.box()).toBe(true);
+      press();
+      expect(BoxPage.open.box()).toBe(false);
+    });
+    it('closes on a press beside it, and once a page is chosen', async () => {
+      const { router, el, link, menu, see, shut } = await opened();
+      el.querySelector<HTMLElement>('.shade')!.click();
+      await see(shut);
+      menu.click();
+      await see(() => !!el.querySelector('nav.side.open'));
+      link(FORM).click();
+      await see(() => router.url === FORM && shut());
+      expect(document.activeElement).toBe(menu);
+    });
+    it('folding a section keeps it open; going on into the page closes it', async () => {
+      const { el, see, shut } = await opened();
+      el.querySelector<HTMLButtonElement>('nav.side .cluster-head')!.click();
+      await see(() => !!el.querySelector('nav.side .cluster-head[aria-expanded="false"]'));
+      expect(shut()).toBe(false);
+      el.querySelector<HTMLElement>('#gsearch')!.focus();
+      await see(shut);
+    });
   });
 });

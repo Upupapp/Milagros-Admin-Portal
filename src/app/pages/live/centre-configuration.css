@@ -180,7 +180,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
   gap: var(--s-4);
-  align-items: start;
+  align-items: stretch;
+}
+/* No dead space (live test, 25 Dec 2026): the approval is two short lines, 125 px less than the setup beside it, so it is a
+   band under the setup at the page's width, with the draft policy at its right end. What is still needed is a list, and
+   stays beside the setup at the same height, its last link at the bottom. */
+.ov.band {
+  grid-template-columns: minmax(0, 1fr);
 }
 .rowx {
   display: flex;
@@ -325,22 +331,42 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-1);
+  margin-top: auto;
   padding-top: var(--s-2);
   border-top: 1px solid var(--line);
   font-size: var(--fs-sm);
   color: var(--ink);
 }
+@media (min-width: 701px) {
+  .band > .withheld-set {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+    gap: var(--s-1) var(--s-4);
+  }
+  .band > .withheld-set > * {
+    grid-column: 1;
+  }
+  .band > .withheld-set > .dp {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    justify-content: center;
+    margin: 0;
+    padding: 0 0 0 var(--s-4);
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+}
 @media (max-width: 1100px) {
   .ov {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .tiles {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 600px) {
   .tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tiles div:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
   .pick {
     flex-direction: column;

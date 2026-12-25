@@ -158,7 +158,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           'No. Reported household and people counts are summed across reports. Reports can overlap and their references are not deduplicated or verified, so a sum is not a count of unique households or people.',
           'When identity coverage is incomplete, the identified count is not the total affected population, and no claim is made that every barangay has reported. Incident counts are recorded cases, not population or hazard coverage.',
         ],
-        where: 'Command overview, Damage & needs summary, the command practice screen',
+        where: 'Command overview, Damage & needs summary',
       },
       {
         id: 'overview-charts',
@@ -211,7 +211,7 @@ const FAQ_GROUPS: FaqGroup[] = [
           'Not necessarily. A current readiness check does not certify that a resource is physically suitable, and a resource whose readiness is unknown is not available.',
           'Showing as available is not the same as being assigned: all resources and people are checked together when you dispatch. Resource units assigned to incidents are not a count of responders.',
         ],
-        where: 'Teams & assets, Dispatch, the command practice screen',
+        where: 'Teams & assets, Dispatch',
       },
       {
         id: 'destination',
@@ -238,7 +238,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         a: [
           'No. What a caller says does not create or link a family record. Looking up a resident and verifying them are separate steps. A reported ID does not link or copy a family, and gives no access to household or medical details.',
         ],
-        where: 'Add a report, the command practice screen',
+        where: 'Add a report',
       },
       {
         id: 'location',
@@ -246,7 +246,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         a: [
           'Not on their own. The staff form records where a location came from; it does not request GPS or confirm a device fix, and a manual location stays unverified until checked. No route is worked out for you: map and navigation need authoritative location services. Do not infer a safe route from coordinates.',
         ],
-        where: 'Add a report, the command practice screen',
+        where: 'Add a report',
       },
       {
         id: 'evidence',
@@ -277,7 +277,7 @@ const FAQ_GROUPS: FaqGroup[] = [
         q: 'Does an approved readiness declaration or a saved configuration open a center for admission?',
         a: [
           'No. Approving a readiness declaration does not admit, move or reserve anyone; arrivals are still recorded in the arrival screen. [[Center configuration]] is administrative only: it is not official approval or certification, and usable capacity and physical admission are not part of it.',
-          'Saving or binding evidence does not certify a claim or verify its authority. A practice administrative review does not open a center, admit people, reserve capacity, place members, or change stock or the app.',
+          'Saving or binding evidence does not certify a claim or verify its authority.',
         ],
         where: 'Center readiness, Center configuration',
       },

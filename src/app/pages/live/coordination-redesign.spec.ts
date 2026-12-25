@@ -321,6 +321,9 @@ describe('Section 33: the contact on one page', () => {
     expect(el.querySelector('.hist h2')!.textContent).toBe('History');
     expect(el.querySelector('app-phone-frame .pc b')!.textContent).toBe('Sample Rescue Desk');
     expect(text()).toContain('Staff only: residents do not see this contact.');
+    // Live test L2.5 (25 Dec 2026): the disasters have the card's whole width; beside Covers their list left a blank under it.
+    expect(el.querySelector('#ev-l')!.closest('.g2')).toBeNull();
+    expect(el.querySelector('input[name=visibility]')!.closest('.g2')).toBe(el.querySelector('#cov-l')!.closest('.g2'));
     // Chips and dropdowns, not typed fields: the service, Covers with the barangay checklist, Good for.
     expect(radio(el, 'svc-l', 'MDRRMO').getAttribute('aria-checked')).toBe('true');
     expect(radio(el, 'cov-l', 'Some barangays').getAttribute('aria-checked')).toBe('true');

@@ -310,13 +310,7 @@
 .pop .phint {
   padding: 0 var(--s-2);
 }
-/* Show to residents, and the closed "+" extras beside it. */
-.rowx {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3);
-}
+/* Show to residents. */
 .sw {
   display: flex;
   flex: 1;

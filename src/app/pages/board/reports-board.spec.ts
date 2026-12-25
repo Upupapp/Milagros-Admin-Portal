@@ -51,6 +51,8 @@ const REPORT = {
   not_available: [],
 };
 const sheet = () => document.querySelector('body > .print-sheet');
+/** The note on the screen and on both sheets: unconfirmed counts never pass as final. */
+const STOCK_NOTE = 'Stock counts are not final until the LGU confirms them.';
 const button = (root: ParentNode, text: string) =>
   (Array.from(root.querySelectorAll('button')) as HTMLButtonElement[]).find((b) => b.textContent!.trim() === text);
 /** The visible words, one space between text nodes. */
@@ -134,7 +136,8 @@ describe('Reports & executive: Overview (API mode)', () => {
     await t.settle(() => !!t.main().querySelector('app-report-pop'));
     const details = words(t.main().querySelector('app-report-pop'));
     expect(details).toContain('Not in these figures: 1 release has no barangay recorded.');
-    expect(details).toContain('Relief stock is test data until the LGU confirms the stock records.');
+    expect(details).toContain(STOCK_NOTE);
+    expect(details).not.toContain('test data');
     // The last 90 days, every barangay in the person's access.
     expect(asked[0]).toMatch(/^\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d$/);
     // The Super Admin holds Export reports: Excel and PDF are offered, beside Print.
@@ -180,6 +183,13 @@ describe('Reports & executive: Overview (API mode)', () => {
     expect(words(t.main())).toContain('Family food pack · Tawad');
     // Test matrix F4.5 (24 Dec 2026): what is left is the batch's, not the warehouse's.
     expect(words(t.main())).toContain('Batch B-a: 0 packs left');
+    // The printed page says the counts are not confirmed, in the same words as the screen.
+    await t.settle(() => button(t.main(), 'Print this page')?.disabled === false);
+    button(t.main(), 'Print this page')!.click();
+    const low = sheet()!.querySelectorAll('.ps-section')[4];
+    expect(low.querySelector('h2')!.textContent).toBe('Low relief stock');
+    expect(Array.from(low.querySelectorAll('.ps-line')).map((l) => l.textContent)).toEqual(['2 of 9 batches low', STOCK_NOTE]);
+    expect(sheet()!.textContent).not.toContain('test data');
   });
 
   it("Connected modules (23 Dec 2026): from a disaster's Reports tab, the figures are that disaster's", async () => {
@@ -210,6 +220,8 @@ describe('Reports & executive: Overview (API mode)', () => {
     button(t.main(), 'Print')!.click();
     expect(print).toHaveBeenCalledTimes(1);
     expect(sheet()!.querySelector('h1')!.textContent).toBe('Relief distribution');
+    expect(Array.from(sheet()!.querySelectorAll('.ps-head .ps-line')).map((l) => l.textContent)).toContain(STOCK_NOTE);
+    expect(sheet()!.textContent).not.toContain('test data');
     expect(
       Array.from(sheet()!.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent)),
     ).toEqual([

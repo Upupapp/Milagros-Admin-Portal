@@ -773,6 +773,10 @@ form > .btn {
   .backall {
     display: inline-flex;
   }
+  /* The steps that are done stay one short line each, so the open one is on the first screen. */
+  .step.done:not(.open) .shead {
+    padding-block: var(--s-1);
+  }
 }
 /* A step shown inside the request page's step card reads as one form: its parts are separated by lines, not boxed. */
 :host(.embedded) {
@@ -848,6 +852,7 @@ form > .btn {
 /* Owner (17 Dec 2026): the requests as one table when no request is open: the family, what they asked for, the program
    (21 Dec 2026), status, date and Open. A row lifts to the brand wash on hover and opens on a double click. */
 .reqwrap {
+  container: reqs / inline-size;
   margin-top: var(--s-1);
 }
 .reqtable th {
@@ -915,6 +920,63 @@ form > .btn {
 }
 .reqtable td.act .btn {
   white-space: nowrap;
+}
+/* Live test X1 (25 Dec 2026): where the six columns no longer fit (a window under about 1240 px with the menu beside the
+   page) each request is a short block instead: the family, its status and Open on one line, what they asked for under it,
+   then the relief, the operation and the date on one line. Staff can decide what to open without opening it. */
+@container reqs (max-width: 56rem) {
+  .reqtable,
+  .reqtable tbody {
+    display: block;
+  }
+  .reqtable thead {
+    display: none;
+  }
+  .reqtable tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-1) var(--s-3);
+    padding: var(--s-2) var(--s-1);
+  }
+  .reqtable tbody td {
+    order: 5;
+    min-width: 0;
+    padding: 0;
+  }
+  .reqtable td.famcell,
+  .reqtable td.needcell,
+  .reqtable td.progcell,
+  .reqtable td.act {
+    width: auto;
+    max-width: none;
+  }
+  .reqtable td.famcell {
+    order: 1;
+    flex: 1 1 8rem;
+  }
+  .reqtable td[data-label='Status'] {
+    order: 2;
+  }
+  .reqtable td.act {
+    order: 3;
+    margin-left: auto;
+  }
+  .reqtable td.needcell {
+    order: 4;
+    flex: 1 0 100%;
+  }
+  .reqtable td.progcell::before,
+  .reqtable td.when::before {
+    content: attr(data-label);
+    margin-right: var(--s-1);
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+  .reqtable td.none {
+    flex: 1 0 100%;
+    white-space: normal;
+  }
 }
 /* FI-32: the list opened from an operation says so, with the way back to every request. */
 .cyclenote {

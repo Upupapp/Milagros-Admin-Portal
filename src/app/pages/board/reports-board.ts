@@ -46,6 +46,8 @@ interface Bar {
   share: number;
 }
 const DASH = '–';
+/** Said in Details and on both printed sheets, so counts nobody has confirmed never pass as final. */
+const STOCK_NOTE = 'Stock counts are not final until the LGU confirms them.';
 const DAY = 86400_000;
 const show = (v: number | null | undefined) => (v === null || v === undefined ? DASH : num(v));
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -204,7 +206,7 @@ export function periodRange(v: string, today: string): { from: string; to: strin
         <div class="sec"><h3>What the period covers</h3><p>{{ rangeWords() }}. Closed incidents, damage reports and relief follow it. The rest is as of now.</p></div>
         @if (waiting()) { <div class="sec"><h3>Waiting</h3><p>{{ waiting() }}</p></div> }
         @if (unknowns().length) { <div class="sec"><h3>What we do not know yet</h3><ul class="notes">@for (l of unknowns(); track l.title) { <li><b>{{ l.title }}</b>: {{ l.sub }}</li> }</ul></div> }
-        <div class="sec"><h3>Relief</h3><p>Relief stock is test data until the LGU confirms the stock records.</p>@if (leftOut()) { <p>{{ leftOut() }}</p> }</div>
+        <div class="sec"><h3>Relief</h3><p>{{ stockNote }}</p>@if (leftOut()) { <p>{{ leftOut() }}</p> }</div>
       </app-report-pop>
     }
     @if (pop() === 'relief') {
@@ -229,6 +231,7 @@ export function periodRange(v: string, today: string): { from: string; to: strin
   `,
 })
 export class ReportsBoard {
+  protected readonly stockNote = STOCK_NOTE;
   private readonly access = inject(AccessService);
   private readonly api = inject(SakunaOverviewApi);
   private readonly reliefApi = inject(ReliefDistributionApi);
@@ -531,7 +534,7 @@ export class ReportsBoard {
     }
     const add = (list: NotAvailable[] | undefined) => {
       for (const x of list ?? []) {
-        // The relief note already says the stock is test data.
+        // The relief note already says the stock counts are not final.
         if (seen.has(x.metric) || x.metric === 'stock_authority') continue;
         seen.add(x.metric);
         out.push({ title: plainKey(x.metric), sub: x.reason ?? 'Not recorded.' });
@@ -781,8 +784,9 @@ export class ReportsBoard {
         title: 'Low relief stock',
         lines: [
           st
-            ? st.low_stock_lots + ' of ' + st.lots + (st.lots === 1 ? ' batch' : ' batches') + ' low · relief stock is test data'
+            ? st.low_stock_lots + ' of ' + st.lots + (st.lots === 1 ? ' batch' : ' batches') + ' low'
             : this.state(this.sum()?.stock, 'sum'),
+          st ? STOCK_NOTE : '',
         ],
         heads: ['Item', 'Where', 'Left', 'Low below'],
         rows: (st?.items_low ?? []).map((x) => [
@@ -831,10 +835,8 @@ export class ReportsBoard {
         rangeText(d.range.from, d.range.to),
         this.disasterLine(),
         this.barangay() ? 'Barangay: ' + this.names().join(', ') : 'Every barangay in your access',
-        plural(d.totals.releases, 'release', 'releases') +
-          ' · ' +
-          plural(d.totals.families, 'family', 'families') +
-          ' reached · relief stock is test data',
+        plural(d.totals.releases, 'release', 'releases') + ' · ' + plural(d.totals.families, 'family', 'families') + ' reached',
+        STOCK_NOTE,
         this.leftOut(),
       ],
       heads: ['Barangay', 'Item', 'Quantity', 'Releases', 'Families'],

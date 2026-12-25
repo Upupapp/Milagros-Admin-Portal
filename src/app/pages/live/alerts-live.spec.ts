@@ -1972,7 +1972,7 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
       const { el, page, button, fixture, send } = await texting({ texts_needed: 0 }, [
         attempt('busy', 'failed', 'SEMAPHORE_RATE_LIMITED', true),
       ]);
-      const retry = button('Retry selected safe failed attempts')!;
+      const retry = button('Send the ticked ones again')!;
       page.selectedDeliveries.set(Array.from({ length: 100 }, (_, i) => 'd' + i));
       fixture.detectChanges();
       expect(retry.disabled).toBe(false);
