@@ -700,6 +700,27 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(api.arrivals.draft).not.toHaveBeenCalled();
   });
 
+  it('another desk checked in the whole family first: the page says so, and nothing is recorded twice (25 Dec 2026)', async () => {
+    await openFamily();
+    page.tick('juan', true);
+    page.tick('ana', true);
+    await ready();
+    page.noneNeeds.set(true);
+    page.chooseCheck('Barangay ID shown');
+    page.inPerson.set(true);
+    api.s.inside.push('juan', 'ana');
+    api.s.version++;
+    api.s.roomReasons = ['EVAC_ALREADY_ACTIVE'];
+    await page.record();
+    await shows('Everyone in this family is checked in already.');
+    expect(el().querySelector('.note.bad')!.textContent).toBe(
+      'They are checked in already, so nothing was recorded twice. You can go on with the next family.',
+    );
+    expect(button(/^Record arrival/)).toBeUndefined();
+    expect(api.arrivals.draft).not.toHaveBeenCalled();
+    expect(api.arrivals.arrive).not.toHaveBeenCalled();
+  });
+
   it('live run L2.18 (25 Dec 2026): what was ticked and chosen for a family is asked about before it is lost', async () => {
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await openFamily();

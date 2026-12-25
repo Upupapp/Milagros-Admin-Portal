@@ -108,6 +108,8 @@ const ID_CHECKS = [
   OTHER_CHECK,
 ];
 const ROOMS_READING = 'The rooms are still being read. Try again in a moment.';
+/** Another desk was first, or an earlier press was saved after all: there is no one left in this family to check in. */
+const ALL_IN = 'They are checked in already, so nothing was recorded twice. You can go on with the next family.';
 /** An error this page worded itself, shown as it is. */
 const said = (e: unknown) => (e instanceof Error && e.constructor === Error ? e.message : describeError(e));
 
@@ -324,6 +326,7 @@ export class CheckInPage {
   readonly familyTitle = computed(() => (/\bfamily$/i.test(this.familyName()) ? this.familyName() : this.familyName() + ' family'));
   readonly members = computed(() => this.model.context()?.members ?? []);
   readonly canArrive = computed(() => this.members().some((m) => m.eligible));
+  private readonly allIn = computed(() => this.members().length > 0 && !this.canArrive());
   readonly optionCentres = computed(() => this.model.context()?.centres ?? []);
   /** The rooms as they were when Record arrival was pressed: each server step puts the read away. */
   private readonly held = signal<RoomChoice[]>([]);
@@ -1157,7 +1160,9 @@ export class CheckInPage {
     } catch (e) {
       if (!mine()) return;
       this.problem.set(said(e));
-      if (!this.pending()) await this.readAgain(people);
+      if (this.pending()) return;
+      await this.readAgain(people);
+      if (mine() && this.allIn()) this.problem.set(ALL_IN);
     } finally {
       if (mine()) this.recording.set(false);
     }

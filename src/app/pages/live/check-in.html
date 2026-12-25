@@ -158,8 +158,9 @@
               <label class="here grow"><input type="checkbox" name="ci-here" aria-required="true" [disabled]="recording()" [ngModel]="inPerson()" (ngModelChange)="inPerson.set($event); problem.set('')" /><span>They are here in person, in this room.<span class="req-mark" aria-hidden="true">*</span></span></label>
               <button type="submit" class="btn primary" [disabled]="recording() || !!pending() || model.storageError()">{{ recording() ? 'Recording…' : 'Record arrival' + (picked().length ? ' · ' + plural(picked().length, 'person', 'people') : '') }}</button>
             </div>
-            @if (problem() || (!recording() && model.error()); as text) { <p class="note bad" role="alert">{{ text }}</p> }
           }
+          <!-- 25 Dec 2026: outside the block above, which goes once another desk has checked in the whole family: the answer to the press went with it. -->
+          @if (problem() || (!recording() && model.error()); as text) { <p class="note bad" role="alert">{{ text }}</p> }
         </form>
         }
       }
