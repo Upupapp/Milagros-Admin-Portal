@@ -213,6 +213,26 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(link.textContent!.trim()).toBe('2 files · View');
   });
 
+  it('N3a2 (25 Dec 2026): after Back the details show the report that was opened, not the first of the list', async () => {
+    const t = await open('sa', '/sakuna/incident-reports');
+    await t.settle(() => t.text().includes('IR-2026-0001'));
+    t.button('List only')!.click();
+    const panel = () => t.body.querySelector('aside[aria-label="Selected report"]')?.textContent ?? '';
+    await t.settle(() => panel().includes('IR-2026-0002'));
+    // Opened by the link in its row, which picks nothing on the way.
+    await t.harness.navigateByUrl('/sakuna/incident-reports/i1');
+    await t.settle(() => !t.body.querySelector('aside[aria-label="Selected report"]'));
+    expect(TestBed.inject(NavHistory).back()).toBe(true);
+    await t.settle(() => t.router.url === '/sakuna/incident-reports' && !!panel());
+    expect(panel()).toContain('IR-2026-0001');
+    expect(t.body.querySelector('.rowpick[aria-pressed="true"]')!.closest('tr')!.textContent).toContain('IR-2026-0001');
+    // Opened from the menu instead, the list starts on its first report again.
+    await t.harness.navigateByUrl('/sakuna/incident-reports/i1');
+    await t.harness.navigateByUrl('/sakuna/incident-reports');
+    await t.settle(() => !!panel());
+    expect(panel()).toContain('IR-2026-0002');
+  });
+
   it('Edge cases L9: a report already found a duplicate says so and is offered for closing, not for validating again', async () => {
     const decided = row({ decision: 'duplicate' });
     register = () => ({
