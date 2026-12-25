@@ -25,7 +25,7 @@ const GROUPS = ['senior', 'pwd', 'pregnant', 'infant'];
   selector: 'app-evacuee-needs',
   imports: [RouterLink, KpiCard],
   template: `
-    <section class="tiles4" aria-label="Centers now" [attr.aria-busy]="busy()">
+    <section class="tiles4 kpirow" aria-label="Centers now" [attr.aria-busy]="busy()">
       @for (t of tiles(); track t.label) {
         <app-kpi-card class="fig" [label]="t.label" [icon]="t.icon" [tone]="t.tone" [value]="t.value" [say]="t.say" [note]="t.note" [chart]="false" [link]="t.link" [query]="t.query" />
       }
@@ -68,7 +68,7 @@ const GROUPS = ['senior', 'pwd', 'pregnant', 'infant'];
     BOARD_STYLES +
     `
     :host { display: flex; flex-direction: column; gap: var(--s-3); }
-    .tiles4 { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--s-3); }
+    .tiles4 { --kpi-h: 117.3px; }
     .needs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--s-2); }
     .needs li > a, .needs li > div { display: flex; flex-direction: column; gap: var(--s-1); height: 100%; padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--text); text-decoration: none; font-size: var(--fs-sm); }
     .needs li > a:hover { background: var(--brand-wash); border-color: var(--brand-200); }

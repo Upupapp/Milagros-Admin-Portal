@@ -163,7 +163,10 @@ const DAY_MS = 86_400_000;
     .meter .v { background: var(--white); } .meter .p { background: var(--gold); } .meter .d { background: var(--gold-300); }
     .slegend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font-size: var(--fs-xs); color: var(--brand-100); }
     .slegend a { color: inherit; text-decoration: underline; text-underline-offset: var(--s-0); }
-    .cards { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-4); }
+    /* Four across where each has room for its breakdown beside the figure; else two and two, never three and one. */
+    .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
+    @media (max-width: 1279px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 540px) { .cards { grid-template-columns: minmax(0, 1fr); } }
     .rgrid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(18rem, 1fr); gap: var(--s-4); }
     /* Beside the table the two cards stand one above the other and end where it does; under it they share a row.
        The readiness figures take the height that is left, so neither card has an empty foot. */

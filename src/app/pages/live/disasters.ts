@@ -291,7 +291,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
         <app-board-tabs label="Disaster views" [tabs]="views()" [selected]="part()" />
         @switch (part()) {
           @case ('response') {
-            <section class="cards4" aria-label="Key figures for this disaster">
+            <section class="cards4 kpirow" aria-label="Key figures for this disaster">
               @for (c of respCards(); track c.label) {
                 <app-kpi-card class="fig" [label]="c.label" [icon]="c.icon" [tone]="c.tone" [value]="c.value" [say]="c.say" [note]="c.note" [chart]="false" [link]="c.link" [query]="c.query" />
               }
@@ -517,7 +517,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
     .tags { display: flex; gap: var(--s-1); flex-wrap: wrap; margin: 0; }
     .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .bpanel h2.sub, .bcard h2.sub { margin-top: var(--s-3); font-size: var(--fs-md); }
-    .cards4 { --kpi-h: 117.3px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-3); }
+    .cards4 { --kpi-h: 117.3px; }
     /* No dead space: the cards in a row end level; the pipeline's bars spread down its card beside the taller map. */
     .rgrid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s-4); align-items: stretch; }
     .bars.fill { flex: 1; justify-content: space-evenly; }
