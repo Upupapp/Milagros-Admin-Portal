@@ -4,144 +4,303 @@
   title="Create staff account"
   [live]="true"
   [backTo]="{ label: 'Admin users', link: '/access/admin-users' }"
-  desc="Name, email and role. The role gives what they can do; you can change anything on their page afterwards."
+  desc="Name, email and role. The role decides what they can open and do."
 />
-@if(error()){
-<p class="note bad" role="alert">{{error()}}</p>
-}@if(notice()){
-<p [appDidNote]="notice()" role="status">{{notice()}}</p>
-}@if(busy()||writing()){
-<p role="status" aria-busy="true">{{writing()?'Creating the account…':'Reading the roles and barangays…'}}</p>
-} @if(!canRead()||authorityLost()){
-<section class="card">
-  @if(access.viewingAs()){
-  <h2>Sign in with your own staff account</h2>
-  <p>Creating an account can't be done while you're seeing the portal as someone else.</p>
-  } @else{
-  <h2>You can't create accounts</h2>
-  <p>Creating an account needs Admin users and the Grant action on Permissions.</p>
+@if (access.viewingAs()) {
+  <section class="card stack">
+    <h2>You are seeing the portal as {{ access.current().name }}</h2>
+    <p>Staff accounts are made under your own name.</p>
+    @if (problem()) {
+      <p class="note bad" role="alert">{{ problem() }}</p>
+    }
+    <button type="button" class="btn primary" (click)="ownView()">Back to my own view</button>
+  </section>
+} @else if (!mayCreate()) {
+  <section class="card stack">
+    <h2>You can't create staff accounts</h2>
+    <p>Ask the Super Admin if you need to.</p>
+    @if (canRead()) {
+      <a class="btn" routerLink="/access/admin-users">Back to Admin users</a>
+    }
+  </section>
+} @else {
+  @if (notice()) {
+    <p [appDidNote]="notice()" role="status">{{ notice() }}</p>
   }
-</section>
-}@else{ @if(!writing()&&!account()){ @if(pending();as p){
-<!-- Only once a send is over and its outcome is unknown, or after a reload: never while creating, never beside the made account. -->
-<section class="card stack">
-  <h2>Your entries are kept</h2>
-  <p>{{p.body.name}} · {{p.body.email}}</p>
-  @if(p.person_id){
-  <p>The account was created. Check it before you make another.</p>
-  <button class="btn" [disabled]="busy()||writing()||authorityLost()" (click)="readCurrent()">Check the account</button>
-  } @else{
-  <p>We couldn't tell whether the account was created, so it won't be sent again. Check whether it exists first.</p>
-  <button class="btn" [disabled]="busy()||writing()||authorityLost()" (click)="readCurrent()">Check whether it exists</button>
-  }
-</section>
-} } @if(!pending()){ @if(!canGrant()||authorityLost()){
-<section class="card">
-  <h2>You can't create accounts</h2>
-  <p>Creating an account needs the Grant action on Permissions as well as Admin users.</p>
-</section>
-} @else if(!catalog()&&!busy()){
-<section class="card">
-  <h2>The barangay list couldn't be loaded</h2>
-  <button class="btn" (click)="loadCatalog()">Try again</button>
-</section>
-} @else if(catalog();as c){@if(!c.capabilities.grant){
-<p class="note warn">The server isn't allowing new access right now, so no account can be created.</p>
-}
-<form class="card stack" (ngSubmit)="create()">
-  <fieldset class="stack" [disabled]="busy()||writing()||storageError()">
-    <div class="two">
-      <label class="field"
-        >Name<span class="req-mark" aria-hidden="true">*</span
-        ><input
-          name="staff-name"
-          aria-required="true"
-          maxlength="120"
-          required
-          autocomplete="off"
-          [ngModel]="form().name"
-          (ngModelChange)="set('name',$event)"
-      /></label>
-      <label class="field"
-        >Email<span class="req-mark" aria-hidden="true">*</span
-        ><input
-          name="staff-email"
-          aria-required="true"
-          type="email"
-          email
-          maxlength="320"
-          required
-          autocomplete="off"
-          [ngModel]="form().email"
-          (ngModelChange)="set('email',$event)"
-      /></label>
-    </div>
-    @if(roles().length){
-    <label class="field"
-      >Role<span class="req-mark" aria-hidden="true">*</span
-      ><select name="staff-role" aria-required="true" required [ngModel]="roleKey()" (ngModelChange)="chooseRole($event)">
-        <option value="">Choose a role</option>
-        @for(g of roleGroups();track g.office){
-        <optgroup [label]="g.office">
-          @for(r of g.roles;track r.key){
-          <option [value]="r.key">{{r.title}}</option>
-          }
-        </optgroup>
+  @if (!result() || !staff.made().length) {
+    @if (makes() === false) {
+      <section class="card stack">
+        <h2>New sign-ins can't be made here yet</h2>
+        <p>The system administrator makes them. Fill in the person here, then copy the request and send it to them.</p>
+      </section>
+    }
+    <form class="card new" (ngSubmit)="makes() === false ? copyRequest() : create()">
+      <fieldset class="parts" [disabled]="sending() || !!unsure()">
+        <div class="fields">
+          <div class="cell">
+            <label class="field"
+              >Name<span class="req-mark" aria-hidden="true">*</span
+              ><input
+                name="staff-name"
+                aria-required="true"
+                aria-describedby="name-says"
+                [attr.aria-invalid]="nameSays() ? true : null"
+                maxlength="120"
+                autocomplete="off"
+                [ngModel]="form().name"
+                (ngModelChange)="type('name', $event)"
+                (blur)="leave('name')"
+            /></label>
+            <p id="name-says" aria-live="polite" [class]="nameSays() ? 'ferr' : 'hint'">
+              @if (nameSays(); as s) {
+                {{ s.text }} @if (s.person; as p) {<a routerLink="/access/admin-users" [queryParams]="{ person: p.person_id }">Open {{ p.name }}</a>}
+              } @else {
+                First and last name, as others will see it.
+              }
+            </p>
+          </div>
+          <div class="cell">
+            <label class="field"
+              >Email<span class="req-mark" aria-hidden="true">*</span
+              ><input
+                name="staff-email"
+                type="email"
+                aria-required="true"
+                aria-describedby="email-says"
+                [attr.aria-invalid]="emailSays() ? true : null"
+                maxlength="320"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                [ngModel]="form().email"
+                (ngModelChange)="type('email', $event)"
+                (blur)="leave('email')"
+            /></label>
+            <p id="email-says" aria-live="polite" [class]="emailSays() ? 'ferr' : 'hint'">
+              @if (emailSays(); as s) {
+                {{ s.text }} @if (s.person; as p) {<a routerLink="/access/admin-users" [queryParams]="{ person: p.person_id }">Open {{ p.name }}</a>}
+              } @else {
+                They sign in with it. Check it: it can't be changed later.
+              }
+            </p>
+          </div>
+          <div class="cell">
+            @if (!mayApplyRole()) {
+              <span class="label">Role</span>
+              <p class="fixed">The Super Admin gives it</p>
+              <p class="hint">You can't give roles, so the account starts without one.</p>
+            } @else if (rolesProblem()) {
+              <span class="label">Role<span class="req-mark" aria-hidden="true">*</span></span>
+              <p class="fixed bad" role="alert">The list of roles couldn't be read. <button type="button" class="btn small" (click)="load()">Try again</button></p>
+              <p class="hint">{{ rolesProblem() }}</p>
+            } @else if (!loading() && !roles().length) {
+              <span class="label">Role<span class="req-mark" aria-hidden="true">*</span></span>
+              <p class="fixed">There are no roles yet</p>
+              <p class="hint">An account needs a role. <a routerLink="/access/roles">Make one in Roles</a> first.</p>
+            } @else {
+              <label class="field"
+                >Role<span class="req-mark" aria-hidden="true">*</span
+                ><select
+                  name="staff-role"
+                  aria-required="true"
+                  aria-describedby="role-says"
+                  [attr.aria-invalid]="roleSays() ? true : null"
+                  [disabled]="!roles().length"
+                  [ngModel]="roleKey()"
+                  (ngModelChange)="chooseRole($event)"
+                >
+                  <option value="">{{ roles().length ? 'Choose a role' : 'Loading the roles…' }}</option>
+                  @for (g of roleGroups(); track g.office) {
+                    <optgroup [label]="g.office">
+                      @for (r of g.roles; track r.key) {
+                        <option [value]="r.key">{{ r.title }}</option>
+                      }
+                    </optgroup>
+                  }
+                </select></label
+              >
+              <p id="role-says" aria-live="polite" [class]="roleSays() ? 'ferr' : 'hint'">
+                {{ roleSays() || roleLine() || 'It decides what they can open and do.' }}
+              </p>
+            }
+          </div>
+          <div class="cell">
+            @if (!mayApplyRole()) {
+              <label class="field"
+                >Barangays<span class="req-mark" aria-hidden="true">*</span
+                ><select
+                  name="staff-scope"
+                  aria-required="true"
+                  aria-describedby="scope-says"
+                  [ngModel]="scopeMode()"
+                  (ngModelChange)="setScope($event)"
+                >
+                  <option value="">Choose where they work</option>
+                  <option value="lgu">Whole LGU</option>
+                  <option value="barangays">Some barangays</option>
+                  <option value="none">None yet</option>
+                </select></label
+              >
+              <p id="scope-says" class="hint">They see only the residents and records of these.</p>
+            } @else {
+              <span class="label">Barangays</span>
+              @if (!role()) {
+                <p class="fixed wait">Choose the role first</p>
+                <p class="hint">Some roles are for the whole LGU, some for barangays.</p>
+              } @else if (ticks()) {
+                <p class="fixed" role="status">
+                  {{ chosen() }} @if (some()) {<button type="button" class="textlink" (click)="onlySome(false)">The whole LGU instead</button>}
+                </p>
+                <p class="hint">They see only the residents and records of the ones you choose.</p>
+              } @else {
+                <p class="fixed">Whole LGU <button type="button" class="textlink" (click)="onlySome(true)">Only some barangays</button></p>
+                <p class="hint">They see the residents and records of every barangay.</p>
+              }
+            }
+          </div>
+          <p class="next">
+            <app-icon [name]="makes() === false ? 'mail' : 'key'" [size]="18" />
+            @if (makes() === false) {
+              <span>Once their sign-in is made, you find them in Admin users.</span>
+            } @else {
+              <span>Their first password comes from the system administrator.</span>
+            }
+          </p>
+        </div>
+        @if (ticks()) {
+          <div class="places" role="group" aria-labelledby="places-h">
+            <div class="head">
+              <h2 id="places-h">Barangays they work in<span class="req-mark" aria-hidden="true">*</span></h2>
+              @if (selected().length) {
+                <button type="button" class="textlink" (click)="untick()">Clear</button>
+              }
+            </div>
+            @if (scopeSays()) {
+              <p class="ferr">{{ scopeSays() }}</p>
+            }
+            @if (barangaysProblem()) {
+              <p class="fixed bad" role="alert">
+                The list of barangays couldn't be read. <button type="button" class="btn small" (click)="load()">Try again</button>
+              </p>
+              <p class="hint">{{ barangaysProblem() }}</p>
+            } @else {
+              <div class="ticks">
+                @for (b of barangays(); track b.id) {
+                  <label class="check"
+                    ><input
+                      type="checkbox"
+                      [name]="'scope-' + b.id"
+                      [ngModel]="selected().includes(b.id)"
+                      (ngModelChange)="tick(b.id, $event)"
+                    />{{ b.name }}</label
+                  >
+                }
+              </div>
+            }
+          </div>
         }
-      </select></label
-    >
-    @if(role();as r){
-    <app-role-gives [role]="r" [names]="places()" />
-    } } @else if(!mayApplyRole()){
-    <p class="note warn">You can't give roles, so the account starts with no access. Someone who can give roles sets it up on their page.</p>
-    } @else {
-    <p class="note warn">
-      The list of roles couldn't be read, so the account starts with no access. Give it a role on their page afterwards.
-    </p>
-    }
-    <label class="field"
-      ><span class="named"
-        >Barangays<span class="req-mark" aria-hidden="true">*</span
-        ><app-info about="Barangays"
-          ><p>
-            The residents and records they work with. A whole-LGU role starts with Whole LGU; a barangay role needs at least one barangay.
-          </p></app-info
-        ></span
-      ><select name="staff-scope" aria-required="true" required [ngModel]="scopeMode()" (ngModelChange)="setScope($event)">
-        <option value="">Choose barangays</option>
-        <option value="lgu">Whole LGU</option>
-        <option value="barangays">Only these barangays</option>
-        <option value="none">None yet</option>
-      </select></label
-    >
-    @if(scopeMode()==='barangays'){
-    <fieldset class="scope-list">
-      <legend>Barangays they work in</legend>
-      @for(b of c.barangays;track b.id){<label class="check"
-        ><input
-          type="checkbox"
-          [name]="'scope-'+b.id"
-          [ngModel]="selected().includes(b.id)"
-          (ngModelChange)="toggle(b.id,$event)"
-        />{{b.name}}</label
-      >}
-    </fieldset>
-    }
-    <!-- Owner, 19 Dec 2026: a disabled Create account says why, beside it, as New role's steps do. -->
-    <div class="wrap">
-      <button class="btn primary" [disabled]="!createReady()">Create account</button
-      ><a class="btn" routerLink="/access/admin-users">Cancel</a>
-      @if(!valid()&&(touched()||form().name||form().email)){<span class="hint why" role="status">{{missing()}}</span>}
-    </div>
-  </fieldset>
-</form>
-} } @if(account();as u){
-<section class="card stack">
-  <h2>{{u.name}}'s account is ready</h2>
-  <p>{{u.email}} · {{w(u.role)}} · {{scopeText(u.scope)}}</p>
-  @if(roleProblem()){
-  <p class="note warn">{{roleProblem()}}</p>
-  }<a class="btn primary" routerLink="/access/admin-users" [queryParams]="{person:u.person_id}">Open {{u.name}} in Admin users</a
-  >@if(pending()){<button class="btn" [disabled]="busy()||writing()" (click)="finish()">Done</button>}
-</section>
-} }
+        <section class="gives" aria-labelledby="gives-h">
+          <h2 id="gives-h">What this role gives</h2>
+          @if (role(); as r) {
+            <app-role-gives [role]="r" [names]="places()" />
+          } @else {
+            <div class="none">
+              <span class="ic"><app-icon name="shield" [size]="22" /></span>
+              @if (mayApplyRole()) {
+                <p>Choose a role to see what this person can open.</p>
+              } @else {
+                <p>Nothing yet. They can open pages once the Super Admin gives them a role.</p>
+              }
+            </div>
+          }
+        </section>
+      </fieldset>
+      @if (unsure()) {
+        <p class="note warn" role="alert" data-reveal>
+          No answer came back, so we don't know yet if the account was made. What you entered stays here. It is never made twice.
+        </p>
+      } @else if (problem()) {
+        <p class="note bad" role="alert" data-reveal>{{ problem() }}</p>
+      }
+      @if (copied(); as c) {
+        <div class="sent" role="status">
+          @if (c.copied) {
+            <p>Copied. Send it to the system administrator:</p>
+          } @else {
+            <p>This browser didn't allow copying. The message is selected, so copy it yourself (Ctrl+C):</p>
+          }
+          <p class="message">{{ c.text }}</p>
+        </div>
+      }
+      <div class="foot">
+        @if (unsure()) {
+          <button type="button" class="btn primary" [disabled]="sending()" (click)="check(true)">Check again</button>
+        } @else if (makes() === false) {
+          <button type="submit" class="btn primary" [disabled]="!request()">Copy the request</button>
+          @if (copied()) {
+            <button type="button" class="btn" (click)="addAnother()">Another person</button>
+          }
+          <a class="btn" routerLink="/access/admin-users">Back to Admin users</a>
+        } @else {
+          <button type="submit" class="btn primary" [disabled]="!ready()">Create account</button>
+          <button type="button" class="btn" [disabled]="!ready()" (click)="create(true)">Create and add another</button>
+          @if (!sending()) {
+            <a class="btn" routerLink="/access/admin-users">Cancel</a>
+          }
+        }
+        <p class="hint" role="status" [attr.aria-busy]="sending() || null">{{ step() || missing() }}</p>
+      </div>
+    </form>
+  }
+  @if (staff.made().length) {
+    <section class="card stack" aria-labelledby="made-h">
+      <h2 id="made-h">{{ madeHere() ? 'Made just now' : 'Still to do for new accounts' }}</h2>
+      <p class="hint">They sign in with their email. Ask the system administrator for their first password.</p>
+      @if (told()) {
+        <p [appDidNote]="told()" role="status">{{ told() }}</p>
+      }
+      @if (unfinished().length) {
+        <ul class="rows">
+          @for (n of unfinished(); track n.person_id) {
+            <li>
+              <div class="who">
+                <a routerLink="/access/admin-users" [queryParams]="{ person: n.person_id }">{{ n.name }}</a>
+                <span>{{ n.email }}{{ n.role ? ' · ' + n.role.title : '' }}</span>
+              </div>
+              <ul class="todo">
+                @for (t of n.todo; track t.text) {
+                  <li>
+                    <span>{{ t.text }}</span>
+                    @if (t.link; as l) {
+                      <a class="btn small" [routerLink]="l.path" [queryParams]="l.query">{{ l.label }}</a>
+                    } @else if (t.what === 'role' && n.role && mayApplyRole()) {
+                      <button type="button" class="btn small" [disabled]="!!staff.doing()" (click)="giveRole(n)">
+                        {{ t.half ? 'Finish it now' : 'Give the role now' }}
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+              @if (n.given) {
+                <button type="button" class="btn small" [attr.aria-label]="'Nothing more to do for ' + n.name" (click)="staff.done(n)">
+                  Done
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      }
+      @if (finished().length) {
+        <p class="ready">
+          Ready: @for (n of finished(); track n.person_id; let last = $last) {<a routerLink="/access/admin-users" [queryParams]="{ person: n.person_id }">{{ n.name }}</a>{{ last ? '.' : ', ' }} }
+        </p>
+      }
+      @if (result()) {
+        <div class="foot">
+          <a class="btn primary" routerLink="/access/admin-users" [queryParams]="{ person: staff.made()[0].person_id }">Open {{ staff.made()[0].name }}</a>
+          <button type="button" class="btn" (click)="addAnother()">Add another account</button>
+        </div>
+      }
+    </section>
+  }
+}
