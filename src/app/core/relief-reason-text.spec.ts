@@ -1,6 +1,6 @@
 import { ApiError, describeError } from './api-client';
 import { plainRuleWords } from './relief-operation-projections';
-import { REASON_FALLBACK, programStopped, reasonDetailTexts, reasonText, reasonTexts } from './relief-reason-text';
+import { REASON_FALLBACK, giveLapsed, programStopped, reasonDetailTexts, reasonText, reasonTexts } from './relief-reason-text';
 
 describe('relief reason text', () => {
   it('turns a known code into a plain sentence that says who can fix it', () => {
@@ -26,6 +26,34 @@ describe('relief reason text', () => {
     expect(programStopped([{ code: 'PROGRAMME_WINDOW_CLOSED' }, { code: 'RELIEF_PROGRAM_ARCHIVED' }])).toBe('archived');
     expect(programStopped([{ code: 'APPROVED_PROGRAM_PAUSED' }])).toBe('paused');
     expect([programStopped([{ code: 'APPROVED_SOURCE_CHANGED' }]), programStopped([]), programStopped(null)]).toEqual(['', '', '']);
+  });
+
+  it('26 Dec 2026: says why What to give has to be chosen again, and never for a program that is only paused', () => {
+    const read = (code: string | null, ended = false) => ({
+      mapping: {},
+      operation: { ended },
+      evaluation: { reasons: code ? [{ code: 'COVERAGE_REVIEW_REQUIRED' }, { code }] : [] },
+    });
+    expect(giveLapsed(read('MAPPING_OR_PUBLICATION_CHANGED'))).toBe('changed');
+    expect(giveLapsed(read('RELIEF_PROGRAM_ARCHIVED'))).toBe('archived');
+    expect(giveLapsed(read('MAPPING_OR_PUBLICATION_CHANGED', true))).toBe('ended');
+    for (const holds of [
+      read('RELIEF_PROGRAM_PAUSED'),
+      read(null),
+      // Nothing chosen yet, or already decided: there is nothing to choose again.
+      { ...read('MAPPING_OR_PUBLICATION_CHANGED'), mapping: null },
+      { ...read(null, true), evaluation: null },
+      null,
+    ])
+      expect(giveLapsed(holds)).toBe('');
+    // The operation opens on a later day: nothing changed, so nothing is chosen again.
+    const opens = (at: string) => ({
+      ...read('MAPPING_OR_PUBLICATION_CHANGED'),
+      mapping: { cycle: { opens_at: at } },
+      server_time: '2026-12-26T01:00:00.000Z',
+    });
+    expect(giveLapsed(opens('2026-12-27T00:00:00+08:00'))).toBe('early');
+    expect(giveLapsed(opens('2026-12-26T00:00:00+08:00'))).toBe('changed');
   });
 
   it('never shows the server message or the code for an unknown code', () => {

@@ -50,6 +50,8 @@ export interface AssessmentOperation {
   rule_version: number;
   items: AssessmentItem[];
   last_pack: AssessmentPack | null;
+  /** When it opens: nothing can be approved for it before. */
+  opens_at?: string;
 }
 /** UI-owned labelled options. Exact normal transport is coordinated separately with backend. */
 export interface ReliefAssessmentContext {
@@ -73,7 +75,18 @@ export interface ReliefAssessmentContext {
     /** The family's last pack from any relief operation of the program, and that operation's name. */
     last_pack?: (AssessmentPack & { operation: string | null }) | null;
   }[];
-  mapped: { program_key: string; rule_version: number; cycle_id: string; item_id: string; unit: Unit; quantity: string } | null;
+  mapped: {
+    program_key: string;
+    rule_version: number;
+    cycle_id: string;
+    item_id: string;
+    unit: Unit;
+    quantity: string;
+    /** The names it was saved with, for a program, operation or item that is no longer offered. */
+    program_label?: string;
+    cycle_label?: string;
+    item_label?: string;
+  } | null;
   identity: { status: 'current' | 'needs_verification'; source_label: string | null; checked_at: string | null; reasons: string[] };
   coverage: {
     status: 'current' | 'unknown' | 'overlap' | 'changed';
@@ -94,6 +107,8 @@ export interface ReliefAssessmentContext {
   capabilities: { map: boolean; evaluate: boolean; reasons: string[] };
   server_time: string;
 }
+/** Why What to give is chosen again: its operation ended, its program was archived, or something it was matched to changed. */
+export type GiveAgain = '' | 'ended' | 'archived' | 'changed';
 export type AssessmentEditorIntent =
   | { kind: 'map'; fields: Omit<MapIntakeForAssessment, 'contract' | 'client_uuid' | 'attempt_id'> }
   | { kind: 'evaluate' | 'coverage' | 'refresh' | 'compare' | 'recover' };
@@ -112,6 +127,8 @@ export class ReliefAssessmentEditor {
   readonly context = input.required<ReliefAssessmentContext>();
   /** Redesign A (16 Dec 2026): inside the request page's step card, which already names the family and the step. */
   readonly embedded = input(false);
+  /** Practice of 26 Dec 2026: the saved choice can't be given any more, so the form opens at once instead of a green "Saved". */
+  readonly again = input<GiveAgain>('');
   readonly busy = input(false);
   readonly uncertain = input('');
   readonly conflict = input(false);
@@ -135,6 +152,11 @@ export class ReliefAssessmentEditor {
   });
   readonly operation = computed(() => this.operations().find((o) => o.id === this.cycleId()) ?? null);
   readonly item = computed(() => this.operation()?.items.find((item) => item.id === this.itemId()) ?? null);
+  /** 26 Dec 2026: the chosen operation opens on a later day, said here, before the request is matched to it ('' when open). */
+  readonly opensOn = computed(() => {
+    const at = this.operation()?.opens_at;
+    return at && Date.parse(at) > Date.parse(this.context().server_time) ? fmtDate(at) : '';
+  });
   /** What the family already got, shown under the operation so staff see it before they choose (Ella, 20 Dec 2026). */
   readonly pastNotice = computed(() => {
     const op = this.operation(),
@@ -215,15 +237,27 @@ export class ReliefAssessmentEditor {
       operation = program ? operationsOf(program).find((o) => o.id === m.cycle_id) : undefined;
     const item = (operation?.items ?? program?.items)?.find((i) => i.id === m.item_id);
     return {
-      program: program?.label ?? m.program_key,
-      cycle: operation?.label ?? null,
-      item: item ? `${item.label} (${item.unit.unit_code})` : null,
+      program: program?.label ?? m.program_label ?? m.program_key,
+      cycle: operation?.label ?? m.cycle_label ?? null,
+      item: item ? `${item.label} (${item.unit.unit_code})` : m.item_label ? `${m.item_label} (${m.unit.unit_code})` : null,
       quantity: qtyUnit(m.quantity, m.unit.unit_code),
       ruleVersion: m.rule_version,
       itemVersion: m.unit.item_version,
     };
   });
   readonly editing = signal(false);
+  /** The line above the form when the saved choice can't be given any more: what it was, and why ('' otherwise). */
+  protected readonly againLine = computed(() => {
+    const was = this.saved(),
+      why = this.again();
+    if (!was || !why) return '';
+    const before = `${was.program}, ${this.context().mapped?.item_label ?? was.item ?? 'its item'}: ${was.quantity}.`;
+    return why === 'archived'
+      ? `Chosen before: ${before} That program was archived. Choose another one.`
+      : why === 'ended'
+        ? `Chosen before: ${before} That relief operation has ended. Choose the one now running.`
+        : `Chosen before: ${before} The family’s record, the program or its item changed since. Check it below and save it again.`;
+  });
   constructor() {
     revealRefusals(() => this.error());
     typedPart(() => (this.dirty() ? [this.programKey(), this.cycleId(), this.itemId(), this.quantity()] : null));
@@ -249,12 +283,27 @@ export class ReliefAssessmentEditor {
     this.dirty.set(false);
     this.changed.set(false);
     // Flow 3 walk (17 Dec 2026): with one program open, it is chosen already, and so is its item when it has one.
-    const programs = this.context().programs;
-    if (programs.length === 1) {
-      this.programKey.set(programs[0].key);
+    const programs = this.context().programs,
+      was = this.again() ? this.context().mapped : null,
+      kept = was ? programs.find((p) => p.key === was.program_key) : undefined;
+    if (kept || programs.length === 1) {
+      this.programKey.set((kept ?? programs[0]).key);
       this.pickNewest();
     }
     this.quantity.set(this.ruleQuantity());
+    if (kept && was) this.keepChoice(was);
+  }
+  /** A choice that has to be saved again (26 Dec 2026) is filled in as it was, as far as it is still offered. */
+  private keepChoice(was: NonNullable<ReliefAssessmentContext['mapped']>) {
+    const same = this.operations().find((o) => o.id === was.cycle_id && o.items.some((i) => i.id === was.item_id));
+    if (!same) return;
+    this.cycleId.set(same.id);
+    this.itemId.set(was.item_id);
+    const rule = this.item()?.rule,
+      precision = this.item()!.unit.precision;
+    this.quantity.set(was.quantity);
+    // An amount the allowance no longer takes gives way to the one it gives now.
+    if (rule && (this.allowanceProblem() || !exactDecimalValid(was.quantity, precision))) this.quantity.set(rule.amount);
   }
   /** The newest relief operation is picked, and its item when it has one (Ella, 20 Dec 2026). */
   private pickNewest() {

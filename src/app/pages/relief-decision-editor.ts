@@ -8,7 +8,7 @@ import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
 import { MAKE_UP_REASONS, type Decide, type MakeUpReason } from '../core/relief-coverage-types';
 import { decisionBasis, decisionBasisChanges, decisionOpen, RELIEF_NOTE_MAX } from '../core/relief-decision-model';
-import { ENDED_OPERATION_LINE, programStopped, reasonDetailTexts, reasonText } from '../core/relief-reason-text';
+import { ENDED_OPERATION_LINE, giveLapsed, programStopped, reasonDetailTexts, reasonText } from '../core/relief-reason-text';
 import { typedPart } from '../core/typed-work';
 import { decisionDraftKey, dropDecisionDraft, readDecisionDraft, saveDecisionDraft } from '../core/relief-decision-draft';
 import { Icon } from '../core/ui';
@@ -109,6 +109,8 @@ export class ReliefDecisionEditor {
       const next = this.day(this.context().allowance?.next_pack_date);
       return next ? `Not yet · next pack ${next}` : 'Not yet';
     }
+    if (this.giveChanged()) return 'What to give has to be chosen again';
+    if (this.opensOn()) return `Its relief operation opens on ${this.opensOn()}`;
     return status === 'eligible'
       ? 'Eligible'
       : status === 'ineligible'
@@ -158,6 +160,20 @@ export class ReliefDecisionEditor {
     return decisionOpen(c) && !this.operationEnded() ? programStopped(c.evaluation?.reasons) : '';
   });
   readonly programArchived = computed(() => this.programStop() === 'archived');
+  /**
+   * 26 Dec 2026: the family's record, the program or its item changed since step 2, so What to give is chosen again before
+   * anything else (a family that corrected its record after a decline and appealed). A request under review always can; in
+   * an appeal only a newer server opens step 2, the one that then also takes Keep the decline.
+   */
+  readonly giveChanged = computed(() => {
+    const c = this.context();
+    return decisionOpen(c) && !this.operationEnded() && giveLapsed(c) === 'changed' && (!this.appealing() || this.mayDecline());
+  });
+  /** 26 Dec 2026: the day the chosen relief operation opens, while that is still to come; nothing is decided for it before. */
+  readonly opensOn = computed(() => {
+    const c = this.context();
+    return c.mapping && decisionOpen(c) && giveLapsed(c) === 'early' ? fmtDate(c.mapping.cycle.opens_at) : '';
+  });
   /** Live test G2.8: the words for an appeal (or decline) of an ended operation, where the decline is still taken. */
   protected readonly endedLine = ENDED_OPERATION_LINE;
   /** G2.9: an appeal whose past-relief check went stale since the decline is approved only after it is checked again. */
@@ -168,16 +184,21 @@ export class ReliefDecisionEditor {
       decisionOpen(c) &&
       !this.operationEnded() &&
       !this.programStop() &&
+      !this.giveChanged() &&
       (c.coverage.status !== 'current' || c.coverage.gaps.length > 0 || this.blockCodes().has('COVERAGE_REVIEW_REQUIRED'))
     );
   });
   /**
    * Why Approve is not open, plainly; the reason the server names rather than the general line where it names one. Left
    * out when the waiting list beside it already says "Not yet", or a card above says what to do (operation ended, program
-   * archived, check past relief again).
+   * archived, choose what to give again, check past relief again).
    */
   protected approveNotes(): string[] {
-    if (this.operationEnded() || this.programArchived() || this.recheckCoverage()) return [];
+    if (this.operationEnded() || this.programArchived() || this.giveChanged() || this.recheckCoverage()) return [];
+    if (this.opensOn())
+      return [
+        `Its relief operation opens on ${this.opensOn()}. Decide the request from that day, or choose another operation on the What to give step.`,
+      ];
     const notes = this.context()
       .capabilities.approve.reasons.filter((r) => !(this.notYet() && r.code === 'MANUAL_DECISION_UNAVAILABLE'))
       .flatMap((r) => (r.code === 'MANUAL_DECISION_UNAVAILABLE' ? reasonDetailTexts(r) : [this.text(r.code)]))
@@ -186,7 +207,7 @@ export class ReliefDecisionEditor {
   }
   /** Why Decline is not open, in the same way (never the approve line: matrix G G2.8). */
   protected declineNotes(): string[] {
-    if (this.operationEnded()) return [];
+    if (this.operationEnded() || this.giveChanged() || this.opensOn()) return [];
     if (this.programStop() === 'paused' && !this.mayDecline()) return ['To decline: it opens again once the program is resumed.'];
     const notes = this.context().capabilities.decline.reasons.flatMap((r) => {
       const texts = r.code === 'MANUAL_DECISION_UNAVAILABLE' ? reasonDetailTexts(r) : [this.text(r.code)];
@@ -289,9 +310,11 @@ export class ReliefDecisionEditor {
           : 'Its relief operation has ended.'
         : this.programArchived()
           ? 'Its program was archived. Choose another program first (the button above).'
-          : this.recheckCoverage()
-            ? 'Check past relief again first (the button above).'
-            : (this.approveNotes()[0] ?? 'You can approve once the checks above are done.');
+          : this.giveChanged()
+            ? 'Choose what to give again first (the button above).'
+            : this.recheckCoverage()
+              ? 'Check past relief again first (the button above).'
+              : (this.approveNotes()[0] ?? 'You can approve once the checks above are done.');
     if (f.decision === 'approve' && !this.quantityValid()) {
       const m = this.context().mapping;
       return m
@@ -304,7 +327,11 @@ export class ReliefDecisionEditor {
     if (f.decision === 'decline' && !this.mayDecline())
       return this.operationEnded()
         ? 'Its relief operation has ended.'
-        : (this.declineNotes()[0] ?? 'Declining is not open for this request.');
+        : this.giveChanged()
+          ? 'Choose what to give again first (the button above).'
+          : this.opensOn()
+            ? `Its relief operation opens on ${this.opensOn()}. Decide the request from that day.`
+            : (this.declineNotes()[0] ?? 'Declining is not open for this request.');
     if (f.decision === 'decline' && !f.citizenReason.trim()) return 'Write the reason the resident will see.';
     if (f.note && !this.noteAllowed()) return 'Remove the staff note: your role can’t add one.';
     if (f.note.length > RELIEF_NOTE_MAX) return 'Keep the staff note to 4,000 characters.';

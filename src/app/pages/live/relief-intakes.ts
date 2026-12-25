@@ -32,7 +32,7 @@ import { reliefCell, rememberGive } from '../../core/relief-give-memo';
 import type { StaffDetail, StaffQueue } from '../../core/relief-intake-types';
 import { qtyUnit } from '../../core/relief-qty';
 import { familyTitle } from '../../core/relief-family';
-import { ENDED_OPERATION_LINE, programStopped, reasonText, reliefOperationEnded } from '../../core/relief-reason-text';
+import { ENDED_OPERATION_LINE, giveLapsed, programStopped, reasonText, reliefOperationEnded } from '../../core/relief-reason-text';
 import { needsProgram } from '../../core/relief-needs-program';
 import { ChipRow, Icon } from '../../core/ui';
 import { reliefAppWord, reliefStageTone } from '../relief-steps';
@@ -98,11 +98,21 @@ export interface StepView {
 
 /**
  * The step a request is at, from its status, whether a program is chosen and whether past relief is checked; null when
- * nothing is left to do (handed out, declined or cancelled). `checked` is null while that is not known yet.
+ * nothing is left to do (handed out, declined or cancelled). `checked` is null while that is not known yet. `lapsed`
+ * (26 Dec 2026): what was chosen changed, so it is chosen again before past relief is checked for it; or its operation ended
+ * or its program was archived, so nothing is checked for it: the decision step offers another choice or the decline.
  */
-export function requestNow(stage: string, mapped: boolean, checked: boolean | null): RequestStep | null {
+export function requestNow(
+  stage: string,
+  mapped: boolean,
+  checked: boolean | null,
+  lapsed: ReturnType<typeof giveLapsed> = '',
+): RequestStep | null {
   if (stage === 'requested') return 'request';
-  if (stage === 'under_review') return !mapped ? 'program' : checked ? 'decision' : 'coverage';
+  if (stage === 'under_review') {
+    if (!mapped || lapsed === 'changed') return 'program';
+    return checked || lapsed === 'ended' || lapsed === 'archived' ? 'decision' : 'coverage';
+  }
   // Relief plan 4.5: a waiting request waits at the decision until its next pack date.
   if (stage === 'waiting' || stage === 'make_up_pending' || stage === 'appeal_under_review') return 'decision';
   if (HANDING_OUT.includes(stage)) return 'handout';
@@ -119,17 +129,19 @@ const withEnded = (line: string, ended: boolean) =>
 /**
  * The five steps of one request, each with its state and one plain line (redesign A, 16 Dec 2026). The program staff
  * chose, past relief and the decision come from the decision read; without it (no program chosen yet) step 2 is next.
- * `handout` is the hand-out step's own read, once it is open.
+ * `handout` is the hand-out step's own read, once it is open. `read` is the page's own decision read: that one alone says
+ * which step is next, so nothing the decision step learns closes it while someone types there.
  */
 export function requestSteps(
   detail: StaffDetail,
   decision: DecisionDetailR2 | null,
   handout: { approved: { reasons: readonly { code: string }[] } } | null = null,
+  read: DecisionDetailR2 | null = decision,
 ): StepView[] {
   const stage: string = detail.intake.stage,
     mapped = !!decision?.mapping,
     checked = decision ? decision.coverage.status === 'current' : null,
-    now = requestNow(stage, mapped, checked),
+    now = requestNow(stage, mapped, checked, giveLapsed(read)),
     at = now ? ORDER.indexOf(now) : ORDER.length,
     started = detail.intake.history.find((e) => e.kind === 'under_review'),
     mapping = decision?.mapping ?? null,
@@ -146,6 +158,9 @@ export function requestSteps(
     ended = reliefOperationEnded(decision, detail.intake) === true,
     // Practice run NP2 (26 Dec 2026): never "Everything is checked" or "hold the stock" when neither can be done.
     stopped = programStopped(decision?.evaluation?.reasons),
+    // The family's record, the program or its item changed since step 2 (in an appeal: on a server that opens step 2 then).
+    changed = giveLapsed(decision) === 'changed' && (stage === 'under_review' || !!decision?.capabilities?.decline.allowed),
+    opensOn = giveLapsed(decision) === 'early' ? fmtDate(decision!.mapping!.cycle.opens_at) : '',
     noHandout = handout?.approved.reasons.length ? programStopped(handout.approved.reasons) || 'changed' : '',
     unsettled = !!decision?.evaluation && decision.evaluation.status !== 'eligible',
     nextPack = decision?.allowance?.next_pack_date ? fmtDate(decision.allowance.next_pack_date + 'T00:00:00+08:00') : '';
@@ -167,7 +182,9 @@ export function requestSteps(
   };
   const todo: Record<RequestStep, string> = {
     request: 'Read what the family asked for, then start the review.',
-    program: 'Choose the item and how much to give.',
+    program: changed
+      ? 'Choose what to give again: the family’s record, the program or its item changed since.'
+      : 'Choose the item and how much to give.',
     coverage: 'Did this family already get relief in this operation?',
     decision:
       stage === 'waiting'
@@ -183,9 +200,11 @@ export function requestSteps(
                   ? 'The family appealed the decline, and its program was archived. Keep the decline, or choose another program to approve it.'
                   : stopped === 'paused'
                     ? 'The family appealed the decline, and its program is paused. Keep the decline, or wait until the program is resumed to approve it.'
-                    : staleAppeal
-                      ? 'The family appealed the decline. To approve on appeal, check past relief again first; to keep the decline, give the reason.'
-                      : 'The family appealed the decline. Look at the request again, then approve or decline it.'
+                    : changed
+                      ? 'The family appealed the decline. To approve on appeal, choose what to give again in step 2 first; to keep the decline, give the reason.'
+                      : staleAppeal
+                        ? 'The family appealed the decline. To approve on appeal, check past relief again first; to keep the decline, give the reason.'
+                        : 'The family appealed the decline. Look at the request again, then approve or decline it.'
               : // Matrix G G1.5n: one instruction. The next pack date alone stops the pack: the waiting list, not "not eligible".
                 ended
                 ? 'Its relief operation has ended. Choose the operation now running in step 2, or decline the request.'
@@ -193,13 +212,17 @@ export function requestSteps(
                   ? 'Its program was archived. Choose another program in step 2, or decline the request.'
                   : stopped === 'paused'
                     ? 'Its program is paused. Wait until it is resumed, or choose another program in step 2.'
-                    : decision?.allowance?.reason_code === 'RELIEF_NOT_YET_ELIGIBLE'
-                      ? `Not yet: the family's next pack date${nextPack ? ' (' + nextPack + ')' : ''} hasn't come. Put it on the waiting list${decision.make_up_evaluation?.status === 'eligible' ? ', give a make-up pack' : ''}, or decline it.`
-                      : decision?.evaluation?.status === 'ineligible'
-                        ? 'Not eligible in this operation. Decline it, or choose another operation in step 2.'
-                        : unsettled
-                          ? 'It can’t be approved yet. Eligibility below says what is still needed.'
-                          : 'Everything is checked. Approve or decline the request.',
+                    : changed
+                      ? 'The family’s record, the program or its item changed. Choose what to give again in step 2, then decide.'
+                      : opensOn
+                        ? `Its relief operation opens on ${opensOn}. Decide it from that day, or choose another operation in step 2.`
+                        : decision?.allowance?.reason_code === 'RELIEF_NOT_YET_ELIGIBLE'
+                          ? `Not yet: the family's next pack date${nextPack ? ' (' + nextPack + ')' : ''} hasn't come. Put it on the waiting list${decision.make_up_evaluation?.status === 'eligible' ? ', give a make-up pack' : ''}, or decline it.`
+                          : decision?.evaluation?.status === 'ineligible'
+                            ? 'Not eligible in this operation. Decline it, or choose another operation in step 2.'
+                            : unsettled
+                              ? 'It can’t be approved yet. Eligibility below says what is still needed.'
+                              : 'Everything is checked. Approve or decline the request.',
     handout:
       noHandout && (stage === 'approved' || stage === 'reserved')
         ? HANDOUT_STOPPED[noHandout]
@@ -220,8 +243,16 @@ export function requestSteps(
   };
   return ORDER.map((key, i) => {
     // Edge matrix L22 (24 Dec 2026): a cancelled request was never handed out, so step 5 is not ticked.
-    const state: StepView['state'] =
-      (stage === 'declined' || stage === 'cancelled') && key === 'handout' ? 'skip' : i < at ? 'done' : i === at ? 'now' : 'later';
+    // Past relief is not ticked either when it was left out, because nothing can be given from the choice (26 Dec 2026).
+    const unasked = key === 'coverage' && stage === 'under_review' && now === 'decision' && !checked,
+      state: StepView['state'] =
+        unasked || ((stage === 'declined' || stage === 'cancelled') && key === 'handout')
+          ? 'skip'
+          : i < at
+            ? 'done'
+            : i === at
+              ? 'now'
+              : 'later';
     return {
       key,
       n: i + 1,
@@ -233,9 +264,11 @@ export function requestSteps(
           : state === 'now'
             ? todo[key]
             : state === 'skip'
-              ? stage === 'cancelled'
-                ? done.handout
-                : 'Not needed: the request was declined.'
+              ? unasked
+                ? 'Not needed now: nothing can be given from the choice in step 2.'
+                : stage === 'cancelled'
+                  ? done.handout
+                  : 'Not needed: the request was declined.'
               : wait[key],
       ...(state === 'now' && key === 'decision' && askedByMe ? { others: true } : {}),
       ...(state === 'now' && key === 'decision' && stage === 'waiting' ? { waiting: true } : {}),
@@ -452,6 +485,8 @@ export class ReliefIntakesPage {
   });
   /** The decision step, while it is open: it reads the request for itself. */
   private readonly deciding = viewChild(ReliefDecisionPage);
+  /** What that step was last told; kept once it closes, because its own button leads to step 2 (26 Dec 2026). */
+  private readonly told = signal<DecisionDetailR2 | null>(null);
   /**
    * The decision read, with what the open decision step was told since (its program archived meanwhile), so the step's
    * line never says the opposite of the step. Where the request stands still comes from this page's own read: nothing
@@ -459,7 +494,7 @@ export class ReliefIntakesPage {
    */
   private readonly decisionNow = computed(() => {
     const read = this.decision(),
-      own = this.deciding()?.model.context(),
+      own = this.told(),
       d = this.detail();
     if (!read || !d || read.intake.id !== d.intake.id) return null;
     return own && own.intake.id === d.intake.id && own.intake.stage === d.intake.stage && own.server_time > read.server_time
@@ -469,6 +504,8 @@ export class ReliefIntakesPage {
           evaluation: own.evaluation,
           allowance: own.allowance,
           make_up_evaluation: own.make_up_evaluation,
+          capabilities: own.capabilities,
+          server_time: own.server_time,
         }
       : read;
   });
@@ -495,7 +532,13 @@ export class ReliefIntakesPage {
     const stage = this.stageNow(),
       // Only while the hand-out goes on: once it has ended, the step stays open until this page is read again.
       at = stage && stage !== d.intake.stage && HANDING_OUT.includes(stage) ? { ...d, intake: { ...d.intake, stage } } : d;
-    return requestSteps(at, this.decisionNow(), this.handoutRead());
+    const read = this.decision();
+    return requestSteps(at, this.decisionNow(), this.handoutRead(), read?.intake.id === d.intake.id ? read : null);
+  });
+  /** Why What to give is chosen again ('' while it stands): step 2 then opens on its form, with the reason above it. */
+  readonly lapsed = computed(() => {
+    const why = giveLapsed(this.decisionNow());
+    return why === 'early' ? '' : why;
   });
   /** The step that is open: the one named in the address when it is done or due, else the step to do now. */
   readonly open = computed<RequestStep | null>(() => {
@@ -507,13 +550,20 @@ export class ReliefIntakesPage {
   /**
    * Live run H1.3 and H1.4 (25 Dec 2026): a finished step that its own page can't open reads as a record of what was
    * chosen or decided. The server opens What to give only while the request is under review, and past relief and the
-   * decision only when it sent the decision read.
+   * decision only when it sent the decision read. 26 Dec 2026: a newer server also opens What to give in an appeal whose
+   * choice no longer holds, the one that then takes Keep the decline (an ended operation can't be told apart, so it stays).
    */
   readonly record = computed<RecordStep | null>(() => {
     const d = this.detail(),
       step = this.open();
     if (!d || this.steps().find((s) => s.key === step)?.state !== 'done') return null;
-    if (step === 'program') return d.intake.stage === 'under_review' ? null : step;
+    if (step === 'program') {
+      const again =
+        d.intake.stage === 'appeal_under_review' &&
+        ['archived', 'changed'].includes(this.lapsed()) &&
+        !!this.decisionNow()?.capabilities?.decline.allowed;
+      return d.intake.stage === 'under_review' || again ? null : step;
+    }
     if (step !== 'coverage' && step !== 'decision') return null;
     return this.decision()?.intake.id === d.intake.id ? null : step;
   });
@@ -592,8 +642,13 @@ export class ReliefIntakesPage {
         this.model.destroy();
         this.decision.set(null);
         this.decisionFor.set('');
+        this.told.set(null);
         if (allowed && this.enabled && id) void this.model.initialize(this.access.current().id, id);
       });
+    });
+    effect(() => {
+      const c = this.deciding()?.model.context();
+      if (c) untracked(() => this.told.set(c));
     });
     effect(() => {
       const page = this.list.page();

@@ -246,6 +246,88 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
     await fixture.whenStable();
     return fixture.componentInstance;
   }
+  it('a choice that can’t be given any more opens the form at once, filled in as it was where it is still offered (26 Dec 2026)', async () => {
+    const { page, fixture } = await setup();
+    const base = context(),
+      pack = { unit_code: 'pack', precision: 0, item_version: 1 },
+      program = (key: string, amount = '3') => ({
+        ...base.programs[0],
+        key,
+        label: 'SYNTHETIC ' + key,
+        items: [
+          { id: 'rice', label: 'SYNTHETIC rice', unit: pack, rule: { kind: 'maximum' as const, amount } },
+          { id: 'kit', label: 'SYNTHETIC kit', unit: pack, rule: { kind: 'exact' as const, amount: '1' } },
+        ],
+      }),
+      mapped = {
+        program_key: 'floods',
+        program_label: 'SYNTHETIC floods',
+        rule_version: 1,
+        cycle_id: 'generated-cycle',
+        cycle_label: 'SYNTHETIC cycle',
+        item_id: 'rice',
+        item_label: 'SYNTHETIC rice',
+        unit: pack,
+        quantity: '2',
+      };
+    const show = async (again: string, programs: ReliefAssessmentContext['programs']) => {
+      fixture.componentRef.setInput('again', again);
+      fixture.componentRef.setInput('context', { ...base, programs, mapped, server_time: stamp + again + programs.length });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+    };
+    const chosen = () => [page.programKey(), page.cycleId(), page.itemId(), page.quantity()];
+    // The family's record changed: the same choice, one press to save it again, and no green "Saved" above it.
+    let words = await show('changed', [program('storms'), program('floods')]);
+    expect(words).toContain(
+      'Chosen before: SYNTHETIC floods, SYNTHETIC rice: 2 packs. The family’s record, the program or its item changed since.',
+    );
+    expect(words).not.toContain('Saved: what to give');
+    expect(words).not.toContain('Keep the saved choice');
+    expect(chosen()).toEqual(['floods', 'generated-cycle', 'rice', '2']);
+    const emit = vi.spyOn(page.action, 'emit');
+    page.map();
+    expect(emit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        kind: 'map',
+        fields: expect.objectContaining({ program_key: 'floods', lines: [{ item_id: 'rice', unit: pack, quantity: '2' }] }),
+      }),
+    );
+    // The allowance gives less now: its amount, never one that Save refuses.
+    await show('changed', [program('floods', '1')]);
+    expect(chosen()).toEqual(['floods', 'generated-cycle', 'rice', '1']);
+    expect(page.saveBlocker()).toBe('');
+    // Archived: it is named, and nothing is chosen for staff while there are more to choose from.
+    words = await show('archived', [program('storms'), program('quakes'), program('fires')]);
+    expect(words).toContain('Chosen before: SYNTHETIC floods, SYNTHETIC rice: 2 packs. That program was archived. Choose another one.');
+    expect(chosen()).toEqual(['', '', '', '']);
+    // An operation that opens on a later day says so before the request is matched to it.
+    const opens = (at: string) => ({
+      ...program('floods'),
+      operations: [
+        {
+          id: 'tomorrow',
+          label: 'SYNTHETIC next flood',
+          latest: true,
+          rule_id: 'r',
+          rule_version: 1,
+          items: program('floods').items,
+          last_pack: null,
+          opens_at: at,
+        },
+      ],
+    });
+    expect(await show('changed', [opens('2026-10-20T00:00:00+08:00')])).toContain('This relief operation opens on 20 Oct 2026.');
+    expect(await show('ended', [opens('2026-10-01T00:00:00+08:00')])).not.toContain('This relief operation opens on');
+    // It holds, or its program is only paused: the saved choice as before, with its name instead of a code.
+    words = await show('', [program('storms')]);
+    expect(words).toContain('Saved: what to give');
+    expect(words).toContain('SYNTHETIC floods');
+    expect(words).toContain('SYNTHETIC rice (pack)');
+    expect(words).not.toContain('Chosen before');
+  });
   it('picks the only program and its only item, but leaves the quantity to staff', async () => {
     const page = await setup(context());
     expect(page.programKey()).toBe('generated-program');

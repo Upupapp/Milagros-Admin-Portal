@@ -7,7 +7,7 @@ import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { ReliefOperationModel } from '../../core/relief-operation-model';
 import { projectAssessment } from '../../core/relief-operation-projections';
 import { ReliefAssessmentEditor } from '../relief-assessment-editor';
-import type { AssessmentEditorIntent } from '../relief-assessment-editor';
+import type { AssessmentEditorIntent, GiveAgain } from '../relief-assessment-editor';
 import { ReliefSteps } from '../relief-steps';
 import { ReliefTabs } from './relief-kit';
 import { Icon } from '../../core/ui';
@@ -27,7 +27,7 @@ export { capabilityReasons } from '../../core/relief-operation-projections';
   @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
   @if(pendingElsewhere()){<section class="card stack"><h2>Another program choice is not confirmed yet</h2><p>Check it before you choose a program here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',model.pending()!.intake_id,'assessment']">Open that request</a></section>}
   @if(!view()&&model.pending()&&!pendingElsewhere()){<section class="card stack"><h2>We could not confirm your last save</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{model.pending()!.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="recoverMapping()">Check if it was saved</button></section>}
-  @if(view();as context){<app-relief-assessment-editor [context]="context" [embedded]="embedded()" [busy]="model.busy()" [error]="model.error()" [uncertain]="model.pending()?.uuid??''" [conflict]="model.conflict()||model.storageError()" [savedAt]="model.original()?.recorded_at??null" [savedRef]="model.original()?.client_uuid??null" (action)="dispatch($event)"/>}
+  @if(view();as context){<app-relief-assessment-editor [context]="context" [embedded]="embedded()" [again]="again()" [busy]="model.busy()" [error]="model.error()" [uncertain]="model.pending()?.uuid??''" [conflict]="model.conflict()||model.storageError()" [savedAt]="model.original()?.recorded_at??null" [savedRef]="model.original()?.client_uuid??null" (action)="dispatch($event)"/>}
  }
  `,
   styleUrl: '../relief-rule-editor.css',
@@ -41,6 +41,8 @@ export class ReliefOperationPage {
   /** Redesign A (16 Dec 2026): the request page shows this step inside its own card, for this request. */
   readonly intake = input('');
   readonly embedded = input(false);
+  /** Why what was chosen can't be given any more (26 Dec 2026): the form opens at once, with the reason above it. */
+  readonly again = input<GiveAgain>('');
   /** A save that moves the request on: the request page reloads and opens the next step. */
   readonly changed = output<void>();
   readonly id = computed(() => this.intake() || this.params()?.get('id') || '');

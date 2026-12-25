@@ -24,6 +24,10 @@ import { leaveTyped } from '../../core/typed-work';
 import { ReliefAssessmentEditor, type ReliefAssessmentContext } from '../relief-assessment-editor';
 import { ReliefPhysicalEditor, type PhysicalEditorIntent } from '../relief-physical-editor';
 import { ReliefPhysicalPage } from './relief-physical';
+import { ReliefDecisionPage } from './relief-decision';
+import { ReliefOperationPage } from './relief-operation';
+import { ReliefDecisionModel } from '../../core/relief-decision-model';
+import { ReliefOperationModel } from '../../core/relief-operation-model';
 
 @Component({ template: '' })
 class Elsewhere {}
@@ -972,7 +976,7 @@ describe('ReliefIntakesPage', () => {
     expect(deciding('under_review', why('RELIEF_PROGRAM_PAUSED'))).toBe(
       'Its program is paused. Wait until it is resumed, or choose another program in step 2.',
     );
-    expect(deciding('under_review', why('MAPPING_OR_PUBLICATION_CHANGED'))).toContain('It can’t be approved yet.');
+    expect(deciding('under_review', why('PROGRAMME_WINDOW_CLOSED'))).toContain('It can’t be approved yet.');
     expect(deciding('under_review', { ...why('MAPPING_OR_PUBLICATION_CHANGED'), operation: { ended: true } })).toContain(
       'Its relief operation has ended.',
     );
@@ -985,6 +989,138 @@ describe('ReliefIntakesPage', () => {
     expect(handingOut('approved', 'APPROVED_SOURCE_CHANGED')).toContain('something changed after the approval');
     // Once it left the warehouse, the receipt can still be recorded.
     expect(handingOut('released', 'APPROVED_PROGRAM_ARCHIVED')).toBe('Released. Next: record what the family received.');
+  });
+
+  describe('26 Dec 2026: what was chosen no longer holds', () => {
+    const read = (codes: string[], over: object = {}) =>
+      ({
+        intake: { id: 'i2', stage: 'under_review' },
+        server_time: '2026-12-26T01:00:00.000Z',
+        operation: { ended: false },
+        coverage: { status: 'current' },
+        mapping: {
+          program: { label: 'Sample program' },
+          line: { item: { label: 'Food pack', unit: { unit_code: 'pack' } }, quantity: '1.000' },
+        },
+        evaluation: { status: codes.length ? 'needs_configuration' : 'eligible', reasons: codes.map((code) => ({ code })) },
+        manual_decision: null,
+        capabilities: { approve: { allowed: !codes.length, reasons: [] }, decline: { allowed: true, reasons: [] } },
+        ...over,
+      }) as never;
+    const CHANGED = 'MAPPING_OR_PUBLICATION_CHANGED',
+      ARCHIVED = 'RELIEF_PROGRAM_ARCHIVED';
+    const steps = (stage: string, decision: never, own = decision) =>
+      requestSteps({ intake: { id: 'i2', stage, history: [] }, program: null } as unknown as StaffDetail, decision, null, own);
+    const states = (s: ReturnType<typeof steps>) => s.map((x) => x.state).join(' ');
+
+    it('What to give is the next step, before past relief is checked for a choice that has to change', () => {
+      const s = steps('under_review', read([CHANGED], { coverage: { status: 'needs_verification' } }));
+      expect(states(s)).toBe('done now later later later');
+      expect(s[1].line).toContain('Choose what to give again: the family’s record');
+      // Only the page's own read moves the steps: what the open decision step learns changes its line, never closes it.
+      const typing = steps('under_review', read([CHANGED]), read([]));
+      expect(states(typing)).toBe('done done done now later');
+      expect(typing[3].line).toContain('Choose what to give again in step 2, then decide.');
+    });
+
+    it('past relief isn’t asked for, or ticked, for an ended operation or an archived program', () => {
+      const unchecked = { coverage: { status: 'needs_verification' } };
+      for (const decision of [read([CHANGED], { ...unchecked, operation: { ended: true } }), read([ARCHIVED], unchecked)]) {
+        const s = steps('under_review', decision);
+        expect(states(s)).toBe('done done skip now later');
+        expect(s[2].line).toBe('Not needed now: nothing can be given from the choice in step 2.');
+      }
+      expect(states(steps('under_review', read([ARCHIVED])))).toBe('done done done now later');
+      expect(states(steps('under_review', read([], unchecked)))).toBe('done done now later later');
+    });
+
+    it('a chosen operation that opens on a later day is waited for: the step order stays, and the day is named', () => {
+      const early = (over: object = {}) =>
+        read([CHANGED], {
+          mapping: {
+            program: { label: 'Sample program' },
+            cycle: { opens_at: '2026-12-28T00:00:00+08:00' },
+            line: { item: { label: 'Food pack', unit: { unit_code: 'pack' } }, quantity: '1.000' },
+          },
+          ...over,
+        });
+      expect(states(steps('under_review', early({ coverage: { status: 'needs_verification' } })))).toBe('done done now later later');
+      const s = steps('under_review', early());
+      expect(states(s)).toBe('done done done now later');
+      expect(s[3].line).toBe('Its relief operation opens on 28 Dec 2026. Decide it from that day, or choose another operation in step 2.');
+    });
+
+    it('an appeal names the new choice only on a server that opens step 2 for it', () => {
+      const own = { manual_decision: { kind: 'decline' } },
+        closed = { capabilities: { approve: { allowed: false, reasons: [] }, decline: { allowed: false, reasons: [] } } };
+      expect(steps('appeal_under_review', read([CHANGED], own))[3].line).toContain('choose what to give again in step 2 first');
+      expect(steps('appeal_under_review', read([CHANGED], { ...own, ...closed }))[3].line).not.toContain('step 2');
+    });
+
+    async function appealed(step: string, first: never) {
+      TestBed.overrideComponent(ReliefDecisionPage, { set: { template: '' } });
+      TestBed.overrideComponent(ReliefOperationPage, { set: { template: '' } });
+      vi.spyOn(ReliefDecisionModel.prototype, 'initialize').mockResolvedValue(undefined as never);
+      vi.spyOn(ReliefOperationModel.prototype, 'initialize').mockResolvedValue(undefined as never);
+      const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i2/' + step });
+      vi.mocked(TestBed.inject(ReliefCoverageApi).decision).mockResolvedValue(first);
+      x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+      x.page.model.detail.set({
+        intake: {
+          id: 'i2',
+          stage: 'appeal_under_review',
+          history: [],
+          need: 'Sample need',
+          dependency: { reasons: [], status: 'available' },
+        },
+        family: { family_name: 'Sample family', members: [] },
+        assessment: null,
+        capabilities: { start_assessment: { allowed: false, reasons: [] } },
+      } as never);
+      await until(
+        () => x.page.decisionFor() === 'i2',
+        () => x.harness.fixture.detectChanges(),
+      );
+      x.render();
+      const part = <T>(type: Type<T>) => x.harness.routeDebugElement!.query(By.directive(type))?.componentInstance as T | undefined;
+      return { ...x, part };
+    }
+    const appeal = { intake: { id: 'i2', stage: 'appeal_under_review' }, manual_decision: { kind: 'decline' } },
+      closed = { capabilities: { approve: { allowed: false, reasons: [] }, decline: { allowed: false, reasons: [] } } };
+
+    it('opens What to give in an appeal, with the reason, when the server opens it too', async () => {
+      const x = await appealed('assessment', read([CHANGED], appeal));
+      expect(x.page.record()).toBeNull();
+      expect(x.part(ReliefOperationPage)!.again()).toBe('changed');
+    });
+
+    it('stays a record in an appeal whose choice holds, whose operation has ended, or on a server that refuses it', async () => {
+      for (const kept of [
+        read([], appeal),
+        read([CHANGED], { ...appeal, operation: { ended: true } }),
+        read([CHANGED], { ...appeal, ...closed }),
+      ]) {
+        const x = await appealed('assessment', kept);
+        expect(x.page.record()).toBe('program');
+        expect(x.part(ReliefOperationPage)).toBeUndefined();
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+      }
+    });
+
+    it('the decision step’s own button leads to an open step 2, though this page read the request before the program was archived', async () => {
+      const x = await appealed('decision', read([], appeal)),
+        step = x.part(ReliefDecisionPage)!;
+      step.model.context.set(read([ARCHIVED], { ...appeal, server_time: '2026-12-26T01:05:00.000Z' }));
+      expect(x.render()).toContain('its program was archived');
+      await step.dispatch({ kind: 'mapping' });
+      await until(
+        () => !!x.part(ReliefOperationPage),
+        () => x.render(),
+      );
+      expect(x.page.record()).toBeNull();
+      expect(x.part(ReliefOperationPage)!.again()).toBe('archived');
+    });
   });
 
   it('live test M11 (24 Dec 2026): the list follows the barangay chosen at the top, and says so only when the server applied it', async () => {

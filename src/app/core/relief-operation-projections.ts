@@ -152,6 +152,7 @@ export function projectAssessment(c: T.OperationContext, actorLabel: string): Re
         id: o.cycle.id,
         label: o.cycle.label,
         latest: o.latest,
+        opens_at: o.cycle.opens_at,
         rule_id: o.publication.id,
         rule_version: o.publication.revision,
         items: itemsOf(o.publication, o.items),
@@ -162,6 +163,9 @@ export function projectAssessment(c: T.OperationContext, actorLabel: string): Re
     mapped: m
       ? {
           program_key: m.program.key,
+          program_label: m.program.label,
+          cycle_label: m.cycle.label,
+          item_label: m.line.item.label,
           rule_version: m.publication.revision,
           cycle_id: m.cycle.id,
           item_id: m.line.item.id,
