@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { DialogKeys } from './dialog';
 import { ConfirmDialog } from './live/live-bits';
+import { ActionMenu } from './live/report-kit';
 
 /** A page with a button behind, a box, and a question over the box. */
 @Component({
@@ -104,5 +105,53 @@ describe('A box over the page and the keyboard (edge cases S5 and S6, 25 Dec 202
     page.open.set(false);
     f.detectChanges();
     expect(at()).toBe('behind');
+  });
+});
+
+/** A box with a drop-down list, as the portal draws it: when it is open, the focus is on one of its lines. */
+@Component({
+  imports: [DialogKeys, ActionMenu],
+  template: `
+    <div role="dialog" aria-modal="true" aria-label="New report" appDialog (dismiss)="closed = closed + 1">
+      <select id="disaster">
+        <optgroup label="Open"><option id="line">Typhoon Ben</option></optgroup>
+      </select>
+      <app-action-menu label="Download"><button type="button" id="pdf">PDF</button></app-action-menu>
+    </div>
+  `,
+})
+class ListHost {
+  closed = 0;
+}
+
+describe('Escape with a list open in a box (live run L1.2, 25 Dec 2026)', () => {
+  function setup() {
+    const f = TestBed.createComponent(ListHost);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const escape = (from: string) => {
+      const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      el.querySelector(from)!.dispatchEvent(e);
+      return e;
+    };
+    return { page: f.componentInstance, el, escape };
+  }
+  it('closes only the list, which the browser does itself; the next Escape closes the box', () => {
+    const { page, escape } = setup();
+    // Left to the browser: a key the page takes for itself would keep the list open.
+    expect(escape('#line').defaultPrevented).toBe(false);
+    expect(page.closed).toBe(0);
+    escape('#disaster');
+    expect(page.closed).toBe(1);
+  });
+  it('closes only the portal’s own short list too', () => {
+    const { page, el, escape } = setup();
+    const list = el.querySelector('details')!;
+    list.open = true;
+    escape('#pdf');
+    expect(list.open).toBe(false);
+    expect(page.closed).toBe(0);
+    escape('summary');
+    expect(page.closed).toBe(1);
   });
 });

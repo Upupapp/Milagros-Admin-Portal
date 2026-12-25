@@ -27,7 +27,7 @@ export class BarangayFilterState {
  */
 @Component({
   selector: 'app-barangay-filter',
-  host: { '(document:click)': 'outside($event)', '(keydown.escape)': 'close(true)' },
+  host: { '(document:click)': 'outside($event)', '(keydown.escape)': 'escape($event)' },
   template: `
     <button type="button" class="vfield bfbtn" [class.on]="narrowed()" [attr.aria-expanded]="open()" aria-haspopup="dialog" (click)="toggle()">
       <span>Barangays</span><b>{{ label() }}</b><i class="cv" aria-hidden="true"></i>
@@ -104,6 +104,11 @@ export class BarangayFilter {
     // It opens toward whichever side has room, so it stays on screen when the row wraps.
     this.left.set(r.left + r.width / 2 < (globalThis.innerWidth ?? 0) / 2);
     this.open.set(true);
+  }
+  /** Escape closes the list, and only it when the button is in a box. */
+  escape(e: Event) {
+    if (this.open()) e.preventDefault();
+    this.close(true);
   }
   close(focus: boolean) {
     if (!this.open()) return;

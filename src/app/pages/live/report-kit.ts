@@ -98,7 +98,7 @@ export class Steps {
 @Component({
   selector: 'app-action-menu',
   imports: [Icon],
-  host: { '(document:click)': 'outside($event)', '(keydown.escape)': 'shut(true)' },
+  host: { '(document:click)': 'outside($event)', '(keydown.escape)': 'escape($event)' },
   template: `
     <details #menu>
       <summary><app-icon [name]="icon()" [size]="16" />{{ label() }}<app-icon name="down" [size]="14" /></summary>
@@ -126,6 +126,11 @@ export class ActionMenu {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected outside(e: Event) {
     if (!this.host.nativeElement.contains(e.target as Node)) this.shut(false);
+  }
+  /** Escape closes the list, and only it when the button is in a box. */
+  protected escape(e: Event) {
+    if (this.menu().nativeElement.open) e.preventDefault();
+    this.shut(true);
   }
   protected shut(focus: boolean) {
     const d = this.menu().nativeElement;

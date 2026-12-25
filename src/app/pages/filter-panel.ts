@@ -1,5 +1,6 @@
 import { Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
 import { Icon } from '../core/ui';
+import { listHasKey } from './dialog';
 
 let next = 0;
 
@@ -14,7 +15,7 @@ let next = 0;
 @Component({
   selector: 'app-filter-panel',
   imports: [Icon],
-  host: { class: 'fpanel', '(document:click)': 'outside($event)', '(document:keydown.escape)': 'close(true)' },
+  host: { class: 'fpanel', '(document:click)': 'outside($event)', '(document:keydown.escape)': 'escape($event)' },
   template: `
     <button type="button" class="fbtn" [class.on]="active() > 0" [attr.aria-expanded]="open()" [attr.aria-controls]="id" (click)="toggle()">
       <app-icon name="sliders" [size]="16" /><span>{{ label() }}</span>@if (active() > 0) {
@@ -97,6 +98,10 @@ export class FilterPanel {
 
   protected outside(e: Event) {
     if (this.open() && e.target instanceof Node && !this.host.contains(e.target)) this.open.set(false);
+  }
+  /** Escape closes a list that is open in the panel first, then the panel. */
+  protected escape(e: Event) {
+    if (!listHasKey(e)) this.close(true);
   }
   protected close(focus: boolean) {
     if (!this.open()) return;

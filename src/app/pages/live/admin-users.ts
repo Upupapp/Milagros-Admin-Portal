@@ -6,6 +6,7 @@ import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { grantLeftover } from '../../core/error-copy';
 import { BARANGAYS } from '../../core/barangays';
 import { tabByKey } from '../../core/nav';
+import { listHasKey } from '../dialog';
 import { PageFrame } from '../page-frame';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
@@ -213,7 +214,7 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
       <!-- UI audit (Kim, 21 Dec 2026): the table takes the full width; a person's access opens in a drawer from the right. -->
       @if (picked()) {
       <div class="scrim" (click)="closePerson()" aria-hidden="true"></div>
-      <aside class="card side drawer" role="dialog" aria-label="Selected person" (keydown.escape)="closePerson()">
+      <aside class="card side drawer" role="dialog" aria-label="Selected person" (keydown.escape)="escapePerson($event)">
         <button type="button" class="btn small shut" (click)="closePerson()">Close</button>
         @if (picked(); as u) {
           <div class="who"><span class="av" aria-hidden="true">{{ initials(u.name) }}</span><div class="wn"><h2>{{ u.name }}</h2><p>{{ u.email }}</p></div><span [class]="'pill tone-' + tone(u.disabled_at ? 'Turned off' : 'Active')">{{ u.disabled_at ? 'Turned off' : 'Active' }}</span></div>
@@ -866,6 +867,10 @@ export class LiveAdminUsers {
   /** Closes the person drawer (UI audit, 21 Dec 2026). */
   protected closePerson() {
     this.picked.set(null);
+  }
+  /** Escape closes a list that is open in the drawer first (its Role), then the drawer. */
+  protected escapePerson(e: Event) {
+    if (!listHasKey(e)) this.closePerson();
   }
   protected pick(u: AdminUser) {
     this.picked.set(u);

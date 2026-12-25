@@ -96,6 +96,27 @@ describe('manager and approver of a center (Kim, 16 Dec 2026)', () => {
     expect(document.activeElement).toBe(choose);
   });
 
+  it('live run L1.2 (25 Dec 2026): Escape asks before the people chosen are lost', async () => {
+    const { f, el, page, radio } = await card(team());
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    el.querySelector('button')!.click();
+    f.detectChanges();
+    radio(0, 'Staff One').click();
+    f.detectChanges();
+    const escape = () => {
+      el.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      f.detectChanges();
+    };
+    escape();
+    expect(ask).toHaveBeenCalledWith('Close and discard the people you chose?');
+    expect(page.picking()).toBe(true);
+    expect(page.manager()).toBe('one');
+    ask.mockReturnValue(true);
+    escape();
+    expect(page.picking()).toBe(false);
+    ask.mockRestore();
+  });
+
   it('someone who can’t see the families inside can’t be chosen, and says so when already named', async () => {
     const { f, el, radio, text } = await card(
       team({

@@ -147,9 +147,11 @@ export class CentreTeam {
   protected readonly dirty = computed(
     () =>
       !!(this.manager() || this.approver()) &&
-      (this.manager() !== this.only(this.team()?.managers) ||
-        this.approver() !== this.only(this.team()?.approvers) ||
-        this.lacking().some((p) => p.person_id === this.manager() || p.person_id === this.approver())),
+      (this.chose() || this.lacking().some((p) => p.person_id === this.manager() || p.person_id === this.approver())),
+  );
+  /** Someone else is chosen than the people saved now. */
+  private readonly chose = computed(
+    () => this.manager() !== this.only(this.team()?.managers) || this.approver() !== this.only(this.team()?.approvers),
   );
   /** Named already, without the access saving gives: Save works for them though nobody changes. */
   private readonly lacking = computed(() =>
@@ -192,6 +194,8 @@ export class CentreTeam {
   }
   close() {
     if (this.saving()) return;
+    // Escape, Close, Cancel and a press beside the box all come here.
+    if (this.chose() && !confirm('Close and discard the people you chose?')) return;
     this.picking.set(false);
     this.error.set('');
   }

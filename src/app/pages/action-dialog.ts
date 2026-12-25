@@ -17,6 +17,7 @@ import {
 } from '@angular/core';
 import { DECISION_COPY, DecisionContext, DecisionKind, Suggestion, fillRemark, placeholderAt, remarkProblem } from '../core/action-remarks';
 import { ApiError, FieldLabels, describeError, fieldProblems, plainProblem } from '../core/api-client';
+import { listHasKey } from './dialog';
 
 export type DecisionField = 'text' | 'guidance' | 'requirement';
 export type FieldErrors = Partial<Record<DecisionField, string>>;
@@ -337,6 +338,7 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
 
   protected onKey(e: KeyboardEvent) {
     if (e.key === 'Escape') {
+      if (listHasKey(e)) return;
       e.preventDefault();
       this.close();
       return;
