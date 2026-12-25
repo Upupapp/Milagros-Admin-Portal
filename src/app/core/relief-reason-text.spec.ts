@@ -1,6 +1,6 @@
 import { ApiError, describeError } from './api-client';
 import { plainRuleWords } from './relief-operation-projections';
-import { REASON_FALLBACK, giveLapsed, programStopped, reasonDetailTexts, reasonText, reasonTexts } from './relief-reason-text';
+import { REASON_FALLBACK, giveLapsed, openingTime, programStopped, reasonDetailTexts, reasonText, reasonTexts } from './relief-reason-text';
 
 describe('relief reason text', () => {
   it('turns a known code into a plain sentence that says who can fix it', () => {
@@ -64,6 +64,11 @@ describe('relief reason text', () => {
     expect(giveLapsed(chosen('2026-12-26T00:45:00.000Z'))).toBe('changed');
     // The family corrected its record in those minutes: choosing it again is exactly what helps.
     expect(giveLapsed(chosen('2026-12-26T00:55:00.000Z', 'corrected'))).toBe('changed');
+  });
+
+  it('names the hour an operation opens, unless it opens at midnight', () => {
+    expect(openingTime('2026-12-26T18:00:00+08:00')).toBe('26 Dec 2026, 6:00 PM');
+    expect(openingTime('2026-12-26T16:00:00.000Z')).toBe('27 Dec 2026');
   });
 
   it('never shows the server message or the code for an unknown code', () => {

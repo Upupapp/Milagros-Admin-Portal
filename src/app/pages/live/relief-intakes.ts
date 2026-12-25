@@ -32,7 +32,14 @@ import { reliefCell, rememberGive } from '../../core/relief-give-memo';
 import type { StaffDetail, StaffQueue } from '../../core/relief-intake-types';
 import { qtyUnit } from '../../core/relief-qty';
 import { familyTitle } from '../../core/relief-family';
-import { ENDED_OPERATION_LINE, giveLapsed, programStopped, reasonText, reliefOperationEnded } from '../../core/relief-reason-text';
+import {
+  ENDED_OPERATION_LINE,
+  giveLapsed,
+  openingTime,
+  programStopped,
+  reasonText,
+  reliefOperationEnded,
+} from '../../core/relief-reason-text';
 import { needsProgram } from '../../core/relief-needs-program';
 import { ChipRow, Icon } from '../../core/ui';
 import { reliefAppWord, reliefStageTone } from '../relief-steps';
@@ -163,7 +170,7 @@ export function requestSteps(
     opened = stage === 'under_review' || !!decision?.capabilities?.decline.allowed,
     changed = lapse === 'changed' && opened,
     stuck = lapse === 'stuck' && opened,
-    opensOn = lapse === 'early' ? fmtDate(decision!.mapping!.cycle.opens_at) : '',
+    opensOn = lapse === 'early' ? openingTime(decision!.mapping!.cycle.opens_at) : '',
     noHandout = handout?.approved.reasons.length ? programStopped(handout.approved.reasons) || 'changed' : '',
     unsettled = !!decision?.evaluation && decision.evaluation.status !== 'eligible',
     nextPack = decision?.allowance?.next_pack_date ? fmtDate(decision.allowance.next_pack_date + 'T00:00:00+08:00') : '';
@@ -228,7 +235,7 @@ export function requestSteps(
                     : changed
                       ? 'The family’s record, the program or its item changed. Choose what to give again in step 2, then decide.'
                       : opensOn
-                        ? `Its relief operation opens on ${opensOn}. Decide it from that day, or choose another operation in step 2.`
+                        ? `Its relief operation opens on ${opensOn}. Decide it from then, or choose another operation in step 2.`
                         : stuck
                           ? 'Nothing can be given from the choice in step 2 yet. What may be in the way is said below.'
                           : decision?.allowance?.reason_code === 'RELIEF_NOT_YET_ELIGIBLE'

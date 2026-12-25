@@ -158,9 +158,13 @@ export function projectAssessment(c: T.OperationContext, actorLabel: string): Re
       items: itemsOf(p.publication, p.items),
       // Ella (20 Dec 2026): staff choose the relief operation, the newest picked; each says the family's last pack.
       operations: operationChoices(p).map((o) => ({
-        ...(ruleHolds(o.publication, p.eligibility) ? {} : { renew: true }),
-        // Past its closing day an operation is still listed until someone closes it; nothing can be approved from it.
-        ...(Date.parse(o.cycle.closes_at) < Date.parse(c.server_time) ? { ended_on: o.cycle.closes_at } : {}),
+        // Past its closing day an operation is still listed until someone closes it. Nothing can be approved from it, but a
+        // request with no choice yet goes into it to be declined; a server from before 26 Dec refuses that.
+        ...(Date.parse(o.cycle.closes_at) < Date.parse(c.server_time)
+          ? { ended_on: o.cycle.closes_at, ...(p.eligibility ? {} : { shut: true }) }
+          : ruleHolds(o.publication, p.eligibility)
+            ? {}
+            : { renew: true }),
         id: o.cycle.id,
         label: o.cycle.label,
         latest: o.latest,

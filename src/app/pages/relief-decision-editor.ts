@@ -8,7 +8,7 @@ import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
 import { MAKE_UP_REASONS, type Decide, type MakeUpReason } from '../core/relief-coverage-types';
 import { decisionBasis, decisionBasisChanges, decisionOpen, RELIEF_NOTE_MAX } from '../core/relief-decision-model';
-import { ENDED_OPERATION_LINE, giveLapsed, programStopped, reasonDetailTexts, reasonText } from '../core/relief-reason-text';
+import { ENDED_OPERATION_LINE, giveLapsed, openingTime, programStopped, reasonDetailTexts, reasonText } from '../core/relief-reason-text';
 import { typedPart } from '../core/typed-work';
 import { decisionDraftKey, dropDecisionDraft, readDecisionDraft, saveDecisionDraft } from '../core/relief-decision-draft';
 import { Icon } from '../core/ui';
@@ -176,7 +176,7 @@ export class ReliefDecisionEditor {
   /** 26 Dec 2026: the day the chosen relief operation opens, while that is still to come; nothing is decided for it before. */
   readonly opensOn = computed(() => {
     const c = this.context();
-    return c.mapping && decisionOpen(c) && giveLapsed(c) === 'early' ? fmtDate(c.mapping.cycle.opens_at) : '';
+    return c.mapping && decisionOpen(c) && giveLapsed(c) === 'early' ? openingTime(c.mapping.cycle.opens_at) : '';
   });
   /** Live test G2.8: the words for an appeal (or decline) of an ended operation, where the decline is still taken. */
   protected readonly endedLine = ENDED_OPERATION_LINE;
@@ -201,7 +201,7 @@ export class ReliefDecisionEditor {
     if (this.operationEnded() || this.programArchived() || this.giveChanged() || this.recheckCoverage()) return [];
     if (this.opensOn())
       return [
-        `Its relief operation opens on ${this.opensOn()}. Decide the request from that day, or choose another operation on the What to give step.`,
+        `Its relief operation opens on ${this.opensOn()}. Decide the request from then, or choose another operation on the What to give step.`,
       ];
     const notes = this.context()
       .capabilities.approve.reasons.filter((r) => !(this.notYet() && r.code === 'MANUAL_DECISION_UNAVAILABLE'))
@@ -339,7 +339,7 @@ export class ReliefDecisionEditor {
         : this.giveChanged()
           ? this.againFirst()
           : this.opensOn()
-            ? `Its relief operation opens on ${this.opensOn()}. Decide the request from that day.`
+            ? `Its relief operation opens on ${this.opensOn()}. Decide the request from then.`
             : (this.declineNotes()[0] ?? 'Declining is not open for this request.');
     if (f.decision === 'decline' && !f.citizenReason.trim()) return 'Write the reason the resident will see.';
     if (f.note && !this.noteAllowed()) return 'Remove the staff note: your role can’t add one.';

@@ -1044,7 +1044,7 @@ describe('ReliefIntakesPage', () => {
       expect(states(steps('under_review', early({ coverage: { status: 'needs_verification' } })))).toBe('done done now later later');
       const s = steps('under_review', early());
       expect(states(s)).toBe('done done done now later');
-      expect(s[3].line).toBe('Its relief operation opens on 28 Dec 2026. Decide it from that day, or choose another operation in step 2.');
+      expect(s[3].line).toBe('Its relief operation opens on 28 Dec 2026. Decide it from then, or choose another operation in step 2.');
     });
 
     it('a choice made minutes ago that still can’t be given stays the chosen one: no step asks for it once more', () => {

@@ -46,7 +46,12 @@ describe('What to give: which operations can really be chosen (26 Dec 2026)', ()
       ]),
     );
     expect(ended.ended_on).toBe('2026-12-25T23:59:59+08:00');
-    expect(open.ended_on).toBeUndefined();
+    expect([open.ended_on, ended.shut]).toEqual([undefined, undefined]);
+    // Ended, it takes a request only to be declined, so a changed program doesn't matter there; an older server refuses it.
+    const left = read([{ id: 'november', closes_at: '2026-12-25T23:59:59+08:00', service: 1 }]);
+    expect(operations(left)[0].renew).toBeUndefined();
+    delete left.programs[0].eligibility;
+    expect(operations(left)[0].shut).toBe(true);
   });
 
   it('marks an allowance published before its program’s details or dates changed: the server takes no choice from it', () => {

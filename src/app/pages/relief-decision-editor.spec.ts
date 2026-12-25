@@ -855,10 +855,10 @@ describe('live test G2.8 (24 Dec 2026): the server says the relief operation has
     fixture.detectChanges();
     expect(button()).toBeUndefined();
     expect(words()).toContain('Its relief operation opens on 20 Oct 2026 · checked');
-    expect(words()).toContain('Decide the request from that day, or choose another operation on the What to give step.');
+    expect(words()).toContain('Decide the request from then, or choose another operation on the What to give step.');
     expect(words()).not.toContain('To decline:');
     page.update('decision', 'decline');
-    expect(page.decideBlocker()).toBe('Its relief operation opens on 20 Oct 2026. Decide the request from that day.');
+    expect(page.decideBlocker()).toBe('Its relief operation opens on 20 Oct 2026. Decide the request from then.');
     // Today's server doesn't open step 2 in an appeal, and refuses its decline: no button that leads nowhere.
     fixture.componentRef.setInput('context', changed(appeal(false), false));
     fixture.detectChanges();

@@ -8,7 +8,7 @@ import { FormsModule } from '@angular/forms';
 import { exactDecimalEquivalent, exactDecimalValid } from '../core/relief-stock-api';
 import type { Unit } from '../core/relief-stock-api';
 import type { EligibilityResult, MapIntakeForAssessment } from '../core/relief-program-proposal';
-import { reasonText } from '../core/relief-reason-text';
+import { openingTime, reasonText } from '../core/relief-reason-text';
 import { typedPart } from '../core/typed-work';
 import { qtyUnit } from '../core/relief-qty';
 
@@ -56,6 +56,8 @@ export interface AssessmentOperation {
   renew?: boolean;
   /** The day it ended. Nothing can be approved from it; a request with no choice yet goes into it only to be declined. */
   ended_on?: string;
+  /** It ended, and an older server takes no request into it any more, not even to be declined. */
+  shut?: boolean;
 }
 /** UI-owned labelled options. Exact normal transport is coordinated separately with backend. */
 export interface ReliefAssessmentContext {
@@ -166,7 +168,7 @@ export class ReliefAssessmentEditor {
   /** The chosen operation opens on a later day, said here, before the request is matched to it ('' when open). */
   readonly opensOn = computed(() => {
     const at = this.operation()?.opens_at;
-    return at && Date.parse(at) > Date.parse(this.context().server_time) ? fmtDate(at) : '';
+    return at && Date.parse(at) > Date.parse(this.context().server_time) ? openingTime(at) : '';
   });
   /** The operation picked for staff: the newest one open now, else the next to open; an ended one only when none is left. */
   private readonly best = computed(() => {
@@ -185,7 +187,7 @@ export class ReliefAssessmentEditor {
     if (op.id !== best?.id) return "An earlier operation is chosen. Keep it only if the family's relief belongs there.";
     if (op.latest) return "The newest is picked. Choose an earlier one that is still open only if the family's relief belongs there.";
     const next = this.operations().find((o) => o.latest && !o.ended_on)?.opens_at;
-    return 'The one running now is picked.' + (next ? ` The newest opens on ${fmtDate(next)}.` : '');
+    return 'The one running now is picked.' + (next ? ` The newest opens on ${openingTime(next)}.` : '');
   });
   /** What the family already got, shown under the operation so staff see it before they choose (Ella, 20 Dec 2026). */
   readonly pastNotice = computed(() => {
@@ -214,6 +216,7 @@ export class ReliefAssessmentEditor {
       !!this.operation() &&
       !!this.item() &&
       !this.operation()!.renew &&
+      !this.operation()!.shut &&
       !this.sameEnded() &&
       exactDecimalValid(this.quantity(), this.item()!.unit.precision) &&
       !this.allowanceProblem(),
@@ -240,6 +243,7 @@ export class ReliefAssessmentEditor {
     if (!this.program()) return 'Choose a program.';
     if (!this.operation()) return 'Choose the relief operation.';
     if (this.sameEnded()) return 'That relief operation has ended. Choose another one, or decline the request in step 4.';
+    if (this.operation()!.shut) return 'That relief operation has ended.';
     if (this.operation()!.renew) return 'Its allowance has to be published again first.';
     if (!this.item()) return 'Choose an item.';
     if (!this.quantity().trim()) return 'Enter the quantity.';
@@ -289,9 +293,11 @@ export class ReliefAssessmentEditor {
     const before = `Chosen before: ${was.program}, ${c.mapped?.item_label ?? was.item ?? 'its item'}: ${was.quantity}.`,
       now = c.programs.find((p) => p.key === c.mapped?.program_key);
     if (why === 'archived') return `${before} That program was archived. Choose another one.`;
-    // With none of them running, the line below the operation says what is left to do.
+    // Closed by hand, its program has nothing left to choose here; with none of them running, the line below says what to do.
     if (why === 'ended')
-      return `${before} That relief operation has ended.${!now || operationsOf(now).some((o) => !o.ended_on) ? ' Choose the one now running.' : ''}`;
+      return !now
+        ? `${before} That relief operation has ended, and its program has no running one.${c.programs.length ? ' Choose another program, or decline' : ' Decline'} the request in step 4.`
+        : `${before} That relief operation has ended.${operationsOf(now).some((o) => !o.ended_on) ? ' Choose the one now running.' : ''}`;
     if (!now) return `${before} That program gives no relief now. Choose another one.`;
     if (operationsOf(now).every((o) => o.renew)) return before;
     return `${before} The family’s record, the program or its item changed since. Check it below and save it again.`;

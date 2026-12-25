@@ -4,6 +4,8 @@
  * missing and who can fix it. Codes come from the backend's relief-rules, relief-coverage, relief-intake,
  * relief-physical and relief-qr modules (capability reasons, coverage gaps and error codes).
  */
+import { dateTime } from './dates';
+
 const ASK_ADMIN = 'Ask the Super Admin.';
 const SYSTEM = 'Contact the system administrator.';
 const RELOAD = 'Reload the page and check again.';
@@ -277,6 +279,8 @@ export function giveLapsed(
     minutesAgo = now - Date.parse(decision.mapping.recorded_at ?? '') < 10 * 60_000;
   return minutesAgo && !!family && family === decision.mapping.identity_fingerprint ? 'stuck' : 'changed';
 }
+/** When a relief operation opens: its day, with the hour unless that is midnight ("26 Dec 2026, 6:00 PM"). */
+export const openingTime = (at: string) => dateTime(at).replace(/, 12:00 AM$/, '');
 export function reasonText(code: string, permission?: string): string {
   if (code === 'MISSING_ACTION' && permission) return `You need the ${permission} permission for this step. ${ASK_ADMIN}`;
   return Object.hasOwn(TEXT, code) ? TEXT[code] : REASON_FALLBACK;

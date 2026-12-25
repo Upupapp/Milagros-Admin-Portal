@@ -396,6 +396,21 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
       expect(page.saveBlocker()).toBe('That relief operation has ended. Choose another one, or decline the request in step 4.');
     });
 
+    it('closed by hand, its program has nothing to choose here any more: another program, or a decline', async () => {
+      const other = { ...program(operation('storm relief')), key: 'storms' },
+        more = await show('ended', [other]);
+      expect(more.words).toContain('its program has no running one. Choose another program, or decline the request in step 4.');
+      TestBed.resetTestingModule();
+      expect((await show('ended', [])).words).toContain('its program has no running one. Decline the request in step 4.');
+    });
+
+    it('an older server takes nothing into an ended operation: it says what the request waits for', async () => {
+      const { page, words } = await show('', [program(operation('first flood', { ...ended, shut: true }))], null);
+      expect(words).toContain('Nothing can be saved into it either, so the request waits until a new relief operation is started');
+      expect(words).not.toContain('Save it only to decline');
+      expect(page.saveBlocker()).toBe('That relief operation has ended.');
+    });
+
     it('the running operation is picked over an ended one, though the ended one is newer', async () => {
       const { page, words } = await show('ended', [program(operation('first flood', ended), operation('second flood', { latest: false }))]);
       expect(page.cycleId()).toBe('second flood');
@@ -405,17 +420,17 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
     });
 
     it('the operation running now is picked over the newest one, which opens tomorrow', async () => {
-      const next = operation('second flood', { opens_at: '2026-10-19T00:00:00+08:00' }),
+      const next = operation('second flood', { opens_at: '2026-10-19T18:00:00+08:00' }),
         now = operation('first flood', { latest: false, opens_at: '2026-10-01T00:00:00+08:00' });
       const { page, words } = await show('', [program(next, now)], null);
       expect(page.cycleId()).toBe('first flood');
-      expect(words).toContain('The one running now is picked. The newest opens on 19 Oct 2026.');
+      expect(words).toContain('The one running now is picked. The newest opens on 19 Oct 2026, 6:00 PM.');
       expect(words).not.toContain('An earlier operation is chosen');
       // Alone, it is picked, and only its day is said.
       TestBed.resetTestingModule();
       const alone = await show('', [program(next)], null);
       expect(alone.page.cycleId()).toBe('second flood');
-      expect(alone.words).toContain('This relief operation opens on 19 Oct 2026.');
+      expect(alone.words).toContain('opens on 19 Oct 2026, 6:00 PM. The request can be approved from then, not before.');
       expect(alone.words).not.toContain('so the request goes into it');
     });
 
