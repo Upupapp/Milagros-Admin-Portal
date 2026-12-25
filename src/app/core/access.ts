@@ -1115,7 +1115,9 @@ export class AccessService {
    * `POST /auth/refresh` with the single-use refresh token: a new access token and a new refresh token, same
    * session. Only {@link ApiClient.refreshOnce} calls this, so concurrent expiries share one refresh (a refresh
    * token sent twice closes the session on the server: REFRESH_REUSED). False when it cannot renew; the caller
-   * then ends the session. It fails when the server gave no answer: the session goes on, and the next call renews it.
+   * then ends the session. It fails when the server gave no answer: the session goes on here, and the next call asks
+   * again. That renews it only when this request never arrived. When just the answer was lost, the server sees a spent
+   * token and closes the session, so the person signs in again.
    */
   private async renewSession(): Promise<boolean> {
     const s = this.session;

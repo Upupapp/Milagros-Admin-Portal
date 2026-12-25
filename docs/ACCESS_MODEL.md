@@ -63,8 +63,10 @@ audits the real actor.
 sign-in and renews with `POST /auth/refresh` a minute before expiry, or when a call answers 401. Concurrent calls
 share one refresh (`ApiClient.refreshOnce`), then retry once with the new token; a refresh token sent twice would
 close the session (REFRESH_REUSED). A refresh the server refuses signs the person out; one without an answer (a dropped
-connection, the server restarting) fails only the call that asked for it, and the next call renews. Both tokens stay in
-sessionStorage for the browser tab.
+connection, the server restarting) fails only the call that asked for it, and the next call asks again. That renews the
+session only when the first request never reached the server: when just its answer was lost, the token is already spent,
+the server closes the session (REFRESH_REUSED) and the person signs in again. Both tokens stay in sessionStorage for the
+browser tab.
 
 - **Tabs the portal opens use `noopener`.** A tab opened with an opener (for example `window.open('about:blank')`
   and `opener = null` afterwards) gets a copy of this tab's sessionStorage, and with it the tokens. The copy is made
