@@ -1155,7 +1155,8 @@ describe('center page: Readiness sends what Setup holds', () => {
     const el = fixture.nativeElement as HTMLElement;
     const approve = Array.from(el.querySelectorAll<HTMLButtonElement>('.dfoot button')).find((b) => b.textContent!.trim() === 'Approve')!;
     expect(approve.disabled).toBe(true);
-    expect(el.querySelector('p.note.bad')!.textContent).toContain('This can’t be approved: it was sent as the first opening count');
+    const notes = Array.from(el.querySelectorAll('p.note.bad')).map((n) => n.textContent);
+    expect(notes).toContainEqual(expect.stringContaining('This can’t be approved: it was sent as the first opening count'));
     expect(p.reviewApproveBlock()).toContain('“Keep the opening count on record”');
     const decide = vi.spyOn(rApi, 'decide');
     await p.decide('approved');

@@ -74,7 +74,7 @@
           <td>@if(outOn(r);as out){<span class="tag dot tone-blue out">{{out}}</span><span class="s">{{teamToDo(r)}}</span>}@else{<span [class]="'tag dot tone-'+(r.readiness_current?'green':'gold')">{{r.readiness_current?'Ready':'Needs a check'}}</span><span class="s">{{w(r.resource.readiness?.state)||'Not checked'}}</span>}</td>
           <td class="r" data-label="Available">{{r.available_quantity}} of {{r.resource.quantity}}@if(r.resource.reserved_quantity){<span class="s">{{r.resource.reserved_quantity}} out</span>}</td>
         </tr>}</tbody>
-    </table></div>}@else if(resourcesAt()){<p>No response teams or assets serve this barangay yet. Choose another barangay.</p><app-office-assignment-hint domain="command" ask="Why is this list empty?" what="This list" />}@else if(!busy()){<p>The teams of this barangay could not be read. Press Reload resources.</p>}
+    </table></div>}@else if(resourcesAt()||!barangayId()){<p>No response teams or assets serve this barangay yet. Choose another barangay.</p><app-office-assignment-hint domain="command" ask="Why is this list empty?" what="This list" />}@else if(!busy()){<p>The teams of this barangay could not be read. Press Reload resources.</p>}
     <div class="bfoot">@if(resourceCursor()){<button class="btn" [disabled]="busy()||writing()" (click)="loadResources(true)">Load more resources</button>}<button class="btn" [disabled]="busy()||writing()" (click)="loadResources()">Reload resources</button></div>
   </section>
   <aside class="bcard bpanel" aria-label="Selected resource">

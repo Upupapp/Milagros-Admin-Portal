@@ -815,6 +815,7 @@ describe('Edge matrix O6 (25 Dec 2026): the directory’s tiles count every cont
       return q.cursor ? { items: [due(2, far)], next_cursor: null } : { items: [due(1, far)], next_cursor: 'p2' };
     });
     const { fixture, page } = await setup('directory', { api: { list: list as unknown as Fn } });
+    page.context.update((c) => ({ ...c!, super_admin: true }));
     const el = fixture.nativeElement as HTMLElement,
       settle = (ready: () => boolean) =>
         until(

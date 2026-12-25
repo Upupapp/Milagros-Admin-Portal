@@ -974,7 +974,8 @@ export class LiveCentreProfiles {
       turn = ++this.opsRead,
       // A refresh gives way to an open box, and to the read that follows a save.
       stop = () => g !== this.generation || (again && (!!this.dialog() || turn !== this.opsRead));
-    let configId: string | null = null;
+    // On a refresh the setup is known already, so it is read again also when the people inside can't be.
+    let configId: string | null = again ? (this.readiness()?.centre.configuration_id ?? null) : null;
     if (!again) void this.loadTeams(g, id);
     if (this.canOpenReadiness()) {
       try {
