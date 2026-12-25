@@ -143,7 +143,7 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
         } @else if (!rows().length) {
           @if (onlySearch()) { <p class="say">No posts match your search.</p><button type="button" class="btn small" (click)="clear()">Clear search</button> }
           @else if (narrowed()) { <p class="say">No posts match these filters.</p><button type="button" class="btn small" (click)="clear()">Clear filters</button> }
-          @else { <p class="say">No posts yet.@if (canWrite()) { <a class="link" routerLink="/balita/balita-posts/new">Write the first one.</a> }</p> }
+          @else { <p class="say">No posts yet. @if (canWrite()) {<a class="link" routerLink="/balita/balita-posts/new">Write the first one.</a> }</p> }
         } @else {
           <ul class="rows">
             @for (p of rows(); track p.id) {

@@ -225,7 +225,7 @@ export function requestError(e: unknown): string {
                 <p class="muted">{{ cashierText() }}</p>
               }
               @if (d.payment.refund_due) {
-                <p class="refund"><span class="pill tone-gold">Refund due</span> {{ refundWhy() }} The {{ refundOffice() }} refunds it.@if (canOpenTransactions()) { <a class="link" routerLink="/payments/transactions" [queryParams]="{ status: 'refund_due' }">Refund it in Transactions</a> }</p>
+                <p class="refund"><span class="pill tone-gold">Refund due</span> {{ refundWhy() }} The {{ refundOffice() }} refunds it. @if (canOpenTransactions()) {<a class="link" routerLink="/payments/transactions" [queryParams]="{ status: 'refund_due' }">Refund it in Transactions</a> }</p>
               }
             }
             @case ('appeal') {

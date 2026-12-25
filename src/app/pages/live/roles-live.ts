@@ -148,7 +148,7 @@ const sortedArea = (c: RoleContacts | null | undefined): RoleContacts | null =>
           </div>
           @if (dirty()) {
             <div class="bar" role="region" aria-label="Unsaved changes">
-              <span>Not saved: {{ changedParts().join(', ') }}.@if (blockReason(); as b) { <b class="warn">{{ b }}</b> }</span>
+              <span>Not saved: {{ changedParts().join(', ') }}. @if (blockReason(); as b) {<b class="warn">{{ b }}</b> }</span>
               <span class="sp"></span>
               <button type="button" class="btn" [disabled]="saving()" (click)="discard()">Discard</button>
               <button type="button" class="btn primary" [disabled]="!canSave()" (click)="save()">{{ saving() ? 'Saving…' : 'Save role' }}</button>
