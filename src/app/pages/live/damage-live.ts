@@ -405,6 +405,18 @@ export class LiveDamagePage {
       earlier: h.action === 'submit' && h !== lastSent,
     }));
   });
+  /**
+   * Live run L2.4 (25 Dec 2026): on the Review page the history folds while a report waits for its first decision (it says
+   * only when it was sent); one that was returned before opens it, and so does a decided report or a history not read.
+   */
+  readonly historyOpen = computed(
+    () => this.bundle()?.assessment.status !== 'submitted' || !!this.historyError() || this.moments().some((m) => m.back),
+  );
+  /** Beside a folded history: the last thing that happened. */
+  readonly lastMoment = computed(() => {
+    const m = this.moments().at(-1);
+    return m ? m.label + ' ' + this.when(m.at) : '';
+  });
   /** An earlier sent version, opened from the History line. */
   readonly openSent = signal('');
   readonly sentThen = computed(() => this.history().find((h) => h.id === this.openSent()));

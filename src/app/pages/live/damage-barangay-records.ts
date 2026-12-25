@@ -26,7 +26,7 @@ type Part<T> = { state: 'reading' } | { state: 'failed' | 'denied' } | { state: 
 type Incidents = { rows: RegisterItem[]; more: boolean };
 type Evacuees = { families: { id: string; name: string; people: number }[]; people: number; more: boolean };
 type Earlier = { event: DamageEvent; report: DamageAssessment }[];
-type Relief = { releases: number; families: number; test: boolean };
+type Relief = { releases: number; families: number };
 
 /**
  * FI-34 (24 Dec 2026): damage review shows the barangay's other records, so a figure that doesn't fit its incidents,
@@ -41,8 +41,8 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
   selector: 'app-damage-barangay-records',
   imports: [RouterLink],
   template: `
-    <section class="card others" aria-labelledby="rv-o">
-      <h2 id="rv-o">Other records for Barangay {{ place() }}</h2>
+    <section class="card others" aria-labelledby="rv-o"><details [open]="open()">
+      <summary><h2 id="rv-o">Other records for Barangay {{ place() }}</h2></summary>
       <ul class="parts">
         @if (canIncidents()) {
           <li>
@@ -172,7 +172,7 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
                 @if (reliefValue(); as r) {
                   <p class="muted">
                     @if (r.releases) {
-                      Handed out {{ r.releases }} {{ r.releases === 1 ? 'time' : 'times' }}{{ r.test ? ' · test data' : '' }}
+                      Handed out {{ r.releases }} {{ r.releases === 1 ? 'time' : 'times' }}
                     } @else {
                       No relief handed out in this barangay for this disaster yet.
                     }
@@ -185,7 +185,7 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
             }
           </li>
         }
-      </ul>
+      </ul></details>
     </section>
   `,
   styles: [
@@ -193,9 +193,15 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
       :host { display: block; min-width: 0; }
       .others { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; padding: var(--s-4) var(--s-5) var(--s-5); }
       .others h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
-      .parts { display: grid; gap: var(--s-3); margin: 0; padding: 0; list-style: none; }
-      .parts > li { display: grid; gap: var(--s-1); padding-top: var(--s-3); border-top: 1px solid var(--line); }
-      .parts > li:first-child { padding-top: 0; border-top: 0; }
+      summary { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); cursor: pointer; list-style: none; }
+      summary::-webkit-details-marker { display: none; }
+      summary::after { content: 'Show'; flex: none; font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); }
+      details[open] > summary::after { content: 'Hide'; }
+      /* Side by side, one height a row; the last one takes the room left in its row, so there is no hole beside it. */
+      .parts { display: flex; flex-wrap: wrap; gap: var(--s-3); margin: var(--s-3) 0 0; padding: 0; list-style: none; }
+      .parts > li { flex: 1 1 13rem; display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); }
+      @media (max-width: 1180px) { .parts > li { flex-basis: calc(50% - var(--s-3)); } }
+      @media (max-width: 560px) { .parts > li { flex-basis: 100%; } }
       .phead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); }
       .phead b { font-weight: 500; color: var(--ink); }
       .fig { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); white-space: nowrap; }
@@ -214,6 +220,8 @@ export class DamageBarangayRecords {
   readonly barangayId = input.required<string>();
   /** The barangay's name as the report has it ("Tawad" or "Brgy. Tawad"). */
   readonly barangay = input.required<string>();
+  /** Unfolded: the reviewer still has a report to compare them with. */
+  readonly open = input(true);
   /** Every disaster the damage page knows: this one's start date, and the earlier ones. */
   readonly events = input<DamageEvent[]>([]);
 
@@ -386,7 +394,7 @@ export class DamageBarangayRecords {
       );
       if (signal?.aborted) return;
       const row = r.by_barangay.find((b) => b.barangay_id === this.barangayId());
-      this.relief.set({ state: 'read', value: { releases: row?.releases ?? 0, families: row?.families ?? 0, test: !!r.test_data } });
+      this.relief.set({ state: 'read', value: { releases: row?.releases ?? 0, families: row?.families ?? 0 } });
     } catch (e) {
       if (signal?.aborted) return;
       if (e instanceof ApiError && e.code === 'RELIEF_OFFICE_UNASSIGNED') this.reliefRefused.set(true);
