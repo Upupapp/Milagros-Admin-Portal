@@ -378,12 +378,16 @@ describe('transport admission: choosing what you recorded', () => {
     await until(() => !p.recent().length);
     expect(p.choices()).toEqual([]);
   });
-  it('says where the reference is, links there for evacuee staff, and lists the choices', async () => {
+  it.each([
+    ['who can use them', ['View', 'View evacuee needs', 'Register evacuees', 'Manage evacuation', 'Receive evacuation'], 2],
+    // 26 Dec 2026: both were shown to anyone who can open Evacuees, and each led to a page that said no.
+    ['but not for who can only look', ['View'], 0],
+  ])('says where the reference is, lists the choices, and links to check-in and the inbox for staff %s', async (_, evacuees, offered) => {
     const person = actor();
     person.tabs = {
       sakuna: {
         subs: ['command-and-response', 'evacuee-monitoring'],
-        items: { 'Command & response': ['View', 'Respond'], 'Evacuee monitoring': ['View'] },
+        items: { 'Command & response': ['View', 'Respond'], 'Evacuee monitoring': evacuees },
       },
     };
     const { fixture } = await setup({ own: true, rendered: true, person });
@@ -398,8 +402,11 @@ describe('transport admission: choosing what you recorded', () => {
     expect(text()).toContain('starts with ARRIVAL: or TRANSFER:');
     expect(text()).toContain('on the “checked in” card right after Check-in');
     const links = [...el.querySelectorAll('a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
-    expect(links).toContainEqual(['Check in a family', '/sakuna/evacuee-monitoring/checkin']);
-    expect(links).toContainEqual(['Receiving inbox', '/sakuna/evacuee-monitoring/receiving']);
+    const ways = [
+      ['Check in a family', '/sakuna/evacuee-monitoring/checkin'],
+      ['Receiving inbox', '/sakuna/evacuee-monitoring/receiving'],
+    ];
+    expect(links.filter(([, to]) => to?.startsWith('/sakuna/evacuee-monitoring'))).toEqual(ways.slice(0, offered));
   });
   // Sakuna live test S3.18 (25 Dec 2026): the reference was kept only in the browser that did the check-in.
   const listed = (over: Partial<AdmissionSourceItem> = {}): AdmissionSourceItem => ({

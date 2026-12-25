@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
+import { checkInStart } from '../../core/check-in-access';
 import { keepInAddress } from '../../core/address-filters';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfilesApi, ManagedCentre, normalizedReportedServices } from '../../core/centre-profiles-api';
@@ -414,16 +415,9 @@ export class SakunaCentresBoard {
   protected readonly chips = computed(() =>
     groupChips('evacuation-centres', this.access.current(), { '/sakuna/evacuation-centres': this.listed() ? this.inBrgy().length : null }),
   );
-  protected readonly canCheckIn = computed(
-    () =>
-      canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring') &&
-      can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Check in'),
-  );
   /** Check in starts at the family search (owner, 16 Dec 2026); someone who may not register families starts at the list. */
-  protected readonly checkInLink = computed(
-    () =>
-      '/sakuna/evacuee-monitoring' + (can(this.access.current(), 'sakuna', 'Evacuee monitoring', 'Register evacuees') ? '/checkin' : ''),
-  );
+  protected readonly checkInLink = computed(() => checkInStart(this.access));
+  protected readonly canCheckIn = computed(() => !!this.checkInLink());
   /** Add center: the profile editor's own rule (Edit centre profiles with private details, not while viewing as someone). */
   protected readonly canAdd = computed(() => {
     const p = this.access.current();

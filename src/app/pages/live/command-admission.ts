@@ -15,7 +15,8 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { AccessService, can, canOpenSub } from '../../core/access';
+import { AccessService, can } from '../../core/access';
+import { canReceive, checkInStart } from '../../core/check-in-access';
 import { ApiError, describeError } from '../../core/api-client';
 import { CommandBundle } from '../../core/command-api';
 import {
@@ -203,7 +204,9 @@ export class CommandAdmissionPanel {
     const c = this.context();
     return !!c?.link && c.authority.can_confirm && !this.correcting() && admissionTyped(this.draft());
   });
-  readonly canOpenEvacuees = computed(() => canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring'));
+  /** Where checking in a family starts for this person ('' when they can't), and whether the Receiving inbox opens for them. */
+  readonly checkIn = computed(() => checkInStart(this.access));
+  readonly receives = computed(() => canReceive(this.access));
   readonly canConfirm = computed(
     () =>
       !this.locked() &&

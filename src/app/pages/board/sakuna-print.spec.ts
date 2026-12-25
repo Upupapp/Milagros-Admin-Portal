@@ -513,7 +513,7 @@ describe("FE-27 printing a centre's evacuee roster", () => {
   });
 
   it('Connected modules (23 Dec 2026): with no one checked in, no greyed buttons, and the next step is Check in a family', async () => {
-    const { f } = setup(['View', 'View evacuee needs', 'Export reports', 'Check in'], true);
+    const { f } = setup(['View', 'View evacuee needs', 'Export reports', 'Register evacuees', 'Manage evacuation'], true);
     await until(
       () => (f.nativeElement.textContent ?? '').includes('No one is checked in'),
       () => f.detectChanges(),
@@ -522,6 +522,15 @@ describe("FE-27 printing a centre's evacuee roster", () => {
     expect(button(f.nativeElement, 'Download Excel')).toBeUndefined();
     expect(f.nativeElement.textContent).toContain('Nothing to fill in yet');
     expect(f.nativeElement.querySelector('a[href="/sakuna/evacuee-monitoring/checkin"]')!.textContent.trim()).toBe('Check in a family');
+  });
+
+  it('26 Dec 2026: the tick "Check in" alone gives no button, since the check-in page would say no', async () => {
+    const { f } = setup(['View', 'View evacuee needs', 'Export reports', 'Check in'], true);
+    await until(
+      () => (f.nativeElement.textContent ?? '').includes('Nothing to fill in yet'),
+      () => f.detectChanges(),
+    );
+    expect(f.nativeElement.textContent).not.toContain('Check in a family');
   });
 
   it('is not offered to someone who may not take the roster out (no Export reports)', async () => {
