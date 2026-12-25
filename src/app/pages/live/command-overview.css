@@ -285,6 +285,7 @@ summary {
    sentences fold into its Details, with its Open link beside it at the foot. */
 .phasecard {
   gap: var(--s-2);
+  container-type: inline-size;
 }
 .ohead h2 {
   margin: 0;
@@ -296,8 +297,20 @@ summary {
   font-size: var(--fs-xs);
   color: var(--muted);
 }
+/* Look check P2 (25 Dec 2026): the six phases stand in one row, or in rows of three or two; at 800 px "Closed" stood
+   alone in a second row. */
 .pipeline {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container (min-width: 26rem) {
+  .pipeline {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 48rem) {
+  .pipeline {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
 .pipeline li {
   gap: var(--s-0);

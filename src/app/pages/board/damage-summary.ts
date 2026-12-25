@@ -150,7 +150,7 @@ export function summaryNeeds(rows: DamageAssessment[], agg: DamageAggregate) {
     <section class="c" aria-labelledby="su-n">
       <header><h2 id="su-n">Needs</h2><app-icon name="box" [size]="20" /></header>
       @if (needs().length) {
-        <div class="scroll" tabindex="0" role="region" aria-label="Needs">
+        <div class="scroll fill" tabindex="0" role="region" aria-label="Needs">
           <ul class="needs">@for (x of needs(); track x.what + x.unit) {
             <li><div><span class="what">{{ x.what }}</span><small>@if (x.office) { Handed out by the {{ x.office }} · }@for (p of x.parts; track p.id; let last = $last) { <a [routerLink]="['/sakuna/damage-and-needs/capture', p.id]">{{ p.barangay }} {{ p.quantity ?? '–' }}</a>@if (!last) { · } }</small></div><b>{{ x.total }}</b><small>{{ x.unit }}</small></li>
           }</ul>
@@ -186,6 +186,8 @@ export function summaryNeeds(rows: DamageAssessment[], agg: DamageAggregate) {
     .needs li { display: grid; grid-template-columns: minmax(0, 1fr) auto 3.5rem; align-items: center; gap: var(--s-2); min-height: 3.6rem; padding: var(--s-1) 0; border-top: 1px solid var(--line); font-size: var(--fs-md); } .needs li:first-child { border-top: 0; }
     .needs div { min-width: 0; overflow-wrap: anywhere; } .needs .what { font-weight: 500; } .needs a { color: inherit; text-decoration: none; } .needs a:hover { color: var(--brand-700); text-decoration: underline; } .needs small { color: var(--slate); font-size: var(--fs-xs); } .needs div small { display: block; } .needs b { font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
     .needs .off { grid-template-columns: minmax(0, 1fr) 2rem; color: var(--slate); } .needs u { border-radius: var(--s-1); }
+    /* Look check P2 (25 Dec 2026): two needs left half of the card empty; a few rows share its height. */
+    .fill { display: grid; } .fill .needs { display: grid; grid-auto-rows: minmax(3.6rem, 1fr); }
     @media (max-width: 1180px) { :host { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 22.5rem; } .fam { grid-row: auto; grid-column: 1 / -1; order: 1; } }
     @media (max-width: 700px) { :host { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; } .fam { order: 0; max-height: 34rem; } .squares { flex: none; grid-auto-rows: var(--s-6); } }
   `,

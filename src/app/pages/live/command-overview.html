@@ -1,7 +1,7 @@
 <!-- Round 5 board 39 A (owner's pick): the phase strip, then the four sources as equal cards, each with its state, large
      figures, a Details fold holding the sentences that were on the card, and its Open link. -->
 <section class="card stack phasecard" aria-labelledby="overview-title">
-  <header class="ohead"><h2 id="overview-title">Incidents by phase</h2><p class="ohint">+n shows on a phase that rose since you looked</p></header>
+  <header class="ohead"><h2 id="overview-title">Incidents by phase</h2>@if(rose()){<p class="ohint">The + shows how many more than when you last looked</p>}</header>
   @if(!supported()){<p class="note warn" role="status">Centers, relief stock and advisories can’t be read now. Incidents and response resources are still shown below.</p>}
   <!-- UI review FE-06 (3 Dec 2026): a figure nobody has reported is "—" with "Not reported yet" under it, never "Unavailable" in display type. -->
   <ol class="pipeline" aria-label="Incidents by phase">@for(phase of phases;track phase[0]){<li [attr.data-phase]="phase[0]" [class.hot]="phase[0]==='received'&&(overview().phases[phase[0]]??0)>0"><span class="pl"><span class="pdot" aria-hidden="true"></span>{{phase[1]}}</span><span class="pn"><b>{{overview().phases[phase[0]]??0}}</b>@if(rise(phase[0]);as n){<span class="pill plain tone-gold rise">+{{n}}<span class="sr-only"> more in this phase than when you looked</span></span>}</span></li>}</ol>

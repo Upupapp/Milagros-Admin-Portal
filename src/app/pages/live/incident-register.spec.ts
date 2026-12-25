@@ -710,7 +710,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     // FE-01: the four figures are the board banner's cards (label, then value).
     await t.settle(() => t.body.querySelectorAll('.bfigs .bfig').length === 4);
     const figs = Array.from(t.body.querySelectorAll('.bfigs .bfig')).map((x) => x.textContent!.replace(/\s+/g, ' ').trim());
-    expect(figs).toEqual(['Reports in range3', 'From residents (app)1', 'Entered by staff1', 'Older app, not adopted1']);
+    expect(figs).toEqual(['Reports in range3', 'From residents (app)1', 'Entered by staff1', 'From the older app1']);
     // No dates chosen: the figures use the register's own 90 days, so they match the list.
     const q = new URLSearchParams(t.calls('/staff/sakuna-analytics/incidents')[0].search);
     expect(q.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -976,7 +976,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     const source = t.body.querySelector<HTMLSelectElement>('select[aria-label="Filter by source"]')!;
     source.value = 'resident';
     source.dispatchEvent(new Event('change'));
-    await t.settle(() => t.text().includes('Older app, not adopted: not included by your filter'));
+    await t.settle(() => t.text().includes('From the older app: not included by your filter'));
     expect(t.text()).toContain('Entered by staff: not included by your filter');
     expect(t.text()).not.toContain('not in your access');
     expect(t.text()).not.toContain('(your access)');

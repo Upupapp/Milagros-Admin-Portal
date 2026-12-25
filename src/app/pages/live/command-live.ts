@@ -1192,6 +1192,21 @@ export class LiveCommandPage {
     );
     return sentHere ? 'Already sent to this incident' : 'On another incident';
   }
+  /**
+   * Look check P2 (25 Dec 2026): on the Teams list a team that was out read "Ready to send" in green. Where it is, by the
+   * incident's number; '' while it can be sent. A team can also be held back by one of its people who is out with another.
+   */
+  outOn(r: CommandResourceBundle): string {
+    if (!this.busyElsewhere(r)) return '';
+    const at = r.allocated_to ?? [],
+      refs = at.map((a) => a.reference).filter(Boolean);
+    return (at.length && !at.some((a) => a.unit_reserved) ? 'Its people are out on ' : 'Out on ') + (refs.join(', ') || 'an incident');
+  }
+  /** What is left to do for a team. One that comes back from an incident needs a new check; the server asks for it. */
+  teamToDo(r: CommandResourceBundle): string {
+    if (this.outOn(r)) return r.resource.reserved_quantity ? 'Check it when it is back' : 'Wait until its people are back';
+    return r.reason ? this.readinessWord(r) : 'Nothing';
+  }
   /** QA flow 05: a capability refusal names what is still missing, by capability, quantity and unit. */
   private shortfallText(e: ApiError): string | null {
     const d = (e.details ?? {}) as {

@@ -145,6 +145,8 @@ export class CommandOverviewPanel {
     if (!s) return 0;
     return Math.max(0, (this.overview().phases[phase] ?? 0) - (s[phase] ?? 0));
   }
+  /** Some phase shows a +, so the line that explains it is there too. */
+  readonly rose = computed(() => this.phases.some(([phase]) => this.rise(phase) > 0));
   readonly supported = computed(() => this.overview().contract === 'command-operational-overview-v1' && time(this.overview().checked_at));
   readonly centres = computed(() => (this.supported() ? source(this.overview().centres, centreData) : null));
   readonly stock = computed(() => (this.supported() ? source(this.overview().stock, stockData) : null));

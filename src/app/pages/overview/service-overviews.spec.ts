@@ -485,6 +485,19 @@ describe('DB-23 Tulong overview', () => {
     expect(done.querySelector('a')).toBeNull();
   });
 
+  it('Look check P2 (25 Dec 2026): five stages and Released are six cards that stay in one row or in rows of three', async () => {
+    const strip = (el: HTMLElement) => el.querySelector('app-stage-strip ol')!;
+    const five = await render(TulongOverview, TULONG());
+    expect(strip(five.el).querySelectorAll('li').length).toBe(5);
+    expect(strip(five.el).classList.contains('six')).toBe(false);
+    TestBed.resetTestingModule();
+    const t = TULONG(),
+      last = { status: 'Mark to Release', open: 1, days_in_stage: spread(5, 1), oldest: null };
+    const six = await render(TulongOverview, { ...t, queue: ok({ ...t.queue.data, stages: [...t.queue.data.stages, last] }) });
+    expect(strip(six.el).querySelectorAll('li').length).toBe(6);
+    expect(strip(six.el).classList.contains('six')).toBe(true);
+  });
+
   it('owner, 30 Nov 2026: four cards in one row, filed, people served, cash released and waiting for release', async () => {
     const { el, tile } = await render(TulongOverview, TULONG());
     const cards = Array.from(el.querySelectorAll('section.kpis .tile'));

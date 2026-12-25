@@ -246,8 +246,9 @@ fieldset.plain {
   color: var(--brand-700);
   font-weight: 500;
 }
+/* Look check P2 (25 Dec 2026): on a phone the name had 45 px beside the button; the button goes under it instead. */
 .reporter .who {
-  flex: 1;
+  flex: 1 1 10rem;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -270,7 +271,7 @@ fieldset.plain {
   background: var(--brand-wash);
 }
 .fixcta > div {
-  flex: 1;
+  flex: 1 1 10rem;
   display: flex;
   flex-direction: column;
   gap: var(--s-1);
@@ -461,11 +462,11 @@ fieldset.plain {
 .pagehead .back:hover {
   color: var(--brand-700);
 }
-/* Owner (17 Dec 2026, "put this in one row only"): title, pills and reference on one line. A title too long for the row
-   ends in "…" (the whole title shows on hover); only a phone-sized screen lets the row wrap. */
+/* Owner (17 Dec 2026, "put this in one row only"): title, pills and reference on one line when they fit. Look check P2
+   (25 Dec 2026): a longer title was cut, to "Floo…" at 800 px; it is read whole, with the pills and reference after it. */
 .ctitle {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2) var(--s-3);
   min-width: 0;
@@ -473,17 +474,7 @@ fieldset.plain {
 .ctitle h1 {
   flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-@media (max-width: 720px) {
-  .ctitle {
-    flex-wrap: wrap;
-  }
-  .ctitle h1 {
-    white-space: normal;
-  }
+  overflow-wrap: anywhere;
 }
 /* E2E round 7 (11 Dec 2026): the type, rating and phase pills stay together beside the title; the phase pill no longer
    drops onto a line of its own. A long title wraps inside its own space. */
@@ -493,8 +484,7 @@ fieldset.plain {
   align-items: center;
   gap: var(--s-2);
 }
-/* One row (designer, 15 Dec 2026; owner, 17 Dec 2026): the pills and the reference keep their full width; the title
-   gives way first. */
+/* The pills and the reference keep their full width. */
 .ctitle .csub {
   white-space: nowrap;
 }
@@ -2528,4 +2518,8 @@ textarea.growing {
 .intake > app-possible-duplicates {
   display: block;
   margin-top: var(--s-3);
+}
+/* Look check P2 (25 Dec 2026): where a team is out can name more than one incident, so this tag may wrap. */
+.tag.out {
+  white-space: normal;
 }

@@ -36,7 +36,7 @@ const MIN_N = 5;
   selector: 'app-stage-strip',
   imports: [RouterLink, Icon],
   template: `
-    <ol class="strip" [attr.aria-label]="label()">
+    <ol class="strip" [class.six]="rows().length + (done() ? 1 : 0) === 6" [attr.aria-label]="label()">
       @for (s of rows(); track s.status; let i = $index) {
         <li [class.big]="s.status === largest()" [class.slow]="s.status === slowest() && s.status !== largest()">
           <span class="st"><span class="nm">{{ i + 1 }} · {{ statusText(s.status) }}</span>@if (s.status === largest()) { <span class="pill plain tone-brand-soft">Largest</span> }@if (s.status === slowest()) { <span class="pill plain tone-gold">Slowest</span> }</span>
@@ -60,7 +60,10 @@ const MIN_N = 5;
     </ol>
   `,
   styles: `
+    :host { display: block; container-type: inline-size; }
     .strip { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
+    /* Look check P2 (25 Dec 2026): six steps stand in one row or in two rows of three; at 800 px "Released" stood alone in a second row. */
+    @container (min-width: 26rem) and (max-width: 51.99rem) { .strip.six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     li { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border-radius: var(--r-md); background: var(--white); border: 1px solid var(--line); border-top: 3px solid var(--line); min-width: 0; }
     li.big { border-top-color: var(--brand); } li.slow { border-top-color: var(--gold); }
     li.done { background: var(--green-50); border-top-color: var(--green); }
