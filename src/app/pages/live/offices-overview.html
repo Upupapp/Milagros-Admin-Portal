@@ -1,0 +1,364 @@
+<app-page-frame
+  [tab]="tab"
+  active="permissions"
+  title="Who has which offices"
+  desc="In Sakuna, staff see only the records of the offices set for them. Here you see who can open a section but has no office there."
+  [live]="api.live"
+  [backTo]="back"
+>
+  @if (gate() === 'ok' && !review()) {
+  <div besideTabs class="segbar views" role="group" aria-label="Show by">
+    <button type="button" [attr.aria-pressed]="view() === 'people'" (click)="setView('people')">People</button>
+    <button type="button" [attr.aria-pressed]="view() === 'offices'" (click)="setView('offices')">Offices</button>
+  </div>
+  } @if (gate() === 'ok' && !review()) {
+  <app-as-of besideTabs [at]="at()" [busy]="busy()" label="Read the offices again" (again)="load()" />
+  }
+</app-page-frame>
+
+@if (gate() !== 'ok') {
+<section class="card gate">
+  <h2>You can't open this page yet</h2>
+  <p>
+    @if (gate() === 'permissions') { It needs "Permissions" with View among what you can do. } @else { It needs "Admin users" among what you
+    can do: the list of staff comes from there. } Ask the Super Admin if you need it.
+  </p>
+</section>
+} @else { @if (!api.live) {
+<p class="msg warn" role="note"><b>Sample data.</b> Sample offices, kept in this browser only. Nothing is sent.</p>
+} @if (error() && ready()) {
+<p class="msg bad" role="alert">{{ error() }} <button type="button" class="btn small" [disabled]="busy()" (click)="load()">Try again</button></p>
+} @if (old()) {
+<p class="msg warn" role="status">{{ old() }} <button type="button" class="btn small" [disabled]="busy()" (click)="load()">Try again</button></p>
+} @if (review(); as people) {
+
+<!-- The preview, and after Save the answer for each person in the same place. -->
+<section class="card rv" aria-labelledby="rv-h">
+  <div class="intro">
+    <h2 id="rv-h" tabindex="-1">{{ reviewTitle() }}</h2>
+    @if (!fill()) {
+    <p class="muted">
+      @if (people.length === 1) { Check it, then save. } @else { Check the list, then save it in one go. } Someone who already has an office
+      keeps it.
+    </p>
+    @if (rolesUnread()) {
+    <p class="msg warn" role="status">
+      The roles couldn't be read, so nothing is filled in from them.
+      <button type="button" class="btn small" [disabled]="busy()" (click)="readRoles()">Try again</button>
+    </p>
+    } @else if (!api.mayReadRoles()) {
+    <p class="msg" role="note">Roles isn't among what you can do, so nothing is filled in from them. Choose each office here.</p>
+    } }
+  </div>
+  <ul class="rvlist">
+    @for (p of people; track p.who.person_id) { @if (!fill() || linesOf(p).length) {
+    <li [class.off]="!fill() && p.given.length && !p.on">
+      @if (p.given.length && !fill() && people.length > 1) {
+      <label class="name tick">
+        <input type="checkbox" [checked]="p.on" (change)="change(p, { on: $any($event.target).checked })" />
+        <span><b>{{ p.who.name }}</b><small>{{ p.who.role }}</small></span>
+      </label>
+      } @else {
+      <div class="name"><b>{{ p.who.name }}</b><small>{{ p.who.role }}</small></div>
+      }
+      <div class="gets">
+        @for (g of grouped(linesOf(p)); track g.key) {
+        <div class="get">
+          <p><span class="in">{{ g.sections }}</span><b>{{ g.offices }}</b></p>
+          @if (fill()) {<span class="pill" [class]="'pill ' + states[g.line.state].tone">{{ states[g.line.state].words }}</span>}
+          @if (g.line.why) {<p class="why">{{ g.line.why }}</p>}
+        </div>
+        } @if (p.hand.length && !fill()) {
+        <label class="field">
+          <span class="in">{{ sectionsOf(p.hand) }}</span>
+          <select [attr.aria-label]="'Office for ' + p.who.name + ' in ' + sectionsOf(p.hand)" (change)="change(p, { pick: $any($event.target).value })">
+            <option value="" [selected]="!p.pick">Choose an office</option>
+            @for (o of offices(); track o.id) {
+            <option [value]="o.id" [selected]="p.pick === o.id">{{ o.name }}</option>
+            }
+          </select>
+          @if (p.why) {<span class="why">{{ p.why }}</span>}
+        </label>
+        }
+      </div>
+    </li>
+    } }
+  </ul>
+  @if (alsoChosen()) {
+  <p class="muted">Their {{ alsoChosen() }} are chosen on each person's own page, under Offices.</p>
+  }
+  <!-- It stays in sight under a long list: what happens now, and the buttons. -->
+  <div class="foot" id="rv-foot" tabindex="-1">
+    <div class="says" role="status">
+      @if (outcome(); as o) { @if (o.tone === 'good') {
+      <p [appDidNote]="o.text">{{ o.text }}</p>
+      } @else {
+      <p class="msg" [class.warn]="o.tone === 'warn'">{{ o.text }}</p>
+      } } @else if (!saveCount()) {
+      <p class="muted">{{ people.length === 1 ? 'Choose an office first.' : 'Tick someone or choose an office first.' }}</p>
+      } @else {
+      <p class="muted">{{ saveCount() === people.length ? 'Nobody else is changed.' : 'The others stay without an office.' }}</p>
+      }
+    </div>
+    <div class="btns">
+      @if (fill(); as f) { @if (f.running()) {
+      <button type="button" class="btn" (click)="f.stop()">Stop</button>
+      } @else {
+      <button type="button" class="btn" [class.primary]="!goOn()" (click)="closeReview()">{{ goOn() ? 'Close' : 'Done' }}</button>
+      @if (goOn()) {<button type="button" class="btn primary" (click)="save()">{{ goOn() }}</button>} } } @else {
+      <button type="button" class="btn" (click)="closeReview()">Cancel</button>
+      <button type="button" class="btn primary" [disabled]="!saveCount()" (click)="save()">
+        {{ people.length === 1 ? 'Save' : 'Save for ' + num(saveCount()) + (saveCount() === 1 ? ' person' : ' people') }}
+      </button>
+      }
+    </div>
+  </div>
+</section>
+} @else if (!ready()) {
+<app-list-state [loading]="busy()" [error]="error()" what="the staff and their offices" (retry)="load()" />
+} @else {
+
+<div class="secbox">
+<div class="secs" [class.four]="cards().length === 4" role="group" aria-label="Sakuna sections">
+  @for (c of cards(); track c.d.key) {
+  <button
+    type="button"
+    class="sec"
+    [class.need]="c.state === 'ok' && c.n"
+    [disabled]="c.state === 'denied' || c.state === 'reading' || (c.state === 'failed' && busy())"
+    [attr.aria-pressed]="c.state === 'ok' ? section() === c.d.key : null"
+    (click)="choose(c)"
+  >
+    <span class="nm">{{ c.d.label }}</span>
+    @switch (c.state) { @case ('reading') {
+    <span class="cap">Reading…</span>
+    } @case ('denied') {
+    <span class="cap">Not in your access</span>
+    } @case ('failed') {
+    <span class="cap">It couldn't be read. <u>Try again</u></span>
+    } @default {
+    <b class="fig">{{ num(c.n) }}</b>
+    @if (view() === 'offices') {
+    <span class="cap">{{ c.n === 1 ? 'office has nobody' : 'offices have nobody' }}</span><span class="of">of {{ num(c.all) }}</span>
+    } @else {
+    <span class="cap">{{ c.n === 1 ? 'needs an office' : 'need an office' }}</span
+    ><span class="of">{{ c.all ? 'of ' + num(c.all) + ' who can open it' : 'Nobody can open it yet' }}</span>
+    } } }
+  </button>
+  }
+</div>
+</div>
+@if (notMine()) {
+<p class="muted">Only the Super Admin sees and sets the offices for {{ notMine() }}.</p>
+}
+
+<!-- What stands out now, and the one thing to do about it. -->
+@if (cols().length) { @if (view() === 'people') {
+<section class="strip" [class.good]="!need().n">
+  <app-icon [name]="need().n ? 'alert' : 'check'" [size]="22" />
+  <div class="says">
+    @if (need().n) {
+    <h2>
+      {{ num(need().n) }} {{ need().n === 1 ? 'person sees' : 'people see' }} an empty {{ here() ? 'list in ' + here()!.label : 'list' }}
+    </h2>
+    <p>
+      They can open {{ here() ? 'it' : 'a Sakuna section' }} but have no office there.@if (need().self) {
+      <span> {{ need().n === 1 ? 'That is you' : 'One of them is you' }}: ask another administrator to set yours.</span> } @if (need().fix.length &&
+      !api.mayChange()) {
+      <span>
+        {{ access.viewingAs() ? 'You are looking at the portal as someone else. Go back to your own view to change this.' : 'You can look only.
+        Ask the Super Admin if you need to change this.' }}</span
+      >
+      }
+    </p>
+    } @else if (need().none) {
+    <h2>Nobody is waiting for an office{{ here() ? ' in ' + here()!.label : '' }}</h2>
+    <p>{{ num(need().none) }} {{ need().none === 1 ? 'person has' : 'people have' }} none, because their role is set to no office there.</p>
+    } @else if (anyone()) {
+    <h2>Everyone who can open {{ here() ? here()!.label : 'a Sakuna section' }} has an office there</h2>
+    } @else {
+    <h2>Only the Super Admin can open {{ here() ? here()!.label : 'these sections' }} now</h2>
+    } @if (unread().length) {
+    <p>Not counted here, because it couldn't be read: {{ unread()[0].d.label }}@if (unread().length > 1) {<span> and {{ num(unread().length - 1) }} more</span>}.</p>
+    }
+  </div>
+  @if (need().fix.length && api.mayChange()) {
+  <button type="button" class="btn primary" (click)="open()">{{ need().fix.length === 1 ? 'Give them an office' : 'Give them all an office' }}</button>
+  }
+</section>
+} @else if (offices().length) {
+<section class="strip" [class.good]="!nobodies()">
+  <app-icon [name]="nobodies() ? 'alert' : 'check'" [size]="22" />
+  <div class="says">
+    @if (nobodies()) {
+    <h2>{{ num(nobodies()) }} {{ nobodies() === 1 ? 'office has' : 'offices have' }} nobody{{ here() ? ' in ' + here()!.label : ' in any section' }}</h2>
+    <p>Only the Super Admin sees their records. To give someone such an office, open that person under People.</p>
+    } @else {
+    <h2>Every office has someone{{ here() ? ' in ' + here()!.label : '' }}</h2>
+    }
+  </div>
+</section>
+} }
+
+<section class="card list" aria-labelledby="ov-h">
+  <div class="top">
+    <h2 id="ov-h" tabindex="-1">{{ view() === 'people' ? 'Staff' : 'Offices' }}{{ here() ? ' in ' + here()!.label : '' }}</h2>
+    <div class="filters">
+      <label class="srch"
+        ><app-icon name="search" [size]="16" /><span class="sr-only">{{ view() === 'people' ? 'Search by name or role' : 'Search by office' }}</span
+        ><input
+          type="search"
+          maxlength="100"
+          autocomplete="off"
+          [placeholder]="view() === 'people' ? 'Search by name or role' : 'Search by office'"
+          [value]="view() === 'people' ? q() : officeQ()"
+          (input)="search($any($event.target).value)"
+      /></label>
+      @if (view() === 'people') {
+      <label class="vfield office"
+        ><span>Office</span>
+        <select (change)="setOffice($any($event.target).value)">
+          <option value="" [selected]="!officeOn()">All offices</option>
+          @for (o of offices(); track o.id) {
+          <option [value]="o.id" [selected]="officeOn()?.id === o.id">{{ o.name }}</option>
+          }
+        </select>
+      </label>
+      <label class="vfield"
+        ><span>Show</span>
+        <select (change)="setShow($any($event.target).value)">
+          @for (s of shows(); track s.key) {
+          <option [value]="s.key" [selected]="show() === s.key">{{ s.words }} ({{ num(s.n) }})</option>
+          }
+        </select>
+      </label>
+      } @else {
+      <label class="vfield"
+        ><span>Show</span>
+        <select (change)="setShow($any($event.target).value)">
+          <option value="all" [selected]="showOffices() === 'all'">All offices ({{ num(offices().length) }})</option>
+          <option value="nobody" [selected]="showOffices() === 'nobody'">With nobody ({{ num(nobodies()) }})</option>
+          <option value="someone" [selected]="showOffices() === 'someone'">With someone ({{ num(offices().length - nobodies()) }})</option>
+        </select>
+      </label>
+      } @if (filtered()) {
+      <button type="button" class="btn small" (click)="clear()">Clear</button>
+      }
+    </div>
+    <app-pager [total]="view() === 'people' ? list().length : officeList().length" [size]="size" [(page)]="page" label="Pages of the list" />
+  </div>
+
+  @if (!cols().length) {
+  <app-list-state [error]="cantRead()" [loading]="busy()" what="the offices" (retry)="load()" />
+  } @else if (view() === 'people') { @if (visible().length) {
+  <div class="tbl" [class.one]="!!here()">
+    <table>
+      <caption class="sr-only">
+        Which offices each staff member has{{ here() ? ' in ' + here()!.label : ', by Sakuna section' }}
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Staff member</th>
+          @for (d of cols(); track d.key) {
+          <th scope="col">{{ here() ? 'Offices' : d.label }}</th>
+          } @if (acts()) {
+          <th scope="col"><span class="sr-only">Give an office</span></th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (p of visible(); track p.who.person_id) {
+        <tr>
+          <th scope="row">
+            <a routerLink="/access/permissions/office-access" [queryParams]="{ person: p.who.person_id, domain: here()?.key }">{{ p.who.name }}</a>
+            @if (p.who.disabled_at) {<span class="pill plain tone-slate">Turned off</span>}
+            <small>{{ p.who.role }}</small>
+          </th>
+          @if (p.who.super_admin && !p.who.disabled_at) {
+          <td class="every" [attr.colspan]="cols().length">Sees every office</td>
+          } @else { @for (c of p.cells; track c.d.key) {
+          <td [attr.data-label]="here() ? 'Offices' : c.d.label" [class.no]="!c.ids.length && (c.state === 'closed' || c.state === 'off')">
+            @switch (c.state) { @case ('needs') {
+            <span class="need">Needs an office</span>
+            } @case ('by-role') {
+            <span class="muted">None, as their role sets</span>
+            } @default { @if (c.ids.length) {
+            <span [class.muted]="c.state !== 'has'" [attr.title]="here() ? null : officeWords(c.ids)">{{ here() ? officeWords(c.ids) : shortWords(c.ids) }}</span>
+            @if (c.state === 'waiting') {<small>Can't open it yet</small>} @else if (here() && c.state === 'has' && beside(c)) {<small>{{ beside(c) }}</small>}
+            } @else {
+            <span aria-hidden="true">–</span><span class="sr-only">Can't open it</span>
+            } } }
+          </td>
+          } } @if (acts()) {
+          <td class="act">
+            @if (mayGive(p)) {
+            <button type="button" class="btn small" [attr.aria-label]="'Give ' + p.who.name + ' an office'" (click)="open(p.who.person_id)">Give an office</button>
+            } @else if (p.self && !p.who.super_admin) {<small>This is you</small>}
+          </td>
+          }
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  } @else {
+  <app-list-state
+    icon="search"
+    [empty]="
+      officeOn() && !q().trim()
+        ? 'Nobody in this list has the ' + officeOn()!.name + '.'
+        : q().trim()
+          ? 'No staff member matches these filters.'
+          : show() === 'needs'
+            ? 'Nobody needs an office here.'
+            : 'Nobody is in this list.'
+    "
+    [hint]="officeOn() && !q().trim() ? 'The Super Admin sees the records of every office.' : ''"
+  />
+  } } @else { @if (visibleOffices().length) {
+  <div class="tbl offs" [class.one]="!!here()">
+    <table>
+      <caption class="sr-only">
+        How many people see the records of each office{{ here() ? ' in ' + here()!.label : ', by Sakuna section' }}
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Office</th>
+          @for (d of cols(); track d.key) {
+          <th scope="col">{{ here() ? 'Who sees its records' : d.label }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (o of visibleOffices(); track o.office.id) {
+        <tr>
+          <th scope="row">{{ o.office.name }}</th>
+          @for (b of o.by; track b.d.key) {
+          <td [attr.data-label]="here() ? 'Who sees its records' : b.d.label">
+            @if (b.who.length) {
+            <button
+              type="button"
+              class="link"
+              [attr.aria-label]="(b.who.length === 1 ? '1 person sees' : num(b.who.length) + ' people see') + ' the records of ' + o.office.name + ' in ' + b.d.label + '. Show them'"
+              (click)="peopleOf(o.office, b.d)"
+            >
+              {{ here() ? namesOf(b.who) : num(b.who.length) + (b.who.length === 1 ? ' person' : ' people') }}
+            </button>
+            } @else {
+            <span [class]="o.nobody ? 'need' : 'muted'">Nobody</span>
+            }
+          </td>
+          }
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  } @else {
+  <app-list-state
+    icon="building"
+    [empty]="!offices().length ? 'There are no offices in the list yet.' : officeQ().trim() ? 'No office matches these filters.' : showOffices() === 'nobody' ? 'Every office has someone here.' : 'No office is in this list.'"
+  />
+  } }
+</section>
+} }
