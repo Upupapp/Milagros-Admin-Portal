@@ -3301,6 +3301,7 @@ export class LiveCommandPage {
     // QA (10 Dec 2026): the dispatch's "Going to" starts from where the report says it is; staff can change it.
     if (!this.destination()) this.destination.set(b.incident.assessment.location?.description ?? '');
     this.closure.set(this.closureOf(b));
+    this.refilled = '';
     this.admissionDraft.set(emptyAdmissionDraft());
     this.metadataCache.update((all) => ({ ...all, ...Object.fromEntries(b.evidence.map((e) => [e.id, e])) }));
     this.inspected.set([]);
@@ -3518,23 +3519,33 @@ export class LiveCommandPage {
     if (r.snapshot.phase === 'closed' || (r.snapshot.phase === 'received' && !r.snapshot.triage)) return null;
     return { reason: r.source, at: r.occurred_at, prev: h.slice(at + 1).find((x) => x.action === 'closure')?.snapshot.closure ?? null };
   });
-  /** After a send-back, an empty closure form takes the returned proposal's answers. */
+  /** The send-back whose answers this form already took: a box cleared since then stays empty. */
+  private refilled = '';
+  /**
+   * After a send-back the closure form takes the returned proposal's answers, once, and only in the boxes this person has
+   * not filled in: the history can arrive after they started typing (25 Dec 2026: their new count became the refused one).
+   */
   private refillReturned() {
-    const c = this.sentBack()?.prev,
+    const back = this.sentBack(),
+      c = back?.prev,
       b = this.bundle();
-    if (!c || !b || this.closure().summary.trim()) return;
+    if (!back || !c || !b || this.refilled === back.at) return;
+    this.refilled = back.at;
     const kept = new Set(b.evidence.map((e) => e.id));
-    this.closure.set({
-      outcome: c.outcome,
-      summary: c.summary,
-      people: c.people,
-      evidence_ids: c.evidence_ids.filter((id) => kept.has(id)),
-      exception: c.exception,
-      handoff_required: c.handoff_required,
-      no_handoff_reason: c.no_handoff_reason,
-      followup_owner_person_id: c.followup_owner_person_id,
-      followup: c.followup,
-    });
+    this.closure.set(
+      keepTyped(this.closureOf(b), this.closure(), {
+        outcome: c.outcome,
+        summary: c.summary,
+        people: c.people,
+        evidence_ids: c.evidence_ids.filter((id) => kept.has(id)),
+        exception: c.exception,
+        // Handed over since: the server refuses "No" (see `closureOf`).
+        handoff_required: c.handoff_required || handedOver(b.incident),
+        no_handoff_reason: c.no_handoff_reason,
+        followup_owner_person_id: c.followup_owner_person_id,
+        followup: c.followup,
+      }),
+    );
   }
   async loadHistory(more = false) {
     const id = this.bundle()?.incident.id,
@@ -5333,6 +5344,7 @@ export class LiveCommandPage {
       },
       triageWas = this.triageOf(was),
       closureWas = this.closureOf(was),
+      refilled = this.refilled,
       reportChanged = was.incident.content_revision !== now.incident.content_revision,
       closureSame = JSON.stringify(was.incident.closure) === JSON.stringify(now.incident.closure),
       stillTyped = this.typed.carry(['dispatch', 'handoff', 'acknowledgement', ...own]);
@@ -5356,6 +5368,7 @@ export class LiveCommandPage {
     }
     this.response.set(mine.response);
     this.closure.set(keepTyped(closureWas, mine.closure, this.closureOf(now)));
+    this.refilled = refilled;
     this.publicMessage.set(mine.publicMessage);
     this.reviewReason.set(mine.reason);
     if (closureSame) this.reviewDecision.set(mine.decision);

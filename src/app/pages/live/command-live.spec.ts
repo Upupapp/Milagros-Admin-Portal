@@ -3748,13 +3748,15 @@ describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back c
     expect(page.triage()).toMatchObject({ decision: 'duplicate', duplicate_of: 'IR-2026-0010', duplicates_checked: true });
     expect(page.dupRef()).toBe('IR-2026-0010');
   });
-  it('after a send-back the closure step gives the reason and starts from the earlier answers', () => {
-    const { page } = setup('closure');
+  /** The closure step of an incident whose closure was sent back; `arrives()` is its history coming in. */
+  function sentBackCase(incident: object = {}) {
+    const { page, api } = setup('closure');
     const triage = { decision: 'validate' };
     page.bundle.set({
-      incident: { id: 'case', version: 7, phase: 'responding', closure: null, triage },
+      incident: { id: 'case', version: 7, phase: 'responding', closure: null, triage, ...incident },
       evidence: [],
     } as unknown as CommandBundle);
+    page.closure.set(page['closureOf'](page.bundle()!));
     const prev = {
       outcome: 'resolved',
       summary: 'Sample: moved the family to the center.',
@@ -3766,7 +3768,7 @@ describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back c
       followup_owner_person_id: null,
       followup: '',
     };
-    page.history.set([
+    const items = [
       {
         id: 'h1',
         action: 'closure',
@@ -3783,11 +3785,40 @@ describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back c
         occurred_at: '2026-12-23T02:00:00Z',
         snapshot: { phase: 'responding', closure: null, triage },
       },
-    ] as never);
+    ];
+    Object.assign(api, { history: vi.fn().mockResolvedValue({ items, next_cursor: null }) });
+    return { page, arrives: () => page.loadHistory() };
+  }
+  it('after a send-back the closure step gives the reason and starts from the earlier answers', async () => {
+    const { page, arrives } = sentBackCase();
+    await arrives();
     expect(page.sentBack()?.reason).toBe('Sample: add where the family will stay.');
-    page['refillReturned']();
-    expect(page.closure().summary).toBe('Sample: moved the family to the center.');
-    expect(page.closure().evidence_ids).toEqual([]);
+    expect(page.closure()).toMatchObject({ summary: 'Sample: moved the family to the center.', people: 4, evidence_ids: [] });
+  });
+  it('25 Dec 2026: what was typed before the earlier answers arrive stays, and only the other boxes take them', async () => {
+    const { page, arrives } = sentBackCase();
+    page.setClosure('people', 6);
+    await arrives();
+    expect(page.closure()).toMatchObject({ people: 6, summary: 'Sample: moved the family to the center.' });
+    // A box emptied afterwards stays empty when the history is read again.
+    page.setClosure('summary', '');
+    await arrives();
+    expect(page.closure()).toMatchObject({ people: 6, summary: '' });
+  });
+  it('25 Dec 2026: "What was done" typed first keeps its words, and the other boxes still take the earlier answers', async () => {
+    const { page, arrives } = sentBackCase();
+    page.setClosure('summary', 'Sample: the family stays at the barangay hall.');
+    await arrives();
+    expect(page.closure()).toMatchObject({
+      summary: 'Sample: the family stays at the barangay hall.',
+      people: 4,
+      no_handoff_reason: 'Sample: no other office',
+    });
+  });
+  it('25 Dec 2026: handed over after the send-back, the closure stays on "Yes", which the server asks for', async () => {
+    const { page, arrives } = sentBackCase({ receiving_status: 'acknowledged' });
+    await arrives();
+    expect(page.closure()).toMatchObject({ handoff_required: true, people: 4 });
   });
 });
 
