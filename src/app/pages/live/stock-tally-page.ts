@@ -203,6 +203,7 @@ import { STOCK_BASE } from './stock-list';
       /* Two lines of proof a row at most, the rest on hover (and in full on the batch's page), so ten rows stay within two scrolls. */
       .hist small.clip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
       .hist .fit { width: 1%; white-space: nowrap; }
+      @media (max-width: 560px) { .hist th, .hist td { padding-inline: var(--s-1); } .hist .fit:not(.num) { white-space: normal; } }
       .hist .num { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
       .hist .num.out { color: var(--text); }
       .batch { color: var(--brand-700); font-size: var(--fs-xs); font-weight: 500; text-decoration: none; }

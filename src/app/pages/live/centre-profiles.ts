@@ -334,7 +334,9 @@ export function centreCommandCopy(
     .ring { width: var(--ctl-lg); height: var(--ctl-lg); border-radius: var(--r-pill); background: var(--brand-50); color: var(--brand); display: grid; place-items: center; }
     .fine { font-size: var(--fs-xs); color: var(--muted); }
     .receipt { display: flex; align-items: center; gap: var(--s-2); margin: 0; }
-    @media (max-width: 900px) { .cset, .pgrid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 900px) { .pgrid { grid-template-columns: minmax(0, 1fr); } }
+    /* Beside the menu on a small laptop the facilities go under the fields: next to that long column their card stood half empty. */
+    @media (max-width: 1180px) { .cset { grid-template-columns: minmax(0, 1fr); } }
     @media (max-width: 600px) { .f2, .f2b, .f3, .f3a { grid-template-columns: minmax(0, 1fr); } }`,
     `/* One center (owner-approved design, 15 Dec 2026): Summary and History; the sharing switch, Profile, Readiness, Setup
        and Services cards on Summary, each changed through its Update button. */

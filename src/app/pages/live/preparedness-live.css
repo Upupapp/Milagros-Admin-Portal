@@ -980,6 +980,7 @@ tr.open th {
   }
   .steps .stp {
     flex: none;
+    padding-inline: var(--s-1);
   }
   .fgrid,
   .cedit,

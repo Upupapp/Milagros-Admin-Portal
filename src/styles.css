@@ -1584,6 +1584,12 @@ svg.icon {
 .scroll-x.fit.tight {
   container-name: tight;
 }
+/* Just before it turns into cards its cells stand closer, so it doesn't scroll sideways for a few pixels. */
+@container fit (max-width: 680px) {
+  table.as-cards :is(th, td) {
+    padding-inline: var(--s-1);
+  }
+}
 /* Five or more columns turn into cards under 520 px; a four-column table (.tight) only under 470 px. */
 @container fit (max-width: 520px) {
   table.as-cards thead {

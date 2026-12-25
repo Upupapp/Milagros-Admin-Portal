@@ -359,7 +359,7 @@ const SECTION_ICON: Record<string, string> = {
     .q { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
     .q th { text-align: left; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); padding: var(--s-1) var(--s-2); }
     .q td { padding: var(--s-2); border-top: 1px solid var(--slate-50); color: var(--text); white-space: nowrap; } .q td .pill { margin-left: var(--s-1); } .q td:nth-child(4) .pill { margin-left: 0; }
-    @media (min-width: 1001px) and (max-width: 1100px) { .q th, .q td { padding-inline: var(--s-1); } }
+    @media (max-width: 560px), (min-width: 1001px) and (max-width: 1100px) { .q th, .q td { padding-inline: var(--s-1); } }
     .q a, .q b { font-weight: 500; color: var(--ink); }
     .advs, .occl, .reps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .advs li > a, .advs li { display: flex; flex-direction: column; gap: var(--s-0); }
