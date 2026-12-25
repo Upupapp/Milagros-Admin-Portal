@@ -1699,7 +1699,8 @@ svg.icon {
   table.as-cards.wide td:not([data-label])::before {
     content: none;
   }
-  table.as-cards.wide td:not([data-label]) {
+  /* A cell without a name of its own (its buttons) goes to the right; the first one is the card's title, at the left. */
+  table.as-cards.wide td:not([data-label]):not(:first-child) {
     justify-content: flex-end;
   }
   /* A row whose first cell is a row heading (<th scope="row">): that heading is the card's title. */

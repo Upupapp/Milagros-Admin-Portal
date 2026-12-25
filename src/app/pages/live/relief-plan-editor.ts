@@ -63,7 +63,7 @@ import { RELIEF_STYLES } from './relief-kit';
                       }
                       <td>{{ l.item }}</td>
                       <td class="num" data-label="Free now">{{ q(l.free, l.unit) }}</td>
-                      <td class="num" [attr.data-label]="out().size ? 'Still to hand out' : 'In this plan'">{{ q(l.planned, l.unit) }}</td>
+                      <td class="num" [attr.data-label]="running() ? 'Still needed' : 'In this plan'">{{ q(l.planned, l.unit) }}</td>
                       <td class="act">
                         <button class="btn small" type="button" [attr.aria-label]="'Use ' + w.name + ', ' + l.item + ' in a row'" [disabled]="disabled() || !canUse()" (click)="use(w.id, l.itemId)">Use</button>
                       </td>
