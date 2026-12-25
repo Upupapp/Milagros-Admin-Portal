@@ -121,6 +121,11 @@ describe('QR path around existing physical commands', () => {
     x.page.model.context.set({ ...physicalFixture('received'), intake: x.context.intake });
     await x.page.dispatch({ kind: 'recover' });
     expect(told).toBe(1);
+    // So is a cancellation: the page around said "The resident sees: Approved" until someone pressed Reload.
+    x.page.model.pending.set(pending);
+    x.page.model.context.set({ ...physicalFixture('cancelled'), intake: x.context.intake });
+    await x.page.dispatch({ kind: 'recover' });
+    expect(told).toBe(2);
   });
   it('FI-13: reads the batches for the record on screen without reading the record again', async () => {
     const x = setup();
