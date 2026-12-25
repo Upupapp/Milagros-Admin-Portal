@@ -2983,7 +2983,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     expect(verify).not.toHaveBeenCalled();
     expect(box().querySelector('[role="alert"]')!.textContent).toBe(
-      'Someone else changed the needs while this was open. Saved now: rescue, 1 person; medical, 2 people. Your list isn’t saved yet: check it, then press Save the needs again.',
+      'Someone else changed the needs while this was open. Saved now: rescue, 1 person; medical, 2 persons. Your list isn’t saved yet: check it, then press Save the needs again.',
     );
     // Seen, and the list put right: the next press saves it on the newer version.
     page.addDraftNeed();
