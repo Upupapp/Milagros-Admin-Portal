@@ -3,6 +3,7 @@ import { assessmentBodyHash } from './relief-intake-assessment';
 import { ReliefRuleModel } from './relief-rule-model';
 import { ReliefOperationModel } from './relief-operation-model';
 import { ReliefOperationsApi } from './relief-operations-api';
+import { projectRules } from './relief-operation-projections';
 import { ruleDraftToForm, ruleFormToDraft } from './relief-rule-form';
 import { blankRuleDraft, completeRuleMaterial } from './relief-rule-editor';
 import { ruleEditorFixture } from '../pages/relief-rule-preview';
@@ -251,6 +252,11 @@ const selection = {
   quantity: '1.000',
 };
 describe('normal relief rule and mapping command boundaries', () => {
+  it('R2 (25 Dec 2026): the published allowance still names its item after an edit of the item', () => {
+    const c = rules();
+    c.options.items[0]!.unit.item_version = 2;
+    expect(projectRules(c, 'Sample staff').record?.active?.item_label).toBe('SYNTHETIC rice');
+  });
   it('round-trips unfinished Unicode draft tokens exactly and keeps active publication unchanged on save', async () => {
     const c = rules(),
       api = ruleApi(c),

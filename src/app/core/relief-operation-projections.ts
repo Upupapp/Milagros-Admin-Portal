@@ -47,7 +47,8 @@ export function projectRules(c: T.RuleContext, actorLabel: string): RuleEditorCo
     d = h?.draft,
     a = h?.active,
     line = a?.material.items[0],
-    label = line ? c.options.items.find((x) => x.id === line.item_id && x.unit.item_version === line.unit.item_version)?.label : null;
+    // By its id only: after any edit of the item, the published allowance read "1 pack of the item" (R2, 25 Dec 2026).
+    label = line ? c.options.items.find((x) => x.id === line.item_id)?.label : null;
   return {
     program: c.program,
     actor: { person_id: c.actor.person_id, label: actorLabel },
