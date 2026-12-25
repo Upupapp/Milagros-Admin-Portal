@@ -401,7 +401,20 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
         more = await show('ended', [other]);
       expect(more.words).toContain('its program has no running one. Choose another program, or decline the request in step 4.');
       TestBed.resetTestingModule();
-      expect((await show('ended', [])).words).toContain('its program has no running one. Decline the request in step 4.');
+      const none = await show('ended', []);
+      expect(none.words).toContain('its program has no running one. Decline the request in step 4.');
+      // 26 Dec 2026: no second, wrong cause above it, and no empty Quantity box with a grey Save under it.
+      expect(none.words).not.toContain('No program can be chosen now');
+      expect(none.words).not.toContain('Quantity');
+      expect(none.words).not.toContain('Save what to give');
+    });
+
+    it('with no program at all, it says what makes one show, and nothing to fill in', async () => {
+      const { words } = await show('archived', []);
+      expect(words).toContain('No program can be chosen now. One shows here while its relief operation is running');
+      expect(words).toContain('That program was archived. With no other one to choose now, the request can only be declined, in step 4.');
+      expect(words).not.toContain('Choose another one');
+      expect(words).not.toContain('Quantity');
     });
 
     it('an older server takes nothing into an ended operation: it says what the request waits for', async () => {

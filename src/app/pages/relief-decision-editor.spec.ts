@@ -719,7 +719,38 @@ describe('live test G2.8 (24 Dec 2026): the server says the relief operation has
     fixture.componentRef.setInput('context', { ...context(), operation: { ...context().operation, ended: true } });
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.textContent).toContain('Choose the operation now running on the What to give step, then decide. Or decline it below.');
+    // 26 Dec 2026: it isn't known here whether another one runs, so the card never promises one.
+    expect(el.textContent).toContain(
+      'If another one is running now, choose it on the What to give step, then decide. If none is, decline the request below.',
+    );
+    expect([...el.querySelectorAll('button')].map((b) => b.textContent!.trim())).toContain('Choose another operation');
+    // Its own reasons ask for a program and for past relief: nothing of that helps once the operation has ended.
+    expect(el.textContent).not.toContain('Program allowance not set up yet');
+  });
+  it('26 Dec 2026: saved into an operation that had already ended, it can only be declined, with no large button back to step 2', async () => {
+    const { fixture, page } = await setup();
+    const c = context(),
+      closes = '2026-10-17T10:00:00Z',
+      stopped = ['MAPPING_OR_PUBLICATION_CHANGED', 'COVERAGE_REVIEW_REQUIRED'];
+    fixture.componentRef.setInput('context', {
+      ...c,
+      operation: { ...c.operation, ended: true },
+      mapping: { ...c.mapping!, recorded_at: '2026-10-18T09:55:00Z', cycle: { ...c.mapping!.cycle, closes_at: closes } },
+      coverage: { ...c.coverage, status: 'needs_verification' },
+      evaluation: { status: 'needs_configuration', reasons: stopped.map((code) => ({ code, detail: 'SYNTHETIC' })), evaluated_at: time },
+      capabilities: { approve: closed, decline: { allowed: true, reasons: [] } },
+    } as never);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement,
+      words = el.textContent!.replace(/\s+/g, ' ');
+    expect(words).toContain('Its relief operation has ended, so the request can only be declined: choose Decline below, with a reason.');
+    expect(words).toContain('Its relief operation has ended · checked');
+    expect(words).not.toContain('Choose another operation');
+    expect(words).not.toContain('Program allowance not set up yet');
+    expect(words).not.toContain('Past relief is not checked yet');
+    page.update('decision', 'decline');
+    page.update('citizenReason', 'SYNTHETIC: this relief ended');
+    expect(page.decideBlocker()).toBe('Tick the box to say you checked the request.');
   });
   it('a program archived meanwhile is named, with the way on: another program, or a decline (26 Dec 2026)', async () => {
     const { fixture, page } = await setup();

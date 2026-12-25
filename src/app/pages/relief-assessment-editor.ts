@@ -292,13 +292,15 @@ export class ReliefAssessmentEditor {
     if (!was || !why) return '';
     const before = `Chosen before: ${was.program}, ${c.mapped?.item_label ?? was.item ?? 'its item'}: ${was.quantity}.`,
       now = c.programs.find((p) => p.key === c.mapped?.program_key);
-    if (why === 'archived') return `${before} That program was archived. Choose another one.`;
+    const other = c.programs.length ? ' Choose another one.' : '';
+    if (why === 'archived')
+      return `${before} That program was archived.${other || ' With no other one to choose now, the request can only be declined, in step 4.'}`;
     // Closed by hand, its program has nothing left to choose here; with none of them running, the line below says what to do.
     if (why === 'ended')
       return !now
         ? `${before} That relief operation has ended, and its program has no running one.${c.programs.length ? ' Choose another program, or decline' : ' Decline'} the request in step 4.`
         : `${before} That relief operation has ended.${operationsOf(now).some((o) => !o.ended_on) ? ' Choose the one now running.' : ''}`;
-    if (!now) return `${before} That program gives no relief now. Choose another one.`;
+    if (!now) return `${before} That program gives no relief now.${other}`;
     if (operationsOf(now).every((o) => o.renew)) return before;
     return `${before} The family’s record, the program or its item changed since. Check it below and save it again.`;
   });

@@ -8,7 +8,15 @@ import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
 import { MAKE_UP_REASONS, type Decide, type MakeUpReason } from '../core/relief-coverage-types';
 import { decisionBasis, decisionBasisChanges, decisionOpen, RELIEF_NOTE_MAX } from '../core/relief-decision-model';
-import { ENDED_OPERATION_LINE, giveLapsed, openingTime, programStopped, reasonDetailTexts, reasonText } from '../core/relief-reason-text';
+import {
+  ENDED_OPERATION_LINE,
+  giveLapsed,
+  openingTime,
+  programStopped,
+  reasonDetailTexts,
+  reasonText,
+  savedToDecline,
+} from '../core/relief-reason-text';
 import { typedPart } from '../core/typed-work';
 import { decisionDraftKey, dropDecisionDraft, readDecisionDraft, saveDecisionDraft } from '../core/relief-decision-draft';
 import { Icon } from '../core/ui';
@@ -109,6 +117,7 @@ export class ReliefDecisionEditor {
       const next = this.day(this.context().allowance?.next_pack_date);
       return next ? `Not yet · next pack ${next}` : 'Not yet';
     }
+    if (this.operationEnded()) return 'Its relief operation has ended';
     if (this.giveChanged()) return this.giveStuck() ? 'Nothing can be given from this choice yet' : 'What to give has to be chosen again';
     if (this.opensOn()) return `Its relief operation opens on ${this.opensOn()}`;
     return status === 'eligible'
@@ -178,6 +187,8 @@ export class ReliefDecisionEditor {
     const c = this.context();
     return c.mapping && decisionOpen(c) && giveLapsed(c) === 'early' ? openingTime(c.mapping.cycle.opens_at) : '';
   });
+  /** What to give was saved into it only to decline the request: no large button leads back to step 2, which has nothing else. */
+  protected readonly onlyToDecline = computed(() => this.mayDecline() && savedToDecline(this.context().mapping));
   /** Live test G2.8: the words for an appeal (or decline) of an ended operation, where the decline is still taken. */
   protected readonly endedLine = ENDED_OPERATION_LINE;
   /** G2.9: an appeal whose past-relief check went stale since the decline is approved only after it is checked again. */

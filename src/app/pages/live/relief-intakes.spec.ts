@@ -980,8 +980,19 @@ describe('ReliefIntakesPage', () => {
       'Its program is paused. Wait until it is resumed, or choose another program in step 2.',
     );
     expect(deciding('under_review', why('PROGRAMME_WINDOW_CLOSED'))).toContain('It can’t be approved yet.');
-    expect(deciding('under_review', { ...why('MAPPING_OR_PUBLICATION_CHANGED'), operation: { ended: true } })).toContain(
-      'Its relief operation has ended.',
+    // Whether another operation runs isn't known here, so it is never promised; saved into it after it ended: only declined.
+    const over = { ...why('MAPPING_OR_PUBLICATION_CHANGED'), operation: { ended: true } };
+    expect(deciding('under_review', over)).toBe(
+      'Its relief operation has ended. Choose one that is running now in step 2, or decline the request if there is none.',
+    );
+    const late = {
+      program: { label: 'Sample program' },
+      line: { item: { label: 'Food pack', unit: { unit_code: 'pack' } }, quantity: '1.000' },
+      cycle: { closes_at: '2026-12-26T00:00:00.000Z' },
+      recorded_at: '2026-12-26T01:00:00.000Z',
+    };
+    expect(deciding('under_review', { ...over, mapping: late })).toBe(
+      'Its relief operation has ended. Decline the request, with a reason for the family.',
     );
     expect(deciding('appeal_under_review', why('RELIEF_PROGRAM_ARCHIVED'))).toContain('Keep the decline, or choose another program');
     // The hand-out step: from the approval's own reasons, before and after the stock is held.

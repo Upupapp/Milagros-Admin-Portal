@@ -279,6 +279,12 @@ export function giveLapsed(
     minutesAgo = now - Date.parse(decision.mapping.recorded_at ?? '') < 10 * 60_000;
   return minutesAgo && !!family && family === decision.mapping.identity_fingerprint ? 'stuck' : 'changed';
 }
+/**
+ * 26 Dec 2026: What to give was saved after its relief operation had ended, which is done only to decline a leftover request
+ * (one closed by hand before its last day isn't told apart).
+ */
+export const savedToDecline = (mapping?: { recorded_at?: string; cycle?: { closes_at?: string } } | null) =>
+  Date.parse(mapping?.recorded_at ?? '') >= Date.parse(mapping?.cycle?.closes_at ?? '');
 /** When a relief operation opens: its day, with the hour unless that is midnight ("26 Dec 2026, 6:00 PM"). */
 export const openingTime = (at: string) => dateTime(at).replace(/, 12:00 AM$/, '');
 export function reasonText(code: string, permission?: string): string {
