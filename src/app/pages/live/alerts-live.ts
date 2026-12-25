@@ -823,7 +823,7 @@ export class LiveAlertsPage {
   }
   readonly isSmsProvider = isSmsProvider;
   stageLabel(stage: string) {
-    return stage === 'In_review' ? 'In review' : stage;
+    return stage === 'In_review' ? 'In review' : stage === 'Superseded' ? 'Replaced' : stage;
   }
   /** Why a review action is unavailable, or '' when it can run (Final-QA MDR-3). */
   actionReason(kind: 'review' | 'approve' | 'publish') {

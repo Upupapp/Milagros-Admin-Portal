@@ -592,7 +592,9 @@ export class ReliefOperationDetailPage {
   /** The relief programs, or one of them, could not be read: an empty list doesn't mean that nothing is given here. */
   readonly programsFailed = computed(() => !!this.current.rows() && !this.current.complete());
   /** What families get stays when it can't be read again; '' while it is as new as the page, or the page itself says it. */
-  protected readonly programsFrom = computed(() => (this.current.stale?.() && !this.stale() ? shownFrom(this.current.shownAt()) : ''));
+  protected readonly programsFrom = computed(() =>
+    this.current.stale?.() && !this.current.reading?.() && !this.stale() ? shownFrom(this.current.shownAt()) : '',
+  );
   protected readPrograms() {
     void this.current.load(true);
   }

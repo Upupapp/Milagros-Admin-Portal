@@ -54,10 +54,10 @@ export interface AdvisoryPhoneView {
   noLockNotice?: boolean;
 }
 
-/** The app's state line on an ended advisory (remote_citizen_advisories_screen.dart `_state`, mobile 7d3d868). */
+/** The app's state line on an ended advisory (remote_citizen_advisories_screen.dart `_state`; "Replaced" since 26 Dec 2026). */
 export const ENDED_WORDS: Record<NonNullable<AdvisoryPhoneView['ended']>, string> = {
   withdrawn: 'Withdrawn · do not act on this message',
-  superseded: 'Superseded · check current guidance',
+  superseded: 'Replaced · see the newest advisory',
   expired: 'Expired · historical message',
 };
 

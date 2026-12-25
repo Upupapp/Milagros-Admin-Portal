@@ -409,7 +409,9 @@ export class ReliefOperationsPage {
     !this.current.rows() ? 'Reading…' : this.programsFailed() ? 'Could not be read' : this.ownOnly() ? 'None you can see' : 'None now',
   );
   /** P3-7 (26 Dec 2026): what families get stays when it can't be read again; '' while it is as new as the list. */
-  protected readonly programsFrom = computed(() => (this.current.stale?.() ? shownFrom(this.current.shownAt()) : ''));
+  protected readonly programsFrom = computed(() =>
+    this.current.stale?.() && !this.current.reading?.() ? shownFrom(this.current.shownAt()) : '',
+  );
   protected readPrograms() {
     void this.current.load(true);
   }

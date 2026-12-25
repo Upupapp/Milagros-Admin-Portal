@@ -103,6 +103,11 @@
 .dtable td.num {
   overflow-wrap: normal;
 }
+/* One part goes to the next line whole; it breaks at its own hyphen only when the column is narrower than the part. */
+.dtable td.num .part {
+  display: inline-block;
+  max-width: 100%;
+}
 .dtable td p {
   margin: 0;
 }

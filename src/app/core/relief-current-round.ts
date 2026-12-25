@@ -47,6 +47,8 @@ export class CurrentRound {
    */
   readonly stale = signal(false);
   readonly shownAt = signal<number | null>(null);
+  /** A read is on its way: "could not be read again" is not said meanwhile, its answer may be there in a moment. */
+  readonly reading = signal(false);
   /** Something here was changed since the answer was read, so an older answer no longer stands for a failed read. */
   private outdated = false;
   private loading: Promise<void> | null = null;
@@ -80,9 +82,13 @@ export class CurrentRound {
         this.complete.set(false);
       }
     }
+    this.reading.set(true);
     const run = ++this.latest,
       done = this.read(run, same && !this.outdated && (this.complete() || !!this.rows()?.length)).then(async () => {
-        if (run === this.latest) this.loading = null;
+        if (run === this.latest) {
+          this.loading = null;
+          this.reading.set(false);
+        }
         // A newer read overtook this one: whoever waits for this one waits for that answer.
         else await this.loading;
       });

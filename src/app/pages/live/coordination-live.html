@@ -710,7 +710,7 @@
               >
             </div>
           </td>
-          <td class="num" data-label="Number or website"><span>@for(part of phoneParts(c);track $index){{{part}}<wbr />}</span></td>
+          <td class="num" data-label="Number or website"><span>@for(part of phoneParts(c);track $index){<span class="part">{{part}}</span>}</span></td>
           <td data-label="Service"><span class="pill plain tone-brand-soft">{{c.state.data.group}}</span></td>
           <td data-label="In the app"><span [class]="'pill tone-'+app2.tone">{{app2.text}}</span></td>
           <td data-label="Verified until">

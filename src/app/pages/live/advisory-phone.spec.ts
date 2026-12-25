@@ -62,9 +62,9 @@ describe('advisory phone: the app advisory page and notification (section 4, 19 
   });
   it('words a superseded advisory as the app does, with no title either', () => {
     const { el, phone } = render(view({ phase: 'ended', ended: 'superseded' }));
-    expect(el.querySelector('.pstate')!.textContent).toBe('Superseded · check current guidance');
+    expect(el.querySelector('.pstate')!.textContent).toBe('Replaced · see the newest advisory');
     expect(el.querySelector('.pst')).toBeNull();
-    expect(phone()).not.toContain('Replaced');
+    expect(phone()).not.toContain('Superseded');
     expect(phone()).not.toContain('Sample message.');
     expect(phone()).toContain(PROTECTIVE);
   });
