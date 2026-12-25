@@ -124,26 +124,55 @@ export async function openRequests(api: Pick<ReliefIntakeApi, 'queue'>, cycleId:
   );
 }
 /**
- * The requests not matched to an operation yet: nobody started on them, or their program isn't chosen. The server counts
- * them in no operation, so the Close card missed them; once no open operation gives their program, staff can neither
- * approve nor decline them, and the family can't ask again (26 Dec 2026).
+ * The requests not matched to an operation that is open: nobody started on them, their program isn't chosen, or they
+ * stayed with an operation closed before (`closed`). The server counts them nowhere, so the Close card missed them; once no
+ * open operation gives their program, nobody can approve them (26 Dec 2026). They are asked for by program, and those with
+ * none chosen on their own: among the requests of all programs, oldest first, the newest were never reached. An appeal or a
+ * make-up pack is never matched again, so for one that stayed with a closed operation nothing changes.
+ * `refused`: the programs ('' = none chosen) whose requests the server doesn't list for this person.
  */
-export async function looseRequests(api: Pick<ReliefIntakeApi, 'queue'>, signal?: AbortSignal): Promise<StuckRequest[]> {
-  const [sent, started] = await Promise.all([
-    readRequests(api, { stage: 'requested' }, signal),
-    readRequests(api, { stage: 'under_review' }, signal),
-  ]);
-  // An older server doesn't say which operation a started one belongs to.
-  return [...sent.filter((r) => !r.operation), ...started.filter((r) => r.operation === null)].map((r) => ({
-    ...stuckRequest(r),
-    program: r.program?.key ?? '',
-  }));
+export async function looseRequests(
+  api: Pick<ReliefIntakeApi, 'queue'>,
+  programs: readonly string[],
+  closed: ReadonlySet<string>,
+  signal?: AbortSignal,
+): Promise<{ list: StuckRequest[]; refused: string[] }> {
+  const refused: string[] = [],
+    none: QueueItem[] = [],
+    stayed = (r: QueueItem) => !!r.operation && closed.has(r.operation.id);
+  const read = async (program: string): Promise<StuckRequest[]> => {
+    const whose = program ? { program_key: program } : { unassigned_only: true as const };
+    try {
+      const [sent, started, waiting] = await Promise.all([
+        readRequests(api, { ...whose, stage: 'requested' }, signal),
+        readRequests(api, { ...whose, stage: 'under_review' }, signal),
+        closed.size ? readRequests(api, { ...whose, stage: 'waiting' }, signal) : none,
+      ]);
+      // An older server doesn't say which operation a started one belongs to.
+      return [
+        ...sent.filter((r) => !r.operation || stayed(r)),
+        ...started.filter((r) => r.operation === null || stayed(r)),
+        ...waiting.filter((r) => stayed(r)),
+      ].map((r) => ({ ...stuckRequest(r), program }));
+    } catch (e) {
+      if (!isRefused(e)) throw e;
+      refused.push(program);
+      return [];
+    }
+  };
+  const lists = await Promise.all([...programs, ''].map((program) => read(program)));
+  return { list: lists.flat(), refused };
+}
+/** What closing an operation leaves behind, as far as this person is shown it. */
+interface LeftBehind {
+  list: StuckRequest[] | null;
+  notShown: string[];
 }
 type QueueItem = StaffQueue['items'][number];
 /** One list of Requests, up to five pages of 20. */
 async function readRequests(
   api: Pick<ReliefIntakeApi, 'queue'>,
-  list: Pick<StaffQueueQuery, 'stage' | 'cycle_id'>,
+  list: Pick<StaffQueueQuery, 'stage' | 'cycle_id' | 'program_key' | 'unassigned_only'>,
   signal?: AbortSignal,
 ): Promise<QueueItem[]> {
   const out: QueueItem[] = [];
@@ -330,7 +359,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                 <li>No approved family is still waiting to collect.</li>
               }
               @if (!n.under_review && !n.waiting) {
-                @if (!stuck()?.length) { <li>No request is under review or waiting.</li> }
+                @if (stuck()?.length === 0 && !notShown().length) { <li>No request is under review or waiting.</li> }
               } @else if (carriesOn(n); as there) {
                 <li><b>{{ n.under_review }}</b> under review and <b>{{ n.waiting }}</b> waiting: they carry on in <b>{{ there }}</b>, where their programs give relief now.</li>
               } @else {
@@ -373,6 +402,9 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                   <label class="rcheck"><input type="checkbox" [checked]="closeAnyway()" (change)="closeAnyway.set($any($event.target).checked)" />Close it anyway: these requests stay unanswered</label>
                 </div>
               }
+            }
+            @if (notShownNote(); as note) {
+              <p class="rhint" role="status">{{ note }}</p>
             } @else if (stuckFailed()) {
               <p class="rhint" role="status">The open requests couldn’t be listed. Check Requests before you close it.</p>
             }
@@ -538,6 +570,15 @@ export class ReliefOperationsPage {
   /** The appeals, waiting and undecided requests matched to the operation being closed; null until read. */
   readonly stuck = signal<StuckRequest[] | null>(null);
   readonly stuckFailed = signal(false);
+  /** The programs, by name, whose open requests the server doesn't list for this person; '' for those with none chosen. */
+  readonly notShown = signal<string[]>([]);
+  readonly notShownNote = computed(() => {
+    const programs = this.notShown().filter(Boolean).join(', '),
+      none = this.notShown().includes('');
+    if (!programs && !none) return '';
+    const whose = programs ? 'for ' + programs + (none ? ', and those with no program chosen,' : '') : 'with no program chosen';
+    return `Open requests ${whose} couldn’t be listed, because you aren’t assigned to review them. Ask someone who is, or the Super Admin, before you close it.`;
+  });
   /** Ticked when the person closes it with requests still open, after seeing them. */
   readonly closeAnyway = signal(false);
   /** When the card was last read (ISO), and why it could not be read again since. */
@@ -766,6 +807,7 @@ export class ReliefOperationsPage {
     this.impactFailed.set(false);
     this.stuck.set(null);
     this.stuckFailed.set(false);
+    this.notShown.set([]);
     this.closeAnyway.set(false);
     this.closeUnfinished.set(false);
     this.cardNote.set('');
@@ -785,10 +827,11 @@ export class ReliefOperationsPage {
       this.cardAt.set(new Date().toISOString());
       // Requests that carry on in another open operation are answered there; the others are listed to decide first.
       try {
-        const list = await this.leftBehind(c.id, n);
+        const left = await this.leftBehind(c.id, n);
         if (!mine()) return;
-        this.stuck.set(list);
-        this.stuckFailed.set(!list);
+        this.stuck.set(left.list);
+        this.stuckFailed.set(!left.list);
+        this.notShown.set(left.notShown);
       } catch {
         if (mine()) this.stuckFailed.set(true);
       }
@@ -837,8 +880,8 @@ export class ReliefOperationsPage {
     this.impactFailed.set(false);
     try {
       const n = await this.api.closeImpact(c.id),
-        list = await this.leftBehind(c.id, n);
-      if (mine()) this.showCard(n, list, moves);
+        left = await this.leftBehind(c.id, n);
+      if (mine()) this.showCard(n, left, moves);
     } catch (e) {
       if (!mine()) return;
       if (this.impact())
@@ -850,31 +893,36 @@ export class ReliefOperationsPage {
     }
   }
   /**
-   * The open requests nobody could approve once it is closed; null for someone the server lists no requests for (no relief
-   * program assigned), who has only the counts. None while they carry on in another open operation. One not matched to an
-   * operation yet is among them when this one gives its program now, or, with no program chosen, when no other open
-   * operation gives one. `again`: the programs are read anew before another operation is trusted to take a request.
+   * The open requests nobody could approve once it is closed (`list`; null when the server lists none for this person, who
+   * has only the counts), and the programs whose requests this person isn't shown. None while they carry on in another open
+   * operation. One not matched to an open operation is among them when this one gives its program now, or, with no program
+   * chosen, when no other open operation gives one. `again`: the programs are read anew before another operation is trusted
+   * to take a request. A reading that fails is thrown, so nothing is ever closed on it.
    */
-  private async leftBehind(id: string, n: ReliefCloseImpact, again = false): Promise<StuckRequest[] | null> {
-    const here = n.programs.map((p) => p.key),
-      none: StuckRequest[] = [];
-    if (!here.length) {
-      if (!n.under_review && !n.waiting) return none;
+  private async leftBehind(id: string, n: ReliefCloseImpact, again = false): Promise<LeftBehind> {
+    const none: StuckRequest[] = [],
+      nobody: string[] = [];
+    if (!n.programs.length) {
+      if (!n.under_review && !n.waiting) return { list: none, notShown: [] };
       await this.current.load(again);
-      if (this.carriesOn(n)) return none;
+      if (this.carriesOn(n)) return { list: none, notShown: [] };
     }
-    try {
-      const [matched, loose] = await Promise.all([
-        n.under_review || n.waiting ? openRequests(this.intakes, id) : none,
-        here.length ? looseRequests(this.intakes) : none,
-      ]);
-      if (loose.some((r) => !r.program)) await this.current.load(again);
-      const elsewhere = this.programsKnown() && !!this.current.rows()?.some((r) => r.open && r.cycleId !== id);
-      return inOrder([...loose.filter((r) => (r.program ? here.includes(r.program) : !elsewhere)), ...matched]);
-    } catch (e) {
+    const refusedIsNull = (e: unknown) => {
       if (isRefused(e)) return null;
       throw e;
-    }
+    };
+    const over = (this.rows() ?? []).filter((c) => c.id !== id && ['Closed', 'Archived'].includes(operationStatus(c).label)),
+      programs = n.programs.map((p) => p.key);
+    const [matched, loose] = await Promise.all([
+      n.under_review || n.waiting ? openRequests(this.intakes, id).catch(refusedIsNull) : none,
+      programs.length ? looseRequests(this.intakes, programs, new Set(over.map((c) => c.id))) : { list: none, refused: nobody },
+    ]);
+    if (loose.refused.includes('') || loose.list.some((r) => !r.program)) await this.current.load(again);
+    const elsewhere = this.programsKnown() && !!this.current.rows()?.some((r) => r.open && r.cycleId !== id);
+    return {
+      list: matched && inOrder([...loose.list.filter((r) => !!r.program || !elsewhere), ...matched]),
+      notShown: loose.refused.filter((key) => !!key || !elsewhere).map((key) => n.programs.find((p) => p.key === key)?.label ?? key),
+    };
   }
   /** How many open requests the server counts that the list doesn't have: another office's, for example. */
   private unlisted(n: ReliefCloseImpact | null, list: StuckRequest[] | null): number {
@@ -894,7 +942,7 @@ export class ReliefOperationsPage {
    * Puts what was just read on the card. Requests it didn't show before stand first, marked New, and a tick given for
    * another list, or for other moves, is taken back.
    */
-  private showCard(n: ReliefCloseImpact, list: StuckRequest[] | null, moves = this.moves()) {
+  private showCard(n: ReliefCloseImpact, { list, notShown }: LeftBehind, moves = this.moves()) {
     const before = this.stuck(),
       isNew = (r: StuckRequest) => !!before && !before.some((x) => x.id === r.id);
     this.impact.set(n);
@@ -903,6 +951,7 @@ export class ReliefOperationsPage {
     this.closeStop.set('');
     if (before?.length !== list?.length || list?.some(isNew)) this.closeAnyway.set(false);
     this.stuckFailed.set(!list);
+    this.notShown.set(notShown);
     this.stuck.set(list && [...list.filter(isNew).map((r) => ({ ...r, isNew: true })), ...list.filter((r) => !isNew(r))]);
     if (this.moves() !== moves) this.closeUnfinished.set(false);
   }
@@ -915,9 +964,10 @@ export class ReliefOperationsPage {
   private async lastLook(c: ReliefCycle, mine: () => boolean): Promise<string | null> {
     this.cardRun++;
     const shown = this.stuck(),
+      notShown = this.notShown(),
       unlisted = this.unlisted(this.impact(), shown),
       moves = this.moves();
-    let n: ReliefCloseImpact, list: StuckRequest[] | null;
+    let n: ReliefCloseImpact, left: LeftBehind;
     try {
       n = await this.api.closeImpact(c.id);
       if (!mine()) return '';
@@ -925,23 +975,25 @@ export class ReliefOperationsPage {
         this.shut(c.name + ' is closed already, so there is nothing left to close.');
         return null;
       }
-      list = await this.leftBehind(c.id, n, true);
+      left = await this.leftBehind(c.id, n, true);
       if (!mine()) return '';
     } catch (e) {
       return 'Nothing was closed, because the open requests could not be checked first. ' + describeError(e);
     }
-    const came = (list ?? []).filter((r) => !shown?.some((x) => x.id === r.id)).length,
+    const came = (left.list ?? []).filter((r) => !shown?.some((x) => x.id === r.id)).length,
       ticked = this.closeAnyway();
-    this.showCard(n, list, moves);
+    this.showCard(n, left, moves);
     if (came)
       return came === 1
         ? 'Not closed yet: there is a family’s request that this card didn’t show. It is first in the list above. Decide it first.'
         : `Not closed yet: there are ${came} families’ requests that this card didn’t show. They are first in the list above. Decide them first.`;
     // Some may have been decided meanwhile: "Close it anyway" was ticked with the others in view, so it stands.
     this.closeAnyway.set(ticked);
-    if (this.unlisted(n, list) > unlisted)
+    if (this.unlisted(n, left.list) > unlisted)
       return 'Not closed yet: another request came in that this card can’t list. Once this is closed, nobody can approve it. Look for it in Requests or ask the Super Admin, or press Close operation again.';
-    return this.mustDecide() ? 'Not closed yet: something changed meanwhile. Check what this card says now.' : '';
+    // The card names a program now whose requests this person isn't shown (any more).
+    const changed = this.mustDecide() || left.notShown.some((name) => !notShown.includes(name));
+    return changed ? 'Not closed yet: something changed meanwhile. Check what this card says now.' : '';
   }
   /** A close that is still looking is called off: nothing is sent, and the buttons are free at once. */
   private callOff() {
