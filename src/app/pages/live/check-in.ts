@@ -29,6 +29,7 @@ import { NormalArrivalModel } from '../../core/normal-arrival-model';
 import { plural } from '../../core/overview';
 import { load, save } from '../../core/persist';
 import { canAddResident } from '../../core/registry-api';
+import { holdsAll, markWords, queryWords, textHas } from '../../core/text-match';
 import { typedWork } from '../../core/typed-work';
 import { ApiNeed, VulnerabilityApi, VulnerabilityBundle, vulnerabilityError } from '../../core/vulnerability-api';
 import { DialogKeys } from '../dialog';
@@ -160,7 +161,12 @@ export class CheckInPage {
     this.config.baseUrl ?? 'none',
   );
   readonly plural = plural;
-  readonly parts = matchParts;
+  /** A name with what was typed marked: the whole piece, else each word of it ("Rosa Reyes" for Rosa Santos Reyes). */
+  parts(text: string, query: string): { text: string; hit: boolean }[] {
+    const whole = matchParts(text, query);
+    if (whole.some((p) => p.hit) || queryWords(query).length < 2) return whole;
+    return markWords(text, query).map((p) => ({ text: p.t, hit: p.m }));
+  }
   readonly kinds = NEED_KINDS;
   readonly needLabels = NEED_LABELS;
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
@@ -285,6 +291,8 @@ export class CheckInPage {
   readonly searching = signal(false);
   readonly partly = signal(false);
   readonly leftOut = signal(0);
+  /** Several words typed: the server was asked for one of them, so its count is of everyone with that part of the name. */
+  readonly byPart = computed(() => queryWords(this.searched()).length > 1);
   readonly searchError = signal('');
   readonly opening = signal('');
   readonly adding = signal(false);
@@ -798,12 +806,19 @@ export class CheckInPage {
         if (!validFamilyIdentity(f, code.family_id)) throw Error('This family’s details couldn’t be checked. Try again.');
         found.push(f);
       } else if (nameSearchQ(q)) {
-        const seen = new Set<string>();
+        // CI-3 (25 Dec 2026): the server looks for the text as one piece, so "Rosa Reyes" missed Rosa Santos Reyes and the
+        // desk was told to add her again. It is asked for the longest word, and the family needs every word in one name.
+        const seen = new Set<string>(),
+          words = queryWords(q),
+          longest = words.reduce((a, b) => (b.length > a.length ? b : a), ''),
+          ask = words.length > 1 && longest.length > 1 ? longest : q,
+          named = (f: EvacIdentity) =>
+            ask === q || [f.display.family_name, ...f.display.members.map((m) => m.name)].some((n) => textHas(n, q) || holdsAll(n, words));
         // A page can be empty with more to come: the server reads a part of the list at a time.
         for (let cursor: string | undefined, n = 1; ; n++) {
-          const p = await this.evacuation.identities(office, cursor, undefined, 50, q);
+          const p = await this.evacuation.identities(office, cursor, undefined, 50, ask);
           if (!mine()) return;
-          found.push(...p.items);
+          found.push(...p.items.filter(named));
           left += p.unavailable ?? 0;
           if (!p.next_cursor || seen.has(p.next_cursor)) break;
           if (n >= SEARCH_PAGES) {

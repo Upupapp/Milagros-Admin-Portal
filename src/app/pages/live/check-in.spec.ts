@@ -475,6 +475,38 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(text()).toContain('ask an administrator to add them.');
   });
 
+  it('CI-3 (25 Dec 2026): first and last name find someone with a middle name, in one person’s name only', async () => {
+    const family = (id: string, family_name: string, ...names: string[]) =>
+      identity({
+        family_id: id,
+        member_ids: names,
+        display: { family_name, members: names.map((name, i) => ({ member_id: name, name, is_head: i === 0 })) },
+      });
+    // As the server searches: the text as one piece of a name.
+    const has = (f: EvacIdentity, q: string) =>
+      [f.display.family_name, ...f.display.members.map((m) => m.name)].some((n) => n.toLowerCase().includes(q.toLowerCase()));
+    evacuation['identities'].mockImplementation(async (_office: string, _cursor: unknown, _signal: unknown, _n: number, q: string) => ({
+      items: [
+        family('f-rosa', 'Sample', 'Rosa Santos Sample', 'Leo Sample'),
+        family('f-two', 'Sample', 'Rosa Abad', 'Mia Sample'),
+        family('f-other', 'Sample', 'Tina Sample'),
+      ].filter((f) => has(f, q)),
+      next_cursor: null,
+      unavailable: 2,
+    }));
+    await open();
+    await until(() => page.officesRead(), tick);
+    page.type('Rosa sample');
+    await shows('Rosa Santos (head), Leo');
+    expect(page.results().map((f) => f.family_id)).toEqual(['f-rosa']);
+    expect(evacuation['identities']).toHaveBeenCalledOnce();
+    expect([...el().querySelectorAll('.found .mk')].map((m) => m.textContent)).toEqual(['Sample', 'Rosa']);
+    expect(text()).toContain('2 families with part of this name can’t be checked in');
+    page.type('Tina');
+    await shows('2 families with this name can’t be checked in');
+    expect(evacuation['identities'].mock.calls[1][4]).toBe('Tina');
+  });
+
   it('edge check J13 (25 Dec 2026): a name too long for the server is said to be too long, never "No family found"', async () => {
     await open();
     await until(() => page.officesRead(), tick);
