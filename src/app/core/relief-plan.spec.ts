@@ -8,6 +8,7 @@ import {
   planKey,
   planProblem,
   siteDays,
+  siteKey,
   toSites,
   toUnits,
   type PlanLook,
@@ -126,10 +127,35 @@ describe('relief plan (stage C, 21 Dec 2026)', () => {
       done = row({ planned_quantity: '150' }),
       next = row({ barangay_id: BARA, planned_quantity: '50' });
     expect(planProblem([done, next], free, look)).toContain('the plan asks for 200');
-    expect(planProblem([done, next], free, look, new Map([[done.id, 150n]]))).toBe('');
-    expect(planProblem([done, { ...next, planned_quantity: '60' }], free, look, new Map([[done.id, 160n]]))).toContain(
+    const out = (n: bigint) => ({ out: new Map([[done.id, n]]), held: new Map<string, bigint>() });
+    expect(planProblem([done, next], free, look, out(150n))).toBe('');
+    expect(planProblem([done, { ...next, planned_quantity: '60' }], free, look, out(160n))).toContain(
       'has 50 packs of Family food pack free to give, and the plan still needs 60.',
     );
+  });
+
+  it('25 Dec 2026: on a running operation, packs on hold for a family are off the free stock already', () => {
+    // 200 were there: 20 are on hold for Tawad's families, so 180 are free.
+    const free = new Map([[planKey(W_A, ITEM), 180n]]),
+      tawad = row({ planned_quantity: '150' }),
+      bara = row({ barangay_id: BARA, planned_quantity: '50' }),
+      held = { out: new Map<string, bigint>(), held: new Map([[siteKey(tawad), 20n]]) };
+    expect(planProblem([tawad, bara], free, look)).toContain('the plan asks for 200');
+    expect(planProblem([tawad, bara], free, look, held)).toBe('');
+    expect(planProblem([tawad, { ...bara, planned_quantity: '51' }], free, look, held)).toContain('the plan still needs 181.');
+    // The hold stays with the barangay, whichever row names it.
+    expect(
+      planProblem(
+        [
+          { ...tawad, barangay_id: BARA },
+          { ...bara, barangay_id: TAWAD },
+        ],
+        free,
+        look,
+        held,
+      ),
+    ).toBe('');
+    expect(planProblem([{ ...tawad, barangay_id: BARA, planned_quantity: '181' }], free, look, held)).toContain('still needs 181.');
   });
 
   it('25 Dec 2026: a saved row from a warehouse not assigned to this person is left as it is; a removed one is chosen again', () => {

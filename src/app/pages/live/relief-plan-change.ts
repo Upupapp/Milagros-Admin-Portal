@@ -3,15 +3,23 @@ import { ApiError, describeError } from '../../core/api-client';
 import { noAnswer } from '../../core/lost-answer';
 import { ReliefApi, type ReliefCycle, type ReliefCycleData, type ReliefPlanRead, type ReliefReferenceEdit } from '../../core/relief-api';
 import { checkedUntilItCloses } from '../../core/relief-check-again';
-import { PlanStock, fromSites, planError, planProblem, toSites, toUnits, type PlanRow } from '../../core/relief-plan';
+import {
+  PlanStock,
+  fromSites,
+  planError,
+  planProblem,
+  siteKey,
+  toSites,
+  toUnits,
+  type PlanRow,
+  type PlanSoFar,
+} from '../../core/relief-plan';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import { typedPart } from '../../core/typed-work';
 import { revealAlert } from '../reveal-alert';
 import { RELIEF_STYLES } from './relief-kit';
 import { ReliefPlanEditor } from './relief-plan-editor';
 
-/** A newer server counts the packs that left the warehouse and aren't received yet apart from the ones handed out. */
-type PlanSite = ReliefPlanRead['sites'][number] & { released_waiting_quantity?: string };
 interface PlanSave {
   /** The rows as they were sent. */
   rows: string;
@@ -27,7 +35,7 @@ interface PlanSave {
   selector: 'app-relief-plan-change',
   imports: [ReliefPlanEditor],
   template: `
-    <app-relief-plan-editor [stock]="stock" [office]="op().office_id" [(rows)]="rows" [out]="out()" [running]="true" [disabled]="busy()" />
+    <app-relief-plan-editor [stock]="stock" [office]="op().office_id" [(rows)]="rows" [soFar]="soFar()" [running]="true" [disabled]="busy()" />
     @if (error()) {
       <div class="rnote bad" role="alert" data-reveal>
         <p>{{ error() }}</p>
@@ -68,16 +76,23 @@ export class ReliefPlanChange implements OnInit {
   private readonly start = signal('[]');
   private readonly changed = computed(() => JSON.stringify(this.rows()) !== this.start());
 
-  /** What already left the warehouse, by row, in the item's smallest unit. */
-  protected readonly out = computed(() => {
+  /**
+   * What already left the warehouse and what is on hold there for families. A pack on hold is off the free stock and still in
+   * the plan: counted twice, no change could be saved on a hand-out day while families waited for their packs.
+   */
+  protected readonly soFar = computed<PlanSoFar>(() => {
     const items = this.stock.items(),
-      out = new Map<string, bigint>();
-    for (const s of (this.plan()?.sites ?? []) as PlanSite[]) {
+      out = new Map<string, bigint>(),
+      held = new Map<string, bigint>();
+    for (const s of this.plan()?.sites ?? []) {
       const precision = items.find((i) => i.id === s.item_id)?.precision ?? 0,
-        n = (toUnits(s.handed_out_quantity, precision) ?? 0n) + (toUnits(s.released_waiting_quantity, precision) ?? 0n);
-      if (n > 0n || s.handed_out > 0) out.set(s.id, n);
+        units = (v: string | undefined) => toUnits(v, precision) ?? 0n,
+        gone = units(s.handed_out_quantity) + units(s.released_waiting_quantity),
+        kept = units(s.held_quantity);
+      if (gone > 0n || s.handed_out > 0) out.set(s.id, gone);
+      if (kept > 0n) held.set(siteKey(s), kept);
     }
-    return out;
+    return { out, held };
   });
   /** The save whose answer was lost: it goes again just as it was, and the server makes the change once. */
   private readonly sent = signal<PlanSave | null>(null);
@@ -87,7 +102,7 @@ export class ReliefPlanChange implements OnInit {
       ? 'Nothing in the plan is changed yet.'
       : this.rows().length && this.stock.error()
         ? 'The stock free to give has to be read first. Press Try again above.'
-        : planProblem(this.rows(), this.stock.giveable(), this.stock.look(), this.out()),
+        : planProblem(this.rows(), this.stock.giveable(), this.stock.look(), this.soFar()),
   );
   protected readonly note = computed(() => (this.tried() || this.changed() ? this.missing() : ''));
   /**
@@ -177,7 +192,7 @@ export class ReliefPlanChange implements OnInit {
     const d = (details && typeof details === 'object' ? details : {}) as Record<string, unknown>,
       asked = this.rows().filter((r) => r.warehouse_id === d['warehouse_id'] && r.item_id === d['item_id']);
     return (
-      asked.some((r) => (this.out().get(r.id) ?? 0n) > 0n) &&
+      asked.some((r) => (this.soFar().out.get(r.id) ?? 0n) > 0n) &&
       Number(d['planned']) >= asked.reduce((n, r) => n + Number(r.planned_quantity), 0)
     );
   }

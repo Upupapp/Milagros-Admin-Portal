@@ -563,6 +563,11 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     // The newer server counts the packs that left and aren't received yet apart.
     expect(await shown(planRead('188', { released_waiting_quantity: '10' }))).toEqual(none);
     expect((await shown(planRead('187', { released_waiting_quantity: '10' }))).note).toContain('and 188 packs are still to hand out');
+    // 25 Dec 2026: 20 are on hold for families, so they are off the free stock and need no more of it.
+    expect(await shown(planRead('178', { held_quantity: '20' }))).toEqual(none);
+    expect((await shown(planRead('177', { held_quantity: '20' }))).note).toBe(
+      'Sample warehouse A has 177 packs of Family food pack free, and 178 packs are still to hand out besides what is on hold for families',
+    );
     // Tawad got 20 more than planned; Bara still needs all of its 50.
     expect(await shown(planRead('40', { handed_out_quantity: '170' }))).toEqual({
       note: 'Sample warehouse A has 40 packs of Family food pack free, and 50 packs are still to hand out',
@@ -724,6 +729,25 @@ describe('R6 (25 Dec 2026): the plan of an operation that is already running', (
     const sites = x.api.editCycle.mock.calls[0]![1].data.sites!;
     expect(sites[0]).toMatchObject({ id: 's1', planned_quantity: '150', note: 'SYNTHETIC note' });
     expect(sites[1]).toMatchObject({ id: 's2', starts_at: '2026-12-27T16:00:00.000Z' });
+  });
+
+  it('25 Dec 2026: the plan can be changed while packs are on hold for families, whose rows stay open', async () => {
+    // Tawad got all of its packs and Bara's 50 are on hold for its families: 10 are left, and the plan needs none of them.
+    const plan = served();
+    plan.sites[1] = { ...plan.sites[1]!, approved_waiting: 50, held_quantity: '50' };
+    const x = await setup({ op: planned(), plan, stock: stock('10'), query: { plan: '1' } });
+    await opened(x);
+    expect(x.render()).toContain('What is on hold for families is set aside already');
+    expect(x.el.querySelector<HTMLSelectElement>('[aria-label="Barangay, row 2"]')!.disabled).toBe(false);
+    expect(x.el.querySelector('[aria-label="Remove row 2"]')).not.toBeNull();
+    type(x, 'Hand out to, row 2', '2026-12-29');
+    expect(x.el.textContent).not.toContain('Lower the quantities');
+    press(x, 'Save the plan');
+    await until(
+      () => x.api.editCycle.mock.calls.length === 1,
+      () => x.render(),
+    );
+    expect(x.api.editCycle.mock.calls[0]![1].data.sites![1]).toMatchObject({ id: 's2', planned_quantity: '50' });
   });
 
   it('a server that leaves out what was handed out already is not said to count it (next server, 25 Dec 2026)', async () => {

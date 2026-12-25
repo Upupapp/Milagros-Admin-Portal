@@ -394,12 +394,16 @@ export class ReliefOperationDetailPage {
     if (!p) return null;
     // N2 (25 Dec 2026): what is free falls with every pack that leaves, so it is compared with what is still to hand out.
     // Compared with the whole plan, a hand-out going as planned asked for stock that nobody needs.
+    // A pack on hold for a family is off the free stock already, so it needs no more of it (a newer server counts them).
     const left = new Map<string, bigint>(),
+      kept = new Set<string>(),
       prec = (item: string) => inv?.items.find((i) => i.id === item)?.precision ?? 0;
     for (const s of p.sites) {
       const k = planKey(s.warehouse_id, s.item_id),
         units = (v: string | undefined) => toUnits(v, prec(s.item_id)) ?? 0n,
-        rest = units(s.planned_quantity) - units(s.handed_out_quantity) - units(s.released_waiting_quantity);
+        held = units(s.held_quantity),
+        rest = units(s.planned_quantity) - units(s.handed_out_quantity) - units(s.released_waiting_quantity) - held;
+      if (held > 0n) kept.add(k);
       // A barangay that got more than planned takes nothing off what the others still need.
       if (rest > 0n) left.set(k, (left.get(k) ?? 0n) + rest);
     }
@@ -419,6 +423,7 @@ export class ReliefOperationDetailPage {
         // A closed operation hands out nothing more, so it needs no stock.
         short: this.open() && (left.get(k) ?? 0n) > free,
         left: qtyUnit(fromUnits(left.get(k) ?? 0n, prec(s.item_id)), s.unit_code),
+        kept: kept.has(k),
         waiting: s.approved_waiting === 1 ? '1 family' : `${s.approved_waiting} families`,
         handed: s.handed_out_quantity
           ? qtyUnit(s.handed_out_quantity, s.unit_code)
@@ -485,7 +490,9 @@ export class ReliefOperationDetailPage {
       if (r.short && !seen.has(r.warehouseId + r.item)) {
         seen.add(r.warehouseId + r.item);
         const be = r.left.startsWith('1 ') ? 'is' : 'are';
-        out.push(`${r.warehouse} has ${r.free} of ${r.item} free, and ${r.left} ${be} still to hand out`);
+        out.push(
+          `${r.warehouse} has ${r.free} of ${r.item} free, and ${r.left} ${be} still to hand out${r.kept ? ' besides what is on hold for families' : ''}`,
+        );
       }
     return out.length ? out.join('; ') + '. Receive or move stock there before the next hand-out.' : '';
   });

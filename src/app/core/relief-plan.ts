@@ -33,6 +33,16 @@ export interface PlanRow {
 export const PLAN_MAX_ROWS = 61;
 
 export const planKey = (warehouse: string, item: string) => warehouse + '|' + item;
+/** A plan has a barangay's item once, so a hand-out belongs to a row by its barangay and item. */
+export const siteKey = (r: Pick<PlanRow, 'barangay_id' | 'item_id'>) => r.barangay_id + '|' + r.item_id;
+/** What a running operation has done so far, in the item's smallest unit. */
+export interface PlanSoFar {
+  /** What already left the warehouse, by row. */
+  out: ReadonlyMap<string, bigint>;
+  /** Packs on hold for a family, by `siteKey`: still to hand out, but off the stock free to give already. */
+  held: ReadonlyMap<string, bigint>;
+}
+export const NOTHING_YET: PlanSoFar = { out: new Map(), held: new Map() };
 
 /** A decimal string as whole units of 10^-precision; null when it is not a plain decimal within the precision. */
 export function toUnits(v: string | null | undefined, precision: number): bigint | null {
@@ -76,21 +86,21 @@ export const notAssigned = (r: Pick<PlanRow, 'warehouse_id'>, known: ReadonlySet
 const named = (list: readonly { id: string; name: string }[], id: unknown, fallback: string) =>
   list.find((x) => x.id === id)?.name ?? fallback;
 
-/** A row's share of the warehouse: what is planned less what already left it (`out`, by row, on a running operation). */
-export function stillToGive(r: PlanRow, precision: number, out: ReadonlyMap<string, bigint>): bigint {
-  const left = (toUnits(r.planned_quantity, precision) ?? 0n) - (out.get(r.id) ?? 0n);
+/** What a row still needs of the free stock: what is planned less what already left the warehouse or is on hold there. */
+export function stillToGive(r: PlanRow, precision: number, soFar: PlanSoFar): bigint {
+  const left = (toUnits(r.planned_quantity, precision) ?? 0n) - (soFar.out.get(r.id) ?? 0n) - (soFar.held.get(siteKey(r)) ?? 0n);
   return left > 0n ? left : 0n;
 }
 
 /**
- * The first thing stopping the plan, in plain words; '' when it can be saved. `giveable` null: stock not read. `out`, for
- * an operation that is running: what already left the warehouse, by row (it needs no stock any more).
+ * The first thing stopping the plan, in plain words; '' when it can be saved. `giveable` null: stock not read. `soFar`, for
+ * an operation that is running: what already left the warehouse or is on hold (it needs no free stock any more).
  */
 export function planProblem(
   rows: readonly PlanRow[],
   giveable: ReadonlyMap<string, bigint> | null,
   look: PlanLook,
-  out: ReadonlyMap<string, bigint> = new Map(),
+  soFar: PlanSoFar = NOTHING_YET,
 ): string {
   if (rows.length > PLAN_MAX_ROWS) return `A plan has at most ${PLAN_MAX_ROWS} rows, one per barangay and item.`;
   const seen = new Set<string>(),
@@ -101,7 +111,7 @@ export function planProblem(
     const item = look.items.find((x) => x.id === r.item_id);
     if (notAssigned(r, look.known)) {
       // Not theirs to check, but the server takes a barangay's item once, whichever warehouse gives it.
-      const own = r.barangay_id + '|' + r.item_id;
+      const own = siteKey(r);
       if (seen.has(own)) return `${b} has ${item?.name ?? 'an item'} twice. Keep one row for it.`;
       seen.add(own);
       continue;
@@ -114,11 +124,11 @@ export function planProblem(
     if (!exactDecimalValid(q, item.precision))
       return `${b}: enter how many ${unitFor(2, item.unit_code)} to hand out, more than zero${item.precision ? `, up to ${item.precision} decimal places` : ', a whole number'}.`;
     if (r.from && r.to && r.to < r.from) return `${b}: the last hand-out day is before the first.`;
-    const pair = r.barangay_id + '|' + r.item_id;
+    const pair = siteKey(r);
     if (seen.has(pair)) return `${b} has ${item.name} twice. Keep one row for it.`;
     seen.add(pair);
     const k = planKey(r.warehouse_id, r.item_id);
-    totals.set(k, (totals.get(k) ?? 0n) + stillToGive(r, item.precision, out));
+    totals.set(k, (totals.get(k) ?? 0n) + stillToGive(r, item.precision, soFar));
   }
   if (!giveable) return rows.length ? 'Reading the stock free to give…' : '';
   for (const [k, total] of totals) {
@@ -126,7 +136,7 @@ export function planProblem(
       item = look.items.find((x) => x.id === i)!,
       free = giveable.get(k) ?? 0n;
     if (total > free)
-      return `${named(look.warehouses, w, 'The warehouse')} has ${fromUnits(free, item.precision)} ${unitFor(fromUnits(free, item.precision), item.unit_code)} of ${item.name} free to give, and the plan ${out.size ? 'still needs' : 'asks for'} ${fromUnits(total, item.precision)}. Lower the quantities or choose another warehouse.`;
+      return `${named(look.warehouses, w, 'The warehouse')} has ${fromUnits(free, item.precision)} ${unitFor(fromUnits(free, item.precision), item.unit_code)} of ${item.name} free to give, and the plan ${soFar.out.size || soFar.held.size ? 'still needs' : 'asks for'} ${fromUnits(total, item.precision)}. Lower the quantities or choose another warehouse.`;
   }
   return '';
 }

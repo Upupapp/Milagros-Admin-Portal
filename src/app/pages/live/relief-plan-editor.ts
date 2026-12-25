@@ -1,6 +1,16 @@
 import { Component, computed, input, model } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { PLAN_MAX_ROWS, PlanStock, fromUnits, notAssigned, planKey, stillToGive, type PlanRow } from '../../core/relief-plan';
+import {
+  NOTHING_YET,
+  PLAN_MAX_ROWS,
+  PlanStock,
+  fromUnits,
+  notAssigned,
+  planKey,
+  stillToGive,
+  type PlanRow,
+  type PlanSoFar,
+} from '../../core/relief-plan';
 import { qtyUnit } from '../../core/relief-qty';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES } from './relief-kit';
@@ -17,7 +27,7 @@ import { RELIEF_STYLES } from './relief-kit';
   // The page draws the card and its heading (a step of app-page-parts is named by its own h2).
   imports: [FormsModule, Icon],
   template: `
-      <p class="rhint">For each barangay: the warehouse, the item, how many, and the hand-out dates.{{ out().size ? ' A barangay that already got some keeps its row.' : '' }}</p>
+      <p class="rhint">For each barangay: the warehouse, the item, how many, and the hand-out dates.{{ out().size ? ' A barangay that already got some keeps its row.' : '' }}{{ soFar().held.size ? ' What is on hold for families is set aside already, so “Still needed” leaves it out.' : '' }}</p>
       @if (stock().error()) {
         <div class="rnote bad" role="alert">
           <p>{{ stock().error() }}</p>
@@ -40,7 +50,7 @@ import { RELIEF_STYLES } from './relief-kit';
                   <th scope="col">Warehouse</th>
                   <th scope="col">Item</th>
                   <th scope="col" class="num">Free now</th>
-                  <th scope="col" class="num">{{ out().size ? 'Still to hand out' : 'In this plan' }}</th>
+                  <th scope="col" class="num">{{ running() ? 'Still needed' : 'In this plan' }}</th>
                   <th scope="col"><span class="sr-only">Use in a row</span></th>
                 </tr>
               </thead>
@@ -172,11 +182,13 @@ export class ReliefPlanEditor {
   readonly office = input.required<string>();
   readonly rows = model<PlanRow[]>([]);
   readonly disabled = input(false);
+  /** R6 (25 Dec 2026), the plan of an operation that is running: what already left the warehouse, and what is on hold there. */
+  readonly soFar = input<PlanSoFar>(NOTHING_YET);
   /**
-   * R6 (25 Dec 2026), the plan of an operation that is running: what already left the warehouse, by row. Such a row keeps
-   * its barangay and item and can't be removed, or its hand-outs would leave the plan and the closing report.
+   * A row whose packs left keeps its barangay and item and can't be removed, or its hand-outs would leave the plan and the
+   * closing report.
    */
-  readonly out = input<ReadonlyMap<string, bigint>>(new Map());
+  protected readonly out = computed(() => this.soFar().out);
   /** The operation runs already, so "start without a plan" is no way out. */
   readonly running = input(false);
   protected readonly max = PLAN_MAX_ROWS;
@@ -200,7 +212,7 @@ export class ReliefPlanEditor {
       const item = items.find((i) => i.id === r.item_id);
       if (!r.warehouse_id || !item) continue;
       const k = planKey(r.warehouse_id, r.item_id);
-      sums.set(k, (sums.get(k) ?? 0n) + stillToGive(r, item.precision, this.out()));
+      sums.set(k, (sums.get(k) ?? 0n) + stillToGive(r, item.precision, this.soFar()));
     }
     return sums;
   });
