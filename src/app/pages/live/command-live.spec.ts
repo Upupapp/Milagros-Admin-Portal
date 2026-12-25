@@ -890,7 +890,7 @@ describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
     expect(page.dispatchLeads()).toEqual(['invited-lead']);
     expect(page.leadToSend()).toBe('invited-lead');
     page.people.set({});
-    expect(page.dispatchPersonLabel('invited-member', 1)).toBe('Roster person 2 (name unavailable)');
+    expect(page.dispatchPersonLabel('invited-member', 1)).toBe('Team member 2 (name not found)');
   });
   it('DR-11: several ticked teams offer only their leads; a vehicle alone has no team lead to send', () => {
     const { page } = setup('dispatch');

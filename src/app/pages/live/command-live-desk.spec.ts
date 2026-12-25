@@ -591,6 +591,19 @@ describe('Browser test RG10b: a photo that is not on the report is seen where th
   });
 });
 
+describe('R3: what went wrong is said in everyday words', () => {
+  it('the timeline that could not be read is named, and Try again reads it', async () => {
+    const history = vi.fn().mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline')).mockResolvedValue({ items: [], next_cursor: null });
+    const { el, page, tick } = await render('incident', { api: { history } });
+    page.timeline.set(true);
+    tick();
+    expect(page.supportingError()).toBe("The timeline could not be read. The server can't be reached. Check your connection and try again.");
+    button(el, 'Try again')!.click();
+    await until(() => !page.supportingError() && !page.supportingLoading(), tick);
+    expect(history).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('Review of the joined work: a hand-over that comes back, and the shift check', () => {
   it('after signing in again the chosen office’s staff are there with their names, not "no staff"', async () => {
     const responders = vi.fn().mockResolvedValue({ items: [{ person_id: 'p-7', name: 'MSWDO Staff 2', role: 'MSWDO staff' }] });

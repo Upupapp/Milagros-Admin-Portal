@@ -1661,9 +1661,7 @@ export class LiveCommandPage {
         this.pendingStorageError.set(true);
         this.retryTask = null;
         this.retryAvailable.set(false);
-        this.error.set(
-          'The action was saved, but this page could not clear its pending reference. Further actions stay blocked; reload the page.',
-        );
+        this.error.set('It was saved, but this browser could not clear its note of it. Reload the page before you do anything else here.');
       }
       try {
         await apply(result);
@@ -3273,7 +3271,9 @@ export class LiveCommandPage {
     this.readPending();
     if (this.pendingHere() || this.pendingStorageError()) {
       this.error.set(
-        'An earlier command is unresolved. Use its exact retry if available; a reload or changed draft does not prove it was not recorded.',
+        this.pendingHere()
+          ? 'Your last action is still unconfirmed, so nothing new was sent. Check it at the top of this page first.'
+          : 'This browser doesn’t let the portal store anything, so nothing was sent. Allow this site to store data, then reload the page.',
       );
       return false;
     }
@@ -3724,7 +3724,7 @@ export class LiveCommandPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        else this.supportingError.set('History unavailable: ' + describeError(e));
+        else this.supportingError.set('The timeline could not be read. ' + describeError(e));
       }
     }
   }
@@ -3742,7 +3742,7 @@ export class LiveCommandPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        else this.supportingError.set('Assignment history unavailable: ' + describeError(e));
+        else this.supportingError.set('The teams sent to this incident could not be read. ' + describeError(e));
       }
     }
   }
@@ -3768,7 +3768,7 @@ export class LiveCommandPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        else this.supportingError.set('Handoff unavailable: ' + describeError(e));
+        else this.supportingError.set('The handover could not be read. ' + describeError(e));
       }
     }
   }
@@ -4331,7 +4331,7 @@ export class LiveCommandPage {
         (r) => this.resourceSelected(r.resource.id) && [r.resource.lead_person_id, ...r.resource.member_person_ids].includes(id),
       ),
       name = r ? this.people()[r.resource.office_id + '|' + id] : undefined;
-    return name ?? `Roster person ${index + 1} (name unavailable)`;
+    return name ?? `Team member ${index + 1} (name not found)`;
   }
   resourceQuantity(id: string, value: number) {
     this.selectedResources.update((rows) => rows.map((r) => (r.resource_id === id ? { ...r, quantity: value } : r)));
@@ -6606,7 +6606,7 @@ export class LiveCommandPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        else this.supportingError.set('Resource history unavailable: ' + describeError(e));
+        else this.supportingError.set('Its history could not be read. ' + describeError(e));
       }
     }
   }
