@@ -15,6 +15,7 @@ import {
   aidTime,
   centresOf,
   evacFilterOf,
+  familyCheckText,
   familyGroups,
   inStatus,
   physicalCounts,
@@ -820,6 +821,32 @@ describe('family identity registry: the selected family’s next step', () => {
     // Without Manage evacuation only the family's page is offered.
     current.set(person('actor', ['View']));
     expect(page.nextSteps(four([])).map((s) => s.text)).toEqual(['Open family']);
+  });
+  it('D8 (25 Dec 2026): a family whose household record can’t be read says why, never “0 members”, and offers only Open family', async () => {
+    const { page, fixture, api } = await setup('registry');
+    // The newer server lists it with no members and its own reason; an older one never sends family_check.
+    const unread = (code: string): EvacBundle => ({
+      ...four([stay('Juan')]),
+      display: { family_name: 'Sample', members: [] },
+      identity_current: false,
+      family_check: { code, message: 'Current resident identity is unavailable' },
+    });
+    api.list.mockResolvedValue({ items: [unread('EVAC_IDENTITY_INCONSISTENT')], next_cursor: null });
+    page.refreshRegistry();
+    const panel = () => (fixture.nativeElement as HTMLElement).querySelector('.bpanel');
+    await until(
+      () => !!panel()?.querySelector('.note'),
+      () => fixture.detectChanges(),
+    );
+    expect(panel()!.querySelector('.note')!.textContent).toContain('This household record needs correcting first');
+    for (const wrong of ['Current members', 'Family head', 'Not recorded', 'Current resident identity is unavailable'])
+      expect(panel()!.textContent).not.toContain(wrong);
+    expect(Array.from(panel()!.querySelectorAll('.next a')).map((a) => a.textContent)).toEqual(['Open family']);
+    expect(fixture.nativeElement.querySelector('.blist tbody .tag')!.textContent).toBe('Family record needs fixing');
+    // What is known of the family still shows: one of them is at a center.
+    expect(panel()!.querySelector('.loc')!.textContent).toBe('1 member checked in');
+    expect(familyCheckText(unread('EVAC_ACCOUNT_BLOCKED'))).toContain('turned off or missing, so its members can’t be shown');
+    expect(familyCheckText(four([]))).toBe('');
   });
   it('test matrix D10.2: a name search finds families by family or member name among those loaded', async () => {
     const { page, fixture, api } = await setup('registry');

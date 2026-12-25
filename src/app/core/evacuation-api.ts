@@ -55,6 +55,11 @@ export interface EvacBundle {
   dependencies: { admission: 'unavailable' | 'test_only'; relief: 'unavailable' };
   private_needs: unknown | null;
   identity_current: boolean;
+  /**
+   * D8 (25 Dec 2026): in the list only, why the family's household record could not be read. Its members are then left out
+   * (`display.members` is empty), which says nothing about how many there are. An older server never sends it.
+   */
+  family_check?: { code: string; message: string };
 }
 export interface EvacMutation {
   snapshot: EvacAggregate;

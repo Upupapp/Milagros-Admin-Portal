@@ -22,7 +22,7 @@
       <tbody>@for(c of shownRows();track c.aggregate.id){
         <tr [class.on]="picked()?.aggregate?.id===c.aggregate.id" (click)="pickedId.set(c.aggregate.id)">
           <td><button type="button" class="rowpick" [attr.aria-pressed]="picked()?.aggregate?.id===c.aggregate.id" (click)="pickedId.set(c.aggregate.id);$event.stopPropagation()"><span class="t">{{c.display.family_name}}</span></button><span class="s">{{c.office.name}}</span></td>
-          <td data-label="Status"><span [class]="'tag dot tone-'+(c.identity_current?'green':'gold')">{{c.identity_current?'Family details current':'Family details changed'}}</span><span class="s">{{stateText(c)}}</span></td>
+          <td data-label="Status"><span [class]="'tag dot tone-'+(c.identity_current?'green':'gold')">{{c.family_check?'Family record needs fixing':c.identity_current?'Family details current':'Family details changed'}}</span><span class="s">{{stateText(c)}}</span></td>
           <td class="r" data-label="Last checked">{{when(c.server_time)}}</td>
         </tr>}</tbody>
     </table></div>}@else if(listed()&&!rows().length){<p>No families registered in your area yet.</p><app-office-assignment-hint domain="evacuation" />}@else if(listing()){<p class="muted" role="status">Loading families…</p>}
@@ -30,13 +30,13 @@
   </section>
   @if(rows().length){<aside class="bcard bpanel" aria-label="Selected family">
     @if(picked();as c){<div class="pin">
-      <div class="wrap"><span [class]="'tag dot tone-'+(c.identity_current?'green':'gold')">{{c.identity_current?'Family details are up to date':'The family’s details changed; check them before doing anything else'}}</span></div>
+      <div class="wrap"><span [class]="'tag dot tone-'+(c.identity_current?'green':'gold')">{{c.family_check?'The family’s record needs fixing before anything else':c.identity_current?'Family details are up to date':'The family’s details changed; check them before doing anything else'}}</span></div>
       <h2>{{c.display.family_name}}</h2>
       <p class="bnote">{{c.office.name}} · last checked {{when(c.server_time)}}</p>
-      <dl class="kvs">
+      @if(checkText(c);as why){<p class="note warn">{{why}}</p>}@else{<dl class="kvs">
         <div><dt>Current members</dt><dd>{{c.display.members.length}}</dd></div>
         <div><dt>Family head</dt><dd>{{head(c)}}</dd></div>
-      </dl>
+      </dl>}
       @if(c.display.members.length>1){<ul class="mlist" aria-label="Current members">@for(m of c.display.members.slice(0,namesShown);track m.member_id){<li><span class="av" aria-hidden="true">{{m.name.charAt(0)}}</span><span class="t">{{m.name}}</span>@if(m.is_head){<span class="pill plain tone-brand-soft">family head</span>}</li>}
         @if(c.display.members.length>namesShown){<li class="fine">and {{c.display.members.length-namesShown}} more on the family’s page</li>}</ul>}
       <p class="loc">{{stateText(c)}}</p>

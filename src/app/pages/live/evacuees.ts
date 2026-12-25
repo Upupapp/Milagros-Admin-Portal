@@ -203,6 +203,18 @@ export function inStatus(c: EvacBundle, status: string): boolean {
   }
 }
 
+/**
+ * D8 (25 Dec 2026): why the server could not read a listed family's household record; '' when it could. It lists the family
+ * with no members, which read as "Current members 0" and "Family head Not recorded".
+ */
+export function familyCheckText(c: EvacBundle): string {
+  const f = c.family_check;
+  if (!f) return '';
+  return f.code === 'EVAC_ACCOUNT_BLOCKED'
+    ? 'The resident account behind this family’s record is turned off or missing, so its members can’t be shown. Ask an administrator to check the household record.'
+    : describeError(new ApiError(409, f.code, f.message));
+}
+
 /** The members who can be checked in: at no center, and not on the way to one (the arrival's own rule). */
 function arrivable(c: EvacBundle) {
   const s = c.aggregate.state,
@@ -445,9 +457,10 @@ export class LiveEvacuees {
   stateText(c: EvacBundle) {
     return physicalStateLine(c.aggregate.state, c.display.members.length);
   }
+  readonly checkText = familyCheckText;
   /**
    * The selected family's buttons (Kim, 16 Dec 2026): the next step first, then Open family. Planning and a transfer are
-   * on the family's own page.
+   * on the family's own page. While its record needs fixing the server refuses the others (D8).
    */
   nextSteps(c: EvacBundle): { text: string; link: string[] }[] {
     const id = c.aggregate.id,
@@ -455,6 +468,7 @@ export class LiveEvacuees {
       out = this.canCheckout() && inside > 0 ? [{ text: 'Check out', link: ['/sakuna/evacuee-monitoring/checkout', id] }] : [],
       open = { text: 'Open family', link: ['/sakuna/evacuee-monitoring/family', id] },
       left = this.can('Manage evacuation') ? arrivable(c) : [];
+    if (c.family_check) return [open];
     if (!left.length) return [...out, open];
     const text = !inside
       ? 'Check in'
