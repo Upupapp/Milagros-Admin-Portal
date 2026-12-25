@@ -58,6 +58,14 @@ Buttons, pills and avatars are fully round, as in the mobile app.
 ## Layout rules
 
 - Cards are 16px inside, 12px apart.
+- **The side menu** stands beside the page from 961 px of window. Under that it folds behind the top bar's **Menu** button and
+  opens over the page (Escape, Close, a press beside it or a chosen page closes it); the bell and the chats keep their counts
+  in the top bar. So a page has about 745 px at 800 and 640 px at 961: narrow twice. Use a container query, not the window's
+  width, where a layout depends on its own room (25 Dec 2026).
+- **Rows fill whatever the number of cards.** Key figures sit in `.kpirow` (four across, or two and two, never three and
+  one). A grid of cards shares its last row out, as `sakuna-centres-board.ts` does for one to any number of centers.
+- **A table that turns into cards** uses `table.as-cards` (`.wide` for six or more columns); its cells drop the columns' own
+  widths by themselves. A list people scan row by row (relief requests, inventory) gets a short block a row instead.
 - A page is: banner, four figures, toolbar, content, each 12px apart. The sidebar lists the section's pages; the page does not repeat
   them as a row of pills.
 - Colours are the tokens at the top of `src/styles.css`; do not add new ones. They are the mobile app's palette
