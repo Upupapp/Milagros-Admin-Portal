@@ -649,6 +649,56 @@ describe('connected originals recovery privacy and command boundaries', () => {
       expect(api.link).toHaveBeenCalledTimes(1);
     });
   // read-care no. 7 (25 Dec 2026): "The file may have arrived" for a file the server had refused, and never the reason.
+  it('no. 1: an Attach that never arrived gives the uploaded file back, to attach after a new check', async () => {
+    const { c } = await readyToAttach();
+    api.link.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await c.link('attach');
+    expect(JSON.parse(sessionStorage.getItem(key)!)).toMatchObject({ kind: 'attach', upload: uuid });
+    configs.receipt.mockRejectedValue(new ApiError(403, 'MISSING_ACTION', 'denied'));
+    await c.recover();
+    expect(c.pending()?.kind).toBe('attach');
+    expect(c.notice()).toContain('We still can’t tell if it was saved.');
+    configs.receipt.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'unknown'));
+    await c.recover();
+    expect(c.pending()).toEqual(minimal);
+    expect(JSON.parse(sessionStorage.getItem(key)!)).toEqual(minimal);
+    expect(c.notice()).toBe('It was not saved: the file isn’t attached yet. Check the file in Upload, then open Attach.');
+    expect(api.link).toHaveBeenCalledTimes(1);
+    await c.finishUploadReview();
+    expect(c.canAttach()).toBe(true);
+  });
+  it('no. 1: a Remove that never arrived says the file is still there, and frees the page', async () => {
+    api.get.mockImplementation(async () => ({ ...structuredClone(bundle), current: original }));
+    const f = await create(),
+      c = f.componentInstance;
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    c.reason = 'Sample reason';
+    api.link.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await c.link('unlink');
+    expect(c.pending()?.kind).toBe('unlink');
+    configs.receipt.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'unknown'));
+    await c.recover();
+    expect(c.pending()).toBeNull();
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(c.notice()).toContain('It was not saved, so the file is still on this evidence.');
+    expect(api.link).toHaveBeenCalledTimes(1);
+  });
+  it('no. 1: the note of an unclear Attach is still read after a reload', async () => {
+    sessionStorage.setItem(
+      key,
+      JSON.stringify({
+        configuration_id: config,
+        evidence_id: evidence,
+        uuid: fileid,
+        kind: 'attach',
+        centre_id: centre,
+        upload: uuid,
+      }),
+    );
+    const f = await create();
+    expect(f.componentInstance.invalidRef()).toBe(false);
+    expect(f.componentInstance.pending()?.upload).toBe(uuid);
+  });
   it('no. 7: a refused file shows the server’s reason and the way on', async () => {
     api.transfer.mockRejectedValue(new ApiError(422, 'INVALID_ORIGINAL', 'Unreadable, encrypted or over-limit original'));
     const f = await create(),

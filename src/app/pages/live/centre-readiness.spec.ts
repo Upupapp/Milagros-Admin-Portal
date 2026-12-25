@@ -627,7 +627,7 @@ describe('normal center readiness boundaries', () => {
     await mount();
     expect(page.pending()?.uuid).toBe(p!.uuid);
     expect(api.save).toHaveBeenCalledTimes(1);
-    for (const error of [new ApiError(404, 'READINESS_COMMAND_NOT_FOUND', 'Missing'), new ApiError(403, 'MISSING_ACTION', 'Denied')]) {
+    for (const error of [new ApiError(0, 'NETWORK', 'Network'), new ApiError(403, 'MISSING_ACTION', 'Denied')]) {
       api.receipt.mockRejectedValue(error);
       await page.recover();
       expect(page.pending()?.uuid).toBe(p!.uuid);
@@ -639,6 +639,25 @@ describe('normal center readiness boundaries', () => {
     }
     // Someone whose access ended also reads that, as it is why the page emptied.
     expect(page.error()).not.toContain('We still can’t tell');
+  });
+  it('review no. 1 (25 Dec 2026): a save that never arrived is said, keeps what was typed and can be pressed again', async () => {
+    await mount();
+    complete();
+    page.review();
+    api.save.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network'));
+    await page.save();
+    const typed = JSON.stringify(page.draft());
+    api.receipt.mockRejectedValue(new ApiError(404, 'READINESS_COMMAND_NOT_FOUND', 'Missing'));
+    // The center can't be read again: nothing is certain, so the lock stays.
+    api.get.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network'));
+    await page.recover();
+    expect(page.pending()).not.toBeNull();
+    await page.recover();
+    expect(page.pending()).toBeNull();
+    expect(Object.keys(sessionStorage).some((k) => k.startsWith('milagros.readiness.pending.v1:'))).toBe(false);
+    expect(page.notice()).toBe('It was not saved. Check the details, then press it again.');
+    expect(JSON.stringify(page.draft())).toBe(typed);
+    expect(api.save).toHaveBeenCalledTimes(1);
   });
   it('clears a newly rejected marker and private input on an initial documented 403', async () => {
     await mount();

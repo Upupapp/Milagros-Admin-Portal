@@ -8,6 +8,7 @@ import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { loadApiSession } from '../../core/session';
 import { ApiError, describeError, isStaleWrite } from '../../core/api-client';
+import { neverArrived } from '../../core/lost-answer';
 import { OTHER_UPLOAD_OPEN, UnfinishedUpload } from '../../core/unfinished-upload';
 import { CentreConfigurationApi, OCentre, OView, OReceipt } from '../../core/centre-configuration-api';
 import {
@@ -24,7 +25,13 @@ import {
 } from '../../core/centre-originals-api';
 import { dateTime } from '../../core/dates';
 import { fileSize } from '../../core/files-api';
-export type OriginalReference = OriginalTarget & { uuid: string; kind: 'upload' | 'attach' | 'unlink'; centre_id: string };
+/** `upload` is the uploaded file an attach was for, so its own note can come back when the attach never arrived. */
+export type OriginalReference = OriginalTarget & {
+  uuid: string;
+  kind: 'upload' | 'attach' | 'unlink';
+  centre_id: string;
+  upload?: string;
+};
 /** Where the file is on its way to the evidence. The page's buttons go by the key, never by the words (C2, 25 Dec 2026). */
 const PHASES = {
   cleared: 'Nothing is shown yet.',
@@ -273,9 +280,10 @@ export class LiveCentreOriginals {
       const p = JSON.parse(raw) as OriginalReference;
       if (
         !p ||
-        Object.keys(p).sort().join(',') !== 'centre_id,configuration_id,evidence_id,kind,uuid' ||
+        Object.keys(p).sort().join(',') !==
+          'centre_id,configuration_id,evidence_id,kind,' + (p.kind === 'attach' && 'upload' in p ? 'upload,' : '') + 'uuid' ||
         !['upload', 'attach', 'unlink'].includes(p.kind) ||
-        ![p.uuid, p.centre_id, p.configuration_id, p.evidence_id].every((v) => typeof v === 'string' && UUID.test(v))
+        ![p.uuid, p.centre_id, p.configuration_id, p.evidence_id, p.upload ?? p.uuid].every((v) => typeof v === 'string' && UUID.test(v))
       )
         throw Error('Invalid reference');
       this.pending.set(p);
@@ -766,14 +774,36 @@ export class LiveCentreOriginals {
   }
   async recover() {
     if (!this.canRecover()) return;
-    const p = this.pending()!,
-      n = this.epoch;
+    const n = this.epoch;
+    let p = this.pending()!,
+      lost = false;
     this.busy.set(true);
     this.clearProtected();
     try {
       await this.readCurrent(n);
       if (!this.valid(n) || !this.privateRead() || !this.can('Record configuration evidence'))
         throw Error('Recovery authority unavailable');
+      const receipt = p.kind === 'upload' ? null : await this.savedLink(p);
+      if (!this.valid(n)) return;
+      if (p.kind !== 'upload' && receipt === null) {
+        // It never arrived (review of 25 Dec 2026, no. 1). The server takes a file once and removes it once, so a copy that
+        // still comes in changes nothing twice. The uploaded file gets its own note back; without one there is nothing left.
+        const { upload, ...rest } = p,
+          own: OriginalReference | null = upload ? { ...rest, uuid: upload, kind: 'upload' } : null;
+        if (!(own ? this.keep(own, p) : this.resolve())) return;
+        if (!own) {
+          this.notice.set(
+            p.kind === 'attach'
+              ? 'It was not saved. Choose the file and upload it again.'
+              : this.bundle()?.current
+                ? 'It was not saved, so the file is still on this evidence. To remove it, open History and write the reason again.'
+                : 'It was not saved, but this evidence has no file now.',
+          );
+          return;
+        }
+        p = own;
+        lost = true;
+      }
       if (p.kind === 'upload') {
         const i = await this.api.intent(p, p.uuid, this.reads.signal);
         if (!this.valid(n)) return;
@@ -793,18 +823,19 @@ export class LiveCentreOriginals {
         if (i.state === 'closed_without_commit' && i.definitive_no_publication) {
           if (this.resolve()) this.notice.set('This upload was canceled, so the evidence has no file from it. You can start a new one.');
           this.phase.set('canceled');
-        } else if (f) this.uploadedNote(f);
-        else {
+        } else if (f) {
+          this.uploadedNote(f);
+          if (lost && this.pending() && f.available)
+            this.notice.set('It was not saved: the file isn’t attached yet. Check the file in Upload, then open Attach.');
+        } else {
           this.phase.set('unfinished');
           this.notice.set('The upload isn’t finished. Check it again in a moment, or cancel it, choose the file again and start anew.');
         }
       } else {
-        const receipt = await this.configs.receipt(p.uuid, this.reads.signal);
-        if (!this.valid(n)) return;
         await this.readCurrent(n);
         if (!this.valid(n) || !this.privateRead()) throw Error('Private current read unavailable');
-        this.validateReceipt(receipt, p);
-        this.receipt.set(receipt);
+        this.validateReceipt(receipt!, p);
+        this.receipt.set(receipt!);
         if (this.resolve()) this.notice.set('Found what was saved. Nothing was saved again.');
       }
     } catch (e) {
@@ -819,6 +850,15 @@ export class LiveCentreOriginals {
       }
     } finally {
       if (this.valid(n)) this.busy.set(false);
+    }
+  }
+  /** What attaching or removing saved; null when the server has nothing under its number. Anything else is thrown. */
+  private async savedLink(p: OriginalReference): Promise<OReceipt | null> {
+    try {
+      return await this.configs.receipt(p.uuid, this.reads.signal);
+    } catch (e) {
+      if (neverArrived(e, 'NOT_FOUND')) return null;
+      throw e;
     }
   }
   async cancel() {
@@ -918,8 +958,14 @@ export class LiveCentreOriginals {
     if (!confirm(sure + ' ' + UNDOES_APPROVAL)) return;
     const reason = this.reason.trim(),
       versions = this.versions(),
-      p: OriginalReference = { ...t, uuid: crypto.randomUUID(), kind, centre_id: this.centre() };
-    const prior = kind === 'attach' ? this.pending()! : undefined;
+      prior = kind === 'attach' ? this.pending()! : undefined,
+      p: OriginalReference = {
+        ...t,
+        uuid: crypto.randomUUID(),
+        kind,
+        centre_id: this.centre(),
+        ...(prior ? { upload: prior.uuid } : {}),
+      };
     if (!this.keep(p, prior)) return;
     this.uploadReviewed.set(false);
     const n = this.epoch;
