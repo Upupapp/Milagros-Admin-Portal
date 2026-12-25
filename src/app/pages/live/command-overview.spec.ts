@@ -349,11 +349,17 @@ describe('staff operational overview semantics', () => {
     const { f, p } = await setup(o);
     expect(p.rise('received')).toBe(0);
     expect(f.nativeElement.textContent).not.toContain('when you looked');
+    // Look check P2 (25 Dec 2026): the line that explains the + is there only with a +.
+    expect(f.nativeElement.querySelector('.ohint')).toBeNull();
+    f.componentRef.setInput('seen', { received: 3, responding: 2 });
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.ohint')).toBeNull();
     f.componentRef.setInput('seen', { received: 1, responding: 2 });
     f.detectChanges();
     expect(p.rise('received')).toBe(2);
     expect(p.rise('responding')).toBe(0);
     expect(f.nativeElement.textContent).toMatch(/Received\s*3\s*\+2 more in this phase than when you looked/);
+    expect(f.nativeElement.querySelector('.ohint').textContent).toBe('The + shows how many more than when you last looked');
     expect(f.nativeElement.textContent).not.toMatch(/Responding\s*2\s*\+/);
   });
 

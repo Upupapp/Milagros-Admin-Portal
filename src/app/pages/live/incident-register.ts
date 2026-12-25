@@ -245,7 +245,7 @@ export class LiveIncidentRegister {
         'blue',
       ],
       ['Entered by staff' + say(cmdOff, staffOut), val(cmd?.by_source['staff_intake'] ?? 0, !!cmd && !staffOut), 'shield', 'blue'],
-      ['Older app, not adopted' + say(legOff), val(leg?.total, !!leg), 'doc', 'blue'],
+      ['From the older app' + say(legOff), val(leg?.total, !!leg), 'doc', 'blue'],
     ];
   });
   /** The figures use the dates, source, type and barangay; the status and search filters apply to the list only (QA R3). */
