@@ -27,6 +27,7 @@ import { AccessService, canOpenChats, canOpenSub } from '../core/access';
 import type { ChatSample } from '../core/chat-sample';
 import { BARANGAYS } from '../core/barangays';
 import { displayLabel } from '../core/display-text';
+import { ListPlaces } from '../core/list-places';
 import { CLUSTERS, tabByKey } from '../core/nav';
 import { canOpenOverview, isOverviewTab } from '../core/overview';
 import { PinnedDisasters } from '../core/disasters-api';
@@ -503,8 +504,13 @@ export class Shell {
     let path = pathOf(this.router.url);
     /** How far down each page was when it was left. */
     const places = new Map<string, number>();
+    /** Which page each of its lists was on. */
+    const lists = inject(ListPlaces);
     let stop = () => {};
-    inject(DestroyRef).onDestroy(() => stop());
+    inject(DestroyRef).onDestroy(() => {
+      stop();
+      lists.forget();
+    });
     this.router.events.pipe(takeUntilDestroyed()).subscribe((e) => {
       if (e instanceof NavigationStart) {
         trigger = e.navigationTrigger ?? 'imperative';
@@ -515,12 +521,14 @@ export class Shell {
         if (leaves || byBrowser) stop();
         // The browser has moved the page already when its Back button reaches the router: that is no place to keep.
         if (leaves && !byBrowser) places.set(path, window.scrollY);
+        if (leaves) lists.leave(path);
       }
       if (e instanceof NavigationSkipped && e.code === NavigationSkippedCode.IgnoredSameUrlNavigation && fromMenu(this.router))
         return void this.openAgain();
       if (!(e instanceof NavigationEnd)) return;
       const next = pathOf(e.urlAfterRedirects);
       if (next === path && fromMenu(this.router)) void this.openAgain();
+      if (next !== path) lists.arrive(next, returning);
       if (next !== path && canScroll()) {
         const place = places.get(next),
           main = document.getElementById('main');
