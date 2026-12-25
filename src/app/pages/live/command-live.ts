@@ -947,7 +947,7 @@ export class LiveCommandPage {
         return done
           ? 'The team responded.'
           : i.phase === 'responding'
-            ? this.teamLine(i)
+            ? this.teamStands(i)
             : 'Post En route when the team leaves, then Arrived when it gets there.';
       case 'closure':
         return done
@@ -971,7 +971,7 @@ export class LiveCommandPage {
     return '';
   }
   /** CMD-6 (25 Dec 2026): where the team is, from what was posted since it was sent; it read "on site" after En route already. */
-  private teamLine(i: CommandCase): string {
+  private teamStands(i: CommandCase): string {
     const posted = sinceDispatch(i),
       then = 'Post what it does; when the work is done, go to Close the incident below.';
     if (['arrived', 'assistance_started', 'evacuees_transported'].some((k) => posted.includes(k))) return 'The team is on site. ' + then;
