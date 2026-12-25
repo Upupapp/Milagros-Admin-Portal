@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { ApiClient } from './api-client';
+import { ApiClient, ApiError } from './api-client';
 import type { TabGrant } from './access';
+import type { PermissionUser, PermissionUserPage } from './admin-permissions-api';
 import { plainNote } from './role-rules';
 
 /**
@@ -49,6 +50,17 @@ export interface RoleRecord {
   shipped?: ShippedRole | null;
 }
 export type ShippedRole = Pick<RoleRecord, 'title' | 'office' | 'group' | 'level' | 'basis' | 'listed' | 'scope' | 'note' | 'grant'>;
+/** One change of a role as the Audit log has it. */
+export interface RoleChange {
+  at: string;
+  actor_name: string | null;
+  action: string;
+  before?: Partial<RoleRecord> | null;
+  after?: Partial<RoleRecord> | null;
+}
+/** Staff read at once, and how often: ten thousand accounts, far more than one town has. */
+const PAGE = 500,
+  MAX_PAGES = 20;
 
 /** The fields a role's Details step and tab edit. */
 export interface RoleDetailsValue {
@@ -93,6 +105,28 @@ export class RolesApi {
   }
   restore(key: string) {
     return this.client.post<RoleRecord>('/staff/roles/' + encodeURIComponent(key) + '/restore', {});
+  }
+  /**
+   * Everyone with a staff account and what they can do, for who holds a role, who is behind it and who could get it. Only
+   * for someone who can open Admin users. The whole list or an error, never a part of it.
+   */
+  async everyone(signal?: AbortSignal): Promise<PermissionUser[]> {
+    const out: PermissionUser[] = [];
+    let cursor: string | undefined;
+    for (let i = 0; i < MAX_PAGES; i++) {
+      const page = await this.client.get<PermissionUserPage>('/staff/users', { query: { include: 'access', limit: PAGE, cursor }, signal });
+      out.push(...page.items);
+      if (!page.next_cursor) return out;
+      cursor = page.next_cursor;
+    }
+    throw new ApiError(409, 'STAFF_LIST_LIMIT', 'Too many staff accounts to look through');
+  }
+  /** What was changed on a role, newest first, for someone who can open the Audit log. */
+  changes(key: string, signal?: AbortSignal) {
+    return this.client.get<{ items: RoleChange[]; next_cursor: string | null }>('/staff/audit-log', {
+      query: { entity: 'role', entity_id: key, limit: 200 },
+      signal,
+    });
   }
   get(key: string, signal?: AbortSignal) {
     return this.client.get<RoleRecord>('/staff/roles/' + encodeURIComponent(key), { signal });

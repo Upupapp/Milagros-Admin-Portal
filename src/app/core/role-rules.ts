@@ -1,6 +1,6 @@
 import { apiHidden, scopeAfterRole, type Scope, type TabGrant } from './access';
 import { displayLabel } from './display-text';
-import { TABS, tabByKey } from './nav';
+import { TABS, TAB_ITEMS, tabByKey } from './nav';
 import type { RoleOffices, RoleRecord } from './roles-api';
 
 /**
@@ -41,6 +41,24 @@ export function sameTitleAs<T extends { key: string; title: string }>(title: str
   return want ? (roles.find((r) => r.key !== exceptKey && foldTitle(r.title) === want) ?? null) : null;
 }
 
+/**
+ * What is wrong with a role's title, said under the field (R12, R47, R48); '' when nothing is. An empty one is asked for
+ * elsewhere. Two roles with one name can't be told apart when a role is given, and a deleted one can come back.
+ */
+export function titleProblem(
+  title: string,
+  roles: readonly { key: string; title: string }[],
+  deleted: readonly { key: string; title: string }[] = [],
+  exceptKey = '',
+): string {
+  if (!title.trim()) return '';
+  if (!roleSlug(title)) return 'A title needs at least one letter or number.';
+  const taken = sameTitleAs(title, roles, exceptKey);
+  if (taken) return `There is already a role named “${taken.title}”.`;
+  const gone = sameTitleAs(title, deleted, exceptKey);
+  return gone ? `“${gone.title}” is a built-in role that was deleted. Put it back instead, or choose another title.` : '';
+}
+
 /** A role's note without the bracket about who decided it, which was never meant for staff ("(owner, 18 Nov 2026 …)", R25). */
 export const plainNote = (note: string | null | undefined): string =>
   (note ?? '')
@@ -64,14 +82,12 @@ export function opensSections(tabs: Tabs | null | undefined): { key: string; lab
     .sort((a, b) => order(a.key) - order(b.key));
 }
 
-/** "Opens Residents, Tulong, Sakuna and 2 more": what a role opens, in a few words, for the list. */
-export function opensText(tabs: Tabs | null | undefined, most = 3): string {
-  const names = opensSections(tabs).map((s) => s.label);
-  if (!names.length) return 'Opens nothing yet';
-  // One more than fits is named rather than counted: "and 1 more" is no shorter than the name itself.
-  if (names.length <= most + 1) return 'Opens ' + listWords(names);
-  return 'Opens ' + names.slice(0, most).join(', ') + ' and ' + (names.length - most) + ' more';
-}
+/** "Residents, Tulong, Sakuna and 2 more": what a role opens, in a few words, for the list; '' for a role that opens nothing yet. */
+export const opensText = (tabs: Tabs | null | undefined, most = 3): string =>
+  someNames(
+    opensSections(tabs).map((s) => s.label),
+    most,
+  );
 
 /** "Sakuna (9 pages), Payments (1 page)": the same with the number of pages, for the role's own page. */
 export const opensWithPages = (tabs: Tabs | null | undefined): string =>
@@ -83,7 +99,7 @@ export const opensWithPages = (tabs: Tabs | null | undefined): string =>
 export const listWords = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
 
-/** "Ana, Ben, Carla and 4 more": names to recognise a group by. */
+/** "Ana, Ben, Carla and 4 more": one more than fits is named rather than counted, "and 1 more" is no shorter than the name itself. */
 export const someNames = (xs: readonly string[], most = 4): string =>
   xs.length <= most + 1 ? listWords(xs) : xs.slice(0, most).join(', ') + ' and ' + (xs.length - most) + ' more';
 
@@ -181,11 +197,27 @@ export interface AccessGap {
   /** Sections both have, with other pages or actions inside. */
   other: string[];
 }
+/**
+ * A section as the server writes it on a person: a ticked page can be looked at, and a page with a tick is open (its
+ * access/grants.ts `normaliseGrantTree`). A role may have it stored shorter, and that is no difference.
+ */
+function written(key: string, g: TabGrant): TabGrant {
+  const tab = tabByKey(key);
+  if (!tab || TAB_ITEMS[key]) return g;
+  const subs = new Set(g.subs),
+    items = { ...g.items };
+  for (const s of tab.subs) {
+    if (items[s.label]?.length) subs.add(s.slug);
+    else if (subs.has(s.slug)) items[s.label] = ['View'];
+  }
+  return { subs: [...subs], items };
+}
 const atoms = (tabs: Tabs, key: string): Set<string> => {
-  const away = new Set((tabByKey(key)?.subs ?? []).filter((s) => apiHidden(key, s.slug)).map((s) => s.label));
+  const g = written(key, tabs[key] ?? { subs: [], items: {} }),
+    away = new Set((tabByKey(key)?.subs ?? []).filter((s) => apiHidden(key, s.slug)).map((s) => s.label));
   return new Set([
-    ...pagesHere(tabs, key),
-    ...Object.entries(tabs[key]?.items ?? {}).flatMap(([item, acts]) => (away.has(item) ? [] : acts.map((a) => item + '\u0000' + a))),
+    ...g.subs.filter((s) => !apiHidden(key, s)),
+    ...Object.entries(g.items).flatMap(([item, acts]) => (away.has(item) ? [] : acts.map((a) => item + '\u0000' + a))),
   ]);
 };
 export function accessGap(have: Tabs | null | undefined, role: Tabs | null | undefined): AccessGap {
@@ -209,6 +241,7 @@ export const noGap = (g: AccessGap) => !g.more.length && !g.less.length && !g.ot
 export function sameTicks(a: Tabs | null | undefined, b: Tabs | null | undefined): boolean {
   const flat = (t: Tabs | null | undefined) =>
     Object.entries(t ?? {})
+      .map(([k, g]) => [k, written(k, g)] as const)
       .flatMap(([k, g]) => [
         ...g.subs.map((s) => k + '/' + s),
         ...Object.entries(g.items).flatMap(([i, acts]) => acts.map((x) => k + '/' + i + '/' + x)),
