@@ -48,6 +48,16 @@
 .apeople b {
   font-weight: 500;
 }
+/* On a phone, where each one is stands at the end of their line. */
+@media (max-width: 560px) {
+  .apeople li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--s-3);
+  }
+}
 .apeople span {
   font-size: var(--fs-sm);
   color: var(--slate);

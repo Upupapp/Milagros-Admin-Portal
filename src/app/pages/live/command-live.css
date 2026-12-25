@@ -1594,6 +1594,16 @@ textarea.growing {
   margin: 0;
   font-size: var(--fs-lg);
 }
+/* The two answers are as wide as the two boxes under them. */
+.rpanel .seg {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  justify-self: stretch;
+  align-self: stretch;
+}
+.rpanel .seg button {
+  justify-content: center;
+}
 /* What was checked, one tick beside the other where there is room. */
 .rvchecks {
   display: flex;
@@ -1616,6 +1626,10 @@ textarea.growing {
   .ctiles,
   .crows {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .ctiles > div {
+    flex-direction: row;
+    justify-content: space-between;
   }
 }
 /* E2E round 9 (11 Dec 2026): notes look as on a record's page (`.detail .note` in src/styles.css): a status line on a
@@ -1918,15 +1932,17 @@ textarea.growing {
   flex-direction: column;
   gap: var(--s-3);
 }
+/* Down one column, then the next where two or three fit: the lines are short, so one column left most of the card empty. */
 .tl {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
+  columns: 3 18rem;
+  column-gap: var(--s-6);
 }
 .tl > li {
   position: relative;
+  break-inside: avoid;
   display: grid;
   grid-template-columns: var(--s-4) minmax(0, 1fr);
   gap: var(--s-3);
@@ -1999,6 +2015,26 @@ textarea.growing {
 .vmissing p {
   margin: 0;
 }
+/* Who can approve this closure: its lines side by side where there is room, under their heading. */
+#review-who {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--s-1) var(--s-5);
+}
+#review-who .vmh {
+  grid-column: 1 / -1;
+}
+/* Its button stands at the end of the heading's line. */
+@media (min-width: 761px) {
+  #review-who .vmh {
+    grid-column: 1;
+    align-self: center;
+  }
+  #review-who .wrap {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+}
 
 /* Team page A (owner's pick, 16 Dec 2026): cards on the left, readiness and history on the right. */
 .teampage {
@@ -2059,6 +2095,13 @@ textarea.growing {
     min-height: 12rem;
     overflow: auto;
     contain: size;
+  }
+}
+/* Under the form, a long history scrolls inside its own card too, so the page doesn't end in a screen of old lines. */
+@media (max-width: 1100px) {
+  .tside > .thist[open] {
+    max-height: 22rem;
+    overflow: auto;
   }
 }
 /* A box the last Add it or Save changes named as missing, and people the chosen office doesn't have. */
@@ -2164,6 +2207,10 @@ textarea.growing {
 .tfind > .btn {
   flex: none;
 }
+/* Beside its label, a search box takes the rest of the row. */
+.tperson > .tfind {
+  flex: 1 1 14rem;
+}
 .tform .tmeta {
   grid-column: 1 / -1;
   order: -1;
@@ -2198,7 +2245,8 @@ textarea.growing {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s-3);
 }
-.tform .tnotes {
+.tform .tnotes,
+.tform .twide {
   grid-column: 1 / -1;
 }
 .tmeta {
@@ -2233,10 +2281,13 @@ textarea.growing {
 .thist summary::-webkit-details-marker {
   display: none;
 }
+/* What happened, then when at the end of the row; under it where the two don't fit on one line. */
 .thline {
   margin: 0;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--s-4);
   font-size: var(--fs-sm);
 }
 .thline b {
@@ -2262,10 +2313,14 @@ textarea.growing {
   gap: var(--s-2);
 }
 .stepdone .facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--s-3);
   margin: 0;
+}
+.stepdone .facts > div {
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 .stepdone .facts dt {
   font-size: var(--fs-xs);
@@ -2273,6 +2328,15 @@ textarea.growing {
 }
 .stepdone .facts dd {
   margin: 0;
+}
+/* A long note is the wide tile of the row, or takes the row under the short facts where they leave it no room. */
+.stepdone .facts > .wide {
+  flex: 3 1 26rem;
+}
+/* Its buttons share the card's width. */
+.stepdone .row > .btn:not(:only-child) {
+  flex: 1 1 auto;
+  justify-content: center;
 }
 .stepdone .row {
   display: flex;
@@ -2335,7 +2399,11 @@ textarea.growing {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--rose-50);
 }
 .callok {
   height: auto;
@@ -2348,6 +2416,42 @@ textarea.growing {
 .callok .hint {
   margin-left: 0;
   font-size: var(--fs-xs);
+}
+
+/* Stacked under the list, a resource's six facts stand three to a row. */
+@media (min-width: 561px) and (max-width: 1100px) {
+  .bpanel > .kvs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* On a phone a queue or resource row is a short card: its name on top, its two facts under it, so nothing scrolls sideways. */
+@media (max-width: 560px) {
+  table.blist:not(.shiftlist) {
+    min-width: 0;
+  }
+  table.blist:not(.shiftlist) thead {
+    display: none;
+  }
+  table.blist:not(.shiftlist) tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--s-2) var(--s-3);
+    padding: var(--s-3) var(--s-2);
+    border-top: 1px solid var(--line);
+  }
+  table.blist:not(.shiftlist) tbody tr > * {
+    padding: 0;
+    border-top: 0;
+  }
+  table.blist:not(.shiftlist) tbody tr > :first-child {
+    grid-column: 1 / -1;
+  }
+  table.blist:not(.shiftlist) td[data-label]::before {
+    content: attr(data-label) ' ';
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
 }
 
 /* FI-17 (24 Dec 2026): the shift check, one row per team with its three ticks. */
