@@ -5,7 +5,7 @@ import { Router, provideRouter, withNavigationErrorHandler, withRouterConfig } f
 import { RouterTestingHarness } from '@angular/router/testing';
 import { until } from '../../testing/until';
 import { AccessService } from './access';
-import { handleStaleBuild, isStaleBuildError, reloadForNewBuild } from './stale-build';
+import { FIRST_PAGE_FAILED, handleStaleBuild, isStaleBuildError, reloadForNewBuild } from './stale-build';
 import { Toasts } from './toast';
 
 @Component({ template: '' })
@@ -70,10 +70,10 @@ describe('stale build after a deploy', () => {
   });
 
   /**
-   * On /b, opened from /a, when the file of /a can't be loaded: a deploy took it away, or the connection dropped
+   * On /b (or `open`), opened from /a, when the file of /a can't be loaded: a deploy took it away, or the connection dropped
    * (`answers`: whether the portal can be reached). The router's settings are the portal's own.
    */
-  async function deployed({ storage = new Mem(), answers = async () => true, signedIn = true } = {}) {
+  async function deployed({ storage = new Mem(), answers = async () => true, signedIn = true, open = '/b' } = {}) {
     const assign = vi.fn(),
       reload = vi.fn(),
       gone = vi.fn(() => Promise.reject(new TypeError('Failed to fetch dynamically imported module: https://x/chunk-AB12.js')));
@@ -84,6 +84,7 @@ describe('stale build after a deploy', () => {
             { path: 'a', component: Blank },
             { path: 'b', component: Blank },
             { path: 'c', component: Blank },
+            { path: 'sign-in', component: Blank },
           ],
           withNavigationErrorHandler((e) => handleStaleBuild(e, { storage, assign, reload, answers })),
           withRouterConfig({ canceledNavigationResolution: 'computed', resolveNavigationPromiseOnError: true }),
@@ -98,7 +99,7 @@ describe('stale build after a deploy', () => {
     router.setUpLocationChangeListener();
     const h = await RouterTestingHarness.create('/a'),
       place = location.getState();
-    await h.navigateByUrl('/b');
+    await h.navigateByUrl(open);
     router.resetConfig([
       { path: 'a', loadComponent: gone },
       { path: 'b', component: Blank },
@@ -163,6 +164,18 @@ describe('stale build after a deploy', () => {
       expect(assign).not.toHaveBeenCalled();
       up = true;
       press();
+      await until(() => assign.mock.calls.length > 0);
+      expect(assign).toHaveBeenCalledExactlyOnceWith('/a');
+    });
+    it('right after a sign-in the card says it, not a message nobody can see there', async () => {
+      let up = false;
+      const { router, assign, said } = await deployed({ open: '/sign-in', answers: async () => up });
+      const failed = TestBed.inject(FIRST_PAGE_FAILED);
+      await router.navigateByUrl('/a');
+      await until(() => !!failed());
+      expect(said()).toEqual([]);
+      up = true;
+      failed()!();
       await until(() => assign.mock.calls.length > 0);
       expect(assign).toHaveBeenCalledExactlyOnceWith('/a');
     });
