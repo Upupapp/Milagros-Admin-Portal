@@ -1,4 +1,4 @@
-import { Component, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -698,6 +698,7 @@ export class ReliefNextRoundPage {
   }
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly router = inject(Router);
+  private gone = false;
   /** Looking for an operation already running for the disaster the address names. */
   readonly looking = signal(false);
   /**
@@ -720,6 +721,8 @@ export class ReliefNextRoundPage {
     } catch {
       // Can't be read now: a new operation is offered, as before.
     }
+    // Left while it was looking: stay where the person went.
+    if (this.gone) return;
     if (running)
       return void this.router.navigate(['/sakuna/relief-and-logistics/operations', running.id], {
         queryParams: { plan: 1 },
@@ -729,6 +732,7 @@ export class ReliefNextRoundPage {
     this.choose('disaster', true);
   }
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.gone = true));
     effect(() => {
       if (this.allowed()) untracked(() => void this.current.load());
     });
