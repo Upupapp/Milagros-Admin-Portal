@@ -522,6 +522,31 @@ describe('Review an assessment, as cards', () => {
     await settle(() => !!el.querySelector('textarea[name="reason"]'));
     expect(page.reason()).toContain('Check the chosen families and people.');
   });
+  it('DMG-4 (25 Dec 2026): returning a validated report says which totals lose it, on the form and once it is returned', async () => {
+    const { page, card, button, text, settle } = await open((b) => {
+      b.assessment.status = 'validated';
+      b.validation_current = true;
+      b.assessment.data.families = 85;
+    });
+    const gap =
+      'Until it is sent and validated again, Barangay Bacolod’s report (85 families) is left out of the Summary, ' +
+      'the disaster’s figures and the next SitRep.';
+    expect(text(card('Decision'))).not.toContain('left out');
+    button('Return for correction').click();
+    await settle(() => text(card('Decision')).includes(gap));
+    page.setReason('Count the families again');
+    page.api.command = vi.fn(async () => bundle());
+    await page.command('correction');
+    expect(page.notice()).toContain('Returned for correction.');
+    expect(page.notice()).toContain(gap);
+  });
+  it('DMG-4: a report that was only sent is in no total yet, so returning it says nothing about them', async () => {
+    const { page, el, card, button, text, settle } = await open((b) => Object.assign(b.assessment.data, { families: 85 }));
+    button('Return').click();
+    await settle(() => !!el.querySelector('textarea[name="reason"]'));
+    expect(text(card('Your decision'))).not.toContain('left out');
+    expect(page.leavesTotals()).toBe('');
+  });
 });
 
 // E2E review (16 Dec 2026), section 08: one set of steps, saved on Next, names instead of IDs, no reload by hand.

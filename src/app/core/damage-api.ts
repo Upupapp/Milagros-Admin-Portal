@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { ApiClient, ApiError, describeError, type FieldLabels } from './api-client';
 import { DISASTER_ENDED } from './error-copy';
 import { dateTime, fmtDate } from './dates';
-import { pesoText } from './money';
+import { num, pesoText } from './money';
 export const DAMAGE_KINDS = ['housing', 'infrastructure', 'agriculture', 'livelihood'] as const;
 export const DAMAGE_LABELS = { housing: 'Housing', infrastructure: 'Infrastructure', agriculture: 'Agriculture', livelihood: 'Livelihood' };
 export interface DamageContext {
@@ -147,6 +147,11 @@ export function damageMoney(value: string | null) {
   if (value === null) return 'Not recorded';
   if (!/^\d+(\.\d{1,2})?$/.test(value)) return 'Invalid PHP';
   return pesoText(value);
+}
+/** " (85 families)" after a barangay's name or its report; nothing when the report gave no count. */
+export function familiesOf(r: DamageAssessment): string {
+  const f = r.data.families;
+  return f === null ? '' : ` (${num(f)} ${f === 1 ? 'family' : 'families'})`;
 }
 export interface DamageFact {
   label: string;

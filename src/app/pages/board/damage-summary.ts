@@ -52,11 +52,6 @@ export function leftOutOf(rows: DamageAssessment[], agg: DamageAggregate): Damag
   const counted = new Set(agg.sources.map((s) => s.id));
   return rows.filter((r) => r.status === 'validated' && !counted.has(r.id));
 }
-/** " (85 families)" after a barangay's name; nothing when its report gave no count. */
-export function familiesOf(r: DamageAssessment): string {
-  const f = r.data.families;
-  return f === null ? '' : ` (${num(f)} ${f === 1 ? 'family' : 'families'})`;
-}
 
 /** Matrix G G-DATA-3: the needs one line per need and unit, the barangays' quantities added up. */
 export function summaryNeeds(rows: DamageAssessment[], agg: DamageAggregate) {

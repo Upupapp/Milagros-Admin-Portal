@@ -33,6 +33,7 @@ import {
   damageFigures,
   damageVersionClash,
   emptyDamageContent,
+  familiesOf,
 } from '../../core/damage-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { damageCountWarnings, damageFieldLabels, damageValueProblems } from '../../core/damage-checks';
@@ -355,6 +356,16 @@ export class LiveDamagePage {
   });
   /** The decision card shows its boxes, and then any message beside its button. */
   readonly deciding = computed(() => this.view === 'review' && !!this.bundle() && this.canDecide() && !!this.choice());
+  /**
+   * DMG-4 (25 Dec 2026): a validated report that is returned counts in no total until it is validated again (the Summary, the
+   * disaster's figures and the SitRep count validated reports only). Said where it is returned, and again once it is.
+   */
+  readonly leavesTotals = computed(() => {
+    const a = this.bundle()?.assessment;
+    if (a?.status !== 'validated') return '';
+    const report = `${barangayName(a.barangay)}’s report${familiesOf(a)}`;
+    return `Until it is sent and validated again, ${report} is left out of the Summary, the disaster’s figures and the next SitRep.`;
+  });
   /** Everything the choice asks for is there, so its button works. */
   /** G-DATA-5: Validate needs the review note; Return needs only what is to be corrected (the note is optional there). */
   readonly decisionReady = computed(() =>
@@ -1326,7 +1337,8 @@ export class LiveDamagePage {
       barangay = this.barangayId(),
       sender = this.lastSent(),
       senderName = sender ? (this.knownOwner(sender.acting_person_id)?.name ?? '') : '',
-      place = barangayName(b.assessment.barangay);
+      place = barangayName(b.assessment.barangay),
+      gap = kind === 'correction' ? this.leavesTotals() : '';
     const dispatchGuard = () =>
       epoch === this.epoch &&
       actor === this.actor() &&
@@ -1366,9 +1378,14 @@ export class LiveDamagePage {
           ? 'Sent for municipal review. It is locked until the reviewer decides.'
           : kind === 'validate'
             ? 'Validated. It now counts in the municipal summary.'
-            : senderName
-              ? `Returned for correction. ${senderName}, who sent it, or other staff who edit damage reports for ${place} can fix it and send it again.`
-              : `Returned for correction. Staff who edit damage reports for ${place}, such as the one who sent it, can fix it and send it again.`,
+            : [
+                senderName
+                  ? `Returned for correction. ${senderName}, who sent it, or other staff who edit damage reports for ${place} can fix it and send it again.`
+                  : `Returned for correction. Staff who edit damage reports for ${place}, such as the one who sent it, can fix it and send it again.`,
+                gap,
+              ]
+                .filter(Boolean)
+                .join(' '),
       );
       this.done.set(kind);
       await this.loadHistory();

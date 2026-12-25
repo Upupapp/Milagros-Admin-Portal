@@ -14,6 +14,7 @@ import {
   allDamageEvents,
   damageError,
   damageFigures,
+  familiesOf,
 } from '../../core/damage-api';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -23,7 +24,7 @@ import { OfficeAssignmentHint } from '../live/office-access';
 import { InfoTip } from '../info-tip';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
-import { DamageSummary, PLACE_WORDS, familiesOf, leftOutOf, summaryNeeds, summaryPlaces } from './damage-summary';
+import { DamageSummary, PLACE_WORDS, leftOutOf, summaryNeeds, summaryPlaces } from './damage-summary';
 import { dateTime, timeOfDay } from '../../core/dates';
 import { DAMAGE_STATUS } from '../../core/status';
 import { DisastersApi, canManageDisasters, canReadDisasters } from '../../core/disasters-api';
