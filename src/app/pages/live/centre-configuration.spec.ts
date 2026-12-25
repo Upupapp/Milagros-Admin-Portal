@@ -949,5 +949,15 @@ describe('FI-26: "Fix in Setup" opens on the evidence to save again (live test D
     );
     expect(row()!.textContent).toContain('Save it again so Readiness can use it.');
     expect(Array.from(row()!.querySelectorAll('button')).map((b) => b.textContent!.trim())).toContain('Save again');
+    // EC-7 (25 Dec 2026): Draft policy says beforehand that a change of it puts this evidence out of date.
+    const warned = () => f.nativeElement.textContent.includes('Saving a change here puts the evidence saved so far out of date');
+    f.componentRef.setInput('part', 'policy');
+    await until(
+      () => !!f.nativeElement.querySelector('input[name="policy-source"]') && warned(),
+      () => f.detectChanges(),
+    );
+    c.record.set({ ...oFixture(), evidence: [{ ...ev, withdrawn: true }] });
+    f.detectChanges();
+    expect(warned()).toBe(false);
   });
 });

@@ -58,6 +58,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { can, canOpenSub } from '../../core/access';
 import {
   CentreReadinessApi,
+  REvidence,
   RFact,
   RHistory,
   RMaterial,
@@ -136,12 +137,15 @@ const PROFILE_ACTIONS: Record<string, string> = {
   adopt: 'Profile taken over',
 };
 type Dialog = '' | 'open' | 'close' | 'share' | 'stop' | 'profile' | 'setup' | 'preview' | 'send' | 'review';
-/** The four setup parts, as Center configuration names its tabs (owner, 15 Dec 2026: Setup holds the facts). */
+/**
+ * The four setup parts, as Center configuration names its tabs (owner, 15 Dec 2026: Setup holds the facts), in the order of
+ * `setupParts`. EC-7 (25 Dec 2026): Draft policy stands before the evidence, because saving it puts the evidence out of date.
+ */
 const SETUP = [
   ['rooms', 'Rooms and zones'],
+  ['policy', 'Draft policy'],
   ['capacity', 'Capacity evidence'],
   ['assessment', 'Assessments'],
-  ['policy', 'Draft policy'],
 ] as const;
 export type SetupPart = (typeof SETUP)[number][0];
 /** What is still missing before readiness can be sent, and which setup part fixes it. */
@@ -1605,7 +1609,8 @@ export class LiveCentreProfiles {
           z = v.inventory.zones.length;
         return r ? r + (r === 1 ? ' room' : ' rooms') + ' · ' + z + (z === 1 ? ' zone' : ' zones') : 'Not saved';
       }
-      if (k === 'policy') return v.policy ? 'Saved' : 'Not saved';
+      // EC-7: the server starts every setup with blank rules, which read "Saved" before anyone wrote any.
+      if (k === 'policy') return v.policy?.source.trim() ? 'Saved' : 'Optional';
       const list = ev(k);
       if (!list.length) return 'Not saved';
       const from = list.map((e) => e.private?.effective).find(Boolean);
@@ -1619,22 +1624,22 @@ export class LiveCentreProfiles {
       done: done[i],
       open: i <= reach,
       // A part already saved says so, even when an earlier part is not saved yet.
-      note: i <= reach || done[i] ? note(key) : 'After ' + SETUP[i - 1][1],
+      note: i <= reach || done[i] ? note(key) : 'After ' + SETUP[i === 2 ? 0 : i - 1][1],
     }));
   });
   /**
    * Owner, 15 Dec 2026: Setup is a stepper. A part opens only when every part before it is saved; the furthest part that
-   * opens is the first one not saved yet (the last part once all are saved).
+   * opens is the first one not saved yet (the last part once all are saved). EC-7: Draft policy approves nothing and isn't
+   * shown to everyone, so it holds no other part back.
    */
-  readonly setupReach = computed(() => {
-    const first = setupParts(this.setupView()).findIndex((d) => !d);
-    return first < 0 ? SETUP.length - 1 : first;
-  });
+  readonly setupReach = computed(() => (this.setupLeft() < 0 ? SETUP.length - 1 : this.setupLeft()));
+  /** The first part still to save, or -1. */
+  private readonly setupLeft = computed(() => setupParts(this.setupView()).findIndex((d, i) => !d && SETUP[i][0] !== 'policy'));
   /** The part after the open one, once the open one is saved: the pop-up's Next button. */
   readonly setupNext = computed(() => {
     const i = SETUP.findIndex(([k]) => k === this.setupPart());
     const next = SETUP[i + 1];
-    return next && setupParts(this.setupView())[i] ? { key: next[0], label: next[1] } : null;
+    return next && (this.setupPart() === 'policy' || setupParts(this.setupView())[i]) ? { key: next[0], label: next[1] } : null;
   });
   /**
    * Setup's own note. Empty once readiness is approved: "No center can be approved yet" beside "Approved 15 Dec 2026" read as
@@ -1680,7 +1685,7 @@ export class LiveCentreProfiles {
     this.setupFocus.set('');
     // Without a part, the first one not saved yet; a part beyond it opens that one instead.
     const reach = this.setupReach(),
-      first = setupParts(this.setupView()).every(Boolean) ? 'rooms' : SETUP[reach][0];
+      first = this.setupLeft() < 0 ? 'rooms' : SETUP[reach][0];
     if (!part || SETUP.findIndex(([k]) => k === part) > reach) part = first;
     if (this.dialog() === 'setup') {
       if (part === this.setupPart()) return;
@@ -1780,6 +1785,16 @@ export class LiveCentreProfiles {
         .filter((x): x is string => !!x)
         .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null,
   );
+  /** EC-7: what changed after this evidence was saved; it always blamed the room list. */
+  private savedBefore(e: REvidence): string {
+    const b = this.readiness()?.basis,
+      was = e.bindings;
+    if (b && was && was.inventory_revision === b.inventory_revision) {
+      if (was.profile_revision !== b.profile_revision) return 'was saved before the center’s profile changed. Save it again.';
+      if (was.policy_revision !== b.policy_revision) return 'was saved before the Draft policy changed. Save it again.';
+    }
+    return 'was saved for an older room list. Save it again.';
+  }
   readonly sendBlockers = computed<SendBlocker[]>(() => {
     const r = this.readiness();
     if (!r) return [];
@@ -1813,7 +1828,7 @@ export class LiveCentreProfiles {
           '” ' +
           (e.reasons.some((x) => x === 'EVIDENCE_ENDED' || x === 'EVIDENCE_NOT_EFFECTIVE')
             ? 'isn’t in date.'
-            : 'was saved for an older room list. Save it again.'),
+            : this.savedBefore(e)),
         part: e.kind === 'assessment' ? 'assessment' : 'capacity',
         evidence: e.id,
       });

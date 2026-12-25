@@ -901,19 +901,49 @@ describe('center page: Readiness sends what Setup holds', () => {
   it('Setup is a stepper: a part opens only when every part before it is saved (owner, 15 Dec 2026)', async () => {
     const { page: p } = await page();
     p.readiness.set(readiness());
-    // Rooms and capacity evidence saved; no assessment or policy yet.
-    p.setupView.set(setupOf({ people: 50, accessible: 'No' }));
+    const saved = setupOf({ people: 50, accessible: 'No' });
+    // EC-7 (25 Dec 2026): Draft policy comes before the evidence: saving it afterwards put the evidence out of date.
+    p.setupView.set({ ...saved, inventory: { zones: [], rooms: [] }, evidence: [] });
+    expect(p.setupRows().map((u) => u.label)).toEqual(['Rooms and zones', 'Draft policy', 'Capacity evidence', 'Assessments']);
+    expect(p.setupRows().map((u) => u.open)).toEqual([true, false, false, false]);
+    expect(p.setupRows()[2].note).toBe('After Rooms and zones');
+    // Rooms saved, and no draft policy (or one this person isn't shown): that holds the evidence back no more.
+    p.setupView.set({ ...saved, evidence: [] });
     expect(p.setupRows().map((u) => u.open)).toEqual([true, true, true, false]);
-    expect(p.setupRows()[3].note).toBe('After Assessments');
+    expect(p.setupRows()[3].note).toBe('After Capacity evidence');
+    p.openSetup('assessment');
+    expect(p.setupPart()).toBe('capacity');
+    // Rooms and capacity evidence saved; no assessment yet.
+    p.setupView.set(saved);
+    expect(p.setupRows().map((u) => u.open)).toEqual([true, true, true, true]);
     p.openSetup();
     expect(p.setupPart()).toBe('assessment');
     expect(p.setupNext()).toBeNull();
-    p.openSetup('policy');
-    expect(p.setupPart()).toBe('assessment');
     p.openSetup('rooms');
-    expect(p.setupNext()).toEqual({ key: 'capacity', label: 'Capacity evidence' });
+    expect(p.setupNext()).toEqual({ key: 'policy', label: 'Draft policy' });
     p.openSetup(p.setupNext()!.key);
-    expect(p.setupPart()).toBe('capacity');
+    expect(p.setupPart()).toBe('policy');
+    expect(p.setupNext()).toEqual({ key: 'capacity', label: 'Capacity evidence' });
+  });
+  it('EC-7: blank draft rules read Optional, not Saved', async () => {
+    const { page: p } = await page();
+    const saved = setupOf({ people: 50, accessible: 'No' });
+    p.setupView.set({ ...saved, policy: { source: '' } });
+    expect(p.setupRows()[1].note).toBe('Optional');
+    p.setupView.set({ ...saved, policy: { source: 'Memo 1 (sample)' } });
+    expect(p.setupRows()[1].note).toBe('Saved');
+  });
+  it.each([
+    ['a room', { inventory_revision: 1 }, 'was saved for an older room list. Save it again.'],
+    ['the profile', { profile_revision: 1 }, 'was saved before the center’s profile changed. Save it again.'],
+    ['the draft policy', { policy_revision: 1 }, 'was saved before the Draft policy changed. Save it again.'],
+  ])('EC-7: evidence saved before %s changed names that as the cause', async (_what, older, words) => {
+    const { page: p } = await page();
+    const now = { profile_revision: 2, inventory_revision: 2, policy_revision: 2 };
+    const old = { ...basis.evidence[1], current: false, reasons: ['EVIDENCE_NOT_CURRENT'], bindings: { ...now, ...older } };
+    p.readiness.set(readiness({ basis: { ...basis, ...now, evidence: [basis.evidence[0], old] } }));
+    p.setupView.set(setupOf({ people: 50, accessible: 'No' }));
+    expect(p.sendBlockers()).toEqual([{ text: '“Fire safety” ' + words, part: 'assessment', evidence: 'ass' }]);
   });
   it('never says both that readiness is approved and that no center can be (owner, 16 Dec 2026)', async () => {
     const { page: p } = await page();

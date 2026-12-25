@@ -710,6 +710,10 @@ export class LiveCentreConfiguration {
       )
     );
   }
+  /** EC-7 (25 Dec 2026): there is evidence that a change of the Draft policy puts out of date. */
+  evidenceKept(r: OView) {
+    return r.evidence.some((e) => !e.withdrawn);
+  }
   /** One line for a saved piece of evidence in the pop-up. */
   evidenceLine(r: OView, e: OEvidence) {
     const room = e.room_id ? (r.inventory.rooms.find((x) => x.id === e.room_id)?.name ?? 'A room') : 'Center-wide';
