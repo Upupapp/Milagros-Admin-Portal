@@ -1650,6 +1650,17 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       expect(el.querySelector('#review-lock')).toBeNull();
       expect(el.querySelector('li.cstep.open .nowtag')!.textContent).toBe('Waiting for another officer');
     });
+    it('to someone who can’t close incidents, with no closure sent: one line, not a card with only its heading', async () => {
+      const { el, fixture } = await render(['View', 'Respond'], caseAt('responding', null), 'closure-review', '.rpanel');
+      fixture.detectChanges();
+      const card = el.querySelector('.rpanel')!;
+      expect(words(card.querySelectorAll(':scope > p'))).toEqual(['Nothing is waiting for approval here.']);
+      expect(card.querySelector('fieldset')).toBeNull();
+    });
+    it('to someone who can close incidents, the same step keeps its form as it was', async () => {
+      const { el } = await render(['View', 'Close'], caseAt('responding', null), 'closure-review', '.rpanel fieldset');
+      expect(el.querySelector('.rpanel')!.textContent).not.toContain('Nothing is waiting for approval here.');
+    });
   });
   it('Owner (17 Dec 2026): the People pickers offer the office’s staff by name, from the server, to any officer', async () => {
     const resource = {
