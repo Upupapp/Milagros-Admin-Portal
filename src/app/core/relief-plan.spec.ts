@@ -175,7 +175,7 @@ describe('relief plan (stage C, 21 Dec 2026)', () => {
       mine = row({ barangay_id: BARA }),
       known = { ...look, known: new Set([W_A, W_B, gone.warehouse_id]) };
     expect(planProblem([theirs, mine], free, known)).toBe('');
-    expect(planProblem([theirs, mine], free, { ...known, items: [] })).toContain('Bara: choose what is handed out.');
+    expect(planProblem([theirs, mine], free, { ...known, items: [] })).toContain('Bara: its item is out of use now.');
     expect(planProblem([gone], free, known)).toBe('Tawad: choose the warehouse the goods come from.');
     // The server takes a barangay's item once, whichever warehouse gives it.
     expect(planProblem([theirs, row()], free, known)).toBe('Tawad has Family food pack twice. Keep one row for it.');

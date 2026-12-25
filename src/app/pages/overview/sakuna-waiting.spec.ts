@@ -776,8 +776,8 @@ describe('FI-29 Waiting for me', () => {
     expect(r.el.textContent).not.toContain('Nothing is waiting');
   });
 
-  it('a family that left the center stands below the others, however long it waits (25 Dec 2026)', () => {
-    const row = (key: string, since: string, last?: boolean) => ({
+  it('the oldest stand first, whatever is waited for: a family that left a center is no exception (26 Dec 2026)', () => {
+    const row = (key: string, since: string) => ({
       key,
       kind: 'help' as const,
       item: key,
@@ -786,10 +786,9 @@ describe('FI-29 Waiting for me', () => {
       barangays: [],
       since,
       link: ['/'],
-      last,
     });
-    const rows = [row('left', '2026-12-20T01:00:00Z', true), row('new', '2026-12-25T02:00:00Z'), row('old', '2026-12-25T01:00:00Z', false)];
-    expect(waitingShown(rows, '', '', Date.now()).map((r) => r.key)).toEqual(['old', 'new', 'left']);
+    const rows = [row('new', '2026-12-25T02:00:00Z'), row('left', '2026-12-20T01:00:00Z'), row('old', '2026-12-25T01:00:00Z')];
+    expect(waitingShown(rows, '', '', Date.now()).map((r) => r.key)).toEqual(['left', 'old', 'new']);
   });
 
   it('waitingShown keeps one barangay and the rows for the whole LGU', () => {
