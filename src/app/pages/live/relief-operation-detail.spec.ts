@@ -731,6 +731,60 @@ describe('R6 (25 Dec 2026): the plan of an operation that is already running', (
     expect(sites[1]).toMatchObject({ id: 's2', starts_at: '2026-12-27T16:00:00.000Z' });
   });
 
+  /** The plan as it was read before the first hand-out. */
+  const early = () => planRead('200', { handed_out: 0, handed_out_quantity: '0' });
+
+  it('25 Dec 2026: the plan is read again before it opens for a change; a reading that fails keeps it on the screen', async () => {
+    const x = await setup({ op: planned(), plan: early(), stock: stock('200') });
+    await until(
+      () => !!button(x.el, 'Change the plan') && x.el.querySelectorAll('[aria-labelledby="op-plan"] tbody tr').length === 2,
+      () => x.render(),
+    );
+    x.api.cyclePlan.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x'));
+    press(x, 'Change the plan');
+    await until(
+      () => x.render().includes('The plan could not be read against the stock now.'),
+      () => x.render(),
+    );
+    expect(button(x.el, 'Save the plan')).toBeUndefined();
+    expect(x.el.querySelectorAll('[aria-labelledby="op-plan"] tbody tr').length).toBe(2);
+    // Since the page was opened, Tawad got all of its packs.
+    x.api.cyclePlan.mockResolvedValue(served());
+    press(x, 'Change the plan');
+    await opened(x);
+    await until(
+      () => x.render().includes('150 packs already handed out'),
+      () => x.render(),
+    );
+    expect(x.el.querySelector('[aria-label="Remove row 1"]')).toBeNull();
+  });
+
+  it('25 Dec 2026: a row taken out while packs were leaving for it comes back before anything is saved', async () => {
+    const x = await setup({ op: planned(), plan: early(), stock: stock('200'), query: { plan: '1' } });
+    const remove = (row: number) => {
+      x.el.querySelector<HTMLButtonElement>(`[aria-label="Remove row ${row}"]`)!.click();
+      x.render();
+    };
+    await opened(x);
+    remove(1);
+    x.api.cyclePlan.mockResolvedValue(served());
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('Tawad got packs while you worked, so its row is back in the plan.'),
+      () => x.render(),
+    );
+    expect(x.api.editCycle).not.toHaveBeenCalled();
+    expect(x.el.textContent).toContain('150 packs already handed out');
+    // One that gave nothing can still go.
+    remove(2);
+    press(x, 'Save the plan');
+    await until(
+      () => x.api.editCycle.mock.calls.length === 1,
+      () => x.render(),
+    );
+    expect(x.api.editCycle.mock.calls[0]![1].data.sites!.map((s) => s.id)).toEqual(['s1']);
+  });
+
   it('25 Dec 2026: the plan can be changed while packs are on hold for families, whose rows stay open', async () => {
     // Tawad got all of its packs and Bara's 50 are on hold for its families: 10 are left, and the plan needs none of them.
     const plan = served();

@@ -84,7 +84,7 @@ export class ReliefPlanChange implements OnInit {
     const items = this.stock.items(),
       out = new Map<string, bigint>(),
       held = new Map<string, bigint>();
-    for (const s of this.plan()?.sites ?? []) {
+    for (const s of (this.newest() ?? this.plan())?.sites ?? []) {
       const precision = items.find((i) => i.id === s.item_id)?.precision ?? 0,
         units = (v: string | undefined) => toUnits(v, precision) ?? 0n,
         gone = units(s.handed_out_quantity) + units(s.released_waiting_quantity),
@@ -94,6 +94,8 @@ export class ReliefPlanChange implements OnInit {
     }
     return { out, held };
   });
+  /** The plan as read when Save was pressed, for a row that was taken out (`kept`). */
+  private readonly newest = signal<ReliefPlanRead | null>(null);
   /** The save whose answer was lost: it goes again just as it was, and the server makes the change once. */
   private readonly sent = signal<PlanSave | null>(null);
   /** What stops the save, in plain words; '' when it can go. */
@@ -132,6 +134,12 @@ export class ReliefPlanChange implements OnInit {
     if (this.missing()) return revealAlert(this.host, this.injector);
     this.busy.set(true);
     try {
+      const back = await this.putBack();
+      if (this.gone) return;
+      if (back) {
+        this.error.set(back);
+        return revealAlert(this.host, this.injector);
+      }
       const rows = JSON.stringify(this.rows()),
         lost = this.sent();
       let at = this.from,
@@ -151,6 +159,27 @@ export class ReliefPlanChange implements OnInit {
   }
   cancel() {
     if (!this.changed() || confirm('Keep the plan as it was and discard your changes?')) this.cancelled.emit();
+  }
+
+  /**
+   * A row taken out, or given to another barangay or item, while packs were leaving for it: its hand-outs would leave the
+   * plan and the closing report, and the server doesn't stop it. It comes back as it was; '' when there is none.
+   */
+  private async putBack(): Promise<string> {
+    const now = new Map(this.rows().map((r) => [r.id, siteKey(r)])),
+      moved = fromSites(this.from.sites).filter((r) => now.get(r.id) !== siteKey(r));
+    if (!moved.length) return '';
+    try {
+      this.newest.set(await this.api.cyclePlan(this.op().id));
+    } catch {
+      return 'What was handed out by now couldn’t be read, so the plan isn’t saved yet. Press Save the plan again.';
+    }
+    const served = moved.filter((r) => this.soFar().out.has(r.id));
+    if (!served.length) return '';
+    this.rows.update((rows) => [...served, ...rows.filter((r) => !served.some((s) => s.id === r.id))]);
+    const list = this.stock.look().barangays,
+      names = [...new Set(served.map((r) => list.find((b) => b.id === r.barangay_id)?.name ?? 'A barangay'))];
+    return `${names.join(' and ')} got packs while you worked, so ${names.length === 1 ? 'its row is' : 'their rows are'} back in the plan. Check the plan, then save it again.`;
   }
 
   private async send(one: PlanSave): Promise<ReliefCycle> {

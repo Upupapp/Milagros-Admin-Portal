@@ -248,11 +248,14 @@ import { printSheet } from '../../core/print';
               }
               <!-- R6 (25 Dec 2026): needs that come in once it runs go into its plan, not into a second operation. -->
               @if (mayPlan() && planReady() && !planning() && !unassigned()) {
-                <button type="button" class="btn small" (click)="openPlan()">{{ c.sites?.length ? 'Change the plan' : 'Plan by barangay' }}</button>
+                <button type="button" class="btn small" (click)="openPlan()">{{ opening() ? 'Opening…' : c.sites?.length ? 'Change the plan' : 'Plan by barangay' }}</button>
               }
             </div>
             @if (planDone()) {
               <p class="rnote" role="status">{{ planDone() }}</p>
+            }
+            @if (planError()) {
+              <p class="rnote bad" role="alert">{{ planError() }} <button type="button" class="btn small" (click)="load()">Try again</button></p>
             }
             <!-- 25 Dec 2026: someone with no warehouse of their own got empty boxes and a plan they could never save. -->
             @if (mayPlan() && unassigned() && !planning()) {
@@ -291,9 +294,7 @@ import { printSheet } from '../../core/print';
               @if (shortNote(); as note) {
                 <p class="rnote warn" role="status">{{ note }}</p>
               }
-            } @else if (planError()) {
-              <p class="rnote bad" role="alert">{{ planError() }}</p>
-            } @else {
+            } @else if (!planError()) {
               <p class="rhint" role="status">Reading the plan against the stock now…</p>
             }
           </section>
@@ -444,6 +445,8 @@ export class ReliefOperationDetailPage {
   /** This person has no warehouse assigned (the Super Admin's list is null: all of them). */
   protected readonly unassigned = signal(false);
   readonly planning = signal(false);
+  /** The plan is being read again, to open for a change. */
+  protected readonly opening = signal(false);
   /** What Save the plan just did, in words. */
   readonly planDone = signal('');
   /** The address came from a disaster's needs (`?plan=1`): the plan opens by itself, once. */
@@ -456,8 +459,23 @@ export class ReliefOperationDetailPage {
     read: () => ({ plan: this.parts.read() }),
     ask: 'The plan isn’t saved yet. Leave this page and discard your changes?',
   });
-  openPlan() {
+  /**
+   * On a hand-out day what was handed out and is on hold changes by the minute, and a row that gave packs has to stay. The
+   * page may have been open since morning (25 Dec 2026), so the plan is read again before it opens for a change.
+   */
+  async openPlan() {
+    if (this.opening()) return;
     this.planDone.set('');
+    if (this.op()?.sites?.length) {
+      const epoch = this.epoch;
+      this.opening.set(true);
+      await this.readPlan(epoch, this.controller!.signal);
+      this.opening.set(false);
+      if (epoch !== this.epoch || this.planError()) return;
+    }
+    this.showPlan();
+  }
+  private showPlan() {
     this.planning.set(true);
     revealPart(this.host, this.injector, '#op-plan');
   }
@@ -594,7 +612,7 @@ export class ReliefOperationDetailPage {
       untracked(() => {
         this.planAsked.set(false);
         if (this.unassigned()) revealPart(this.host, this.injector, '#op-plan');
-        else this.openPlan();
+        else this.showPlan();
       });
     });
     let shown = false;
