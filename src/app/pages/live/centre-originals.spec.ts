@@ -66,6 +66,7 @@ describe('connected originals recovery privacy and command boundaries', () => {
   const key = 'milagros.s05-oe.reference.v1:/api/v1:actual-user:viewer';
   beforeEach(() => {
     sessionStorage.clear();
+    localStorage.clear();
     person = signal({
       id: 'viewer',
       scope: ['Bacolod'],
@@ -709,5 +710,52 @@ describe('connected originals recovery privacy and command boundaries', () => {
     await c.reserve();
     expect(api.reserve).toHaveBeenCalledTimes(2);
     expect(c.canTransfer()).toBe(true);
+  });
+  // Review of 25 Dec 2026, no. 4: the server takes one upload a person, and a closed tab was the only one that knew it.
+  const left = 'milagros.evidence-upload.v1:/api/v1:actual-user:viewer';
+  const leftover = { configuration_id: config, evidence_id: centre, uuid: fileid, sending: 0 };
+  const closed = { ...intent, client_uuid: fileid, state: 'closed_without_commit', definitive_no_publication: true };
+  it('no. 4: an upload left behind in a closed tab is canceled before a new one starts', async () => {
+    localStorage.setItem(left, JSON.stringify(leftover));
+    api.cancel.mockResolvedValue(closed);
+    const f = await create(),
+      c = f.componentInstance;
+    await select(c);
+    await c.reserve();
+    expect(api.cancel).toHaveBeenCalledTimes(1);
+    expect(api.cancel).toHaveBeenCalledWith(expect.objectContaining({ evidence_id: centre }), fileid);
+    expect(api.cancel.mock.invocationCallOrder[0]).toBeLessThan(api.reserve.mock.invocationCallOrder[0]);
+    // The new one is remembered instead, by its numbers only.
+    expect(JSON.parse(localStorage.getItem(left)!)).toEqual({ configuration_id: config, evidence_id: evidence, uuid, sending: 0 });
+    expect(c.canTransfer()).toBe(true);
+  });
+  it('no. 4: nothing starts while the old one can’t be reached or is still being sent, and the file stays chosen', async () => {
+    localStorage.setItem(left, JSON.stringify(leftover));
+    api.cancel.mockRejectedValue(new ApiError(0, 'NETWORK', ''));
+    const f = await create(),
+      c = f.componentInstance;
+    await select(c);
+    await c.reserve();
+    expect(c.error()).toContain('Nothing was uploaded. Try again when your connection is back.');
+    localStorage.setItem(left, JSON.stringify({ ...leftover, sending: Date.now() }));
+    await c.reserve();
+    expect(c.error()).toContain('Another file of yours is still being uploaded, maybe in another tab.');
+    expect(api.cancel).toHaveBeenCalledTimes(1);
+    expect(api.reserve).not.toHaveBeenCalled();
+    expect(c.pending()).toBeNull();
+    expect(c.selected()).not.toBeNull();
+    expect(c.writable()).toBe(true);
+  });
+  it('no. 4: a server that answers never holds a new upload up, and one that arrived is forgotten', async () => {
+    localStorage.setItem(left, JSON.stringify(leftover));
+    api.cancel.mockRejectedValue(new ApiError(503, 'ORIGINAL_QUOTA', ''));
+    api.transfer.mockResolvedValue(committed);
+    const f = await create(),
+      c = f.componentInstance;
+    await select(c);
+    await c.reserve();
+    expect(api.reserve).toHaveBeenCalledOnce();
+    await c.transfer();
+    expect(localStorage.getItem(left)).toBeNull();
   });
 });

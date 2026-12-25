@@ -8,7 +8,7 @@ import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { loadApiSession } from '../../core/session';
 import { ApiError, describeError, isStaleWrite } from '../../core/api-client';
-import { noAnswer } from '../../core/lost-answer';
+import { OTHER_UPLOAD_OPEN, UnfinishedUpload } from '../../core/unfinished-upload';
 import { CentreConfigurationApi, OCentre, OView, OReceipt } from '../../core/centre-configuration-api';
 import {
   CentreOriginalsApi,
@@ -20,6 +20,7 @@ import {
   Originals,
   originalDigest,
   originalMime,
+  saidNo,
 } from '../../core/centre-originals-api';
 import { dateTime } from '../../core/dates';
 import { fileSize } from '../../core/files-api';
@@ -54,10 +55,6 @@ const STATES: Record<OriginalIntent['state'], string> = {
   closed_without_commit: 'This upload was canceled.',
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** The server said no, so nothing was saved. Three of its 503s are just as sure: it stopped before it wrote anything. */
-const saidNo = (e: unknown): e is ApiError =>
-  !noAnswer(e) ||
-  (e instanceof ApiError && e.status === 503 && ['ORIGINAL_BUSY', 'ORIGINAL_QUOTA', 'ORIGINAL_UNAVAILABLE'].includes(e.code));
 /** Refused for what the file is, not for the line, the person's access or a change by someone else. */
 const aboutTheFile = (e: ApiError) => [400, 413, 415, 422].includes(e.status) && e.code !== 'ORIGINAL_TRANSFER_TIMEOUT';
 /**
@@ -82,6 +79,7 @@ export class LiveCentreOriginals {
   readonly api = inject(CentreOriginalsApi);
   readonly configs = inject(CentreConfigurationApi);
   private config = inject(API_CONFIG);
+  private unfinished = inject(UnfinishedUpload);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private destroy = inject(DestroyRef);
@@ -145,6 +143,8 @@ export class LiveCentreOriginals {
   private identity = '';
   private scope = '';
   private key = '';
+  /** Whose uploads these are: the server lets a person have one open at a time, at any center. */
+  private owner = '';
   private urls = new Set<string>();
   constructor() {
     effect(() => {
@@ -396,7 +396,8 @@ export class LiveCentreOriginals {
       if (!this.valid(n)) return;
       if (!auth.user?.id || ctx.person_id !== this.access.current().id) throw Error('Sign in as yourself to do this.');
       this.identity = auth.user.id;
-      this.key = 'milagros.s05-oe.reference.v1:' + this.config.baseUrl + ':' + this.identity + ':' + ctx.person_id;
+      this.owner = this.identity + ':' + ctx.person_id;
+      this.key = 'milagros.s05-oe.reference.v1:' + this.config.baseUrl + ':' + this.owner;
       this.ctx.set(ctx);
       this.restore();
       const rows: OCentre[] = [],
@@ -551,15 +552,25 @@ export class LiveCentreOriginals {
     const t = this.target()!,
       p: OriginalReference = { ...t, uuid: crypto.randomUUID(), kind: 'upload', centre_id: this.centre() },
       versions = this.versions(),
-      declaration = { ...this.declaration };
-    if (!this.keep(p)) return;
-    const n = this.epoch;
+      declaration = { ...this.declaration },
+      owner = this.owner,
+      n = this.epoch;
     this.busy.set(true);
     this.error.set('');
     this.notice.set('');
     this.phase.set('starting');
     let answered = false;
     try {
+      // One left behind would have this one refused, so it is canceled first (no. 4). Nothing new is sent until that is done.
+      const wait = await this.unfinished.clear(owner);
+      if (!this.valid(n)) return;
+      if (wait) {
+        this.phase.set('chosen');
+        this.error.set(wait);
+        return;
+      }
+      if (!this.keep(p)) return;
+      this.unfinished.keep(owner, p, p.uuid);
       const i = await this.api.reserve(t, p.uuid, versions, declaration);
       answered = true;
       if (!this.valid(n)) return;
@@ -571,9 +582,11 @@ export class LiveCentreOriginals {
       this.phase.set('started');
       this.notice.set('Ready to send. Press Upload the file. If you leave or reload this page first, cancel this upload and start again.');
     } catch (e) {
+      const no = !answered && saidNo(e);
+      if (no) this.unfinished.forget(owner, p.uuid);
       if (!this.valid(n)) return;
-      if (!answered && saidNo(e)) {
-        await this.startRefused(e, n);
+      if (no) {
+        await this.startRefused(e as ApiError, n);
         return;
       }
       this.clearProtected();
@@ -610,7 +623,7 @@ export class LiveCentreOriginals {
             : e.code !== 'ORIGINAL_CONFLICT'
               ? describeError(e)
               : this.record()?.profile_matches
-                ? 'Another upload of yours is still open, maybe on another computer. Cancel it there in Evidence files, then start again here.'
+                ? OTHER_UPLOAD_OPEN + ' Then start again here.'
                 : 'The center’s details changed. Save the evidence again in Setup first.'),
     );
   }
@@ -619,6 +632,7 @@ export class LiveCentreOriginals {
     const p = this.pending()!,
       file = this.file!,
       declaration = this.declaration ? { ...this.declaration } : null,
+      owner = this.owner,
       n = this.epoch;
     this.transferAllowed.set(false);
     this.transferController = new AbortController();
@@ -627,6 +641,7 @@ export class LiveCentreOriginals {
     this.error.set('');
     this.phase.set('uploading');
     this.progress.set(0);
+    this.unfinished.keep(owner, p, p.uuid, true);
     let answered = false;
     try {
       const i = await this.api.transfer(
@@ -642,6 +657,7 @@ export class LiveCentreOriginals {
         this.transferController.signal,
       );
       answered = true;
+      this.unfinished.seen(owner, i);
       if (!this.valid(n)) return;
       this.checkIntent(i, p);
       await this.readCurrent(n);
@@ -667,6 +683,7 @@ export class LiveCentreOriginals {
       this.phase.set('unsure');
       this.notice.set('We could not confirm the upload. The file may have arrived: check it before trying again, or cancel this upload.');
     } finally {
+      this.unfinished.stopped(owner, p.uuid);
       if (this.valid(n)) {
         this.busy.set(false);
         this.transferController = null;
@@ -761,6 +778,7 @@ export class LiveCentreOriginals {
         const i = await this.api.intent(p, p.uuid, this.reads.signal);
         if (!this.valid(n)) return;
         this.checkIntent(i, p);
+        this.unfinished.seen(this.owner, i);
         const f = i.state === 'committed' ? await this.api.file(p, p.uuid, this.reads.signal) : null;
         if (!this.valid(n)) return;
         if (f) {
@@ -817,6 +835,7 @@ export class LiveCentreOriginals {
       const i = await this.api.cancel(p, p.uuid);
       if (!this.valid(n)) return;
       this.checkIntent(i, p);
+      this.unfinished.seen(this.owner, i);
       await this.readCurrent(n);
       if (!this.valid(n) || !this.privateRead()) throw Error('Private current read unavailable');
       this.intent.set(i);

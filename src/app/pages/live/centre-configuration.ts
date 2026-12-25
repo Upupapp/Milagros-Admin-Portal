@@ -46,7 +46,15 @@ import {
   resultOf,
 } from '../../core/centre-configuration-api';
 import { keepRows, keepTyped } from '../../core/keep-typed';
-import { CentreOriginalsApi, OriginalIntent, ORIGINAL_MAX_BYTES, originalDigest, originalMime } from '../../core/centre-originals-api';
+import {
+  CentreOriginalsApi,
+  OriginalIntent,
+  ORIGINAL_MAX_BYTES,
+  originalDigest,
+  originalMime,
+  saidNo,
+} from '../../core/centre-originals-api';
+import { OTHER_UPLOAD_OPEN, UnfinishedUpload } from '../../core/unfinished-upload';
 import { CentreReadinessApi, RView, approvalEndsNote } from '../../core/centre-readiness-api';
 import { LiveConfigurationSummary } from './configuration-summary';
 import { dateTime, fmtDate, fromManilaInput, manilaDay, manilaInput, timeOfDay } from '../../core/dates';
@@ -130,6 +138,7 @@ export class LiveCentreConfiguration {
   readonly access = inject(AccessService);
   readonly api = inject(CentreConfigurationApi);
   private originals = inject(CentreOriginalsApi);
+  private unfinished = inject(UnfinishedUpload);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -1060,11 +1069,7 @@ export class LiveCentreConfiguration {
       if (file && receipt.resource_kind === 'evidence') {
         const failed = await this.attachFile(file, fresh, receipt.resource_id, n);
         if (!this.valid(n)) return;
-        this.notice.set(
-          failed
-            ? 'The evidence is saved, but the file didn’t attach. ' + failed + ' Add it with Files beside the evidence.'
-            : 'Saved with the file attached. The center still can’t receive evacuees until it is approved.',
-        );
+        this.notice.set(failed || 'Saved with the file attached. The center still can’t receive evacuees until it is approved.');
       }
       // The save ended any approval in force, so the note beside Save is read again.
       void this.readApproval(n);
@@ -1116,19 +1121,27 @@ export class LiveCentreConfiguration {
   }
   /**
    * Attaches the chosen file to evidence that was just saved: reserve, send, then attach (the server takes one file per
-   * evidence, and only once the evidence exists). An upload that doesn't finish is cancelled, so Files can start again.
-   * Returns '' when attached, else why not.
+   * evidence, and only once the evidence exists). An upload that doesn't finish is cancelled, so Files can start again; on a
+   * dead line that fails too, so its numbers are kept and the next upload cancels it (review of 25 Dec 2026, no. 4).
+   * Returns '' when attached, else what to tell the person.
    */
   private async attachFile(file: File, r: OView, evidenceId: string, n: number): Promise<string> {
     const e = r.evidence.find((x) => x.id === evidenceId);
-    if (!e) return 'The saved evidence wasn’t found.';
+    const not = (why: string) => 'The evidence is saved, but the file didn’t attach. ' + why + ' Add it with Files beside the evidence.';
+    if (!e) return not('The saved evidence wasn’t found.');
     const t = { configuration_id: r.id, evidence_id: e.id },
       versions = { expected_version: e.version, expected_configuration_version: r.version, profile_revision: r.current_profile_revision },
-      uuid = crypto.randomUUID();
+      uuid = crypto.randomUUID(),
+      owner = this.identity + ':' + this.loadedActor();
+    let step: 'start' | 'send' | 'attach' = 'start';
     this.uploading.set('Attaching ' + file.name + '…');
     try {
-      const sha256 = await originalDigest(await file.arrayBuffer());
+      const sha256 = await originalDigest(await file.arrayBuffer()),
+        wait = await this.unfinished.clear(owner);
+      if (wait) return not(wait);
+      this.unfinished.keep(owner, t, uuid, true);
       await this.originals.reserve(t, uuid, versions, { size: file.size, sha256, original_name: file.name });
+      step = 'send';
       let intent: OriginalIntent,
         why = '';
       try {
@@ -1138,18 +1151,33 @@ export class LiveCentreConfiguration {
         intent = await this.originals.cancel(t, uuid);
       }
       if (intent.state !== 'committed') intent = await this.originals.cancel(t, uuid);
-      if (intent.state !== 'committed' || !intent.file_id) return why || 'The upload didn’t finish.';
+      this.unfinished.seen(owner, intent);
+      if (intent.state !== 'committed' || !intent.file_id) return not(why || 'The upload didn’t finish.');
+      step = 'attach';
       await this.originals.link(t, 'attach', crypto.randomUUID(), intent.file_id, versions);
+    } catch (err) {
+      // Attached or not: the answer was lost, so neither is said.
+      if (step === 'attach' && !saidNo(err))
+        return 'The evidence is saved, but we couldn’t confirm that the file attached. Open Files beside the evidence: if it isn’t there, add it again.';
+      if (step === 'start' && saidNo(err)) {
+        this.unfinished.forget(owner, uuid);
+        if (err.code === 'ORIGINAL_CONFLICT') return not(OTHER_UPLOAD_OPEN);
+      }
+      return not(err instanceof ApiError ? describeError(err) : 'The file couldn’t be sent.');
+    } finally {
+      this.unfinished.stopped(owner, uuid);
+      this.uploading.set('');
+    }
+    // It is attached, also when the setup can't be read again just now.
+    try {
       const fresh = await this.api.get(r.id, this.controller.signal);
       if (this.valid(n)) {
         this.record.set(fresh);
         this.resetFrom(fresh);
       }
-      return '';
-    } catch (err) {
-      return err instanceof ApiError ? describeError(err) : 'The file couldn’t be sent.';
-    } finally {
-      this.uploading.set('');
+    } catch {
+      // The next save compares with what is saved by then.
     }
+    return '';
   }
 }

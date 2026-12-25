@@ -17,6 +17,7 @@ import {
   readChecklist,
   resultOf,
 } from '../../core/centre-configuration-api';
+import { CentreOriginalsApi } from '../../core/centre-originals-api';
 import { LiveCentreConfiguration } from './centre-configuration';
 import { leaveConfiguration } from '../../core/configuration-guard';
 import { until } from '../../../testing/until';
@@ -91,7 +92,7 @@ function receipt(uuid: string, version = 1, resource = 'configuration'): OReceip
     recorded_at: '2026-10-16T12:00:00Z',
   };
 }
-async function setup(created = false, view = 'overview') {
+async function setup(created = false, view = 'overview', originals?: object) {
   const actor = signal(structuredClone(p)),
     as = signal(false),
     params = new BehaviorSubject(convertToParamMap({ view })),
@@ -127,6 +128,7 @@ async function setup(created = false, view = 'overview') {
       { provide: AccessService, useValue: { mode: 'api', current: actor, viewingAs: as } },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: '/api/v1' } },
       { provide: CentreConfigurationApi, useValue: api },
+      ...(originals ? [{ provide: CentreOriginalsApi, useValue: originals }] : []),
     ],
   });
   const f = TestBed.createComponent(LiveCentreConfiguration);
@@ -137,7 +139,10 @@ async function setup(created = false, view = 'overview') {
   f.detectChanges();
   return { f, c: f.componentInstance, api, actor, as, params, query };
 }
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+});
 describe('Edge case N16 (25 Dec 2026): a Setup link the page can’t use', () => {
   it('a part that isn’t one opens the Overview, marked in the tabs', async () => {
     const { f, c } = await setup(true, 'xyz');
@@ -949,5 +954,60 @@ describe('FI-26: "Fix in Setup" opens on the evidence to save again (live test D
     );
     expect(row()!.textContent).toContain('Save it again so Readiness can use it.');
     expect(Array.from(row()!.querySelectorAll('button')).map((b) => b.textContent!.trim())).toContain('Save again');
+  });
+});
+
+describe('A file added with new evidence, on a weak line (review of 25 Dec 2026, no. 4)', () => {
+  const kept = 'milagros.evidence-upload.v1:/api/v1:actual-owner:viewer';
+  const upload = (uuid: string, state: string) => ({ client_uuid: uuid, state, file_id: state === 'committed' ? eid : null });
+  /** Presses Add evidence with a file chosen; `originals` is how the uploads answer. */
+  async function add(originals: Record<string, unknown>) {
+    vi.stubGlobal('crypto', {
+      randomUUID: () => '50000000-0000-4000-8000-' + String(++uuids).padStart(12, '0'),
+      subtle: { digest: async () => new Uint8Array(32).buffer },
+    });
+    const { c, api } = await setup(true, 'capacity', originals);
+    const saved = oFixture(5);
+    saved.evidence = [
+      { id: eid, version: 3, kind: 'capacity', bindings: {}, private: null, applicability: { reasons: [] } } as unknown as OEvidence,
+    ];
+    api.get.mockResolvedValue(saved);
+    const file = new File(['%PDF-'], 'Sample.pdf', { type: 'application/pdf' });
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => new ArrayBuffer(5) });
+    c.fields.subject = 'Sample hall';
+    c.file.set(file);
+    await c.write('evidence');
+    return c;
+  }
+  let uuids = 0;
+  it('a cut-off upload is remembered, and the next one cancels it first', async () => {
+    const lost = new ApiError(0, 'NETWORK', '');
+    const first = await add({ reserve: vi.fn(), transfer: vi.fn().mockRejectedValue(lost), cancel: vi.fn().mockRejectedValue(lost) });
+    expect(first.notice()).toContain('The evidence is saved, but the file didn’t attach.');
+    const note = JSON.parse(localStorage.getItem(kept)!);
+    expect(note).toEqual({ configuration_id: id, evidence_id: eid, uuid: note.uuid, sending: 0 });
+    TestBed.resetTestingModule();
+    const next = {
+      reserve: vi.fn(),
+      transfer: vi.fn(async (_t: unknown, uuid: string) => upload(uuid, 'committed')),
+      cancel: vi.fn(async (_t: unknown, uuid: string) => upload(uuid, 'closed_without_commit')),
+      link: vi.fn(),
+    };
+    const second = await add(next);
+    expect(next.cancel).toHaveBeenCalledTimes(1);
+    expect(next.cancel).toHaveBeenCalledWith(note, note.uuid);
+    expect(next.cancel.mock.invocationCallOrder[0]).toBeLessThan(next.reserve.mock.invocationCallOrder[0]);
+    expect(second.notice()).toContain('Saved with the file attached.');
+    expect(localStorage.getItem(kept)).toBeNull();
+  });
+  it('attaching without an answer is not called "didn’t attach"', async () => {
+    const c = await add({
+      reserve: vi.fn(),
+      transfer: vi.fn(async (_t: unknown, uuid: string) => upload(uuid, 'committed')),
+      cancel: vi.fn(),
+      link: vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', '')),
+    });
+    expect(c.notice()).toContain('we couldn’t confirm that the file attached');
+    expect(c.notice()).not.toContain('didn’t attach');
   });
 });
