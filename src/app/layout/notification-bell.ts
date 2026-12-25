@@ -19,6 +19,7 @@ import {
 import { Icon, ROW_FILTER_CSS } from '../core/ui';
 import { StaffWorkQueue, WorkCard, ago, cardFromLocal, cardFromServer, kindCounts, kindOf } from '../core/work-items';
 import { manilaDay } from '../core/dates';
+import { listHasKey } from '../pages/dialog';
 
 export { ago, kindOf } from '../core/work-items';
 
@@ -109,7 +110,7 @@ function bellItem(c: WorkCard, server: boolean): BellItem {
 @Component({
   selector: 'app-notification-bell',
   imports: [Icon, RouterLink, NgTemplateOutlet],
-  host: { '(document:click)': 'outside($event)', '(document:keydown.escape)': 'close()' },
+  host: { '(document:click)': 'outside($event)', '(document:keydown.escape)': 'escape($event)' },
   template: `
     <button type="button" class="bell" (click)="toggle()" [attr.aria-expanded]="open()" aria-controls="bell-panel"
       [attr.aria-label]="count() ? count() + ' new notifications' : 'Notifications'" [title]="count() ? count() + ' new' : 'Notifications'">
@@ -457,6 +458,15 @@ export class NotificationBell {
     this.open.set(false);
     // What was listed has now been seen; the count keeps only the notices still unread.
     this.markSeen(this.items());
+  }
+  /** Escape closes the panel, or only the list open in it; the keyboard is back on the bell (25 Dec 2026). */
+  protected escape(e: Event) {
+    if (!this.open() || e.defaultPrevented || listHasKey(e)) return;
+    e.preventDefault();
+    const host: HTMLElement = this.host.nativeElement,
+      within = host.contains(document.activeElement);
+    this.close();
+    if (within) host.querySelector<HTMLElement>('.bell')?.focus();
   }
   protected outside(e: Event) {
     if (this.open() && !this.host.nativeElement.contains(e.target as Node)) this.close();

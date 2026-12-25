@@ -193,6 +193,25 @@ describe('the notification bell', () => {
     expect(el.querySelector('#bell-panel')).toBeNull();
   });
 
+  it('Escape with a list open in the panel closes only the list; the next one closes the panel and is back on the bell', async () => {
+    const { f, el } = await render(server([work({})]));
+    openPanel(f, el);
+    const press = (at: Element) => {
+      at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      f.detectChanges();
+    };
+    const kinds = el.querySelector<HTMLSelectElement>('#bell-panel select')!;
+    kinds.focus();
+    // The portal draws the list itself, so the key comes from the line the person is on.
+    press(kinds.options[1]);
+    expect(el.querySelector('#bell-panel')).not.toBeNull();
+    expect(el.querySelector('.count')!.textContent).toBe('1');
+    press(kinds);
+    expect(el.querySelector('#bell-panel')).toBeNull();
+    expect(el.querySelector('.count')).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('button.bell'));
+  });
+
   it('adds unread system notices to the red count, and lists them with the work under Today and Earlier', async () => {
     const { f, el } = await render(server([work({})], NOTICES));
     expect(text(el.querySelector('.count'))).toBe('3'); // one record not seen, two notices not read
