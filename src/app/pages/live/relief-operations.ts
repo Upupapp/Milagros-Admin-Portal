@@ -628,6 +628,8 @@ export class ReliefOperationsPage {
       this.rows.update((all) => all?.map((x) => (x.id === saved.id ? saved : x)) ?? all);
       this.page.set(Math.min(this.page(), Math.max(0, Math.ceil(this.listed().length / 10) - 1)));
       this.done.set(archive ? `${c.name} is archived. It is under Archived.` : `${c.name} is back with the current operations.`);
+      // A Refresh asked for before this was saved would put the old state back: the list is asked for again instead.
+      if (this.reading()) void this.load();
     } catch (e) {
       this.error.set(archiveError(e) ?? describeError(e));
     } finally {

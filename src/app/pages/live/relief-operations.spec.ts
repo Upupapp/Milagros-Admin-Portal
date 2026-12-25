@@ -787,6 +787,25 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       expect(tries(x)).toHaveLength(1);
     });
 
+    it('an answer from before Archive never puts the operation back: the list is asked for again', async () => {
+      const before = op(1, { ...closed, archived_at: null }),
+        after = op(1, { ...closed, archived_at: '2026-12-26T01:00:00Z', status: 'archived', version: 2 });
+      const x = await setup([before]);
+      let answer!: (v: { items: ReliefCycle[]; next_cursor: string | null }) => void;
+      x.api.cycles.mockImplementationOnce(() => new Promise((done) => (answer = done)));
+      again(x)!.click();
+      x.render();
+      x.api.cycles.mockResolvedValue({ items: [after], next_cursor: null });
+      x.button('Archive')!.click();
+      await see(x, () => x.render().includes('Sample operation 1 is archived.'));
+      answer({ items: [before], next_cursor: null });
+      await see(x, () => !x.page.reading());
+      // One more turn, for an answer that would still come in.
+      await new Promise((done) => setTimeout(done));
+      expect(x.render()).toContain('Current · 0');
+      expect(x.render()).toContain('Archived · 1');
+    });
+
     it('a link that opened the close form doesn’t open it again after Keep it open', async () => {
       const x = await setup([op(1, now)], { close: op(1).id });
       await see(x, () => !!x.page.closing());
