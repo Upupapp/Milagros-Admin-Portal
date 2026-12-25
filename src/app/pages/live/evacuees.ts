@@ -626,6 +626,8 @@ export class LiveEvacuees {
   readonly receipt = signal<{ uuid: string; id: string; version: number; kind: Kind } | null>(null);
   readonly conflict = signal(false);
   readonly readRequired = signal(false);
+  /** Why the family has to be read again before the next save: this person's save went through (else they took a newer version). */
+  readonly savedLast = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
@@ -1111,6 +1113,7 @@ export class LiveEvacuees {
     const a = result as EvacAssistance;
     this.receipt.set({ uuid: p.ref.uuid, id: a.id, version: a.version, kind });
     this.readRequired.set(true);
+    this.savedLast.set(true);
     this.unread.set(true);
     await this.loadFamily(g, true);
     if (g === this.generation) this.unread.set(false);
@@ -1223,6 +1226,7 @@ export class LiveEvacuees {
         // That family is read again with everything it needs, so the next save can go out; another one is free at once.
         if (this.id === receipt.aggregate_id) {
           this.readRequired.set(true);
+          this.savedLast.set(true);
           await this.readFamily(g);
         }
       }
@@ -1245,6 +1249,7 @@ export class LiveEvacuees {
     this.latest.set(null);
     this.conflict.set(false);
     this.readRequired.set(true);
+    this.savedLast.set(false);
     this.refreshFamily();
   }
   refreshFamily() {

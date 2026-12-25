@@ -1489,6 +1489,25 @@ describe('A4 (25 Dec 2026): a dropped line or a failed read never empties a fami
     expect(next.pendingRef()).toBeNull();
     expect(next.canWrite('Record evacuee assistance')).toBe(true);
   });
+  it('a save that went through but couldn’t be read again says so, with one button, and nothing about changes to discard', async () => {
+    const { page, api, el, settle, button, type } = await open();
+    type('kind', 'Food pack');
+    type('provider', 'Barangay desk');
+    type('follow-up', 'None');
+    api.get.mockRejectedValueOnce(network());
+    button('Save assistance')!.click();
+    await settle(() => page.readRequired() && !page.busy());
+    const card = () => el.querySelector('section.note[data-reveal]');
+    expect(card()!.querySelector('h2')!.textContent).toBe('Read the saved family before you go on');
+    expect(card()!.textContent).toContain('Your last save went through, but the family couldn’t be read again.');
+    for (const clash of ['Show the newer version', 'Keep what I typed', 'Try again']) expect(button(clash)).toBeUndefined();
+    api.get.mockResolvedValue(family(2));
+    button('Read the saved family')!.click();
+    await settle(() => page.record()?.aggregate.version === 2 && !page.busy());
+    expect(card()).toBeNull();
+    expect(page.canWrite('Record evacuee assistance')).toBe(true);
+    expect(api.recordAssistance).toHaveBeenCalledTimes(1);
+  });
   it('an access refused when the same save is sent again says nothing about the first sending: it still waits to be checked', async () => {
     const { page, api, settle, button, sent } = await saveUnanswered();
     api.recordAssistance.mockRejectedValueOnce(new ApiError(403, 'SUB_FORBIDDEN', 'server words'));
