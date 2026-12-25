@@ -4,7 +4,14 @@ import { AccessService } from '../../core/access';
 import { CommandApi } from '../../core/command-api';
 import { OriginalViewer } from '../../core/original-viewer';
 import { CommandClosure, CommandFields } from '../../core/command-api';
-import { CommandClosureSummary, CommandFieldsEditor, CommandFieldsSummary, queuePeople, queueWaiting } from './command-fields';
+import {
+  CommandClosureSummary,
+  CommandFieldsEditor,
+  CommandFieldsSummary,
+  queuePeople,
+  queueWaiting,
+  sinceDispatch,
+} from './command-fields';
 
 /** QA-04 M7: the Validate and closure review screens show a report as fields staff read, never as stored data. */
 describe('command report summaries', () => {
@@ -125,5 +132,16 @@ describe('DR-17: people and waiting time on a queue row', () => {
     expect(queueWaiting({ phase: 'received', created_at: at(3 * 24 * 60) }, now)!.text).toBe('waiting 3 days');
     expect(queueWaiting({ phase: 'validated', created_at: at(120), triage: { recorded_at: at(15) } }, now)!.text).toBe('waiting 15 min');
     expect(queueWaiting({ phase: 'dispatched', created_at: at(120) }, now)).toBeNull();
+  });
+  it('CMD-6 (25 Dec 2026): the team updates count from the last time a team was sent, as the server counts them', () => {
+    const line = (phase: string, kind?: string) =>
+      ({ phase, message: '', occurred_at: '', recorded_at: '', ...(kind ? { kind } : {}) }) as never;
+    const first = [line('received'), line('dispatched'), line('responding', 'en_route'), line('responding', 'arrived')];
+    expect(sinceDispatch({ public_updates: first })).toEqual(['en_route', 'arrived']);
+    // Closed, reopened and a team sent again: nothing was posted yet. A line of a handover names no kind.
+    const again = [...first, line('closed'), line('received'), line('dispatched')];
+    expect(sinceDispatch({ public_updates: again })).toEqual([]);
+    expect(sinceDispatch({ public_updates: [...again, line('responding'), line('responding', 'en_route')] })).toEqual(['en_route']);
+    expect(sinceDispatch({})).toEqual([]);
   });
 });

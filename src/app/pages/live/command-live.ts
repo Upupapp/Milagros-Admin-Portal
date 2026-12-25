@@ -69,7 +69,7 @@ import { ASSIGNMENT_REASONS, AdmissionCommand, AdmissionReviewState, reviewReaso
 import { OFFICE_ACCESS_PATH, OfficeAssignmentHint } from './office-access';
 import { typedWork } from '../../core/typed-work';
 import { PageParts } from '../page-parts';
-import { CommandFieldsSummary, filesCount, outcomeWord, queuePeople, queueWaiting, urgencyWord } from './command-fields';
+import { CommandFieldsSummary, filesCount, outcomeWord, queuePeople, queueWaiting, sinceDispatch, urgencyWord } from './command-fields';
 import { revealAlert, revealPart, revealRefusals } from '../reveal-alert';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -305,8 +305,21 @@ export interface TimelineEvent {
   detail: string;
   files: CommandEvidence[];
 }
+/** The kinds of team update the Response form offers, in its words. */
+const TEAM_UPDATES = [
+  ['update', 'Update'],
+  ['en_route', 'En route'],
+  ['arrived', 'Arrived'],
+  ['assistance_started', 'Helping'],
+  ['evacuees_transported', 'Evacuees transported'],
+  ['escalation', 'Escalate'],
+] as const;
 /** E2E (10 Dec 2026): what an incident action saved, and what comes next, for the note in the card where it was done. */
-export function savedText(kind: string, i: Pick<CommandCase, 'ref' | 'phase' | 'triage'>, before: string): string {
+export function savedText(
+  kind: string,
+  i: Pick<CommandCase, 'ref' | 'phase' | 'triage'> & Partial<Pick<CommandCase, 'last_response'>>,
+  before: string,
+): string {
   const ref = 'Incident report ' + i.ref,
     moved = ref + ' moved to ' + (PHASE_LABELS[i.phase] ?? i.phase) + '.';
   switch (kind) {
@@ -326,8 +339,14 @@ export function savedText(kind: string, i: Pick<CommandCase, 'ref' | 'phase' | '
     // E2E (11 Dec 2026): a dispatch and a response update say what was done, on the screen the person lands on.
     case 'dispatch':
       return ref + ' dispatched. The team’s updates are posted under Response.';
-    case 'response':
-      return 'Update for ' + i.ref + ' posted.' + (i.phase === before ? '' : ' It moved to ' + (PHASE_LABELS[i.phase] ?? i.phase) + '.');
+    // CMD-6 (25 Dec 2026): it names the kind that was posted, as the form chooses the usual next one beforehand.
+    case 'response': {
+      const named = TEAM_UPDATES.find((a) => a[0] !== 'update' && a[0] === i.last_response?.action)?.[1];
+      return (
+        (named ? '“' + named + '” posted for ' + i.ref + '.' : 'Update for ' + i.ref + ' posted.') +
+        (i.phase === before ? '' : ' It moved to ' + (PHASE_LABELS[i.phase] ?? i.phase) + '.')
+      );
+    }
     case 'closure':
       return 'Closure of ' + i.ref + ' proposed. It waits for review by someone else who can close incidents.';
     // Test matrix E2.34 (24 Dec 2026): a handover said only "saved"; it names what happens next.
@@ -924,7 +943,7 @@ export class LiveCommandPage {
         return done
           ? 'The team responded.'
           : i.phase === 'responding'
-            ? 'The team is on site. Post what it does; when the work is done, go to Close the incident below.'
+            ? this.teamLine(i)
             : 'Post En route when the team leaves, then Arrived when it gets there.';
       case 'closure':
         return done
@@ -946,6 +965,13 @@ export class LiveCommandPage {
             : 'Open the proof, then approve or send it back.';
     }
     return '';
+  }
+  /** CMD-6 (25 Dec 2026): where the team is, from what was posted since it was sent; it read "on site" after En route already. */
+  private teamLine(i: CommandCase): string {
+    const posted = sinceDispatch(i),
+      then = 'Post what it does; when the work is done, go to Close the incident below.';
+    if (['arrived', 'assistance_started', 'evacuees_transported'].some((k) => posted.includes(k))) return 'The team is on site. ' + then;
+    return posted.includes('en_route') ? 'The team is on its way. Post Arrived when it gets there.' : 'The team is out. ' + then;
   }
   /** E2E round 7: the incident's pill, the review outcome ("Not actionable") while a report waits to close without a team. */
   stateOf(i: Pick<CommandCase, 'phase' | 'triage'>) {
@@ -983,14 +1009,7 @@ export class LiveCommandPage {
   readonly severities: CommandSeverity[] = ['unknown', 'low', 'moderate', 'high', 'critical'];
   /** Owner (16 Dec 2026): the Severity row offers the four levels only; none is picked until staff choose one. */
   readonly severityChoices: CommandSeverity[] = ['low', 'moderate', 'high', 'critical'];
-  readonly responseActions = [
-    ['update', 'Update'],
-    ['en_route', 'En route'],
-    ['arrived', 'Arrived'],
-    ['assistance_started', 'Helping'],
-    ['evacuees_transported', 'Evacuees transported'],
-    ['escalation', 'Escalate'],
-  ] as const;
+  readonly responseActions = TEAM_UPDATES;
   /**
    * CMD-1 (25 Dec 2026): a center confirms one "Evacuees transported" update per report, for one family and exactly its
    * number. A second trip could never be confirmed, so the report could not be closed and its team could not go anywhere
@@ -1244,6 +1263,21 @@ export class LiveCommandPage {
       : a === 'arrived'
         ? 'For example: Responders have arrived.'
         : 'For example: A team is on the way.';
+  }
+  /** CMD-6 (25 Dec 2026): the button names what it posts, as the usual next update is chosen beforehand. */
+  postLabel(): string {
+    const a = this.response().action;
+    return a === 'update' ? 'Post update' : 'Post: ' + this.historyWord('response:' + a);
+  }
+  /**
+   * CMD-6: what En route and Arrived tell the resident by themselves, in the server's words. It is sent for a report made in
+   * the app, the first time since the team was sent, and can't be taken back. '' when this update sends nothing.
+   */
+  residentHears(): string {
+    const i = this.bundle()?.incident,
+      a = this.response().action;
+    if (!i?.owner_user_id || (a !== 'en_route' && a !== 'arrived') || sinceDispatch(i).includes(a)) return '';
+    return a === 'arrived' ? 'Responders have arrived at the reported location.' : 'Responders are on the way.';
   }
   /** A saved step in the words the stage row uses ("response:en_route" reads "En route"). */
   /**

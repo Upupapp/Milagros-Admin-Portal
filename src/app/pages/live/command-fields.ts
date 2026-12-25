@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { Icon } from '../../core/ui';
 import { FormsModule } from '@angular/forms';
-import { CommandClosure, CommandEvidence, CommandFields, CommandLocation } from '../../core/command-api';
+import { CommandCase, CommandClosure, CommandEvidence, CommandFields, CommandLocation } from '../../core/command-api';
 import { completePoint, nearMilagros } from '../../core/centre-map';
 import { CommandOriginal } from './command-original';
 import { typeLabel } from '../../core/incident-register-api';
@@ -116,6 +116,14 @@ export function queueWaiting(
   const text =
     min < 1 ? 'under a minute' : min < 60 ? min + ' min' : h < 3 && min % 60 ? `${h} h ${min % 60} min` : h < 48 ? h + ' h' : d + ' days';
   return { text: 'waiting ' + text, minutes: min };
+}
+/**
+ * The team updates posted since the team was last sent, found as the server finds them: it tells the resident once per
+ * dispatch that responders are on the way, and once that they arrived.
+ */
+export function sinceDispatch(c: { public_updates?: CommandCase['public_updates'] | null }): string[] {
+  const all = c.public_updates ?? [];
+  return all.slice(all.map((u) => u.phase).lastIndexOf('dispatched') + 1).flatMap((u) => u.kind ?? []);
 }
 const RELATION: Record<string, string> = { family: 'A family', household: 'A household' };
 /** "1 photo or file", "3 photos or files", "None". */

@@ -2063,6 +2063,85 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     expect(el.querySelector('.did-note[role="status"]')!.textContent).toBe('Update for IR-2026-0010 posted. It moved to Responding.');
   });
+  describe('CMD-6 (25 Dec 2026): the usual next update is chosen beforehand, so the page says what a press posts', () => {
+    const line = (phase: string, kind?: string) => ({
+      phase,
+      message: 'Sample',
+      occurred_at: '2026-11-09T00:00:00Z',
+      recorded_at: '2026-11-09T00:00:00Z',
+      ...(kind ? { kind } : {}),
+    });
+    /** A report made in the app; its team posted these kinds of update since it was sent. */
+    const sent = (kinds: string[], more: object = {}) =>
+      ({
+        ...caseAt(kinds.length ? 'responding' : 'dispatched', null),
+        owner_user_id: 'resident',
+        intake_source: 'citizen',
+        public_updates: [line('received'), line('dispatched'), ...kinds.map((k) => line('responding', k))],
+        ...more,
+      }) as unknown as CommandCase;
+    const form = async (kinds: string[], more: object = {}) => {
+      const items = kinds.map((k, n) => ({
+        id: 'h' + n,
+        action: 'response:' + k,
+        source: 'Sample',
+        occurred_at: `2026-11-09T00:0${n}:00Z`,
+      }));
+      const s = await render(['View', 'Respond'], sent(kinds, more), 'response', '#cl-people', {
+        history: vi.fn().mockResolvedValue({ items, next_cursor: null }),
+      });
+      const next = kinds.includes('en_route') ? 'arrived' : 'en_route';
+      await until(
+        () => s.page.response().action === next,
+        () => s.fixture.detectChanges(),
+      );
+      s.fixture.detectChanges();
+      const primary = () => Array.from(s.el.querySelectorAll<HTMLButtonElement>('button.btn.primary'));
+      return {
+        ...s,
+        button: () => primary().find((b) => b.textContent!.trim().startsWith('Post'))!,
+        told: () => s.el.querySelector('#rs-hears')?.textContent ?? '',
+        choose: (label: string) => {
+          Array.from(s.el.querySelectorAll<HTMLButtonElement>('button[role="radio"]'))
+            .find((b) => b.textContent!.trim() === label)!
+            .click();
+          s.fixture.detectChanges();
+        },
+      };
+    };
+    it('after En route the button reads “Post: Arrived”, with the words the resident gets by themselves', async () => {
+      const { button, told, choose } = await form(['en_route']);
+      expect(button().textContent!.trim()).toBe('Post: Arrived');
+      expect(told()).toBe('The resident’s app will say: “Responders have arrived at the reported location.”');
+      expect(button().getAttribute('aria-describedby')).toBe('rs-hears');
+      // An update sends nothing by itself; En route was told once since this team was sent.
+      choose('Update');
+      expect(button().textContent!.trim()).toBe('Post update');
+      expect(told()).toBe('');
+      choose('En route');
+      expect(button().textContent!.trim()).toBe('Post: En route');
+      expect(told()).toBe('');
+    });
+    it('a report staff wrote down tells no resident', async () => {
+      const { button, told } = await form([], { owner_user_id: null, intake_source: 'hotline' });
+      expect(button().textContent!.trim()).toBe('Post: En route');
+      expect(told()).toBe('');
+    });
+    it('the step says the team is on its way until Arrived is posted', async () => {
+      const { page } = await form([]);
+      const says = (kinds: string[], more: object = {}) => {
+        page.bundle.set(bundleOf(sent(kinds, more)));
+        return page.stepLine('response');
+      };
+      const work = 'Post what it does; when the work is done, go to Close the incident below.';
+      expect(says([])).toBe('Post En route when the team leaves, then Arrived when it gets there.');
+      expect(says(['en_route'])).toBe('The team is on its way. Post Arrived when it gets there.');
+      expect(says(['en_route', 'arrived'])).toBe('The team is on site. ' + work);
+      expect(says(['update'])).toBe('The team is out. ' + work);
+      // An older record doesn't name its updates.
+      expect(says(['update'], { public_updates: [] })).toBe('The team is out. ' + work);
+    });
+  });
   it('E2E (11 Dec 2026): a report reviewed as not actionable shows what the resident’s app says now', async () => {
     const reviewed = {
       ...caseAt('received', null),
@@ -3639,6 +3718,11 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     );
     expect(savedText('response', i('responding'), 'dispatched')).toBe('Update for IR-2026-0004 posted. It moved to Responding.');
     expect(savedText('response', i('responding'), 'responding')).toBe('Update for IR-2026-0004 posted.');
+    // CMD-6 (25 Dec 2026): the note names the kind of update that was posted.
+    const posted = (action: string) => ({ ref: 'IR-2026-0004', phase: 'responding', triage: null, last_response: { action } }) as never;
+    expect(savedText('response', posted('en_route'), 'dispatched')).toBe('“En route” posted for IR-2026-0004. It moved to Responding.');
+    expect(savedText('response', posted('arrived'), 'responding')).toBe('“Arrived” posted for IR-2026-0004.');
+    expect(savedText('response', posted('update'), 'responding')).toBe('Update for IR-2026-0004 posted.');
     // After a proposal the closure form no longer says closure "can be proposed once…".
     const { page } = setup('closure');
     page.bundle.set({

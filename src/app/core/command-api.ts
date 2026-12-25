@@ -92,7 +92,8 @@ export interface CommandCase extends CommandRow {
   receiving_status: 'not_requested' | 'pending' | 'acknowledged' | 'review_needed';
   closure: CommandClosure | null;
   retained_evidence_ids: string[];
-  public_updates: { phase: CommandPhase; message: string; occurred_at: string; recorded_at: string }[];
+  /** The resident's tracking, oldest first. `kind`: which team update a line is ("en_route", "arrived"); absent on other lines. */
+  public_updates: { phase: CommandPhase; message: string; occurred_at: string; recorded_at: string; kind?: string }[];
   /**
    * When staff first opened the report while it was Submitted, as the resident's app shows it; null when nobody has. Left
    * out for a report no resident has in the app, and by an older server.
