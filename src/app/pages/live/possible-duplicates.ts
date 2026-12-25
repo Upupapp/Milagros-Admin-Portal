@@ -1,4 +1,17 @@
-import { Component, DestroyRef, booleanAttribute, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  booleanAttribute,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiError, describeError } from '../../core/api-client';
 import { dayTime, manilaDay } from '../../core/dates';
@@ -63,25 +76,26 @@ export function gapWords(other: string, mine: string, call = false) {
  * within 12 hours of it. Each opens in a new tab (the review stays as typed) and "It repeats this one" fills the
  * duplicate box. Read from the incident register (`GET /staff/incident-register`), which the duplicate box already uses.
  *
- * CMD-7 (25 Dec 2026): with `call` it stands under the phone form, where five people can call about one flood: the open
+ * CMD-7 (25 Dec 2026): with `call` it stands in the phone form, where five people can call about one flood: the open
  * reports only, as links, with what to do instead of adding it again. Nothing is marked there, and someone who may not
- * read the list doesn't see it.
+ * read the list doesn't see it. Live check (26 Dec 2026): it stands above the form's button, so it is one quiet line while
+ * there is nothing to look at, and it never gets shorter under someone who types in the boxes above it.
  */
 @Component({
   selector: 'app-possible-duplicates',
   imports: [RouterLink],
-  host: { '(document:input)': 'freshen()' },
+  host: { '(document:input)': 'freshen()', '(document:click)': 'hold.set(0)' },
   template: `
     @if (!refused()) {
-    <section class="pdup" aria-labelledby="pdup-h">
-      <h3 id="pdup-h">Reports that may be the same</h3>
+    <section #box class="pdup" [class.line]="line()" [attr.aria-labelledby]="line() ? null : 'pdup-h'" [style.min-height.px]="hold() || null">
+      @if (!line()) { <h3 id="pdup-h">Reports that may be the same</h3> }
       @if (loading()) {
         <p class="muted" role="status">Looking for reports like this one…</p>
       } @else if (error()) {
         <p class="muted" role="status">Reports like this one could not be checked: {{ error() }} <button type="button" class="btn small" (click)="again()">Try again</button></p>
       } @else if (!rows().length) {
         <p class="muted" role="status">
-          @if (call()) { No open report of this kind from {{ barangay() || 'this barangay' }} in the last 12 hours. }
+          @if (call()) { No open report of this kind from {{ barangay() || 'this barangay' }} in the last 12 hours.@if (more()) { Only the {{ readMax }} newest reports were read.} }
           @else { No other report of this kind from {{ barangay() || 'this barangay' }} came in within 12 hours of this one. }
         </p>
       } @else {
@@ -105,12 +119,13 @@ export function gapWords(other: string, mine: string, call = false) {
         @if (shown().length < rows().length) { <button type="button" class="btn small" (click)="all.set(true)">Show {{ rows().length - shown().length }} more</button> }
       }
       @if (since() && !loading() && !error()) { <p class="muted" role="status">This list could not be read again since {{ since() }}. <button type="button" class="btn small" (click)="again()">Try again</button></p> }
-      @if (more() && !loading() && !error()) { <p class="muted">Only the {{ readMax }} {{ call() ? 'newest' : 'closest' }} reports were read.</p> }
+      @if (more() && !line() && !loading() && !error()) { <p class="muted">Only the {{ readMax }} {{ call() ? 'newest' : 'closest' }} reports were read.</p> }
     </section>
     }
   `,
   styles: `
-    .pdup { display: grid; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--paper); }
+    .pdup { display: grid; align-content: start; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--paper); }
+    .pdup.line { padding: 0; border: 0; background: none; }
     .pdup h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; }
     .pdup p { margin: 0; font-size: var(--fs-sm); }
     .pdup ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
@@ -130,7 +145,7 @@ export class PossibleDuplicates {
   readonly barangay = input('');
   /** The report number already in the duplicate box. */
   readonly picked = input('');
-  /** Under the phone form: the report is not saved yet, so there is nothing to mark. */
+  /** In the phone form: the report is not saved yet, so there is nothing to mark. */
   readonly call = input(false, { transform: booleanAttribute });
   /** The report number chosen as the one this report repeats. */
   readonly pick = output<string>();
@@ -138,6 +153,10 @@ export class PossibleDuplicates {
   protected readonly rows = signal<RegisterItem[]>([]);
   protected readonly all = signal(false);
   protected readonly shown = computed(() => (this.call() && !this.all() ? this.rows().slice(0, CALL_ROWS) : this.rows()));
+  /** During a call with nothing listed: one quiet line, without a heading or a box. */
+  protected readonly line = computed(() => this.call() && !this.rows().length);
+  /** How many are listed, for the words at the form's button; 0 while they are read for another barangay or kind. */
+  readonly count = computed(() => (this.loading() || this.error() || this.refused() ? 0 : this.rows().length));
   /** During a call: this person may not read the list, so a "Try again" can't help. */
   protected readonly refused = signal(false);
   protected readonly loading = signal(false);
@@ -152,6 +171,15 @@ export class PossibleDuplicates {
   private readonly clock = inject(ServerClock);
   /** The time the rows are compared with: the report's own, or during a call the time they were read. */
   private readonly from = signal('');
+  private readonly box = viewChild<ElementRef<HTMLElement>>('box');
+  /**
+   * During a call: the least height of the list, in px. It keeps the height it has while it is read again. When someone
+   * types meanwhile, it keeps it until their next click: a report closed since then makes the list shorter, and a page
+   * scrolled to its end would move the box they type in.
+   */
+  protected readonly hold = signal(0);
+  /** Someone typed since the list was last asked for, or that typing asked for it. */
+  private typed = false;
   /** When the list was last asked for, and last read, by the server's clock. */
   private asked = 0;
   private read = 0;
@@ -170,6 +198,7 @@ export class PossibleDuplicates {
   }
   /** Someone types on the phone form and the list is some minutes old: it is read again, and its rows stay meanwhile. */
   protected freshen() {
+    this.typed = true;
     if (this.call() && !this.loading() && !this.error() && this.clock.now() - this.asked >= CALL_FRESH_MS) void this.again(true);
   }
   again(quiet = false) {
@@ -182,6 +211,8 @@ export class PossibleDuplicates {
     const ctl = (this.abort = new AbortController()),
       call = this.call(),
       asked = (this.asked = this.clock.now());
+    this.typed = quiet;
+    if (call) this.hold.set(this.box()?.nativeElement.offsetHeight ?? 0);
     if (!quiet) this.loading.set(true);
     this.error.set('');
     const at = Date.parse(s.created_at);
@@ -217,7 +248,10 @@ export class PossibleDuplicates {
       this.refused.set(refused);
       this.error.set(describeError(e));
     } finally {
-      if (!ctl.signal.aborted) this.loading.set(false);
+      if (!ctl.signal.aborted) {
+        this.loading.set(false);
+        if (!this.typed) this.hold.set(0);
+      }
     }
   }
 }

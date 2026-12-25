@@ -205,5 +205,79 @@ describe('FI-40 (24 Dec 2026): reports that may be the same, offered while a rep
       expect(t.text()).toContain('IR-2026-0102');
       now.mockRestore();
     });
+
+    it('is one quiet line while nothing is open, and counts what it lists for the words at Add (26 Dec 2026)', async () => {
+      const list = vi.fn().mockResolvedValue({ items: [], next_cursor: 'more' }),
+        t = await mount(list, CallHost),
+        box = () => t.el.querySelector('.pdup')!;
+      await t.settle(() => t.text().includes('No open report of this kind from Tawad in the last 12 hours.'));
+      expect(box().classList.contains('line')).toBe(true);
+      expect(box().querySelector('h3')).toBeNull();
+      expect(Array.from(box().querySelectorAll('p')).map((p) => p.textContent!.trim())).toEqual([
+        'No open report of this kind from Tawad in the last 12 hours. Only the 50 newest reports were read.',
+      ]);
+      expect(child(t).count()).toBe(0);
+      const at = iso(Date.now() - HOUR);
+      list.mockResolvedValue({ items: [item('0101', { received_at: at }), item('0102', { received_at: at })], next_cursor: null });
+      void child(t).again();
+      await t.settle(() => t.text().includes('IR-2026-0102'));
+      expect(box().classList.contains('line')).toBe(false);
+      expect(box().querySelector('h3')!.textContent).toBe('Reports that may be the same');
+      expect(child(t).count()).toBe(2);
+      // Read for another barangay or kind: the old number is not said meanwhile, nor when that fails.
+      list.mockRejectedValue(new ApiError(0, 'NETWORK', 'offline'));
+      void child(t).again();
+      expect(child(t).count()).toBe(0);
+      await t.settle(() => t.text().includes('Reports like this one could not be checked:'));
+      expect(child(t).count()).toBe(0);
+    });
+
+    it('never gets shorter under someone who types in a box above it, until their next click (26 Dec 2026)', async () => {
+      const start = Date.now(),
+        now = vi.spyOn(Date, 'now').mockReturnValue(start),
+        rows = ['0101', '0102', '0103'].map((id) => item(id, { received_at: iso(start - 5 * 60_000) })),
+        list = vi.fn().mockResolvedValue({ items: rows, next_cursor: null }),
+        type = () => document.dispatchEvent(new Event('input')),
+        t = await mount(list, NowHost),
+        box = () => t.el.querySelector<HTMLElement>('.pdup')!,
+        // The list as it is answered later, so what happens while it is read can be looked at.
+        later = () => {
+          let answer!: (items: RegisterItem[]) => void;
+          list.mockReturnValueOnce(new Promise((r) => (answer = (items) => r({ items, next_cursor: null }))));
+          return (items: RegisterItem[]) => answer(items);
+        };
+      await t.settle(() => t.text().includes('IR-2026-0103'));
+      expect(box().style.minHeight).toBe('');
+      Object.defineProperty(box(), 'offsetHeight', { configurable: true, value: 180 });
+      // Three minutes later two of the three are closed, and the typing reads the list again.
+      now.mockReturnValue(start + 3 * 60_000);
+      let answer = later();
+      type();
+      answer(rows.slice(0, 1));
+      await t.settle(() => !t.text().includes('IR-2026-0103'));
+      expect(box().style.minHeight).toBe('180px');
+      type();
+      t.f.detectChanges();
+      expect(box().style.minHeight).toBe('180px');
+      document.body.click();
+      t.f.detectChanges();
+      expect(box().style.minHeight).toBe('');
+      // Another barangay or kind is chosen: it keeps its height only while it is read.
+      answer = later();
+      void child(t).again();
+      t.f.detectChanges();
+      expect(box().style.minHeight).toBe('180px');
+      answer([]);
+      await t.settle(() => t.text().includes('No open report of this kind'));
+      expect(box().style.minHeight).toBe('');
+      // The same, and someone types before the answer is in.
+      answer = later();
+      void child(t).again();
+      type();
+      answer(rows.slice(0, 1));
+      await t.settle(() => t.text().includes('IR-2026-0101'));
+      expect(box().style.minHeight).toBe('180px');
+      now.mockRestore();
+    });
   });
 });
