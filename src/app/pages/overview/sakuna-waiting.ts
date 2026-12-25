@@ -33,15 +33,7 @@ import { OverviewBlock } from './overview-block';
  * validated again its families are in no total. They are their own kind and group, so the Approvals figure still counts its own list.
  */
 export type WaitingKind =
-  | 'closures'
-  | 'handovers'
-  | 'advisories'
-  | 'readiness'
-  | 'preparedness'
-  | 'damage'
-  | 'corrections'
-  | 'makeup'
-  | 'transfers';
+  'closures' | 'handovers' | 'advisories' | 'readiness' | 'preparedness' | 'damage' | 'corrections' | 'makeup' | 'transfers';
 
 /** Each list's name (the Show filter and the notes), and the short word a row carries. */
 export const WAITING_KINDS: {
