@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
-import { manilaDay } from './dates';
+import { fmtDate, manilaDay } from './dates';
 import { unitFor } from './relief-qty';
 import { warehouseInUse } from './relief-warehouse-remove';
 import type { ReliefApi, ReliefBarangayOption, ReliefSite } from './relief-api';
@@ -125,6 +125,14 @@ export function fromSites(sites: readonly ReliefSite[] | null | undefined): Plan
     from: s.starts_at ? manilaDay(s.starts_at) : '',
     to: s.ends_at ? manilaDay(s.ends_at) : '',
   }));
+}
+
+/** F3 (25 Dec 2026): the days a barangay's goods are handed out, in words; '' when the plan has none. */
+export function siteDays(s: Pick<ReliefSite, 'starts_at' | 'ends_at'>): string {
+  const from = s.starts_at ? fmtDate(s.starts_at) : '',
+    to = s.ends_at ? fmtDate(s.ends_at) : '';
+  if (from && to) return from === to ? `Hand out on ${from}` : `Hand out ${from} to ${to}`;
+  return from ? `Hand out from ${from}` : to ? `Hand out until ${to}` : '';
 }
 
 /** The server's plan codes in plain words, naming the warehouse and item it can; null for any other error. */

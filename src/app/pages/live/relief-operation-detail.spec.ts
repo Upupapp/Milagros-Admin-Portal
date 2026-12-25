@@ -494,6 +494,26 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     expect(x.render()).not.toContain('the plan needs');
   });
 
+  it('F3 (25 Dec 2026): shows the hand-out days set for a barangay under its name', async () => {
+    const x = await setup({
+      op: cycle({
+        sites: [
+          { ...site(TAWAD, '150'), id: 's1', starts_at: '2026-12-27T16:00:00.000Z', ends_at: '2026-12-30T15:59:00.000Z' },
+          { ...site(BARA, '50'), id: 's2' },
+        ],
+      }),
+    });
+    await until(
+      () => x.el.querySelectorAll('.ptable tbody tr').length === 2,
+      () => x.render(),
+    );
+    const names = [...x.el.querySelectorAll('.ptable tbody tr')].map((r) => r.querySelector('td')!);
+    expect(names[0]!.textContent).toContain('Tawad');
+    expect(names[0]!.querySelector('small')!.textContent).toBe('Hand out 28 Dec 2026 to 30 Dec 2026');
+    // No days were set for this one, so nothing is said under its name.
+    expect(names[1]!.textContent!.trim()).toBe('Bara');
+  });
+
   it('says when the warehouse no longer has enough free for the plan (stock is held only on hand-out day)', async () => {
     const x = await setup({ op: cycle({ sites: [site(TAWAD, '150'), site(BARA, '50')] }), plan: planRead('120') });
     await until(

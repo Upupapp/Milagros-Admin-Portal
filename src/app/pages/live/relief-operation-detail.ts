@@ -1,6 +1,6 @@
 import { Component, DestroyRef, afterRenderEffect, computed, inject, signal } from '@angular/core';
 import { Pager, pageOf } from '../pager';
-import { fromUnits, planKey, toUnits } from '../../core/relief-plan';
+import { fromUnits, planKey, siteDays, toUnits } from '../../core/relief-plan';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -245,7 +245,8 @@ import { printSheet } from '../../core/print';
                   <tbody>
                     @for (r of shownPlan(); track r.id) {
                       <tr>
-                        <td>{{ r.barangay }}</td><td data-label="From warehouse">{{ r.warehouse }}</td><td data-label="Item">{{ r.item }}</td>
+                        <!-- F3 (25 Dec 2026): the days set for the barangay were shown only while the plan was made. -->
+                        <td>{{ r.barangay }}@if (r.days) { <small>{{ r.days }}</small> }</td><td data-label="From warehouse">{{ r.warehouse }}</td><td data-label="Item">{{ r.item }}</td>
                         <td class="num" data-label="To give">{{ r.planned }}</td>
                         <td class="num" data-label="Free to give" [class.short]="r.short">{{ r.free }}@if (r.short) { <span class="sr-only"> (less than planned)</span> }</td>
                         <td class="num" data-label="Approved">{{ r.waiting }}</td><td class="num" data-label="Handed out">{{ r.handed }}</td>
@@ -305,6 +306,9 @@ import { printSheet } from '../../core/print';
       .report .figs dd.txt { font-size: var(--fs-sm); font-weight: 500; }
       .ptable th { text-align: left; font-weight: 500; color: var(--muted); padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
       .ptable td { padding: var(--s-2); border-bottom: 1px solid var(--line); color: var(--ink); }
+      /* The hand-out days sit under the barangay's name, on a phone's card too (its cells are flex rows there). */
+      .ptable td:first-child { flex-wrap: wrap; }
+      .ptable td small { display: block; flex: 1 0 100%; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
       .ptable .num { white-space: nowrap; } .ptable td.short { color: var(--rose); font-weight: 500; }
       .figs > div { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
       .figs dt { font-size: var(--fs-sm); color: var(--text); }
@@ -352,7 +356,9 @@ export class ReliefOperationDetailPage {
   readonly planRows = computed(() => {
     const p = this.plan(),
       inv = this.stockNames(),
-      names = this.barangayNames();
+      names = this.barangayNames(),
+      // The plan's answer has no days; the operation's own rows carry them.
+      days = new Map((this.op()?.sites ?? []).map((s) => [s.id, siteDays(s)]));
     if (!p) return null;
     const planned = new Map<string, bigint>(),
       prec = (item: string) => inv?.items.find((i) => i.id === item)?.precision ?? 0;
@@ -366,6 +372,7 @@ export class ReliefOperationDetailPage {
       return {
         id: s.id,
         barangay: names.get(s.barangay_id) ?? 'A barangay',
+        days: days.get(s.id) ?? '',
         warehouse: inv?.warehouses.find((w) => w.id === s.warehouse_id)?.name ?? 'A warehouse',
         warehouseId: s.warehouse_id,
         item: inv?.items.find((i) => i.id === s.item_id)?.name ?? 'An item',
