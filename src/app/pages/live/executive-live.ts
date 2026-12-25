@@ -26,7 +26,7 @@ import { plainKey } from '../../core/plain-words';
 import { printSheet } from '../../core/print';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { REPORT_KINDS, comparedFigures, reportView } from '../../core/report-view';
-import { reportFigures, reportGaps, reportNotes } from '../../core/report-words';
+import { reportFigures, reportGaps, reportNotes, sourceNotes } from '../../core/report-words';
 import { Toasts } from '../../core/toast';
 import { typedWork } from '../../core/typed-work';
 import {
@@ -363,6 +363,7 @@ export class LiveExecutivePage {
   readonly figures = computed(() => reportFigures(this.report()?.manifest.metrics ?? []));
   readonly gaps = computed(() => (this.report() ? reportGaps(this.report()!.manifest) : ''));
   readonly notes = computed(() => (this.report() ? reportNotes(this.report()!.manifest) : []));
+  readonly sourceNotes = sourceNotes;
   readonly localTime = reliefLocalTime;
   readonly json = (v: unknown) => JSON.stringify(v, null, 2);
   /** Who can be put in charge: the roles of the report's offices, or of the plan's own office once it is saved. */
@@ -931,6 +932,10 @@ export class LiveExecutivePage {
         'Period: ' + dateTime(p.from) + ' to ' + dateTime(p.through) + ' · saved ' + dateTime(r.created_at),
         this.gaps(),
         ...this.notes(),
+        // Details says these beside each source; the sheet has no such list, so each line names its source.
+        ...(r.manifest.current_sources ?? [])
+          .filter((s) => s.reasons.length)
+          .map((s) => this.w(s.source) + ': ' + sourceNotes(s).join(' ')),
       ],
       heads: ['Figure', 'Validated', 'Not validated yet', 'No data from'],
       rows: this.figures().map((f) => [f.label, f.validated, f.preliminary, f.missing]),

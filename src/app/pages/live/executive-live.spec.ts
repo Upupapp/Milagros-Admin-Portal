@@ -722,6 +722,58 @@ describe('Reports: six cards, one place to make a report', () => {
       print.mockRestore();
     }
   });
+  it('25 Dec 2026: says in a sentence why a source is not complete, once, in Details and on the printed sheet, and shows no code', async () => {
+    const r = saved('r', 'vulnerability', 1);
+    const source = (name: string, status: string, reasons: string[]) => ({
+      source: name,
+      status,
+      checked_at: '2026-10-15T01:00:00Z',
+      known_records: 3,
+      unknown_records: 1,
+      reasons,
+    });
+    const sources = [
+      source('household_support', 'available', ['RESOURCE_CENTRE_HANDOFF_READINESS_UNAVAILABLE']),
+      source('preparedness', 'partial', ['PREPAREDNESS_ASSESSMENT_MISSING']),
+      source('centre_readiness', 'partial', ['CENTRE_OVER_CAPACITY', 'SOMETHING_NEW']),
+      source('relief_inventory', 'denied', ['RELIEF_OFFICE_UNASSIGNED']),
+    ];
+    // The server repeats each source's reasons as the report's dependencies.
+    r.manifest = {
+      ...r.manifest,
+      schema_version: 'S09-2',
+      current_sources: sources,
+      dependencies: sources.flatMap((s) => s.reasons.map((reason) => ({ domain: s.source, reason }))),
+    } as unknown as ExecutiveReport['manifest'];
+    const code = /[A-Z]{3,}[ _][A-Z]{3,}/;
+    const support =
+      'The support figures are what families have on record. They don’t say if teams, centers or supplies are ready for them.';
+    const { el, fixture } = await library([r], { snapshot: 'r' });
+    press(el, 'Details');
+    fixture.detectChanges();
+    const details = words(el.querySelector('app-report-pop'));
+    expect(details).not.toMatch(code);
+    for (const said of [
+      support,
+      'Some barangays have no preparedness record yet.',
+      'More people are present or expected than the center’s person limit.',
+      'Some records are left out: whoever made this report has no access to them.',
+    ])
+      expect(details.split(said)).toHaveLength(2);
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    try {
+      press(el.querySelector('app-action-menu .list')!, 'Print');
+      expect(print).toHaveBeenCalledTimes(1);
+      const sheet = words(document.querySelector('body > .print-sheet'));
+      expect(sheet).not.toMatch(code);
+      expect(sheet).toContain('Household support: ' + support);
+      expect(sheet).toContain('Center readiness: More people are present or expected');
+    } finally {
+      document.querySelectorAll('body > .print-sheet').forEach((n) => n.remove());
+      document.body.classList.remove('printing');
+      print.mockRestore();
+    }
+  });
   it('reads every page of saved reports before it chooses the latest', async () => {
     const { page, api } = await library([]);
     api.list.mockResolvedValueOnce({ items: [saved('a', 'damage', 1)], next_cursor: 'next' });
