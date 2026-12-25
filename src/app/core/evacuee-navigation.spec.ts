@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { RedirectCommand, provideRouter } from '@angular/router';
 import { AccessService, SidebarTab, tabsFromSidebar } from './access';
 import { TABS } from './nav';
 import { subGuard } from './guards';
@@ -31,7 +31,7 @@ describe('normal registry API navigation isolation', () => {
       const result = TestBed.runInInjectionContext(() =>
         subGuard({ paramMap: new Map(), data: { tab: 'sakuna', sub: 'evacuee-monitoring' } } as never, {} as never),
       );
-      expect(String(result)).toBe(expected);
+      expect(String(result instanceof RedirectCommand ? result.redirectTo : result)).toBe(expected);
     });
   }
 });
