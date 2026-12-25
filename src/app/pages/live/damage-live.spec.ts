@@ -492,6 +492,36 @@ describe('Review an assessment, as cards', () => {
     expect(text(card('Your decision'))).toContain('Review note (Optional)');
     await settle(() => !!button('Return for correction') && !button('Return for correction').disabled);
   });
+  it('DMG-2 (25 Dec 2026): a validated report no longer counted says why in plain words, and what to do', async () => {
+    const { page, el, card, button, text, settle } = await open((b) => {
+      b.assessment.status = 'validated';
+      b.currentness_reasons = ['evidence_unavailable', 'identity_source_changed'];
+    });
+    const said = text(card('Decision'));
+    expect(said).toContain('No longer counted');
+    expect(said).toContain('One of its files can’t be opened. The record of a family chosen in it changed after it was validated');
+    expect(said).toContain('Return it for correction, so it can be checked and sent again.');
+    expect(said).not.toContain('Identity source changed');
+    button('Return for correction').click();
+    await settle(() => !!el.querySelector('textarea[name="reason"]'));
+    expect(page.reason()).toBe(
+      'The record of a family chosen in this report changed after it was sent. Check the chosen families and people.',
+    );
+  });
+  it('DMG-2: when a chosen family changed since the report was sent, its tick stays locked and says to return it', async () => {
+    const { page, el, button, settle } = await open((b) => {
+      b.evidence = [file('one')];
+      b.currentness_reasons = ['current_revision_not_validated', 'identity_source_changed'];
+    });
+    const ticks = () => Array.from(el.querySelectorAll<HTMLInputElement>('.tick input'));
+    page.originalInspected({ id: 'one', sha256: 'sha-one' });
+    await settle(() => ticks().length === 3 && !ticks()[0].disabled && !ticks()[2].disabled);
+    expect(ticks()[1].disabled).toBe(true);
+    expect(el.querySelectorAll('.tick')[1].textContent).toContain('The record of a chosen family changed, so return it');
+    button('Return').click();
+    await settle(() => !!el.querySelector('textarea[name="reason"]'));
+    expect(page.reason()).toContain('Check the chosen families and people.');
+  });
 });
 
 // E2E review (16 Dec 2026), section 08: one set of steps, saved on Next, names instead of IDs, no reload by hand.

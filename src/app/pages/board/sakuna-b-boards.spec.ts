@@ -334,6 +334,41 @@ describe('FE-01 Damage & needs board', () => {
     expect(el.textContent).toContain('No amount given: Livelihood 1.');
   });
 
+  /** Prints the Summary and gives back what is on the paper. */
+  function printed(el: HTMLElement) {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.viewrow button'))
+      .find((b) => b.textContent!.includes('Print'))!
+      .click();
+    expect(print).toHaveBeenCalledOnce();
+    const sheet = document.querySelector('body > .print-sheet')!;
+    window.dispatchEvent(new Event('afterprint'));
+    print.mockRestore();
+    return sheet;
+  }
+
+  it('DMG-2 (25 Dec 2026): a validated report the totals leave out is named with why and what to do, also on paper', async () => {
+    const items = [...rows, assessment('d', 'Synthetic D', 'validated', 85)],
+      totals = sums({ sources: [{ id: 'a' }] as DamageAggregate['sources'], families: { known_sum: 12, unknown_record_count: 0 } });
+    const { el, settle } = await summary(async () => totals, items);
+    await settle(() => !!el.querySelector('app-damage-summary') && !!el.querySelector('.linknote'));
+    const note = el.querySelector('.linknote')!,
+      said = note.textContent!.replace(/\s+/g, ' ').trim();
+    expect(said).toContain('Not in these totals: Barangay Synthetic D (85 families). The record of a family chosen in the report changed');
+    expect(said).toContain('Open the report and return it for correction, so it can be checked and validated again.');
+    expect(said).toContain('The green figures at the top and the SitRep still count it.');
+    expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/damage-and-needs/review/d');
+    const line = Array.from(printed(el).querySelectorAll('.ps-line')).find((l) => l.textContent!.startsWith('Not in the totals: '));
+    expect(line!.textContent).toContain('Barangay Synthetic D (85 families). The record of a family chosen in the report changed');
+    expect(line!.textContent).toContain('The SitRep still counts it.');
+  });
+
+  it('DMG-2: nothing is said when every validated report counts', async () => {
+    const { el, settle } = await summary(async () => sums({ sources: [{ id: 'a' }] as DamageAggregate['sources'] }), rows);
+    await settle(() => !!el.querySelector('app-damage-summary'));
+    expect(el.querySelector('.linknote')).toBeNull();
+  });
+
   it('takes the old totals away while it refreshes and when the read fails, and loads again on Try again', async () => {
     let answer: () => Promise<DamageAggregate> = async () => sums({ families: { known_sum: 5, unknown_record_count: 0 } });
     const { page, el, settle } = await summary(() => answer(), rows);

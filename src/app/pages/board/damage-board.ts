@@ -23,7 +23,7 @@ import { OfficeAssignmentHint } from '../live/office-access';
 import { InfoTip } from '../info-tip';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
-import { DamageSummary, PLACE_WORDS, summaryNeeds, summaryPlaces } from './damage-summary';
+import { DamageSummary, PLACE_WORDS, familiesOf, leftOutOf, summaryNeeds, summaryPlaces } from './damage-summary';
 import { dateTime, timeOfDay } from '../../core/dates';
 import { DAMAGE_STATUS } from '../../core/status';
 import { DisastersApi, canManageDisasters, canReadDisasters } from '../../core/disasters-api';
@@ -104,6 +104,10 @@ interface Tile {
       }
     } @else if (canView() && view() === 'summary') {
       @if (aggregate(); as s) {
+        <!-- DMG-2 (25 Dec 2026): one line however many reports, and outside the cards, whose rows have a fixed height. -->
+        @if (leftOut().length) {
+          <p class="linknote" role="status">Not in these totals: @for (r of leftOut(); track r.id; let last = $last) { <a [routerLink]="[base, canReview() ? 'review' : 'capture', r.id]">{{ placeOf(r) }}</a>{{ familiesOf(r) }}{{ last ? '.' : ',' }} } {{ leftOutWhy() }} {{ leftOutNext() }}</p>
+        }
         <app-damage-summary [barangays]="places()" [rows]="scopedRows()" [aggregate]="scoped(s)" />
       } @else {
         <section class="bcard"><app-list-state [loading]="busy()" [error]="error() || sumError()" [count]="0" what="totals" empty="The totals did not load." (retry)="load()" /></section>
@@ -515,6 +519,32 @@ export class DamageBoard {
     }
   }
 
+  /** DMG-2 (25 Dec 2026): the validated reports the totals leave out, named with why and what to do. */
+  protected readonly leftOut = computed(() => {
+    const agg = this.aggregate();
+    return agg ? leftOutOf(this.scopedRows(), agg) : [];
+  });
+  protected readonly familiesOf = familiesOf;
+  protected placeOf(r: DamageAssessment) {
+    return barangayName(r.barangay);
+  }
+  protected readonly leftOutWhy = computed(() =>
+    this.leftOut().length === 1
+      ? 'The record of a family chosen in the report changed after it was validated, or one of the report’s files can’t be opened.'
+      : 'In each report, the record of a chosen family changed after it was validated, or a file can’t be opened.',
+  );
+  protected readonly leftOutNext = computed(() => {
+    const one = this.leftOut().length === 1,
+      it = one ? 'it' : 'them';
+    // The server takes no change to the reports of a completed disaster.
+    const next = isEnded(this.states(), this.event() ?? this.eventId())
+      ? ''
+      : this.canReview()
+        ? `Open ${one ? 'the report' : 'each report'} and return it for correction, so it can be checked and validated again. `
+        : `Someone who validates damage reports can return ${it} for correction. `;
+    return `${next}The green figures at the top and the SitRep still count ${it}.`;
+  });
+
   /** FI-33: the Summary on paper for the briefing: each barangay's report, then the needs totalled by unit. */
   protected print() {
     const agg = this.aggregate();
@@ -527,6 +557,7 @@ export class DamageBoard {
         'As of ' + this.when(agg.cutoff),
         ...(this.scope() === 'ALL' ? [] : [this.scopeName() + ' only']),
         'Only validated reports are counted in the totals.',
+        ...(this.leftOut().length ? [this.leftOutLine()] : []),
       ],
       heads: [],
       rows: [],
@@ -553,6 +584,13 @@ export class DamageBoard {
         },
       ],
     });
+  }
+
+  /** The same on paper, where nothing can be pressed. */
+  private leftOutLine() {
+    const out = this.leftOut(),
+      names = out.map((r) => this.placeOf(r) + familiesOf(r)).join(', ');
+    return `Not in the totals: ${names}. ${this.leftOutWhy()} The SitRep still counts ${out.length === 1 ? 'it' : 'them'}.`;
   }
 
   /** "Housing 2, Livelihood 1": counted barangays that gave no amount, by kind (in the "i"). */

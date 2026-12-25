@@ -83,6 +83,13 @@ const PLACE = 'Where and counts',
 /** Sakuna is the MDRRMO's work, so its office is filled in without asking (owner, 17 Dec 2026). The server sends only a name. */
 const drrmOffice = (list: { id: string; name: string }[]) => list.find((o) => /disaster risk reduction/i.test(o.name));
 const FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+/** DMG-2 (25 Dec 2026): why the Summary leaves a validated report out. The server sends only these keys. */
+const NOT_COUNTED: Record<string, string> = {
+  identity_source_changed:
+    'The record of a family chosen in it changed after it was validated, for example with a new member or a move to another barangay.',
+  evidence_unavailable: 'One of its files can’t be opened.',
+  current_revision_not_validated: 'Its latest version isn’t validated yet.',
+};
 /** The last choice: what is needed is typed. */
 const OTHERS = 'Others';
 /** The listed needs, each with its one unit and the office that hands it out (core/damage-needs.ts). */
@@ -355,14 +362,26 @@ export class LiveDamagePage {
       ? !!this.commandSource().trim() && this.allInspected() && this.checks().every(Boolean)
       : !!this.reason().trim(),
   );
+  /** A file that is not there whole any more, as the server says it or as it was when opened here. */
+  private readonly fileGone = computed(() =>
+    (this.bundle()?.evidence ?? []).some((e) => !e.available || this.unavailableFiles().includes(e.id)),
+  );
   /** Why the first tick is still locked. */
   readonly filesHint = computed(() => {
     const files = this.bundle()?.evidence ?? [];
     if (this.allInspected()) return '';
     if (!files.length) return 'No file attached, so return it';
-    if (files.some((e) => !e.available || this.unavailableFiles().includes(e.id))) return 'A file can’t be opened, so return it';
+    if (this.fileGone()) return 'A file can’t be opened, so return it';
     return files.length === 1 ? 'Open the file first' : 'Open the files first';
   });
+  /** DMG-2: the record of a family chosen in the report changed since it was sent, so the server doesn't take a validation of it. */
+  private readonly familyChanged = computed(() => !!this.bundle()?.currentness_reasons.includes('identity_source_changed'));
+  /** Why a tick is still locked, said under it; nothing once it can be ticked. */
+  tickHint(index: number) {
+    if (index === 0) return this.filesHint();
+    if (index !== 1 || !this.familyChanged()) return '';
+    return 'The record of a chosen family changed, so ' + (this.eventEnded() ? 'it can’t be validated' : 'return it');
+  }
   /** Who validated it and when, for a validated report. */
   readonly decided = computed(() =>
     this.moments()
@@ -599,8 +618,14 @@ export class LiveDamagePage {
     return ['/sakuna/damage-and-needs', view, ...(id ? [id] : [])];
   }
   readonly when = dateTime;
+  /** Why a validated report no longer counts and, while its disaster is still going on, what to do (a completed one takes no return). */
   reasons(list: string[]) {
-    return list.map(plainKey).join(', ');
+    const next = this.eventEnded()
+      ? []
+      : this.canDecide()
+        ? ['Return it for correction, so it can be checked and sent again.']
+        : ['Someone who validates damage reports can return it for correction.'];
+    return [...list.map((r) => NOT_COUNTED[r] ?? plainKey(r) + '.'), ...next].join(' ');
   }
   officeName(id: string) {
     return this.context()?.offices.find((o) => o.id === id)?.name ?? 'Office not in your list';
@@ -1282,13 +1307,12 @@ export class LiveDamagePage {
       this.error.set(kind === 'submit' ? 'Fill in Reported by before you send it.' : 'Write a review note first.');
       return;
     }
-    if (
-      kind === 'validate' &&
-      (!this.allInspected() || this.checks().some((c) => !c) || b.currentness_reasons.includes('identity_source_changed'))
-    ) {
-      this.error.set(
-        'Open every attached file and tick the three boxes first. If a selected family changed, return the assessment for correction.',
-      );
+    if (kind === 'validate' && this.familyChanged()) {
+      this.error.set('The record of a chosen family changed after this was sent, so it can’t be validated. Return it for correction.');
+      return;
+    }
+    if (kind === 'validate' && (!this.allInspected() || this.checks().some((c) => !c))) {
+      this.error.set('Open every attached file and tick the three boxes first.');
       return;
     }
     if (kind === 'correction' && !this.reason().trim()) {
@@ -1436,10 +1460,20 @@ export class LiveDamagePage {
     this.reason.set(value);
     this.correctionKey = crypto.randomUUID();
   }
-  /** Return for correction, with what is to be corrected filled in from the counts that don't fit (G-DATA-5). */
+  /**
+   * Return for correction, with what is to be corrected filled in: a chosen family whose record changed, a file that can't be opened
+   * (DMG-2) and the counts that don't fit (G-DATA-5).
+   */
   chooseReturn() {
     this.choice.set('correction');
-    if (!this.reason().trim() && this.reviewWarnings().length) this.setReason(this.reviewWarnings().join(' '));
+    const what = [
+      ...(this.familyChanged()
+        ? ['The record of a family chosen in this report changed after it was sent. Check the chosen families and people.']
+        : []),
+      ...(this.fileGone() ? ['An attached file can’t be opened. Attach it again.'] : []),
+      ...this.reviewWarnings(),
+    ];
+    if (!this.reason().trim() && what.length) this.setReason(what.join(' '));
   }
   originalInspected(e: { id: string; sha256: string }) {
     this.error.set('');

@@ -44,6 +44,20 @@ export function summaryPlaces(barangays: { id: string; name: string }[], rows: D
     );
 }
 
+/**
+ * DMG-2 (25 Dec 2026): reports that were validated but are not in the totals. The server leaves a report out when the record of a
+ * family chosen in it changed after that, or when one of its files can't be opened.
+ */
+export function leftOutOf(rows: DamageAssessment[], agg: DamageAggregate): DamageAssessment[] {
+  const counted = new Set(agg.sources.map((s) => s.id));
+  return rows.filter((r) => r.status === 'validated' && !counted.has(r.id));
+}
+/** " (85 families)" after a barangay's name; nothing when its report gave no count. */
+export function familiesOf(r: DamageAssessment): string {
+  const f = r.data.families;
+  return f === null ? '' : ` (${num(f)} ${f === 1 ? 'family' : 'families'})`;
+}
+
 /** Matrix G G-DATA-3: the needs one line per need and unit, the barangays' quantities added up. */
 export function summaryNeeds(rows: DamageAssessment[], agg: DamageAggregate) {
   const at = new Map(rows.map((r) => [r.id, r.barangay]));
