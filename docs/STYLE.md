@@ -62,6 +62,9 @@ Buttons, pills and avatars are fully round, as in the mobile app.
   opens over the page (Escape, Close, a press beside it or a chosen page closes it); the bell and the chats keep their counts
   in the top bar. So a page has about 760 px at 800 and 700 px at 1001: narrow twice. Use a container query, not the window's
   width, where a layout depends on its own room (25 Dec 2026).
+- **Beside the page, the menu stays in place.** It is as tall as the window; its list scrolls inside it, with "More below" under
+  it while there is more. So a page is only as long as its own content: never count on the menu to fill a short page. It shows
+  the open page's link by itself and otherwise stays where the person left it (`layout/menu-scroll.ts`, 25 Dec 2026).
 - **Rows fill whatever the number of cards.** Key figures sit in `.kpirow` (four across, or two and two, never three and
   one). A grid of cards shares its last row out, as `sakuna-centres-board.ts` does for one to any number of centers.
 - **A table that turns into cards** uses `table.as-cards` (`.wide` for six or more columns); its cells drop the columns' own
