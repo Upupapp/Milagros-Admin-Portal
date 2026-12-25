@@ -3962,7 +3962,9 @@ describe('Edge case N10 (25 Dec 2026): a link to a report or a team that is not 
   it('a report of a disaster this person isn’t assigned to says whom to ask, without a "Try again" that can’t work', async () => {
     const { page, el } = await render('incident', new ApiError(403, 'COMMAND_EVENT_OUT_OF_SCOPE', 'no'));
     expect(page.missing()).toBe(false);
-    expect(el.textContent).toContain('This incident is part of a disaster you are not assigned to. Ask the Super Admin to assign you to it.');
+    expect(el.textContent).toContain(
+      'This incident is part of a disaster you are not assigned to. Ask the Super Admin to assign you to it.',
+    );
     expect(el.textContent).not.toContain('This page could not be loaded');
     expect([...el.querySelectorAll('button')].some((b) => b.textContent!.trim() === 'Try again')).toBe(false);
   });
