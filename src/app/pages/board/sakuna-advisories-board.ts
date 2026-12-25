@@ -651,7 +651,10 @@ export class SakunaAdvisoriesBoard {
       heads: ['Level', 'Advisory', 'Where', 'Issued', 'Ends', 'Getting help'],
       rows: live.map((a) => [
         this.level(a),
-        a.content.title + '\n' + a.content.body,
+        // WA6 (25 Dec 2026): what to do is what the barangay reads out; the paper left it out.
+        [a.content.title, a.content.body, a.content.protective_action?.trim() ? 'What to do: ' + a.content.protective_action.trim() : '']
+          .filter(Boolean)
+          .join('\n'),
         area(a),
         dateTime(a.content.issued_at),
         dateTime(a.content.expires_at),
