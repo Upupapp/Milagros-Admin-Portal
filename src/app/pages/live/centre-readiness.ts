@@ -622,6 +622,23 @@ export class LiveCentreReadiness {
     const d = this.detail();
     return d?.centre.id === id ? d.centre.name : (this.rows().find((r) => r.id === id)?.name ?? '');
   }
+  /** 25 Dec 2026: one piece of evidence in everyday words. The server never says who checked it, and leaves blanks as they are. */
+  evidenceLine(e: NonNullable<RView['basis']>['evidence'][number]) {
+    const source = [e.source, e.source_revision].filter((v) => v?.trim()).join(' · ');
+    return [
+      this.w(e.kind),
+      this.w(e.status),
+      e.current ? 'current' : 'needs review',
+      source || 'no source given',
+      e.effective ? 'from ' + this.when(e.effective) : 'no start date',
+      e.expires ? 'until ' + this.when(e.expires) : 'no end date',
+      ...(e.withdrawn ? ['withdrawn'] : []),
+    ].join(' · ');
+  }
+  /** A room fact's column name, for its card on a phone. */
+  factLabel(key: string) {
+    return key === 'ready' ? 'Ready for use' : key.charAt(0).toUpperCase() + key.slice(1);
+  }
   evidenceName(id: string) {
     return this.detail()?.basis?.evidence.find((e) => e.id === id)?.subject ?? 'Evidence on record';
   }

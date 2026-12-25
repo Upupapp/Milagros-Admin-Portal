@@ -62,8 +62,8 @@ import { RELIEF_STYLES } from './relief-kit';
                         <th scope="row" class="wh" [attr.rowspan]="w.lines.length">{{ w.name }}</th>
                       }
                       <td>{{ l.item }}</td>
-                      <td class="num">{{ q(l.free, l.unit) }}</td>
-                      <td class="num">{{ q(l.planned, l.unit) }}</td>
+                      <td class="num" data-label="Free now">{{ q(l.free, l.unit) }}</td>
+                      <td class="num" [attr.data-label]="out().size ? 'Still to hand out' : 'In this plan'">{{ q(l.planned, l.unit) }}</td>
                       <td class="act">
                         <button class="btn small" type="button" [attr.aria-label]="'Use ' + w.name + ', ' + l.item + ' in a row'" [disabled]="disabled() || !canUse()" (click)="use(w.id, l.itemId)">Use</button>
                       </td>
@@ -159,13 +159,14 @@ import { RELIEF_STYLES } from './relief-kit';
     .prow select,.prow input{height:var(--ctl-sm);min-width:0;width:100%;max-width:100%;box-sizing:border-box}
     /* A chosen warehouse or item stays on one line; a long name ends in "…" inside its select. */
     .prow select{white-space:nowrap;text-overflow:ellipsis}
+    .prow input{padding:0 var(--s-2);border:1px solid var(--muted);border-radius:var(--r-md);background:var(--white);color:var(--ink);font-size:var(--fs-sm)}
     .prow .num{white-space:nowrap;color:var(--ink)}
     .pdates{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-1) var(--s-3);color:var(--muted);font-size:var(--fs-xs)}
     .pdates label{display:inline-flex;align-items:center;gap:var(--s-2);white-space:nowrap}
     .pdates input{width:auto}
     .pdates .sp{flex:1 1 auto}
     @container (max-width: 30rem){.phead{display:none}.prow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-    .free{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--paper);min-width:0;overflow-x:auto}
+    .free{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--paper);min-width:0;overflow-x:auto;container-type:inline-size}
     .free h3{margin:0;font-size:var(--fs-sm);font-weight:600;color:var(--ink)}
     .ftable{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
     .ftable thead th{text-align:left;font-weight:500;font-size:var(--fs-xs);color:var(--muted);padding:0 var(--s-2) var(--s-1);white-space:nowrap}
@@ -174,7 +175,17 @@ import { RELIEF_STYLES } from './relief-kit';
     .ftable .num{white-space:nowrap}
     .ftable .act{width:1%}
     .ftable td.none{color:var(--muted)}
-    .ftable tr.over td{color:var(--rose)}`,
+    .ftable tr.over td{color:var(--rose)}
+    /* Look check (25 Dec 2026): on a phone "Use" stood past the right edge. Each item is a short card there, with it in sight. */
+    @container (max-width: 30rem){
+      .ftable,.ftable tbody{display:block}
+      .ftable thead{display:none}
+      .ftable tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:center;gap:var(--s-1) var(--s-2);padding:var(--s-2) 0;border-top:1px solid var(--line)}
+      .ftable td,.ftable th.wh{padding:0;border-top:0}
+      .ftable th.wh,.ftable td:not(.num):not(.act){grid-column:1/-1}
+      .ftable .act{width:auto}
+      .ftable td.num::before{content:attr(data-label);display:block;color:var(--muted);font-size:var(--fs-xs)}
+    }`,
   ],
 })
 export class ReliefPlanEditor {

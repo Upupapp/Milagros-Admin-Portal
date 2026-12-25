@@ -108,7 +108,7 @@ const pageIn = (v: string | null | undefined) => (/^[1-9]\d{0,4}$/.test(v ?? '')
               <tbody>
                 @for (a of paged().rows; track a.id) {
                   <tr (click)="open(a)">
-                    <td><b class="at">{{ a.content.title }}</b>@if (a.content.authority) { <small>from {{ a.content.authority }}</small> }</td>
+                    <td data-label="Advisory"><b class="at">{{ a.content.title }}</b>@if (a.content.authority) { <small>from {{ a.content.authority }}</small> }</td>
                     <!-- E2E (11 Dec 2026): a withdrawn or replaced advisory shows no level, as the app shows none for it. -->
                     <td data-label="Level">@if (!ended(a)) { <span [class]="'tag tone-' + tone(a)">{{ level(a) }}</span> } @else { <span class="none">–</span> }</td>
                     <td data-label="Status"><span [class]="'tag ' + stateTone(a)">{{ stateWord(a) }}</span></td>

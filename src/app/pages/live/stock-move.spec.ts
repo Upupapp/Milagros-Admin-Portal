@@ -176,6 +176,17 @@ describe('Move stock (relief stage B, 21 Dec 2026)', () => {
     ]);
   });
 
+  it('look check (25 Dec 2026): opened from a batch with nothing free, the box names that batch and does not stand empty', async () => {
+    const held = { ...lot({ on_hand: '20', reserved: '20', available: '0' }), lot_id: 'lot-4', lot_code: 'HELD-1' };
+    const x = await setup({ lots: [lot(), held], link: 'lot-4' });
+    const box = x.el.querySelector<HTMLSelectElement>('select[name=lot]')!;
+    await until(
+      () => box.value === 'lot-4',
+      () => x.render(),
+    );
+    expect(box.selectedOptions[0].textContent!.replace(/\s+/g, ' ').trim()).toBe('Sample food pack · HELD-1 · none free to move');
+  });
+
   it('offers a batch past the first 50 of its warehouse, also from its link and after a refused move (25 Dec 2026)', async () => {
     const old = Array.from({ length: 50 }, (_, i) => ({
       ...lot({ on_hand: '0', reserved: '0', quarantined: '0', available: '0' }),

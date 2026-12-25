@@ -70,7 +70,7 @@ const PAGE = 50;
         </table></div>
         @if (next()) { <div class="wrap" style="justify-content: center"><button type="button" class="btn" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more payments' }}</button></div> }
       }
-      <p class="muted">Test payments only. Nothing is charged.</p>
+      <p class="muted">Online payment isn’t switched on yet, so nobody is charged online.</p>
     </section>
     @if (confirming(); as p) {
       <app-confirm-dialog [title]="'Mark ' + p.ref + ' paid?'" confirmLabel="Mark paid" [busy]="busy()" [disabled]="!orOk()" (confirm)="markPaid(p)" (cancel)="confirming.set(null)">

@@ -565,6 +565,17 @@ describe('ReliefReferencesPanel', () => {
     expect(x.el().querySelector('[role=alert]')).toBeNull();
   });
 
+  it('look check (25 Dec 2026): Edit moves the page to the form it opens under the list', async () => {
+    const x = await setup();
+    x.api.item.mockResolvedValue(item());
+    await x.panel.edit('item', itemId);
+    await until(
+      () => document.activeElement?.tagName === 'LEGEND',
+      () => x.render(),
+    );
+    expect(document.activeElement!.textContent).toBe('Edit item');
+  });
+
   it('edits an item at its read version with the full data, and a retry reuses the same UUID', async () => {
     const x = await setup();
     x.api.item.mockResolvedValue(item());

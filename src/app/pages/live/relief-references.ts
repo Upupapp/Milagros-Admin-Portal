@@ -37,7 +37,7 @@ import { typedWork } from '../../core/typed-work';
 import { dateTime } from '../../core/dates';
 import { Icon } from '../../core/ui';
 import { ServerClock } from '../../core/server-clock';
-import { revealAlert } from '../reveal-alert';
+import { revealAlert, revealPart } from '../reveal-alert';
 import { ConfirmDialog } from './live-bits';
 import { RELIEF_STYLES, officeShortName } from './relief-kit';
 
@@ -1081,6 +1081,8 @@ export class ReliefReferencesPanel {
           record.name +
           '". Update "Details checked" if you checked the details again.',
       );
+      // The form opens under the list, off a phone's screen (look check, 25 Dec 2026).
+      revealPart(this.host, this.injector, 'form.sub legend');
     } catch (e) {
       if (epoch === this.epoch) this.fail(describeError(e));
     } finally {

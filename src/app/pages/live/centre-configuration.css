@@ -473,6 +473,47 @@ fieldset {
 .zchip.off {
   opacity: 0.6;
 }
+/* 25 Dec 2026: on a phone each room is a card, its boxes under their own names; Limit, Accessible and In use were out of
+   sight to the right. */
+@media (max-width: 600px) {
+  .rtbl,
+  .rtbl tbody {
+    display: block;
+  }
+  .rtbl thead {
+    display: none;
+  }
+  .rtbl tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-2) var(--s-3);
+    padding: var(--s-3);
+  }
+  .rtbl tbody tr + tr {
+    border-top: 1px solid var(--line);
+  }
+  .rtbl tbody td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border-top: 0;
+  }
+  .rtbl tbody td::before {
+    content: attr(data-label);
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
+  .rtbl tbody td.c {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: var(--ctl-sm);
+  }
+  .rtbl tbody td:first-child {
+    grid-column: 1 / -1;
+  }
+}
 .actions.spread {
   justify-content: space-between;
 }

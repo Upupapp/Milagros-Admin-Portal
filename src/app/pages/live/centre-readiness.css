@@ -139,9 +139,10 @@ a {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* 25 Dec 2026: two boxes in a row, so what is typed in them is read whole and a label keeps its star on its own line. */
 .grid4 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: var(--s-3);
 }
 .grid3 {
@@ -524,4 +525,45 @@ textarea.short {
   margin: 0;
   accent-color: var(--brand);
   cursor: pointer;
+}
+/* 25 Dec 2026: on a phone each room is a short card with the names of its columns: Medical and Assisted were out of sight. */
+@media (max-width: 600px) {
+  .facts,
+  .facts caption,
+  .facts tbody {
+    display: block;
+  }
+  .facts thead,
+  .facts tbody td:empty {
+    display: none;
+  }
+  .facts tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-2) var(--s-5);
+    padding: var(--s-3) 0;
+    border-top: 1px solid var(--line);
+  }
+  .facts tbody th {
+    grid-column: 1 / -1;
+    padding: 0;
+    white-space: normal;
+  }
+  .facts tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-2);
+    min-width: 0;
+    padding: 0;
+  }
+  .facts tbody td:not(.tick) {
+    grid-column: 1 / -1;
+  }
+  .facts tbody td::before {
+    content: attr(data-label);
+    flex: none;
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
 }

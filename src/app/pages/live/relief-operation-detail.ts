@@ -278,7 +278,7 @@ import { printSheet } from '../../core/print';
                     @for (r of shownPlan(); track r.id) {
                       <tr>
                         <!-- F3 (25 Dec 2026): the days set for the barangay were shown only while the plan was made. -->
-                        <td>{{ r.barangay }}@if (r.days) { <small>{{ r.days }}</small> }</td><td data-label="From warehouse">{{ r.warehouse }}</td><td data-label="Item">{{ r.item }}</td>
+                        <td data-label="Barangay">{{ r.barangay }}@if (r.days) { <small>{{ r.days }}</small> }</td><td data-label="From warehouse">{{ r.warehouse }}</td><td data-label="Item">{{ r.item }}</td>
                         <td class="num" data-label="To give">{{ r.planned }}</td>
                         <td class="num" data-label="Free to give" [class.short]="r.short">{{ r.free }}@if (r.short) { <span class="sr-only"> (less than is still to hand out)</span> }</td>
                         <td class="num" data-label="Approved">{{ r.waiting }}</td><td class="num" data-label="Handed out">{{ r.handed }}</td>

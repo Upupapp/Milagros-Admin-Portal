@@ -444,6 +444,8 @@ export function centreCommandCopy(
     .htable tbody th { font-weight: 400; white-space: nowrap; }
     .scrim { position: fixed; inset: 0; z-index: 40; background: var(--brand-veil); }
     .dlg { position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(40rem, calc(100vw - var(--s-6))); max-height: calc(100vh - var(--s-7)); overflow: auto; display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-6); border-radius: var(--r-xl); background: var(--white); box-shadow: var(--shadow); }
+    /* 25 Dec 2026: a box taller than the window scrolls as a whole. A part that scrolls by itself (the rooms an approver checks) gave way first, down to no room at all. */
+    .dlg > * { flex-shrink: 0; }
     .dlg.wide { width: min(64rem, calc(100vw - var(--s-6))); }
     .dlg .cset { grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem); }
     .dlg .fmatrix thead th { white-space: nowrap; }
@@ -483,13 +485,19 @@ export function centreCommandCopy(
     .snav .sl .fine { font-weight: 400; }
     .snav .snote { margin-top: var(--s-2); font-size: var(--fs-xs); }
     .sform { flex: 1 1 32rem; min-width: 0; }
+    /* 25 Dec 2026: once the form no longer fits beside the steps, they stand in one row above it (two rows on a phone), not in a narrow column with half the box blank. */
+    @media (max-width: 860px) { .snav { flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } .snav .snext, .snav .snote { grid-column: 1 / -1; margin-top: 0; } .snav .snext { justify-self: start; } }
     .stbl th[scope='row'] { font-weight: 400; } .stbl th[scope='row'] .s { display: block; font-size: var(--fs-xs); color: var(--muted); }
     .stbl td.miss { color: var(--gold-800); font-weight: 500; }
     .stbl input[type='checkbox'] { width: 1.25rem; height: 1.25rem; accent-color: var(--brand); margin: 0; }
+    /* 25 Dec 2026: on a phone each room is a short card with its column names, so no column is out of sight to the right. */
+    @media (max-width: 600px) { .stbl thead { display: none; } .stbl tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-1) var(--s-5); padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+      .stbl tbody th { grid-column: 1 / -1; padding: 0; border-bottom: 0; font-size: var(--fs-md); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; } .stbl tbody td { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: 0; border-bottom: 0; white-space: normal; }
+      .stbl tbody td[data-label]::before { content: attr(data-label); font-size: var(--fs-xs); color: var(--muted); } .stbl tbody td[colspan] { grid-column: 1 / -1; } }
     .srow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
     .check { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-md); }
     .check input { width: 1.25rem; height: 1.25rem; accent-color: var(--brand); margin: 0; flex: none; }
-    @media (max-width: 600px) { .rn4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rsrow { flex-direction: column; align-items: flex-start; } .rst { flex: none; } }`,
+    @media (max-width: 600px) { .rn4, .snav { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rsrow { flex-direction: column; align-items: flex-start; } .rst { flex: none; } }`,
   ],
 })
 export class LiveCentreProfiles {

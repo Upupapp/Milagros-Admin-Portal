@@ -133,6 +133,14 @@ export class ReliefPhysicalEditor {
   useNow() {
     this.update('occurredAt', reliefLocalTime(new Date(stepLatest(this.context(), this.now())).toISOString()));
   }
+  /**
+   * Why the approval may not hold any more. Once the relief is received or cancelled nothing is left to check: "The approval
+   * must be checked again" stood above "All done for this family" (look check, 25 Dec 2026).
+   */
+  readonly approvalNotes = computed(() => {
+    const c = this.context();
+    return c.receipt || c.cancellation ? [] : c.approved.reasons;
+  });
   /** A server reason in plain words, chosen by its code. */
   readonly text = reasonText;
   private baseline = '';

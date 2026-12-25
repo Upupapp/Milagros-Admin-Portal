@@ -194,7 +194,7 @@ export function requestError(e: unknown): string {
                     @if (!orOk()) { <p class="fill" id="or-short">To record the payment, fill in: {{ OR_NUMBER.label }}{{ orNumber().trim() ? ' (at least ' + OR_NUMBER.min + ' characters)' : '' }}</p> }
                   }
                   @if (hasSampleNote(d.payment.fee)) { <p class="muted">Sample fee: confirm the amount with the office before you record it.</p> }
-                  <p class="muted">{{ method() === 'Onsite' ? 'Record it once the resident has paid in cash; the receipt is issued then.' : 'Test payments only. Nothing is charged.' }}</p>
+                  <p class="muted">{{ method() === 'Onsite' ? 'Record it once the resident has paid in cash; the receipt is issued then.' : 'Online payment isn’t switched on yet, so nobody is charged online.' }}</p>
               } @else if (!d.payment.paid && !CLOSED.has(d.status)) {
                 <p class="muted">{{ cashierText() }}</p>
               }

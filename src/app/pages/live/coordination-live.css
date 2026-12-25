@@ -109,10 +109,16 @@
     padding-inline: var(--s-2);
   }
 }
-/* FI-57 (24 Dec 2026): as cards, the fields sit close together. */
+/* FI-57 (24 Dec 2026): as cards, the fields sit close together, as far from the card's edge as its other parts. */
 @media (max-width: 960px) {
+  .dtable table.wide tbody tr {
+    padding-inline: var(--s-3);
+  }
   .dtable table.wide td {
     padding: 0 var(--s-1);
+  }
+  .dtable table.wide td.num {
+    font-size: var(--fs-sm);
   }
 }
 .lnk {

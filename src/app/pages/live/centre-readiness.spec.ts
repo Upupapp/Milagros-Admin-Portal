@@ -1008,6 +1008,10 @@ describe('center readiness summary and tabs', () => {
     expect(tab(el, 'MDRRMO decision').disabled).toBe(false);
     summary(el);
     expect(el.querySelector('table.facts')).not.toBeNull();
+    // 25 Dec 2026: a blank is said in words, never "confirmed by Unverified" or "to Not recorded".
+    const evidence = el.querySelector('.eline .fine')!.textContent!;
+    expect(evidence).toContain('Assessment · Ready · current · Generated source · r1 · from ');
+    expect(evidence).toMatch(/ · no end date$/);
     for (const name of ['Opening counts', 'MDRRMO decision', 'Declaration history', 'Readiness & source']) {
       tab(el, name).click();
       fixture.detectChanges();

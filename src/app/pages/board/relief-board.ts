@@ -249,7 +249,7 @@ const day = (d: Date) => manilaDay(d);
     .bar { height: 14px; border-radius: var(--r-sm); background: var(--slate-50); overflow: hidden; }
     .bar > span { display: block; height: 100%; background: var(--brand); } .bar > span.low { background: var(--gold); }
     .bv { font-size: var(--fs-sm); color: var(--ink); white-space: nowrap; } .bv small { color: var(--muted); font-size: var(--fs-xs); }
-    @media (max-width: 640px) { .bars li { grid-template-columns: minmax(0, 1fr) auto; } .bars .bar, .bars .bv.nc { grid-column: 1 / -1; grid-row: 2; } }
+    @media (max-width: 640px) { .bars li { grid-template-columns: minmax(0, 1fr) auto; } .bars .bar, .bars .bv.nc { grid-column: 1 / -1; grid-row: 2; } .bars .tag { justify-self: start; } }
     .loadline { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
     .bfoot { margin: auto 0 0; padding-top: var(--s-2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); }
     a.bfoot { color: var(--brand-700); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; } a.bfoot:hover { text-decoration: underline; }
