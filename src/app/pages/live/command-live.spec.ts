@@ -1454,6 +1454,13 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     expect(heads(el)).toContain('What was reported');
   });
+  it('Look check P2 (25 Dec 2026): the first tab of a finished response is Updates, not Post an update', async () => {
+    const closure = { outcome: 'resolved', summary: 'Sample', people: 0, evidence_ids: [], proposed_at: '2026-11-09T00:00:00Z' },
+      done = { ...caseAt('closure_review', null), closure } as unknown as CommandCase;
+    const { el } = await render(['View', 'Respond'], done, 'response', 'section.stepdone');
+    const names = Array.from(el.querySelectorAll('[aria-label="Response panels"] button')).map((b) => b.textContent!.trim());
+    expect(names).toEqual(['Updates', 'Hand over', 'Receiving inbox']);
+  });
   it('Redesign 2: Response shows one panel at a time: post an update, hand over, or the receiving inbox', async () => {
     const { fixture, el } = await render(['View', 'Respond'], caseAt('responding', null), 'response');
     const panels = el.querySelector('[aria-label="Response panels"]')!;
@@ -3308,6 +3315,49 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     TestBed.resetTestingModule();
     expect(await shown(['Tawad'])).toBe(false);
   });
+  it('Look check P2 (25 Dec 2026): the Teams list says a team is out and where, never that it is ready to send', async () => {
+    const resource = {
+      id: 't1',
+      version: 1,
+      updated_at: '2026-11-09T00:00:00Z',
+      name: 'Sample rescue team',
+      kind: 'team',
+      office_id: 'office',
+      barangay_ids: ['b1'],
+      lead_person_id: 'p1',
+      member_person_ids: ['p1'],
+      quantity: 1,
+      reserved_quantity: 1,
+      capabilities: [],
+      notes: '',
+      readiness: null,
+    };
+    const { fixture, el } = await render(['View', 'Verify'], caseAt('validated', null), 'resources', '#rs-h', {
+      resources: vi.fn().mockResolvedValue({
+        items: [
+          {
+            resource,
+            readiness_current: true,
+            reason: 'allocated_to_incident',
+            available_quantity: 0,
+            allocated_to: [{ incident_id: 'x', reference: 'IR-2026-0018', unit_reserved: true, responder_person_ids: [] }],
+          },
+        ],
+        next_cursor: null,
+      }),
+    });
+    await until(
+      () => !!el.querySelector('.bpanel .tag'),
+      () => fixture.detectChanges(),
+    );
+    const row = el.querySelector('table.blist tbody tr')!,
+      panel = el.querySelector('.bpanel')!;
+    expect(row.querySelector('.tag')!.textContent).toBe('Out on IR-2026-0018');
+    expect(row.querySelector('.r .s')!.textContent).toBe('1 out');
+    expect(panel.querySelector('.tag')!.textContent).toBe('Out on IR-2026-0018');
+    expect(panel.textContent).toContain('Check it when it is back');
+    for (const part of [row, panel]) expect(part.textContent).not.toMatch(/ready|allocated|reserved/i);
+  });
   it('25 Dec 2026: the shift check asks before it is left once something on it was changed, and not after Close', async () => {
     const resource = {
       id: 't1',
@@ -3892,6 +3942,24 @@ describe('QA flow 05: a team out on another incident says so, and a shortfall na
     expect(page.busyElsewhere(team())).toBe('On another incident');
     // Not reserved: the readiness reason stays.
     expect(page.busyElsewhere(team({}, 0))).toBeNull();
+  });
+  it('Look check P2 (25 Dec 2026): where a team is, and what is left to do for it', () => {
+    const { page } = setup('dispatch');
+    const at = { incident_id: 'other', reference: 'IR-2026-0010', unit_reserved: true, responder_person_ids: [] };
+    const says = (r: CommandResourceBundle) => [page.outOn(r), page.teamToDo(r)];
+    expect(says(team({ readiness_current: true, reason: 'allocated_to_incident', allocated_to: [at] }))).toEqual([
+      'Out on IR-2026-0010',
+      'Check it when it is back',
+    ]);
+    // Only its people are out, with another team: its own check still counts once they are back.
+    const crew = { ...at, unit_reserved: false, responder_person_ids: ['p1'] };
+    expect(says(team({ readiness_current: true, reason: 'allocated_to_incident', allocated_to: [crew] }, 0))).toEqual([
+      'Its people are out on IR-2026-0010',
+      'Wait until its people are back',
+    ]);
+    // An older server gives no incident; a team that is free says nothing about one.
+    expect(says(team())).toEqual(['Out on an incident', 'Check it when it is back']);
+    expect(says(team({ readiness_current: true, reason: null, available_quantity: 1, allocated_to: [] }, 0))).toEqual(['', 'Nothing']);
   });
   it('names each capability, quantity and unit a dispatch is short of', () => {
     const { page } = setup('dispatch');
