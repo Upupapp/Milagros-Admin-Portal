@@ -875,6 +875,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'residents', sub: 'household-vulnerability', view },
         title: 'Family vulnerability · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/vulnerability-live').then((m) => m.LiveVulnerabilityPage),
       })),
       ...[
