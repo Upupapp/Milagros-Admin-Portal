@@ -358,19 +358,18 @@ export class CommandAdmissionPanel {
       if (epoch !== this.epoch) return;
       // While viewing as someone else only this one step is refused; the page and what was typed stay.
       const refused = e instanceof ApiError && [401, 403].includes(e.status) && e.code !== 'ADMISSION_ACTUAL_RECORDER_REQUIRED';
-      // A chosen admission that can't be read leaves the form open, so another one can be chosen.
-      if (!withPreview || refused) this.context.set(null);
+      const signedOut = e instanceof ApiError && e.status === 401;
+      // A chosen admission that can't be read, or that the server refuses, leaves the form open for another one.
+      if (!withPreview || signedOut) this.context.set(null);
       this.reviewState.emit(null);
       this.error.set(
         e instanceof ApiError && e.status === 404 && !withPreview
           ? 'The admission can’t be linked yet, so this incident can’t be closed.'
           : describeError(e),
       );
-      if (refused) {
-        // The page first: it holds what was typed for this person before it clears itself.
-        this.denied.emit(e);
-        this.draft.set(emptyAdmissionDraft());
-      }
+      // What was typed stays (25 Dec 2026): the page reads the report again, and empties this form too when it no longer
+      // opens for this person. One refused check-in had emptied the whole closure.
+      if (refused) this.denied.emit(e);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

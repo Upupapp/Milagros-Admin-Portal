@@ -3039,6 +3039,8 @@ export class LiveCommandPage {
     this.latest.set(null);
     this.latestResource.set(null);
     this.relation.set(null);
+    this.reporterContact.set(null);
+    this.reporterNote.set('');
     this.conflict.set(false);
     this.requiresReload.set(false);
     this.resourceConflict.set(false);
@@ -4941,8 +4943,9 @@ export class LiveCommandPage {
     this.admissionReview.set(state);
     this.admissionAttested.set(false);
   }
+  /** RG9b: the card itself says why a check-in was refused; the closure being written stays while the report still opens. */
   admissionDenied(error: unknown) {
-    this.handle(error);
+    void this.reportStays(error);
   }
   setClosure<K extends keyof ClosureDraft>(key: K, value: ClosureDraft[K]) {
     this.closure.update((c) => ({ ...c, [key]: value }));
@@ -5412,19 +5415,59 @@ export class LiveCommandPage {
     scope_mismatch: 'The household or family on record is outside the barangays you can see.',
     resolved: 'The household or family is on record. Whether they need extra help isn’t confirmed yet.',
   };
+  /** The server checks a household only for someone who may open Residents › Households, which the MDRRMO's roles don't have. */
+  canCheckHousehold() {
+    const me = this.access.current();
+    return canOpenSub(me, 'residents', 'households') && can(me, 'residents', 'Households', 'View');
+  }
   async resolveRelation() {
     const b = this.bundle(),
       epoch = this.epoch;
-    if (!b || this.busy()) return;
+    if (!b || this.busy() || !this.canCheckHousehold()) return;
     this.busy.set(true);
+    this.relation.set(null);
+    this.reporterNote.set('');
     try {
       const r = await this.api.relation(b.incident.id, this.controller?.signal);
       if (epoch === this.epoch) this.relation.set(r);
     } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
+      if (epoch === this.epoch && (await this.reportStays(e))) this.reporterNote.set(this.relationProblem(e));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /** Why the household could not be checked, for the line beside the button. */
+  private relationProblem(e: unknown) {
+    if (!(e instanceof ApiError) || e.status !== 403) return 'The household wasn’t checked. ' + describeError(e);
+    return e.code === 'OUT_OF_SCOPE'
+      ? this.relationWords.scope_mismatch
+      : 'Your access doesn’t include Households under Residents, so it can’t be checked here.';
+  }
+  /**
+   * Browser test RG9b (25 Dec 2026): "Check the household on record" emptied the whole report for the MDRRMO. A look-up
+   * beside the report (a household, one photo, a check-in) can be refused while the report itself is still this person's,
+   * so the report is read once more, as for a follow-up person the server refuses (`followerRefusal`). It still opens: only
+   * the look-up says no, and the page stays. It doesn't: the access is gone, and the page clears as always.
+   */
+  private async reportStays(e: unknown): Promise<boolean> {
+    const id = this.bundle()?.incident.id,
+      epoch = this.epoch,
+      lost = (x: unknown) => x instanceof ApiError && [401, 403].includes(x.status);
+    if ((e as Error)?.name === 'AbortError') return false;
+    if (!lost(e)) return true;
+    let why = e;
+    if (id && (e as ApiError).status === 403) {
+      try {
+        await this.api.get(id, this.controller?.signal);
+        return epoch === this.epoch;
+      } catch (own) {
+        // Without an answer about the report itself it stays too: its own next reading says if it is still theirs.
+        if (!lost(own)) return epoch === this.epoch;
+        why = own;
+      }
+    }
+    if (epoch === this.epoch) this.handle(why);
+    return false;
   }
   metadata(id: string) {
     return this.bundle()?.evidence.find((e) => e.id === id) ?? this.metadataCache()[id] ?? null;
@@ -5446,7 +5489,10 @@ export class LiveCommandPage {
     this.originalFailures.update((ids) => [...new Set([...ids, id])]);
     this.reviewAttested.set(false);
     this.resetChecks('review-');
-    this.handle(error);
+    // RG9b: one photo the server refuses doesn't empty the report; its own line says why.
+    if (error instanceof ApiError && error.status === 403)
+      void this.reportStays(error).then((stays) => stays && this.error.set(describeError(error)));
+    else this.handle(error);
   }
   /** E2E (11 Dec 2026): an upload's step and state in words ("Closure · Uploaded"), never "closure · uploaded". */
   uploadLine(job: UploadJob) {
@@ -6114,7 +6160,8 @@ export class LiveCommandPage {
       if (epoch === this.epoch) this.people.update((all) => ({ ...all, [key]: p.name, [office_id + '|' + p.person_id]: p.name }));
     } catch (e) {
       if (epoch === this.epoch) {
-        if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+        // RG9b: a name the server doesn't give is said beside that person; it never empties the page.
+        if (e instanceof ApiError && e.status === 401) this.handle(e);
         else this.notFound.update((all) => ({ ...all, [key]: 'Not found in this office: ' + describeError(e) }));
       }
     } finally {

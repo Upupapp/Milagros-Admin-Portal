@@ -1,0 +1,239 @@
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { AccessService, Person } from '../../core/access';
+import { ApiError } from '../../core/api-client';
+import { CommandApi, CommandBundle, CommandCase } from '../../core/command-api';
+import { until } from '../../../testing/until';
+import { LiveCommandPage } from './command-live';
+
+/**
+ * What the person at the command desk meets on one report (round 4 of the Sakuna review, 25 Dec 2026), on the page's own
+ * template. Every wait is for a condition (src/testing/until.ts).
+ */
+const files = {
+  count: 5,
+  per_file_bytes: 10 * 1024 * 1024,
+  total_bytes: 50 * 1024 * 1024,
+  mimes: ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'application/pdf'],
+};
+const context = {
+  person_id: 'staff',
+  offices: [{ id: 'o1', name: 'Municipal Disaster Risk Reduction and Management Office' }],
+  barangays: [
+    { id: 'b1', name: 'Bacolod' },
+    { id: 'b2', name: 'Tawad' },
+  ],
+  event_ids: null,
+  server_time: '2026-12-25T00:00:00Z',
+  media: {
+    citizen: files,
+    staff: files,
+    video: { max_seconds: 60, max_pixels: 1, codec: 'h264', decoder: 'sample' },
+    originals: 'private',
+    malware_scan: 'sample',
+  },
+};
+const said = {
+  type: 'flood',
+  title: 'Sample: water in the houses',
+  reported_urgency: 'high',
+  description: 'Sample: the water is up to the knees.',
+  people: 4,
+  households: 1,
+  location: { mode: 'manual', description: 'Sample chapel', lat: null, lng: null, accuracy_m: null, observed_at: null },
+  relation: { kind: 'household', reported_id: 'MM-HH-2026-0001', source: 'Sample: the caller' },
+  evidence_ids: [],
+};
+const report = (over: object = {}) =>
+  ({
+    id: 'a',
+    version: 1,
+    created_at: '2026-12-25T01:00:00Z',
+    updated_at: '2026-12-25T01:00:00Z',
+    incident_id: 'a',
+    ref: 'IR-2026-0010',
+    owner_user_id: null,
+    office_id: 'o1',
+    barangay_id: 'b2',
+    barangay: 'Tawad',
+    event_id: null,
+    intake: said,
+    assessment: said,
+    reporter: 'Sample caller',
+    intake_source: 'hotline',
+    phase: 'received',
+    legacy_origin: null,
+    content_revision: 1,
+    verified_revision: null,
+    triage: null,
+    response_revision: 0,
+    receiving_status: 'not_requested',
+    evacuees_transported: false,
+    closure: null,
+    active_assignment_id: null,
+    current_handoff_id: null,
+    response_evidence_ids: [],
+    retained_evidence_ids: [],
+    public_updates: [],
+    ...over,
+  }) as unknown as CommandCase;
+const bundleOf = (c: CommandCase, evidence: object[] = []) =>
+  ({ incident: c, evidence, evidence_digest: 'd', dependencies: {} }) as unknown as CommandBundle;
+/** MDRRMO staff: every Command & response action and, as their role is today, nothing under Residents. */
+const desk = (residents = false): Person => ({
+  id: 'staff',
+  name: 'MDRRMO Staff 2',
+  role: 'MDRRMO staff',
+  superAdmin: false,
+  scope: 'lgu',
+  tabs: {
+    sakuna: {
+      subs: ['incident-reports', 'command-and-response'],
+      items: { 'Command & response': ['View', 'Edit', 'Verify', 'Dispatch', 'Respond', 'Close'] },
+    },
+    ...(residents ? { residents: { subs: ['households'], items: { Households: ['View'] } } } : {}),
+  },
+});
+interface Options {
+  /** The report in the address; '' for a page without one (the intake, the queue). */
+  id?: string;
+  start?: CommandCase;
+  residents?: boolean;
+  api?: Record<string, unknown>;
+  before?: () => void;
+}
+async function render(view: string, o: Options = {}) {
+  const current = signal<Person>(desk(o.residents)),
+    id = o.id ?? 'a';
+  const api = {
+    context: vi.fn().mockResolvedValue(context),
+    events: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    list: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    legacy: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    get: vi.fn().mockResolvedValue(bundleOf(o.start ?? report())),
+    history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    assignments: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    getHandoff: vi.fn().mockResolvedValue({ handoff: null, current: false }),
+    responders: vi.fn().mockResolvedValue({ items: [] }),
+    person: vi.fn().mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'x')),
+    relation: vi.fn().mockResolvedValue({ state: 'resolved', canonical_id: 'h1', verification: 'not_established' }),
+    commandResult: vi.fn().mockResolvedValue({ found: false }),
+    create: vi.fn(),
+    verify: vi.fn(),
+  };
+  Object.assign(api, o.api ?? {});
+  TestBed.configureTestingModule({
+    imports: [LiveCommandPage],
+    providers: [
+      provideRouter([]),
+      { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
+      { provide: CommandApi, useValue: api },
+      {
+        provide: ActivatedRoute,
+        useValue: {
+          snapshot: { data: { view }, queryParamMap: convertToParamMap({}) },
+          paramMap: of(convertToParamMap(id ? { id } : {})),
+        },
+      },
+    ],
+  });
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  o.before?.();
+  const fixture = TestBed.createComponent(LiveCommandPage),
+    page = fixture.componentInstance,
+    el = fixture.nativeElement as HTMLElement;
+  const tick = () => fixture.detectChanges();
+  await until(() => !!page.context() && !page.busy() && !page.supportingLoading() && (!id || !!page.bundle()), tick);
+  tick();
+  return { fixture, page, el, api, navigate, tick, current };
+}
+const button = (root: Element, words: string) =>
+  Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === words);
+/** Lets promises that are already answered run to their end. */
+const run = async () => {
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+};
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+describe('Browser test RG9b: a look-up the server refuses never empties the report', () => {
+  const CHECK = 'Check the household on record';
+  it('the household check is offered only to someone who may open Households', async () => {
+    const mdrrmo = await render('incident');
+    expect(mdrrmo.el.querySelector('.reporter')!.textContent).toContain('Sample caller');
+    expect(button(mdrrmo.el, CHECK)).toBeUndefined();
+    await mdrrmo.page.resolveRelation();
+    expect(mdrrmo.api.relation).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+    const office = await render('incident', { residents: true });
+    button(office.el, CHECK)!.click();
+    await until(() => !!office.page.relation(), office.tick);
+    expect(office.el.querySelector('.report')!.textContent).toContain('The household or family is on record.');
+  });
+  it('refused: the reason stands under the button, and the report stays as it was', async () => {
+    const relation = vi.fn().mockRejectedValue(new ApiError(403, 'OUT_OF_SCOPE', 'x'));
+    const { page, el, api, tick } = await render('incident', { residents: true, api: { relation } });
+    button(el, CHECK)!.click();
+    await until(() => relation.mock.calls.length > 0 && !page.busy(), tick);
+    tick();
+    expect(page.bundle()?.incident.ref).toBe('IR-2026-0010');
+    expect(el.querySelector('.report')!.textContent).toContain('The household or family on record is outside the barangays you can see.');
+    expect(page.error()).toBe('');
+    // Access taken away while the page was open: said in the same place.
+    relation.mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'x'));
+    button(el, CHECK)!.click();
+    await until(() => relation.mock.calls.length > 1 && !page.busy(), tick);
+    expect(page.reporterNote()).toBe('Your access doesn’t include Households under Residents, so it can’t be checked here.');
+    // The report itself no longer opens for this person either: then the page clears, as before.
+    api.get.mockRejectedValue(new ApiError(403, 'OUT_OF_SCOPE', 'x'));
+    button(el, CHECK)!.click();
+    await until(() => relation.mock.calls.length > 2 && !page.busy(), tick);
+    expect(page.bundle()).toBeNull();
+    expect(page.error()).not.toBe('');
+    expect(page.reporterNote()).toBe('');
+  });
+  it('without a signal it says so beside the button, and can be pressed again', async () => {
+    const relation = vi.fn().mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    relation.mockResolvedValue({ state: 'none', canonical_id: null, verification: 'not_established' });
+    const { page, el, tick } = await render('incident', { residents: true, api: { relation } });
+    button(el, CHECK)!.click();
+    await until(() => !!page.reporterNote() && !page.busy(), tick);
+    expect(page.reporterNote()).toBe("The household wasn’t checked. The server can't be reached. Check your connection and try again.");
+    expect(page.error()).toBe('');
+    button(el, CHECK)!.click();
+    await until(() => !!page.relation(), tick);
+    expect(page.reporterNote()).toBe('');
+  });
+  it('one photo that is refused leaves the review open, with the reason', async () => {
+    const { page, api, tick } = await render('closure-review', { start: report({ phase: 'closure_review' }) });
+    page.reviewReason.set('Sample: the photo shows the empty house.');
+    page.originalFailed(new ApiError(403, 'EVIDENCE_OUT_OF_SCOPE', 'x'), 'f1');
+    await until(() => !!page.error(), tick);
+    expect(page.bundle()?.incident.ref).toBe('IR-2026-0010');
+    expect(page.reviewReason()).toBe('Sample: the photo shows the empty house.');
+    expect(page.originalFailures()).toEqual(['f1']);
+    // Refused because the whole report is no longer theirs.
+    api.get.mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'x'));
+    page.originalFailed(new ApiError(403, 'NO_ACCESS', 'x'), 'f1');
+    await until(() => !page.bundle(), tick);
+    expect(page.reviewReason()).toBe('');
+  });
+  it('a check-in that is refused leaves the closure being written, and a name leaves the page', async () => {
+    const { page, api } = await render('closure', { start: report({ phase: 'responding' }) });
+    page.setClosure('summary', 'Sample: the family was moved to the chapel.');
+    page.admissionDenied(new ApiError(403, 'OUT_OF_SCOPE', 'x'));
+    await run();
+    expect(page.bundle()?.incident.ref).toBe('IR-2026-0010');
+    expect(page.closure().summary).toBe('Sample: the family was moved to the chapel.');
+    api.person.mockRejectedValue(new ApiError(403, 'COMMAND_OFFICE_OUT_OF_SCOPE', 'x'));
+    await page.resolvePerson('p9', 'o2');
+    expect(page.bundle()).not.toBeNull();
+    expect(page.personLookup('p9', 'o2').state).toBe('missing');
+    expect(page.personLookup('p9', 'o2').text).toMatch(/^Not found in this office: /);
+  });
+});
