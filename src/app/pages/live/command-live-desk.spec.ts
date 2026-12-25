@@ -624,6 +624,17 @@ describe('Review of the joined work: a hand-over that comes back, and the shift 
     await until(() => page.receiverChoices().length === 1);
     expect(page.receiverName('p-7')).toBe('MSWDO Staff 2');
   });
+  it('practice run RG14 (26 Dec 2026): the box never says "blank if unknown" where a blank is refused', async () => {
+    const { page, el, tick } = await render('response', { start: report({ phase: 'responding' }) });
+    const label = () => el.querySelector('label[for="cl-people"]')?.textContent ?? '';
+    page.respTab.set('post');
+    page.setResponse('action', 'evacuees_transported' as never);
+    tick();
+    expect(label()).toContain('(how many were transported)');
+    page.setResponse('action', 'update' as never);
+    tick();
+    expect(label()).toContain('(blank if unknown)');
+  });
   it('names that could not be read are not "no staff": it says so, and Try again reads them', async () => {
     const responders = vi.fn().mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
     responders.mockResolvedValue({ items: [{ person_id: 'p-7', name: 'MSWDO Staff 2', role: 'MSWDO staff' }] });

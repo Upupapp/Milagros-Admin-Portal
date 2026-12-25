@@ -272,9 +272,12 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
         unit: pack,
         quantity: '2',
       };
+    let read = 0;
     const show = async (again: string, programs: ReliefAssessmentContext['programs']) => {
       fixture.componentRef.setInput('again', again);
-      fixture.componentRef.setInput('context', { ...base, programs, mapped, server_time: stamp + again + programs.length });
+      // Each read has its own time, as the server's do.
+      const at = new Date(Date.parse(stamp) + ++read * 1000).toISOString();
+      fixture.componentRef.setInput('context', { ...base, programs, mapped, server_time: at });
       fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
@@ -322,13 +325,90 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
       ],
     });
     expect(await show('changed', [opens('2026-10-20T00:00:00+08:00')])).toContain('This relief operation opens on 20 Oct 2026.');
-    expect(await show('ended', [opens('2026-10-01T00:00:00+08:00')])).not.toContain('This relief operation opens on');
+    expect(await show('changed', [opens('2026-10-01T00:00:00+08:00')])).not.toContain('This relief operation opens on');
+    // Its program gives nothing now: that, and no "check it below" over a program that was never chosen.
+    words = await show('changed', [program('storms')]);
+    expect(words).toContain(
+      'Chosen before: SYNTHETIC floods, SYNTHETIC rice: 2 packs. That program gives no relief now. Choose another one.',
+    );
+    expect(words).not.toContain('Check it below');
     // It holds, or its program is only paused: the saved choice as before, with its name instead of a code.
     words = await show('', [program('storms')]);
     expect(words).toContain('Saved: what to give');
     expect(words).toContain('SYNTHETIC floods');
     expect(words).toContain('SYNTHETIC rice (pack)');
     expect(words).not.toContain('Chosen before');
+  });
+  describe('reader’s round (26 Dec 2026): step 2 never sends staff round in circles', () => {
+    const pack = { unit_code: 'pack', precision: 0, item_version: 1 },
+      operation = (id: string, over: object = {}) => ({
+        id,
+        label: 'SYNTHETIC ' + id,
+        latest: true,
+        rule_id: 'rule',
+        rule_version: 1,
+        items: [{ id: 'rice', label: 'SYNTHETIC rice', unit: pack, rule: { kind: 'exact' as const, amount: '1' } }],
+        last_pack: null,
+        ...over,
+      }),
+      program = (...operations: ReturnType<typeof operation>[]) => ({ ...context().programs[0], key: 'floods', operations }),
+      mapped = {
+        program_key: 'floods',
+        program_label: 'SYNTHETIC floods',
+        rule_version: 1,
+        cycle_id: 'first flood',
+        item_id: 'rice',
+        item_label: 'SYNTHETIC rice',
+        unit: pack,
+        quantity: '1',
+      };
+    async function show(again: string, programs: ReliefAssessmentContext['programs'], chosen: typeof mapped | null = mapped) {
+      TestBed.configureTestingModule({ imports: [ReliefAssessmentEditor] });
+      const fixture = TestBed.createComponent(ReliefAssessmentEditor);
+      fixture.componentRef.setInput('again', again);
+      fixture.componentRef.setInput('context', { ...context(), programs, mapped: chosen });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      return { page: fixture.componentInstance, words: el.textContent!.replace(/\s+/g, ' ') };
+    }
+    const ended = { ended_on: '2026-10-10T12:00:00+08:00' };
+
+    it('an allowance published before its program changed: nothing can be saved, and it says who publishes it again', async () => {
+      const { page, words } = await show('changed', [program(operation('first flood', { renew: true }))]);
+      expect(words).toContain('changed after its allowance was published, so nothing can be saved from it yet.');
+      expect(words).toContain('Ask the staff assigned to the program’s allowance to publish it again, then reload this page.');
+      expect(words).not.toContain('Check it below and save it again');
+      expect(words).not.toContain('so the request goes into it');
+      expect(page.saveBlocker()).toBe('Its allowance has to be published again first.');
+      const emit = vi.spyOn(page.action, 'emit');
+      page.map();
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('its own operation is the only one and has ended: it isn’t offered as the way on', async () => {
+      const { page, words } = await show('ended', [program(operation('first flood', ended))]);
+      expect(words).toContain('This relief operation ended on 10 Oct 2026, so nothing can be approved from it.');
+      expect(words).toContain('ask whoever manages relief operations to start a new one, or decline the request in step 4.');
+      expect(words).not.toContain('Choose the one now running');
+      expect(words).not.toContain('so the request goes into it');
+      expect(page.saveBlocker()).toBe('That relief operation has ended. Choose another one, or decline the request in step 4.');
+    });
+
+    it('the running operation is picked over an ended one, though the ended one is newer', async () => {
+      const { page, words } = await show('ended', [program(operation('first flood', ended), operation('second flood', { latest: false }))]);
+      expect(page.cycleId()).toBe('second flood');
+      expect(words).toContain('SYNTHETIC first flood (ended)');
+      expect(words).toContain('That relief operation has ended. Choose the one now running.');
+      expect(page.saveBlocker()).toBe('');
+    });
+
+    it('a request with nothing chosen can still go into an ended operation: only then can it be declined', async () => {
+      const { page, words } = await show('', [program(operation('first flood', ended))], null);
+      expect(words).toContain('Save it only to decline the request in step 4.');
+      expect(page.saveBlocker()).toBe('');
+    });
   });
   it('picks the only program and its only item, but leaves the quantity to staff', async () => {
     const page = await setup(context());

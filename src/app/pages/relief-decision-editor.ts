@@ -109,7 +109,7 @@ export class ReliefDecisionEditor {
       const next = this.day(this.context().allowance?.next_pack_date);
       return next ? `Not yet · next pack ${next}` : 'Not yet';
     }
-    if (this.giveChanged()) return 'What to give has to be chosen again';
+    if (this.giveChanged()) return this.giveStuck() ? 'Nothing can be given from this choice yet' : 'What to give has to be chosen again';
     if (this.opensOn()) return `Its relief operation opens on ${this.opensOn()}`;
     return status === 'eligible'
       ? 'Eligible'
@@ -167,8 +167,12 @@ export class ReliefDecisionEditor {
    */
   readonly giveChanged = computed(() => {
     const c = this.context();
-    return decisionOpen(c) && !this.operationEnded() && giveLapsed(c) === 'changed' && (!this.appealing() || this.mayDecline());
+    return (
+      decisionOpen(c) && !this.operationEnded() && ['changed', 'stuck'].includes(giveLapsed(c)) && (!this.appealing() || this.mayDecline())
+    );
   });
+  /** It was chosen again minutes ago and still can't be given: what else may be in the way is said, and whom to ask. */
+  readonly giveStuck = computed(() => giveLapsed(this.context()) === 'stuck');
   /** 26 Dec 2026: the day the chosen relief operation opens, while that is still to come; nothing is decided for it before. */
   readonly opensOn = computed(() => {
     const c = this.context();
@@ -298,6 +302,11 @@ export class ReliefDecisionEditor {
         (f.decision === 'decline' && this.mayDecline() && !!f.citizenReason.trim()))
     );
   });
+  private againFirst() {
+    return this.giveStuck()
+      ? 'Nothing can be given from this choice yet (see above).'
+      : 'Choose what to give again first (the button above).';
+  }
   /** New-user walk (16 Dec 2026): what is still missing before Save, in plain words; empty when ready. */
   readonly decideBlocker = computed(() => {
     const f = this.form();
@@ -311,7 +320,7 @@ export class ReliefDecisionEditor {
         : this.programArchived()
           ? 'Its program was archived. Choose another program first (the button above).'
           : this.giveChanged()
-            ? 'Choose what to give again first (the button above).'
+            ? this.againFirst()
             : this.recheckCoverage()
               ? 'Check past relief again first (the button above).'
               : (this.approveNotes()[0] ?? 'You can approve once the checks above are done.');
@@ -328,7 +337,7 @@ export class ReliefDecisionEditor {
       return this.operationEnded()
         ? 'Its relief operation has ended.'
         : this.giveChanged()
-          ? 'Choose what to give again first (the button above).'
+          ? this.againFirst()
           : this.opensOn()
             ? `Its relief operation opens on ${this.opensOn()}. Decide the request from that day.`
             : (this.declineNotes()[0] ?? 'Declining is not open for this request.');

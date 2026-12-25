@@ -3,77 +3,7 @@ import { ReliefDecisionEditor } from './relief-decision-editor';
 import { RELIEF_NOTE_MAX } from '../core/relief-decision-model';
 import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
 import { TypedParts } from '../core/typed-work';
-const id = (n: number) => '00000000-0000-4000-8000-' + n.toString(16).padStart(12, '0'),
-  time = '2026-10-18T10:00:00Z',
-  actor = { user_id: id(1), person_id: 'reviewer' },
-  unit = { unit_code: 'kg', precision: 3, item_version: 1 },
-  program = { key: 'synthetic', label: 'SYNTHETIC program', label_source: 'current_lookup' as const },
-  office = { id: id(8), label: 'SYNTHETIC office' };
-function context(): DecisionDetailR2 {
-  const cycle = {
-      id: id(6),
-      version: 1,
-      label: 'SYNTHETIC cycle',
-      office,
-      opens_at: time,
-      closes_at: '2027-01-01T00:00:00Z',
-      active: true,
-    },
-    item = { id: id(7), version: 1, label: 'SYNTHETIC item', office, unit, active: true };
-  return {
-    contract: 'S07-RELIEF-DECISION-1',
-    actor,
-    intake: { id: id(2), version: 3, stage: 'under_review', need: 'SYNTHETIC need', family_label: 'SYNTHETIC family' },
-    operation: { id: id(3), version: 2 },
-    applicable_assignment: { id: id(4), version: 1, scope: { kind: 'tulong_overall' } },
-    identity: {
-      status: 'current',
-      source_label: 'SYNTHETIC identity',
-      fingerprint: 'SYNTHETIC fingerprint',
-      checked_at: time,
-      reasons: [],
-    },
-    coverage: {
-      scope: {
-        id: id(5),
-        version: 1,
-        target: { kind: 'canonical_family', id: id(10), label: 'SYNTHETIC family', identity_fingerprint: 'SYNTHETIC fingerprint' },
-        program,
-        cycle: { id: cycle.id, version: 1, label: cycle.label, starts_at: time, ends_at: cycle.closes_at },
-        item: { id: item.id, version: 1, label: item.label, unit },
-      },
-      generation: 'SYNTHETIC generation',
-      status: 'needs_verification',
-      gaps: [],
-    },
-    mapping: {
-      version: 1,
-      program,
-      publication: { id: id(11), revision: 1, material_hash: 'a'.repeat(64) },
-      eligibility: {
-        key: 'synthetic',
-        label: 'SYNTHETIC source',
-        program_key: 'synthetic',
-        service_version: 1,
-        window_version: 0,
-        source_hash: 'b'.repeat(64),
-      },
-      cycle,
-      line: { item, quantity: '1.000' },
-      identity_fingerprint: 'SYNTHETIC fingerprint',
-      coverage_generation: 'SYNTHETIC generation',
-      recorded_at: time,
-      actor,
-      assignment_id: id(4),
-      assignment_version: 1,
-    },
-    evaluation: null,
-    manual_decision: null,
-    capabilities: { approve: { allowed: false, reasons: [] }, decline: { allowed: true, reasons: [] } },
-    stock_effect: 'none',
-    server_time: time,
-  };
-}
+import { actor, declinedFixture, decisionFixture as context, id, time, unit } from '../../testing/relief-decision.fixtures';
 // N25: decisions keep a draft in this tab's session storage; each test starts with none.
 beforeEach(() => sessionStorage.clear());
 async function setup(noteAllowed = false) {
@@ -428,24 +358,7 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     manual_approval_recorded: false as const,
     stock_effect: 'none' as const,
   });
-  const declined = {
-    id: id(40),
-    version: 1,
-    kind: 'decline' as const,
-    actor,
-    assignment_id: id(4),
-    assignment_version: 1,
-    mapping_version: 1,
-    publication: { id: id(11), revision: 1, material_hash: 'a'.repeat(64) },
-    identity_fingerprint: 'SYNTHETIC fingerprint',
-    coverage_generation: 'SYNTHETIC generation',
-    line: null,
-    claim: null,
-    citizen_reason: 'SYNTHETIC: not on the list',
-    note: null,
-    supporting_reference: null,
-    recorded_at: time,
-  };
+  const declined = declinedFixture();
   it('offers a make-up pack with a reason, sent with its own binding, when the allowance stops the pack', async () => {
     const { fixture } = await setup();
     const c = context();
@@ -609,24 +522,7 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
 });
 
 describe('matrix G (24 Dec 2026): appeals say what to do, and typed words survive a reload', () => {
-  const declinedBy = {
-    id: id(40),
-    version: 1,
-    kind: 'decline' as const,
-    actor,
-    assignment_id: id(4),
-    assignment_version: 1,
-    mapping_version: 1,
-    publication: { id: id(11), revision: 1, material_hash: 'a'.repeat(64) },
-    identity_fingerprint: 'SYNTHETIC fingerprint',
-    coverage_generation: 'SYNTHETIC generation',
-    line: null,
-    claim: null,
-    citizen_reason: 'SYNTHETIC: not on the list',
-    note: null,
-    supporting_reference: null,
-    recorded_at: time,
-  };
+  const declinedBy = declinedFixture();
   const appeal = (over: Partial<DecisionDetailR2> = {}): DecisionDetailR2 => {
     const c = context();
     return {
@@ -786,24 +682,7 @@ describe('live test G1.7 (24 Dec 2026): take a request off the waiting list', ()
   });
 });
 describe('live test G2.8 (24 Dec 2026): the server says the relief operation has ended', () => {
-  const declined = {
-    id: id(41),
-    version: 1,
-    kind: 'decline' as const,
-    actor,
-    assignment_id: id(4),
-    assignment_version: 1,
-    mapping_version: 1,
-    publication: { id: id(11), revision: 1, material_hash: 'a'.repeat(64) },
-    identity_fingerprint: 'SYNTHETIC fingerprint',
-    coverage_generation: 'SYNTHETIC generation',
-    line: null,
-    claim: null,
-    citizen_reason: 'SYNTHETIC: not on the list',
-    note: null,
-    supporting_reference: null,
-    recorded_at: time,
-  };
+  const declined = declinedFixture();
   const closed = { allowed: false, reasons: [{ code: 'MANUAL_DECISION_UNAVAILABLE', detail: 'MAPPING_OR_PUBLICATION_CHANGED' }] };
   const appeal = (ended: boolean | undefined): DecisionDetailR2 => {
     const c = context();
@@ -901,8 +780,9 @@ describe('live test G2.8 (24 Dec 2026): the server says the relief operation has
   });
   it('what was chosen changed since (26 Dec 2026): it is chosen again first, with one button, in an appeal and under review', async () => {
     const { fixture, page } = await setup();
-    const changed = (c: DecisionDetailR2, decline: boolean): DecisionDetailR2 => ({
+    const changed = (c: DecisionDetailR2, decline: boolean, chosen = '2026-10-17T10:00:00Z'): DecisionDetailR2 => ({
       ...c,
+      mapping: { ...c.mapping!, recorded_at: chosen },
       operation: { ...c.operation, ended: false },
       coverage: { ...c.coverage, status: 'needs_verification' },
       evaluation: {
@@ -940,7 +820,6 @@ describe('live test G2.8 (24 Dec 2026): the server says the relief operation has
     fixture.detectChanges();
     expect(words()).toContain('Choose what to give again first');
     expect(words()).toContain('Keeping the decline doesn’t need it.');
-    expect(words()).toContain('What to give has to be chosen again · checked');
     expect(words()).not.toContain('Program allowance not set up yet');
     expect(words()).not.toContain('Check past relief again first');
     expect(words()).not.toContain('You can approve once the checks above are done');
@@ -955,10 +834,20 @@ describe('live test G2.8 (24 Dec 2026): the server says the relief operation has
     fixture.componentRef.setInput('context', changed(context(), false));
     fixture.detectChanges();
     expect(button()).toBeTruthy();
+    expect(words()).toContain('What to give has to be chosen again · checked');
     expect(words()).not.toContain('Keeping the decline');
     expect(words()).not.toContain('To decline:');
     page.update('decision', 'decline');
     expect(page.decideBlocker()).toBe('Choose what to give again first (the button above).');
+    // Chosen again minutes ago and still not taken: never "it changed, choose it again", which went round in circles.
+    fixture.componentRef.setInput('context', changed(context(), false, '2026-10-18T09:55:00Z'));
+    fixture.detectChanges();
+    expect(words()).toContain('What to give was chosen a few minutes ago. Its program may be paused');
+    expect(words()).toContain('Nothing can be given from this choice yet · checked');
+    expect(words()).not.toContain('Choose what to give again first');
+    expect(button()).toBeTruthy();
+    page.update('decision', 'approve');
+    expect(page.decideBlocker()).toBe('Nothing can be given from this choice yet (see above).');
     // Nothing changed, but the chosen operation opens on a later day: that day is said, once, and nothing is chosen again.
     const early = changed(context(), false);
     early.mapping = { ...early.mapping!, cycle: { ...early.mapping!.cycle, opens_at: '2026-10-20T00:00:00+08:00' } };

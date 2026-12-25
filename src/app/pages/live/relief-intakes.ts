@@ -159,8 +159,11 @@ export function requestSteps(
     // Practice run NP2 (26 Dec 2026): never "Everything is checked" or "hold the stock" when neither can be done.
     stopped = programStopped(decision?.evaluation?.reasons),
     // The family's record, the program or its item changed since step 2 (in an appeal: on a server that opens step 2 then).
-    changed = giveLapsed(decision) === 'changed' && (stage === 'under_review' || !!decision?.capabilities?.decline.allowed),
-    opensOn = giveLapsed(decision) === 'early' ? fmtDate(decision!.mapping!.cycle.opens_at) : '',
+    lapse = giveLapsed(decision),
+    opened = stage === 'under_review' || !!decision?.capabilities?.decline.allowed,
+    changed = lapse === 'changed' && opened,
+    stuck = lapse === 'stuck' && opened,
+    opensOn = lapse === 'early' ? fmtDate(decision!.mapping!.cycle.opens_at) : '',
     noHandout = handout?.approved.reasons.length ? programStopped(handout.approved.reasons) || 'changed' : '',
     unsettled = !!decision?.evaluation && decision.evaluation.status !== 'eligible',
     nextPack = decision?.allowance?.next_pack_date ? fmtDate(decision.allowance.next_pack_date + 'T00:00:00+08:00') : '';
@@ -202,9 +205,11 @@ export function requestSteps(
                     ? 'The family appealed the decline, and its program is paused. Keep the decline, or wait until the program is resumed to approve it.'
                     : changed
                       ? 'The family appealed the decline. To approve on appeal, choose what to give again in step 2 first; to keep the decline, give the reason.'
-                      : staleAppeal
-                        ? 'The family appealed the decline. To approve on appeal, check past relief again first; to keep the decline, give the reason.'
-                        : 'The family appealed the decline. Look at the request again, then approve or decline it.'
+                      : stuck
+                        ? 'The family appealed the decline. Nothing can be given from the choice in step 2 yet: what may be in the way is said below.'
+                        : staleAppeal
+                          ? 'The family appealed the decline. To approve on appeal, check past relief again first; to keep the decline, give the reason.'
+                          : 'The family appealed the decline. Look at the request again, then approve or decline it.'
               : // Matrix G G1.5n: one instruction. The next pack date alone stops the pack: the waiting list, not "not eligible".
                 ended
                 ? 'Its relief operation has ended. Choose the operation now running in step 2, or decline the request.'
@@ -216,13 +221,15 @@ export function requestSteps(
                       ? 'The family’s record, the program or its item changed. Choose what to give again in step 2, then decide.'
                       : opensOn
                         ? `Its relief operation opens on ${opensOn}. Decide it from that day, or choose another operation in step 2.`
-                        : decision?.allowance?.reason_code === 'RELIEF_NOT_YET_ELIGIBLE'
-                          ? `Not yet: the family's next pack date${nextPack ? ' (' + nextPack + ')' : ''} hasn't come. Put it on the waiting list${decision.make_up_evaluation?.status === 'eligible' ? ', give a make-up pack' : ''}, or decline it.`
-                          : decision?.evaluation?.status === 'ineligible'
-                            ? 'Not eligible in this operation. Decline it, or choose another operation in step 2.'
-                            : unsettled
-                              ? 'It can’t be approved yet. Eligibility below says what is still needed.'
-                              : 'Everything is checked. Approve or decline the request.',
+                        : stuck
+                          ? 'Nothing can be given from the choice in step 2 yet. What may be in the way is said below.'
+                          : decision?.allowance?.reason_code === 'RELIEF_NOT_YET_ELIGIBLE'
+                            ? `Not yet: the family's next pack date${nextPack ? ' (' + nextPack + ')' : ''} hasn't come. Put it on the waiting list${decision.make_up_evaluation?.status === 'eligible' ? ', give a make-up pack' : ''}, or decline it.`
+                            : decision?.evaluation?.status === 'ineligible'
+                              ? 'Not eligible in this operation. Decline it, or choose another operation in step 2.'
+                              : unsettled
+                                ? 'It can’t be approved yet. Eligibility below says what is still needed.'
+                                : 'Everything is checked. Approve or decline the request.',
     handout:
       noHandout && (stage === 'approved' || stage === 'reserved')
         ? HANDOUT_STOPPED[noHandout]
@@ -538,7 +545,7 @@ export class ReliefIntakesPage {
   /** Why What to give is chosen again ('' while it stands): step 2 then opens on its form, with the reason above it. */
   readonly lapsed = computed(() => {
     const why = giveLapsed(this.decisionNow());
-    return why === 'early' ? '' : why;
+    return why === 'early' || why === 'stuck' ? '' : why;
   });
   /** The step that is open: the one named in the address when it is done or due, else the step to do now. */
   readonly open = computed<RequestStep | null>(() => {
@@ -551,18 +558,18 @@ export class ReliefIntakesPage {
    * Live run H1.3 and H1.4 (25 Dec 2026): a finished step that its own page can't open reads as a record of what was
    * chosen or decided. The server opens What to give only while the request is under review, and past relief and the
    * decision only when it sent the decision read. 26 Dec 2026: a newer server also opens What to give in an appeal whose
-   * choice no longer holds, the one that then takes Keep the decline (an ended operation can't be told apart, so it stays).
+   * choice no longer holds, the one that then takes Keep the decline (an ended operation can't be told apart, so it stays);
+   * and once it was chosen again there, a wrong choice can still be corrected.
    */
   readonly record = computed<RecordStep | null>(() => {
     const d = this.detail(),
       step = this.open();
     if (!d || this.steps().find((s) => s.key === step)?.state !== 'done') return null;
     if (step === 'program') {
-      const again =
-        d.intake.stage === 'appeal_under_review' &&
-        ['archived', 'changed'].includes(this.lapsed()) &&
-        !!this.decisionNow()?.capabilities?.decline.allowed;
-      return d.intake.stage === 'under_review' || again ? null : step;
+      const read = this.decisionNow(),
+        lapsed = ['archived', 'changed', 'stuck'].includes(giveLapsed(read)) && !!read?.capabilities?.decline.allowed,
+        chosenAgain = Date.parse(read?.mapping?.recorded_at ?? '') > Date.parse(read?.appeal?.sent_at ?? '');
+      return d.intake.stage === 'under_review' || (d.intake.stage === 'appeal_under_review' && (lapsed || chosenAgain)) ? null : step;
     }
     if (step !== 'coverage' && step !== 'decision') return null;
     return this.decision()?.intake.id === d.intake.id ? null : step;

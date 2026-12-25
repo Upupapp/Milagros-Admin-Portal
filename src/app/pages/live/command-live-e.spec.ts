@@ -904,13 +904,6 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       expect(execute).not.toHaveBeenCalled();
       expect(s.page.responseMissing().map((m) => m.key)).toEqual(expect.arrayContaining(['people', 'notes']));
       expect(s.page.responseBad('notes')).toBe(true);
-      // Practice run RG14 (26 Dec 2026): the box never says "blank if unknown" where a blank is refused.
-      const label = () => (s.fixture.nativeElement as HTMLElement).querySelector('label[for="cl-people"]')?.textContent ?? '';
-      s.fixture.detectChanges();
-      expect(label()).toContain('(how many were transported)');
-      s.page.setResponse('action', 'update' as never);
-      s.fixture.detectChanges();
-      expect(label()).toContain('(blank if unknown)');
     });
     it('CMD-1: a report holds one “Evacuees transported” update; the next trip is an Update, also one typed before', async () => {
       const s = await loaded(setup('response'));

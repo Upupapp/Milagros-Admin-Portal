@@ -125,6 +125,14 @@ function itemsOf(publication: T.PublishedRule, items: T.ItemOption[]) {
 function packOf(p: T.FamilyPack | null | undefined) {
   return p ? { date: p.date, quantity: p.quantity, unit_code: p.unit_code, received: p.stage === 'received' } : null;
 }
+/**
+ * Whether a program's allowance was published for the program as it is now, its details and dates: the server takes no new
+ * choice from one that wasn't, and every try only said that something had changed (reader's round of 26 Dec 2026).
+ */
+function ruleHolds(rule: T.PublishedRule, now: T.EligibilityOption) {
+  const then = rule.material?.eligibility;
+  return !then || !now || (then.service_version === now.service_version && then.window_version === now.window_version);
+}
 export function projectAssessment(c: T.OperationContext, actorLabel: string): ReliefAssessmentContext {
   const m = c.mapping,
     e = c.evaluation;
@@ -149,6 +157,9 @@ export function projectAssessment(c: T.OperationContext, actorLabel: string): Re
       items: itemsOf(p.publication, p.items),
       // Ella (20 Dec 2026): staff choose the relief operation, the newest picked; each says the family's last pack.
       operations: operationChoices(p).map((o) => ({
+        ...(ruleHolds(o.publication, p.eligibility) ? {} : { renew: true }),
+        // Past its closing day an operation is still listed until someone closes it; nothing can be approved from it.
+        ...(Date.parse(o.cycle.closes_at) < Date.parse(c.server_time) ? { ended_on: o.cycle.closes_at } : {}),
         id: o.cycle.id,
         label: o.cycle.label,
         latest: o.latest,

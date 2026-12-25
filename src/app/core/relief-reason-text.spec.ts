@@ -54,6 +54,10 @@ describe('relief reason text', () => {
     });
     expect(giveLapsed(opens('2026-12-27T00:00:00+08:00'))).toBe('early');
     expect(giveLapsed(opens('2026-12-26T00:00:00+08:00'))).toBe('changed');
+    // Chosen a moment ago and still not taken: asking for it once more would go round in circles.
+    const chosen = (at: string) => ({ ...opens('2026-12-01T00:00:00+08:00'), mapping: { recorded_at: at } });
+    expect(giveLapsed(chosen('2026-12-26T00:55:00.000Z'))).toBe('stuck');
+    expect(giveLapsed(chosen('2026-12-26T00:45:00.000Z'))).toBe('changed');
   });
 
   it('never shows the server message or the code for an unknown code', () => {

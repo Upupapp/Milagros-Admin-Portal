@@ -249,26 +249,29 @@ export function programStopped(reasons: readonly { code: string }[] | null | und
  * 26 Dec 2026: why What to give (step 2) has to be chosen again before an open request can be approved, from the decision
  * read: its relief operation ended, its program was archived, or the family's record, the program or its item changed since
  * ('' while the choice stands). A paused program is none of these: it may come back. `early`: nothing changed, but the
- * chosen operation opens on a later day, and nothing can be decided for it before.
+ * chosen operation opens on a later day, and nothing can be decided for it before. `stuck`: it was chosen minutes ago and
+ * still doesn't hold, so asking for it once more would go round in circles (a paused program on a server that doesn't say so).
  */
 export function giveLapsed(
   decision:
     | {
-        mapping?: { cycle?: { opens_at?: string } } | null;
+        mapping?: { cycle?: { opens_at?: string }; recorded_at?: string } | null;
         operation?: { ended?: boolean };
         evaluation?: { reasons: readonly { code: string }[] } | null;
         server_time?: string;
       }
     | null
     | undefined,
-): '' | 'ended' | 'archived' | 'changed' | 'early' {
+): '' | 'ended' | 'archived' | 'changed' | 'early' | 'stuck' {
   const reasons = decision?.evaluation?.reasons;
   if (!decision?.mapping || !reasons) return '';
   if (reliefOperationEnded(decision) === true) return 'ended';
   const stopped = programStopped(reasons);
   if (stopped) return stopped === 'archived' ? stopped : '';
   if (!reasons.some((r) => r.code === 'MAPPING_OR_PUBLICATION_CHANGED')) return '';
-  return Date.parse(decision.mapping.cycle?.opens_at ?? '') > Date.parse(decision.server_time ?? '') ? 'early' : 'changed';
+  const now = Date.parse(decision.server_time ?? '');
+  if (Date.parse(decision.mapping.cycle?.opens_at ?? '') > now) return 'early';
+  return now - Date.parse(decision.mapping.recorded_at ?? '') < 10 * 60_000 ? 'stuck' : 'changed';
 }
 export function reasonText(code: string, permission?: string): string {
   if (code === 'MISSING_ACTION' && permission) return `You need the ${permission} permission for this step. ${ASK_ADMIN}`;

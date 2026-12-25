@@ -52,6 +52,10 @@ export interface AssessmentOperation {
   last_pack: AssessmentPack | null;
   /** When it opens: nothing can be approved for it before. */
   opens_at?: string;
+  /** Its allowance was published before the program's last change: nothing can be saved from it until it is published again. */
+  renew?: boolean;
+  /** The day it ended. Nothing can be approved from it; a request with no choice yet goes into it only to be declined. */
+  ended_on?: string;
 }
 /** UI-owned labelled options. Exact normal transport is coordinated separately with backend. */
 export interface ReliefAssessmentContext {
@@ -152,7 +156,14 @@ export class ReliefAssessmentEditor {
   });
   readonly operation = computed(() => this.operations().find((o) => o.id === this.cycleId()) ?? null);
   readonly item = computed(() => this.operation()?.items.find((item) => item.id === this.itemId()) ?? null);
-  /** 26 Dec 2026: the chosen operation opens on a later day, said here, before the request is matched to it ('' when open). */
+  /** 26 Dec 2026: the day the chosen operation ended ('' while it runs). It stays listed: a leftover request goes into it to be declined. */
+  readonly endedOn = computed(() => {
+    const at = this.operation()?.ended_on;
+    return at ? fmtDate(at) : '';
+  });
+  /** The request is in this ended operation already: saving it once more would only lead back here. */
+  readonly sameEnded = computed(() => !!this.endedOn() && this.context().mapped?.cycle_id === this.cycleId());
+  /** The chosen operation opens on a later day, said here, before the request is matched to it ('' when open). */
   readonly opensOn = computed(() => {
     const at = this.operation()?.opens_at;
     return at && Date.parse(at) > Date.parse(this.context().server_time) ? fmtDate(at) : '';
@@ -183,6 +194,8 @@ export class ReliefAssessmentEditor {
       !!this.program() &&
       !!this.operation() &&
       !!this.item() &&
+      !this.operation()!.renew &&
+      !this.sameEnded() &&
       exactDecimalValid(this.quantity(), this.item()!.unit.precision) &&
       !this.allowanceProblem(),
   );
@@ -207,6 +220,8 @@ export class ReliefAssessmentEditor {
     if (this.locked() || !this.context().capabilities.map) return '';
     if (!this.program()) return 'Choose a program.';
     if (!this.operation()) return 'Choose the relief operation.';
+    if (this.sameEnded()) return 'That relief operation has ended. Choose another one, or decline the request in step 4.';
+    if (this.operation()!.renew) return 'Its allowance has to be published again first.';
     if (!this.item()) return 'Choose an item.';
     if (!this.quantity().trim()) return 'Enter the quantity.';
     if (this.quantityProblem() || this.allowanceProblem()) return 'Fix the quantity above.';
@@ -249,14 +264,18 @@ export class ReliefAssessmentEditor {
   /** The line above the form when the saved choice can't be given any more: what it was, and why ('' otherwise). */
   protected readonly againLine = computed(() => {
     const was = this.saved(),
-      why = this.again();
+      why = this.again(),
+      c = this.context();
     if (!was || !why) return '';
-    const before = `${was.program}, ${this.context().mapped?.item_label ?? was.item ?? 'its item'}: ${was.quantity}.`;
-    return why === 'archived'
-      ? `Chosen before: ${before} That program was archived. Choose another one.`
-      : why === 'ended'
-        ? `Chosen before: ${before} That relief operation has ended. Choose the one now running.`
-        : `Chosen before: ${before} The family’s record, the program or its item changed since. Check it below and save it again.`;
+    const before = `Chosen before: ${was.program}, ${c.mapped?.item_label ?? was.item ?? 'its item'}: ${was.quantity}.`,
+      now = c.programs.find((p) => p.key === c.mapped?.program_key);
+    if (why === 'archived') return `${before} That program was archived. Choose another one.`;
+    // With none of them running, the line below the operation says what is left to do.
+    if (why === 'ended')
+      return `${before} That relief operation has ended.${!now || operationsOf(now).some((o) => !o.ended_on) ? ' Choose the one now running.' : ''}`;
+    if (!now) return `${before} That program gives no relief now. Choose another one.`;
+    if (operationsOf(now).every((o) => o.renew)) return before;
+    return `${before} The family’s record, the program or its item changed since. Check it below and save it again.`;
   });
   constructor() {
     revealRefusals(() => this.error());
@@ -295,7 +314,7 @@ export class ReliefAssessmentEditor {
   }
   /** A choice that has to be saved again (26 Dec 2026) is filled in as it was, as far as it is still offered. */
   private keepChoice(was: NonNullable<ReliefAssessmentContext['mapped']>) {
-    const same = this.operations().find((o) => o.id === was.cycle_id && o.items.some((i) => i.id === was.item_id));
+    const same = this.operations().find((o) => o.id === was.cycle_id && !o.ended_on && o.items.some((i) => i.id === was.item_id));
     if (!same) return;
     this.cycleId.set(same.id);
     this.itemId.set(was.item_id);
@@ -307,7 +326,10 @@ export class ReliefAssessmentEditor {
   }
   /** The newest relief operation is picked, and its item when it has one (Ella, 20 Dec 2026). */
   private pickNewest() {
-    const ops = this.operations();
+    // Never an ended one while another is running (26 Dec 2026).
+    const all = this.operations(),
+      running = all.filter((o) => !o.ended_on),
+      ops = running.length ? running : all;
     this.cycleId.set((ops.find((o) => o.latest) ?? ops[0])?.id ?? '');
     const items = this.operation()?.items ?? [];
     this.itemId.set(items.length === 1 ? items[0].id : '');

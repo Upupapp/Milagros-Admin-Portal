@@ -15,6 +15,7 @@ import { stepRecord } from './relief-step-record';
 import { ApiError } from '../../core/api-client';
 import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
+import { decisionFixture, declinedFixture } from '../../../testing/relief-decision.fixtures';
 import { reliefNeedsMatcher } from '../../core/relief-needs-route';
 import { CurrentRound } from '../../core/relief-current-round';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
@@ -993,21 +994,23 @@ describe('ReliefIntakesPage', () => {
   });
 
   describe('26 Dec 2026: what was chosen no longer holds', () => {
-    const read = (codes: string[], over: object = {}) =>
-      ({
+    /** A full decision read, as the decision step needs it too; `over` changes parts of its parts. */
+    const read = (codes: string[], over: object = {}) => {
+      const parts: Record<string, unknown> = { ...decisionFixture() },
+        change = (by: object) => {
+          for (const [key, to] of Object.entries(by)) parts[key] = to && typeof to === 'object' ? { ...(parts[key] as object), ...to } : to;
+        };
+      change({
         intake: { id: 'i2', stage: 'under_review' },
         server_time: '2026-12-26T01:00:00.000Z',
         operation: { ended: false },
         coverage: { status: 'current' },
-        mapping: {
-          program: { label: 'Sample program' },
-          line: { item: { label: 'Food pack', unit: { unit_code: 'pack' } }, quantity: '1.000' },
-        },
         evaluation: { status: codes.length ? 'needs_configuration' : 'eligible', reasons: codes.map((code) => ({ code })) },
-        manual_decision: null,
         capabilities: { approve: { allowed: !codes.length, reasons: [] }, decline: { allowed: true, reasons: [] } },
-        ...over,
-      }) as unknown as DecisionDetailR2;
+      });
+      change(over);
+      return parts as unknown as DecisionDetailR2;
+    };
     const CHANGED = 'MAPPING_OR_PUBLICATION_CHANGED',
       ARCHIVED = 'RELIEF_PROGRAM_ARCHIVED';
     const steps = (stage: string, decision: DecisionDetailR2, own = decision) =>
@@ -1036,19 +1039,17 @@ describe('ReliefIntakesPage', () => {
     });
 
     it('a chosen operation that opens on a later day is waited for: the step order stays, and the day is named', () => {
-      const early = (over: object = {}) =>
-        read([CHANGED], {
-          mapping: {
-            program: { label: 'Sample program' },
-            cycle: { opens_at: '2026-12-28T00:00:00+08:00' },
-            line: { item: { label: 'Food pack', unit: { unit_code: 'pack' } }, quantity: '1.000' },
-          },
-          ...over,
-        });
+      const early = (over: object = {}) => read([CHANGED], { mapping: { cycle: { opens_at: '2026-12-28T00:00:00+08:00' } }, ...over });
       expect(states(steps('under_review', early({ coverage: { status: 'needs_verification' } })))).toBe('done done now later later');
       const s = steps('under_review', early());
       expect(states(s)).toBe('done done done now later');
       expect(s[3].line).toBe('Its relief operation opens on 28 Dec 2026. Decide it from that day, or choose another operation in step 2.');
+    });
+
+    it('a choice made minutes ago that still can’t be given stays the chosen one: no step asks for it once more', () => {
+      const s = steps('under_review', read([CHANGED], { mapping: { recorded_at: '2026-12-26T00:55:00.000Z' } }));
+      expect(states(s)).toBe('done done done now later');
+      expect(s[3].line).toBe('Nothing can be given from the choice in step 2 yet. What may be in the way is said below.');
     });
 
     it('an appeal names the new choice only on a server that opens step 2 for it', () => {
@@ -1086,13 +1087,22 @@ describe('ReliefIntakesPage', () => {
       const part = <T>(type: Type<T>) => x.harness.routeDebugElement!.query(By.directive(type))?.componentInstance as T | undefined;
       return { ...x, part };
     }
-    const appeal = { intake: { id: 'i2', stage: 'appeal_under_review' }, manual_decision: { kind: 'decline' } },
+    const appeal = { intake: { id: 'i2', stage: 'appeal_under_review' }, manual_decision: declinedFixture() },
       closed = { capabilities: { approve: { allowed: false, reasons: [] }, decline: { allowed: false, reasons: [] } } };
 
     it('opens What to give in an appeal, with the reason, when the server opens it too', async () => {
       const x = await appealed('assessment', read([CHANGED], appeal));
       expect(x.page.record()).toBeNull();
       expect(x.part(ReliefOperationPage)!.again()).toBe('changed');
+    });
+
+    it('a choice made in the appeal can still be corrected, though it holds', async () => {
+      const sent = {
+          appeal: { reason: 'Sample: the water came again', sent_at: '2026-12-26T00:10:00.000Z', declined_at: '2026-12-25T01:00:00.000Z' },
+        },
+        x = await appealed('assessment', read([], { ...appeal, ...sent, mapping: { recorded_at: '2026-12-26T00:40:00.000Z' } }));
+      expect(x.page.record()).toBeNull();
+      expect(x.part(ReliefOperationPage)!.again()).toBe('');
     });
 
     it('stays a record in an appeal whose choice holds, whose operation has ended, or on a server that refuses it', async () => {
