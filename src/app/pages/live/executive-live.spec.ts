@@ -782,6 +782,75 @@ describe('Reports: six cards, one place to make a report', () => {
     expect(page.reports().map((r) => r.id)).toEqual(['b', 'a']);
     expect(page.moreReports()).toBe(false);
   });
+  describe('E3 (25 Dec 2026): one saved report outside the person’s access', () => {
+    const has: Partial<ExecutiveContext> = {
+      events: [
+        { id: 'event', name: 'Synthetic event', started_on: '2026-10-15' },
+        { id: 'older', name: 'Synthetic older event', started_on: '2026-09-01' },
+      ],
+    };
+    const locked = () => new ApiError(403, 'SOURCE_OFFICE_OUT_OF_SCOPE', 'x');
+    const box = (el: HTMLElement) => el.querySelector<HTMLSelectElement>('select[aria-label="Disaster"]');
+    const none = 'One of this disaster’s saved reports can’t be opened with your access, so none can be listed here.';
+
+    it('keeps the boxes and the six cards, says why, and another disaster still loads', async () => {
+      const { page, el, api, fixture, settle } = await library([], {}, [], has);
+      expect(words(el.querySelector('.kt .big'))).toBe('No report yet for your office');
+      api.list.mockRejectedValueOnce(locked());
+      await page.loadLibrary();
+      fixture.detectChanges();
+      expect(words(el)).toContain(none);
+      expect(words(el)).toContain('Choose another disaster or barangay, or ask whoever made the report for a printed copy.');
+      expect(words(el)).not.toContain('The reports did not load');
+      // Nothing is claimed about the kinds: some may well be there.
+      expect(Array.from(el.querySelectorAll('.kt .big')).map(words)).toEqual(Array(6).fill('Not shown'));
+      box(el)!.value = 'older';
+      box(el)!.dispatchEvent(new Event('change'));
+      await settle();
+      expect(api.list.mock.calls.at(-1)).toEqual([expect.objectContaining({ event_id: 'older' }), undefined, expect.anything()]);
+      expect(words(el)).not.toContain(none);
+      expect(words(el.querySelector('.kt .big'))).toBe('No report yet for your office');
+    });
+    it('keeps the reports read before the refused one, and says the list isn’t whole', async () => {
+      const { page, el, api, fixture } = await library([], {}, [], has);
+      api.list.mockResolvedValueOnce({ items: [saved('a', 'damage', 1)], next_cursor: 'next' });
+      api.list.mockRejectedValueOnce(locked());
+      await page.loadLibrary();
+      fixture.detectChanges();
+      expect(page.reports().map((r) => r.id)).toEqual(['a']);
+      expect(words(el)).toContain('so not every report is listed here.');
+    });
+    it('a link to such a report says it can’t be opened, and the page stays usable', async () => {
+      const { page, el, api, params, fixture } = await library([], {}, [], has);
+      api.get.mockRejectedValue(locked());
+      params.next(convertToParamMap({ snapshot: 'locked' }));
+      await until(
+        () => words(el).includes('This saved report can’t be opened with your access. Ask whoever made it for a printed copy.'),
+        () => fixture.detectChanges(),
+      );
+      expect(page.report()).toBeNull();
+      expect(box(el)).not.toBeNull();
+      expect(el.querySelectorAll('.kt')).toHaveLength(6);
+    });
+    it('when the person’s access really changed, everything is cleared as before', async () => {
+      for (const now of ['refused', 'fewer offices']) {
+        const { page, el, api, fixture } = await library([saved('a', 'damage', 1)], {}, [], has);
+        expect(page.reports()).toHaveLength(1);
+        api.list.mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'x'));
+        api.context = async () => {
+          if (now === 'refused') throw new ApiError(403, 'NO_ACCESS', 'x');
+          return { ...context, offices: [], roles: [] };
+        };
+        await page.loadLibrary();
+        fixture.detectChanges();
+        expect(page.context()).toBeNull();
+        expect(page.reports()).toEqual([]);
+        expect(words(el)).toContain('The reports did not load.');
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+      }
+    });
+  });
   it('offers only earlier reports of the same kind, area and length to compare with', async () => {
     const longer = saved('longer', 'damage', 1);
     longer.manifest.params.from = '2026-10-10T00:00:00Z';
@@ -870,6 +939,29 @@ describe('Reports: six cards, one place to make a report', () => {
     page.setParam('from', new Date(Date.now() - 3 * 86400000).toISOString());
     await page.generate();
     expect(generate).toHaveBeenCalledOnce();
+  });
+  it('E4 (25 Dec 2026): says that an Incidents report takes the next SitRep number, before it is made', async () => {
+    const { fixture, page, el } = await library([], { make: 'situation' });
+    const box = () => words(el.querySelector('app-report-pop'));
+    const says = 'An Incidents report counts as the disaster’s next SitRep: it takes the next number';
+    expect(box()).toContain(says + ', and the time to the next one starts again. The SitRep itself is made on the disaster’s page.');
+    const link = Array.from(el.querySelectorAll('app-report-pop a')).find((a) => words(a) === 'the disaster’s page')!;
+    expect(link.getAttribute('href')).toBe('/sakuna/disasters/event?tab=sitreps');
+    // No disaster chosen yet: nothing to open.
+    page.setParam('event_id', '');
+    fixture.detectChanges();
+    expect(box()).toContain('is made on the disaster’s page.');
+    expect(el.querySelector('app-report-pop a')).toBeNull();
+    // The other kinds take no number.
+    page.setKind('damage');
+    fixture.detectChanges();
+    expect(box()).not.toContain('SitRep');
+  });
+  it('E4: nothing is due again for a disaster that has ended', async () => {
+    const { el } = await library([], { make: 'situation' }, [], {
+      events: [{ id: 'event', name: 'Synthetic event', started_on: '2026-10-15', state: 'completed', open: false, ended_on: '2026-10-20' }],
+    });
+    expect(words(el.querySelector('app-report-pop'))).toContain('SitRep: it takes the next number. The SitRep itself');
   });
   it('keeps the past cut-off under More options, open once it is used', async () => {
     const { fixture, page, el } = await library([], { make: 'damage' });

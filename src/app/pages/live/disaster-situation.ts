@@ -1,4 +1,5 @@
 import { signalsNamed } from '../../core/advisory-drafts';
+import { CentresInside, listed, placesOf } from '../../core/centres-inside';
 import { dayTime, fmtDate } from '../../core/dates';
 import {
   DisasterItem,
@@ -21,14 +22,6 @@ import { isClosed } from './incident-map';
 import { NOT_IN_ACCESS } from '../../core/refused-read';
 import { operationStatus } from './relief-operations';
 
-/** Centers now, for the person's barangays (the server does not split them by disaster). */
-export interface CentresNow {
-  people: number | null;
-  families: number | null;
-  open: number;
-  left: number | null;
-  fullest: { name: string; present: number | null; capacity: number | null }[];
-}
 /** One relief operation of the disaster, with the families handed out to (null when it could not be counted). */
 export interface ReliefNow {
   op: ReliefCycle;
@@ -46,9 +39,12 @@ export interface AdvisoryNow {
  */
 export interface Situation {
   item: DisasterItem;
+  /** When `item` was read, if it could not be read again for this sheet (E5): its own figures are as of then. */
+  asOf?: number | null;
   incidents: RegisterItem[] | null;
   incMore: boolean;
-  centres: CentresNow | null;
+  /** Centers now, for the person's barangays (the server does not split them by disaster). */
+  centres: CentresInside | null;
   centresSay: string;
   relief: ReliefNow[] | null;
   reliefSay: string;
@@ -98,9 +94,39 @@ export function nextSitrepLine(item: DisasterItem, now = Date.now()): string {
     : no + 'due ' + dayTime(sr.next_due_at, now) + ', ' + untilText(sr.next_due_at, now) + every;
 }
 
+/** "25 Dec, 2:10 PM": when the disaster's own figures were read, on a sheet they could not be read again for; else ''. */
+const readOn = (s: Situation, now: number) => (s.asOf ? dayTime(s.asOf, now) : '');
+/**
+ * E5 (25 Dec 2026): on a weak signal the disaster itself could not be read again, and a sheet printed at 9 PM gave the
+ * signal level, incidents, damage and next SitRep of 2 PM as those of now. It says from when they are; the parts that
+ * hold such a figure say it too.
+ */
+function oldLine(s: Situation, now: number): string {
+  const was = readOn(s, now),
+    f = s.item.figures;
+  if (!was) return '';
+  return (
+    'This disaster could not be read again when this was printed. From ' +
+    was +
+    ', and perhaps changed since: ' +
+    listed(
+      [
+        showsLevel(s.item.disaster) ? 'the signal level and state' : 'the state',
+        f.incidents ? 'the number of incidents' : '',
+        f.evacuees_recorded?.families || f.evacuees_recorded?.people ? 'the imported evacuee lists' : '',
+        f.damage ? 'the damage figures' : '',
+        s.item.sitrep ? 'the next SitRep' : '',
+      ].filter(Boolean),
+      5,
+    ) +
+    '.'
+  );
+}
+
 function incidentParts(s: Situation, now: number): PrintSection[] {
   const inc = s.item.figures.incidents,
-    rows = s.incidents;
+    rows = s.incidents,
+    was = readOn(s, now);
   if (!inc && !rows) {
     return [{ title: 'Incidents', heads: ['Phase', 'Reports'], rows: [], empty: NOT_MINE }];
   }
@@ -125,7 +151,7 @@ function incidentParts(s: Situation, now: number): PrintSection[] {
     {
       title: 'Incidents by phase',
       lines: [
-        inc ? num(inc.open) + ' open of ' + num(inc.total) + ' linked to this disaster' : '',
+        inc ? num(inc.open) + ' open of ' + num(inc.total) + ' linked to this disaster' + (was ? ', as read on ' + was : '') : '',
         s.incMore ? 'Phases counted from the newest ' + num(all.length) + ' linked reports' : '',
       ],
       heads: ['Phase', 'Reports'],
@@ -141,41 +167,78 @@ function incidentParts(s: Situation, now: number): PrintSection[] {
   ];
 }
 
-function centresPart(s: Situation): PrintSection {
+/** The centers named on the sheet, so it stays about one page. */
+const FULLEST = 5;
+/**
+ * E1 and EC-1 (25 Dec 2026): the Mayor read "No one is in a center now" while a center whose approval had ended held 60
+ * people. Everyone checked in is counted, and what the count leaves out is said (core/centres-inside.ts). The families on
+ * the disaster's imported evacuee list stand beside it, as on the Evacuation tab and in a SitRep.
+ */
+function centresPart(s: Situation, now: number): PrintSection {
   const c = s.centres,
-    fig = (v: number | null, one: string, many: string) => (v === null ? 'Not counted ' + many : num(v) + ' ' + (v === 1 ? one : many));
+    lists = s.item.figures.evacuees_recorded,
+    was = readOn(s, now),
+    inside = (c?.centres ?? []).filter((x) => (x.present ?? 0) > 0),
+    fig = (v: number | null, one: string, many: string) => (v === null ? 'Not counted ' + many : num(v) + ' ' + (v === 1 ? one : many)),
+    lines: string[] = [];
+  if (c)
+    lines.push(
+      (c.floor && c.people !== null ? 'At least ' : '') +
+        fig(c.people, 'person', 'people') +
+        ' · ' +
+        fig(c.families, 'family', 'families') +
+        (c.open === null ? '' : ' · ' + num(c.open) + (c.open === 1 ? ' open center' : ' open centers')) +
+        (c.left === null ? '' : ' · ' + fig(c.left, 'place', 'places') + ' left'),
+      ...c.printNotes,
+    );
+  if (lists && (lists.families > 0 || lists.people > 0))
+    lines.push(
+      'Evacuees on record (imported lists): ' +
+        fig(lists.families, 'family', 'families') +
+        ' · ' +
+        fig(lists.people, 'person', 'people') +
+        (was ? ', as read on ' + was : '') +
+        (c ? ', kept apart from the count above' : ''),
+    );
+  if (c)
+    lines.push(
+      (s.ownArea
+        ? 'Only the centers in ' + s.ownArea + ', not the whole municipality, and not only for this disaster.'
+        : c.complete
+          ? 'All centers in the municipality, not only for this disaster.'
+          : 'Not only for this disaster.') +
+        (inside.length > FULLEST
+          ? ' The ' + FULLEST + ' fullest of the ' + num(inside.length) + ' centers with people inside:'
+          : inside.length
+            ? ' Fullest first:'
+            : ''),
+    );
   return {
     title: 'People in evacuation centers',
-    lines: c
-      ? [
-          fig(c.people, 'person', 'people') +
-            ' · ' +
-            fig(c.families, 'family', 'families') +
-            ' · ' +
-            num(c.open) +
-            (c.open === 1 ? ' open center' : ' open centers') +
-            (c.left === null ? '' : ' · ' + fig(c.left, 'place', 'places') + ' left'),
-          (s.ownArea ? 'Only the centers in ' + s.ownArea + ', not the whole municipality, and' : 'All centers in the municipality,') +
-            ' not only for this disaster. Fullest first:',
-        ]
-      : [],
+    lines,
     heads: ['Center', 'People inside', 'Capacity'],
-    rows: (c?.fullest ?? []).map((x) => [
-      x.name,
-      x.present === null ? 'Not counted' : num(x.present),
-      x.capacity === null ? 'Not set' : num(x.capacity),
-    ]),
-    empty: c ? (s.ownArea ? 'No one is in a center in ' + s.ownArea + ' now.' : 'No one is in a center now.') : s.centresSay || NOT_MINE,
+    rows: inside.slice(0, FULLEST).map((x) => [x.name, num(x.present ?? 0), placesOf(x)]),
+    empty: !c
+      ? s.centresSay || NOT_MINE
+      : c.people
+        ? 'The centers could not be listed.'
+        : c.complete
+          ? 'No one is in a center' + (s.ownArea ? ' in ' + s.ownArea : '') + ' now.'
+          : c.people === null
+            ? 'The people in the centers could not be counted.'
+            : 'No one is in the centers counted here.',
   };
 }
 
-function damagePart(s: Situation): PrintSection {
+function damagePart(s: Situation, now: number): PrintSection {
   const d = s.item.figures.damage,
+    was = readOn(s, now),
     known = (v: number | null) => (v === null ? 'Not counted' : num(v));
   return {
     title: 'Damage by barangay (validated reports)',
     lines: d
       ? [
+          was ? 'As read on ' + was : '',
           num(d.validated) +
             ' of ' +
             num(d.assessments) +
@@ -265,11 +328,11 @@ export function situationSheet(s: Situation, by: string, now = Date.now()): Prin
   ].join(' · ');
   return {
     title: d.name + ': situation now',
-    lines: [head, nextSitrepLine(s.item, now)],
+    lines: [head, nextSitrepLine(s.item, now), oldLine(s, now)],
     heads: [],
     rows: [],
     empty: '',
     by,
-    sections: [...incidentParts(s, now), centresPart(s), damagePart(s), reliefPart(s), advisoryPart(s, now)],
+    sections: [...incidentParts(s, now), centresPart(s, now), damagePart(s, now), reliefPart(s), advisoryPart(s, now)],
   };
 }

@@ -1,4 +1,6 @@
-import { addDays, addWorkingDays, finalReports, finalSitrep } from './final-reports';
+import { ApiError } from './api-client';
+import type { ExecutiveApi, ExecutiveKind } from './executive-api';
+import { addDays, addWorkingDays, addedAfterDue, finalReports, finalSitrep, savedReports } from './final-reports';
 
 // DR-74 (Sakuna data review, 24 Dec 2026): completing a disaster lists the final reports and their due dates.
 describe('DR-74: the final reports of a completed disaster', () => {
@@ -72,5 +74,62 @@ describe('DR-74: the final reports of a completed disaster', () => {
     });
     // Not known (completed before the server kept it): the rule above stays.
     expect(finalSitrep('2026-09-30', reports, corrected, null)).toEqual({ check: 'SitRep 4' });
+  });
+
+  describe('E6 (25 Dec 2026): the DSWD and OCD reports already made in Reports', () => {
+    const at = (id: string, kind: ExecutiveKind, created_at: string) => ({ id, kind, created_at });
+    // It ended on 30 Sep and was marked completed on 2 Oct at 1:00 PM in Manila.
+    const finals = (...saved: ReturnType<typeof at>[]) => finalReports('2026-09-30', [], '', '2026-10-02T05:00:00Z', saved);
+
+    it('are made once one was saved after the disaster was completed; one from between is to check', () => {
+      const [, dromic, ocd] = finals(
+        at('during', 'evacuation', '2026-09-29T02:00:00Z'),
+        at('final', 'evacuation', '2026-10-02T17:00:00Z'),
+        at('between', 'afteraction', '2026-10-01T02:00:00Z'),
+        at('other', 'damage', '2026-10-03T02:00:00Z'),
+      );
+      expect(dromic).toMatchObject({ made: '3 Oct 2026', id: 'final', due: '2026-10-20' });
+      expect(ocd).toMatchObject({ check: 'the one of 1 Oct 2026', id: 'between' });
+      expect(ocd.made).toBeUndefined();
+      expect(ocd.basis).toContain('Open the one of 1 Oct 2026 and check that it is the final one. If not, make a new one.');
+    });
+    it('are still asked for when the only ones are from before the end', () => {
+      const [, dromic, ocd] = finals(at('that-day', 'evacuation', '2026-09-30T02:00:00Z'));
+      expect([dromic.made, dromic.check, dromic.id, ocd.made]).toEqual([undefined, undefined, undefined, undefined]);
+    });
+    it('are not asked for when the disaster was added here after they were due', () => {
+      expect(addedAfterDue('2024-08-14', '2026-12-24T02:00:00Z')).toBe(true);
+      expect(addedAfterDue('2026-12-20', '2026-12-24T02:00:00Z')).toBe(false);
+    });
+    it('reads every page of the list, and says when it could not read them all', async () => {
+      const page = (id: string, next_cursor: string | null) => ({
+        items: [{ id, created_at: '2026-10-03T02:00:00Z', manifest: { kind: 'evacuation' } }],
+        next_cursor,
+      });
+      const list = vi.fn();
+      const offices = [{ id: 'o1', name: 'Sample office' }];
+      const api = (has = offices) =>
+        ({ context: async () => ({ offices: has, barangays: [{ id: 'b1', name: 'Bangad' }] }), list }) as unknown as Pick<
+          ExecutiveApi,
+          'context' | 'list'
+        >;
+      const ids = async () => {
+        const { state, reports } = await savedReports(api(), 'd1');
+        return [state, reports.map((r) => r.id)];
+      };
+      list.mockResolvedValueOnce(page('a', 'next')).mockResolvedValueOnce(page('b', null));
+      expect(await ids()).toEqual(['read', ['a', 'b']]);
+      expect(list.mock.calls).toEqual([
+        [{ event_id: 'd1', office_ids: ['o1'], barangay_ids: ['b1'] }, undefined],
+        [{ event_id: 'd1', office_ids: ['o1'], barangay_ids: ['b1'] }, 'next'],
+      ]);
+      list.mockResolvedValueOnce(page('a', 'next')).mockRejectedValueOnce(new ApiError(403, 'SOURCE_OFFICE_OUT_OF_SCOPE', 'x'));
+      expect(await ids()).toEqual(['part', ['a']]);
+      list.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x'));
+      expect(await ids()).toEqual(['failed', []]);
+      list.mockClear();
+      expect(await savedReports(api([]), 'd1')).toEqual({ state: 'none', reports: [] });
+      expect(list).not.toHaveBeenCalled();
+    });
   });
 });

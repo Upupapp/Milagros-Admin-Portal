@@ -8,6 +8,7 @@ import { ApiError } from '../../core/api-client';
 import { Clock } from '../../core/clock';
 import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, DisasterEnds, PinnedDisasters } from '../../core/disasters-api';
 import { Disasters, day, disasterViews, endRefusal } from './disasters';
+import { ExecutiveApi } from '../../core/executive-api';
 import { IncidentRegisterApi, RegisterItem } from '../../core/incident-register-api';
 import { SakunaAnalyticsApi } from '../../core/sakuna-analytics-api';
 import { ReliefApi, ReliefCycle } from '../../core/relief-api';
@@ -204,6 +205,11 @@ async function setup(
   };
   const relief = { cycles: vi.fn().mockResolvedValue({ items: opts.relief ?? [], next_cursor: null }) };
   const intake = { queue: vi.fn().mockResolvedValue({ items: [], next_cursor: null }) };
+  /** The reports saved in Reports, for the final reports of a completed disaster. */
+  const reports = {
+    context: vi.fn().mockResolvedValue({ offices: [{ id: 'o1', name: 'Sample office' }], barangays: [{ id: 'b1', name: 'Bangad' }] }),
+    list: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+  };
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
@@ -227,6 +233,7 @@ async function setup(
       { provide: SakunaAnalyticsApi, useValue: analytics },
       { provide: ReliefApi, useValue: relief },
       { provide: ReliefIntakeApi, useValue: intake },
+      { provide: ExecutiveApi, useValue: reports },
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -242,7 +249,7 @@ async function setup(
     await harness.navigateByUrl(url);
     await new Promise((r) => setTimeout(r));
   };
-  return { harness, page, api, pinned, el, text, go, register, analytics, relief, intake };
+  return { harness, page, api, pinned, el, text, go, register, analytics, relief, intake, reports };
 }
 
 describe('Sakuna step 2: Disasters', () => {
@@ -644,7 +651,7 @@ describe('Sakuna step 2: Disasters', () => {
     expect(s.el().querySelector('#dz-h-middle')!.closest('label')!.querySelector('.ferr')).toBeNull();
   });
 
-  it('shows the SitReps on a disaster, generates one in a click, and still links the full situation report', async () => {
+  it('shows the SitReps on a disaster, generates one in a click, and still links the Incidents report', async () => {
     const s = await setup({
       url: '/sakuna/disasters/d1?tab=sitreps',
       who: person({ 'Reports & executive': ['View', 'Generate reports', 'Manage disasters'] }),
@@ -655,8 +662,10 @@ describe('Sakuna step 2: Disasters', () => {
     expect(links.map((a) => a.textContent!.trim())).toEqual(['SitRep 2', 'SitRep 1']);
     expect(links[0]!.getAttribute('href')).toBe('/sakuna/disasters/d1/sitreps/r2');
     expect(links[1]!.getAttribute('href')).toBe('/sakuna/reports-and-executive/library?snapshot=r1');
-    const builder = Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent?.trim() === 'build a situation report')!;
+    // E4 (25 Dec 2026): it was called "a fuller report", and nothing said that it takes a SitRep number.
+    const builder = Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent?.trim() === 'make an Incidents report')!;
     expect(builder.getAttribute('href')).toBe('/sakuna/reports-and-executive/library?make=situation&event=d1&from=2026-09-24T03:00:00Z');
+    expect(s.text()).toContain('it takes the next SitRep number too, and the time to the next one starts again.');
     const router = TestBed.inject(Router);
     const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     Array.from(s.el().querySelectorAll('button'))
@@ -1180,12 +1189,16 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
       (a) => a.textContent!.trim() + ' ' + a.getAttribute('href'),
     );
     expect(items).toEqual([
+      '2 of 4 damage reports aren’t validated yet, so their families won’t be in the final SitRep /sakuna/damage-and-needs?event=d1',
       '2 incident reports linked to it are still open /sakuna/incident-reports?event=d1&status=open',
       '30 people are still in evacuation centers (all centers, not only for this disaster) /sakuna/evacuation-centres?status=in-use',
       // Matrix S S2.82: the one open operation is named and opens itself.
       'Sample relief o1, its relief operation, is still open /sakuna/relief-and-logistics/operations/o1',
       '2 advisories are still in effect (all advisories, not only for this disaster) /sakuna/advisories-and-alerts',
     ]);
+    // DMG-1: the damage reports come first; what is said about the others isn't true of them.
+    expect(s.text()).toContain('Have the damage reports sent and validated first; the final SitRep counts only validated ones.');
+    expect(s.text()).toContain('The others stay open after the disaster is completed: close them on their own pages.');
     // Matrix S S2.82: the final reports' due dates are said before completing.
     expect(s.el().querySelector('#dz-done-finals')!.textContent).toMatch(
       /^Completing it today starts the final reports: the final SitRep now, the DROMIC terminal report by \d{1,2} \w{3} \d{4} and the lessons-learned report by \d{1,2} \w{3} \d{4}\.$/,
@@ -1360,17 +1373,164 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     });
   });
 
+  describe('E4 (25 Dec 2026): an Incidents report made in Reports takes a SitRep number too', () => {
+    const made = (number: number, kind: 'sitrep' | 'report' = 'sitrep') => ({
+      id: 'r' + number,
+      number,
+      created_at: '2026-09-24T02:00:00Z',
+      kind,
+    });
+    const open = (count: number, reports: ReturnType<typeof made>[], actions = ['View']) =>
+      setup({
+        url: '/sakuna/disasters/d1?tab=sitreps',
+        who: person({ 'Reports & executive': actions }),
+        one: item(disaster(), 120, sitrep({ count, reports })),
+      });
+    const missing = 'listed here:';
+
+    it('says which ones they are, and which numbers this person can’t see', async () => {
+      const s = await open(5, [made(5), made(3, 'report'), made(2), made(1)]);
+      const under = Array.from(s.el().querySelectorAll('.timeline li span')).map((x) => x.textContent!);
+      expect(under.map((x) => x.startsWith('Incidents report · '))).toEqual([false, true, false, false]);
+      expect(s.text()).toContain('SitRep 4 isn’t listed here: it is an Incidents report you can’t open with your access.');
+    });
+    it('never says that none is filed when the ones filed can’t be opened', async () => {
+      const s = await open(3, []);
+      expect(s.text()).toContain('No SitRep you can open is filed for this disaster yet.');
+      expect(s.text()).toContain('SitReps 1, 2 and 3 aren’t listed here: they are Incidents reports you can’t open with your access.');
+      TestBed.resetTestingModule();
+      const none = await open(0, []);
+      expect(none.text()).toContain('No SitRep is filed for this disaster yet.');
+      expect(none.text()).not.toContain(missing);
+    });
+    it('says nothing of the older ones the list leaves out, nor of one filed since that could not be read', async () => {
+      const latest = Array.from({ length: 12 }, (_, i) => made(20 - i));
+      expect((await open(20, latest)).text()).not.toContain(missing);
+      TestBed.resetTestingModule();
+      const s = await open(2, [made(2), made(1)], ['View', 'Generate reports', 'Manage disasters']);
+      s.api.createSitrep.mockRejectedValueOnce(
+        new ApiError(409, 'SITREP_ALREADY_MADE', 'x', { count: 3, latest: { id: 'r3', number: 3, by_name: 'MDRRMO Staff 2' } }),
+      );
+      s.api.get.mockRejectedValue(new ApiError(0, 'NETWORK', 'Network error'));
+      press(s, 'Generate SitRep');
+      await until(() => s.text().includes('SitRep 3 was made by MDRRMO Staff 2'));
+      expect(s.text()).not.toContain(missing);
+    });
+  });
+
+  /** The disaster with every incident closed and `validated` of its 4 damage reports validated. */
+  const quiet = (validated = 4) => {
+    const it = item(disaster());
+    it.figures.incidents = { total: 1, open: 0, by_barangay: [] };
+    it.figures.damage = { ...it.figures.damage!, validated };
+    return it;
+  };
+  const openList = (s: { el: () => HTMLElement }) =>
+    Array.from(s.el().querySelectorAll('[aria-label="Still open"] li')).map((li) => li.textContent!.trim());
+
   it('FI-21: with nothing open the person can see, it says so', async () => {
-    const quiet = item(disaster());
-    quiet.figures.incidents = { total: 1, open: 0, by_barangay: [] };
     const s = await setup({
       url: '/sakuna/disasters/d1',
       who: person({ 'Reports & executive': ['View', 'Manage disasters'] }),
-      one: quiet,
+      one: quiet(),
     });
     button(s, 'Mark as completed')!.click();
     await until(() => s.text().includes('Nothing you can see is still open.'));
     expect(s.relief.cycles).not.toHaveBeenCalled();
+  });
+
+  it('DMG-1 and O4 (25 Dec 2026): Mark as completed lists the damage reports not validated yet, and what to do first', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      who: person({ 'Reports & executive': ['View', 'Manage disasters'], 'Damage & needs': ['View'] }),
+      one: quiet(2),
+    });
+    button(s, 'Mark as completed')!.click();
+    await until(() => openList(s).length > 0);
+    expect(openList(s)).toEqual(['2 of 4 damage reports aren’t validated yet, so their families won’t be in the final SitRep']);
+    expect(s.el().querySelector('[aria-label="Still open"] a')!.getAttribute('href')).toBe('/sakuna/damage-and-needs?event=d1');
+    expect(s.text()).toContain('Have the damage reports sent and validated first; the final SitRep counts only validated ones.');
+    // Closing a damage report after the disaster is completed is not possible on a newer server.
+    expect(s.text()).not.toContain('open after the disaster is completed');
+    expect(s.text()).not.toContain('Nothing you can see');
+    // Another one was validated meanwhile: asked again, the page counts anew.
+    button(s, 'Keep it open')!.click();
+    s.api.get.mockResolvedValue(quiet(3));
+    button(s, 'Mark as completed')!.click();
+    await until(() => openList(s).join().includes('1 of 4'));
+    expect(openList(s)).toEqual(['1 of 4 damage reports isn’t validated yet, so its families won’t be in the final SitRep']);
+    button(s, 'Keep it open')!.click();
+    s.api.get.mockResolvedValue(quiet());
+    button(s, 'Mark as completed')!.click();
+    await until(() => s.text().includes('Nothing you can see is still open.'));
+  });
+
+  describe('finding 9 (25 Dec 2026): Mark as completed when something could not be checked', () => {
+    const NONE_IN = { ...MANAGED, data: { ...MANAGED.data, present_people: 0, present_families: 0, by_centre: [] } };
+    const opened = (one = quiet()) =>
+      setup({
+        url: '/sakuna/disasters/d1',
+        who: everyone(),
+        one,
+        centres: { managed: NONE_IN },
+        advisories: { ...ADVISORIES, in_effect_items: [] },
+      });
+    const down = () => new ApiError(503, 'UNAVAILABLE', 'x');
+
+    it('names what failed, and Try again reads only that, keeping the end date typed', async () => {
+      const s = await opened();
+      s.relief.cycles.mockRejectedValue(down());
+      press(s, 'Mark as completed');
+      await until(() => s.text().includes('The relief operations could not be checked, so something may still be open.'));
+      expect(s.text()).not.toContain('Nothing you can see');
+      setEnd(s, '2026-09-26');
+      s.relief.cycles.mockResolvedValue({ items: [op('o1')], next_cursor: null });
+      const others = () => [s.api.get, s.analytics.centres, s.analytics.advisories].map((f) => f.mock.calls.length);
+      const before = others();
+      press(s, 'Try again');
+      await until(() => openList(s).length > 0);
+      expect(openList(s)).toEqual(['Sample relief o1, its relief operation, is still open']);
+      expect(s.text()).not.toContain('could not be checked');
+      expect(others()).toEqual(before);
+      expect(s.el().querySelector<HTMLInputElement>('#dz-ended')!.value).toBe('2026-09-26');
+    });
+
+    it('says it beside a list that isn’t empty too, for the disaster’s own figures as well', async () => {
+      const s = await opened(quiet(2));
+      s.api.get.mockRejectedValue(down());
+      s.analytics.centres.mockRejectedValue(down());
+      s.analytics.advisories.mockRejectedValue(down());
+      press(s, 'Mark as completed');
+      await until(() => openList(s).length > 0);
+      expect(openList(s)[0]).toContain('2 of 4 damage reports aren’t validated yet');
+      expect(s.text()).toContain(
+        'The incident and damage reports, the people in evacuation centers and the advisories in effect could not be checked, so more may still be open.',
+      );
+    });
+
+    it('a read the server refuses is outside the person’s access, not one that failed', async () => {
+      const s = await opened();
+      s.relief.cycles.mockRejectedValue(new ApiError(403, 'RELIEF_OFFICE_UNASSIGNED', 'x'));
+      press(s, 'Mark as completed');
+      await until(() => s.text().includes('Nothing you can see is still open.'));
+      expect(s.text()).not.toContain('could not be checked');
+    });
+
+    it('asked again before the first answers came, it waits for the newer ones', async () => {
+      const s = await opened();
+      const answers: ((v: { items: ReliefCycle[]; next_cursor: null }) => void)[] = [];
+      s.relief.cycles.mockImplementation(() => new Promise((r) => answers.push(r)));
+      press(s, 'Mark as completed');
+      press(s, 'Keep it open');
+      press(s, 'Mark as completed');
+      await until(() => answers.length === 2);
+      answers[0]({ items: [], next_cursor: null });
+      await new Promise((r) => setTimeout(r));
+      expect(s.text()).toContain('Checking what is still open…');
+      answers[1]({ items: [op('o1')], next_cursor: null });
+      await until(() => openList(s).length > 0);
+      expect(openList(s)).toEqual(['Sample relief o1, its relief operation, is still open']);
+    });
   });
 
   it('FI-18: Print situation now prints one page with every part, from what the page reads', async () => {
@@ -1410,6 +1570,67 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     expect(s.intake.queue).toHaveBeenCalledWith(expect.objectContaining({ cycle_id: 'o1', stage: 'given_out' }), undefined);
   });
 
+  describe('E5 (25 Dec 2026): the Mayor’s sheet when the disaster itself can’t be read again', () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const lines = (selector: string) =>
+      Array.from(document.querySelectorAll('body > .print-sheet ' + selector + ' .ps-line')).map((l) => l.textContent);
+    const OLD = /could not be read again|as read on/i;
+
+    it('says from when its signal, incidents, damage and next SitRep are, and nothing of the kind once it was read', async () => {
+      const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+      vi.setSystemTime(new Date('2026-12-25T06:10:00Z')); // 2:10 PM in Milagros
+      const one = item(disaster());
+      one.figures.evacuees_recorded = { families: 120, people: 480 };
+      const s = await setup({ url: '/sakuna/disasters/d1', who: everyone(), centres: { managed: MANAGED }, one });
+      await until(() => s.text().includes('Sample flood advisory'));
+      const said = vi.spyOn(TestBed.inject(Toasts), 'info');
+      // 9 PM, on a weak signal: the disaster itself gives no answer, the other parts do.
+      vi.setSystemTime(new Date('2026-12-25T13:00:00Z'));
+      s.api.get.mockRejectedValue(new ApiError(503, 'UNAVAILABLE', 'x'));
+      button(s, 'Print situation now')!.click();
+      await until(() => print.mock.calls.length === 1);
+      expect(lines('.ps-head').at(-1)).toBe(
+        'This disaster could not be read again when this was printed. From 25 Dec, 2:10 PM, and perhaps changed since: the signal level and state, the number of incidents, the imported evacuee lists, the damage figures and the next SitRep.',
+      );
+      const parts = lines('.ps-section');
+      expect(parts).toContain('2 open of 3 linked to this disaster, as read on 25 Dec, 2:10 PM');
+      expect(parts).toContain('As read on 25 Dec, 2:10 PM');
+      expect(parts).toContain(
+        'Evacuees on record (imported lists): 120 families · 480 people, as read on 25 Dec, 2:10 PM, kept apart from the count above',
+      );
+      await until(() => said.mock.calls.length > 0);
+      expect(said.mock.calls[0][0]).toContain('Print it again when the signal is back.');
+      // The signal is back: everything on the sheet is of now.
+      s.api.get.mockResolvedValue(item(disaster({ level: 'signal_4' })));
+      await until(() => button(s, 'Print situation now')?.disabled === false);
+      button(s, 'Print situation now')!.click();
+      await until(() => print.mock.calls.length === 2);
+      expect(lines('.ps-head')[0]).toContain('Signal no. 4');
+      expect(document.querySelector('body > .print-sheet')!.textContent).not.toMatch(OLD);
+      expect(said).toHaveBeenCalledOnce();
+    });
+
+    it('another disaster opened before the reads came back is not printed under the first one’s parts', async () => {
+      const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+      const s = await setup({ url: '/sakuna/disasters/d1', who: everyone(), relief: [op('o1')] });
+      await until(() => s.text().includes('Sample flood advisory'));
+      const page = s.page as unknown as { printing: () => boolean };
+      let answer: (v: DisasterItem) => void = () => {};
+      s.api.get.mockReturnValueOnce(new Promise((r) => (answer = r)));
+      button(s, 'Print situation now')!.click();
+      await until(() => page.printing());
+      s.api.get.mockResolvedValue(item(disaster({ id: 'd2', name: 'Sample storm two' })));
+      await s.go('/sakuna/disasters/d2');
+      await until(() => s.text().includes('Sample storm two'));
+      answer(item(disaster()));
+      await until(() => !page.printing());
+      expect(print).not.toHaveBeenCalled();
+    });
+  });
+
   it('D2 (25 Dec 2026): the Mayor’s sheet says whose relief operations it lists, and that there is none only for the Super Admin', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => {});
     /** The relief part of the sheet, as this person prints it. */
@@ -1446,12 +1667,114 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     const asked = async (who: Person) => {
       const s = await setup({ url: '/sakuna/disasters/d1', who });
       button(s, 'Mark as completed')!.click();
-      await until(() => /They stay open after|Nothing you can see is still open/.test(s.text()));
+      await until(() => /stay open after the disaster is completed|Nothing you can see is still open/.test(s.text()));
       return s.text();
     };
     expect(await asked(everyone())).toContain(line);
     TestBed.resetTestingModule();
     expect(await asked({ ...everyone(), superAdmin: true })).not.toContain(line);
+  });
+
+  /** Tawad Covered Court's approval ended: the approved count names it, and only the check-ins hold its 60 people. */
+  const ENDED = {
+    ...MANAGED,
+    status: 'partial',
+    data: {
+      ...MANAGED.data,
+      basis: 'lgu_wide',
+      excluded: [{ centre_id: 'court', label: 'Tawad Covered Court', reasons: ['SOURCE_ENDED'] }],
+    },
+  };
+  const CHECKED_IN = {
+    status: 'available',
+    reasons: [],
+    complete: true,
+    checked_at: '',
+    data: {
+      scope: 'your_evacuation_offices_and_barangays',
+      present_people: 90,
+      by_centre: [
+        { centre_id: 'a', name: 'Sample Center A', present_people: 5, present_families: 2 },
+        { centre_id: 'b', name: 'Sample Center B', present_people: 25, present_families: 6 },
+        { centre_id: 'court', name: 'Tawad Covered Court', present_people: 60, present_families: 14 },
+      ],
+    },
+  };
+  const IN_COURT = 'Includes 60 people in Tawad Covered Court, which can’t take new families now. Its places are not counted.';
+  const superAdmin = () => ({ ...everyone(), superAdmin: true });
+
+  it('E1 and EC-1 (25 Dec 2026): the Evacuation tab counts the people in a center whose approval ended', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters/d1?tab=evacuation',
+      who: superAdmin(),
+      centres: { managed: ENDED, roster: CHECKED_IN },
+    });
+    await until(() => s.text().includes('People inside'));
+    expect(
+      Array.from(s.el().querySelectorAll('.evnums div')).map(
+        (d) => d.querySelector('dt')!.textContent + ' ' + d.querySelector('dd')!.textContent!.trim(),
+      ),
+    ).toEqual(['People inside 90', 'Families 22', 'Open centers 2', 'Places left 50']);
+    expect(s.text()).toContain(IN_COURT);
+    expect(s.el().querySelector('[aria-label="Fullest centers"] li')!.textContent!.trim()).toBe('Tawad Covered Court60');
+    TestBed.resetTestingModule();
+    // Someone who is given no check-ins reads which center is left out.
+    const none = await setup({ url: '/sakuna/disasters/d1?tab=evacuation', who: everyone(), centres: { managed: ENDED } });
+    await until(() => none.text().includes('People inside, at least'));
+    expect(none.text()).toContain('Tawad Covered Court can’t take new families now and is not counted here, so more people may be inside.');
+    expect(none.text()).not.toContain('counted for the whole municipality');
+  });
+
+  it('E1 and EC-1: the Mayor’s sheet counts them too, names a center it can’t count, and shows the imported evacuee list', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    /** The part of the sheet about the centers, as this person prints it. */
+    const printed = async (who: Person, centres: object, one = item(disaster())) => {
+      print.mockClear();
+      const s = await setup({ url: '/sakuna/disasters/d1', who, centres, one });
+      await until(() => s.text().includes('Sample flood advisory'));
+      button(s, 'Print situation now')!.click();
+      await until(() => print.mock.calls.length > 0);
+      const part = document.querySelectorAll('body > .print-sheet .ps-section')[2];
+      expect(part.querySelector('h2')!.textContent).toBe('People in evacuation centers');
+      TestBed.resetTestingModule();
+      return { text: part.textContent!, cells: Array.from(part.querySelectorAll('tbody td')).map((d) => d.textContent) };
+    };
+    const all = await printed(superAdmin(), { managed: ENDED, roster: CHECKED_IN });
+    expect(all.text).toContain('90 people · 22 families · 2 open centers · 50 places left');
+    expect(all.text).toContain(IN_COURT);
+    expect(all.text).toContain('All centers in the municipality, not only for this disaster.');
+    expect(all.cells.slice(0, 3)).toEqual(['Tawad Covered Court', '60', 'Can’t take new families now']);
+    // Every center in use is left out, and this person is given no check-ins: that is not an empty town.
+    const nobody = {
+      ...ENDED,
+      data: { ...ENDED.data, present_people: 0, present_families: 0, by_centre: [] },
+    };
+    const blind = await printed(everyone(), { managed: nobody });
+    expect(blind.text).toContain('Tawad Covered Court can’t take new families now and is not counted here, so more people may be inside.');
+    expect(blind.text).toContain('The people in the centers could not be counted.');
+    expect(blind.text).not.toContain('No one is in a center');
+    expect(blind.text).not.toContain('All centers in the municipality');
+    // The families on the disaster's imported list, as on the Evacuation tab and in a SitRep.
+    const listed = item(disaster());
+    listed.figures.evacuees_recorded = { families: 120, people: 480 };
+    const lists = await printed(superAdmin(), { managed: MANAGED }, listed);
+    expect(lists.text).toContain('Evacuees on record (imported lists): 120 families · 480 people, kept apart from the count above');
+  });
+
+  it('E1 and EC-1: Mark as completed counts the people in a center whose approval ended, or asks to check it', async () => {
+    const asked = async (who: Person, centres: object) => {
+      const s = await setup({ url: '/sakuna/disasters/d1', who, centres });
+      button(s, 'Mark as completed')!.click();
+      await until(() => !!s.el().querySelector('[aria-label="Still open"]'));
+      const list = Array.from(s.el().querySelectorAll('[aria-label="Still open"] li')).map((li) => li.textContent!.trim());
+      TestBed.resetTestingModule();
+      return list;
+    };
+    const all = await asked(superAdmin(), { managed: ENDED, roster: CHECKED_IN });
+    expect(all).toContain('90 people are still in evacuation centers (all centers, not only for this disaster)');
+    const some = await asked(everyone(), { managed: ENDED });
+    expect(some).toContain('At least 30 people are still in evacuation centers (not only for this disaster)');
+    expect(some).toContain('The people in Tawad Covered Court could not be counted. Check that no one is inside.');
   });
 
   it('matrix S S2.69 (25 Dec 2026): Print situation now reads everything again, and marks an advisory naming an older signal', async () => {
@@ -1567,6 +1890,68 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     expect(morning).not.toContain('Made');
     const open = await setup({ url: '/sakuna/disasters/d1' });
     expect(open.el().querySelector('#dz-finals')).toBeNull();
+  });
+
+  describe('E6 (25 Dec 2026): the final reports stop being asked for once they are made', () => {
+    /** The page of a disaster completed on 30 Sep, once its saved reports were read. */
+    const finals = async (over: Partial<Disaster> = {}, extra: Partial<Person> = {}) => {
+      const s = await setup({
+        url: '/sakuna/disasters/d1',
+        who: person({ 'Reports & executive': ['View', 'Generate reports'] }, extra),
+        one: item(disaster({ state: 'completed', ended_on: '2026-09-30', completed_at: '2026-09-30T05:00:00Z', ...over })),
+      });
+      const card = () => s.el().querySelector('#dz-finals')!;
+      const words = () => card().textContent!.replace(/\s+/g, ' ');
+      const read = () => until(() => !words().includes('Checking which ones are made already…'));
+      await read();
+      return { ...s, card, words, read };
+    };
+
+    it('says which are made and by when they are to be sent, and opens them', async () => {
+      const s = await finals();
+      expect(s.words()).toContain('Was due 20 Oct 2026');
+      expect(s.words()).toContain('A report made for other offices or barangays doesn’t show as made here.');
+      const made = (id: string, kind: string) => ({ id, created_at: '2026-10-01T02:00:00Z', manifest: { kind } });
+      s.reports.list.mockResolvedValue({ items: [made('dswd', 'evacuation'), made('ocd', 'afteraction')], next_cursor: null });
+      await (s.page as unknown as { loadSaved: () => Promise<void> }).loadSaved();
+      const rows = Array.from(s.card().querySelectorAll('li')).map((l) => l.textContent!.replace(/\s+/g, ' '));
+      expect(rows[1]).toContain('Made: 1 Oct 2026');
+      expect(rows[1]).toContain('To DSWD, by 20 Oct 2026.');
+      expect(rows[2]).toContain('Made: 1 Oct 2026');
+      expect(s.words()).not.toContain('Was due');
+      expect(s.words()).not.toContain('doesn’t show as made here');
+      expect(
+        Array.from(s.card().querySelectorAll('a'))
+          .slice(1)
+          .map((a) => [a.textContent!.trim(), a.getAttribute('href')]),
+      ).toEqual([
+        ['Open the evacuation & relief report', '/sakuna/reports-and-executive/library?snapshot=dswd'],
+        ['Open the after-action report', '/sakuna/reports-and-executive/library?snapshot=ocd'],
+      ]);
+    });
+    it('says so when it can’t know: after a failed read with Try again, and with one barangay’s access', async () => {
+      const s = await finals();
+      s.reports.list.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+      await (s.page as unknown as { loadSaved: () => Promise<void> }).loadSaved();
+      expect(s.words()).toContain('Not every saved report could be checked, so one listed as due may be made already.');
+      // A date that has passed isn't marked as late while nobody could check.
+      expect(s.card().querySelector('.tone-rose')).toBeNull();
+      Array.from(s.card().querySelectorAll('button'))
+        .find((b) => b.textContent!.trim() === 'Try again')!
+        .click();
+      await s.read();
+      expect(s.words()).not.toContain('could be checked');
+      TestBed.resetTestingModule();
+      const one = await finals({}, { scope: ['Bangad'] });
+      expect(one.words()).toContain('With your access this page can’t tell whether the DSWD and OCD reports are made already.');
+      expect(one.reports.list).not.toHaveBeenCalled();
+    });
+    it('asks for none when the disaster was added here after they were due', async () => {
+      const s = await finals({ started_on: '2024-08-12', ended_on: '2024-08-14', completed_at: null });
+      expect(s.words()).toContain('This disaster was added here on 24 Sep 2026, after its final reports were due, so none is asked for.');
+      expect(s.words()).not.toContain('Was due');
+      expect(s.card().querySelector('a')!.getAttribute('href')).toBe('/sakuna/reports-and-executive/library?event=d1');
+    });
   });
 
   it('L1: a completed disaster offers a final SitRep and says what it is', async () => {
