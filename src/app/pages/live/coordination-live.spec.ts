@@ -182,6 +182,7 @@ describe('S10 connected screen boundaries', () => {
     page.setField('name', 'Second desk');
     page.setField('office_id', 'o1');
     page.setField('organization', 'Sample office');
+    page.setChoice('group', 'MDRRMO');
     page.setField('phone', '09170000000');
     create.mockRejectedValueOnce(new ApiError(409, 'DIRECTORY_CHANNEL_CONFLICT', 'taken'));
     page.save();

@@ -30,7 +30,7 @@ describe('family record local capture privacy', () => {
     x.reader.image.mockResolvedValue('MLG-EVAC-FAMILY1:00000000-0000-4000-8000-000000000001');
     await x.page.readImage(event());
     expect(x.decoded).toHaveBeenCalledOnce();
-    expect(x.page.message()).toContain('explicitly');
+    expect(x.page.message()).toBe('Code read.');
   });
   it('offers a readable/manual alternative after denied camera permission', async () => {
     const x = await setup();
