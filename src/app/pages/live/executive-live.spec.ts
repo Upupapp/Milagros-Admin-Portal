@@ -940,6 +940,29 @@ describe('Reports: six cards, one place to make a report', () => {
     await page.generate();
     expect(generate).toHaveBeenCalledOnce();
   });
+  it('E4 (25 Dec 2026): says that an Incidents report takes the next SitRep number, before it is made', async () => {
+    const { fixture, page, el } = await library([], { make: 'situation' });
+    const box = () => words(el.querySelector('app-report-pop'));
+    const says = 'An Incidents report counts as the disaster’s next SitRep: it takes the next number';
+    expect(box()).toContain(says + ', and the time to the next one starts again. The SitRep itself is made on the disaster’s page.');
+    const link = Array.from(el.querySelectorAll('app-report-pop a')).find((a) => words(a) === 'the disaster’s page')!;
+    expect(link.getAttribute('href')).toBe('/sakuna/disasters/event?tab=sitreps');
+    // No disaster chosen yet: nothing to open.
+    page.setParam('event_id', '');
+    fixture.detectChanges();
+    expect(box()).toContain('is made on the disaster’s page.');
+    expect(el.querySelector('app-report-pop a')).toBeNull();
+    // The other kinds take no number.
+    page.setKind('damage');
+    fixture.detectChanges();
+    expect(box()).not.toContain('SitRep');
+  });
+  it('E4: nothing is due again for a disaster that has ended', async () => {
+    const { el } = await library([], { make: 'situation' }, [], {
+      events: [{ id: 'event', name: 'Synthetic event', started_on: '2026-10-15', state: 'completed', open: false, ended_on: '2026-10-20' }],
+    });
+    expect(words(el.querySelector('app-report-pop'))).toContain('SitRep: it takes the next number. The SitRep itself');
+  });
   it('keeps the past cut-off under More options, open once it is used', async () => {
     const { fixture, page, el } = await library([], { make: 'damage' });
     const more = () => el.querySelector('details.more') as HTMLDetailsElement;

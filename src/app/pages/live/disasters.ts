@@ -434,12 +434,14 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                     }
                     @if (sr.reports.length) {
                       <ol class="timeline">@for (r of sr.reports; track r.id) {
-                        <li>@if (r.kind === 'sitrep') { <a [routerLink]="[base, it.disaster.id, 'sitreps', r.id]">SitRep {{ r.number }}</a> } @else { <a routerLink="/sakuna/reports-and-executive/library" [queryParams]="{ snapshot: r.id }">SitRep {{ r.number }}</a> }<span>{{ short(r.created_at) }}</span></li>
+                        <li>@if (r.kind === 'sitrep') { <a [routerLink]="[base, it.disaster.id, 'sitreps', r.id]">SitRep {{ r.number }}</a> } @else { <a routerLink="/sakuna/reports-and-executive/library" [queryParams]="{ snapshot: r.id }">SitRep {{ r.number }}</a> }<span>{{ (r.kind === 'report' ? 'Incidents report · ' : '') + short(r.created_at) }}</span></li>
                       }</ol>
-                    } @else { <p class="bempty">No SitRep is filed for this disaster yet.</p> }
+                    } @else { <p class="bempty">{{ sr.count ? 'No SitRep you can open is filed for this disaster yet.' : 'No SitRep is filed for this disaster yet.' }}</p> }
                     @if (sitrepOther(); as o) { <p class="note warn" role="status">{{ o.text }} @if (o.id) { <a [routerLink]="[base, it.disaster.id, 'sitreps', o.id]">Open SitRep {{ o.number }}</a>, or press the button again to make one more. } @else { Press the button again to make one more. }</p> }
                     @if (sitrepError()) { <p class="note bad" role="alert">{{ sitrepError() }}</p> }
-                    @if (canGenerate() && it.disaster.state !== 'completed') { <p class="bnote">A SitRep saves this disaster’s own figures now. For a fuller report, <a routerLink="/sakuna/reports-and-executive/library" [queryParams]="{ make: 'situation', event: it.disaster.id, from: sr.last_at ?? it.disaster.created_at }">build a situation report</a>.</p> }
+                    @if (notListed(sr) || (canGenerate() && it.disaster.state !== 'completed')) {
+                      <p class="bnote">{{ notListed(sr) }} @if (canGenerate() && it.disaster.state !== 'completed') { A SitRep saves this disaster’s own figures now. For the incidents alone, <a routerLink="/sakuna/reports-and-executive/library" [queryParams]="{ make: 'situation', event: it.disaster.id, from: sr.last_at ?? it.disaster.created_at }">make an Incidents report</a>: it takes the next SitRep number too, and the time to the next one starts again. }</p>
+                    }
                   </section>
                 } @else { <p class="bempty">SitReps need Reports &amp; executive access.</p> }
               </div>
@@ -713,6 +715,21 @@ export class Disasters {
           ', after you opened this page, so no other was made now.'
         : 'Another SitRep was filed for this disaster after you opened this page, so none was made now. It is in the list above.',
     });
+  }
+  /**
+   * E4 (25 Dec 2026): Incidents reports made in Reports take SitRep numbers too, and the server leaves out the ones this
+   * person can't open, so the list could go from SitRep 3 to 5 without a word. It sends the latest 12. After another
+   * SitRep was found and the page could not be read again, the newest number is not in the list for that reason only.
+   */
+  protected notListed(sr: DisasterSitrep): string {
+    const shown = sr.reports.map((r) => r.number),
+      last = this.sitrepOther() ? Math.max(0, ...shown) : sr.count,
+      gone: string[] = [];
+    for (let n = shown.length < 12 ? 1 : Math.min(...shown); n <= last; n++) if (!shown.includes(n)) gone.push(String(n));
+    if (!gone.length) return '';
+    return gone.length === 1
+      ? `SitRep ${gone[0]} isn’t listed here: it is an Incidents report you can’t open with your access.`
+      : `SitReps ${listed(gone)} aren’t listed here: they are Incidents reports you can’t open with your access.`;
   }
   protected readonly tiers = ['highest', 'middle', 'monitoring'] as const;
   protected readonly tierLabel = TIER_LABEL;

@@ -644,7 +644,7 @@ describe('Sakuna step 2: Disasters', () => {
     expect(s.el().querySelector('#dz-h-middle')!.closest('label')!.querySelector('.ferr')).toBeNull();
   });
 
-  it('shows the SitReps on a disaster, generates one in a click, and still links the full situation report', async () => {
+  it('shows the SitReps on a disaster, generates one in a click, and still links the Incidents report', async () => {
     const s = await setup({
       url: '/sakuna/disasters/d1?tab=sitreps',
       who: person({ 'Reports & executive': ['View', 'Generate reports', 'Manage disasters'] }),
@@ -655,8 +655,10 @@ describe('Sakuna step 2: Disasters', () => {
     expect(links.map((a) => a.textContent!.trim())).toEqual(['SitRep 2', 'SitRep 1']);
     expect(links[0]!.getAttribute('href')).toBe('/sakuna/disasters/d1/sitreps/r2');
     expect(links[1]!.getAttribute('href')).toBe('/sakuna/reports-and-executive/library?snapshot=r1');
-    const builder = Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent?.trim() === 'build a situation report')!;
+    // E4 (25 Dec 2026): it was called "a fuller report", and nothing said that it takes a SitRep number.
+    const builder = Array.from(s.el().querySelectorAll('a')).find((a) => a.textContent?.trim() === 'make an Incidents report')!;
     expect(builder.getAttribute('href')).toBe('/sakuna/reports-and-executive/library?make=situation&event=d1&from=2026-09-24T03:00:00Z');
+    expect(s.text()).toContain('it takes the next SitRep number too, and the time to the next one starts again.');
     const router = TestBed.inject(Router);
     const go = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     Array.from(s.el().querySelectorAll('button'))
@@ -1361,6 +1363,51 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
       await until(() => s.text().includes('SitRep 3 was made'));
       expect(s.api.createSitrep).toHaveBeenCalledTimes(1);
       expect(s.go).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('E4 (25 Dec 2026): an Incidents report made in Reports takes a SitRep number too', () => {
+    const made = (number: number, kind: 'sitrep' | 'report' = 'sitrep') => ({
+      id: 'r' + number,
+      number,
+      created_at: '2026-09-24T02:00:00Z',
+      kind,
+    });
+    const open = (count: number, reports: ReturnType<typeof made>[], actions = ['View']) =>
+      setup({
+        url: '/sakuna/disasters/d1?tab=sitreps',
+        who: person({ 'Reports & executive': actions }),
+        one: item(disaster(), 120, sitrep({ count, reports })),
+      });
+    const missing = 'listed here:';
+
+    it('says which ones they are, and which numbers this person can’t see', async () => {
+      const s = await open(5, [made(5), made(3, 'report'), made(2), made(1)]);
+      const under = Array.from(s.el().querySelectorAll('.timeline li span')).map((x) => x.textContent!);
+      expect(under.map((x) => x.startsWith('Incidents report · '))).toEqual([false, true, false, false]);
+      expect(s.text()).toContain('SitRep 4 isn’t listed here: it is an Incidents report you can’t open with your access.');
+    });
+    it('never says that none is filed when the ones filed can’t be opened', async () => {
+      const s = await open(3, []);
+      expect(s.text()).toContain('No SitRep you can open is filed for this disaster yet.');
+      expect(s.text()).toContain('SitReps 1, 2 and 3 aren’t listed here: they are Incidents reports you can’t open with your access.');
+      TestBed.resetTestingModule();
+      const none = await open(0, []);
+      expect(none.text()).toContain('No SitRep is filed for this disaster yet.');
+      expect(none.text()).not.toContain(missing);
+    });
+    it('says nothing of the older ones the list leaves out, nor of one filed since that could not be read', async () => {
+      const latest = Array.from({ length: 12 }, (_, i) => made(20 - i));
+      expect((await open(20, latest)).text()).not.toContain(missing);
+      TestBed.resetTestingModule();
+      const s = await open(2, [made(2), made(1)], ['View', 'Generate reports', 'Manage disasters']);
+      s.api.createSitrep.mockRejectedValueOnce(
+        new ApiError(409, 'SITREP_ALREADY_MADE', 'x', { count: 3, latest: { id: 'r3', number: 3, by_name: 'MDRRMO Staff 2' } }),
+      );
+      s.api.get.mockRejectedValue(new ApiError(0, 'NETWORK', 'Network error'));
+      press(s, 'Generate SitRep');
+      await until(() => s.text().includes('SitRep 3 was made by MDRRMO Staff 2'));
+      expect(s.text()).not.toContain(missing);
     });
   });
 

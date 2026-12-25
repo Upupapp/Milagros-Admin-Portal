@@ -34,6 +34,7 @@ import {
   NO_STATES,
   currentFirst,
   eventChoice,
+  isEnded,
   readDisasterStates,
   saysEnded,
   type DisasterStates,
@@ -365,6 +366,19 @@ export class LiveExecutivePage {
   });
   readonly currentScoped = computed(() => this.params().source_basis === 'current_scoped');
   readonly supportsCurrentScoped = computed(() => ['situation', 'vulnerability', 'evacuation'].includes(this.params().kind));
+  /**
+   * E4 (25 Dec 2026): the server numbers an Incidents report together with the disaster's SitReps and counts the time to
+   * the next SitRep from it. One made for a single barangay silently became SitRep 4, so the box says it first.
+   */
+  readonly takesNumber = computed(() => {
+    const p = this.params(),
+      event = this.context()?.events.find((e) => e.id === p.event_id);
+    if (p.kind !== 'situation') return '';
+    return (
+      'An Incidents report counts as the disaster’s next SitRep: it takes the next number' +
+      (event && isEnded(this.states(), event) ? '.' : ', and the time to the next one starts again.')
+    );
+  });
   /** What is wrong with the period, said beside the dates before anything is sent. */
   readonly periodProblem = computed(() => {
     const p = this.params(),
