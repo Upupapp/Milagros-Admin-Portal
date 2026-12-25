@@ -1,7 +1,9 @@
 import { Component, DestroyRef, computed, inject, input, model, output, signal } from '@angular/core';
 import { CoordinationApi, type CoordinationChoice } from '../../core/coordination-api';
 import { CONTACT_ACTIONS, contactActions, withContactAction } from '../../core/contacts-access';
+import { officeFor } from '../../core/office-fill';
 import type { GrantDraft } from '../../core/permission-draft';
+import { listWords } from '../../core/role-rules';
 import type { RoleContacts, RoleDetailsValue, RoleOfficeKey, RoleOfficeMode, RoleOffices } from '../../core/roles-api';
 import { AccessService, type TabGrant } from '../../core/access';
 import { DOMAINS, OfficeAccessApi, readsDirectory, readsOfficeLists } from '../../core/office-access-api';
@@ -12,20 +14,28 @@ import { FIELD_STYLES } from './live-bits';
  * on the role). Used by Roles › a role (tabs) and Roles › New role (steps), so both look and work the same.
  */
 
-/** A role's name, office, group, level, barangays, legal basis and note. */
+/**
+ * A role's name, office, level, barangays and who it is for. The office is chosen from the office list (R8, 26 Dec 2026): a
+ * name typed by hand that differed a little ("MDRRMO") gave its people nobody's records. Group and legal basis stand under
+ * More: nothing in the portal works with them.
+ */
 @Component({
   selector: 'app-role-details',
   template: `
     <fieldset [disabled]="locked()">
       <div class="grid">
         <label class="field">Title<span class="req-mark" aria-hidden="true">*</span>
-          <input name="role-title" maxlength="120" aria-required="true" autocomplete="off" [value]="value().title" (input)="set('title', $any($event.target).value)" />
+          <input name="role-title" maxlength="120" aria-required="true" autocomplete="off" [value]="value().title" [attr.aria-invalid]="titleProblem() ? 'true' : null" [attr.aria-describedby]="titleProblem() ? 'role-title-e' : null" (input)="set('title', $any($event.target).value)" />
+          @if (titleProblem()) { <span class="ferr" id="role-title-e">{{ titleProblem() }}</span> }
         </label>
         <label class="field">Office
-          <input name="role-office" maxlength="120" list="role-office-names" autocomplete="off" [value]="value().office" (input)="set('office', $any($event.target).value)" />
-        </label>
-        <label class="field">Group
-          <input name="role-group" maxlength="80" list="role-group-names" autocomplete="off" [value]="value().group" (input)="set('group', $any($event.target).value)" />
+          <select name="role-office" (change)="set('office', $any($event.target).value)">
+            <option value="" [selected]="!value().office.trim()">No office</option>
+            @if (otherOffice(); as o) { <option [value]="o" selected>{{ o }}{{ officeNames().length ? ' (not in the office list)' : '' }}</option> }
+            @for (o of officeNames(); track o) { <option [value]="o" [selected]="o === listedOffice()">{{ o }}</option> }
+          </select>
+          @if (otherOffice() && officeNames().length) { <small>Whoever gets this role sees nobody's records through this office. Choose one from the list, or choose the offices under Offices.</small> }
+          @else if (!officeNames().length) { <small>The office list couldn't be read, so another office can't be chosen now.</small> }
         </label>
         <label class="field">Level
           <select name="role-level" [value]="value().level" (change)="set('level', $any($event.target).value)">
@@ -38,33 +48,57 @@ import { FIELD_STYLES } from './live-bits';
             <option value="barangay" [selected]="value().scope === 'barangay'">Only each person's own barangays</option>
           </select>
         </label>
-        <label class="field">Legal basis (optional)
-          <input name="role-basis" maxlength="240" autocomplete="off" [value]="value().basis" (input)="set('basis', $any($event.target).value)" />
-          <small>The law or ordinance that creates this position, so its title can be checked. Not shown on the role.</small>
-        </label>
-        <label class="field wide">Note (optional)
+        <label class="field wide">Who is it for? (Optional)
           <textarea name="role-note" rows="2" maxlength="500" [value]="value().note" (input)="set('note', $any($event.target).value)"></textarea>
+          <small>One line that helps to choose: what these people do. It shows wherever a role is chosen.</small>
         </label>
+        <details class="wide more">
+          <summary>More: group and legal basis</summary>
+          <div class="grid">
+            <label class="field">Group (Optional)
+              <input name="role-group" maxlength="80" list="role-group-names" autocomplete="off" [value]="value().group" (input)="set('group', $any($event.target).value)" />
+            </label>
+            <label class="field">Legal basis (Optional)
+              <input name="role-basis" maxlength="240" autocomplete="off" [value]="value().basis" (input)="set('basis', $any($event.target).value)" />
+              <small>The law or ordinance that creates this position. Only for your own check.</small>
+            </label>
+          </div>
+        </details>
       </div>
-      <datalist id="role-office-names">@for (o of officeNames(); track o) { <option [value]="o"></option> }</datalist>
       <datalist id="role-group-names">@for (g of groupNames(); track g) { <option [value]="g"></option> }</datalist>
     </fieldset>
   `,
   styles: [
     FIELD_STYLES,
-    `fieldset{border:0;padding:0;margin:0;min-width:0}
+    `:host{display:block;min-width:0;container-type:inline-size}
+    fieldset{border:0;padding:0;margin:0;min-width:0}
     .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-3) var(--s-4);align-items:start}
     .wide{grid-column:1/-1}
     .field small{color:var(--muted);font-size:var(--fs-xs)}
-    @media (max-width:700px){.grid{grid-template-columns:minmax(0,1fr)}}`,
+    .more summary{cursor:pointer;min-height:var(--ctl-sm);display:list-item;font-size:var(--fs-sm);font-weight:500;color:var(--brand-700)}
+    .more .grid{margin-top:var(--s-2)}
+    @container (max-width:560px){.grid{grid-template-columns:minmax(0,1fr)}}`,
   ],
 })
 export class RoleDetails {
   readonly value = model.required<RoleDetailsValue>();
   readonly locked = input(false);
+  /** The offices of the office list, by name; empty while it isn't read. */
   readonly officeNames = input<string[]>([]);
   readonly groupNames = input<string[]>([]);
+  /** What is wrong with the title, said under it. */
+  readonly titleProblem = input('');
   protected readonly levels = ['Staff', 'Head', 'Elected'] as const;
+  /** The role's office as the list writes it, or '' when it has none or the list doesn't have it. */
+  protected readonly listedOffice = computed(
+    () =>
+      officeFor(
+        this.value().office,
+        this.officeNames().map((name) => ({ id: name, name })),
+      )?.name ?? '',
+  );
+  /** An office from before the list was used ("Barangay hall"): it stays until another one is chosen, and says what is the matter. */
+  protected readonly otherOffice = computed(() => (this.listedOffice() ? '' : this.value().office.trim()));
   protected set<K extends keyof RoleDetailsValue>(k: K, v: RoleDetailsValue[K]) {
     this.value.update((x) => ({ ...x, [k]: v }));
   }
@@ -91,20 +125,24 @@ export class RoleDetails {
         <p class="muted">They can't see emergency contacts. Tick See contacts first.</p>
       } @else {
         <div class="radios" role="radiogroup" aria-labelledby="rc-which">
+          <label class="ro" [class.on]="!area()">
+            <input type="radio" name="rc-all" [checked]="!area()" [disabled]="fixed()" (change)="area.set(null)" />
+            <span><b>The contacts of the role's office</b><small>{{ roleOffice().trim() ? roleOffice().trim() + '. Someone who has contacts already keeps those.' : 'The role has no office yet (Details), so they see no contacts.' }}</small></span>
+          </label>
           <label class="ro" [class.on]="area()?.lgu === true">
-            <input type="radio" name="rc-all" [checked]="area()?.lgu === true" [disabled]="locked()" (change)="setAll(true)" />
+            <input type="radio" name="rc-all" [checked]="area()?.lgu === true" [disabled]="fixed()" (change)="setAll(true)" />
             <span><b>All contacts</b><small>Every office and barangay in Milagros.</small></span>
           </label>
           <label class="ro" [class.on]="area()?.lgu === false">
-            <input type="radio" name="rc-all" [checked]="area()?.lgu === false" [disabled]="locked()" (change)="setAll(false)" />
+            <input type="radio" name="rc-all" [checked]="area()?.lgu === false" [disabled]="fixed()" (change)="setAll(false)" />
             <span><b>Only the offices and barangays ticked here</b><small>Everyone given this role gets these.</small></span>
           </label>
         </div>
-        @if (!area()) { <p class="muted">Not set yet. Until it is, people given this role see the contacts of the role's office.</p> }
+        @if (superAdminOnly()) { <p class="muted">Only the Super Admin can set these for someone. Ask them to give this role, or to check the person afterwards.</p> }
         @if (area()?.lgu === false) {
-          @if (loadError()) { <p class="note bad" role="alert">{{ loadError() }}</p> } @else if (officesNote()) { <p class="note warn">{{ officesNote() }}</p> }
+          @if (loadError()) { <p class="note bad" role="alert">{{ loadError() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> } @else if (officesNote()) { <p class="note warn">{{ officesNote() }}</p> }
           <div class="pick">
-            <fieldset [disabled]="locked()">
+            <fieldset [disabled]="fixed()">
               <legend>Offices</legend>
               <p class="hint">Only contacts of the ticked offices.@if (area()!.office_ids.length) { {{ area()!.office_ids.length }} ticked. }</p>
               <div class="chips">
@@ -113,7 +151,7 @@ export class RoleDetails {
                 }
               </div>
             </fieldset>
-            <fieldset [disabled]="locked()">
+            <fieldset [disabled]="fixed()">
               <legend>Barangays</legend>
               <p class="hint">@if (area()!.barangay_ids.length) { Only contacts in the ticked barangays. {{ area()!.barangay_ids.length }} ticked. } @else { None ticked, so every barangay@if (barangayRole()) {, or each person's own barangays}. }</p>
               <div class="chips">
@@ -140,7 +178,7 @@ export class RoleDetails {
     .act input,.ro input{margin-top:var(--s-1);accent-color:var(--brand)}
     .act b,.ro b{display:block;font-weight:500}
     .act small,.ro small{display:block;color:var(--muted);font-size:var(--fs-sm)}
-    .radios{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-2)}
+    .radios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2)}
     .pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-4)}
     fieldset{border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:var(--s-1)}
     legend{font-weight:500;padding:0;margin-bottom:var(--s-1)}
@@ -158,8 +196,15 @@ export class RoleContactsEditor {
   readonly draft = model.required<GrantDraft>();
   readonly area = model<RoleContacts | null>(null);
   readonly locked = input(false);
+  /** Which contacts are a detail of the role, so choosing them needs the right to give; the ticks above go by `canToggle` (R44). */
+  readonly areaLocked = input(false);
   readonly canToggle = input<(on: boolean) => boolean>(() => true);
   readonly barangayRole = input(false);
+  /** The role's office (Details), for "The contacts of the role's office". */
+  readonly roleOffice = input('');
+  /** Whoever gives the role can't set these for a person: only the Super Admin can (R32). */
+  readonly superAdminOnly = input(false);
+  protected readonly fixed = computed(() => this.locked() || this.areaLocked());
   protected readonly actions = CONTACT_ACTIONS;
   protected readonly offices = signal<CoordinationChoice[]>([]);
   protected readonly barangays = signal<CoordinationChoice[]>([]);
@@ -175,7 +220,8 @@ export class RoleContactsEditor {
    * The offices from a list this person can read (live test, 19 Dec 2026: the Coordination directory's list is asked only
    * by someone who may open the directory, so nobody else gets a refused read), and the barangays.
    */
-  private async load() {
+  protected async load() {
+    this.loadError.set('');
     const me = this.access.current();
     const byName = (x: CoordinationChoice, y: CoordinationChoice) => x.name.localeCompare(y.name);
     const [offices, b] = await Promise.all([
@@ -187,16 +233,16 @@ export class RoleContactsEditor {
     if (!offices || !b)
       this.loadError.set(
         !offices && !b
-          ? "The office and barangay lists couldn't be read. Try again in a moment."
+          ? "The office and barangay lists couldn't be read."
           : !offices
-            ? "The office list couldn't be read. Try again in a moment."
-            : "The barangay list couldn't be read. Try again in a moment.",
+            ? "The office list couldn't be read."
+            : "The barangay list couldn't be read.",
       );
   }
   /** No office list this person can read: said once, instead of an empty list with no reason. */
   protected readonly officesNote = computed(() => {
     const me = this.access.current();
-    return readsDirectory(me) || readsOfficeLists(me) ? '' : 'Ticking offices needs View on Access control › Permissions.';
+    return readsDirectory(me) || readsOfficeLists(me) ? '' : "You can't see the list of offices. Ask the Super Admin to choose them.";
   });
   protected has(action: string) {
     return this.given().includes(action);
@@ -247,23 +293,36 @@ export function roleOfficeSections(tabs: Record<string, TabGrant>): { key: RoleO
   template: `
     @if (!sections().length) {
       <div class="none">
-        <p class="muted">This role opens no Sakuna page yet, so its people see no office's records. Offices are set here once it has Sakuna pages, given in What it can do.</p>
-        @if (accessLink()) { <button type="button" class="btn small" (click)="toAccess.emit()">Open What it can do</button> }
+        <p class="muted">This role opens no Sakuna page yet, so its people see no office's records. Offices are set here once it has Sakuna pages, given in What this role can do.</p>
+        @if (accessLink()) { <button type="button" class="btn small" (click)="toAccess.emit()">Open What this role can do</button> }
       </div>
     } @else {
       <p class="lead">
         Whose records its people see.
-        @if (!roleOffice()) { It has no office yet (Details), so "Its own office" can't be chosen. }
+        @if (!roleOffice().trim()) { It has no office yet (Details), so "Its own office" can't be chosen. }
         @else if (!ownKnown()) { Its office, <b>{{ roleOffice() }}</b>, isn't in the office list, so "Its own office" can't be chosen. Pick it from the list in Details. }
         @else { Its own office is <b>{{ roleOffice() }}</b>. }
         Giving someone this role sets these; one person who differs is changed on their page in Admin users.
       </p>
       <fieldset class="rows" [disabled]="locked()">
+        @if (sections().length > 2) {
+          <!-- One choice for all of them at once: a role without an office of its own needs up to six (26 Dec 2026). -->
+          <div class="row all">
+            <label class="lbl" for="ro-all">All {{ sections().length }} at once</label>
+            <select id="ro-all" (change)="setAll($any($event.target).value); $any($event.target).value = ''">
+              <option value="">Choose…</option>
+              <option value="own" [disabled]="!ownKnown()">Its own office</option>
+              <option value="all">Every office</option>
+              <option value="none">No office</option>
+            </select>
+          </div>
+        }
         @for (s of sections(); track s.key) {
           <div class="row">
             <label class="lbl" [for]="'ro-' + s.key">{{ s.label }}</label>
             <select [id]="'ro-' + s.key" [value]="modeOf(s.key)" (change)="setMode(s.key, $any($event.target).value)">
-              <option value="own" [selected]="modeOf(s.key) === 'own'" [disabled]="!roleOffice() || !ownKnown()">Its own office</option>
+              @if (!modeOf(s.key)) { <option value="" selected disabled>Choose…</option> }
+              <option value="own" [selected]="modeOf(s.key) === 'own'" [disabled]="!ownKnown()">Its own office</option>
               <option value="all" [selected]="modeOf(s.key) === 'all'">Every office</option>
               <option value="list" [selected]="modeOf(s.key) === 'list'">Offices I choose</option>
               <option value="none" [selected]="modeOf(s.key) === 'none'">No office</option>
@@ -276,31 +335,35 @@ export function roleOfficeSections(tabs: Record<string, TabGrant>): { key: RoleO
                 @if (!offices().length) { <p class="muted">The office list couldn't be read.</p> }
               </div>
               @if (!(value()?.[s.key]?.office_ids?.length)) { <p class="warn">Choose at least one office.</p> }
-            }
+            } @else if (!modeOf(s.key)) { <p class="muted said">Not chosen yet: they keep the office they have, or see nothing.</p> }
+            @else if (modeOf(s.key) === 'own' && !ownKnown()) { <p class="warn said">This gives nobody an office. Choose another one.</p> }
           </div>
         }
       </fieldset>
+      @if (superAdminOnly() && onlySuperAdmin(); as who) { <p class="hint">Only the Super Admin can set {{ who }} for someone. Ask them to give this role, or to check the person afterwards.</p> }
       <p class="hint">Warehouses, receiving centers and disasters someone works stay on their own page.</p>
     }
   `,
   styles: [
     FIELD_STYLES,
-    `:host{display:flex;flex-direction:column;gap:var(--s-3)}
+    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0;container-type:inline-size}
     .lead,.hint,.muted,.warn{margin:0;font-size:var(--fs-sm);color:var(--muted)}
     .none{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);flex-wrap:wrap}
     .lead b{font-weight:500;color:var(--ink)}
     .warn{color:var(--gold-800)}
     .rows{margin:0;padding:0;border:0;display:flex;flex-direction:column;min-width:0}
-    .row{display:grid;grid-template-columns:minmax(12rem,18rem) minmax(0,16rem);gap:var(--s-2) var(--s-3);align-items:center;padding:var(--s-2) 0;border-top:1px solid var(--line)}
+    .row{display:grid;grid-template-columns:minmax(10rem,15rem) minmax(0,14rem) minmax(0,1fr);gap:var(--s-2) var(--s-3);align-items:center;padding:var(--s-2) 0;border-top:1px solid var(--line)}
+    .row.all{border-top:0;padding-top:0}
+    .row.all .lbl{font-weight:500}
     .row .lbl{font-size:var(--fs-sm);color:var(--ink)}
     .row select{min-height:var(--ctl);padding:0 var(--s-3);border:1px solid var(--muted);border-radius:var(--r-md);background:var(--white);color:var(--ink);font:inherit;font-size:var(--fs-md);min-width:0}
     .row .pick,.row .warn{grid-column:2 / -1}
-    .row:has(.pick){grid-template-columns:minmax(12rem,18rem) minmax(0,16rem) minmax(0,1fr)}
+    .row .said{grid-column:3}
     .pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-1);max-height:16rem;overflow:auto}
     .opt{display:flex;align-items:center;gap:var(--s-2);padding:var(--s-1) var(--s-2);border:1px solid var(--line);border-radius:var(--r-sm);font-size:var(--fs-sm);cursor:pointer}
     .opt.on{border-color:var(--brand-200);background:var(--brand-wash)}
     .opt input{margin:0;accent-color:var(--brand)}
-    @media (max-width:900px){.row{grid-template-columns:minmax(0,1fr)}.row .pick,.row .warn{grid-column:1}.pick{grid-template-columns:minmax(0,1fr)}}`,
+    @container (max-width:640px){.row{grid-template-columns:minmax(0,1fr)}.row .pick,.row .warn,.row .said{grid-column:1}.pick{grid-template-columns:minmax(0,1fr)}}`,
   ],
 })
 export class RoleOfficesEditor {
@@ -312,17 +375,24 @@ export class RoleOfficesEditor {
   readonly roleOffice = input('');
   readonly offices = input<readonly { id: string; name: string }[]>([]);
   readonly locked = input(false);
-  /** On a role's page: a button to the What it can do tab when the role opens no Sakuna page. */
+  /** On a role's page: a button to the What this role can do tab when the role opens no Sakuna page. */
   readonly accessLink = input(false);
+  /** Whoever gives the role can't set Evacuees and Relief & logistics for a person: only the Super Admin can (R32). */
+  readonly superAdminOnly = input(false);
   readonly toAccess = output<void>();
   protected readonly sections = computed(() => roleOfficeSections(this.tabs()));
-  /** The role's office is in the office list (or the list isn't read yet), so "Its own office" gives that office. */
-  protected readonly ownKnown = computed(() => {
-    const want = this.roleOffice().trim().toLowerCase();
-    return !this.offices().length || this.offices().some((o) => o.name.trim().toLowerCase() === want);
-  });
-  modeOf(k: RoleOfficeKey): RoleOfficeMode {
-    return this.value()?.[k]?.mode ?? (this.roleOffice() && this.ownKnown() ? 'own' : 'none');
+  /** "Its own office" gives an office: the one rule for the choice, its words, the check and what is saved (R8). */
+  protected readonly ownKnown = computed(() => ownOfficeKnown(this.roleOffice(), this.offices()));
+  protected readonly onlySuperAdmin = computed(() =>
+    listWords(
+      this.sections()
+        .filter((s) => DOMAINS.find((d) => d.key === s.key)?.superAdminOnly)
+        .map((s) => s.label),
+    ),
+  );
+  /** The choice of a section; '' when nobody made one and the role has no office of its own that could stand in for it. */
+  modeOf(k: RoleOfficeKey): RoleOfficeMode | '' {
+    return this.value()?.[k]?.mode ?? (this.ownKnown() ? 'own' : '');
   }
   chosen(k: RoleOfficeKey, id: string) {
     return !!this.value()?.[k]?.office_ids.includes(id);
@@ -330,19 +400,34 @@ export class RoleOfficesEditor {
   setMode(k: RoleOfficeKey, mode: RoleOfficeMode) {
     this.value.update((v) => ({ ...this.filled(v), [k]: { mode, office_ids: mode === 'list' ? (v?.[k]?.office_ids ?? []) : [] } }));
   }
+  setAll(mode: RoleOfficeMode | '') {
+    if (!mode) return;
+    this.value.update((v) => {
+      const out = this.filled(v);
+      for (const s of this.sections()) out[s.key] = { mode, office_ids: [] };
+      return out;
+    });
+  }
   toggle(k: RoleOfficeKey, id: string) {
     this.value.update((v) => {
       const ids = v?.[k]?.office_ids ?? [];
       return { ...this.filled(v), [k]: { mode: 'list', office_ids: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] } };
     });
   }
-  /** Every shown section written out, so saving keeps what the page shows (the default too). */
+  /** Every shown section written out, so saving keeps what the page shows (the default too, but never a choice nobody made). */
   private filled(v: RoleOffices | null): RoleOffices {
     const out: RoleOffices = { ...(v ?? {}) };
-    for (const s of this.sections()) out[s.key] ??= { mode: this.modeOf(s.key), office_ids: [] };
+    for (const s of this.sections()) {
+      const mode = this.modeOf(s.key);
+      if (mode) out[s.key] ??= { mode, office_ids: [] };
+    }
     return out;
   }
 }
+
+/** The role's office is in the office list (or the list isn't read), so "its own office" gives that office (R8). */
+export const ownOfficeKnown = (roleOffice: string, offices: readonly { id: string; name: string }[]): boolean =>
+  !!roleOffice.trim() && (!offices.length || !!officeFor(roleOffice, offices));
 
 /** True when the role's offices are complete: a section set to "Offices I choose" has at least one office. */
 export function roleOfficesReady(v: RoleOffices | null, roleOffice = '-'): boolean {
@@ -351,22 +436,50 @@ export function roleOfficesReady(v: RoleOffices | null, roleOffice = '-'): boole
   return !v || Object.values(v).every((x) => (x.mode !== 'list' || x.office_ids.length > 0) && (x.mode !== 'own' || !!roleOffice.trim()));
 }
 
-/** "Incident reports: its own office; Relief & logistics: every office" for a summary line. */
+/**
+ * The first section whose offices don't work yet, and why; null when all do. Only the sections the role opens are looked at:
+ * what isn't on the page is never asked for (R10). list: no office chosen. own: "Its own office" for a role whose office isn't in
+ * the list. none: nobody chose, and the role has no office that could stand in; a role that exists already may stay so.
+ */
+export function officesMissing(
+  v: RoleOffices | null,
+  tabs: Record<string, TabGrant>,
+  roleOffice: string,
+  offices: readonly { id: string; name: string }[],
+): { why: 'list' | 'own' | 'none'; section: string } | null {
+  const own = ownOfficeKnown(roleOffice, offices);
+  const found = roleOfficeSections(tabs).map((s) => {
+    const c = v?.[s.key];
+    const why = !c ? (own ? '' : 'none') : c.mode === 'list' && !c.office_ids.length ? 'list' : c.mode === 'own' && !own ? 'own' : '';
+    return { why, section: s.label };
+  });
+  const at = (why: string) => found.find((x) => x.why === why) as { why: 'list' | 'own' | 'none'; section: string } | undefined;
+  return at('list') ?? at('own') ?? at('none') ?? null;
+}
+
+/**
+ * "Incident reports: its own office; Relief & logistics: every office" for a summary line. With the office list, an office
+ * that isn't in it is told as what it gives: nothing (R8: Details said "Audit" while the Offices tab said "No office").
+ */
 export function roleOfficesText(
   v: RoleOffices | null,
   tabs: Record<string, TabGrant>,
   roleOffice: string,
   names: (id: string) => string,
+  offices: readonly { id: string; name: string }[] = [],
 ): string {
   const shown = roleOfficeSections(tabs);
   if (!shown.length) return 'None: it opens no Sakuna page';
+  const known = ownOfficeKnown(roleOffice, offices),
+    office = roleOffice.trim();
   const words = (k: RoleOfficeKey) => {
     const c = v?.[k];
-    const mode = c?.mode ?? (roleOffice ? 'own' : 'none');
-    if (mode === 'own') return roleOffice || 'no office (the role has none)';
-    if (mode === 'all') return 'every office';
-    if (mode === 'none') return 'no office';
-    return c!.office_ids.map(names).join(', ') || 'no office chosen';
+    if (!c) return known ? office : 'not chosen yet';
+    if (c.mode === 'own')
+      return !office ? 'no office (the role has none)' : known ? office : `no office (${office} isn't in the office list)`;
+    if (c.mode === 'all') return 'every office';
+    if (c.mode === 'none') return 'no office';
+    return c.office_ids.map(names).join(', ') || 'no office chosen';
   };
   // The choice most sections share, then only the sections that differ: "MDRRMO, except Damage & needs: every office".
   const count = new Map<string, number>();
@@ -378,11 +491,22 @@ export function roleOfficesText(
   return `${common}, except ${rest.join('; ')}`;
 }
 
-/** The role's offices for every Sakuna section it opens, a section left alone taking its default (its own office). */
-export function roleOfficesFull(v: RoleOffices | null, tabs: Record<string, TabGrant>, roleOffice: string): RoleOffices | null {
-  const out: RoleOffices = {};
+/**
+ * What is saved: a choice for every Sakuna section the role opens and for no other, a section left alone taking the default the
+ * page shows, its own office (R9: a section that was never saved left people with the office they had before). A section
+ * without a choice, and without an office that could stand in, is left out.
+ */
+export function roleOfficesFull(
+  v: RoleOffices | null,
+  tabs: Record<string, TabGrant>,
+  roleOffice: string,
+  offices: readonly { id: string; name: string }[] = [],
+): RoleOffices | null {
+  const out: RoleOffices = {},
+    own = ownOfficeKnown(roleOffice, offices);
   for (const s of roleOfficeSections(tabs)) {
-    out[s.key] = v?.[s.key] ?? { mode: roleOffice.trim() ? 'own' : 'none', office_ids: [] };
+    const c = v?.[s.key] ?? (own ? { mode: 'own' as const, office_ids: [] } : null);
+    if (c) out[s.key] = c;
   }
   return Object.keys(out).length ? out : null;
 }

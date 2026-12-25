@@ -71,10 +71,15 @@ export function contactActionWords(actions: readonly string[]): string {
 /** True when the role lets the person change contacts (not view only). */
 export const canChangeContacts = (actions: readonly string[]) => actions.includes('View') && actions.includes('Edit coordination contacts');
 
+/** See staff-only details, and what the server refuses without it (its coordination/service.ts): ticked alone they did nothing (R23). */
+const PRIVATE = 'View coordination private';
+const WITH_PRIVATE: readonly string[] = ['Verify coordination contacts', 'Revoke coordination contacts', 'Report contact availability'];
+
 /**
  * Gives or takes one emergency contact action on a draft (Sakuna › Coordination directory), adding the section and the
  * page when needed: the role's Emergency contacts tab (owner, 18 Dec 2026). Taking See contacts takes them all, as
- * the page then can't be opened; the section goes when it has no pages left.
+ * the page then can't be opened; the section goes when it has no pages left. Verify, Cancel a verification and Report
+ * availability come with See staff-only details, and go with it.
  */
 export function withContactAction<D extends { tabs: Record<string, TabGrant> }>(draft: D, action: string, on: boolean): D {
   const next = structuredClone(draft);
@@ -82,12 +87,13 @@ export function withContactAction<D extends { tabs: Record<string, TabGrant> }>(
   const have = s.items['Coordination directory'] ?? [];
   if (on) {
     s.subs = s.subs.includes('coordination-directory') ? s.subs : [...s.subs, 'coordination-directory'];
-    s.items = { ...s.items, 'Coordination directory': [...new Set([...have, 'View', action])] };
+    const more = WITH_PRIVATE.includes(action) ? [PRIVATE, action] : [action];
+    s.items = { ...s.items, 'Coordination directory': [...new Set([...have, 'View', ...more])] };
     next.tabs['sakuna'] = s;
     return next;
   }
   if (!next.tabs['sakuna']) return next;
-  const left = action === 'View' ? [] : have.filter((a) => a !== action);
+  const left = action === 'View' ? [] : have.filter((a) => a !== action && !(action === PRIVATE && WITH_PRIVATE.includes(a)));
   if (left.length) s.items['Coordination directory'] = left;
   else {
     delete s.items['Coordination directory'];
