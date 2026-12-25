@@ -121,7 +121,13 @@ export function planProblem(
     // Remove warehouse (22 Dec 2026): a row still naming a removed warehouse (one the list no longer has) is chosen again.
     if (!r.warehouse_id || (look.warehouses.length && !look.warehouses.some((w) => w.id === r.warehouse_id)))
       return `${b}: choose the warehouse the goods come from.`;
-    if (!item) return `${b}: choose what is handed out.`;
+    if (!r.item_id) return `${b}: choose what is handed out.`;
+    if (!item)
+      return !giveable
+        ? 'Reading the stock free to give…'
+        : soFar.out.has(r.id)
+          ? `${b}: its item is out of use now. Put it back in use in Inventory, then change the plan.`
+          : `${b}: its item is out of use now. Choose another one, or remove the row.`;
     const q = r.planned_quantity.trim();
     if (!exactDecimalValid(q, item.precision))
       return `${b}: enter how many ${unitFor(2, item.unit_code)} to hand out, more than zero${item.precision ? `, up to ${item.precision} decimal places` : ', a whole number'}.`;

@@ -27,7 +27,7 @@ import { RELIEF_STYLES } from './relief-kit';
   // The page draws the card and its heading (a step of app-page-parts is named by its own h2).
   imports: [FormsModule, Icon],
   template: `
-      <p class="rhint">For each barangay: the warehouse, the item, how many, and the hand-out dates.{{ out().size ? ' A barangay that already got some keeps its row.' : '' }}{{ soFar().held.size ? ' What is on hold for families is set aside already, so “Still needed” leaves it out.' : '' }}</p>
+      <p class="rhint">For each barangay: the warehouse, the item, how many, and the hand-out dates.{{ keeps() }}{{ soFar().held.size ? ' What is on hold for families is set aside already, so “Still needed” leaves it out.' : '' }}</p>
       @if (stock().error()) {
         <div class="rnote bad" role="alert">
           <p>{{ stock().error() }}</p>
@@ -202,6 +202,12 @@ export class ReliefPlanEditor {
   protected stays(r: PlanRow) {
     return this.soFar().out.has(r.id) || this.soFar().holds.has(r.id);
   }
+  /** Said above the rows: why some of them can't be taken out. */
+  protected readonly keeps = computed(() => {
+    const { out, holds } = this.soFar();
+    if (holds.size) return ' A barangay that already got some, or has packs on hold, keeps its row.';
+    return out.size ? ' A barangay that already got some keeps its row.' : '';
+  });
   /** The operation runs already, so "start without a plan" is no way out. */
   readonly running = input(false);
   protected readonly max = PLAN_MAX_ROWS;

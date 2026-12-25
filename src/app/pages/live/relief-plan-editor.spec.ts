@@ -179,8 +179,11 @@ describe('Free to give now, at the top of the distribution plan (Ella, 22 Dec 20
   it('25 Dec 2026: Use leaves a row that already gave out packs, whose warehouse was removed since', async () => {
     const served = row({ warehouse_id: W_GONE }),
       { editor, fixture } = await setup([served]);
+    const said = () => (fixture.nativeElement as HTMLElement).querySelector('.rhint')!.textContent!;
+    expect(said()).not.toContain('keeps its row');
     fixture.componentRef.setInput('soFar', { out: new Map([[served.id, 20n]]), held: new Map(), holds: new Map() });
     fixture.detectChanges();
+    expect(said()).toContain('A barangay that already got some keeps its row.');
     editor.use(W_A, KIT);
     expect(editor.rows()).toHaveLength(2);
     expect(editor.rows()[0]).toEqual(served);

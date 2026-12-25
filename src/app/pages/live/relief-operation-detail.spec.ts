@@ -472,7 +472,12 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     const rows = [...report.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('td')].map((d) => d.textContent!.trim()));
     expect(rows[0]).toEqual(['Tawad', 'Family food pack', '2 packs', '2 families']);
     expect(rows[1]).toEqual(['Bara', 'Family food pack', 'None', '0 families']);
-    expect([...report.querySelectorAll('button')].some((b) => b.textContent!.includes('Print'))).toBe(true);
+    const print = () => report.querySelector<HTMLButtonElement>('.rtitle button')!;
+    await until(
+      () => !print().disabled,
+      () => x.render(),
+    );
+    expect(print().textContent).toContain('Print');
     // D2 (25 Dec 2026): the families are counted from the requests this person may open; only the Super Admin opens all.
     expect(report.textContent).toContain('counted only in the relief programs and barangays you can open');
     TestBed.resetTestingModule();
@@ -863,6 +868,84 @@ describe('R6 (25 Dec 2026): the plan of an operation that is already running', (
     );
     expect(y.el.querySelector('app-relief-plan-change')).toBeNull();
     expect(button(y.el, 'Change the plan')).toBeUndefined();
+    // Its closing report isn't this morning's: the plan and its requests are read again, and it isn't printed before that.
+    const print = () => y.el.querySelector<HTMLButtonElement>('#op-report .rtitle button')!;
+    await until(
+      () => !!print() && !print().disabled,
+      () => y.render(),
+    );
+    expect(y.api.cyclePlan).toHaveBeenCalledTimes(2);
+    expect(y.api.closeImpact).toHaveBeenCalledTimes(2);
+  });
+
+  it('26 Dec 2026: an operation without a plan that was closed meanwhile says so; a reading that failed can be tried again', async () => {
+    const x = await setup({ op: running(), stock: stock('200') });
+    x.api.cycle.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x'));
+    press(x, 'Plan by barangay');
+    await until(
+      () => x.render().includes('The plan could not be read again.'),
+      () => x.render(),
+    );
+    press(x, 'Try again');
+    await until(
+      () => !x.render().includes('could not be read again') && !!button(x.el, 'Plan by barangay'),
+      () => x.render(),
+    );
+    x.api.cycle.mockResolvedValue({ ...running(), version: 2, closed_at: '2026-12-25T01:00:00Z', status: 'closed' });
+    press(x, 'Plan by barangay');
+    await until(
+      () => x.render().includes('This operation was closed or changed meanwhile, so its plan can’t be changed any more.'),
+      () => x.render(),
+    );
+    expect(x.el.textContent).not.toContain('No plan yet, so staff choose');
+    expect(button(x.el, 'Plan by barangay')).toBeUndefined();
+  });
+
+  it('26 Dec 2026: a colleague saved after the save whose answer was lost: theirs is never saved over', async () => {
+    let now = planned(),
+      lose = true;
+    const applied = new Set<string>();
+    const x = await setup({
+      op: planned(),
+      plan: early(),
+      stock: stock('400'),
+      // Like the server: an exact repeat answers with the operation as it is now, whoever changed it last.
+      edit: async (_id, b) => {
+        if (applied.has(b.client_uuid)) return now;
+        if (b.expected_version !== now.version) throw new ApiError(409, 'VERSION_CONFLICT', 'x');
+        applied.add(b.client_uuid);
+        now = cycle({ ...b.data, version: now.version + 1 });
+        if (!lose) return now;
+        lose = false;
+        throw new ApiError(0, 'NETWORK', 'x');
+      },
+      query: { plan: '1' },
+    });
+    await opened(x);
+    x.el.querySelector<HTMLButtonElement>('[aria-label="Remove row 2"]')!.click();
+    x.render();
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('No clear answer came back'),
+      () => x.render(),
+    );
+    // It had arrived, and a colleague added Bara to it.
+    now = { ...now, version: now.version + 1, sites: [...now.sites!, { ...site(BARA, '30'), id: 's9' }] };
+    type(x, 'Quantity, row 1', '140');
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('Someone else changed this operation while you worked'),
+      () => x.render(),
+    );
+    // Only the lost save went out again. Pressed once more, the server refuses it too.
+    expect(x.api.editCycle).toHaveBeenCalledTimes(2);
+    press(x, 'Save the plan');
+    await until(
+      () => x.api.editCycle.mock.calls.length === 3 && !!button(x.el, 'Show the plan as it is now'),
+      () => x.render(),
+    );
+    expect(now.sites!.map((s) => s.barangay_id)).toEqual([TAWAD, BARA]);
+    expect(now.sites![0]!.planned_quantity).toBe('150');
   });
 
   it('25 Dec 2026: after a lost answer it never says “not saved yet”, and its own late save is not “someone else”', async () => {

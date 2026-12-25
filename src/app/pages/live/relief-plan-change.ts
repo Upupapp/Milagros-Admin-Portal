@@ -96,7 +96,8 @@ export class ReliefPlanChange implements OnInit {
       if (gone > 0n || s.handed_out > 0) out.set(s.id, gone);
       if (kept > 0n) {
         held.set(siteKey(s), kept);
-        holds.set(s.id, kept);
+        // Packs of an item taken out of use can't be handed out any more: locked in, that row would stop every change.
+        if (items.some((i) => i.id === s.item_id)) holds.set(s.id, kept);
       }
     }
     return { out, held, holds };
@@ -153,8 +154,13 @@ export class ReliefPlanChange implements OnInit {
       let at = this.from,
         done: ReliefCycle | null = null;
       if (lost) {
-        at = this.from = await this.send(lost);
-        if (lost.rows === rows) done = at;
+        const late = await this.send(lost);
+        if (lost.rows === rows) done = late;
+        // The answer is the operation as it is now. More than one step on, a colleague saved after that save arrived: over
+        // theirs, their rows were gone without a word.
+        else if (late.version > lost.body.expected_version + 1)
+          throw new ApiError(409, 'VERSION_CONFLICT', 'Changed by someone else after the save that arrived late.');
+        else at = this.from = late;
       }
       this.saved.emit(done ?? (await this.send({ rows, body: this.body(at) })));
     } catch (e) {

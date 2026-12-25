@@ -30,6 +30,8 @@ export interface CloseReportInput {
   ownOnly?: boolean;
   open: { approved: number; under_review: number; waiting: number } | null;
   sites: CloseReportSite[];
+  /** The plan (`sites`) isn't here yet, or couldn't be read: never passed off as "nothing" or "no plan". */
+  unread?: 'reading' | 'failed';
 }
 export interface CloseReport {
   families: string;
@@ -54,7 +56,9 @@ export function closeReport(i: CloseReportInput): CloseReport {
   const given = [...byItem.entries()].map(([k, v]) => qtyUnit(String(v.total), v.unit) + ' of ' + k.split('|')[0]).join('; ');
   return {
     families: i.families === 'reading' ? 'Counting…' : i.families ? fam(i.families.n) + (i.families.more ? ' or more' : '') : 'Not counted',
-    given: given || (i.sites.length ? 'Nothing yet' : 'Not by item: no plan'),
+    given:
+      given ||
+      (i.unread ? (i.unread === 'reading' ? 'Reading…' : 'Could not be read') : i.sites.length ? 'Nothing yet' : 'Not by item: no plan'),
     approved: i.open ? fam(i.open.approved) : 'Not counted',
     pending: i.open ? fam(i.open.under_review + i.open.waiting) : 'Not counted',
     rows: i.sites.map((s) => ({
@@ -92,7 +96,7 @@ export function closeReportSheet(i: CloseReportInput, by: string): PrintSheet {
         title: 'By barangay',
         heads: ['Barangay', 'Item', 'Handed out', 'Families'],
         rows: r.rows.map((x) => [x.barangay, x.item, x.given, x.families]),
-        empty: 'This operation had no plan by barangay.',
+        empty: i.unread ? 'The plan by barangay could not be read when this was printed.' : 'This operation had no plan by barangay.',
       },
     ],
   };

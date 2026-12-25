@@ -215,7 +215,7 @@ import { printSheet } from '../../core/print';
           <!-- DR-48 (24 Dec 2026): a closed operation gives its closing report, the assistance part of the DROMIC terminal
                report: who was served, what was given by barangay, and what was still open when it closed. -->
           <section class="rcard report" id="op-report" tabindex="-1" aria-labelledby="op-report-h">
-            <div class="rtitle"><h2 id="op-report-h">Closing report</h2><span class="sp"></span><button type="button" class="btn small" (click)="printReport()"><app-icon name="print" [size]="14" />Print</button></div>
+            <div class="rtitle"><h2 id="op-report-h">Closing report</h2><span class="sp"></span><button type="button" class="btn small" [disabled]="reportReading()" (click)="printReport()"><app-icon name="print" [size]="14" />{{ reportReading() ? 'Reading…' : 'Print' }}</button></div>
             <dl class="figs rfigs">
               <div><dt>Families handed out to</dt><dd>{{ r.families }}</dd></div>
               <div><dt>Handed out</dt><dd class="txt">{{ r.given }}</dd></div>
@@ -239,7 +239,7 @@ import { printSheet } from '../../core/print';
             }
           </section>
         }
-        @if (c.sites?.length || mayPlan()) {
+        @if (c.sites?.length || mayPlan() || planDone()) {
           <section class="rcard" aria-labelledby="op-plan">
             <div class="rtitle">
               <h2 id="op-plan">Where goods come from</h2><span class="sp"></span>
@@ -264,7 +264,7 @@ import { printSheet } from '../../core/print';
             @if (planning() && mayPlan()) {
               <app-relief-plan-change [op]="c" [plan]="plan()" (saved)="planSaved($event)" (cancelled)="closePlan()" (again)="planAgain()" />
             } @else if (!c.sites?.length) {
-              <p class="rhint">No plan yet, so staff choose the warehouse on hand-out day. Plan by barangay when you know which ones need relief.</p>
+              @if (mayPlan()) { <p class="rhint">No plan yet, so staff choose the warehouse on hand-out day. Plan by barangay when you know which ones need relief.</p> }
             } @else if (planRows(); as list) {
               <div class="scroll-x">
                 <!-- FI-57 (24 Dec 2026): below 60rem each row is a short card (styles.css, table.as-cards.wide). -->
@@ -477,6 +477,9 @@ export class ReliefOperationDetailPage {
       this.op.set(c);
       if (!this.mayPlan()) {
         this.planDone.set('This operation was closed or changed meanwhile, so its plan can’t be changed any more.');
+        // Its closing report counts what was handed out: everything is read again, not only that it closed.
+        this.plan.set(null);
+        void this.load();
         return;
       }
       if (c.sites?.length) await this.readPlan(epoch, signal);
@@ -597,6 +600,7 @@ export class ReliefOperationDetailPage {
         families: s.handed_out,
         quantity: s.handed_out_quantity ?? null,
       })),
+      ...(c.sites?.length && !this.plan() ? { unread: this.planError() ? ('failed' as const) : ('reading' as const) } : {}),
     };
   }
   /** DR-48: a closed operation's closing report (none while it is open or a draft). */
@@ -604,6 +608,9 @@ export class ReliefOperationDetailPage {
     const c = this.op();
     return c && !c.draft && !this.open() ? closeReport(this.reportInput(c)) : null;
   });
+  private readonly planReading = signal(false);
+  /** A figure of the closing report is on its way, so it isn't printed yet: the paper would keep the older one. */
+  protected readonly reportReading = computed(() => this.busy() || this.planReading() || this.handed() === 'reading');
   printReport() {
     const c = this.op();
     if (c) printSheet(closeReportSheet(this.reportInput(c), this.access.current().role));
@@ -643,6 +650,7 @@ export class ReliefOperationDetailPage {
   /** Relief stage C: the plan against stock and requests now, with the warehouse and item names from the relief context. */
   private async readPlan(epoch: number, signal: AbortSignal) {
     this.planError.set('');
+    this.planReading.set(true);
     try {
       const [plan, ctx] = await Promise.all([this.api.cyclePlan(this.id, signal), this.api.context(signal)]);
       if (epoch !== this.epoch) return;
@@ -652,6 +660,8 @@ export class ReliefOperationDetailPage {
     } catch (e) {
       if (epoch === this.epoch && !signal.aborted)
         this.planError.set('The plan could not be read against the stock now. ' + describeError(e));
+    } finally {
+      if (epoch === this.epoch) this.planReading.set(false);
     }
   }
   /** Handed out in this operation (as on Operations); a draft takes no requests. */
@@ -695,6 +705,8 @@ export class ReliefOperationDetailPage {
     this.error.set('');
     this.missing.set('');
     this.impactError.set('');
+    this.planError.set('');
+    this.planReading.set(false);
     void this.current.load(true);
     try {
       const c = await this.api.cycle(this.id, controller.signal);

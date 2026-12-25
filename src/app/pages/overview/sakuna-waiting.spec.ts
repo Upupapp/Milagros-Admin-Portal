@@ -668,9 +668,9 @@ describe('FI-29 Waiting for me', () => {
         next_cursor: null,
       });
       const r = await renderList(recorder, a);
-      // The family that has left the center stands below the ones who are there.
-      expect(r.items()).toEqual(['Sample family r1', 'Sample family r3', 'Sample family r2']);
-      expect(r.hrefs()).toEqual(['agg-r1', 'agg-r3', 'agg-r2'].map((id) => '/sakuna/evacuee-monitoring/family/' + id));
+      // By how long they wait, whoever asks: a family on the way between two centers is "not in a center now" as well.
+      expect(r.items()).toEqual(['Sample family r1', 'Sample family r2', 'Sample family r3']);
+      expect(r.hrefs()).toEqual(['agg-r1', 'agg-r2', 'agg-r3'].map((id) => '/sakuna/evacuee-monitoring/family/' + id));
       const rows = r.f.componentInstance.reader.rows();
       expect(rows.map((x) => x.what)).toEqual([
         '“We need a mat and a blanket for my mother. She cannot sleep on the floor, and the two…”',

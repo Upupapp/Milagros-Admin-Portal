@@ -106,6 +106,16 @@ describe('relief plan (stage C, 21 Dec 2026)', () => {
     expect(planProblem([], null, look)).toBe('');
   });
 
+  it('26 Dec 2026: says that a row’s item is out of use, and what to do when its packs were handed out already', () => {
+    const free = new Map([[planKey(W_A, ITEM), 200n]]),
+      kit = row({ item_id: '00000000-0000-4000-8000-0000000000f9' });
+    expect(planProblem([kit], null, look)).toBe('Reading the stock free to give…');
+    expect(planProblem([kit], free, look)).toBe('Tawad: its item is out of use now. Choose another one, or remove the row.');
+    expect(planProblem([kit], free, look, { out: new Map([[kit.id, 40n]]), held: new Map(), holds: new Map() })).toBe(
+      'Tawad: its item is out of use now. Put it back in use in Inventory, then change the plan.',
+    );
+  });
+
   it('checks the total planned from each warehouse against what it can give (Typhoon Ada: A 200, B 50)', () => {
     const free = new Map([
       [planKey(W_A, ITEM), 200n],

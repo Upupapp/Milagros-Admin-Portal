@@ -35,6 +35,15 @@ describe('DR-48: the closing report of a relief operation', () => {
     expect(closeReport({ ...base, families: { n: 200, more: true } }).families).toBe('200 families or more');
   });
 
+  it('26 Dec 2026: a plan that isn’t read yet is never “nothing” or “no plan”', () => {
+    expect(closeReport({ ...base, sites: [], unread: 'reading' }).given).toBe('Reading…');
+    expect(closeReport({ ...base, sites: [], unread: 'failed' }).given).toBe('Could not be read');
+    expect(closeReport({ ...base, sites: [] }).given).toBe('Not by item: no plan');
+    expect(closeReportSheet({ ...base, sites: [], unread: 'failed' }, 'MSWDO staff').sections![0]!.empty).toBe(
+      'The plan by barangay could not be read when this was printed.',
+    );
+  });
+
   it('prints on A4 with the reason, the figures and the barangay rows, by role', () => {
     const sheet = closeReportSheet(base, 'MSWDO Staff 2');
     expect(sheet.title).toBe('Closing report: Sample typhoon relief');
