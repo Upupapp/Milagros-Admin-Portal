@@ -3727,35 +3727,61 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     expect(card.querySelector('summary .pill')).toBeNull();
     expect(foot.querySelector('.iwhy')).toBeNull();
   });
-  it('CMD-7 (25 Dec 2026): what is already in from the barangay shows under Add, and typing on doesn’t read it again', async () => {
+  it('CMD-7 (26 Dec 2026): what is already in stands above Add, which says how many there are; typing on moves and reads nothing', async () => {
     const received_at = new Date(Date.now() - 12 * 60_000).toISOString(),
-      row = {
+      row = (id: string) => ({
         kind: 'command',
-        id: 'x',
-        ref: 'IR-2026-0012',
+        id,
+        ref: 'IR-2026-' + id,
         title: 'Sample',
         type: 'flood',
         barangay_id: 'b1',
         phase: 'dispatched',
         received_at,
-      },
-      list = vi.spyOn(IncidentRegisterApi.prototype, 'list').mockResolvedValue({ items: [row], next_cursor: null } as never);
+      }),
+      answer = (...ids: string[]) => ({ items: ids.map(row), next_cursor: null }) as never,
+      list = vi.spyOn(IncidentRegisterApi.prototype, 'list').mockResolvedValue(answer('0012'));
     const { el, page, fixture } = await render('intake'),
-      dup = () => el.querySelector('details.intake .pdup');
+      card = () => el.querySelector('details.intake')!,
+      dup = () => card().querySelector('.pdup'),
+      add = () => card().querySelector<HTMLButtonElement>('.ifoot button.primary')!,
+      said = () => card().querySelector('.ifoot .ilike')?.textContent?.trim(),
+      settle = (ready: () => boolean) => until(ready, () => fixture.detectChanges()),
+      after = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     page.setFields({ ...page.fields(), type: 'flood' });
-    await until(
-      () => !!dup()?.textContent?.includes('IR-2026-0012'),
-      () => fixture.detectChanges(),
-    );
+    await settle(() => !!dup()?.textContent?.includes('IR-2026-0012'));
     expect(dup()!.textContent).toContain('12 minutes ago · Dispatched');
-    // After Add and outside its form, so the button never moves when the list comes in.
-    const add = el.querySelector('.ifoot button.primary')!;
-    expect(add.compareDocumentPosition(dup()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Below the button it was passed. Now it comes first, and the button itself says it once more, right above it.
+    expect(after(dup()!, add())).toBe(true);
+    expect(said()).toBe('1 open report looks like this one.');
+    expect(add().previousElementSibling!.classList.contains('ilike')).toBe(true);
+    expect(el.querySelector('#' + add().getAttribute('aria-describedby'))!.textContent!.trim()).toBe(said());
+    // Every box one types in or chooses from comes before it, so none of them moves when it comes in.
+    const boxes = Array.from(card().querySelectorAll('.icols input, .icols textarea, .icols select'));
+    expect(boxes.length).toBeGreaterThan(8);
+    expect(boxes.filter((box) => !after(box, dup()!))).toEqual([]);
+    expect(Array.from(card().querySelectorAll('input, textarea, select')).filter((box) => after(dup()!, box))).toEqual([
+      card().querySelector('.ifoot input[type=file]'),
+    ]);
+    // Outside the form's locked parts, so "Try again" and "Show more" work while the form waits.
     expect(dup()!.closest('fieldset')).toBeNull();
     const reads = list.mock.calls.length;
     page.setFields({ ...page.fields(), title: 'Sample: water at the chapel' });
     fixture.detectChanges();
     expect(list.mock.calls.length).toBe(reads);
+    expect(said()).toBe('1 open report looks like this one.');
+    // Another kind: two are open.
+    list.mockResolvedValue(answer('0012', '0013'));
+    page.setFields({ ...page.fields(), type: 'other' });
+    await settle(() => said() === '2 open reports look like this one.');
+    // None: one quiet line in its place, and nothing at the button.
+    list.mockResolvedValue(answer());
+    page.setFields({ ...page.fields(), type: 'fire' });
+    await settle(() => !!dup()?.textContent?.includes('No open report of this kind'));
+    expect(dup()!.querySelector('h3')).toBeNull();
+    expect(dup()!.querySelectorAll('p')).toHaveLength(1);
+    expect(said()).toBeUndefined();
+    expect(add().getAttribute('aria-describedby')).toBeNull();
     // No barangay chosen: nothing to compare with yet.
     page.barangayId.set('');
     fixture.detectChanges();

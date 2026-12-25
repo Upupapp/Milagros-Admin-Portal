@@ -2526,10 +2526,43 @@ textarea.growing {
 .callneeds.bad .lt {
   color: var(--rose);
 }
-/* CMD-7 (25 Dec 2026): the reports already in, under the phone form's Add. */
+/* CMD-7 (25 Dec 2026): the reports already in, between the phone form's boxes and its foot row with Add (26 Dec 2026). */
 .intake > app-possible-duplicates {
   display: block;
   margin-top: var(--s-3);
+}
+.intake > .intakeform ~ .intakeform {
+  margin-top: var(--s-3);
+}
+/* How many there are, right above Add. The tick beside it takes the rest of the row, so the button keeps its place at the
+   right when that line comes in; on a phone each has a row of its own. */
+.iadd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--s-1);
+  margin-left: auto;
+}
+.ifoot .callok {
+  flex: 1 1 calc(100% - 19rem);
+}
+@media (max-width: 700px) {
+  .iadd {
+    align-items: flex-start;
+    margin-left: 0;
+  }
+  .ifoot .callok {
+    flex-basis: 100%;
+  }
+}
+.ilike {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--gold-800);
 }
 /* Look check P2 (25 Dec 2026): where a team is out can name more than one incident, so this tag may wrap. */
 .tag.out {

@@ -192,16 +192,16 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
         <div class="head"><h2 id="au-h" class="sr-only">Admin users</h2><span class="muted">{{ items().length }}{{ next() ? '+' : '' }} {{ items().length === 1 ? 'person' : 'people' }}</span></div>
         <app-list-state [loading]="loading() && !items().length" [error]="error()" [count]="items().length" what="admin users" empty="No admin users yet." (retry)="load()" />
         @if (items().length) {
-          <div class="tablewrap"><table><caption class="sr-only">Admin users</caption>
+          <div class="tablewrap"><table class="as-cards"><caption class="sr-only">Admin users</caption>
             <thead><tr><th>Name</th><th>Role</th><th>Barangays</th><th>Sections</th><th>Status</th></tr></thead>
             <tbody>
               @for (u of items(); track u.id) {
                 <tr [class.picked]="u.id === picked()?.id">
-                  <td><button type="button" class="link" (click)="pick(u)" [attr.aria-pressed]="u.id === picked()?.id">{{ u.name }}</button><div class="muted small">{{ u.email }}</div></td>
-                  <td>{{ u.role }}@if (upd(u, 'role')) { <span class="pill tone-gold upd">Updated</span> }</td>
-                  <td>{{ scope(u.scope) }}@if (upd(u, 'scope')) { <span class="pill tone-gold upd">Updated</span> }</td>
-                  <td class="nowrap">{{ u.super_admin ? 'All' : u.tab_count }}</td>
-                  <td class="nowrap"><span [class]="'pill tone-' + tone(u.disabled_at ? 'Turned off' : 'Active')">{{ u.disabled_at ? 'Turned off' : 'Active' }}</span>@if (upd(u, 'disabled_at')) { <span class="pill tone-gold upd">Updated</span> }</td>
+                  <td data-label="Name"><button type="button" class="link" (click)="pick(u)" [attr.aria-pressed]="u.id === picked()?.id">{{ u.name }}</button><div class="muted small">{{ u.email }}</div></td>
+                  <td data-label="Role">{{ u.role }}@if (upd(u, 'role')) { <span class="pill tone-gold upd">Updated</span> }</td>
+                  <td data-label="Barangays">{{ scope(u.scope) }}@if (upd(u, 'scope')) { <span class="pill tone-gold upd">Updated</span> }</td>
+                  <td data-label="Sections" class="nowrap">{{ u.super_admin ? 'All' : u.tab_count }}</td>
+                  <td data-label="Status" class="nowrap"><span [class]="'pill tone-' + tone(u.disabled_at ? 'Turned off' : 'Active')">{{ u.disabled_at ? 'Turned off' : 'Active' }}</span>@if (upd(u, 'disabled_at')) { <span class="pill tone-gold upd">Updated</span> }</td>
                 </tr>
               }
             </tbody>
@@ -353,10 +353,15 @@ function userChanges(a: AdminUser, b: AdminUser): Set<string> {
     .rel a:hover { background: var(--brand-wash); color: var(--brand-700); } .rel a app-icon { color: var(--muted); flex: none; }
     .tablewrap { max-width: 100%; overflow-x: auto; }
     .tablewrap table { min-width: 34rem; overflow-wrap: normal; }
+    /* Live check (26 Dec 2026): at 414 it slid sideways with only the name and the role in sight. Below 800 it no longer
+       slides, and in a narrow box each person is the shared phone card (styles.css): the name first, then each value with
+       its label. */
+    @media (max-width: 799px) { .tablewrap { container: fit / inline-size; } .tablewrap table { min-width: 0; } .tablewrap .small { overflow-wrap: anywhere; } }
+    @container fit (max-width: 520px) { .tablewrap td:first-child { flex-direction: column; align-items: flex-start; gap: var(--s-0); } }
     @media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
     .head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-2); }
     .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; } .more { margin-top: var(--s-2); }
-    tr.picked td { background: var(--brand-50); }
+    tr.picked, tr.picked td { background: var(--brand-50); }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .note.warn { padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); line-height: 1.5; }
     .upd { margin-left: var(--s-1); }

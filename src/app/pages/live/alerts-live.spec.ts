@@ -1273,6 +1273,7 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
     );
     expect(Array.from(el.querySelectorAll('.rvstep')).map((x) => x.className.replace('rvstep', '').trim())).toEqual(['done', 'now']);
     expect(text(el.querySelector('.rvside .rvbtn'))).toBe('Publish');
+    expect(el.querySelector('.rvgrid')!.classList.contains('over')).toBe(false);
     expect(el.querySelector('.rvtick')).toBeNull();
     page.askDecision('publish');
     expect(page.error()).toBe('');
@@ -1313,6 +1314,8 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
     expect(text(el.querySelector('.rvtitle .pill'))).toBe('Withdrawn');
     expect(text(el.querySelector('.rvside .ended b'))).toBe(`Withdrawn ${dateTime(withdrawn)} by you`);
     expect(text(el.querySelector('.rvside .ended'))).toContain('Reason: Sample reason');
+    // Live check (26 Dec 2026): its log and history go under the message and the phone, so nothing under the phone is empty.
+    expect(el.querySelector('.rvgrid')!.classList.contains('over')).toBe(true);
     expect(Array.from(el.querySelectorAll('.rvstep')).map((x) => x.className.replace('rvstep', '').trim())).toEqual(['done', 'done']);
     expect(el.querySelectorAll('.rvside button, .rvside input').length).toBe(0);
     expect(el.querySelector('.rvstat')).toBeNull();

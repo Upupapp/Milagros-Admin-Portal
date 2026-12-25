@@ -8,6 +8,7 @@ import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advis
 import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
 import { CentresInside, centresInside, listed } from '../../core/centres-inside';
 import { Clock } from '../../core/clock';
+import { ServerClock } from '../../core/server-clock';
 import { noAnswer } from '../../core/lost-answer';
 import {
   Disaster,
@@ -59,7 +60,7 @@ import { NotHere } from '../not-here';
 import { Pager, pageOf } from '../pager';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { ListState } from './live-bits';
-import { dayTime, manilaDay, fmtDate } from '../../core/dates';
+import { dayTime, fmtDate } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { typedWork } from '../../core/typed-work';
 import {
@@ -161,9 +162,8 @@ export function endRefusal(e: unknown): string | null {
 /** The start form's fields, for a VALIDATION_FAILED that names one. */
 const FORM_LABELS = { ...DISASTER_START_LABELS, '/state': 'State' } as const;
 export const shown = (v: number | null | undefined) => (v === null || v === undefined ? '–' : num(v));
-const manilaToday = () => manilaDay(Date.now());
 /** DR-1: an empty start form: no kind chosen, Active, started today. */
-const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'monitoring', ...blankDisasterStart(manilaToday()) });
+const blankDraft = (today: string) => ({ client_uuid: '', state: 'active' as 'active' | 'monitoring', ...blankDisasterStart(today) });
 
 /**
  * Sakuna step 2 (Kim, 19 Nov 2026; Sakuna restructure Option A, mockups A1 and A2):
@@ -191,7 +191,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
           <div class="bhead"><h2 id="dz-form-h">Start a disaster record</h2></div>
           <div class="fgrid">
             <!-- DR-1: the same Name, Kind (required, nothing chosen first), Signal level and Started on as Damage & needs and Relief. -->
-            <app-disaster-start-fields prefix="dz" [value]="draft()" (valueChange)="setStart($event)" [tried]="tried()" [disabled]="saving()" />
+            <app-disaster-start-fields prefix="dz" [value]="draft()" (valueChange)="setStart($event)" [tried]="tried()" [disabled]="saving()" [today]="today()" />
             <div class="field states" role="radiogroup" aria-labelledby="dz-state-l"><span id="dz-state-l">State</span>
               <span class="opts">
                 <label class="check"><input type="radio" name="dz-state" value="active" [checked]="draft().state === 'active'" (change)="set('state', 'active')" />Active</label>
@@ -604,7 +604,17 @@ export class Disasters {
   protected readonly shown = shown;
   /** Edge checks J1 and R2: the page follows the clock while it stays open (today, the start form, SitReps falling due). */
   private readonly clock = inject(Clock);
-  protected readonly today = this.clock.today;
+  private readonly serverClock = inject(ServerClock);
+  /**
+   * Today by the server's clock (live check, 26 Dec 2026): a computer two days ahead offered, and took, a start day the
+   * server refuses. The same day is the latest a disaster can end. Until an answer said the time, it is the computer's day.
+   */
+  protected readonly today = computed(() => this.serverClock.today(this.clock.now()));
+  /** Today at this moment, for a form that opens or is saved: the shared clock can be half a minute behind. */
+  private todayNow() {
+    this.clock.tick();
+    return this.today();
+  }
   protected readonly hazards = HAZARDS;
   protected readonly levels = LEVELS;
   protected readonly hazardLabel = HAZARD_LABEL;
@@ -625,7 +635,7 @@ export class Disasters {
   protected readonly formOpen = signal(false);
   protected readonly formError = signal('');
   /** DR-1: the shared start fields plus this page's own two: the key that keeps a resend from adding twice, and the state. */
-  protected readonly draft = signal<DisasterStart & { client_uuid: string; state: 'active' | 'monitoring' }>(blankDraft());
+  protected readonly draft = signal<DisasterStart & { client_uuid: string; state: 'active' | 'monitoring' }>(blankDraft(this.today()));
   private epoch = 0;
 
   protected readonly canManage = computed(() => canManageDisasters(this.access.current()));
@@ -855,7 +865,7 @@ export class Disasters {
   protected async complete() {
     const it = this.item(),
       on = this.endDraft(),
-      today = this.clock.tick();
+      today = this.todayNow();
     if (!it || this.saving()) return;
     this.endError.set(
       !on
@@ -1359,7 +1369,7 @@ export class Disasters {
     }
     try {
       const page = await this.registerApi.list(
-        { event_id: it.disaster.id, from: it.disaster.started_on, to: it.disaster.ended_on ?? this.clock.tick() },
+        { event_id: it.disaster.id, from: it.disaster.started_on, to: it.disaster.ended_on ?? this.todayNow() },
         null,
         LINKED_MAX,
       );
@@ -1506,7 +1516,7 @@ export class Disasters {
   private checkEpoch = 0;
   protected async ask() {
     const d = this.item()?.disaster;
-    this.endDraft.set((d && this.ends.before(d)) ?? this.clock.tick());
+    this.endDraft.set((d && this.ends.before(d)) ?? this.todayNow());
     this.endError.set('');
     this.askDone.set(true);
     this.typed.settled();
@@ -1874,7 +1884,7 @@ export class Disasters {
     this.started.set(null);
     // J1 (25 Dec 2026): opened again on a later day, a start day nobody picked is today, not the day the page opened.
     if (!this.formOpen()) {
-      const today = this.clock.tick();
+      const today = this.todayNow();
       this.draft.update((d) => ({ ...d, ...freshDisasterStart(d, today, true), client_uuid: crypto.randomUUID() }));
     }
     this.formOpen.set(!this.formOpen());
@@ -1924,7 +1934,7 @@ export class Disasters {
       });
       this.formOpen.set(false);
       this.tried.set(false);
-      this.draft.set(blankDraft());
+      this.draft.set(blankDraft(this.today()));
       this.typed.settled();
       void this.pinned.refresh(true);
       this.toasts.success('Disaster record started: ' + saved.name + '.');

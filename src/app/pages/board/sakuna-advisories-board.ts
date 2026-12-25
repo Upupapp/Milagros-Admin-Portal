@@ -167,6 +167,9 @@ const pageIn = (v: string | null | undefined) => (/^[1-9]\d{0,4}$/.test(v ?? '')
     .stepchip.on { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); font-weight: 500; }
     .stepchip b { font-weight: 500; margin-left: var(--s-1); }
     .bnote { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+    /* Below 60rem each row is a short card, and this list's white card has no padding of its own: the words stood 4 px from
+       its edge (live check, 26 Dec 2026). With the cell's own s-1 they stand 16 px in, like every other list. */
+    @media (max-width: 960px) { .alist .tscroll tbody tr { padding: var(--s-2) var(--s-3); } .ltools { padding-inline: var(--s-4); } }
   `,
 })
 export class SakunaAdvisoriesBoard {

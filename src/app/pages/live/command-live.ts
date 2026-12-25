@@ -2946,7 +2946,8 @@ export class LiveCommandPage {
     return '';
   }
   /** Round 5 board 38 B: the staff intake's lock in a few words, for its header chip and beside the disabled Submit (null when
-   *  open). It mirrors the intake fieldset's lock in formLock's order; formLock keeps the full sentence. */
+   *  open). It follows formLock's order; formLock keeps the full sentence. Both parts of the form are locked by it: the boxes, and the
+   *  foot row with Add (the reports that may be the same stand between them, and stay open). */
   intakeLock(): { chip: string; why: string } | null {
     if (this.writing()) return { chip: 'saving', why: 'Saving…' };
     if (this.pendingHere()) return { chip: 'last action unconfirmed', why: 'Check your last action first' };
@@ -4640,6 +4641,12 @@ export class LiveCommandPage {
     },
     { equal: (a, b) => a === b || (!!a && !!b && a.barangay_id === b.barangay_id && a.type === b.type) },
   );
+  private readonly callList = viewChild<PossibleDuplicates>('callList');
+  /** Live check (26 Dec 2026): how many there are, said once more at Add itself, where nobody can miss it; '' when none. */
+  readonly callLike = computed(() => {
+    const n = this.callList()?.count() ?? 0;
+    return n ? (n === 1 ? '1 open report looks' : n + ' open reports look') + ' like this one.' : '';
+  });
   /** FI-40 (24 Dec 2026): a report offered as possibly the same one: Duplicate, its number in the box, duplicates checked. */
   markDuplicate(ref: string) {
     this.setTriage('decision', 'duplicate');

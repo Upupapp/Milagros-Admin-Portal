@@ -78,7 +78,7 @@ import { fmtDate } from '../../core/dates';
         required
         aria-required="true"
         [min]="earliest"
-        [max]="today()"
+        [max]="latest()"
         [disabled]="disabled()"
         [attr.aria-invalid]="!!errors().start || null"
         [attr.aria-describedby]="prefix() + '-start-h' + (errors().start ? ' ' + prefix() + '-start-e' : '')"
@@ -132,19 +132,22 @@ export class DisasterStartFields {
   protected readonly levelLabel = LEVEL_LABEL;
   protected readonly nameMax = DISASTER_NAME_MAX;
   protected readonly earliest = DISASTER_START_MIN;
+  /** Today as the host's own check has it, when it goes by the server's clock (Disasters); not given, the computer's day. */
+  readonly today = input<string>();
+  private readonly clock = inject(Clock);
   /** J1: from the shared clock, so the picker and its check move past midnight together with the host’s own check. */
-  protected readonly today = inject(Clock).today;
+  protected readonly latest = computed(() => this.today() ?? this.clock.today());
   protected readonly fmtDate = fmtDate;
   protected readonly signal = computed(() => !!this.value().hazard && usesSignal(this.value().hazard as Hazard));
   protected readonly errors = computed(() =>
-    this.tried() ? disasterStartErrors(this.value(), this.today()) : { name: '', hazard: '', start: '' },
+    this.tried() ? disasterStartErrors(this.value(), this.latest()) : { name: '', hazard: '', start: '' },
   );
-  protected readonly longAgo = computed(() => startLongAgo(this.value().started_on, this.today()));
+  protected readonly longAgo = computed(() => startLongAgo(this.value().started_on, this.latest()));
   constructor() {
     // J1: a start day nobody picked follows today: when the form opens, and at midnight while it is still blank.
     let opening = true;
     effect(() => {
-      const today = this.today();
+      const today = this.latest();
       untracked(() => {
         const d = this.value(),
           next = freshDisasterStart(d, today, opening);

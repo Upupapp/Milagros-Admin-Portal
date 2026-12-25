@@ -6,6 +6,7 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { Clock } from '../../core/clock';
+import { ServerClock } from '../../core/server-clock';
 import { Disaster, DisasterItem, DisasterSitrep, DisastersApi, DisasterEnds, PinnedDisasters } from '../../core/disasters-api';
 import { Disasters, day, disasterViews, endRefusal } from './disasters';
 import { ExecutiveApi } from '../../core/executive-api';
@@ -2074,6 +2075,47 @@ describe('Edge checks (25 Dec 2026): a page left open, and slips of the year', (
     at('2026-12-25T16:10:00Z');
     expect(day().value).toBe('2026-12-25');
     expect(day().max).toBe('2026-12-26');
+  });
+
+  /** What an answer of the disasters reads says of the time: 26 Dec, 10:00 AM in Milagros, in its Date header only. */
+  const saysThe26th = () => TestBed.inject(ServerClock).learn({ items: [] }, Date.now(), Date.now(), 'Sat, 26 Dec 2026 02:00:00 GMT');
+
+  it('goes by the server’s day on a computer two days ahead: today is offered, and no later day is taken (live check, 26 Dec 2026)', async () => {
+    vi.setSystemTime(new Date('2026-12-28T02:00:00Z'));
+    const s = await setup({ url: '/sakuna/disasters?start=1' });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const day = () => s.el().querySelector<HTMLInputElement>('#dz-start')!;
+    // No answer told the time yet: the computer's own day.
+    expect([day().value, day().max]).toEqual(['2026-12-28', '2026-12-28']);
+    type(s.el(), '#dz-name', 'Sample fire');
+    pickKind(s.el(), 'fire');
+    saysThe26th();
+    expect([day().value, day().max]).toEqual(['2026-12-26', '2026-12-26']);
+    type(s.el(), '#dz-start', '2026-12-27');
+    submit(s);
+    expect(s.text()).toContain('The start day can’t be after today.');
+    expect(s.api.create).not.toHaveBeenCalled();
+    type(s.el(), '#dz-start', '2026-12-26');
+    submit(s);
+    await until(() => s.api.create.mock.calls.length > 0);
+    expect(s.api.create).toHaveBeenCalledWith(expect.objectContaining({ started_on: '2026-12-26' }));
+  });
+
+  it('goes by the server’s day on a computer two days behind, also when a disaster is completed (live check, 26 Dec 2026)', async () => {
+    vi.setSystemTime(new Date('2026-12-24T02:00:00Z'));
+    const s = await setup({ one: item(disaster({ id: 'l9' })) });
+    saysThe26th();
+    openStart(s);
+    expect(s.el().querySelector<HTMLInputElement>('#dz-start')!.value).toBe('2026-12-26');
+    expect(s.el().querySelector<HTMLInputElement>('#dz-start')!.max).toBe('2026-12-26');
+    await s.go('/sakuna/disasters/l9');
+    const done = () =>
+      Array.from(s.el().querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent!.trim() === 'Mark as completed');
+    await until(() => done()?.disabled === false);
+    done()!.click();
+    await until(() => !!s.el().querySelector('#dz-ended'));
+    const end = s.el().querySelector<HTMLInputElement>('#dz-ended')!;
+    expect([end.value, end.max]).toEqual(['2026-12-26', '2026-12-26']);
   });
 
   it('J2: refuses the year 1900 and says why; a drought that began long ago is asked about once', async () => {
