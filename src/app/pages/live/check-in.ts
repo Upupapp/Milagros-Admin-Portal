@@ -1405,7 +1405,7 @@ export class CheckInPage {
     const name = (m: (typeof inside)[number]) =>
         m.centre_name ?? this.centres().find((c) => c.id === m.centre_id)?.name ?? 'another center',
       where = nameList([...new Set(inside.map(name))]);
-    return `They are checked in already, at ${where}, so nothing was recorded twice. If they are here now, press Open family and record the move.`;
+    return `They are checked in already, at ${where}, so nothing was recorded twice. If they are here now, press Open family, then Review family transfer.`;
   }
   private stopOnError() {
     if (this.model.conflict()) throw Error(CHANGED);
