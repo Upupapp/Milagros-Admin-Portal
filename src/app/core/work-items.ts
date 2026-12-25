@@ -15,11 +15,14 @@ export interface StaffWorkItem {
   ref: string;
   title: string;
   who: string | null;
+  /** The record's place; "Whole LGU" on an advisory for the whole municipality (newer servers). */
   barangay: string | null;
   status: string;
   since: string;
   action: string;
   link: string;
+  /** Whose turn it is (newer servers): a request sent back for a fix waits for the resident, not for staff. */
+  waiting_for?: 'staff' | 'resident';
 }
 export interface StaffWorkQueue {
   total: number;
@@ -55,6 +58,8 @@ export interface WorkCard {
   action: string;
   /** False for a record the person can only view (local mode lists those too). */
   canAct: boolean;
+  /** Waiting for the resident: shown as such, with no next step for staff, and never counted by the bell. */
+  onResident?: boolean;
   to: WorkTarget | null;
 }
 
@@ -69,10 +74,24 @@ const KIND: Record<string, { label: string; icon: string }> = {
   privacy_request: { label: 'Privacy request', icon: 'lock' },
   // Payments › Transactions and Reconciliation rows in local mode; fees waiting at the counter from the server.
   payment: { label: 'Payments', icon: 'card' },
+  barangay_update: { label: 'Barangay update', icon: 'home' },
+  advisory_approval: { label: 'Advisory', icon: 'megaphone' },
 };
 export const kindOf = (k: string) => KIND[k] ?? { label: 'Work', icon: 'bell' };
 /** The kind labels in the order the dropdowns list them. */
-const KIND_ORDER = ['Verification', 'Possible duplicate', 'Dokyu', 'Tulong', 'Sakuna', 'Support', 'Privacy request', 'Payments', 'Work'];
+const KIND_ORDER = [
+  'Verification',
+  'Possible duplicate',
+  'Barangay update',
+  'Dokyu',
+  'Tulong',
+  'Sakuna',
+  'Advisory',
+  'Support',
+  'Privacy request',
+  'Payments',
+  'Work',
+];
 
 /** The phases of My work queue, in the order work moves through them (Kim, 25 Nov 2026). */
 export const PHASES = [
@@ -102,14 +121,26 @@ const NEW_REQUEST = new Set(['Submitted', 'Pending Review', 'Resubmitted']);
  */
 export function phaseOf(action: string, status = ''): string {
   const a = action.toLowerCase();
-  if (a === 'verify' || (a === 'process' && NEW_REQUEST.has(status))) return 'check';
+  // A problem report nobody has opened yet (New) is to be checked too (E2E 25 Dec 2026, dash-27).
+  if (a === 'verify' || (a === 'process' && NEW_REQUEST.has(status)) || (a === 'reply' && status === 'New')) return 'check';
   // A fee waiting at the counter (server work queue, kind payment) is the cashier's work in hand.
-  if (a === 'mark paid') return 'work';
-  if (a === 'approve') return 'decide';
+  if (a === 'mark paid' || a === 'refund') return 'work';
+  if (a === 'approve' || a === 'decide the appeal') return 'decide';
   if (['process', 'dispatch', 'respond', 'reply', 'resolve'].includes(a)) return 'work';
   if (a === 'release') return 'release';
   return 'other';
 }
+
+/** A record's lane: its next action, except a decision by kind and a record that waits for the resident (Other). */
+export function lanePhase(c: Pick<WorkCard, 'kind' | 'action' | 'status' | 'onResident'>): string {
+  if (c.onResident) return 'other';
+  return DECISIONS.has(c.kind) ? 'decide' : phaseOf(c.action, c.status);
+}
+/** What only an approver gets: a barangay's update and an advisory waiting for approval. */
+const DECISIONS = new Set(['barangay_update', 'advisory_approval']);
+export const WAITING_FOR_RESIDENT = 'Waiting for the resident';
+/** The records that wait for staff: the server's total less the ones listed that wait for the resident. */
+export const staffTotal = (q: StaffWorkQueue): number => q.total - q.items.filter((i) => i.waiting_for === 'resident').length;
 
 const COMMAND_INCIDENT = '/sakuna/command-and-response/incident';
 
@@ -119,8 +150,14 @@ export function workDestination(item: StaffWorkItem): (WorkTarget & { commands: 
   if (item.kind === 'verification') return { commands: ['/residents/verification', item.id], exact: true };
   if (item.kind === 'dokyu' || item.kind === 'tulong') return { commands: ['/requests', item.kind, item.id], exact: true };
   if (item.kind === 'duplicate') return { commands: ['/residents/duplicate-accounts'], exact: true, query: { open: item.id } };
-  // A fee waiting at the counter (E2E 24 Dec 2026): Transactions, showing the pending payments, where Mark paid is.
-  if (item.kind === 'payment') return { commands: ['/payments/transactions'], exact: true, query: { status: 'pending' } };
+  // A fee waiting at the counter (E2E 24 Dec 2026), or money owed back: Transactions searched for that payment, where
+  // Mark paid and Refund are. Without a payment number: every pending payment, or every one to refund.
+  if (item.kind === 'payment')
+    return {
+      commands: ['/payments/transactions'],
+      exact: true,
+      query: item.ref ? { q: item.ref } : { status: item.action === 'Refund' ? 'refund_due' : 'pending' },
+    };
   // An app or staff incident under Command & response opens its own case. The server's link is used only when it is
   // exactly that in-app address; anything else is rebuilt from the case id.
   if (item.kind === 'command_incident') {
@@ -129,12 +166,13 @@ export function workDestination(item: StaffWorkItem): (WorkTarget & { commands: 
   }
   // An older-app incident report opens its own record page (Sakuna v2 §2), by id; the server's link is not followed.
   if (item.kind === 'incident' && /^[A-Za-z0-9-]+$/.test(item.id)) return { commands: ['/sakuna/incident-reports', item.id], exact: true };
-  const sections: Record<string, string> = {
-    incident: '/sakuna/incident-reports',
-    problem_report: '/support/problem-reports',
-    privacy_request: '/support/privacy-requests',
-  };
-  return sections[item.kind] ? { commands: [sections[item.kind]], exact: false } : null;
+  if (item.kind === 'incident') return { commands: ['/sakuna/incident-reports'], exact: false };
+  if (item.kind === 'barangay_update') return { commands: ['/residents/barangay-updates', item.id], exact: true };
+  if (item.kind === 'advisory_approval') return { commands: ['/sakuna/advisories-and-alerts/review', item.id], exact: true };
+  // Support opens its list with the record chosen (E2E 25 Dec 2026, dash-17 and IMP-01).
+  if (item.kind === 'problem_report') return { commands: ['/support/problem-reports'], exact: true, query: { open: item.id } };
+  if (item.kind === 'privacy_request') return { commands: ['/support/privacy-requests'], exact: true, query: { open: item.id } };
+  return null;
 }
 
 export const workKey = (item: { kind: string; id: string }) => item.kind + ':' + item.id;
@@ -159,6 +197,7 @@ export function cardFromServer(item: StaffWorkItem): WorkCard {
     since: item.since || null,
     action: item.action,
     canAct: true,
+    onResident: item.waiting_for === 'resident',
     to: workDestination(item),
   };
 }
@@ -206,11 +245,12 @@ export { ago } from './dates';
 
 export function waitedFor(iso: string | null, now = Date.now()): string {
   if (!iso) return '';
-  const min = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
+  // Whole minutes, hours and days, rounded down like the overviews: 4 h 40 min is 4 h, never 5.
+  const min = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
   if (!Number.isFinite(min)) return '';
   if (min < 60) return min < 1 ? 'just now' : min + ' min waiting';
-  const h = Math.round(min / 60);
-  return h < 24 ? h + ' h waiting' : Math.round(h / 24) + ' d waiting';
+  const h = Math.floor(min / 60);
+  return h < 24 ? h + ' h waiting' : Math.floor(h / 24) + ' d waiting';
 }
 
 /** The kinds present, each with how many records: "Verification (3)". */
@@ -237,7 +277,7 @@ export function filterWork(cards: readonly WorkCard[], f: WorkFilter, isFresh: (
   const out = cards.filter(
     (c) =>
       [c.title, c.who, c.ref, c.barangay].some((v) => textHas(v, f.q)) &&
-      (!f.stage || phaseOf(c.action, c.status) === f.stage) &&
+      (!f.stage || lanePhase(c) === f.stage) &&
       (!f.kind || kindOf(c.kind).label === f.kind) &&
       (!f.days || (!!c.since && now - Date.parse(c.since) > f.days * 86_400_000)) &&
       (!f.fresh || isFresh(c)),

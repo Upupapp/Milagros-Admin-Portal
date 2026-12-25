@@ -23,6 +23,8 @@ export interface WaitingItem {
   barangay: string;
   since: string;
   days_waiting: number;
+  /** Whole hours waited (3 h 45 min is 3); an older server leaves it out. */
+  hours_waiting?: number;
 }
 export interface StageRow {
   status: string;
@@ -68,7 +70,14 @@ export interface QueueFigures {
   /** v0.7: requests filed in range, by their status now. */
   filed_by_status?: Record<string, number>;
   /** v0.7: Approved or at Mark to Release, oldest approval first (at most 50; total is all). */
-  awaiting_release?: { statuses: string[]; total: number; items: (WaitingItem & { status: string })[] };
+  awaiting_release?: {
+    statuses: string[];
+    total: number;
+    items: (WaitingItem & {
+      status: string;
+      /** Tulong, null when none was entered; missing on older servers. */ amount_approved_centavos?: number | null;
+    })[];
+  };
   overdue_open: number | null;
   stages: StageRow[];
   services: ServiceRowFigures[];
@@ -224,7 +233,13 @@ export function days(n: number | null | undefined, unit: 'days' | 'working days'
   return num(v, 1) + ' ' + (v === 1 ? unit.replace(/s$/, '') : unit);
 }
 /** A wait in words: "under 1 day" below one day (a whole number of days would read "0 days"), otherwise days. */
-export function waitDays(n: number): string {
+export function waitDays(n: number, hours?: number | null): string {
+  // The server's exact whole hours win over its rounded days: 3 h 45 min is 3 hours, never 5.
+  if (typeof hours === 'number' && Number.isFinite(hours)) {
+    if (hours < 1) return 'under 1 hour';
+    const [v, unit] = hours < 24 ? [Math.floor(hours), ' hour'] : [Math.floor(hours / 24), ' day'];
+    return v + unit + (v === 1 ? '' : 's');
+  }
   // QA3-P05: the server's own words for a wait: under a day in hours ("5 hours", "under 1 hour"), else whole days.
   if (!Number.isFinite(n)) return 'Not recorded';
   if (n < 1) {

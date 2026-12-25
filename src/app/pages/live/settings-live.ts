@@ -20,8 +20,8 @@ export type Schedule = 'standard' | 'five_day';
 /** `GET /staff/directory/hours`; v1.1.5 adds each week's `versions` (sent back as `expected_version`). */
 export type Hours = Record<Schedule, HoursDay[]> & { versions?: Partial<Record<Schedule, number>> };
 const SCHEDULES: { key: Schedule; name: string; hint: string }[] = [
-  { key: 'standard', name: '4-day work week', hint: 'The schedule offices use now (Monday to Thursday).' },
-  { key: 'five_day', name: '5-day work week', hint: 'Used when the LGU goes back to five days.' },
+  { key: 'standard', name: '4-day work week', hint: 'Used by every office that is not open five days a week.' },
+  { key: 'five_day', name: '5-day work week', hint: 'Used by the offices marked "Open five days a week" in Offices & heads.' },
 ];
 const sameDays = (a: HoursDay[] | undefined, b: HoursDay[] | undefined) =>
   JSON.stringify((a ?? []).map((d) => [d.day, d.open, d.close])) === JSON.stringify((b ?? []).map((d) => [d.day, d.open, d.close]));

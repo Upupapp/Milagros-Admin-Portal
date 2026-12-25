@@ -99,6 +99,18 @@ describe('server dashboard totals', () => {
     expect(el.querySelector('a[href="/sakuna/command-and-response/queue"]')).toBeNull();
     expect(el.querySelector('a[href="/sakuna/incident-reports"]')).not.toBeNull();
   });
+  it('leaves out Active incidents when the person cannot see the command incidents, instead of a wrong 0 (dash-15)', async () => {
+    const one = (key: string, value: number) => ({ tab: 'sakuna', key, label: key, value });
+    const labels = async (cards: ReturnType<typeof one>[]) => {
+      TestBed.resetTestingModule();
+      const s = setup(vi.fn().mockResolvedValue({ ...data, cards }));
+      await settled(s);
+      return s.page.kpis().map((k) => k.label);
+    };
+    expect(await labels([one('open_incidents', 0)])).not.toContain('Active incidents');
+    expect(await labels([one('open_incidents', 2)])).toContain('Active incidents');
+    expect(await labels([one('command_active', 0), one('open_incidents', 0)])).toContain('Active incidents');
+  });
   it('treats zero-valued cards separately from an empty response and never invents missing cards', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...data, cards: [] }));
     await settled(s);

@@ -24,6 +24,9 @@ export interface OverviewQuery {
   to: string;
 }
 
+/** Not a status: the applications waiting for release, Approved and Ready for pickup together (T29). */
+export const FOR_RELEASE = 'for-release';
+
 export function readOverviewQuery(route: ActivatedRoute, access: AccessService, tab: string): OverviewQuery {
   // A route without query parameters (or a stub of one) reads as no filters.
   const q = route.snapshot?.queryParamMap;

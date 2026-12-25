@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { describe, it, expect, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { ApiClient, ApiError } from '../../core/api-client';
+import { NeedsAction } from '../overview/dashboard-blocks';
 import { LiveWorkQueue, StaffWorkItem, StaffWorkQueue, phaseOf, workDestination } from './work-queue';
 
 const person: Person = {
@@ -34,7 +35,7 @@ function setup(get = vi.fn().mockResolvedValue(queue)) {
     imports: [LiveWorkQueue],
     providers: [
       provideRouter([]),
-      { provide: AccessService, useValue: { current, signedIn: actor } },
+      { provide: AccessService, useValue: { current, signedIn: actor, scopeFilter: signal('ALL') } },
       { provide: ApiClient, useValue: { get } },
     ],
   });
@@ -191,6 +192,39 @@ describe('API work queue currentness and privacy', () => {
     expect(a?.textContent).toContain('Open record');
     expect(s.fixture.nativeElement.textContent).not.toContain('This record type cannot be opened here yet');
   });
+  it('opens barangay updates, advisories and support records on the record itself (dash-04, dash-17, IMP-01)', () => {
+    const to = (kind: string) => workDestination({ ...item, kind, id: 'rec-1', link: 'https://example.test' });
+    expect(to('barangay_update')).toEqual({ commands: ['/residents/barangay-updates', 'rec-1'], exact: true });
+    expect(to('advisory_approval')).toEqual({ commands: ['/sakuna/advisories-and-alerts/review', 'rec-1'], exact: true });
+    expect(to('problem_report')).toEqual({ commands: ['/support/problem-reports'], exact: true, query: { open: 'rec-1' } });
+    expect(to('privacy_request')).toEqual({ commands: ['/support/privacy-requests'], exact: true, query: { open: 'rec-1' } });
+    expect(phaseOf('Reply', 'New')).toBe('check'); // dash-27
+    expect(phaseOf('Reply', 'Replied')).not.toBe('check');
+  });
+  it('shows a request sent back to the resident as waiting for them, and does not count it (dash-16)', async () => {
+    const back: StaffWorkItem = { ...item, id: 'request-2', status: 'Waiting Requirements', waiting_for: 'resident' };
+    const s = setup(vi.fn().mockResolvedValue({ total: 2, counts: { dokyu: 2 }, items: [item, back] }));
+    await settled(s);
+    expect(s.page.waiting()).toBe(1);
+    expect(s.fixture.nativeElement.textContent).toContain('Waiting for the resident');
+    expect(s.fixture.nativeElement.querySelector('[role=status].sr-only')?.textContent).toContain('1 waiting');
+  });
+  it('leaves it out of Needs action on the dashboard, and out of its count (dash-16)', async () => {
+    const back: StaffWorkItem = { ...item, id: 'request-2', who: 'Waiting Resident', waiting_for: 'resident' };
+    setup(vi.fn().mockResolvedValue({ total: 2, counts: { dokyu: 2 }, items: [back, item] }));
+    const f = TestBed.createComponent(NeedsAction);
+    await vi.waitFor(() => expect(f.componentInstance.state()).toBe('ok'));
+    expect(f.componentInstance.caption()).toBe('1 for me · oldest first');
+    expect(f.componentInstance.rows().map((r) => r.id)).toEqual(['request-1']);
+  });
+  it('says that the header barangay does not filter the queue (dash-10)', async () => {
+    const s = setup();
+    TestBed.inject(AccessService).scopeFilter.set('Tawad');
+    await settled(s);
+    expect(s.fixture.nativeElement.textContent).toContain(
+      'Header barangay selection: Tawad. This selection does not filter the records shown here.',
+    );
+  });
   it('labels truncated lists and does not treat unknown destinations as connected records', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 }));
     await settled(s);
@@ -300,11 +334,34 @@ describe('My work queue by phase (Kim, 25 Nov 2026)', () => {
     expect(phaseOf('Mark paid', 'Pending')).toBe('work');
   });
 
-  it('opens a fee waiting at the counter on Transactions, showing the pending payments', () => {
-    expect(workDestination({ ...item, kind: 'payment', id: 'pay-1', link: '/payments/transactions?open=PAY-2026-0001' })).toEqual({
-      commands: ['/payments/transactions'],
-      exact: true,
-      query: { status: 'pending' },
-    });
+  it('opens a fee at the counter, or money owed back, on Transactions searched for that payment', () => {
+    const pay = { ...item, kind: 'payment', id: 'pay-1', ref: 'PAY-2026-0001' };
+    expect(workDestination(pay)).toEqual({ commands: ['/payments/transactions'], exact: true, query: { q: 'PAY-2026-0001' } });
+    expect(phaseOf('Refund', 'Paid')).toBe('work');
+    expect(workDestination({ ...pay, action: 'Refund' })?.query).toEqual({ q: 'PAY-2026-0001' });
+    // Without a number: every pending payment, or every one to refund (PAY-12).
+    expect(workDestination({ ...pay, ref: '' })?.query).toEqual({ status: 'pending' });
+    expect(workDestination({ ...pay, ref: '', action: 'Refund' })?.query).toEqual({ status: 'refund_due' });
+  });
+
+  it('says who an advisory is for, and never "No barangay supplied" on one', async () => {
+    const advisory: StaffWorkItem = {
+      ...item,
+      kind: 'advisory_approval',
+      id: 'adv-1',
+      ref: '',
+      who: null,
+      barangay: null,
+      status: 'In review',
+    };
+    const items = [
+      { ...advisory, barangay: 'Whole LGU' },
+      { ...advisory, id: 'adv-2' },
+      { ...item, barangay: null },
+    ];
+    const s = setup(vi.fn().mockResolvedValue({ total: 3, counts: {}, items }));
+    await settled(s);
+    const lines = [...(s.fixture.nativeElement as HTMLElement).querySelectorAll('li.card-item > .muted')].map((x) => x.textContent!.trim());
+    expect(lines).toEqual(['Whole LGU · In review', 'In review', 'No barangay supplied · Under Review']);
   });
 });

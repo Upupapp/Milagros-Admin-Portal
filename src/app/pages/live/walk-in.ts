@@ -2,15 +2,26 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AccessService, can, canOpenSub } from '../../core/access';
+import { AccessService, can, canOpenSub, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { dateTime } from '../../core/dates';
 import { noAnswer } from '../../core/lost-answer';
 import { ResidentRow, ResidentsApi } from '../../core/residents-api';
 import { FormField, isVisible } from '../../core/service-def';
-import { RequestDetail, RequestRow, ServiceDetail, ServicesApi } from '../../core/services-api';
+import {
+  OR_HINT,
+  OR_NUMBER,
+  RequestDetail,
+  RequestRow,
+  ServiceDetail,
+  ServicesApi,
+  feeIsSet,
+  orNumberOk,
+  orUsedText,
+} from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
+import { requirementKind } from '../request-requirements';
 import { requestError } from './request-page';
 import { Toasts } from '../../core/toast';
 import { BackLink } from '../back-link';
@@ -67,7 +78,8 @@ import { BackLink } from '../back-link';
         </section>
         <section class="card stack" style="gap: var(--s-3)" aria-labelledby="wf-h">
           <h2 id="wf-h">Request details</h2>
-          @if (!formAsksPurpose()) { <label class="field">Notes for this request (Optional)<input type="text" [value]="purpose()" (input)="purpose.set($any($event.target).value)" /></label> }
+          @if (!formAsksPurpose() && asksRecord()) { <label class="field">Purpose, and whose record it is (full name, date and place)<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" maxlength="500" [value]="purpose()" (input)="setPurpose($any($event.target).value)" placeholder="For work. Record of: name, date, place" /></label> }
+          @else if (!formAsksPurpose()) { <label class="field">Notes for this request (Optional)<input type="text" [value]="purpose()" (input)="purpose.set($any($event.target).value)" /></label> }
           @for (st of def.formSpec?.steps ?? []; track $index) {
             @if (st.label) { <h3 style="font-size: var(--fs-md); font-weight: 600">{{ st.label }}</h3> }
             <div class="grid">
@@ -88,11 +100,22 @@ import { BackLink } from '../back-link';
         </section>
         <section class="card stack" style="gap: var(--s-2)" aria-labelledby="wq-h">
           <h2 id="wq-h">Requirements handed over</h2>
-          @for (q of def.requirements; track q) { <label class="tick"><input type="checkbox" [checked]="received().includes(q)" (change)="receive(q)" /> {{ q }}</label> }
+          @for (q of def.requirements; track q) { <label class="tick"><input type="checkbox" [checked]="received().includes(q)" [disabled]="recordMissing() && isRecord(q)" (change)="receive(q)" /> {{ q }}</label> }
           @if (!def.requirements.length) { <p class="muted">This service asks for no attachments.</p> }
           @if (def.payment?.required) {
             <h2 style="margin-top: var(--s-2)">Payment</h2>
-            <label class="tick"><input type="checkbox" [checked]="payNow()" (change)="payNow.set(!payNow())" /> The resident paid {{ def.fee }} at the counter now (cash)</label>
+            @if (!feeIsSet(def.fee)) {
+              <p class="muted">The fee is set after the request is filed, so no payment is recorded here.</p>
+            } @else if (!canTakeCash()) {
+              <p class="muted">The fee is {{ def.fee }}. {{ def.handledBy === 'barangay' ? "The Barangay Treasurer, or the Municipal Treasurer's Office," : "The Municipal Treasurer's Office" }} records this payment at the counter.</p>
+            } @else {
+              <label class="tick"><input type="checkbox" [checked]="payNow()" (change)="payNow.set(!payNow())" /> The resident paid {{ def.fee }} at the counter now (cash)</label>
+              @if (payNow()) {
+                <label class="field">{{ OR_NUMBER.label }}<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [attr.maxlength]="OR_NUMBER.max" autocomplete="off" aria-describedby="or-hint or-used" [attr.aria-invalid]="orProblem() ? 'true' : null" [value]="orNumber()" (input)="orNumber.set($any($event.target).value); orProblem.set('')" /></label>
+                @if (orProblem()) { <p class="note bad" id="or-used" role="alert">{{ orProblem() }}</p> }
+                <p class="muted" id="or-hint">{{ OR_HINT }}</p>
+              }
+            }
           }
           <label class="field">Remarks (Optional)<textarea rows="2" [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea></label>
           @if (unsure(); as u) {
@@ -107,15 +130,17 @@ import { BackLink } from '../back-link';
           @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
           <div class="wrap" style="gap: var(--s-2)">
             @if (unsure() && !maybe()) { <button type="button" class="btn primary" [disabled]="busy()" (click)="check()">{{ busy() ? 'Checking…' : 'Check if it was filed' }}</button> }
-            @else { <button type="button" class="btn" [class.primary]="!maybe()" [disabled]="busy() || !resident()" (click)="file()">{{ busy() ? 'Filing…' : maybe() ? 'File it again' : 'File the request' }}</button> }
+            @else { <button type="button" class="btn" [class.primary]="!maybe()" [disabled]="busy() || !!needs()" [attr.aria-describedby]="needs() ? 'wi-needs' : null" (click)="file()">{{ busy() ? 'Filing…' : maybe() ? 'File it again' : 'File the request' }}</button> }
             <a class="btn" [routerLink]="backUrl()">Cancel</a>
           </div>
+          @if (needs() && (!unsure() || maybe())) { <p class="fill" id="wi-needs">{{ needs() }}</p> }
         </section>
       }
     }
   `,
   styles: [
     `
+    .fill { margin: 0; font-size: var(--fs-sm); color: var(--gold-800); }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; } .err { color: var(--rose); } .err { font-size: var(--fs-xs); }
     .checks { display: flex; flex-wrap: wrap; gap: var(--s-2); } .checks label, .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
     input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--brand); }
@@ -145,6 +170,12 @@ export class LiveWalkIn {
   protected readonly answers = signal<Record<string, unknown>>({});
   protected readonly received = signal<string[]>([]);
   protected readonly payNow = signal(false);
+  /** The paper receipt's number for cash taken now (PAY-11, D07). */
+  protected readonly orNumber = signal('');
+  protected readonly orProblem = signal('');
+  protected readonly OR_NUMBER = OR_NUMBER;
+  protected readonly OR_HINT = OR_HINT;
+  protected readonly feeIsSet = feeIsSet;
   protected readonly remarks = signal('');
   protected readonly fieldErrors = signal<Record<string, string>>({});
   /**
@@ -205,6 +236,39 @@ export class LiveWalkIn {
     (this.s()?.live?.formSpec?.steps ?? []).some((st) => st.fields.some((f) => f.key === 'purpose')),
   );
 
+  /** Birth and death certificates need to know whose record it is; the app asks for it in Purpose too (D06). */
+  protected isRecord = (requirement: string) => requirementKind(requirement) === 'details';
+  protected readonly asksRecord = computed(() => (this.s()?.live?.requirements ?? []).some(this.isRecord));
+  protected readonly recordMissing = computed(
+    () => this.asksRecord() && !(this.formAsksPurpose() ? this.text('purpose') : this.purpose()).trim(),
+  );
+  protected setPurpose(v: string) {
+    this.purpose.set(v);
+    if (!v.trim()) this.received.update((r) => r.filter((q) => !this.isRecord(q)));
+  }
+  /** Cash is taken now only by someone who may record payments, for a fee that is set (PAY-22, X04). */
+  protected readonly canTakeCash = computed(() => {
+    const me = this.access.current(),
+      def = this.s()?.live;
+    return (
+      !!me &&
+      !!def &&
+      !!def.payment?.required &&
+      feeIsSet(def.fee) &&
+      canRecordPayment(me, { handledBy: def.handledBy, barangay: this.resident()?.barangay })
+    );
+  });
+  private readonly paysNow = computed(() => this.payNow() && this.canTakeCash());
+  /** Under a grey File button: what is still missing. */
+  protected readonly needs = computed(() => {
+    const out = [
+      ...(this.resident() ? [] : ['Resident']),
+      ...(this.recordMissing() ? ['Purpose, and whose record it is'] : []),
+      ...(this.paysNow() && !orNumberOk(this.orNumber()) ? [`${OR_NUMBER.label} (${OR_NUMBER.min} to ${OR_NUMBER.max} characters)`] : []),
+    ];
+    return out.length ? 'To file the request, fill in: ' + out.join('; ') : '';
+  });
+
   protected readonly canFile = computed(() => {
     const d = this.s();
     const me = this.access.current();
@@ -263,7 +327,7 @@ export class LiveWalkIn {
   protected async file() {
     const d = this.s();
     const r = this.resident();
-    if (!d || !r || this.busy() || this.filed()) return;
+    if (!d || !r || this.busy() || this.needs() || this.filed()) return;
     const key = this.key();
     const made = await this.send(d, r, key);
     if (!made) return;
@@ -281,6 +345,7 @@ export class LiveWalkIn {
   private async send(d: ServiceDetail, r: ResidentRow, key: string): Promise<RequestDetail | null> {
     this.busy.set(true);
     this.problem.set('');
+    this.orProblem.set('');
     this.told.set('');
     this.lost.set(null);
     this.maybe.set(null);
@@ -293,16 +358,17 @@ export class LiveWalkIn {
         purpose: this.formAsksPurpose() ? String(form['purpose'] ?? '') : this.purpose().trim(),
         form_fields: form,
         received: this.received(),
-        ...(this.payNow() ? { pay_now: 'Onsite' as const } : {}),
+        ...(this.paysNow() ? { pay_now: 'Onsite' as const, or_number: this.orNumber().trim() } : {}),
         ...(this.remarks().trim() ? { remarks: this.remarks().trim() } : {}),
       });
     } catch (e) {
-      if (noAnswer(e)) this.lost.set({ key, kind: d.kind, name: r.name, paid: this.payNow() });
+      if (noAnswer(e)) this.lost.set({ key, kind: d.kind, name: r.name, paid: this.paysNow() });
       else if (e instanceof ApiError && e.code === 'FORM_INVALID') {
         const f = (e.details as { fields?: Record<string, string> } | undefined)?.fields ?? {};
         this.fieldErrors.set(f);
         this.problem.set('Some answers need attention.');
-      } else this.problem.set(requestError(e));
+      } else if (orUsedText(e)) this.orProblem.set(orUsedText(e));
+      else this.problem.set(requestError(e));
       return null;
     } finally {
       this.busy.set(false);

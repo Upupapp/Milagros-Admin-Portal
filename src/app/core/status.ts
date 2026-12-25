@@ -335,7 +335,7 @@ export const REQUIREMENT_CHIP: Record<'received' | 'missing' | 'flagged' | 'repl
   flagged: { label: 'Flagged', tone: 'gold' },
   replaced: { label: 'Replaced', tone: 'blue' },
 };
-/** A requirement with no file: checked by staff, or still to check. */
+/** A requirement with no file: checked by staff, or still to check. A file sent but not ticked yet is To check too. */
 export const CHECK_CHIP: Record<'received' | 'missing', { label: string; tone: Tone }> = {
   received: { label: 'Checked', tone: 'green' },
   missing: { label: 'To check', tone: 'slate' },

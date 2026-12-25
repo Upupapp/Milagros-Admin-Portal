@@ -9,10 +9,12 @@ import { tabByKey } from '../../core/nav';
 import { dateTime, fmtDate } from '../../core/dates';
 import { humanDates } from '../../core/residents-api';
 import {
+  HistoryEntry,
   OR_HINT,
   OR_NUMBER,
   RELEASE_ID_TYPES,
   REQUEST_COPY,
+  Released,
   RequestDetail,
   ServicesApi,
   Step,
@@ -20,6 +22,7 @@ import {
   hasSampleNote,
   isConflict,
   orNumberOk,
+  orUsedText,
   sampleOnce,
   typedCentavos,
   withoutSampleNote,
@@ -28,7 +31,7 @@ import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { RequestHead, stepDone } from '../request-head';
 import { releaseNeeds, whoDoesIt } from '../step-owner';
-import { ReqRow, RequestRequirements, TICK_NOTE, receivedCount, reqState } from '../request-requirements';
+import { ReqRow, RequestRequirements, TICK_NOTE, doneByOffice, receivedCount, reqState } from '../request-requirements';
 import { ConfirmDialog } from './live-bits';
 import { ImportedRecord } from './imported-record';
 import { RequestChat } from '../request-chat';
@@ -62,13 +65,22 @@ function requestChanges(a: RequestDetail | null, b: RequestDetail | null): { key
   return out;
 }
 
-/** Requirements whose flag the resident resolved by sending a new file (the request's own flaggedRequirements). */
+/**
+ * Requirements whose flag the resident resolved by sending a new file (the request's own flaggedRequirements). A flag
+ * cleared by granting an appeal is left out, as nothing was sent for it: the server says so in `cleared_by`; on an older
+ * server it has the time of that decision.
+ */
 function resolvedFlags(d: RequestDetail): Set<string> {
   const list = (d.request as { flaggedRequirements?: unknown } | undefined)?.flaggedRequirements;
+  const granted = d.appeal?.state === 'granted' ? d.appeal.decided_at : null;
   const out = new Set<string>();
   if (!Array.isArray(list)) return out;
-  for (const f of list as { requirementLabel?: unknown; resolvedAt?: unknown }[])
-    if (typeof f?.requirementLabel === 'string' && f.resolvedAt) out.add(f.requirementLabel);
+  // Oldest first: when a requirement was flagged more than once, its last flag decides.
+  for (const f of list as { requirementLabel?: unknown; resolvedAt?: unknown; cleared_by?: unknown }[]) {
+    if (typeof f?.requirementLabel !== 'string') continue;
+    if (f.resolvedAt && f.cleared_by !== 'appeal' && f.resolvedAt !== granted) out.add(f.requirementLabel);
+    else out.delete(f.requirementLabel);
+  }
   return out;
 }
 
@@ -87,6 +99,9 @@ function requestAccessText(e: ApiError): string {
   );
 }
 
+/** Closed without the document: a fee already paid is owed back. */
+const UNDELIVERED = new Set(['Cancelled', 'Rejected']);
+
 /** Release refusals that are about the claim code or ID typed in the release form. */
 const RELEASE_FIELD_CODES = new Set(['CLAIM_CODE_MISMATCH', 'CLAIM_CODE_EXPIRED', 'CLAIM_CODE_REQUIRED', 'FULL_ID_NOT_ALLOWED']);
 
@@ -95,7 +110,8 @@ const MOVED_ON = new Set(['ILLEGAL_TRANSITION', 'ALREADY_CLAIMED', 'ALREADY_PAID
 
 export function requestError(e: unknown): string {
   if (e instanceof ApiError && REQUEST_COPY[e.code]) return REQUEST_COPY[e.code];
-  if (e instanceof ApiError && e.status === 400 && e.serverMessage && e.code !== 'VALIDATION_FAILED') return e.serverMessage + '.';
+  if (e instanceof ApiError && e.status === 400 && e.serverMessage && e.code !== 'VALIDATION_FAILED')
+    return e.serverMessage.replace(/\.?$/, '.');
   if (e instanceof ApiError && e.code === 'MISSING_ACTION' && e.serverMessage) return e.serverMessage + '.';
   return describeError(e);
 }
@@ -148,6 +164,9 @@ export function requestError(e: unknown): string {
                 @if (d.request?.purpose && !purposeInAnswers()) { <div><dt>Purpose</dt><dd>{{ d.request?.purpose }}</dd></div> }
                 <div><dt>Handled by</dt><dd>{{ d.handled_by === 'barangay' ? 'Barangay hall' : d.request?.office || 'Municipal office' }}</dd></div>
                 @if (amountApproved(); as amt) { <div><dt>Amount approved</dt><dd>{{ amt }}</dd></div> }
+                @if (amountReleased(); as amt) { <div><dt>Amount released</dt><dd>{{ amt }}</dd></div> }
+                @if (releasedAs(); as how) { <div><dt>Given as</dt><dd>{{ how }}</dd></div> }
+                @if (contactLine(); as c) { <div><dt>Contact for this {{ d.kind === 'tulong' ? 'application' : 'request' }}</dt><dd>{{ c }}</dd></div> }
                 @for (a of d.answers; track a.key) { <div><dt>{{ a.label }}</dt><dd>{{ answer(a.value) }}</dd></div> }
               </dl>
               @if (d.imported) { <app-imported-record [d]="d" (linked)="r.set($event)" /> }
@@ -172,24 +191,31 @@ export function requestError(e: unknown): string {
                 <div><dt>Fee</dt><dd>{{ sampleOnce(d.payment.fee) }}{{ d.payment.needs_fee ? ' · not set yet' : '' }}</dd></div>
                 <div><dt>Status</dt><dd>{{ payStatus() }}</dd></div>
               </dl>
-              @if (d.payment.needs_fee) {
-                @if (canSetFee()) {
+              @if (canSetFee()) {
+                @if (d.payment.needs_fee || changingFee()) {
                   <div class="wrap" style="gap: var(--s-2); align-items: flex-end">
-                    <label class="field" style="flex: 0 1 220px">Fee for this request, in pesos<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="1" step="1" [value]="amount()" (input)="amount.set($any($event.target).value)" /></label>
-                    <button type="button" class="btn primary" [disabled]="busy() || uncertain() || !(+amount() >= 1)" (click)="setFee()">Set the fee</button>
+                    <label class="field" style="flex: 0 1 220px">Fee for this request, in pesos<span class="req-mark" aria-hidden="true">*</span><input type="number" aria-required="true" min="1" step="0.01" inputmode="decimal" [value]="amount()" (input)="amount.set($any($event.target).value)" [attr.aria-invalid]="feeBad() ? 'true' : null" [attr.aria-describedby]="feeBad() ? 'fee-bad' : null" /></label>
+                    <button type="button" class="btn primary" [disabled]="busy() || uncertain() || !feeOk()" (click)="setFee()">{{ d.payment.needs_fee ? 'Set the fee' : 'Save the new fee' }}</button>
+                    @if (!d.payment.needs_fee) { <button type="button" class="btn" [disabled]="busy()" (click)="changingFee.set(false)">Cancel</button> }
                   </div>
+                  @if (feeBad()) { <p class="note bad" id="fee-bad" role="alert">Enter the fee in pesos, from 1 to 1,000,000 (for example 120 or 120.50).</p> }
+                } @else {
+                  <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="changeFee()">Change the fee</button>
                 }
+              }
+              @if (d.payment.needs_fee || changingFee()) {
               } @else if (canPay()) {
                   <div class="wrap" style="gap: var(--s-2); align-items: flex-end">
                     <label class="field" style="flex: 0 1 220px">How was it paid?
                       <select (change)="method.set($any($event.target).value)">@for (m of methods; track m) { <option [selected]="m === method()">{{ m }}</option> }</select>
                     </label>
-                    @if (asksOr()) {
-                      <label class="field" style="flex: 1 1 220px">{{ OR_NUMBER.label }}<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [attr.maxlength]="OR_NUMBER.max" autocomplete="off" aria-describedby="or-hint or-short" [value]="orNumber()" (input)="orNumber.set($any($event.target).value)" /></label>
+                    @if (method() === 'Onsite') {
+                      <label class="field" style="flex: 1 1 220px">{{ OR_NUMBER.label }}<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [attr.maxlength]="OR_NUMBER.max" autocomplete="off" [attr.aria-invalid]="orProblem() ? 'true' : null" aria-describedby="or-hint or-short or-used" [value]="orNumber()" (input)="orNumber.set($any($event.target).value); orProblem.set('')" /></label>
                     }
-                    <button type="button" class="btn primary" [attr.aria-describedby]="asksOr() && !orOk() ? 'or-short' : null" [disabled]="busy() || uncertain() || (asksOr() && !orOk())" (click)="pay()">Record {{ withoutSampleNote(d.payment.fee) }}</button>
+                    <button type="button" class="btn primary" [attr.aria-describedby]="method() === 'Onsite' && !orOk() ? 'or-short' : null" [disabled]="busy() || uncertain() || (method() === 'Onsite' && !orOk())" (click)="pay()">Record {{ withoutSampleNote(d.payment.fee) }}</button>
                   </div>
-                  @if (asksOr()) {
+                  @if (method() === 'Onsite') {
+                    @if (orProblem()) { <p class="note bad" id="or-used" role="alert">{{ orProblem() }}</p> }
                     <p class="muted" id="or-hint">{{ OR_HINT }}</p>
                     @if (!orOk()) { <p class="fill" id="or-short">To record the payment, fill in: {{ OR_NUMBER.label }}{{ orNumber().trim() ? ' (at least ' + OR_NUMBER.min + ' characters)' : '' }}</p> }
                   }
@@ -199,7 +225,7 @@ export function requestError(e: unknown): string {
                 <p class="muted">{{ cashierText() }}</p>
               }
               @if (d.payment.refund_due) {
-                <p class="refund"><span class="pill tone-gold">Refund due</span> The resident paid before the request closed. The Municipal Treasurer's Office refunds it.@if (canOpenTransactions()) { <a class="link" routerLink="/payments/transactions" [queryParams]="{ status: 'paid' }">Refund it in Transactions</a> }</p>
+                <p class="refund"><span class="pill tone-gold">Refund due</span> {{ refundWhy() }} The {{ refundOffice() }} refunds it.@if (canOpenTransactions()) { <a class="link" routerLink="/payments/transactions" [queryParams]="{ status: 'refund_due' }">Refund it in Transactions</a> }</p>
               }
             }
             @case ('appeal') {
@@ -222,7 +248,7 @@ export function requestError(e: unknown): string {
                   @if (h.kind === 'note') {
                     <li class="note-row"><span class="pill plain tone-slate">Note</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ statusText(human(h.remarks)) }} }</span><span class="muted">{{ when(h.at) }}</span></li>
                   } @else {
-                    <li><span [class]="'pill tone-' + tone(h.status)">{{ statusText(h.status) }}</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ statusText(human(h.remarks)) }} }</span><span class="muted">{{ when(h.at) }}</span></li>
+                    <li><span [class]="'pill tone-' + tone(h.status)">{{ statusText(h.status) }}</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ statusText(human(h.remarks)) }} }@if (releasedLine(h); as amt) { · {{ amt }} }</span><span class="muted">{{ when(h.at) }}</span></li>
                   }
                 }
               </ol>
@@ -274,7 +300,7 @@ export function requestError(e: unknown): string {
                     <!-- [attr.value] only fills the box when it opens. [value] wrote into it at every key: going back over 5000.00 dropped the point, and "50" typed next made 500050 (review, 25 Dec 2026). -->
                     <label class="field" style="flex: 1 1 160px">Amount released, ₱ (Optional)<input type="number" min="0.01" step="0.01" inputmode="decimal" [attr.value]="payAmount()" (input)="payAmount.set($any($event.target).value)" placeholder="5000.00" [attr.aria-invalid]="payAmountBad() ? 'true' : null" /></label>
                   </div>
-                  @if (payAmountBad()) { <p class="note bad" role="alert">Enter the amount in pesos, more than zero (for example 5000 or 5000.50), or leave it blank.</p> }
+                  @if (payAmountBad()) { <p class="note bad" role="alert">Enter the amount in pesos, more than zero and up to 1,000,000 (for example 5000 or 5000.50), or leave it blank.</p> }
                   @if (payForm() === 'Goods' || payForm() === 'Service') { <label class="field">What was given (Optional)<input type="text" maxlength="500" [value]="payWhat()" (input)="payWhat.set($any($event.target).value)" /></label> }
                 }
               }
@@ -393,13 +419,19 @@ export class LiveRequestPage {
   protected readonly payCentavos = computed(() => typedCentavos(this.payAmount()));
   protected readonly payAmountBad = computed(() => Number.isNaN(this.payCentavos()));
   protected readonly amount = signal('');
+  /** The fee as typed, in centavos (PAY-03: centavos are kept, never rounded). At least one peso. */
+  private readonly feeCentavos = computed(() => typedCentavos(this.amount()));
+  protected readonly feeOk = computed(() => (this.feeCentavos() ?? 0) >= 100);
+  protected readonly feeBad = computed(() => this.feeCentavos() !== null && !this.feeOk());
+  /** The fee box opened again to correct a fee already set (PAY-16). */
+  protected readonly changingFee = signal(false);
   protected readonly method = signal<'Onsite' | 'GCash' | 'Maya'>('Onsite');
   protected readonly methods = ['Onsite', 'GCash', 'Maya'] as const;
   /** The Official Receipt no. of a counter payment (Kim, 25 Dec 2026). */
   protected readonly orNumber = signal('');
+  /** Said beside the field when the number is already on another payment (409 OR_NUMBER_USED). */
+  protected readonly orProblem = signal('');
   protected readonly orOk = computed(() => orNumberOk(this.orNumber()));
-  /** Asked for a counter payment, and only when the server keeps it: an older one drops the number without a word (25 Dec 2026). */
-  protected readonly asksOr = computed(() => this.method() === 'Onsite' && this.r()?.payment.or_number !== undefined);
   protected readonly OR_NUMBER = OR_NUMBER;
   protected readonly OR_HINT = OR_HINT;
   /** Tulong: the approver may enter an amount, but only when the server keeps it (an older one drops it without a word). */
@@ -412,6 +444,37 @@ export class LiveRequestPage {
     const d = this.r(),
       c = d?.request?.amount_approved_centavos;
     return d?.kind === 'tulong' && typeof c === 'number' ? d.request?.amount_approved || peso(c) : '';
+  });
+  /** What was really released (server from 25 Dec 2026); '' until then, and on a server that does not send it. */
+  protected readonly amountReleased = computed(() => {
+    const x = this.released(),
+      c = x?.amount_released_centavos;
+    return typeof c === 'number' ? x?.amount_released || peso(c) : '';
+  });
+  /** What the release gave, for its line in History; '' when the server does not say, or the line already does. */
+  protected releasedLine(h: HistoryEntry) {
+    const amt = this.amountReleased();
+    return h.status === 'Released' && amt && !h.remarks?.includes(amt) ? 'Amount released: ' + amt : '';
+  }
+  protected readonly releasedAs = computed(() => this.released()?.released_as || '');
+  private readonly released = computed<Released | null>(() => {
+    const d = this.r();
+    if (d?.kind !== 'tulong') return null;
+    const inner = d.request as Released | undefined;
+    return {
+      amount_released_centavos: d.amount_released_centavos ?? inner?.amount_released_centavos,
+      amount_released: d.amount_released ?? inner?.amount_released,
+      released_as: d.released_as ?? inner?.released_as,
+    };
+  });
+  /** The contact details typed for this application, which can differ from the resident's profile. */
+  protected readonly contactLine = computed(() => {
+    const c = this.r()?.contact;
+    return c
+      ? [c.name, c.barangay && 'Brgy. ' + c.barangay, c.purok && (/purok/i.test(c.purok) ? c.purok : 'Purok ' + c.purok), c.mobile, c.email]
+          .filter(Boolean)
+          .join(' · ')
+      : '';
   });
   protected readonly CLOSED = CLOSED;
   /** QA (1 Dec): the catalogue's sample mark stays beside the fee, never inside the button label. */
@@ -444,7 +507,9 @@ export class LiveRequestPage {
         this.last4Trimmed.set(false);
         this.idChecked.set(false);
         this.amount.set('');
+        this.changingFee.set(false);
         this.orNumber.set('');
+        this.orProblem.set('');
         this.panel.set(this.askedPanel() === 'chat' ? 'chat' : 'details');
         this.cashierRefused.set(false);
         this.conflict.set('');
@@ -481,7 +546,10 @@ export class LiveRequestPage {
     try {
       const d = await this.api.request(this.id());
       if (!current() || sequence !== this.readSequence) return null;
-      if (d.kind !== tab || !can(this.access.current(), d.kind, d.item, 'View')) {
+      const me = this.access.current();
+      // PAY-01: a cashier takes any fee in their scope, so a request the server opens for them is not hidden by its item.
+      const collects = d.payment.required && canRecordPayment(me, { handledBy: d.handled_by, barangay: d.barangay });
+      if (d.kind !== tab || !(collects || can(me, d.kind, d.item, 'View'))) {
         this.missing.set('Your current access does not include this request item.');
         return null;
       }
@@ -536,6 +604,7 @@ export class LiveRequestPage {
       state: reqState(q.received, !!q.flag, replaced.has(q.label)),
       reason: q.flag?.reason ?? '',
       fileIds: q.file_ids ?? [],
+      answer: q.answer,
     }));
   });
   /** Under the list: how ticking works while it applies, otherwise why it does not. */
@@ -584,25 +653,67 @@ export class LiveRequestPage {
     const d = this.r();
     if (!d) return '';
     const p = d.payment;
-    if (p.refund_due) return 'Paid, then the request was ' + d.status.toLowerCase();
+    if (p.refund_due && UNDELIVERED.has(d.status)) return 'Paid, then the request was ' + d.status.toLowerCase();
+    const back = d.request?.refund;
+    if (back?.state === 'refunded' && (p.paid || CLOSED.has(d.status)))
+      return 'Refunded ' + back.amount + (p.reference ? ' · ' + p.reference : '');
     if (p.paid)
       return (
-        'Paid · ' +
+        (this.paidTwice() ? 'Paid twice · ' : 'Paid · ') +
         (p.method || '') +
         (p.reference ? ' · ' + p.reference : '') +
-        (p.or_number ? ' · Official Receipt no. ' + p.or_number : '')
+        (p.or_number ? ' · Official Receipt no. ' + p.or_number : '') +
+        (back?.state === 'partial' ? ' · ' + back.amount + ' refunded' : '')
       );
     if (CLOSED.has(d.status)) return 'Not paid · the request is ' + d.status.toLowerCase();
     if (p.method === 'GCash' || p.method === 'Maya') return 'Not yet paid · by ' + p.method + ' in the app';
     if (p.method === 'Onsite') return 'Not yet paid · to be paid at the counter' + (p.reference ? ' (' + p.reference + ')' : '');
     return 'Not yet paid';
   });
-  /** Setting an assessed fee is office work (Process on the item, at the request's level), not cashiering. */
+  /** Who gives the money back. The server names it only once the request closed. */
+  protected readonly refundOffice = computed(() => {
+    const d = this.r();
+    const own = d?.handled_by === 'barangay' ? 'Barangay ' + d.barangay + " Treasurer's Office" : "Municipal Treasurer's Office";
+    return d?.request?.refund?.office || d?.request?.other_refund?.office || own;
+  });
+  /** The fee as it stands, in centavos; null when it is not a set amount. */
+  private readonly feeNow = computed(() => {
+    const d = this.r();
+    return d?.request?.fee_centavos ?? typedCentavos(withoutSampleNote(d?.payment.fee).replace(/[₱,\s]/g, '')) ?? null;
+  });
+  /** PAY-04: the current fee is paid, and another payment of the same amount is due back. An old amount is not "twice". */
+  protected readonly paidTwice = computed(() => {
+    const d = this.r();
+    const other = d?.request?.other_refund;
+    return !!d?.payment.refund_due && d.payment.paid && other?.state === 'due' && other.amount_centavos === this.feeNow();
+  });
+  /** Why money is due back. Unpaid and still open: "does not cover" only when the amount owed is known to be below the fee. */
+  protected readonly refundWhy = computed(() => {
+    const d = this.r();
+    if (!d || UNDELIVERED.has(d.status)) return 'The resident paid before the request closed.';
+    if (d.payment.paid) return 'Another payment already pays the current fee.';
+    const owed = d.request?.refund?.amount_centavos;
+    const fee = this.feeNow();
+    return owed && fee && owed < fee
+      ? 'The earlier payment does not cover the current fee.'
+      : 'The resident is owed the money of an earlier payment.';
+  });
+  /**
+   * Setting an assessed fee is office work (Process on the item, at the request's level), not cashiering. It can be
+   * corrected until it is paid (PAY-16); a service's fixed fee cannot (409 FEE_FIXED).
+   */
   protected readonly canSetFee = computed(() => {
     const d = this.r();
     const me = this.access.current();
     return (
-      !!d && !!me && d.payment.required && !d.payment.paid && !CLOSED.has(d.status) && !d.wrong_level && can(me, d.kind, d.item, 'Process')
+      !!d &&
+      !!me &&
+      d.payment.required &&
+      (d.payment.needs_fee || !!d.request?.fee_assessed) &&
+      !d.payment.paid &&
+      !CLOSED.has(d.status) &&
+      !d.wrong_level &&
+      can(me, d.kind, d.item, 'Process')
     );
   });
   protected readonly canPay = computed(() => {
@@ -741,21 +852,40 @@ export class LiveRequestPage {
         true,
       );
   }
-  protected setFee() {
-    const d = this.r();
-    if (d) void this.write(() => this.api.assessFee(d.id, Math.round(+this.amount())), 'Fee set. The resident sees it in the app.', true);
+  protected changeFee() {
+    // The fee as it stands, to correct ("₱121.00" → 121.00).
+    this.amount.set(withoutSampleNote(this.r()?.payment.fee).replace(/[₱,\s]/g, ''));
+    this.changingFee.set(true);
   }
-  protected pay() {
+  protected async setFee() {
+    const d = this.r(),
+      c = this.feeCentavos();
+    if (!d || !c || !this.feeOk()) return;
+    const out = await this.write(
+      () => this.api.assessFee(d.id, c / 100),
+      (d.payment.needs_fee ? 'Fee set.' : 'Fee changed.') + ' The resident sees it in the app.',
+      true,
+    );
+    if (out?.ok) this.changingFee.set(false);
+    // A server from before 25 Dec 2026 takes whole pesos only.
+    else if (out && out.error instanceof ApiError && out.error.code === 'VALIDATION_FAILED' && c % 100)
+      this.problem.set('Centavos cannot be saved yet. Enter the fee in whole pesos.');
+  }
+  protected async pay() {
     const d = this.r();
-    const or = this.asksOr();
-    if (d && (!or || this.orOk()))
-      void this.write(
-        () => (or ? this.api.pay(d.id, 'Onsite', this.orNumber().trim()) : this.api.pay(d.id, this.method())),
-        this.method() === 'Onsite'
-          ? "Payment recorded at the counter. The resident's receipt was issued."
-          : 'Test payment recorded. A receipt was issued.',
-        true,
-      );
+    const onsite = this.method() === 'Onsite';
+    if (!d || (onsite && !this.orOk())) return;
+    this.orProblem.set('');
+    const out = await this.write(
+      () => (onsite ? this.api.pay(d.id, 'Onsite', this.orNumber().trim()) : this.api.pay(d.id, this.method())),
+      onsite ? "Payment recorded at the counter. The resident's receipt was issued." : 'Test payment recorded. A receipt was issued.',
+      true,
+    );
+    const used = out && !out.ok ? orUsedText(out.error) : '';
+    if (used) {
+      this.orProblem.set(used);
+      this.problem.set('');
+    }
   }
   /** E2E2-14: a new claim code replaces the resident's current one, so it is asked once before it is sent. */
   protected readonly confirmReissue = signal(false);
@@ -857,7 +987,11 @@ export class LiveRequestPage {
   protected readonly decision = signal<Decision | null>(null);
   protected readonly decisionError = signal('');
   protected readonly decisionFields = signal<FieldErrors>({});
-  protected readonly flaggable = computed(() => (this.r()?.requirements ?? []).map((q) => ({ label: q.label, flagged: !!q.flag })));
+  protected readonly flaggable = computed(() =>
+    (this.r()?.requirements ?? [])
+      .filter((q) => !doneByOffice(q.label, q.file_ids ?? [], q.answer))
+      .map((q) => ({ label: q.label, flagged: !!q.flag, typed: q.answer === 'text' })),
+  );
   /** The server's "Flag a requirement" step when this person can take it now: the Requirements tab offers it per requirement. */
   protected readonly flagStep = computed(
     () => this.r()?.steps.find((s) => this.decisionOf(s) === 'flag' && s.allowed && !s.blocked) ?? null,
@@ -890,7 +1024,13 @@ export class LiveRequestPage {
       kind,
       step: s,
       preselect,
-      ctx: { program: d.type_name, reference: d.reference_no, noun: d.kind === 'tulong' ? 'application' : 'request', days: APPEAL_DAYS },
+      ctx: {
+        program: d.type_name,
+        reference: d.reference_no,
+        noun: d.kind === 'tulong' ? 'application' : 'request',
+        days: APPEAL_DAYS,
+        appealUsed: !!d.appeal,
+      },
       resident: d.applicant_name,
     });
   }

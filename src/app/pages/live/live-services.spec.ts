@@ -260,7 +260,7 @@ describe('services from the server (API mode, A3)', () => {
     click('Release');
     type(field('Claim code'), 'ZZZZ-9999');
     type(field('Amount released'), '-5');
-    expect(text()).toContain('Enter the amount in pesos, more than zero');
+    expect(text()).toContain('Enter the amount in pesos, more than zero and up to 1,000,000');
     expect((find('Release', 'button.btn.primary') as HTMLButtonElement).disabled).toBe(true);
     type(field('Amount released'), '2500.50');
     click('Release', 'button.btn.primary');
@@ -289,20 +289,6 @@ describe('services from the server (API mode, A3)', () => {
     click('Approve', '[role=dialog] button.go');
     await settle(() => calls('/staff/requests/tul-1/transition', 'POST').length === 1 && !text().includes('Saving…'));
     expect(calls('/staff/requests/tul-1/transition', 'POST')[0].body).not.toHaveProperty('amount_approved_centavos');
-  });
-
-  it('an older server: a counter payment is recorded without asking for a receipt number it would lose', async () => {
-    const r = svc.db.requests.find((x) => x.id === 'req-tawad')!;
-    r.status = 'Approved';
-    delete r.payment.or_number;
-    const { settle, text, click, find } = await open('sa', '/requests/dokyu/req-tawad');
-    await settle(() => text().includes('DOK-2026-0002'));
-    click('Payment');
-    expect(text()).not.toContain('Official Receipt no.');
-    expect((find(/^Record ₱50\.00$/) as HTMLButtonElement).disabled).toBe(false);
-    click(/^Record ₱50\.00$/);
-    await settle(() => text().includes('Payment recorded at the counter.'));
-    expect(calls('/staff/requests/req-tawad/payment', 'POST')[0].body).toEqual({ method: 'Onsite' });
   });
 
   it('Kim, 25 Dec 2026: a Tulong approval can carry the amount, shown in Details and put in the release form', async () => {

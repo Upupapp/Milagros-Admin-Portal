@@ -177,6 +177,17 @@ describe('Balita posts page (BALITA-SPEC §2-§3 and §6, BL-10/BL-11/BL-31; API
     expect(calls('/staff/posts').at(-1)!.search).not.toContain('kind=');
   });
 
+  it('an empty search or status tab says so, never "No posts yet" (content-25)', async () => {
+    let o = await open('sa', '/balita/balita-posts?q=zzzz');
+    await o.settle(() => o.text().includes('No posts match your search.'));
+    o.click('Clear search');
+    await o.settle(() => o.text().includes('Free rabies shots'));
+    TestBed.resetTestingModule();
+    o = await open('sa', '/balita/balita-posts?status=Archived');
+    await o.settle(() => o.text().includes('No posts match these filters.'));
+    expect(o.text()).not.toContain('No posts yet');
+  });
+
   it('pages the list with the server cursor ("Show more")', async () => {
     for (let i = 0; i < 23; i++)
       fc.db['posts'].push({

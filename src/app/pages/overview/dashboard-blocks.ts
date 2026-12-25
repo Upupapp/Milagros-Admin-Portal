@@ -8,7 +8,7 @@ const upper = (t: string) => t[0].toUpperCase() + t.slice(1);
 import { AutoRefresh } from '../live/live-refresh';
 import { LabelBars, LegendItem, LineChart, LineSeries, Legend } from './charts';
 import { StaffWorkItem, StaffWorkQueue, workDestination } from '../live/work-queue';
-import { workStatus } from '../../core/work-items';
+import { staffTotal, workStatus } from '../../core/work-items';
 import { OverviewBlock } from './overview-block';
 import { statusText, TONE_FILL, toneOf } from '../../core/status';
 import { weekday } from '../../core/dates';
@@ -17,7 +17,7 @@ const validQueue = (q: unknown): q is StaffWorkQueue =>
   !!q && typeof q === 'object' && typeof (q as StaffWorkQueue).total === 'number' && Array.isArray((q as StaffWorkQueue).items);
 const waited = (iso: string) => {
   const d = (Date.now() - Date.parse(iso)) / 86_400_000;
-  return Number.isFinite(d) ? upper(waitDays(d)) : 'Not recorded';
+  return Number.isFinite(d) ? upper(waitDays(d, d * 24)) : 'Not recorded';
 };
 
 /**
@@ -56,10 +56,11 @@ export class NeedsAction {
   readonly state = computed<BlockState>(() => {
     if (this.error()) return this.error() instanceof ApiError && (this.error() as ApiError).status === 403 ? 'denied' : 'error';
     if (!this.loaded()) return 'loading';
-    return this.queue()!.total === 0 ? 'empty' : 'ok';
+    return staffTotal(this.queue()!) === 0 ? 'empty' : 'ok';
   });
-  readonly caption = computed(() => (this.queue() ? formatCount(this.queue()!.total) + ' for me · oldest first' : 'Oldest first'));
-  readonly rows = computed(() => (this.queue()?.items ?? []).slice(0, 5));
+  readonly caption = computed(() => (this.queue() ? formatCount(staffTotal(this.queue()!)) + ' for me · oldest first' : 'Oldest first'));
+  /** The five oldest that wait for staff: a request that waits for the resident needs nothing from them (dash-16). */
+  readonly rows = computed(() => (this.queue()?.items ?? []).filter((i) => i.waiting_for !== 'resident').slice(0, 5));
   private readonly refresher = new AutoRefresh(() => this.load(true));
   constructor() {
     void this.load(false);
@@ -68,7 +69,7 @@ export class NeedsAction {
   }
   async load(quiet: boolean): Promise<boolean> {
     try {
-      const q = await this.api.get<unknown>('/staff/work-queue', { query: { limit: 5 } });
+      const q = await this.api.get<unknown>('/staff/work-queue', { query: { limit: 100 } });
       if (!validQueue(q)) throw new Error('The work queue reply was not in the expected form.');
       this.queue.set(q);
       this.error.set(null);

@@ -67,6 +67,23 @@ describe('BalitaPhone: a copy of the app screens', () => {
     ]);
   });
 
+  it('feed: a text longer than four lines ends with "See more", as in the app; the opened post never does', () => {
+    // jsdom has no layout: every text taller than what is shown, except the short one.
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.textContent === 'Short.' ? 0 : 200;
+    });
+    try {
+      const short: EarlierPost = { id: 'e1', kind: 'Abiso', category: '', title: 'Sample', body: 'Short.', photo: null, date: '3 h ago' };
+      const { el } = render('feed', post(), [short]);
+      expect(el.querySelector('article.mine .four')).not.toBeNull();
+      expect(el.querySelector('article.mine .smore')!.textContent!.trim()).toBe('See more');
+      expect(el.querySelector('article:not(.mine) .smore')).toBeNull();
+      expect(render('opened', post()).text()).not.toContain('See more');
+    } finally {
+      height.mockRestore();
+    }
+  });
+
   it('opened: the detail bar, no bottom bar, no empty photo box, every paragraph, the panels and comments', () => {
     const { el, text } = render('opened', post({ comments: false }));
     expect(el.querySelector('.dbar')!.textContent!.trim()).toBe('Balita');

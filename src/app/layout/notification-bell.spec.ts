@@ -162,7 +162,7 @@ describe('the notification bell', () => {
       }),
     ]);
     const { f, el } = await render(api);
-    expect(api.get).toHaveBeenCalledWith('/staff/work-queue', { query: { limit: 500 } });
+    expect(api.get).toHaveBeenCalledWith('/staff/work-queue', { query: { limit: 500, sort: 'newest' } });
     expect(el.querySelector('.count')!.textContent).toBe('2');
     openPanel(f, el);
     const lines = el.querySelectorAll('#bell-panel li');
@@ -177,7 +177,22 @@ describe('the notification bell', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     f.detectChanges();
     expect(el.querySelector('.count')).toBeNull();
-    expect(JSON.parse(localStorage.getItem('milagros.bell.seen.staff-bell')!)).toEqual(['command_incident:c-1', 'verification:v-1']);
+    expect(JSON.parse(localStorage.getItem('milagros.bell.seen.staff-bell')!)).toEqual([
+      'command_incident:c-1@2026-11-25T03:00:00Z',
+      'verification:v-1@2026-11-25T01:00:00Z',
+    ]);
+  });
+
+  it('counts a record again when it comes back, and leaves out what waits for the resident (dash-06, dash-16, 25 Dec 2026)', async () => {
+    const key = 'milagros.bell.seen.staff-bell';
+    // Seen when it first came in; the resident answered later, so its time moved.
+    localStorage.setItem(key, JSON.stringify(['verification:v-1@2026-11-25T01:00:00Z']));
+    const back = work({ since: '2026-11-26T01:00:00Z' });
+    const asked = work({ id: 'v-2', who: 'Waiting Resident', waiting_for: 'resident' });
+    const { f, el } = await render(server([back, asked]));
+    expect(el.querySelector('.count')!.textContent).toBe('1');
+    openPanel(f, el);
+    expect(text(el.querySelector('#bell-panel'))).not.toContain('Waiting Resident');
   });
 
   it('lists a new SOS first, however many older records wait (desk check O1)', async () => {

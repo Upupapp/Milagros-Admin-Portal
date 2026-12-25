@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
-import { SAMPLE_SUFFIX, ServiceDefinition, ServiceDetail, ServicesApi, isConflict, sampleOnce } from '../../core/services-api';
+import { SAMPLE_SUFFIX, ServiceDefinition, ServiceDetail, ServicesApi, isConflict, readFee, sampleOnce } from '../../core/services-api';
 import { placeholderDate, fmtDate } from '../../core/dates';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
@@ -16,6 +16,8 @@ import { Toasts } from '../../core/toast';
 import { serviceStatus } from '../../core/status';
 import { BackLink } from '../back-link';
 
+/** D11: switching a Dokyu service back on is the Super Admin's, so whoever switches it off reads it first. */
+const ON_AGAIN = 'Only a Super Admin can switch it on again.';
 type Move = 'publish' | 'pause' | 'resume' | 'archive' | 'restore';
 const MOVE_COPY: Record<Move, { label: string; title: string; body: string; done: string }> = {
   publish: {
@@ -74,7 +76,7 @@ const AVAILABLE: Record<string, Move[]> = {
         </div>
         <span [class]="'pill tone-' + status()[1]">{{ status()[0] }}</span>
       </section>
-      @if (d.kind === 'dokyu' && off()) { <div class="note" role="status">Switched off: not in the app and closed to new requests. Its history is kept, and requests already filed stay in the queue.</div> }
+      @if (d.kind === 'dokyu' && off()) { <div class="note" role="status">Switched off: not in the app and closed to new requests. Its history is kept, and requests already filed stay in the queue.@if (!mayMove('restore')) { {{ ON_AGAIN }} }</div> }
       @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
       @if (problem()) { <div class="note bad" role="alert">{{ problem() }}</div> }
       @if (conflict()) { <div class="note warn" role="alert">{{ conflict() }}</div> }
@@ -84,13 +86,18 @@ const AVAILABLE: Record<string, Move[]> = {
         @if (editing()) {
           <section class="card stack" style="flex: 999 1 480px; min-width: 0; gap: var(--s-3)" aria-labelledby="ed-h">
             <h2 id="ed-h">Edit the draft</h2>
-            <p class="muted">Residents keep the live version until you publish the draft. The full form builder stays in the sample portal for now.</p>
-            <label class="field">Description<textarea rows="3" [value]="f.description()" (input)="f.description.set($any($event.target).value)"></textarea></label>
-            @if (d.kind === 'dokyu') { <label class="field">Fee shown to residents<input type="text" [value]="f.fee()" (input)="f.fee.set($any($event.target).value)" placeholder="₱50.00" /></label> }
+            <p class="muted">Residents keep the live version until you publish the draft.</p>
+            <label class="field">Description<textarea rows="3" [value]="f.description()" (input)="f.description.set($any($event.target).value)" [attr.aria-describedby]="f.description().trim() ? null : 'desc-h'"></textarea></label>
+            @if (!f.description().trim()) { <p class="muted" id="desc-h">No description is saved here. Until you publish one, the app shows its own short description if it has one.</p> }
+            @if (d.kind === 'dokyu') {
+              <label class="field">Fee shown to residents<input type="text" [value]="f.fee()" (input)="f.fee.set($any($event.target).value)" placeholder="₱50.00" [attr.aria-invalid]="fee() === null ? 'true' : null" aria-describedby="fee-h" /></label>
+              @if (fee() === null) { <p class="note bad" id="fee-h" role="alert">{{ FEE_HELP }}</p> }
+              @else { <p class="muted" id="fee-h">{{ FEE_HELP }}@if (fee() !== f.fee().trim()) { Residents will see: {{ fee() }}. }</p> }
+            }
             <label class="field">Processing time<input type="text" [value]="f.days()" (input)="f.days.set($any($event.target).value)" placeholder="1-2 working days" /></label>
             <label class="field">Requirements, one per line<textarea rows="5" [value]="f.requirements()" (input)="f.requirements.set($any($event.target).value)"></textarea></label>
             <div class="wrap" style="gap: var(--s-2)">
-              <button type="button" class="btn primary" [disabled]="busy()" (click)="saveDraft()">{{ busy() ? 'Saving…' : 'Save the draft' }}</button>
+              <button type="button" class="btn primary" [disabled]="busy() || (d.kind === 'dokyu' && fee() === null)" (click)="saveDraft()">{{ busy() ? 'Saving…' : 'Save the draft' }}</button>
               <button type="button" class="btn" [disabled]="busy()" (click)="editing.set(false)">Cancel</button>
             </div>
           </section>
@@ -163,7 +170,16 @@ export class LiveServicePage {
   protected readonly editing = signal(false);
   protected readonly ask = signal<Move | null>(null);
   protected readonly moves = MOVE_COPY;
+  protected readonly ON_AGAIN = ON_AGAIN;
   protected readonly f = { description: signal(''), fee: signal(''), days: signal(''), requirements: signal('') };
+
+  protected readonly FEE_HELP = 'Type an amount such as 155 or ₱155.00, Free, or Assessed by the office.';
+  /** The fee as residents will read it, null when it cannot be read (D01). Text left as it was is never changed. */
+  protected readonly fee = computed(() => {
+    const typed = this.f.fee().trim(),
+      d = this.s();
+    return typed === ((d?.draft ?? d?.live)?.fee ?? '').trim() ? typed : readFee(typed);
+  });
 
   constructor() {
     effect(() => {
@@ -214,7 +230,7 @@ export class LiveServicePage {
       return {
         label: 'Switch off',
         title: 'Switch it off?',
-        body: 'It leaves the app and takes no new requests. Its history is kept, and requests already filed stay in the queue.',
+        body: 'It leaves the app and takes no new requests. Its history is kept, and requests already filed stay in the queue. ' + ON_AGAIN,
         done: 'Switched off. It is no longer in the app.',
       };
     if (m === 'restore')
@@ -266,7 +282,8 @@ export class LiveServicePage {
   protected async saveDraft() {
     const d = this.s();
     const base = d?.draft ?? d?.live;
-    if (!d || !base) return;
+    const fee = this.fee();
+    if (!d || !base || (d.kind === 'dokyu' && fee === null)) return;
     const requirements = this.f
       .requirements()
       .split('\n')
@@ -275,7 +292,8 @@ export class LiveServicePage {
     const def: ServiceDefinition = {
       ...base,
       description: this.f.description().trim(),
-      fee: d.kind === 'dokyu' ? this.f.fee().trim() : base.fee,
+      // The server keeps the amount to pay (`payment.amount`) equal to this fee; it refuses other changes from a manager.
+      fee: d.kind === 'dokyu' ? fee! : base.fee,
       days: this.f.days().trim(),
       requirements,
     };
@@ -357,6 +375,6 @@ export function publishProblem(e: unknown): string {
     e instanceof ApiError &&
     ['NAME_TAKEN', 'INVALID_SERVICE_STATUS', 'NOTHING_TO_PUBLISH', 'TULONG_NO_FEE', 'UNKNOWN_REQUIREMENT'].includes(e.code)
   )
-    return e.serverMessage + '.';
+    return e.serverMessage.replace(/\.?$/, '.');
   return describeError(e);
 }

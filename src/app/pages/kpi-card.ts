@@ -193,7 +193,7 @@ export class KpiChart {
       <span class="kbody" [class.split]="side()">
       <span class="kt">
         <span class="lab"><span class="ico" aria-hidden="true"><app-icon [name]="icon()" [size]="12" /></span><span class="name" [attr.title]="label()">{{ label() }}</span></span>
-        <span class="num">
+        <span class="num" [class.wraps]="value().startsWith('₱') && !say() && !words()">
           @if (say()) {
             <span class="say" [attr.title]="say()">{{ say() }}</span>
           } @else {
@@ -242,6 +242,9 @@ export class KpiChart {
     .lab .name { flex: 1 1 auto; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
     .ico { flex: none; width: var(--s-5); height: var(--s-5); border-radius: calc(var(--r-sm) - var(--s-0)); display: inline-flex; align-items: center; justify-content: center; background: var(--kpi-tone); color: var(--white); }
     .num { display: flex; align-items: center; gap: calc(var(--s-1) + var(--s-0)); height: var(--s-7); margin-top: var(--s-0); min-width: 0; }
+    /* PAY-25, X11: a change that does not fit beside a long amount goes under it, never cut off. */
+    .num.wraps { flex-wrap: wrap; height: auto; min-height: var(--s-7); }
+    .wraps .chg { flex: none; max-width: 100%; }
     .val { flex: none; font-size: var(--fs-3xl); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .val.words, .say { flex: 0 1 auto; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; line-height: 1; }
     .val.words { font-size: var(--fs-lg); letter-spacing: 0; }

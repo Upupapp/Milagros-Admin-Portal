@@ -110,7 +110,7 @@ describe('FE-15 request page, sample build', () => {
     expect(text(t.tab('Requirements'))).toBe('Requirements 2/4');
     t.press(t.tab('Requirements')!);
     const rows = t.q('.req');
-    expect(rows.map((r) => text(r.querySelector('.pill.state')))).toEqual(['Received', 'Missing', 'Flagged', 'Replaced']);
+    expect(rows.map((r) => text(r.querySelector('.pill.state')))).toEqual(['Received', 'To check', 'Flagged', 'Replaced']);
     expect(text(rows[2].querySelector('.why'))).toBe('Flagged: The bill is cut off at the bottom.');
     expect(text(t.one('.sum .got'))).toBe('2 of 4 received');
     expect(text(t.one('.sum .how'))).toBe('Sample data: there is no real file to open.');
@@ -128,7 +128,7 @@ describe('FE-15 request page, sample build', () => {
       'Preview Certificate of Indigency',
     ]);
     expect(text(t.one('app-request-requirements > p.muted'))).toBe(
-      'Open each file before you tick it. Requirements are ticked while the request is under verification.',
+      'Open each file before you tick it. They can be ticked until the request is approved.',
     );
 
     const box = rows[1].querySelector<HTMLInputElement>('input[type=checkbox]')!;
@@ -185,7 +185,7 @@ describe('FE-15 request page, sample build', () => {
     expect(m()!.querySelector('.stage img, .tools')).toBeNull();
     expect(m()!.querySelector('.ttl')).toBeNull(); // no signed link in the sample build
     expect(text(m()!.querySelector('.foot .meta'))).toBe('Sample medical-certificate.pdf · PDF · 139 KB');
-    expect(Array.from(m()!.querySelectorAll('.foot .pill')).map(text)).toEqual(['Sample data', 'Missing']);
+    expect(Array.from(m()!.querySelectorAll('.foot .pill')).map(text)).toEqual(['Sample data', 'To check']);
     t.key('ArrowRight');
     expect(text(m()!.querySelector('.eyebrow'))).toBe('Requirement 3 of 4');
     expect(text(m()!.querySelector('.foot'))).toContain('Flagged');

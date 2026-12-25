@@ -63,6 +63,7 @@
             {{ busy() ? 'Signing in…' : 'Sign in' }}
             @if (!busy()) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg> }
           </button>
+          <p class="sub">Forgot your password? Ask the Super Admin to reset it.</p>
         </form>
       } @else {
         <ul class="accts">

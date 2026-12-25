@@ -129,7 +129,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
         </div>
         <app-list-state [loading]="loading()" [error]="error()" [count]="inApp().length" what="services" [empty]="items().length ? 'Nothing matches these filters.' : 'Nothing in the catalog yet.'" (retry)="load()" />
         @if (inApp().length) {
-          <div class="scroll-x"><table class="blist" style="min-width: 600px"><caption class="sr-only">Services in the app</caption>
+          <div class="scroll-x"><table class="blist" style="min-width: 480px"><caption class="sr-only">Services in the app</caption>
             <thead><tr><th>Service</th><th>Processing</th><th>Fee</th>@if (counting()) { <th>Open now</th> }<th>Status</th></tr></thead>
             <tbody>@for (s of inApp(); track s.key) {
               <tr [class.on]="s.key === picked()?.key" (click)="pick(s.key)" [appRowOpen]="['/services', s.key]">

@@ -16,6 +16,8 @@ export interface ReqRow {
   reason: string;
   /** The resident's files for it (API builds); ignored in the sample-data build, which has placeholders. */
   fileIds: string[];
+  /** How the server says it is met (`Requirement.answer`); left out on older servers. */
+  answer?: 'file' | 'text' | 'office';
 }
 
 /** An open flag wins; a requirement the resident replaced after a flag says so; otherwise whether it was ticked. */
@@ -27,10 +29,10 @@ export function reqState(received: boolean, flagged: boolean, replaced: boolean)
 export const receivedCount = (rows: { received: boolean }[]) => rows.filter((q) => q.received).length + '/' + rows.length;
 
 /** Under the list while requirements can be ticked. */
-export const TICK_NOTE = 'Open each file before you tick it. Requirements are ticked while the request is under verification.';
+export const TICK_NOTE = 'Open each file before you tick it. They can be ticked until the request is approved.';
 /** The same, when some requirement is details written in Purpose rather than a file. */
 const TICK_NOTE_DETAILS =
-  'Open each file, or read the details in Purpose, before you tick it. Requirements are ticked while the request is under verification.';
+  'Open each file, or read the details in Purpose, before you tick it. They can be ticked until the request is approved.';
 
 /**
  * What a requirement asks of the resident, by its wording (the app's rule, `requirement_document_type.dart`,
@@ -38,11 +40,15 @@ const TICK_NOTE_DETAILS =
  * in Purpose; `office` is work the office does itself (an interview, a case study); anything else is a file they attach.
  */
 export type ReqKind = 'file' | 'details' | 'office';
-export function requirementKind(label: string): ReqKind {
-  if (/details of the record being requested/i.test(label)) return 'details';
-  if (/brief interview|case study|case assessment/i.test(label)) return 'office';
+export function requirementKind(label: string, answer?: 'file' | 'text' | 'office'): ReqKind {
+  if (answer === 'text' || /details of the record being requested/i.test(label)) return 'details';
+  if (answer === 'office' || /brief interview|case study|case assessment/i.test(label)) return 'office';
   return 'file';
 }
+
+/** The office's own work, by the server's mark or with nothing attached: the resident has nothing to send again, so it is never flagged. */
+export const doneByOffice = (label: string, fileIds: string[], answer?: 'file' | 'text' | 'office') =>
+  answer === 'office' || (!fileIds.length && requirementKind(label, answer) === 'office');
 
 /** Images up to this size get a real thumbnail; bigger ones (and anything else) show a type icon. */
 const THUMB_MAX_BYTES = 1024 * 1024;
@@ -93,7 +99,7 @@ interface FileState {
               @else { <app-icon [name]="noFile(q, ids) ? (kind(q) === 'details' ? 'info' : 'users') : ids.length && kindOf(first) === 'image' ? 'image' : 'doc'" [size]="18" /> }
             </span>
             <span class="what">
-              <span class="name" [attr.title]="q.label">{{ q.label }}{{ q.optional ? ' (Optional)' : '' }}</span>
+              <span class="name">{{ q.label }}{{ q.optional ? ' (Optional)' : '' }}</span>
               @if (noFile(q, ids)) {
                 @if (kind(q) === 'details') { <span class="file">Check the record details in Purpose: @if (purpose().trim()) { <q class="said">{{ purpose().trim() }}</q> } @else { none were written. }</span> }
                 @else { <span class="file">Done by the office. There is no file to open.</span> }
@@ -108,7 +114,7 @@ interface FileState {
             <span [class]="'pill state tone-' + chipOf(q, ids).tone">{{ chipOf(q, ids).label }}</span>
             <span class="acts">
               @if (firstShown(ids); as id) { <button type="button" class="btn small" aria-haspopup="dialog" [attr.aria-label]="'Preview ' + q.label" (click)="preview.set(id)"><app-icon name="eye" [size]="14" />Preview</button> }
-              @if (canFlag() && q.state !== 'flagged') { <button type="button" class="btn small" [attr.aria-label]="'Flag ' + q.label" [disabled]="busy()" (click)="flag.emit(q.label)">Flag</button> }
+              @if (canFlag() && q.state !== 'flagged' && !doneByOffice(q.label, ids, q.answer)) { <button type="button" class="btn small" [attr.aria-label]="'Flag ' + q.label" [disabled]="busy()" (click)="flag.emit(q.label)">Flag</button> }
             </span>
             </span>
           </li>
@@ -137,7 +143,7 @@ interface FileState {
     .thumb { width: var(--ctl-lg); height: var(--ctl-lg); border-radius: var(--r-tile); border: 1px solid var(--line); background: var(--slate-50); color: var(--muted); display: flex; align-items: center; justify-content: center; overflow: hidden; }
     .thumb img { width: 100%; height: 100%; object-fit: cover; }
     .what { min-width: 0; display: flex; flex-direction: column; gap: var(--s-0); }
-    .name { font-size: var(--fs-md); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .name { font-size: var(--fs-md); font-weight: 500; overflow-wrap: anywhere; }
     .file { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
     .said { color: var(--text); }
@@ -201,7 +207,7 @@ export class RequestRequirements {
         requirement: q.label,
         fileIndex: j,
         fileCount: ids.length,
-        chip: REQUIREMENT_CHIP[q.state],
+        chip: this.chipOf(q, ids),
       }));
     });
   });
@@ -222,14 +228,20 @@ export class RequestRequirements {
     if (this.sample) return requirementKind(q.label) === 'file' ? sampleFiles(q.label).map((m) => m.id) : [];
     return [...new Set((q.fileIds ?? []).filter((x) => typeof x === 'string' && x))];
   }
-  protected kind = (q: ReqRow) => requirementKind(q.label);
+  protected kind = (q: ReqRow) => requirementKind(q.label, q.answer);
   /** A requirement that is not a file (details in Purpose, or the office's own work) and has none attached. */
-  protected noFile = (q: ReqRow, ids: string[]) => !ids.length && requirementKind(q.label) !== 'file';
+  protected noFile = (q: ReqRow, ids: string[]) => !ids.length && this.kind(q) !== 'file';
+  protected readonly doneByOffice = doneByOffice;
   protected chipOf(q: ReqRow, ids: string[]) {
-    return this.noFile(q, ids) && (q.state === 'received' || q.state === 'missing') ? CHECK_CHIP[q.state] : REQUIREMENT_CHIP[q.state];
+    // Nothing was replaced where there is no file: it reads as any requirement without one.
+    if (q.state === 'replaced' && !ids.length && this.kind(q) !== 'details')
+      return this.noFile(q, ids) ? CHECK_CHIP[q.received ? 'received' : 'missing'] : REQUIREMENT_CHIP[q.received ? 'received' : 'missing'];
+    // Missing is only for a file nobody sent: one that is attached and not ticked yet is still to check (D15).
+    if (q.state === 'missing' && (ids.length || this.noFile(q, ids))) return CHECK_CHIP.missing;
+    return q.state === 'received' && this.noFile(q, ids) ? CHECK_CHIP.received : REQUIREMENT_CHIP[q.state];
   }
   protected readonly shownNote = computed(() =>
-    this.note() === TICK_NOTE && this.rows().some((q) => requirementKind(q.label) === 'details') ? TICK_NOTE_DETAILS : this.note(),
+    this.note() === TICK_NOTE && this.rows().some((q) => this.kind(q) === 'details') ? TICK_NOTE_DETAILS : this.note(),
   );
   /**
    * A file requirement can be ticked once each of its files was opened in Preview (E2E 24 Dec 2026: uploads arrive

@@ -18,7 +18,7 @@ import {
   noticeLinkOpens,
 } from '../core/staff-notices-api';
 import { Icon, ROW_FILTER_CSS } from '../core/ui';
-import { StaffWorkQueue, WORK_LIMIT, WorkCard, ago, cardFromLocal, cardFromServer, kindCounts, kindOf } from '../core/work-items';
+import { StaffWorkQueue, WorkCard, ago, cardFromLocal, cardFromServer, kindCounts, kindOf } from '../core/work-items';
 import { statusText } from '../core/status';
 import { manilaDay } from '../core/dates';
 import { listHasKey } from '../pages/dialog';
@@ -28,6 +28,8 @@ export { ago, kindOf } from '../core/work-items';
 /** One line in the bell's panel: a record waiting for an action from the person signed in. */
 export interface BellItem {
   key: string;
+  /** What the bell remembers as seen: the record and when its present step began, so a new step is new again (dash-06). */
+  mark: string;
   kind: string;
   title: string;
   detail: string;
@@ -65,6 +67,12 @@ export function groupImportNotices(notices: StaffNotice[]): { notice: StaffNotic
   });
 }
 
+/**
+ * The most the server lists in one read. The bell counts what is waiting, so it asks for all of it: with 50, newer work
+ * got no count once more than 50 records waited (dash-01). Newest first, so past this the oldest are the ones left out.
+ */
+const BELL_LIMIT = 500;
+
 export type BellView = 'all' | 'action' | 'system';
 const VIEWS: { key: BellView; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -92,9 +100,14 @@ function writeSeen(personId: string, keys: string[]) {
   }
 }
 
+/** Seen in this step; a record remembered before steps were kept (no time) counts as seen. */
+const wasSeen = (seen: ReadonlySet<string>, n: BellItem) => seen.has(n.mark) || seen.has(n.key);
+
 function bellItem(c: WorkCard, server: boolean): BellItem {
   return {
     key: c.key,
+    // The sample queues' times are made up on each read, so there the record alone is remembered.
+    mark: server && c.since ? c.key + '@' + c.since : c.key,
     kind: c.kind,
     title: server && c.who ? `${c.title}: ${c.who}` : c.title,
     detail: [c.ref, c.barangay, statusText(c.status)].filter(Boolean).join(' · '),
@@ -225,7 +238,7 @@ function bellItem(c: WorkCard, server: boolean): BellItem {
     .seg { display: flex; gap: var(--s-0); padding: var(--s-0); border: 1px solid var(--line); border-radius: var(--r-md); }
     .seg button { min-height: var(--ctl-sm); padding: 0 calc(var(--s-1) + var(--s-0)); border: 0; border-radius: var(--r-sm); background: none; color: var(--slate); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; cursor: pointer; }
     .seg button.on { background: var(--brand); color: var(--white); }
-    /* Look check P2 (25 Dec 2026): the list's arrow lay on its word; it has its own room now. */
+    /* The right side keeps room for the chevron, so it never covers the word (D23, 25 Dec 2026). */
     .filters .fl select { --chev-x: var(--s-2); min-height: var(--ctl-sm); padding: 0 calc(var(--s-2) + var(--s-4)) 0 var(--s-2); font-size: var(--fs-xs); }
     .filters .chk { font-size: var(--fs-xs); }
     .list { overflow-y: auto; padding: 0 var(--s-2) var(--s-2); }
@@ -313,7 +326,7 @@ export class NotificationBell {
   /** Records I have not seen yet (never opened the panel in this browser: everything waiting is new). */
   protected readonly fresh = computed(() => {
     const seen = this.seen();
-    return this.items().filter((n) => !seen.has(n.key)).length;
+    return this.items().filter((n) => !wasSeen(seen, n)).length;
   });
   private readonly unreadNotices = computed(() => (this.notices.missing() ? 0 : (this.notices.summary()?.unread ?? 0)));
   /** The red count: records not seen, and notices not read. */
@@ -441,11 +454,11 @@ export class NotificationBell {
       return;
     }
     try {
-      const q = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: WORK_LIMIT } });
+      const q = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: BELL_LIMIT, sort: 'newest' } });
       if (this.gone) return;
       const items = q.items
         .map(cardFromServer)
-        .filter((c) => !!c.to)
+        .filter((c) => !!c.to && !c.onResident)
         .map((c) => bellItem(c, true))
         .sort((a, b) => (b.since ?? '').localeCompare(a.since ?? ''));
       this.serverItems.set(items);
@@ -459,7 +472,7 @@ export class NotificationBell {
   }
 
   private markSeen(items: BellItem[]) {
-    const keys = items.map((n) => n.key);
+    const keys = items.map((n) => n.mark);
     writeSeen(this.access.current().id, keys);
     this.seen.set(new Set(keys));
   }
@@ -470,7 +483,7 @@ export class NotificationBell {
     this.newAtOpen.set(
       new Set(
         this.items()
-          .filter((n) => !seen.has(n.key))
+          .filter((n) => !wasSeen(seen, n))
           .map((n) => n.key),
       ),
     );

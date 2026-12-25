@@ -18,7 +18,7 @@ import { nextSteps } from '../core/workflow';
 import { NotHere } from './not-here';
 import { RequestHead, stepDone } from './request-head';
 import { releaseNeeds, whoDoesIt } from './step-owner';
-import { ReqRow, RequestRequirements, TICK_NOTE, receivedCount, reqState } from './request-requirements';
+import { ReqRow, RequestRequirements, TICK_NOTE, doneByOffice, receivedCount, reqState } from './request-requirements';
 import { RequestChat } from './request-chat';
 import { ActionDialog, DecisionValues } from './action-dialog';
 import { Toasts } from '../core/toast';
@@ -238,9 +238,17 @@ export class RequestPage {
   protected readonly decision = signal<Decision>(null);
   protected readonly decisionCtx = computed<DecisionContext>(() => {
     const r = this.rec();
-    return { program: r?.item ?? '', reference: r?.id ?? '', noun: r?.tab === 'tulong' ? 'application' : 'request', days: APPEAL_DAYS };
+    return {
+      program: r?.item ?? '',
+      reference: r?.id ?? '',
+      noun: r?.tab === 'tulong' ? 'application' : 'request',
+      days: APPEAL_DAYS,
+      appealUsed: !!r?.appeal,
+    };
   });
-  protected readonly flaggable = computed(() => (this.rec()?.requirements ?? []).map((q) => ({ label: q.label, flagged: !!q.flag })));
+  protected readonly flaggable = computed(() =>
+    (this.rec()?.requirements ?? []).filter((q) => !doneByOffice(q.label, [])).map((q) => ({ label: q.label, flagged: !!q.flag })),
+  );
   /** The "Flag a requirement" step when this person can take it now: the Requirements tab offers it per requirement. */
   protected readonly flagStep = computed(
     () => this.steps().find((s) => s.to === 'Under Review' && s.label === 'Flag a requirement' && s.allowed && !s.blocked) ?? null,
@@ -273,7 +281,7 @@ export class RequestPage {
         if (v.text.length < 10) return;
         this.requests.change(
           r,
-          { adminRemarks: v.text, guidance: v.guidance || 'Submit a new ' + r.item + ' application.' },
+          { adminRemarks: v.text, guidance: v.guidance || 'Submit a new ' + r.item + (r.tab === 'tulong' ? ' application.' : ' request.') },
           { to: 'Rejected', actor, remarks: v.text },
         );
         break;

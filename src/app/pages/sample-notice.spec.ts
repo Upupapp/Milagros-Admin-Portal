@@ -105,7 +105,8 @@ describe('the sample-data notice', () => {
         .filter((h) => !h.startsWith('/search')),
     ).toEqual(['/dokyu/services-catalogue?q=Cedula']);
     await go('/search?q=payouts');
-    expect(body.querySelector('main')!.textContent).toContain('Nothing matches');
+    // The page says so only after the server has answered too.
+    await vi.waitFor(() => expect(body.querySelector('main')!.textContent).toContain('Nothing matches'), { timeout: 3000 });
   });
 
   // A bounded crawl, like the link walk (src/testing/walk.ts): its time limit only stops a hang on a busy machine.

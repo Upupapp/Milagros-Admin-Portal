@@ -1022,7 +1022,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'The list',
       target: 'app-live-broadcasts section.card',
-      body: 'Each broadcast with how many residents it reached. Balita and Events notices only reach residents who turned them on. Cancel stops one that has not gone out yet.',
+      body: 'Each broadcast with how many residents it reached. Click a title to read it or copy it. Balita and Events notices only reach residents who turned them on. Cancel stops one not sent yet.',
     },
     {
       title: 'Post a notice to all staff',
@@ -1039,12 +1039,12 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'Active or paused',
       target: 'app-live-content-board .toolbar',
-      body: 'Show all templates, or only Active or Paused ones. A paused template is not sent; its messages show as held in the Delivery log.',
+      body: 'Show all templates, or only Active or Paused ones. A paused template sends no phone alert, but the message still shows in the app. The Delivery log shows it as held.',
     },
     {
       title: 'The templates',
       target: 'app-live-content-board .scroll-x',
-      body: 'Each template with when it is sent and when it was last changed. Click one to read its title and text, then Edit to change the words or pause it.',
+      body: 'Each template with when it is sent and when it was last changed. Click one to see what residents get, then Edit to change the words, go back to the standard wording, or pause it.',
     },
   ],
 
@@ -1057,6 +1057,11 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
       title: 'Filter by result',
       target: 'app-live-delivery-log .chips',
       body: 'Sent to a phone, No phone, Turned off by resident, Held because the template is paused, or Failed, with how many are at each.',
+    },
+    {
+      title: 'Find a resident',
+      target: 'app-live-delivery-log .search',
+      body: 'Search by name or request number to see whether one resident got a notice. You only see this when you can open the resident registry.',
     },
     {
       title: 'Each notification',
@@ -1116,7 +1121,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
   'directory/office-hours': [
     {
       title: 'What this page is for',
-      body: 'When offices are open. There are two schedules: the 4-day work week offices use now, and the 5-day work week for when the LGU goes back to five days.',
+      body: 'When offices are open. There are two schedules: the 4-day work week, and the 5-day work week for the offices marked "Open five days a week" in Offices & heads.',
     },
     {
       title: 'The two schedules',

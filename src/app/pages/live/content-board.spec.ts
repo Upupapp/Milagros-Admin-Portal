@@ -1,4 +1,5 @@
 import { By } from '@angular/platform-browser';
+import { AREAS } from './content-areas';
 import { LiveContentBoard } from './content-board';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -177,6 +178,15 @@ describe('A4 content pages from the server (API mode)', () => {
     await ui.settle(() => ui.text().includes('PR-2026-0002'));
     ui.click('PR-2026-0002');
     await ui.settle(() => !!ui.find('Close'));
+    // SUP-13: a reply too short to send says why its button is off.
+    const dialog = () => ui.body.querySelector('[role=alertdialog]')!.textContent!;
+    ui.click('Reply');
+    expect(dialog()).toContain('Write at least 10 characters.');
+    ui.type('Reply to the resident', 'Too short');
+    expect(dialog()).toContain('Write at least 10 characters.');
+    ui.type('Reply to the resident', 'Long enough now.');
+    expect(dialog()).not.toContain('Write at least');
+    ui.click('Cancel', '[role=alertdialog] button');
     ui.click('Close');
     ui.type('Closing note for the resident', 'Fixed in the latest app update.');
     ui.click('Close', '[role=alertdialog] button');
@@ -412,6 +422,208 @@ describe('A4 content pages from the server (API mode)', () => {
     expect(text()).not.toContain('Park Naton at dusk');
   });
 
+  it('events: Edit and Delete follow the server rules, and Archive tells of the alert (content-06, 07, 10, 11)', async () => {
+    fc.db['events'][0]['starts_on'] = '2099-10-07';
+    fc.db['events'].push(
+      { ...fc.db['events'][0], id: 'e2', title: 'Old bazaar', status: 'Archived' },
+      { ...fc.db['events'][0], id: 'e3', title: 'Clean-up drive', status: 'Draft' },
+    );
+    let ui = await open('editor1', '/balita/events');
+    await ui.settle(() => ui.text().includes('Old bazaar'));
+    ui.click('Eye screening');
+    expect((ui.find('Edit') as HTMLButtonElement).disabled).toBe(true);
+    expect(ui.text()).toContain('Residents already see this event, so changing it needs Publish.');
+    expect(ui.find('Delete')).toBeUndefined();
+    ui.click('Clean-up drive');
+    expect((ui.find('Edit') as HTMLButtonElement).disabled).toBe(false);
+    expect((ui.find('Delete') as HTMLButtonElement).disabled).toBe(false);
+    ui.click('Old bazaar');
+    expect(ui.find('Edit')).toBeUndefined();
+    expect(ui.find('Delete')).toBeUndefined();
+    TestBed.inject(AccessService).signOut();
+    TestBed.resetTestingModule();
+    ui = await open('sa', '/balita/events');
+    await ui.settle(() => ui.text().includes('Eye screening'));
+    ui.click('Eye screening');
+    ui.click('Edit');
+    expect(ui.text()).toContain(
+      'Residents see this change right away. Those who marked it Interested get an alert when its date, time or venue changes.',
+    );
+    ui.click('Cancel');
+    ui.click('Archive');
+    expect(ui.body.querySelector('[role=alertdialog]')!.textContent).toContain(
+      'Those who marked it Interested get an alert that it was removed.',
+    );
+  });
+
+  it('events: publishing one that is already over asks first; one still to come does not (content-30)', async () => {
+    fc.db['events'].push(
+      { ...fc.db['events'][0], id: 'e2', title: 'Past drive', status: 'Draft', starts_on: '2020-12-02', ends_on: null },
+      { ...fc.db['events'][0], id: 'e3', title: 'Coming drive', status: 'Draft', starts_on: '2099-12-02', ends_on: null },
+    );
+    const ui = await open('sa', '/balita/events');
+    await ui.settle(() => ui.text().includes('Past drive'));
+    const publishes = () => ui.body.querySelectorAll('[role=alertdialog]').length;
+    ui.click('Past drive');
+    ui.click('Publish');
+    expect(ui.body.querySelector('[role=alertdialog]')!.textContent).toContain('This event is already over. Publish it anyway?');
+    expect(calls('/staff/events/e2/publish', 'POST')).toHaveLength(0);
+    ui.click('Publish', '[role=alertdialog] button');
+    await ui.settle(() => ui.text().includes('The event is published.'));
+    ui.click('Coming drive');
+    ui.click('Publish');
+    expect(publishes()).toBe(0);
+    await ui.settle(() => calls('/staff/events/e3/publish', 'POST').length === 1);
+  });
+
+  it('events: asks who it is for, checks the dates before sending, and says a refusal beside Save (content-14, X01)', async () => {
+    const ui = await open('sa', '/balita/events');
+    await ui.settle(() => ui.text().includes('Eye screening'));
+    ui.click('New event');
+    ui.type('Title', 'Libreng konsulta');
+    ui.type('Venue', 'Covered court');
+    ui.type('Starts on', '2099-01-10');
+    ui.type('Ends on', '2099-01-08');
+    const save = () => ui.find('Save as draft') as HTMLButtonElement;
+    expect(save().disabled).toBe(true);
+    expect(ui.text()).toContain('Ends on: this is before the start date.');
+    ui.type('Ends on', '2099-01-12');
+    expect(save().disabled).toBe(false);
+    ui.type('Who is it for', 'Tawad');
+    let refuse = true;
+    api.on((c) => {
+      if (!refuse || c.path !== '/staff/events' || c.method !== 'POST') return undefined;
+      refuse = false;
+      return envelope(400, 'VALIDATION_FAILED', 'Check the fields', {
+        details: [{ path: '/venue', message: 'Too big: expected string to have <=200 characters' }],
+      });
+    }, true);
+    ui.click('Save as draft');
+    await ui.settle(() => !!ui.body.querySelector('.side .notice.bad'));
+    expect(ui.body.querySelector('.side .notice.bad')!.textContent!.trim()).toBe('Venue: use 200 characters or fewer.');
+    expect(ui.field('Title')!.value).toBe('Libreng konsulta'); // what was typed stays
+    ui.click('Save as draft');
+    await ui.settle(() => ui.text().includes('The event was saved as a draft.'));
+    expect(calls('/staff/events', 'POST')[1].body).toMatchObject({ barangay: 'Tawad', ends_on: '2099-01-12' });
+  });
+
+  it('banners: the editor discards but does not delete, and a link is a website or an app screen (content-08, 13)', async () => {
+    let ui = await open('editor1', '/app-content/home-banners');
+    await ui.settle(() => ui.text().includes('Park Naton at dusk'));
+    ui.click('Park Naton at dusk');
+    expect((ui.find('Discard changes') as HTMLButtonElement).disabled).toBe(false);
+    ui.click('Edit');
+    ui.type('When tapped, it opens', 'web');
+    ui.type('Web address', 'example.com');
+    expect(ui.text()).toContain('Web address: type the full address, starting with https://.');
+    expect((ui.find('Save changes') as HTMLButtonElement).disabled).toBe(true);
+    ui.type('Web address', 'https://example.com/news');
+    expect((ui.find('Save changes') as HTMLButtonElement).disabled).toBe(false);
+    ui.type('When tapped, it opens', 'milagros://events');
+    ui.click('Save changes');
+    await ui.settle(() => ui.text().includes('Changes saved.'));
+    expect(calls('/staff/banners/b2', 'PATCH')[0].body).toMatchObject({ link: 'milagros://events' });
+    fc.db['banners'][1].status = 'Hidden';
+    TestBed.inject(AccessService).signOut();
+    TestBed.resetTestingModule();
+    ui = await open('editor1', '/app-content/home-banners');
+    await ui.settle(() => ui.text().includes('Park Naton at dusk'));
+    ui.click('Park Naton at dusk');
+    expect((ui.find('Delete') as HTMLButtonElement).disabled).toBe(true);
+    expect(ui.text()).toContain('Events');
+  });
+
+  it('takes an uploaded picture off (content-16)', async () => {
+    const ui = await open('sa', '/app-content/home-banners');
+    await ui.settle(() => ui.text().includes('Park Naton at dusk'));
+    ui.click('The MILAGROS letters');
+    ui.click('Edit');
+    expect(ui.find('Remove picture')).toBeUndefined(); // nothing uploaded: the app's own picture
+    ui.click('Park Naton at dusk');
+    ui.click('Edit');
+    ui.click('Remove picture');
+    expect(ui.text()).toContain('The picture is taken off when you save.');
+    ui.click('Save changes');
+    await ui.settle(() => ui.text().includes('Changes saved.'));
+    expect(calls('/staff/banners/b2', 'PATCH')[0].body).toMatchObject({ photo_file_id: null });
+  });
+
+  it('goes to the panel when it sits below the list (content-15)', async () => {
+    const ui = await open('sa', '/balita/events');
+    await ui.settle(() => ui.text().includes('Eye screening'));
+    const went: string[] = [];
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const below = this.classList.contains('side');
+      return { top: below ? 1500 : 100, bottom: below ? 1900 : 1400, height: 400 } as DOMRect;
+    });
+    const scroll = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      went.push(this.getAttribute('aria-labelledby') ?? '');
+    };
+    try {
+      ui.click('Eye screening');
+      await ui.settle(() => went.includes('pk-h'));
+      expect(document.activeElement?.id).toBe('pk-h');
+      ui.click('New event');
+      await ui.settle(() => went.includes('ed-h'));
+      expect(document.activeElement?.id).toBe('ed-h');
+    } finally {
+      rect.mockRestore();
+      HTMLElement.prototype.scrollIntoView = scroll;
+    }
+  });
+
+  it('opens the report the queue named, shows the thread, and says who answered first (IMP-01, SUP-05, 09, 12)', async () => {
+    const replies = [{ text: 'First answer', by: 'Information staff', at: '2026-10-30T02:00:00Z' }];
+    let status = 'Replied';
+    const row = () => ({
+      id: 'support-four',
+      ref: 'PR-2026-0004',
+      category: 'App issue',
+      text: 'Synthetic report',
+      name: 'Synthetic citizen',
+      barangay: 'Tawad',
+      status,
+      version: replies.length + (status === 'Closed' ? 5 : 0),
+      replies: [...replies],
+      messages: [
+        ...replies.map((r) => ({ from: 'office', text: r.text, at: r.at })),
+        { from: 'you', text: 'It still fails', at: '2026-10-30T03:00:00Z' },
+      ],
+      created_at: '2026-10-30T01:00:00Z',
+    });
+    const seen = row();
+    api.on((c) => {
+      if (c.path === '/staff/problem-reports' && c.method === 'GET') return { status: 200, body: { items: [row()], counts: {} } };
+      if (c.path === '/staff/problem-reports/support-four' && c.method === 'GET') return { status: 200, body: row() };
+      if (c.path === '/staff/problem-reports/support-four/reply')
+        return status === 'Closed'
+          ? envelope(409, 'REPORT_CLOSED', 'This report is already closed')
+          : envelope(409, 'VERSION_CONFLICT', 'Changed');
+      return undefined;
+    }, true);
+    const ui = await open('sa', '/support/problem-reports?open=support-four');
+    await ui.settle(() => !!ui.body.querySelector('.side .hist li'));
+    const said = Array.from(ui.body.querySelectorAll('.side .hist li')).map((l) => l.textContent!.trim());
+    expect(said[0]).toMatch(/^First answer.*Information staff · 30 Oct 2026/);
+    expect(said[1]).toMatch(/^It still fails.*Synthetic citizen · 30 Oct 2026/);
+    const reply = () => {
+      ui.click('Reply');
+      ui.type('Reply to the resident', 'My late answer to you');
+      ui.click('Reply', '[role=alertdialog] button');
+    };
+    replies.push({ text: 'Second answer', by: 'Another colleague', at: '2026-10-30T04:00:00Z' });
+    reply();
+    await ui.settle(() => ui.text().includes('Someone else answered this report first. Your reply was not sent.'));
+    expect(calls('/staff/problem-reports/support-four/reply', 'POST')[0].body).toMatchObject({ expected_version: seen.version });
+    expect(ui.text()).toContain('You wrote: "My late answer to you"');
+    expect(ui.text()).toContain('Second answer');
+    status = 'Closed'; // closed by a colleague while this page still shows it open
+    reply();
+    await ui.settle(() => ui.text().includes('This report was closed by a colleague. Your reply was not sent.'));
+    expect(ui.text()).not.toContain('Current report read');
+  });
+
   // The older-app incident board moved to its own register and record page (Sakuna v2 §2): incident-register.spec.ts.
   it('suspends a Resident ID with a reason (sa); an ID changed meanwhile is reloaded instead', async () => {
     const { settle, text, click, type } = await open('sa', '/digital-id/resident-ids');
@@ -530,6 +742,18 @@ describe('A4 review fixes (Ericson)', () => {
     expect(find('Publish')!.classList.contains('primary')).toBe(true); // unpublished changes: the main step
     const title = body.querySelector('.side .title')!;
     expect(getComputedStyle(title).flexDirection).toBe('column'); // status pill under the title
+  });
+
+  it("shows the app's built-in picture beside the live one when the unpublished copy has none", async () => {
+    fc.db['banners'][1]['draft'] = { alt: 'Park Naton at dusk', caption: '', photo_file_id: null, link: null };
+    const { settle, body, click } = await open('sa', '/app-content/home-banners');
+    await settle(() => !!body.querySelector('td.pic img'));
+    click('Park Naton at dusk');
+    await settle(() => body.querySelectorAll('.pair img').length === 2);
+    const draft = body.querySelectorAll('.pair figure')[1];
+    expect(draft.querySelector('img')!.getAttribute('src')).toBe('img/banner2.jpg');
+    expect(draft.textContent).toContain('Built-in picture');
+    expect(draft.textContent).not.toContain('Image not available yet');
   });
 
   it('uploads a new picture in the editor and saves it on the banner', async () => {
@@ -787,5 +1011,33 @@ describe('content change detection', () => {
     expect([...changedFields(a, b)]).toEqual(['alt']);
     expect(stamp(a)).toBe('v1');
     expect(stamp({ id: 'h', updated_at: 't' })).toBe('t');
+  });
+});
+
+describe('content form rules', () => {
+  const field = (area: string, key: string) => AREAS[area].fields!.find((f) => f.key === key)!;
+
+  it('categories: refuses a name without letters or numbers, or one another category has (content-14, 22)', () => {
+    const items = [
+      { id: 'c1', name: 'Health' },
+      { id: 'c2', name: 'Roads' },
+    ];
+    const check = (name: string, item: (typeof items)[number] | null) =>
+      field('categories', 'name').check!(name, { vals: {}, items, item });
+    expect(check('!!!', null)).toBe('use letters or numbers');
+    expect(check(' health ', items[1])).toContain('another category already has this name');
+    expect(check('Health', items[0])).toBeNull(); // its own name
+    expect(check('Schools', null)).toBeNull();
+  });
+
+  it('welcome lines stop at 25 characters with a counter, and a screen without a picture shows the built-in one (content-23, X03)', () => {
+    for (const key of ['line_a', 'line_b']) expect(field('welcome', key)).toMatchObject({ max: 25, count: true });
+    expect(AREAS['welcome'].builtIn!({ id: 'w2', key: '2', live: { n: 2 }, draft: null })).toBe('img/welcome2.webp');
+  });
+
+  it('a pop-up keeps its tab, and the caption says when residents see it (content-14, X02)', () => {
+    expect(field('posters', 'tab').fixed).toContain('The tab cannot change.');
+    expect(field('banners', 'caption').hint).toBe('Residents see it only when the banner has no picture.');
+    expect(field('events', 'summary').max).toBe(500);
   });
 });

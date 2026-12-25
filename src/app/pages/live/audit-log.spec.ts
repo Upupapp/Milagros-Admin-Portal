@@ -19,6 +19,7 @@ import {
 } from '../../core/audit-labels';
 import { until } from '../../../testing/until';
 import { LiveAuditLog } from './audit-log';
+import { changedFields } from './record-history';
 
 const me: Person = {
   id: 'synthetic-auditor',
@@ -70,6 +71,19 @@ describe('Audit log labels', () => {
     expect(actionLabel('mystery.thing_done', 'mystery_box')).toBe('Mystery thing done');
     expect(isView('evacuation.identity_lookup')).toBe(true);
     expect(isView('relief_rules.publish')).toBe(false);
+  });
+  it('says which payment was marked paid and how much was refunded, with plain field names (PAY-21)', () => {
+    const paid = { before: { status: 'pending' }, after: { status: 'paid', ref: 'PAY-2026-0020', or_number: 'OR-1001' } };
+    expect(auditSentence(entry('1', 'payment.mark_paid', 'payment', paid))).toBe('Marked PAY-2026-0020 paid');
+    expect(auditRecord(entry('1', 'payment.mark_paid', 'payment', paid)).text).toBe('PAY-2026-0020');
+    const back = { before: { status: 'paid', refunded_centavos: 0 }, after: { status: 'refunded', refunded_centavos: 15500 } };
+    expect(auditSentence(entry('2', 'payment.refund', 'payment', back))).toBe('Refunded ₱155.00');
+    const named = { ...back, after: { ...back.after, ref: 'PAY-2026-0020' } };
+    expect(auditSentence(entry('2', 'payment.refund', 'payment', named))).toBe('Refunded ₱155.00 of PAY-2026-0020');
+    expect(auditRecord(entry('2', 'payment.refund', 'payment', named)).text).toBe('PAY-2026-0020');
+    expect(auditSentence(entry('3', 'payment.refund', 'payment'))).toBe('Refunded a payment');
+    expect(changedFields(paid).map((c) => c.label)).toContain('Official Receipt no.');
+    expect(changedFields(back).find((c) => c.label === 'Refunded')).toMatchObject({ before: '₱0.00', after: '₱155.00' });
   });
   it('says whose access was used while viewing as someone else', () => {
     expect(actorLabel(entry('1', 'grants.update', 'staff_user', { actor_name: 'Super Admin', viewing_as_name: 'MSWDO Staff' }))).toBe(
@@ -164,6 +178,24 @@ describe('Audit log sentences (Flow 4)', () => {
     expect(auditSentence(take)).toBe('Took back a relief review assignment');
     // Roles are a record type of their own in the Record filter.
     expect(AUDIT_RECORDS['role']).toBe('Role');
+    // SUP-14: the directory, office hours and the FAQ can be filtered too.
+    for (const k of ['directory_office', 'official', 'barangay_hall', 'office_hours', 'faq', 'app_content'])
+      expect(AUDIT_RECORDS[k]).toBeTruthy();
+  });
+  it('names content, directory and support changes in plain words, with their titles (content-21, SUP-14)', () => {
+    const say = (action: string, entity: string, after: unknown = {}, before: unknown = {}) =>
+      auditSentence(entry('x', action, entity, { after, before }));
+    expect(say('app_content.banner.publish', 'app_content', { live: { alt: 'Park Naton' } })).toBe(
+      'Published the home banner “Park Naton”',
+    );
+    expect(say('app_content.welcome.edit', 'app_content', { name: 'Welcome screen 2' })).toBe('Edited welcome screen 2');
+    expect(say('app_content.banner.hide', 'app_content')).toBe('Hid a home banner');
+    expect(say('post.archive', 'post', { title: 'Coastal cleanup' })).toBe('Archived the news post “Coastal cleanup”');
+    expect(say('event.archive', 'event')).toBe('Archived an event');
+    expect(say('comment.hide', 'post_comment', { post_title: 'Coastal cleanup' })).toBe('Hid a comment on “Coastal cleanup”');
+    expect(say('office_hours.update', 'office_hours')).toBe('Changed the office hours');
+    expect(say('faq.update', 'faq', { question: 'What is Dokyu?' })).toBe('Updated the FAQ question “What is Dokyu?”');
+    expect(say('privacy_request.verify', 'privacy_request')).toBe('Checked the identity for a privacy request');
   });
   it("links to a staff member's page only while they still have an account, once every account is known", () => {
     const old = entry('o', 'staff_user.update', 'staff_user', {

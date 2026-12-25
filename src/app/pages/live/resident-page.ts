@@ -217,6 +217,7 @@ function verificationChanges(attempts: Submission[]): Change[] {
 
         @if (p.deceasedOn) { <p class="wrap"><span class="pill tone-slate">Deceased · {{ date(p.deceasedOn) }}</span></p> }
         @else if (p.movedOutOn) { <p class="wrap"><span class="pill tone-slate">Moved out · {{ date(p.movedOutOn) }}{{ p.movedTo ? ' · to ' + p.movedTo : '' }}</span></p> }
+        @if (p.closed_at_request) { <p class="wrap"><span class="pill tone-slate">Closed at the resident's request · {{ date(p.closed_at_request) }}</span></p> }
         @if (p.duplicate_status === 'open') { <p class="note warn">This account is in an open pair in Duplicate accounts. @if (canDuplicates()) { <a class="link" routerLink="/residents/duplicate-accounts">Open Duplicate accounts</a> to settle it. }</p> }
         @if (statusLabel() === 'Info requested' && (p.info_request ?? verification()?.info_request); as ir) { <p class="note">Asked for more information on {{ date(ir.requested_at) }} by {{ ir.requested_by }}: {{ ir.message }}</p> }
         @if (saved()) { <p id="rp-saved" class="did-note" role="status">{{ saved() }}</p> }

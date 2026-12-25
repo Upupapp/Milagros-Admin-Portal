@@ -4,7 +4,18 @@ import { RouterLink } from '@angular/router';
 import { Icon, ROW_FILTER_CSS } from '../core/ui';
 import { FilterPanel } from './filter-panel';
 import { statusText } from '../core/status';
-import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, kindOf, phaseOf, waitedFor } from '../core/work-items';
+import {
+  NO_WORK_FILTER,
+  PHASES,
+  WorkCard,
+  WorkFilter,
+  filterWork,
+  kindCounts,
+  kindOf,
+  lanePhase,
+  waitedFor,
+  WAITING_FOR_RESIDENT,
+} from '../core/work-items';
 
 /**
  * My work queue › Waiting for action (owner, 27 Nov 2026): one filter row (search, Stage, Kind, Waiting, Sort, New
@@ -69,8 +80,9 @@ import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, k
                   <div class="top"><span class="kind">{{ kind(item.kind).label }}</span><span class="age">{{ waited(item.since) }}</span>@if (isNew()(item)) { <span class="pill tone-gold">New</span> }</div>
                   <strong>{{ item.title }}</strong>
                   @if (item.ref || item.who) { <span class="ref">{{ item.ref }}@if (item.ref && item.who) { · }{{ item.who }}</span> }
-                  <span class="muted">{{ item.barangay || 'No barangay supplied' }} · {{ statusText(item.status) }}</span>
-                  <div class="foot"><span class="next">{{ item.canAct ? (item.action ? 'Next: ' + item.action : '') : 'View only' }}</span>
+                  <!-- An advisory is not about one barangay: with no place from the server, the line says only its status. -->
+                  <span class="muted">@if (item.barangay || item.kind !== 'advisory_approval') {{{ item.barangay || 'No barangay supplied' }} · }{{ statusText(item.status) }}</span>
+                  <div class="foot"><span class="next">{{ item.onResident ? onResident : item.canAct ? (item.action ? 'Next: ' + item.action : '') : 'View only' }}</span>
                     @if (item.to; as target) {
                       <a class="btn small" [routerLink]="target.commands" [queryParams]="target.query ?? null">{{ !item.canAct ? 'View record' : target.exact ? 'Open record' : 'Open section' }}<span class="sr-only">: {{ item.ref || item.title }}</span></a>
                     } @else { <span class="muted">Can't be opened here yet.</span> }
@@ -92,6 +104,7 @@ import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, k
 })
 export class WorkBoard {
   protected readonly statusText = statusText;
+  protected readonly onResident = WAITING_FOR_RESIDENT;
   /** The page draws the filter bar itself, on its tabs row (`bar`). */
   readonly barOutside = input(false);
   /** The filter bar, for a page that draws it on its own row. */
@@ -128,15 +141,13 @@ export class WorkBoard {
   protected readonly kinds = computed(() => kindCounts(this.cards()));
   /** The stages with how many records each has; Other only when something is in it. */
   protected readonly stages = computed(() =>
-    PHASES.map((p) => ({ ...p, n: this.cards().filter((c) => phaseOf(c.action, c.status) === p.key).length })).filter(
-      (p) => p.key !== 'other' || p.n,
-    ),
+    PHASES.map((p) => ({ ...p, n: this.cards().filter((c) => lanePhase(c) === p.key).length })).filter((p) => p.key !== 'other' || p.n),
   );
   /** The records divided by phase: the next action decides the lane. A chosen stage shows only its lane. */
   readonly lanes = computed(() => {
     const rows = this.rows();
     const stage = this.f().stage;
-    return PHASES.map((p) => ({ ...p, items: rows.filter((i) => phaseOf(i.action, i.status) === p.key) })).filter((l) =>
+    return PHASES.map((p) => ({ ...p, items: rows.filter((i) => lanePhase(i) === p.key) })).filter((l) =>
       stage ? l.key === stage : l.key !== 'other' || l.items.length,
     );
   });

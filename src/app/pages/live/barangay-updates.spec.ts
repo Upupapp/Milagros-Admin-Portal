@@ -610,5 +610,10 @@ describe('a resident marked by an approved update', () => {
     const el = await open({ deceasedOn: null, movedOutOn: '2026-11-10', movedTo: 'Synthetic Town' });
     expect(text(el)).toContain('Moved out · 10 Nov 2026 · to Synthetic Town');
     expect(text(el)).not.toContain('Deceased');
+    expect(text(el)).not.toContain('Closed at');
+  });
+
+  it("says that the account was closed at the resident's request, with the date", async () => {
+    expect(text(await open({ closed_at_request: '2026-12-20T02:00:00Z' }))).toContain("Closed at the resident's request · 20 Dec 2026");
   });
 });

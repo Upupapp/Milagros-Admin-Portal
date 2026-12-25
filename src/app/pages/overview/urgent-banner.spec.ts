@@ -299,6 +299,7 @@ describe('DB-42 the Merged dashboard', () => {
     expect(kpis[0]).toContain('Registered residents');
     expect(kpis[0]).toContain('10,359');
     expect(kpis[1]).toContain('Oldest waiting 2 days');
+    expect(kpis[2]).toContain('Dokyu · Oldest sent 6 days ago');
     expect(kpis[3]).toContain('Ready for pickup');
     expect(kpis[3]).toContain('Dokyu 5');
     expect(text).not.toMatch(/18%|57,538|census/);
