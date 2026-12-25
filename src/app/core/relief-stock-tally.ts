@@ -238,7 +238,39 @@ export function heldLine(row: Pick<ItemRow, 'held' | 'precision'>): string {
 /** At most this many pages (50 entries each) of one row's stock record are read; a longer record is not counted. */
 export const LEDGER_PAGES = 40;
 
-/** Every entry of one item's stock record in one warehouse (all its batches), newest first as the server lists them. */
+/** A stock record with more entries than {@link LEDGER_PAGES} hold: reading it again gives the same answer. */
+export class LedgerTooLong extends Error {}
+
+/** A stock record as far as it was read, oldest entry first. `next` is where to read on; null at its end. */
+export interface LedgerRead {
+  entries: LedgerEntry[];
+  next: string | null;
+}
+
+/**
+ * One item's stock record in one warehouse (all its batches, or the one given), read on from the start or from where the last
+ * reading stopped, {@link LEDGER_PAGES} pages at most. The server lists the oldest first, so the newest are on the last page.
+ */
+export async function readLedgerFrom(
+  api: Pick<ReliefStockApi, 'ledger'>,
+  item: string,
+  warehouse: string,
+  lot?: string,
+  from?: string,
+  signal?: AbortSignal,
+): Promise<LedgerRead> {
+  const entries: LedgerEntry[] = [];
+  let cursor = from;
+  for (let page = 0; page < LEDGER_PAGES; page++) {
+    const r = await api.ledger(item, warehouse, lot, cursor, signal);
+    entries.push(...r.items);
+    if (!r.next_cursor) return { entries, next: null };
+    cursor = r.next_cursor;
+  }
+  return { entries, next: cursor ?? null };
+}
+
+/** The whole stock record, for a sum or a check that needs its end: {@link LedgerTooLong} when it is longer than one reading. */
 export async function readLedger(
   api: Pick<ReliefStockApi, 'ledger'>,
   item: string,
@@ -246,15 +278,56 @@ export async function readLedger(
   signal?: AbortSignal,
   lot?: string,
 ): Promise<LedgerEntry[]> {
-  const out: LedgerEntry[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < LEDGER_PAGES; page++) {
-    const r = await api.ledger(item, warehouse, lot, cursor, signal);
-    out.push(...r.items);
-    if (!r.next_cursor) return out;
-    cursor = r.next_cursor;
+  const r = await readLedgerFrom(api, item, warehouse, lot, undefined, signal);
+  if (r.next) throw new LedgerTooLong('The stock record is too long to count here.');
+  return r.entries;
+}
+
+/** What changed a batch's on hand after a time, in the unit's smallest step ({@link movedSince}). */
+export interface MovedSince {
+  /** Left the batch: handed out, or moved to another warehouse. */
+  out: bigint;
+  /** Came into it: delivered, or moved in from another warehouse. */
+  came: bigint;
+  /** When the batch was counted again after that time; '' when it was not. */
+  counted: string;
+}
+
+/**
+ * What left and came into one batch after it was counted, for a count that is typed in later (25 Dec 2026: 200 packs
+ * counted at 9:00 and typed at 10:00 put back the 15 handed out in between). It goes by when each thing happened, not when
+ * it was saved: a hand-out typed late was already missing from the shelf. The count's time is a whole minute, and what
+ * happened in that minute is taken as before it (so a correction of the same count is not a newer count). Holds change
+ * nothing on hand. `now` is the batch read after its history: what left while the history was being read is in it, and is
+ * counted too. Null when an entry can't be read exactly.
+ */
+export function movedSince(entries: readonly LedgerEntry[], now: StockLot, at: string): MovedSince | null {
+  const p = now.unit.precision,
+    from = Date.parse(at) + 60_000,
+    moved: MovedSince = { out: 0n, came: 0n, counted: '' },
+    seen = new Set<string>(),
+    add = (d: bigint) => {
+      if (d < 0n) moved.out -= d;
+      else moved.came += d;
+    };
+  let last: LedgerEntry | null = null;
+  for (const e of entries) {
+    if (e.lot_id !== now.lot_id || seen.has(e.movement_id)) continue;
+    seen.add(e.movement_id);
+    if (!last || e.lot_after_version > last.lot_after_version) last = e;
+    const when = Date.parse(e.occurred_at),
+      before = atoms(e.before.on_hand ?? '0', p),
+      after = atoms(e.after.on_hand, p);
+    if (before === null || after === null || !Number.isFinite(when)) return null;
+    if (e.kind === 'stock_adjustment' || e.kind === 'stock_opening') {
+      if (when >= from && (!moved.counted || when > Date.parse(moved.counted))) moved.counted = e.occurred_at;
+    } else if (when >= from) add(after - before);
   }
-  throw new Error('The stock record is too long to count here.');
+  const held = atoms(now.balance.on_hand, p),
+    known = last ? atoms(last.after.on_hand, p) : held;
+  if (held === null || known === null) return null;
+  add(held - known);
+  return moved;
 }
 
 /**
@@ -271,7 +344,8 @@ export async function countRow(api: Pick<ReliefStockApi, 'ledger'>, row: ItemRow
   return 'changed';
 }
 
-export type TallyState = { state: 'reading' } | { state: 'done'; tally: Tally } | { state: 'failed'; changed: boolean };
+/** `long`: more entries than one reading takes ({@link LedgerTooLong}), so counting it again can't help; `failed`: it may. */
+export type TallyState = { state: 'reading' } | { state: 'done'; tally: Tally } | { state: 'failed'; changed: boolean } | { state: 'long' };
 
 /**
  * The tallies a page has counted, by row key, kept until the page reads its stock again (`clear`). Rows are counted
@@ -324,7 +398,10 @@ export class TallyBook {
         .then(
           (t) =>
             run === this.run && this.mark([[row.key, t === 'changed' ? { state: 'failed', changed: true } : { state: 'done', tally: t }]]),
-          () => run === this.run && this.mark([[row.key, { state: 'failed', changed: false }]]),
+          (e) => {
+            if (run !== this.run) return;
+            this.mark([[row.key, e instanceof LedgerTooLong ? { state: 'long' } : { state: 'failed', changed: false }]]);
+          },
         )
         .finally(() => {
           if (run !== this.run) return;

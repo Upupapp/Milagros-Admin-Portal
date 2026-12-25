@@ -1,3 +1,5 @@
+import { ApiError, describeError } from './api-client';
+import { plainRuleWords } from './relief-operation-projections';
 import { REASON_FALLBACK, reasonDetailTexts, reasonText, reasonTexts } from './relief-reason-text';
 
 describe('relief reason text', () => {
@@ -7,6 +9,16 @@ describe('relief reason text', () => {
     );
     expect(reasonText('RULE_PUBLISH_UNAVAILABLE')).toBe('Save the allowance and check it before publishing.');
     expect(reasonText('COVERAGE_ALREADY_ALLOCATED')).toContain('already got what the program gives in this relief operation');
+  });
+
+  it('N3 (25 Dec 2026): a passed “Check again by” is named wherever it stops the work, never "choose it again"', () => {
+    const server = 'Where this reference came from cannot be confirmed. Reload the page and choose it again.',
+      code = 'RELIEF_SOURCE_NOT_CURRENT';
+    for (const said of [describeError(new ApiError(422, code, server)), reasonText(code), plainRuleWords(server)]) {
+      expect(said).toContain('past its “Check again by” day');
+      expect(said).toContain('Ask whoever manages the relief catalogue to check it again');
+    }
+    expect(reasonText('APPROVED_SOURCE_CHANGED')).toContain('or the item is past its “Check again by” day');
   });
 
   it('never shows the server message or the code for an unknown code', () => {

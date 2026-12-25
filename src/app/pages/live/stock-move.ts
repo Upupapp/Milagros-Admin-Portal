@@ -6,7 +6,7 @@ import { ApiError, describeError } from '../../core/api-client';
 import { API_CONFIG } from '../../core/api-config';
 import { batchName } from '../../core/relief-batch-name';
 import { qtyUnit } from '../../core/relief-qty';
-import { ReliefStockApi, exactDecimalValid, type InventoryContext, type StockLot } from '../../core/relief-stock-api';
+import { ReliefStockApi, exactDecimalValid, readAllLots, type InventoryContext, type StockLot } from '../../core/relief-stock-api';
 import { countAtoms } from '../../core/stock-correction-api';
 import { MOVE_ERRORS, MOVE_LABELS, StockMoveApi, type StockMoveOutcome } from '../../core/stock-move-api';
 import { typedWork } from '../../core/typed-work';
@@ -242,6 +242,7 @@ export class StockMovePage {
       this.loadError.set(describeError(e));
     }
   }
+  /** Every batch of the warehouse: the server lists the oldest first, 50 at a time, so a new batch was never offered (25 Dec 2026). */
   async pickWarehouse(id: string, lot = '') {
     this.controller?.abort();
     const controller = (this.controller = new AbortController()),
@@ -253,10 +254,11 @@ export class StockMovePage {
     if (!id) return;
     this.busy.set(true);
     try {
-      const page = await this.stock.inventory(id, undefined, undefined, controller.signal);
+      const lots = await readAllLots(this.stock, id, undefined, controller.signal);
       if (epoch !== this.epoch) return;
-      this.lots.set(page.items);
-      if (page.items.some((l) => l.lot_id === lot)) this.lotId.set(lot);
+      this.lots.set(lots);
+      if (lots.some((l) => l.lot_id === lot)) this.lotId.set(lot);
+      else if (lot) this.error.set('That batch isn’t in this warehouse’s list. Choose the batch to move.');
     } catch (e) {
       if (epoch === this.epoch && !controller.signal.aborted) this.error.set(describeError(e));
     } finally {
@@ -267,8 +269,8 @@ export class StockMovePage {
     const id = this.warehouse();
     if (!id) return;
     try {
-      const page = await this.stock.inventory(id);
-      if (this.warehouse() === id) this.lots.set(page.items);
+      const lots = await readAllLots(this.stock, id);
+      if (this.warehouse() === id) this.lots.set(lots);
     } catch {
       // The message already asks to refresh.
     }

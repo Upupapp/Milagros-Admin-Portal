@@ -79,6 +79,11 @@ export const tallyLink = (r: Pick<ItemRow, 'item' | 'warehouse'>) => [STOCK_BASE
                         </button></span
                       >
                     </td>
+                  } @else if (t?.state === 'long') {
+                    <!-- More than 2,000 entries (25 Dec 2026): trying again can't help, and the item's own page says the rest. -->
+                    <td data-label="Received" class="fit" colspan="2">
+                      <span class="two"><span class="muted">Too many entries</span>&ngsp;<small>to add up here</small></span>
+                    </td>
                   } @else {
                     <td data-label="Received" class="fit num"><span class="muted" role="status" aria-label="Counting">…</span></td>
                     <td data-label="Handed out" class="fit num"><span class="muted" aria-hidden="true">…</span></td>

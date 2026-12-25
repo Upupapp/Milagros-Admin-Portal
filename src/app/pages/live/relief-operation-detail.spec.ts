@@ -84,7 +84,7 @@ const site = (barangay_id: string, planned_quantity: string) => ({
   starts_at: null,
   ends_at: null,
 });
-const planRead = (giveable: string): ReliefPlanRead => ({
+const planRead = (giveable: string, tawad: Partial<ReliefPlanRead['sites'][number]> = {}): ReliefPlanRead => ({
   cycle_id: id,
   sites: [
     {
@@ -98,6 +98,7 @@ const planRead = (giveable: string): ReliefPlanRead => ({
       handed_out: 2,
       handed_out_quantity: '2',
       unit_code: 'pack',
+      ...tawad,
     },
     {
       id: 's2',
@@ -503,7 +504,7 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     const rows = [...x.el.querySelectorAll('.ptable tbody tr')].map((r) => [...r.querySelectorAll('td')].map((d) => d.textContent!.trim()));
     expect(rows[0]).toEqual(['Tawad', 'Sample warehouse A', 'Family food pack', '150 packs', '200 packs', '4 families', '2 packs']);
     expect(rows[1]![0]).toBe('Bara');
-    expect(x.render()).not.toContain('the plan needs');
+    expect(x.render()).not.toContain('still to hand out');
   });
 
   it('F3 (25 Dec 2026): shows the hand-out days set for a barangay under its name', async () => {
@@ -532,10 +533,36 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
       () => (x.el.textContent ?? '').includes('Receive or move stock'),
       () => x.render(),
     );
+    // 200 packs are planned, and 2 of them are already handed out.
     expect(x.render()).toContain(
-      'Sample warehouse A has 120 packs of Family food pack free, and the plan needs 200 packs. Receive or move stock there before hand-out day.',
+      'Sample warehouse A has 120 packs of Family food pack free, and 198 packs are still to hand out. Receive or move stock there before the next hand-out.',
     );
     expect(x.el.querySelectorAll('td.short').length).toBe(2);
+  });
+
+  it('N2 (25 Dec 2026): asks for stock only for what is still to hand out, and never once the operation is closed', async () => {
+    const shown = async (plan: ReliefPlanRead, over: Partial<ReliefCycle> = {}) => {
+      TestBed.resetTestingModule();
+      const x = await setup({ op: cycle({ sites: [site(TAWAD, '150'), site(BARA, '50')], ...over }), plan });
+      await until(
+        () => x.el.querySelectorAll('[aria-labelledby="op-plan"] tbody tr').length === 2,
+        () => x.render(),
+      );
+      const note = [...x.el.querySelectorAll('.rnote')].map((n) => n.textContent!.trim()).find((t) => t.includes('still to hand out'));
+      return { note: note?.split('. ')[0] ?? '', red: x.el.querySelectorAll('td.short').length };
+    };
+    const none = { note: '', red: 0 };
+    // The plan took all 200 packs: the 2 handed out so far left 198, just what the others need.
+    expect(await shown(planRead('198'))).toEqual(none);
+    // The newer server counts the packs that left and aren't received yet apart.
+    expect(await shown(planRead('188', { released_waiting_quantity: '10' }))).toEqual(none);
+    expect((await shown(planRead('187', { released_waiting_quantity: '10' }))).note).toContain('and 188 packs are still to hand out');
+    // Tawad got 20 more than planned; Bara still needs all of its 50.
+    expect(await shown(planRead('40', { handed_out_quantity: '170' }))).toEqual({
+      note: 'Sample warehouse A has 40 packs of Family food pack free, and 50 packs are still to hand out',
+      red: 2,
+    });
+    expect(await shown(planRead('0'), { active: false, closed_at: '2026-12-18T05:00:00Z' })).toEqual(none);
   });
 });
 

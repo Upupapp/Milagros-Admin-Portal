@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { AlertsApi } from '../../core/alerts-api';
 import { ApiError } from '../../core/api-client';
+import { API_CONFIG } from '../../core/api-config';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { CommandApi } from '../../core/command-api';
@@ -13,6 +14,7 @@ import { Clock } from '../../core/clock';
 import { manilaDay } from '../../core/dates';
 import { DisastersApi, PinnedDisasters } from '../../core/disasters-api';
 import { BarangayIds } from '../../core/incident-register-api';
+import { ReliefApi } from '../../core/relief-api';
 import { ReliefStockApi } from '../../core/relief-stock-api';
 import { RiskProfileApi } from '../../core/risk-profile-api';
 import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
@@ -184,7 +186,14 @@ function providers(a: Apis, person: Person) {
     provideRouter([]),
     {
       provide: AccessService,
-      useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL'), mode: 'api', tabs: signal([]) },
+      useValue: {
+        current: signal(person),
+        signedIn: signal(person),
+        viewingAs: signal(null),
+        scopeFilter: signal('ALL'),
+        mode: 'api',
+        tabs: signal([]),
+      },
     },
     { provide: BarangayIds, useValue: a.ids },
     { provide: CentreReadinessApi, useValue: a.readiness },
@@ -309,6 +318,59 @@ describe('FI-49 upkeep list', () => {
     expect(a.risk.list).not.toHaveBeenCalled();
     const options = Array.from(r.el.querySelectorAll('select option')).map((o) => o.textContent?.trim());
     expect(options).toEqual(['Everything (1)', 'Overdue or due today (0)', 'Due in the next 30 days (1)', 'Stock expiring (1)']);
+  });
+
+  it('N3 (25 Dec 2026): lists the items and warehouses to check again, each row opening its form, for who can edit them', async () => {
+    const days: Record<string, number> = { i1: -3, i2: 200, i3: 30, w1: 59 };
+    const record = async (id: string) => {
+      if (!(id in days)) throw new ApiError(500, 'SERVER_ERROR', 'x');
+      return { id, name: 'Sample ' + id, barangay_id: id === 'w1' ? 'b-tawad' : undefined, provenance: { expires_at: iso(days[id]!) } };
+    };
+    const relief = {
+      context: vi.fn(async () => ({
+        inventory: {
+          items: ['i1', 'i2', 'i3', 'i4'].map((id) => ({ id, active: true })),
+          warehouses: [{ id: 'w1', active: true }],
+        },
+      })),
+      item: vi.fn(record),
+      warehouse: vi.fn(record),
+    };
+    const as = (actions: string[]): Person => ({
+      ...ADMIN,
+      superAdmin: false,
+      tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': actions } } },
+    });
+    const open = (person: Person) => {
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
+          { provide: ReliefApi, useValue: relief },
+        ],
+      });
+      return renderList(person);
+    };
+    const r = await open(as(['View', 'Manage relief catalogue']));
+    expect(r.items()).toEqual(['Sample i1', 'Sample rice · batch L1', 'Sample i3', 'Sample w1']);
+    expect(r.hrefs()).toEqual([
+      '/sakuna/relief-and-logistics/items?edit=i1',
+      '/sakuna/relief-and-logistics/inventory/l1',
+      '/sakuna/relief-and-logistics/items?edit=i3',
+      '/sakuna/relief-and-logistics/warehouses?edit=w1',
+    ]);
+    const rows = Array.from(r.el.querySelectorAll('tbody tr')).map((x) => x.textContent!);
+    expect(rows[0]).toContain('Past its “Check again by” day, so it can’t be approved or handed out');
+    expect(rows[0]).toContain('Overdue since');
+    expect(rows[3]).toContain('after that, nothing can be handed out from it');
+    expect(rows[3]).toContain('Brgy. Tawad');
+    // One that could not be read is said, never left out as if it were fine.
+    expect(r.el.textContent).toContain('Items and warehouses to check again: 1 could not be read.');
+    TestBed.resetTestingModule();
+    relief.context.mockClear();
+    const other = await open(as(['View']));
+    expect(other.items()).toEqual(['Sample rice · batch L1']);
+    expect(relief.context).not.toHaveBeenCalled();
+    expect(other.el.querySelector('select')!.textContent).not.toContain('Items and warehouses');
   });
 
   it('a list that fails says so, keeps the others, and Try again reads them afresh', async () => {

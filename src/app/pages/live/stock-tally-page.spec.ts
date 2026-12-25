@@ -178,6 +178,23 @@ describe('One item in one warehouse (plain stock tally, Ella, 22 Dec 2026)', () 
     expect(x.text()).toContain('Could not count what came in and went out.');
   });
 
+  it('says a record too long to add up as it is, and leads to each batch’s own history instead (25 Dec 2026)', async () => {
+    const x = await render();
+    x.stock.ledger.mockResolvedValue({ items: [], next_cursor: 'more', server_time: '' });
+    await x.page.load();
+    expect(x.text()).toContain(
+      'This item has more than 2,000 entries in this warehouse, so what came in and went out isn’t added up here. In stock is right. Open a batch to see its own history.',
+    );
+    expect(x.text()).not.toMatch(/Could not count|could not be read|Something went wrong|Try again/);
+    const tiles = [...x.el.querySelectorAll('.tally dd:not(.sub)')].map((d) => d.textContent!.trim());
+    expect(tiles).toEqual(['—', '—', '212 packs', '30 Jun 2027']);
+    const batches = [...x.el.querySelectorAll('app-stock-list a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+    expect(batches).toEqual([
+      ['SAMPLE-A', '/sakuna/relief-and-logistics/inventory/a'],
+      ['SAMPLE-B', '/sakuna/relief-and-logistics/inventory/b'],
+    ]);
+  });
+
   it('shows only In stock and Expires to someone whose access does not include the stock record', async () => {
     const x = await render({ view_ledger: false });
     expect([...x.el.querySelectorAll('.tally dt')].map((d) => d.textContent!.trim())).toEqual(['In stock', 'Expires']);

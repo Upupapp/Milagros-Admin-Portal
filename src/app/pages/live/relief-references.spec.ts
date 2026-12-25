@@ -575,7 +575,7 @@ describe('ReliefReferencesPanel', () => {
     expect(x.render()).not.toContain('version 2');
     x.panel.set('name', 'Sample item renamed (synthetic)');
     x.api.editItem.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Offline'));
-    await x.panel.save();
+    await x.panel.save(true);
     const first = x.api.editItem.mock.calls[0];
     expect(first[0]).toBe(itemId);
     expect(first[1]).toEqual({
@@ -602,6 +602,60 @@ describe('ReliefReferencesPanel', () => {
     expect(x.panel.editing()).toBeNull();
     expect(x.panel.notice()).toBe('Item saved.');
     expect(x.emitted).toEqual(['item:' + itemId]);
+  });
+
+  it('R2 (25 Dec 2026): asks before a change to an item, because packs already approved with it may be refused', async () => {
+    const x = await setup();
+    x.api.item.mockResolvedValue(item());
+    x.api.editItem.mockImplementation(async (id: string, b: { data: object }) => ({ ...b.data, ...row, id, version: 3 }));
+    const box = () => x.el().querySelector('[role=alertdialog]'),
+      press = (label: string) => {
+        [...x.el().querySelectorAll('button')].find((b) => b.textContent!.trim() === label)!.click();
+        x.render();
+      };
+    await x.panel.edit('item', itemId);
+    x.panel.set('low_buffer', '12.000');
+    await x.panel.save();
+    x.render();
+    expect(x.api.editItem).not.toHaveBeenCalled();
+    expect(box()!.textContent).toContain('Save this change to Sample item (synthetic)?');
+    expect(box()!.textContent).toContain('Packs already approved with this item may be refused at the hand-out after this change.');
+    expect(box()!.textContent).toContain('If families are waiting for their packs, hand those out first.');
+    press('Not now');
+    expect(box()).toBeNull();
+    expect(x.panel.draft().low_buffer).toBe('12.000');
+    // Out of use: every server refuses the packs then, so it is said outright.
+    x.panel.set('active', false);
+    await x.panel.save();
+    x.render();
+    expect(box()!.textContent).toContain('Packs already approved with it can’t be handed out after that.');
+    press('Not now');
+    x.panel.set('active', true);
+    await x.panel.save();
+    x.render();
+    press('Save anyway');
+    await until(
+      () => x.panel.notice() === 'Item saved.',
+      () => x.render(),
+    );
+    expect(box()).toBeNull();
+    expect(x.api.editItem).toHaveBeenCalledOnce();
+    expect(x.api.editItem.mock.calls[0][1].data).toMatchObject({ low_buffer: '12.000', active: true });
+  });
+
+  it('R2: does not ask when nothing changed, or when an item out of use is put back', async () => {
+    const x = await setup();
+    x.api.editItem.mockImplementation(async (id: string, b: { data: object }) => ({ ...b.data, ...row, id, version: 3 }));
+    x.api.item.mockResolvedValueOnce(item()).mockResolvedValue(item({ active: false }));
+    await x.panel.edit('item', itemId);
+    await x.panel.save();
+    expect(x.panel.asking()).toBeNull();
+    expect(x.api.editItem).toHaveBeenCalledTimes(1);
+    await x.panel.edit('item', itemId);
+    x.panel.set('active', true);
+    await x.panel.save();
+    expect(x.panel.asking()).toBeNull();
+    expect(x.api.editItem).toHaveBeenCalledTimes(2);
   });
 
   it('live run L2.18 (25 Dec 2026): a record past its “Check again by” says so, offers it in one press, and saves the unit', async () => {
@@ -632,6 +686,26 @@ describe('ReliefReferencesPanel', () => {
     expect(sent.unit_code).toBe('pack');
     expect(Date.parse(sent.provenance.expires_at)).toBeGreaterThan(Date.now() + 300 * DAY);
     expect(Date.parse(sent.provenance.checked_at)).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('N3 (25 Dec 2026): a record due within 60 days can be said to be still right before its day, one due later says nothing', async () => {
+    const x = await setup(),
+      still = () => [...x.el().querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Still right today');
+    x.api.item
+      .mockResolvedValueOnce(item({ provenance: { ...source, expires_at: at(90 * DAY) } }))
+      .mockResolvedValue(item({ provenance: { ...source, expires_at: at(40 * DAY) } }));
+    await x.panel.edit('item', itemId);
+    expect(x.render()).toContain('Edit item');
+    expect(still()).toBeUndefined();
+    await x.panel.edit('item', itemId);
+    expect(x.render()).toContain('after that, it can’t be approved or handed out. If they are still right, say so here, then save.');
+    still()!.click();
+    expect(x.render()).not.toContain('say so here, then save');
+    expect(Date.parse(x.panel.draft().expires_at)).toBeGreaterThan(Date.now() + 300 * DAY);
+    // Packs approved with it may be waiting, so saving still asks first (R2).
+    await x.panel.save();
+    expect(x.panel.asking()?.text).toContain('Packs already approved with this item may be refused');
+    expect(x.api.editItem).not.toHaveBeenCalled();
   });
 
   it('live run L2.18: Cancel and leaving ask before a changed record is lost, and an unchanged one closes at once', async () => {
@@ -687,7 +761,7 @@ describe('ReliefReferencesPanel', () => {
     await x.panel.edit('item', itemId);
     x.panel.set('low_buffer', '2.000');
     x.api.editItem.mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'Down'));
-    await x.panel.save();
+    await x.panel.save(true);
     x.api.item.mockResolvedValueOnce(item({ version: 3, low_buffer: '2.000' }));
     await x.panel.confirm();
     expect(x.panel.pending()).toBeNull();
@@ -702,7 +776,7 @@ describe('ReliefReferencesPanel', () => {
     x.panel.set('name', 'My new name (synthetic)');
     x.api.editItem.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'Stale', { expected: 2, actual: 3 }));
     x.api.item.mockResolvedValueOnce(item({ version: 3, active: false }));
-    await x.panel.save();
+    await x.panel.save(true);
     expect(x.panel.draft().name).toBe('My new name (synthetic)');
     expect(x.panel.editing()?.record.version).toBe(3);
     expect(x.panel.error()).toBe(
@@ -726,7 +800,7 @@ describe('ReliefReferencesPanel', () => {
     x.api.editItem.mockRejectedValueOnce(
       new ApiError(409, 'RELIEF_ITEM_IN_USE', 'In use', { fields: ['unit_code', 'precision'], referenced_by: ['stock_batches'] }),
     );
-    await x.panel.save();
+    await x.panel.save(true);
     expect(x.panel.draft().unit_code).toBe('kg');
     expect(x.panel.draft().name).toBe('Renamed (synthetic)');
     expect(x.panel.error()).toBe(
@@ -742,7 +816,7 @@ describe('ReliefReferencesPanel', () => {
     expect(unit.getAttribute('aria-describedby')).toBe('ref-unit-help ref-lock');
     expect(x.text()).toContain('Fixed while in use: Unit, Decimal places.');
     x.api.editItem.mockImplementationOnce(async (id: string, b: { data: object }) => ({ ...b.data, ...row, id, version: 3 }));
-    await x.panel.save();
+    await x.panel.save(true);
     expect(x.api.editItem.mock.calls[1][1].data).toMatchObject({ unit_code: 'kg', precision: 3, name: 'Renamed (synthetic)' });
     expect(x.panel.lock()).toBeNull();
   });

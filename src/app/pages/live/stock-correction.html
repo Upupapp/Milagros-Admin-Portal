@@ -243,13 +243,35 @@
                       Enter a number in {{ unit(2, l.unit.unit_code) }}{{ l.unit.precision ? ', up to ' + l.unit.precision + ' decimal places' : '' }}.
                     </p>
                   }
+                  @if (since(); as s) {
+                    <!-- A count typed in later (25 Dec 2026): what went out or came in after it, the number for now, or the count as typed. -->
+                    <div class="rnote warn since" role="alert" data-reveal>
+                      <p>{{ s.text }}</p>
+                      <div class="racts">
+                        @if (s.now) {
+                          <button type="button" class="btn primary" [disabled]="locked()" (click)="useSince()">Use {{ amount(s.now, l.unit.unit_code) }}</button>
+                        }
+                        @if (s.again) {
+                          <button type="button" class="btn primary" [disabled]="locked()" (click)="prepareReview()">Try again</button>
+                        }
+                        @if (!s.now && !s.again) {
+                          <button type="button" class="btn primary" [disabled]="locked()" (click)="countAgain()">Count again</button>
+                        }
+                        @if (s.kept) {
+                          <button type="button" class="btn" [disabled]="locked()" (click)="keepCount()">Keep {{ amount(s.count, l.unit.unit_code) }}</button>
+                        }
+                      </div>
+                    </div>
+                  }
                   <div class="racts rfoot">
                     <button type="button" class="btn rbtn" [disabled]="locked()" (click)="choosing.set(true)"><app-icon name="back" [size]="16" />Back</button>
                     <span class="sp"></span>
-                    @if (missing()) {
+                    @if (checking()) {
+                      <span class="rhint" role="status">Checking what went out after you counted…</span>
+                    } @else if (missing()) {
                       <span class="rhint">{{ missing() }}</span>
                     }
-                    <button class="btn primary" [disabled]="!valid() || locked() || !canAdjust() || !l.adjust?.allowed || storageError()">Review count</button>
+                    <button class="btn primary" [disabled]="!valid() || !!since() || locked() || !canAdjust() || !l.adjust?.allowed || storageError()">Review count</button>
                   </div>
                 </form>
               }
@@ -276,7 +298,7 @@
                     </div>
                     <div>
                       <dt>Counted</dt>
-                      <dd>{{ when(input().occurred) }}</dd>
+                      <dd>{{ worked() || when(input().occurred) }}</dd>
                     </div>
                     <div>
                       <dt>Counted by</dt>
@@ -334,16 +356,16 @@
       }
       @if (entries().length) {
         <app-stock-history [entries]="lastEntries()" />
-        @if (entries().length > historyShown || historyMore()) {
-          <p class="rhint">
-            The last {{ historyShown }} of {{ entries().length }}{{ historyMore() ? ' or more' : '' }} entries.
-            @if (selected(); as l) {
-              <a [routerLink]="['/sakuna/relief-and-logistics/inventory', l.lot_id]">See the batch’s whole history</a>
-            }
-          </p>
-        }
-      } @else {
-        <p>No entries yet. If the count didn’t change, nothing new is recorded.</p>
+      }
+      @if (historyLong() || entries().length > historyShown) {
+        <p class="rhint">
+          {{ historyLong() ? 'This batch’s history is too long to show here.' : 'The last ' + historyShown + ' of ' + entries().length + ' entries.' }}
+          @if (selected(); as l) {
+            <a [routerLink]="['/sakuna/relief-and-logistics/inventory', l.lot_id]">See the batch’s whole history</a>
+          }
+        </p>
+      } @else if (!entries().length && !ledgerError()) {
+        <p>{{ readingHistory() ? 'Reading the history…' : 'No entries yet. If the count didn’t change, nothing new is recorded.' }}</p>
       }
     </section>
   }

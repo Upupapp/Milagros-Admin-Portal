@@ -5,7 +5,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { BarangayIds } from '../../core/incident-register-api';
 import { tabByKey } from '../../core/nav';
-import { ReliefStockApi, InventoryContext, StockLot } from '../../core/relief-stock-api';
+import { ReliefStockApi, InventoryContext, StockLot, readAllLots } from '../../core/relief-stock-api';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { ReliefIntakeApi, ASSESSMENT_CONTRACT } from '../../core/relief-intake-api';
 import { notReceivedYet } from '../../core/relief-intake-assessment';
@@ -792,8 +792,9 @@ export class ReliefBoard {
     if (epoch !== this.epoch) return;
     this.inv.set(c);
     if (!c?.capabilities.view_inventory) return;
-    const pages = await Promise.all(c.warehouses.map((w) => this.stockApi.inventory(w.id)));
-    if (epoch === this.epoch) this.lots.set(pages.flatMap((p) => p.items));
+    // Every batch: the server lists the oldest first, 50 at a time, so the newest were missed here (25 Dec 2026).
+    const lots = await Promise.all(c.warehouses.map((w) => readAllLots(this.stockApi, w.id)));
+    if (epoch === this.epoch) this.lots.set(lots.flat());
   }
 
   // ------------------------------------------------------------ board 5: releases by barangay and by item

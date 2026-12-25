@@ -38,6 +38,9 @@ const PLAIN_RULE_WORDS: Record<string, string> = {
   'Choice exceeds the published quantity': 'An amount residents can choose is more than the maximum.',
   'Choice must equal the exact quantity': 'With a fixed amount, residents can only choose that amount.',
   'No rule draft has been saved.': 'Nothing is saved yet.',
+  // N3 (25 Dec 2026): sent when the item (or the operation) is past its day; choosing it again never helped.
+  'Where this reference came from cannot be confirmed. Reload the page and choose it again.':
+    'The item or the relief operation is past its “Check again by” day. Ask whoever manages the relief catalogue to check it again.',
   // Matrix G J30.2 (24 Dec 2026): never the developer words; the box asks for hours.
   'Enter positive safe-integer seconds': HOLD_HOURS,
 };
@@ -47,7 +50,8 @@ export function projectRules(c: T.RuleContext, actorLabel: string): RuleEditorCo
     d = h?.draft,
     a = h?.active,
     line = a?.material.items[0],
-    label = line ? c.options.items.find((x) => x.id === line.item_id && x.unit.item_version === line.unit.item_version)?.label : null;
+    // By its id only: after any edit of the item, the published allowance read "1 pack of the item" (R2, 25 Dec 2026).
+    label = line ? c.options.items.find((x) => x.id === line.item_id)?.label : null;
   return {
     program: c.program,
     actor: { person_id: c.actor.person_id, label: actorLabel },

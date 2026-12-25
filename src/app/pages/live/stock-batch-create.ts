@@ -9,7 +9,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
 import { ReliefApi, ReliefItem, ReliefLot, ReliefWarehouse } from '../../core/relief-api';
-import { InventoryContext, ReliefStockApi, StockLot } from '../../core/relief-stock-api';
+import { InventoryContext, ReliefStockApi, StockLot, readAllLots } from '../../core/relief-stock-api';
 import { CreateBatch, StockBatchApi } from '../../core/stock-batch-api';
 import { Toasts } from '../../core/toast';
 import { typedWork } from '../../core/typed-work';
@@ -326,7 +326,7 @@ export class StockBatchCreatePage {
       if (!this.form().code.trim() || this.form().code === prev) {
         let codes: string[] = [];
         try {
-          codes = (await this.stock.inventory(warehouse, item, undefined, this.controller?.signal)).items.map((l) => l.lot_code);
+          codes = (await readAllLots(this.stock, warehouse, item, this.controller?.signal)).map((l) => l.lot_code);
         } catch {
           // No list: the code starts from the item's initials.
         }

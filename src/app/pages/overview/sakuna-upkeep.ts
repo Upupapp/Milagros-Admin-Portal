@@ -5,6 +5,7 @@ import { map } from 'rxjs';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
 import { AlertsApi, CanonicalAlert, everyAdvisory } from '../../core/alerts-api';
 import { ApiError, describeError } from '../../core/api-client';
+import { API_CONFIG } from '../../core/api-config';
 import { canManageAudiences } from '../../core/audiences';
 import { bareBarangay, barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
@@ -15,6 +16,9 @@ import { dateShort, fmtDate, instant, manilaDay } from '../../core/dates';
 import { DisastersApi, PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
 import { BarangayIds } from '../../core/incident-register-api';
 import { BlockState } from '../../core/overview';
+import { ReliefApi } from '../../core/relief-api';
+import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
+import { CHECK_AGAIN_MAX, checkAgainWords, readCheckAgain } from '../../core/relief-check-again';
 import { ReliefStockApi, StockLot } from '../../core/relief-stock-api';
 import { RiskProfileApi } from '../../core/risk-profile-api';
 import { Pager, pageOf } from '../pager';
@@ -25,7 +29,16 @@ import { OverviewBlock } from './overview-block';
  * (contacts, audiences, preparedness reviews, center readiness, center teams, response teams, stock and advisory
  * follow-ups); this reads each one the person can open and lists what is due, sorted by date, each row opening its page.
  */
-export type UpkeepKind = 'readiness' | 'teams' | 'resources' | 'contacts' | 'audiences' | 'preparedness' | 'stock' | 'followups';
+export type UpkeepKind =
+  | 'readiness'
+  | 'teams'
+  | 'resources'
+  | 'contacts'
+  | 'audiences'
+  | 'preparedness'
+  | 'stock'
+  | 'catalogue'
+  | 'followups';
 
 /** Each list's name (the Show filter and the notes), and the short word a row carries. */
 export const UPKEEP_KINDS: { key: UpkeepKind; label: string; word: string }[] = [
@@ -36,6 +49,7 @@ export const UPKEEP_KINDS: { key: UpkeepKind; label: string; word: string }[] = 
   { key: 'audiences', label: 'Advisory audiences ending', word: 'Audience' },
   { key: 'preparedness', label: 'Preparedness reviews due', word: 'Preparedness review' },
   { key: 'stock', label: 'Stock expiring', word: 'Stock expiry' },
+  { key: 'catalogue', label: 'Items and warehouses to check again', word: 'Item or warehouse check' },
   { key: 'followups', label: 'Advisory follow-ups due', word: 'Advisory follow-up' },
 ];
 const KIND = Object.fromEntries(UPKEEP_KINDS.map((k) => [k.key, k])) as Record<UpkeepKind, (typeof UPKEEP_KINDS)[number]>;
@@ -90,8 +104,11 @@ const amount = (v: string | null) => {
 };
 const plural = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many);
 
-/** Which lists this person may read: only those whose page they can open, so every row leads somewhere. */
-export function upkeepAccess(me: Person, mode: 'api' | 'local'): Record<UpkeepKind, boolean> {
+/**
+ * Which lists this person may read: only those whose page they can open, so every row leads somewhere. `editsCatalogue`:
+ * whether the form of an item or a warehouse opens for them (`reliefCatalogueShown`).
+ */
+export function upkeepAccess(me: Person, mode: 'api' | 'local', editsCatalogue: boolean): Record<UpkeepKind, boolean> {
   const sub = (s: string) => canOpenSub(me, 'sakuna', s);
   return {
     readiness: sub('centre-readiness'),
@@ -101,6 +118,7 @@ export function upkeepAccess(me: Person, mode: 'api' | 'local'): Record<UpkeepKi
     audiences: canManageAudiences(me, mode),
     preparedness: sub('barangay-preparedness'),
     stock: sub('relief-and-logistics'),
+    catalogue: editsCatalogue && sub('relief-and-logistics') && can(me, 'sakuna', 'Relief & logistics', 'View'),
     followups: sub('advisories-and-alerts') && can(me, 'sakuna', 'Advisories & alerts', 'View'),
   };
 }
@@ -121,6 +139,8 @@ export class UpkeepReader {
   private readonly alerts = inject(AlertsApi);
   private readonly risk = inject(RiskProfileApi);
   private readonly stockApi = inject(ReliefStockApi);
+  private readonly relief = inject(ReliefApi);
+  private readonly config = inject(API_CONFIG);
 
   readonly rows = signal<UpkeepRow[]>([]);
   readonly states = signal<Partial<Record<UpkeepKind, UpkeepKindState>>>({});
@@ -155,7 +175,7 @@ export class UpkeepReader {
     const now = Date.now();
     this.today.set(manilaDay(now));
     this.rows.set([]);
-    const may = upkeepAccess(me, this.access.mode === 'local' ? 'local' : 'api');
+    const may = upkeepAccess(me, this.access.mode === 'local' ? 'local' : 'api', reliefCatalogueShown(this.access, this.config));
     this.states.set(
       Object.fromEntries(
         UPKEEP_KINDS.map((k): [UpkeepKind, UpkeepKindState] => [k.key, { state: may[k.key] ? 'loading' : 'off' }]),
@@ -194,6 +214,7 @@ export class UpkeepReader {
     run('audiences', () => this.readAudiences(s, names, day(UPKEEP_DAYS.audiences)));
     run('preparedness', () => this.readPreparedness(s, day(UPKEEP_DAYS.preparedness)));
     run('stock', () => this.readStock(s, names, day(UPKEEP_DAYS.stock)));
+    run('catalogue', () => this.readCatalogue(s, names, now));
     run('followups', () => this.readFollowups(s, today, day(UPKEEP_DAYS.followups)));
   }
   private set(kind: UpkeepKind, st: UpkeepKindState) {
@@ -489,6 +510,30 @@ export class UpkeepReader {
       .filter(Boolean)
       .join('; ');
     return { rows, note: note ? 'Stock expiring: ' + note + '.' : '' };
+  }
+
+  /** N3 (25 Dec 2026): items and warehouses in use whose "Check again by" has passed or comes within 60 days. */
+  private async readCatalogue(s: AbortSignal, names: Promise<Map<string, string>>, now: number) {
+    const { due, unread, over } = await readCheckAgain(this.relief, now, s);
+    const byId = await names;
+    const rows = due.map((d): UpkeepRow => {
+      const b = byId.get(d.barangay_id ?? '') ?? '';
+      return {
+        key: 'catalogue:' + d.id,
+        kind: 'catalogue',
+        item: d.name,
+        what: checkAgainWords(d, now),
+        where: d.kind === 'item' ? 'All warehouses' : b ? barangayShort(b) : 'Not recorded',
+        barangays: b ? [b] : [],
+        due: manilaDay(d.expires_at),
+        link: ['/sakuna/relief-and-logistics/' + d.kind + 's'],
+        query: { edit: d.id },
+      };
+    });
+    const note = [unread ? unread + ' could not be read' : '', over ? 'only the first ' + CHECK_AGAIN_MAX + ' were checked' : '']
+      .filter(Boolean)
+      .join('; ');
+    return { rows, note: note ? 'Items and warehouses to check again: ' + note + '.' : '' };
   }
 
   /**

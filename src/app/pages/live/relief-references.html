@@ -50,6 +50,7 @@
      </div>
      @if(!offices().length){<p class="rhint">No office is in your relief access yet. Ask a Super Admin to add one.</p>}
      @if(recheckDue();as due){<div class="rnote warn" role="note"><p>These details were to be checked again by {{due}}, and that time has passed. A change can be saved once someone says they are still right.</p><div class="racts"><button type="button" class="btn small" (click)="stillRight()">Still right today</button></div></div>}
+     @if(recheckSoon();as soon){<div class="rnote" role="note"><p>{{soon}}</p><div class="racts"><button type="button" class="btn small" (click)="stillRight()">Still right today</button></div></div>}
      @if(error()&&besideSave()){<p id="ref-error" class="rnote bad" role="alert" data-reveal>{{error()}}</p>}
      <div class="racts"><span class="sp"></span><button class="btn small primary" type="submit" [disabled]="busy()">{{editing()?'Save changes':'Save '+kindLabel[kind()].toLowerCase()}}</button></div>
     </fieldset>
@@ -61,6 +62,7 @@
      <button type="button" class="btn small" [disabled]="busy()||formLocked()" (click)="edit(s.kind,s.record.id)">Edit this {{kindLabel[s.kind].toLowerCase()}}</button>
     </section>
    }
+   @if(asking();as q){<app-confirm-dialog [title]="'Save this change to '+q.name+'?'" confirmLabel="Save anyway" cancelLabel="Not now" (confirm)="save(true)" (cancel)="asking.set(null)"><p>{{q.text}}</p><p>If families are waiting for their packs, hand those out first.</p></app-confirm-dialog>}
    @if(removing();as w){<app-confirm-dialog [title]="'Remove '+w.name+'?'" confirmLabel="Remove" [danger]="true" [busy]="writing()" (confirm)="setActive(w,false)" (cancel)="removing.set(null)"><p>{{removeText}}</p></app-confirm-dialog>}
   }
  }

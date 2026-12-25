@@ -85,7 +85,8 @@ const TEXT: Record<string, string> = {
   MAPPING_COMMAND_UNRESOLVED: UNCONFIRMED,
   IDENTITY_VERIFICATION_REQUIRED: "The resident's identity is not verified yet. Verify their account before going on.",
   SHARED_COVERAGE_UNAVAILABLE: 'First check whether this family already received relief in this relief operation.',
-  RELIEF_SOURCE_NOT_CURRENT: `The relief records changed. ${RELOAD}`,
+  RELIEF_SOURCE_NOT_CURRENT:
+    'The item or the relief operation is past its “Check again by” day, so nothing was saved. Ask whoever manages the relief catalogue to check it again, then reload the page.',
   IDEMPOTENCY_CONFLICT: 'This action was already sent once. Reload the page and start again.',
   VERSION_CONFLICT: `This record changed since you opened it. ${RELOAD}`,
 
@@ -146,7 +147,7 @@ const TEXT: Record<string, string> = {
 
   // Stock and hand-out
   APPROVED_SOURCE_CHANGED:
-    "The program's allowance was stopped, or its item or the family changed, after approval. The approval must be checked again.",
+    "The program's allowance was stopped, its item or the family changed after approval, or the item is past its “Check again by” day. The approval must be checked again.",
   PHYSICAL_RESERVE_UNAVAILABLE: 'Hold stock only for a current approval, from a batch you choose.',
   PHYSICAL_CANCEL_UNAVAILABLE: 'Relief can be cancelled only before it is released.',
   PHYSICAL_EXPIRE_UNAVAILABLE: 'Only a hold that has passed its end time can be freed.',

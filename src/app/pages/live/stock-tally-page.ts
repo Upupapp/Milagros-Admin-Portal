@@ -9,7 +9,10 @@ import { batchName } from '../../core/relief-batch-name';
 import { unitFor } from '../../core/relief-qty';
 import { ReliefStockApi, readAllLots, type InventoryContext, type LedgerEntry, type StockLot } from '../../core/relief-stock-api';
 import { STOCK_STATUS } from '../../core/relief-stock-status';
+import { stockRows } from '../../core/relief-stock-table';
 import {
+  LEDGER_PAGES,
+  LedgerTooLong,
   countText,
   heldLine,
   readLedger,
@@ -26,7 +29,7 @@ import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
 import { Pager, pageOf } from '../pager';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
-import { STOCK_BASE } from './stock-list';
+import { STOCK_BASE, StockList } from './stock-list';
 
 /**
  * One item in one warehouse (plain tally, Ella, 22 Dec 2026), opened from a row of Inventory: the row's figures at the
@@ -36,7 +39,7 @@ import { STOCK_BASE } from './stock-list';
  */
 @Component({
   selector: 'app-stock-tally-page',
-  imports: [RouterLink, Icon, BackLink, NotHere, Pager, ReliefTabs],
+  imports: [RouterLink, Icon, BackLink, NotHere, Pager, ReliefTabs, StockList],
   template: `
     @if (canView()) {
       <app-relief-tabs scope="none" active="stock" />
@@ -138,6 +141,13 @@ import { STOCK_BASE } from './stock-list';
           <p class="rhint">Your access does not include the stock record.</p>
         } @else if (ledgerError()) {
           <p class="rnote bad" role="alert">{{ ledgerError() }}</p>
+        } @else if (tooLong()) {
+          <!-- Trying again can't help (25 Dec 2026): the record only grows. Each batch's own page shows its history. -->
+          <p class="rnote">
+            This item has more than {{ most }} entries in this warehouse, so what came in and went out isn’t added up here. In stock is
+            right. Open a batch to see its own history.
+          </p>
+          <app-stock-list [rows]="batches()" [(page)]="histPage" hide="item" caption="Batches of this item in this warehouse" />
         } @else if (events().length) {
           <div class="hist">
             <table>
@@ -232,6 +242,9 @@ export class StockTallyPage {
   readonly notHere = signal(false);
   readonly error = signal('');
   readonly ledgerError = signal('');
+  /** The stock record is longer than one reading takes, so nothing is added up from it. */
+  readonly tooLong = signal(false);
+  protected readonly most = countText(BigInt(LEDGER_PAGES * 50), 0);
   readonly canView = computed(
     () =>
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics') &&
@@ -246,6 +259,11 @@ export class StockTallyPage {
     const unit = this.context()?.items.find((i) => i.id === this.itemId)?.unit_code;
     return rows.find((r) => r.unit === unit) ?? rows[0] ?? null;
   });
+  /** The item's batches here, as the item's and the warehouse's pages list them. */
+  readonly batches = computed(() => {
+    const r = this.row();
+    return r ? stockRows([r.warehouse], r.lots) : [];
+  });
   readonly status = computed(() => (this.row() ? STOCK_STATUS[this.row()!.status] : null));
   readonly barangay = computed(() => (this.barangayRaw() ? barangayShort(this.barangayRaw()) : ''));
   readonly ledgerShown = computed(() => !!this.context()?.capabilities.view_ledger);
@@ -257,7 +275,7 @@ export class StockTallyPage {
   /** What the stock record says, only when it adds up to In stock: never a figure that does not. */
   readonly counted = computed(() => {
     const r = this.row();
-    if (!r || this.readingLedger() || this.ledgerError()) return null;
+    if (!r || this.readingLedger() || this.ledgerError() || this.tooLong()) return null;
     if (r.inStock === null) return null;
     const t = tallyOf(this.entries(), new Set(r.lots.map((l) => l.lot_id)), r.precision);
     return t && tallyAddsUp(t, r.inStock) ? t : null;
@@ -265,7 +283,7 @@ export class StockTallyPage {
   readonly countFailed = computed(() => {
     const r = this.row();
     if (!r || r.inStock === null || !this.ledgerShown() || this.readingLedger()) return '';
-    if (this.ledgerError()) return '';
+    if (this.ledgerError() || this.tooLong()) return '';
     return this.counted() ? '' : 'Stock may have moved while it was read. Try again.';
   });
   /** "…" while counting, "—" when there is nothing to count or it could not be counted. */
@@ -316,6 +334,7 @@ export class StockTallyPage {
     this.notHere.set(false);
     this.error.set('');
     this.ledgerError.set('');
+    this.tooLong.set(false);
   }
   n(v: bigint) {
     return countText(v, this.row()?.precision ?? 0);
@@ -335,6 +354,7 @@ export class StockTallyPage {
     this.busy.set(true);
     this.error.set('');
     this.ledgerError.set('');
+    this.tooLong.set(false);
     try {
       const ctx = await this.stock.context(signal);
       if (epoch !== this.epoch) return;
@@ -360,6 +380,10 @@ export class StockTallyPage {
       if (entries.status === 'fulfilled') {
         this.entries.set(entries.value);
         this.histPage.set(0);
+      } else if (entries.reason instanceof LedgerTooLong) {
+        this.entries.set([]);
+        this.histPage.set(0);
+        this.tooLong.set(true);
       } else this.ledgerError.set('What came in and went out could not be read. ' + describeError(entries.reason));
       if (names.status === 'fulfilled') this.barangayRaw.set(names.value.find((b) => b.id === w.barangay_id)?.name ?? '');
     } catch (e) {
