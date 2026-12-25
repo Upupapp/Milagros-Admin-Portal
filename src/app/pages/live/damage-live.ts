@@ -718,7 +718,7 @@ export class LiveDamagePage {
     this.figures.set(figures);
     if (rows) this.eventRows.set(rows);
   }
-  async load() {
+  async load(barangay = '') {
     const epoch = this.epoch,
       signal = this.controller?.signal;
     this.busy.set(true);
@@ -751,8 +751,9 @@ export class LiveDamagePage {
         // Moving on saves a draft for this barangay, so it is picked by the person unless there is only one.
         const only = (list: { id: string }[]) => (list.length === 1 ? list[0].id : '');
         this.officeId.set(drrmOffice(context.offices)?.id ?? only(context.offices));
-        // The + Assessment button in a barangay's panel names it.
-        const askedBarangay = context.barangays.find((b) => b.id === this.route.snapshot.queryParamMap?.get('barangay'))?.id;
+        // The + Assessment button in a barangay's panel names it, and so does "File … next" after sending one.
+        const wanted = barangay || this.route.snapshot.queryParamMap?.get('barangay'),
+          askedBarangay = context.barangays.find((b) => b.id === wanted)?.id;
         this.barangayId.set(askedBarangay ?? only(context.barangays));
         // FI-27: a new report starts at now and with the person filing it as Reported by; both can be changed.
         this.draft.set({ ...emptyDamageContent(), observed_at: minuteNow(), source: this.access.current().name ?? '' });
@@ -1060,14 +1061,17 @@ export class LiveDamagePage {
   here(url: string) {
     return !!this.placed && url === this.placed;
   }
-  /** Starts another assessment while one made on this page is still open (the address already says "capture"). */
-  startNew() {
+  /**
+   * Starts another assessment while one made on this page is still open (the address already says "capture"), on `barangay`
+   * when the button names one. 25 Dec 2026: "File Bacolod next" only changed the address, so the report just sent stayed.
+   */
+  startNew(barangay = '') {
     if (this.view !== 'capture' || this.id() || !this.bundle()) return;
     const keep = this.eventId();
     this.setAddress(this.link('capture'));
     this.clear();
     this.eventId.set(keep);
-    void this.load();
+    void this.load(barangay);
   }
   /** Reads the saved record again, so the next action works on what the server has now. False keeps the Reload button. */
   private async refresh(id: string, epoch: number): Promise<boolean> {

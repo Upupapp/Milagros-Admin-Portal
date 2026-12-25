@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
 import { signal } from '@angular/core';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { DamageApi, DamageBundle, DamageEvent, DamageHistory, emptyDamageContent } from '../../core/damage-api';
@@ -1081,6 +1081,33 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     expect(links.map((a) => a.textContent!.trim())).toEqual(['File Barangay Sample 1 next', 'Back to Damage & needs']);
     expect(links[0].getAttribute('href')).toBe('/sakuna/damage-and-needs/capture?event=event-id&barangay=barangay-1');
     expect(links[1].getAttribute('href')).toBe('/sakuna/damage-and-needs?event=event-id');
+  });
+  it('25 Dec 2026: after a report made on this page is sent, "File … next" opens an empty form on that barangay', async () => {
+    const { api, page, el, settle } = fresh({ barangays: 3 });
+    await settle(() => !!page.draft() && !page.busy());
+    const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    await page.changeIdentityContext('barangay', 'barangay-id');
+    page.set('observed_at', '2020-01-02T00:00:00.000Z');
+    page.set('method', 'Site visit');
+    page.set('families', 4);
+    page.set('evidence_ids', ['synthetic-file']);
+    expect(await page.save()).toBe(true);
+    await page.command('submit');
+    const next = () => Array.from(el.querySelectorAll<HTMLAnchorElement>('.nexts a')).find((a) => a.textContent!.includes('Sample 1'));
+    await settle(() => !!next());
+    expect(page.locked()).toBe(true);
+    next()!.click();
+    // The report just sent goes at once, and the address follows as before.
+    expect(page.bundle()).toBeNull();
+    expect(go).toHaveBeenCalledOnce();
+    await settle(() => !!page.draft() && !page.busy());
+    expect(page.barangayId()).toBe('barangay-1');
+    expect(page.eventId()).toBe('event-id');
+    expect(page.draft()!.families).toBe(emptyDamageContent().families);
+    expect(page.locked()).toBe(false);
+    expect(await page.save()).toBe(true);
+    const filed = api.create.mock.calls.map(([b]) => (b as unknown as { barangay_id: string }).barangay_id);
+    expect(filed).toEqual(['barangay-id', 'barangay-1']);
   });
   it('matrix G I45: a failed upload says why in plain words and offers Try again for that file', async () => {
     const { api, page, el, settle } = fresh({ id: true });
