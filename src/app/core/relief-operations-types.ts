@@ -221,12 +221,14 @@ export type OperationContext = {
    * publication, cycle and items are the program's newest relief operation. operations (Ella, 20 Dec 2026): every
    * relief operation still open that the request can go into, the newest first, each with the family's last pack in
    * it; family_last_pack is the last from any operation of the program. A server from before 20 Dec sends neither.
+   * eligibility (26 Dec 2026) is the program as it is now; an older server doesn't send it.
    */
   programs: {
     program: ProgramLabel;
     publication: PublishedRule;
     cycle: CycleOption;
     items: ItemOption[];
+    eligibility?: EligibilityOption;
     operations?: OperationChoice[];
     family_last_pack?: (FamilyPack & { operation_label: string | null }) | null;
   }[];

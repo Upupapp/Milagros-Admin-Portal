@@ -60,5 +60,9 @@ describe('What to give: which operations can really be chosen (26 Dec 2026)', ()
       );
     expect(now.renew).toBeUndefined();
     expect([details.renew, dates.renew]).toEqual([true, true]);
+    // A server from before 26 Dec doesn't send the program as it is now: nothing is said about it.
+    const older = read([{ id: 'details', closes_at: open, service: 1 }]);
+    delete older.programs[0].eligibility;
+    expect(operations(older)[0].renew).toBeUndefined();
   });
 });

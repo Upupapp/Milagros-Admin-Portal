@@ -127,9 +127,10 @@ function packOf(p: T.FamilyPack | null | undefined) {
 }
 /**
  * Whether a program's allowance was published for the program as it is now, its details and dates: the server takes no new
- * choice from one that wasn't, and every try only said that something had changed (reader's round of 26 Dec 2026).
+ * choice from one that wasn't, and every try only said that something had changed (reader's round of 26 Dec 2026). An older
+ * server doesn't send the program as it is now: then nothing is said, and its refusal is shown as before.
  */
-function ruleHolds(rule: T.PublishedRule, now: T.EligibilityOption) {
+function ruleHolds(rule: T.PublishedRule, now: T.EligibilityOption | undefined) {
   const then = rule.material?.eligibility;
   return !then || !now || (then.service_version === now.service_version && then.window_version === now.window_version);
 }
