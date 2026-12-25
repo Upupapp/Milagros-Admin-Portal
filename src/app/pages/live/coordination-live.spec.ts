@@ -486,6 +486,36 @@ describe('Contact history (Access control › Audit log)', () => {
     expect(api.context).not.toHaveBeenCalled();
     expect(page.canPutBack()).toBe(false);
   });
+  it('live run X6 (25 Dec 2026): the contact search follows what is typed, and an older answer never replaces a newer one', async () => {
+    const answers = new Map<string, (v: object) => void>(),
+      list = vi.fn((q: { search: string }) =>
+        q.search ? new Promise((done) => answers.set(q.search, done)) : Promise.resolve({ items: [], next_cursor: null }),
+      );
+    const { page, fixture } = await setup('audit', { api: { list: list as unknown as Fn, audit: page0(), history: page0() } });
+    await until(
+      () => page.auditListed(),
+      () => fixture.detectChanges(),
+    );
+    const type = async (words: string) => {
+      const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[name="csearch"]')!;
+      box.value = words;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await until(
+        () => answers.has(words),
+        () => fixture.detectChanges(),
+      );
+    };
+    await type('sam');
+    await type('sample');
+    answers.get('sample')!({ items: [{ ...contact(), id: 'new' }], next_cursor: null });
+    await until(
+      () => page.auditListed(),
+      () => fixture.detectChanges(),
+    );
+    answers.get('sam')!({ items: [{ ...contact(), id: 'old' }], next_cursor: null });
+    await fixture.whenStable();
+    expect(page.contactResults().map((c) => c.id)).toEqual(['new']);
+  });
   it('asks for the link or ID only when none was given and the list is refused', async () => {
     const audit = page0();
     const { page, fixture } = await setup('audit', {
@@ -548,6 +578,26 @@ describe('Test matrix E6.3 (24 Dec 2026): leaving a contact edit with unsaved ch
     ask.mockRestore();
   });
 
+  it('live run L1.2 (25 Dec 2026): Take out of the app asks before a reason chosen in its box is lost', async () => {
+    const { page } = await setup();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    vi.spyOn(page, 'takeOutKinds').mockReturnValue(['withdraw', 'revoke']);
+    page.openTakeOut();
+    page.closeTakeOut();
+    expect(page.takeOut()).toBeNull();
+    expect(ask).not.toHaveBeenCalled();
+    page.openTakeOut();
+    page.setTakeOut({ kind: 'revoke' });
+    page.closeTakeOut();
+    expect(ask).toHaveBeenCalledWith('Close and discard the reason you chose?');
+    expect(page.takeOut()).not.toBeNull();
+    // The page asks too, before a link leads away.
+    expect(page.leave()).toBe(false);
+    ask.mockReturnValue(true);
+    page.closeTakeOut();
+    expect(page.takeOut()).toBeNull();
+    ask.mockRestore();
+  });
   it('asks before a new contact with typed boxes is left, not for the boxes the page filled in itself', async () => {
     const { page, params, fixture } = await setup();
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
@@ -635,6 +685,21 @@ describe('Edge matrix O6 (25 Dec 2026): the directory’s tiles count every cont
     Array.from(el.querySelectorAll('.dtile'))
       .find((t) => t.querySelector('small')!.textContent === label)!
       .querySelector('b')!.textContent;
+  it('live run X6 (25 Dec 2026): the list follows what is typed, once typing pauses, with no Enter', async () => {
+    const list = vi.fn(async (_q: { search: string }) => ({ items: [due(1, far)], next_cursor: null }));
+    const { fixture, page } = await setup('directory', { api: { list: list as unknown as Fn } });
+    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('.dsearch input')!;
+    list.mockClear();
+    for (const words of ['s', 'sam', 'sample']) {
+      box.value = words;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    await until(
+      () => list.mock.calls.length > 0 && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    expect(list.mock.calls.map(([q]) => q.search)).toEqual(['sample']);
+  });
   it('reads the pages after the first, so a check running out on the third page is counted', async () => {
     const soon = new Date(Date.now() + 5 * 86_400_000).toISOString();
     const pages: Record<string, unknown> = {

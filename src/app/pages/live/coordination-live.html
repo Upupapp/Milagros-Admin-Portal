@@ -17,7 +17,7 @@
 @if(busy()&&!contact()&&id!=='new'){
 <p role="status" class="muted">Loading…</p>
 }@if(error()&&!refused()){
-<p class="note bad" role="alert">{{error()}}</p>
+<p class="note bad" role="alert" data-reveal>{{error()}}</p>
 }@if(notice()){
 <p [appDidNote]="notice()" role="status">{{notice()}}</p>
 } @if(conflict()){
@@ -593,7 +593,7 @@
         placeholder="Search contacts"
         aria-label="Search contacts"
         [ngModel]="search()"
-        (ngModelChange)="search.set($event)"
+        (ngModelChange)="search.set($event); searchBox.typed($event)"
       /><button type="button" class="ibtn" [disabled]="busy()" (click)="refresh()" aria-label="Read again" title="Read again">
         <app-icon name="rotate" [size]="16" />
       </button>
@@ -626,7 +626,7 @@
       placeholder="Search contacts by name"
       aria-label="Search contacts"
       [ngModel]="contactSearch()"
-      (ngModelChange)="contactSearch.set($event)"
+      (ngModelChange)="contactSearch.set($event); contactBox.typed($event)"
     />
   </form>
   }</app-page-frame
@@ -634,7 +634,7 @@
 } } @if(busy()&&view!=='directory'&&view!=='audit'){
 <p role="status" class="muted">Loading…</p>
 }@if(error()){
-<p class="note bad" role="alert">{{error()}}</p>
+<p class="note bad" role="alert" data-reveal>{{error()}}</p>
 }@if(notice()){
 <p [appDidNote]="notice()" role="status">{{notice()}}</p>
 } @if(view==='directory'){

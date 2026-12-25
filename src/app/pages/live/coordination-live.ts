@@ -23,6 +23,7 @@ import { ApiError, badRecordId, describeError, isStaleWrite } from '../../core/a
 import { keepTyped } from '../../core/keep-typed';
 import { tabByKey } from '../../core/nav';
 import { plainKey } from '../../core/plain-words';
+import { searchWhenIdle } from '../../core/search-as-you-type';
 import {
   CoordinationApi,
   CoordinationContact,
@@ -49,6 +50,7 @@ import {
 } from '../../core/coordination-api';
 
 import { DialogKeys } from '../dialog';
+import { revealRefusals } from '../reveal-alert';
 import { NotHere } from '../not-here';
 import { ContactTimeline } from './contact-timeline';
 import { printSheet } from '../../core/print';
@@ -175,6 +177,13 @@ export class LiveCoordinationPage {
   readonly search = signal('');
   /** The search the list was read with: words typed since and not searched yet are not in it. */
   private readonly searched = signal('');
+  /** Live run X6 (25 Dec 2026): the list follows what is typed, after a short pause; Enter is not needed. */
+  protected readonly searchBox = searchWhenIdle(
+    () => this.busy(),
+    () => {
+      if (this.search().trim() !== this.searched()) this.refresh();
+    },
+  );
   readonly person = signal('');
   readonly auditId = signal('');
   /** "I checked this number against its source today": Verify again needs it, and any change to the contact clears it. */
@@ -239,6 +248,10 @@ export class LiveCoordinationPage {
   );
   /** Contact history: the contacts found to choose from, the one chosen, and whether only a typed ID works here. */
   readonly contactSearch = signal('');
+  protected readonly contactBox = searchWhenIdle(
+    () => false,
+    () => this.findContacts(),
+  );
   readonly contactResults = signal<CoordinationContact[]>([]);
   readonly auditContact = signal<{ id: string; name: string } | null>(null);
   readonly typedAudit = signal(false);
@@ -281,6 +294,7 @@ export class LiveCoordinationPage {
   private controller?: AbortController;
   private pending: { fingerprint: string; uuid: string } | null = null;
   constructor() {
+    revealRefusals(() => (this.refused() ? '' : this.error()));
     effect(() => {
       const actor = JSON.stringify([this.access.current(), this.access.signedIn(), this.access.viewingAs(), this.id]);
       untracked(() => {
@@ -632,17 +646,20 @@ export class LiveCoordinationPage {
   );
   /** Contact history: the first contacts, newest first, so one can be chosen without typing; a person who can't list them types the ID. */
   private async listForAudit() {
-    const g = this.generation;
+    const g = this.generation,
+      search = this.contactSearch(),
+      // More was typed since: that search's own answer is the one to show.
+      old = () => g !== this.generation || search !== this.contactSearch();
     const first = this.route.snapshot.queryParamMap?.get('contact');
     try {
-      const page = await this.api.list({ search: this.contactSearch() }, this.controller?.signal);
-      if (g !== this.generation) return;
+      const page = await this.api.list({ search }, this.controller?.signal);
+      if (old()) return;
       this.contactResults.set(page.items);
       const chosen = first && page.items.find((c) => c.id === first);
       if (chosen) this.openAudit(chosen);
       else if (first) this.openAudit({ id: first, state: { data: { name: 'This contact' } } } as CoordinationContact);
     } catch (e) {
-      if (g !== this.generation) return;
+      if (old()) return;
       if (e instanceof ApiError && e.status === 401) this.error.set(describeError(e));
       // A link from the Audit log names the contact already: its history is shown without the list (live test, 19 Dec
       // 2026). Pasting a link or ID is only for someone who came here without one.
@@ -652,7 +669,7 @@ export class LiveCoordinationPage {
       }
       this.typedAudit.set(true);
     } finally {
-      if (g === this.generation) this.auditListed.set(true);
+      if (!old()) this.auditListed.set(true);
     }
   }
   findContacts() {
@@ -1068,8 +1085,14 @@ export class LiveCoordinationPage {
     this.reason.set('');
     this.takeOut.set({ kind: kinds[0], why: TAKE_OUT_REASONS[0], other: '' });
   }
+  /** Escape, Close, Cancel and a press beside the box: a choice or a reason made in it is asked about first. */
   closeTakeOut() {
+    if (this.takeOutChanged() && !confirm('Close and discard the reason you chose?')) return;
     this.takeOut.set(null);
+  }
+  private takeOutChanged() {
+    const t = this.takeOut();
+    return !!t && (t.kind !== this.takeOutKinds()[0] || t.why !== TAKE_OUT_REASONS[0] || !!t.other.trim());
   }
   setTakeOut(patch: Partial<{ kind: 'withdraw' | 'revoke'; why: string; other: string }>) {
     const t = this.takeOut();
@@ -1234,7 +1257,7 @@ export class LiveCoordinationPage {
   /** Typed and not saved (test matrix E6.3): a change to the saved contact, or anything typed into a new one. */
   unsaved() {
     if (this.view !== 'verify') return false;
-    if (this.contact()) return this.dirty();
+    if (this.contact()) return this.dirty() || this.takeOutChanged();
     return this.id === 'new' && !this.receipt() && !!this.newBaseline && JSON.stringify(this.draft()) !== this.newBaseline;
   }
   /** Leaving with unsaved changes asks first (the route's canDeactivate, as on Add resident and Center teams). */
