@@ -108,10 +108,15 @@ const SCOPE_WORDS: Record<string, string> = {
 };
 /**
  * Why a center is left out (25 Dec 2026: one over its limit, or whose approval lapsed, read "could not be checked", once
- * per code). What this page has no words for is said as Center readiness says it; the disaster report does the same.
+ * per code). What this page has no words for is said as Center readiness says it; the disaster report does the same. Of a
+ * center that changed, this page can't tell whether it was sent for approval again already, so it asks for no step.
  */
 const centreReason = (code: string) =>
-  Object.hasOwn(SOURCE_REASON_WORDS, code) ? commandOverviewReason(code) : readinessReasonLabel(code);
+  code === 'APPROVED_MATERIAL_CHANGED'
+    ? 'A center changed after it was approved, so it has to be approved again.'
+    : Object.hasOwn(SOURCE_REASON_WORDS, code)
+      ? commandOverviewReason(code)
+      : readinessReasonLabel(code);
 const advisoryData = (d: AdvisoryCoverage) =>
   !!d &&
   [

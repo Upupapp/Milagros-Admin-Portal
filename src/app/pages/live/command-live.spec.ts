@@ -762,14 +762,24 @@ describe('AC 1.3 office assignment hint on the incident queue', () => {
       malware_scan: 'sample',
     },
   };
-  async function render(offices: number, items: CommandCase[] = []) {
+  async function render(offices: number, items: CommandCase[] = [], view = 'queue') {
     const current = signal(person(['View'])),
       hint = officeHint({ offices, extra: null });
+    const totals = {
+      phases: {},
+      scope: { office_ids: [], barangay_ids: [], event_ids: null },
+      resources: null,
+      centres: null,
+      stock: null,
+      advisory_coverage: null,
+      dependencies: [],
+    };
     const api = {
       context: vi.fn().mockResolvedValue(context),
       events: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
       list: vi.fn().mockResolvedValue({ items, next_cursor: null }),
       legacy: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      ...(view === 'command' ? { overview: vi.fn().mockResolvedValue(totals) } : {}),
     };
     TestBed.configureTestingModule({
       imports: [LiveCommandPage],
@@ -778,16 +788,18 @@ describe('AC 1.3 office assignment hint on the incident queue', () => {
         { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
         { provide: CommandApi, useValue: api },
         hint.provider,
-        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'queue' } }, paramMap: of(convertToParamMap({})) } },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap({})) } },
       ],
     });
     const fixture = TestBed.createComponent(LiveCommandPage);
-    const text = () => (fixture.nativeElement as HTMLElement).textContent!;
+    const el = fixture.nativeElement as HTMLElement;
+    const drawn = () => {
+      if (view === 'command') return !!el.querySelector('app-command-overview');
+      if (view === 'resources') return el.textContent!.includes('No response teams or assets');
+      return api.list.mock.calls.length > 0 && el.textContent!.includes(items.length ? 'IR-2026-0010' : 'No open reports');
+    };
     await until(
-      () =>
-        api.list.mock.calls.length > 0 &&
-        !fixture.componentInstance.busy() &&
-        text().includes(items.length ? 'IR-2026-0010' : 'No open reports'),
+      () => !fixture.componentInstance.busy() && drawn(),
       () => fixture.detectChanges(),
     );
     if (!items.length) await settleHint(fixture, hint.asked);
@@ -814,6 +826,19 @@ describe('AC 1.3 office assignment hint on the incident queue', () => {
   it('is not on a queue that has incidents', async () => {
     const { fixture } = await render(0, [incident]);
     expect(hintText(fixture)).toBe('');
+  });
+  it('25 Dec 2026: the overview’s 0 incidents and the empty Resources list are explained too', async () => {
+    const overview = (await render(0, [], 'command')).fixture,
+      el = overview.nativeElement as HTMLElement;
+    expect(hintText(overview)).toContain('Why does it say 0 incidents? The count shows only records from the offices assigned to you');
+    // It stands above the figures.
+    const figures = el.querySelector('app-command-overview')!;
+    expect(figures.compareDocumentPosition(el.querySelector('.assignment-hint')!)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    TestBed.resetTestingModule();
+    const teams = (await render(0, [], 'resources')).fixture;
+    expect(hintText(teams)).toContain('Why is this list empty? This list shows only records from the offices assigned to you');
+    TestBed.resetTestingModule();
+    expect(hintText((await render(1, [], 'command')).fixture)).toBe('');
   });
 });
 describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {

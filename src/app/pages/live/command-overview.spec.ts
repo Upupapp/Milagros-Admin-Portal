@@ -322,14 +322,14 @@ describe('staff operational overview semantics', () => {
     const card = section('centres-title');
     expect(Array.from(card.querySelectorAll('.note.warn')).map((n) => n.textContent)).toEqual([
       over,
-      'The center’s details changed after it was approved. Check them, save them and send them for approval again.',
+      'A center changed after it was approved, so it has to be approved again.',
       'A center’s readiness is not approved yet.',
       // Codes no page has words for are said once, and never shown.
       'Readiness could not be confirmed. Review the source and current center details before you continue.',
     ]);
     const details = Array.from(card.querySelectorAll('details p')).map((p) => p.textContent);
     expect(details).toContain('Sample school: ' + over);
-    expect(details.some((d) => d!.startsWith('Sample covered court: The center’s details changed after it was approved.'))).toBe(true);
+    expect(details).toContain('Sample covered court: A center changed after it was approved, so it has to be approved again.');
     expect(card.textContent).not.toContain('could not be checked');
   });
   it('25 Dec 2026: someone with no office assigned is told who can assign one', async () => {
