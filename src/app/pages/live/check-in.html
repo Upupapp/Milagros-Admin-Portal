@@ -137,10 +137,18 @@
                 }
               </div>
             </div>
-            <!-- Test matrix S6.10 (25 Dec 2026): a room that lacks help someone needs can't be picked (the server refuses it); the room chosen earlier was, so say which room is used instead. -->
+            <!-- Test matrix S6.10 (25 Dec 2026): a room that lacks help someone needs, or places for everyone ticked, can't be picked (the server refuses it); the room chosen earlier was, so say which room is used instead. -->
             @if (roomWarning(); as warn) { <p class="note warn" role="status">{{ warn }}</p> }
             @if (noRoom(); as why) { <p class="note bad" role="status">{{ why }}</p>
-              @if (!reading()) {
+              <!-- FA-2 (25 Dec 2026): while a relative's center is not in order no center takes the rest, so none is offered: the ways out are shown instead. -->
+              <div class="row">
+                @if (heldElsewhere(); as held) {
+                  @if (held.leave) { <a class="btn small" [routerLink]="['/sakuna/evacuee-monitoring/checkout', aggregateId()]">Check out {{ held.leave }}</a> }
+                  @if (held.readiness) { <a class="btn small" [routerLink]="['/sakuna/centre-readiness', held.readiness]" [attr.aria-label]="'Open its readiness' + (held.centre ? ': ' + held.centre : '')">Open its readiness</a> }
+                }
+                <button type="button" class="btn small" (click)="checkRooms()">Check again</button>
+              </div>
+              @if (!heldElsewhere()) {
                 <div class="sec others" aria-labelledby="ci-others">
                   <h3 id="ci-others">Other centers that can take them</h3>
                   @if (otherCentres().length) {

@@ -15,7 +15,7 @@ import { NAArriveBody, NADraft, NADraftBody, NAKey, NASelection, NormalArrivalAp
 import { load } from '../../core/persist';
 import { VulnerabilityApi } from '../../core/vulnerability-api';
 import { CheckInPage } from './check-in';
-import { blockingReasons, checkInReason, matchParts, roomLacks, roomUnrecorded, supportGap } from './check-in-copy';
+import { blockingReasons, checkInReason, heldElsewhereText, matchParts, roomLacks, roomUnrecorded, supportGap } from './check-in-copy';
 
 const actor = { user_id: 'staff-user', person_id: 'staff-person' },
   stamp = '2026-12-16T02:00:00.000Z',
@@ -1045,6 +1045,211 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(page.room()?.id).toBe('room-1');
   });
 
+  describe('FA-2 (25 Dec 2026): a relative is at another center that is not in order', () => {
+    const lapsedWords =
+        'Its readiness approval has lapsed: the center or its head count changed after it was approved. The MDRRMO has to approve it again.',
+      gym =
+        'The rest of this family can’t be checked in at any center yet. Juan is recorded at Sample gym, and that center has to be put right first. ';
+    const link = (href: string) => el().querySelector('a[href="' + href + '"]');
+    /**
+     * Juan is at the gym. The server checks every center where a relative is, so it refuses Ana at the hall for the gym's
+     * reason (normal-arrival/authority.ts); while her needs are unknown it says only that.
+     */
+    function juanAtTheGym(code = 'ARRIVAL_SOURCE_CHANGED', hall: string[] = []) {
+      const read = api.arrivals.current.getMockImplementation()!,
+        real = api.arrivals.options.getMockImplementation()!;
+      api.arrivals.current.mockImplementation(async () => {
+        const c = await read();
+        c.aggregate.state.stays = [
+          { member_id: 'juan', family_id: 'family-1', state: 'present', placement: { centre_id: 'centre-2', room_id: 'room-2' } },
+        ];
+        return c;
+      });
+      api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
+        const o = await real(id, ids),
+          [here] = o.items,
+          [room] = here.rooms,
+          refused = {
+            ...room,
+            available: false,
+            reasons: room.reasons.length ? room.reasons : [hall[0] ?? code],
+            selection: null,
+            selection_hash: null,
+          },
+          unread = { ready: null, accessible: null, medical: null, assisted: null, person_limit: null, present: null, reserved: null };
+        return {
+          ...o,
+          items: [
+            { ...here, available: false, reasons: hall, rooms: [hall.length ? { ...refused, ...unread } : refused] },
+            {
+              ...here,
+              centre_id: 'centre-2',
+              label: 'Sample gym',
+              available: false,
+              reasons: [code],
+              person_limit: null,
+              counts: null,
+              rooms: [{ ...refused, ...unread, room_id: 'room-2', label: 'Gym floor' }],
+            },
+          ],
+        } as never;
+      });
+    }
+    const needsKnown = () => api.s.needs.set('ana', { medical: none, mobility: none, assisted: none });
+
+    it('names him and his center, and offers the ways out in place of other centers', async () => {
+      needsKnown();
+      juanAtTheGym();
+      await openFamily();
+      await shows(gym + lapsedWords);
+      expect(text()).toContain('If Juan is no longer there, check Juan out there first, then check the others in here.');
+      // No other center can take her either, and approving this one again would change nothing.
+      expect(text()).not.toContain('Other centers that can take them');
+      expect(text()).not.toContain('No other center you check families in at');
+      expect(link('/sakuna/evacuee-monitoring/checkout/reg-1')!.textContent!.trim()).toBe('Check out Juan');
+      expect(link('/sakuna/centre-readiness/centre-2')!.textContent!.trim()).toBe('Open its readiness');
+    });
+    it('shows no link to Center readiness to someone who may not open it', async () => {
+      const p = person();
+      p.tabs['sakuna']!.subs = ['evacuee-monitoring', 'centre-profiles'];
+      current.set(p);
+      signedIn.set(p);
+      needsKnown();
+      juanAtTheGym();
+      await openFamily();
+      await shows(gym);
+      expect(link('/sakuna/evacuee-monitoring/checkout/reg-1')).not.toBeNull();
+      expect(link('/sakuna/centre-readiness/centre-2')).toBeNull();
+    });
+    it('says it after Record arrival too, when her needs were asked only then', async () => {
+      juanAtTheGym();
+      await openFamily();
+      await ready();
+      page.noneNeeds.set(true);
+      page.chooseCheck('Barangay ID shown');
+      page.inPerson.set(true);
+      await page.record();
+      expect(page.problem()).toContain(gym + lapsedWords);
+      expect(api.arrivals.draft).not.toHaveBeenCalled();
+      expect(page.source()).toBe('Barangay ID shown');
+    });
+    it('leaves out the check-out when the counts there do not match, as it would be refused too', async () => {
+      needsKnown();
+      juanAtTheGym('ARRIVAL_COUNTER_RECONCILIATION');
+      await openFamily();
+      await shows(gym + "Its head count doesn't match the people recorded there.");
+      expect(text()).not.toContain('no longer there');
+      expect(link('/sakuna/evacuee-monitoring/checkout/reg-1')).toBeNull();
+    });
+    it('keeps this center’s own reason when this center is the one that is not in order', async () => {
+      needsKnown();
+      juanAtTheGym('ARRIVAL_SOURCE_CHANGED', ['ARRIVAL_SOURCE_CHANGED']);
+      await openFamily();
+      await shows(lapsedWords);
+      expect(page.noRoom()).toBe(lapsedWords);
+      expect(page.heldElsewhere()).toBeNull();
+    });
+    it('Check again reads the rooms once more, so the desk can go on after a call to the MDRRMO', async () => {
+      needsKnown();
+      const ok = api.arrivals.options.getMockImplementation()!;
+      juanAtTheGym();
+      await openFamily();
+      await shows(gym);
+      api.arrivals.options.mockImplementation(ok);
+      button('Check again')!.click();
+      await ready();
+      expect(page.room()?.name).toBe('Main room');
+      expect(text()).not.toContain('can’t be checked in at any center');
+    });
+  });
+
+  describe('FA-4 (25 Dec 2026): what stops a new family is said before Record arrival, not after it', () => {
+    /** The hall as the server has it while needs are unknown: only that reason, with the limits and counts beside it. */
+    function hallWith(change: object, room: object = {}, gym?: object) {
+      const real = api.arrivals.options.getMockImplementation()!;
+      api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
+        const o = await real(id, ids),
+          [hall] = o.items,
+          [main] = hall.rooms;
+        return {
+          ...o,
+          items: [
+            { ...hall, ...change, rooms: [{ ...main, ...room }] },
+            ...(gym ? [{ ...hall, centre_id: 'centre-2', label: 'Sample gym', rooms: [{ ...main, room_id: 'room-2', ...gym }] }] : []),
+          ],
+        } as never;
+      });
+    }
+    it('too few places: how many are left, and the centers that do have room', async () => {
+      hallWith({ person_limit: 1 }, { person_limit: 1 }, { label: 'Gym floor' });
+      await openFamily();
+      page.tick('juan', true);
+      await ready();
+      page.tick('ana', true);
+      await shows('No room here can take them: 1 place left, 2 needed.');
+      expect(page.unknownPeople()).toEqual(['juan', 'ana']);
+      expect(page.room()).toBeNull();
+      const options = [...el().querySelectorAll<HTMLOptionElement>('select[name=ci-room] option')].map((o) => o.text);
+      expect(options).toContain('Main room · 1 place left, 2 needed');
+      expect(page.otherCentres().map((c) => c.name)).toEqual(['Sample gym']);
+      expect(api.arrivals.draft).not.toHaveBeenCalled();
+      // Nobody ticked: there is no one to turn away.
+      page.tick('juan', false);
+      page.tick('ana', false);
+      tick();
+      expect(page.noRoom()).toBe('');
+    });
+    it('no place at all still reads Full', async () => {
+      hallWith({}, { person_limit: 0 });
+      await openFamily();
+      page.tick('juan', true);
+      await shows('Full: these people would pass the person limit.');
+      expect(text()).toContain('Main room · full');
+    });
+    it('a lapsed approval, or a room that is not ready', async () => {
+      hallWith({ reasons: ['ARRIVAL_SOURCE_CHANGED'], person_limit: null, counts: null }, { ready: null, person_limit: null });
+      await openFamily();
+      page.tick('juan', true);
+      await shows('Its readiness approval has lapsed: the center or its head count changed after it was approved.');
+      expect(text()).not.toContain('the center has no rooms yet');
+      f.destroy();
+      TestBed.resetTestingModule();
+      api = server();
+      hallWith({}, { ready: 'no' });
+      await openFamily();
+      page.tick('juan', true);
+      await shows('Not open: it is not marked ready or has no person limit.');
+    });
+    it('a room chosen for one person that is too small for two says which room is used instead', async () => {
+      const real = api.arrivals.options.getMockImplementation()!;
+      api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
+        const o = await real(id, ids),
+          [hall] = o.items,
+          [room] = hall.rooms;
+        return {
+          ...o,
+          items: [
+            {
+              ...hall,
+              rooms: [
+                { ...room, person_limit: 1 },
+                { ...room, room_id: 'room-2', label: 'Side room', person_limit: 9 },
+              ],
+            },
+          ],
+        };
+      });
+      await openFamily();
+      page.tick('juan', true);
+      await ready();
+      page.chooseRoom('room-1');
+      expect(page.room()?.id).toBe('room-1');
+      page.tick('ana', true);
+      await until(() => !page.reading() && page.room()?.id === 'room-2', tick);
+      expect(page.roomWarning()).toBe('Main room can’t take them: 1 place left, 2 needed. Side room is used instead.');
+    });
+  });
+
   it('FI-24: the checked-in card opens the family and its needs record, each only for someone who may', async () => {
     await openFamily();
     page.tick('juan', true);
@@ -1199,6 +1404,23 @@ describe('check-in wording', () => {
     expect(checkInReason('SOME_NEW_CODE')).toContain('Choose another center');
     expect(checkInReason('Plain words')).toBe('Plain words');
     expect(blockingReasons(['ARRIVAL_NEEDS_UNKNOWN', 'ARRIVAL_SUPPORT'])).toEqual(['ARRIVAL_SUPPORT']);
+  });
+  it('FA-2: names who is at the center that is not in order, or says so in general when that is not known', () => {
+    const start = 'The rest of this family can’t be checked in at any center yet. ',
+      why = checkInReason('ARRIVAL_APPROVAL_REQUIRED');
+    expect(heldElsewhereText(['Juan', 'Ana'], 'Sample gym', 'ARRIVAL_APPROVAL_REQUIRED')).toBe(
+      start +
+        'Juan and Ana are recorded at Sample gym, and that center has to be put right first. ' +
+        why +
+        ' If they are no longer there, check them out there first, then check the others in here.',
+    );
+    // Someone on the way: a check-out can't be offered.
+    expect(heldElsewhereText([], 'Sample gym', 'ARRIVAL_APPROVAL_REQUIRED')).toBe(
+      start + 'Others of this family are at, or on the way to, another center, and Sample gym has to be put right first. ' + why,
+    );
+    expect(heldElsewhereText([], '', 'ARRIVAL_APPROVAL_REQUIRED')).toBe(
+      start + 'Others of this family are at, or on the way to, another center, and that center has to be put right first. ' + why,
+    );
   });
   it('FI-6: says what a room lacks for whom, from its approved facts; a fact not recorded counts as missing', () => {
     expect(roomLacks('Ready for use · Accessible · No medical support · Assisted-evacuation support not recorded')).toEqual([

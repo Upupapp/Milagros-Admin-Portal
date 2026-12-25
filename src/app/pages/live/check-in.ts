@@ -24,7 +24,7 @@ import { dateTime } from '../../core/dates';
 import { EvacIdentity, EvacuationApi, nameSearchQ } from '../../core/evacuation-api';
 import { parseFamilyRecordLocator } from '../../core/family-record-locator';
 import { validFamilyIdentity } from '../../core/family-record-validation';
-import { NARoom, NormalArrivalApi } from '../../core/normal-arrival-api';
+import { NACentre, NARoom, NormalArrivalApi } from '../../core/normal-arrival-api';
 import { NormalArrivalModel } from '../../core/normal-arrival-model';
 import { plural } from '../../core/overview';
 import { load, save } from '../../core/persist';
@@ -36,7 +36,18 @@ import { FamilyRecordCapture } from '../family-record-capture';
 import { AddFamily, AddedFamily } from './add-family';
 import { AdmissionReference } from './admission-reference';
 import { SHOWN, familiesInside, givenName, nameList } from './centre-inside';
-import { NeedKind, blockingReasons, checkInReason, matchParts, roomLacks, roomUnrecorded, supportGap } from './check-in-copy';
+import {
+  NeedKind,
+  blockingReasons,
+  canLeave,
+  centreTrouble,
+  checkInReason,
+  heldElsewhereText,
+  matchParts,
+  roomLacks,
+  roomUnrecorded,
+  supportGap,
+} from './check-in-copy';
 import { OfficeAssignmentHint } from './office-access';
 
 const NEED_KINDS = ['medical', 'mobility', 'assisted'] as const satisfies readonly NeedKind[];
@@ -53,10 +64,12 @@ interface RoomChoice {
   why: string[];
   off: boolean;
   /**
-   * FI-6: why a room can't take them, beside its name: what it lacks for whom ("no medical support for Juan"), "full", or
-   * "can't take them"; for the room with the most free places, "most space".
+   * FI-6: why a room can't take them, beside its name: what it lacks for whom ("no medical support for Juan"), "2 places
+   * left, 3 needed", "full", or "can't take them"; for the room with the most free places, "most space".
    */
   note: string;
+  /** Some places are left, but too few for everyone ticked (25 Dec 2026: it said "full"). */
+  short: boolean;
   /**
    * Test matrix S6.10 (25 Dec 2026): what a room the server would otherwise take them in lacks for the people ticked ("not
    * accessible for Nestor", "access not recorded (Nestor needs it)"). Review (25 Dec 2026): the server refuses such a room
@@ -329,6 +342,36 @@ export class CheckInPage {
   readonly canArrive = computed(() => this.members().some((m) => m.eligible));
   private readonly allIn = computed(() => this.members().length > 0 && !this.canArrive());
   readonly optionCentres = computed(() => this.model.context()?.centres ?? []);
+  /**
+   * FA-2 (25 Dec 2026): a relative is at a center that is not in order, so every center refuses the rest of the family for
+   * that center's reason. It read as this center's own, and a mother and her baby could be sent away for nothing. This
+   * center passed its own check when it has no reasons itself, so such a reason on its rooms is always another center's.
+   */
+  readonly heldElsewhere = computed(() => {
+    const here = this.centreOption(),
+      code = here?.rooms.flatMap((r) => r.reasons).find(centreTrouble);
+    if (!here || !code || blockingReasons(here.reasons).length) return null;
+    const away = this.members().filter((m) => m.centre_id && m.centre_id !== here.id),
+      moves = (this.model.current()?.aggregate.state.transfers ?? [])
+        .filter((t) => t.state === 'reserved' || t.state === 'in_transit')
+        .flatMap((t) => [t.source.centre_id, t.destination.centre_id])
+        .filter((id) => id !== here.id),
+      linked = [...away.map((m) => m.centre_id ?? ''), ...moves],
+      listed = (id: string) => this.optionCentres().find((c) => c.id === id),
+      reasons = (id: string) => blockingReasons(listed(id)?.reasons ?? []),
+      // The one that is not in order; else one that the pages read so far don't list.
+      id = linked.find((x) => reasons(x).length > 0) ?? linked.find((x) => !listed(x)) ?? '',
+      centre = listed(id)?.name ?? this.centres().find((c) => c.id === id)?.name ?? '',
+      people = away.filter((m) => m.centre_id === id).map((m) => this.given(m.id)),
+      why = reasons(id)[0] ?? code;
+    return {
+      text: heldElsewhereText(people, centre, why),
+      /** Who may be checked out there first, when that is still recorded. */
+      leave: centre && canLeave(why) ? nameList(people) : '',
+      readiness: this.canOpenReadiness() ? id : '',
+      centre,
+    };
+  });
   /** The rooms as they were when Record arrival was pressed: each server step puts the read away. */
   private readonly held = signal<RoomChoice[]>([]);
   /** FI-6: the people ticked, by first name, with the needs recorded or just said for them here. */
@@ -342,10 +385,15 @@ export class CheckInPage {
   private readonly neededHelp = computed(() => NEED_KINDS.filter((k) => this.tickedNeeds().some((p) => p.needs.includes(k))));
   readonly rooms = computed<RoomChoice[]>(() => {
     if (this.recording()) return this.held();
+    const centre = this.centreOption();
+    if (!centre) return [];
     const people = this.tickedNeeds(),
       needed = this.neededHelp();
-    const list = (this.centreOption()?.rooms ?? []).map((r) => {
-      const why = blockingReasons(r.reasons),
+    const list = centre.rooms.map((r) => {
+      const why = this.roomReasons(centre, r),
+        free = this.roomFree(centre, r),
+        // Places are left, but too few for everyone ticked.
+        left = why.includes('ARRIVAL_CAPACITY') && free !== null && free < people.length ? free : 0,
         support = why.includes('ARRIVAL_SUPPORT'),
         lacks = roomLacks(r.support_summary),
         unknown = roomUnrecorded(r.support_summary),
@@ -357,16 +405,23 @@ export class CheckInPage {
         note = !why.length
           ? gap
           : (support ? gap : '') ||
-            (support ? 'can’t give the help they need' : why.includes('ARRIVAL_CAPACITY') ? 'full' : 'can’t take them');
+            (support
+              ? 'can’t give the help they need'
+              : left
+                ? plural(left, 'place', 'places') + ' left, ' + people.length + ' needed'
+                : why.includes('ARRIVAL_CAPACITY')
+                  ? 'full'
+                  : 'can’t take them');
       // Review (25 Dec 2026): the server refuses a room that lacks help someone needs (ARRIVAL_SUPPORT; a fact not recorded
       // counts as lacking), so such a room can't be picked; it says what it lacks, and for whom.
       return {
         id: r.id,
         name: r.name,
-        free: this.roomFree(r),
+        free,
         why,
         off: why.length > 0 || !!gap,
         note,
+        short: left > 0,
         gap: why.length ? '' : gap,
         unrecorded: !!gap && note === gap && needed.some((k) => unknown.includes(k)),
         gives,
@@ -380,16 +435,15 @@ export class CheckInPage {
     return [...open, ...list.filter((r) => r.off).sort((a, b) => Number(!a.gap) - Number(!b.gap))];
   });
   /**
-   * S6.10, review (25 Dec 2026): the room the desk chose can't take them any more (it lacks help someone ticked needs),
-   * so another room is used: say which, and why.
+   * S6.10, review (25 Dec 2026): the room the desk chose can't take them any more (it lacks help someone ticked needs, or
+   * places for everyone ticked), so another room is used: say which, and why.
    */
   readonly roomWarning = computed(() => {
     const chosen = this.rooms().find((x) => x.id === this.roomChoice()),
-      r = this.room();
-    if (!chosen?.gap || !r || r.id === chosen.id) return '';
-    return (
-      chosen.name + ' can’t take them: ' + chosen.gap + '. ' + r.name + ' is used instead' + (r.gives ? ' (' + r.gives + ')' : '') + '.'
-    );
+      r = this.room(),
+      why = chosen ? chosen.gap || (chosen.why.includes('ARRIVAL_CAPACITY') ? chosen.note : '') : '';
+    if (!chosen || !why || !r || r.id === chosen.id) return '';
+    return chosen.name + ' can’t take them: ' + why + '. ' + r.name + ' is used instead' + (r.gives ? ' (' + r.gives + ')' : '') + '.';
   });
   /** The room used: the one chosen while it can take them, else the one with the most free places. */
   readonly room = computed(() => {
@@ -404,12 +458,23 @@ export class CheckInPage {
   }
   /** Why no room of this center can take them, once the rooms are read. */
   readonly noRoom = computed(() => {
-    if (!this.model.context()?.options_complete || !this.centreId() || this.recording() || this.reading() || this.room()) return '';
+    if (
+      !this.model.context()?.options_complete ||
+      !this.centreId() ||
+      !this.picked().length ||
+      this.recording() ||
+      this.reading() ||
+      this.room()
+    )
+      return '';
     const o = this.centreOption();
     if (!o) return 'Your access doesn’t cover this center. Choose another center.';
+    const held = this.heldElsewhere();
+    if (held) return held.text;
     const rooms = this.rooms();
-    // FI-6: a room that lacks a need says which, and for whom; one that only lacks the record of it says how to fix that.
-    if (!blockingReasons(o.reasons).length && rooms.some((r) => r.why.includes('ARRIVAL_SUPPORT') || !!r.gap)) {
+    // FI-6: a room that lacks a need says which, and for whom; one that only lacks the record of it says how to fix that. One
+    // with too few places for everyone ticked says how many are left.
+    if (!blockingReasons(o.reasons).length && rooms.some((r) => r.why.includes('ARRIVAL_SUPPORT') || !!r.gap || r.short)) {
       const notes = [...new Set(rooms.map((r) => r.note))];
       return (
         'No room here can take them: ' +
@@ -420,7 +485,7 @@ export class CheckInPage {
           : '')
       );
     }
-    const why = [...blockingReasons(o.reasons), ...o.rooms.flatMap((r) => blockingReasons(r.reasons))];
+    const why = [...blockingReasons(o.reasons), ...rooms.flatMap((r) => r.why)];
     return checkInReason(why[0] ?? 'READINESS_CONFIGURATION_REQUIRED');
   });
   /**
@@ -431,16 +496,18 @@ export class CheckInPage {
   readonly otherCentres = computed<OtherCentre[]>(() => {
     if (!this.noRoom()) return [];
     const people = this.tickedNeeds(),
-      helped = this.neededHelp().length > 0;
+      helped = this.neededHelp().length > 0,
+      // FA-4: by the page's own reasons too, as the server allows no room while someone's needs aren't recorded.
+      open = (c: NACentre) => c.rooms.filter((r) => !this.roomReasons(c, r).length);
     return this.optionCentres()
-      .filter((c) => c.id !== this.centreId() && c.allowed)
+      .filter((c) => c.id !== this.centreId() && open(c).length > 0)
       .map((c) => ({
         id: c.id,
         name: c.name,
         free: c.counts.available === null ? null : Math.max(0, c.counts.available),
         suits: helped
-          ? c.rooms
-              .filter((r) => r.allowed && !supportGap(roomLacks(r.support_summary), people))
+          ? open(c)
+              .filter((r) => !supportGap(roomLacks(r.support_summary), people))
               .map((r) => r.name)
               .join(', ')
           : '',
@@ -944,9 +1011,30 @@ export class CheckInPage {
     this.inPerson.set(false);
     this.problem.set('');
   }
-  private roomFree(r: NARoom): number | null {
-    const known = [r.counts.available, this.centreOption()?.counts.available].filter((n): n is number => typeof n === 'number');
+  /** An approval may be back, or a place free, since the rooms were read. */
+  checkRooms() {
+    this.inPerson.set(false);
+    this.problem.set('');
+    this.readRooms(0);
+  }
+  /** The free places for the people ticked: the room's, or the whole center's when those are fewer. */
+  private roomFree(c: NACentre, r: NARoom): number | null {
+    const known = [r.counts.available, c.counts.available].filter((n): n is number => typeof n === 'number');
     return known.length ? Math.max(0, Math.min(...known)) : null;
+  }
+  /**
+   * FA-4 (25 Dec 2026): why a room can't take the people ticked; none when it can. While someone's needs aren't recorded the
+   * server says only that, so a new family filled in the whole form and pressed Record arrival before it read "Full". The
+   * approval, the room and its limits come with that answer, so the same checks are made here, in the server's order.
+   */
+  private roomReasons(c: NACentre, r: NARoom): string[] {
+    const own = blockingReasons(r.reasons);
+    if (own.length || r.allowed) return own;
+    const centre = blockingReasons(c.reasons);
+    if (centre.length) return centre;
+    if (r.limit === null || !r.support_summary.split(' · ').includes('Ready for use')) return ['ARRIVAL_ROOM_UNAVAILABLE'];
+    const free = this.roomFree(c, r);
+    return free !== null && free < this.picked().length ? ['ARRIVAL_CAPACITY'] : [];
   }
   /** Reads the rooms for the people ticked: the newest ticks win, one read at a time. */
   private readRooms(wait = READ_WAIT) {
@@ -1150,7 +1238,10 @@ export class CheckInPage {
       const centre = this.centreOption(),
         found = centre?.rooms.find((r) => r.id === room);
       if (!centre?.allowed || !found?.allowed)
-        throw Error(checkInReason([...(centre?.reasons ?? []), ...(found?.reasons ?? []), 'ARRIVAL_ROOM_UNAVAILABLE'][0]));
+        throw Error(
+          this.heldElsewhere()?.text ??
+            checkInReason([...(centre?.reasons ?? []), ...(found?.reasons ?? []), 'ARRIVAL_ROOM_UNAVAILABLE'][0]),
+        );
       this.model.chooseRoom(centre.id, room);
       for (const step of [() => this.model.save(), () => this.model.attest(this.source()), () => this.model.arrive()]) {
         await step();
