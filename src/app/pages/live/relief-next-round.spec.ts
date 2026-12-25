@@ -685,6 +685,7 @@ describe('Choosing the programs that move (Ella, 22 Dec 2026)', () => {
     let text = render();
     expect(text).toContain('Programs that move to it');
     expect(text).toContain('Now in Regular relief, Dec 2026–Mar 2027');
+    expect(text).not.toContain('A saved draft doesn’t remember');
     expect(page.moving().map((p) => p.program.key)).toEqual(['tulong_food', 'tulong_hygiene']);
     // A tester's screenshot showed one unticked: each box is ticked in the page itself before anyone clicks.
     const boxes = [...el.querySelectorAll<HTMLInputElement>('input[type="checkbox"][name^="move-"]')];
@@ -887,6 +888,26 @@ describe('New relief operation in steps, with a distribution plan (relief stage 
     expect(body.expected_version).toBe(3);
     expect(body.data).toMatchObject({ code: 'SAMPLE-2026-12-D', draft: false, sites: [{ barangay_id: BARA, planned_quantity: '40' }] });
     expect(page.done()).toMatchObject({ draft: false });
+  });
+
+  it('says a saved draft forgets which programs were unticked, before it is started (25 Dec 2026)', async () => {
+    const { page, render } = await setup({
+      draft,
+      rows: [
+        {
+          program: { key: 'tulong_food', label: 'Food / Relief Assistance' },
+          cycleId: '00000000-0000-4000-8000-0000000000c1',
+          label: 'Regular relief, Dec 2026–Mar 2027',
+          opens_at: '2026-12-01T00:00:00Z',
+          closes_at: '2027-03-01T00:00:00Z',
+          office_id: office,
+          open: true,
+          canMove: true,
+        },
+      ],
+    });
+    await vi.waitFor(() => expect(page.draftOf()?.id).toBe(draft.id));
+    expect(render()).toContain('A saved draft doesn’t remember what you unticked: untick again the programs that stay where they are.');
   });
 
   it('a draft whose closing date is moved later can still be started, and approves until the new date (25 Dec 2026)', async () => {

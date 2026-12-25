@@ -181,6 +181,18 @@ describe('explicit program rule configuration', () => {
     expect(page.draft().sourceNote).toBe('');
     expect(page.changed()).toBe(false);
   });
+  it('N2 (25 Dec 2026): stopping relief says what its button still waits for', async () => {
+    const { fixture, page } = await setup('published');
+    const said = () => {
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).querySelector('details.stop')!.textContent!;
+    };
+    expect(said()).toContain('Write why first, then tick the box above.');
+    page.revokeReason.set('SYNTHETIC revised program');
+    expect(said()).toContain('Now tick the box above.');
+    page.reviewed.set(true);
+    expect(said()).not.toContain('tick the box above');
+  });
   it('requires a nonblank reason and current revision for a separate revoke intent', async () => {
     const { page } = await setup('published');
     const emit = vi.spyOn(page.action, 'emit');

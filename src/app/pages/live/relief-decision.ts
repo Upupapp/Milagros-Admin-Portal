@@ -54,7 +54,7 @@ export function offListError(e: unknown): string {
 @if(model.storageError()){<p role="alert">This browser could not read or save the backup of your unfinished work, so saving is paused to avoid recording anything twice. Make sure this browser allows site storage. If this message stays, keep this tab open and contact your coordinator.</p>}
 @if(model.blockingCoverage();as pending){<section class="card stack"><h2>Another step on this request is not confirmed yet</h2><p>Check it before you save anything else here.</p><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'coverage']">Open Past relief</a></section>}
 @if(model.pending();as pending){@if(pendingElsewhere()){<section class="card stack"><h2>Another decision is not confirmed yet</h2><a [routerLink]="['/sakuna/relief-and-logistics/needs',pending.intake_id,'decision']">Open that request</a></section>}@else if(!model.context()){<section class="card stack"><h2>We could not confirm your last decision</h2><p>Check whether it was saved before doing anything else.</p><details><summary>Reference for support</summary><code>{{pending.uuid}}</code></details><button type="button" class="btn" [disabled]="model.busy()" (click)="model.recover()">Check if it was saved</button></section>}}
-@if(model.context();as context){<app-relief-decision-editor [context]="context" [embedded]="embedded()" [noteAllowed]="canNote()" [busy]="model.busy() || acting()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingCoverage()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" [makeUpApprover]="canApproveMakeUp()" (action)="dispatch($event)"/>}
+@if(model.context();as context){<app-relief-decision-editor [context]="context" [embedded]="embedded()" [waitsUntil]="waitsUntil()" [noteAllowed]="canNote()" [busy]="model.busy() || acting()" [blocked]="model.storageError()||!!model.blockingMapping()||!!model.blockingCoverage()||pendingElsewhere()" [conflict]="model.conflict()" [uncertain]="pendingElsewhere()?'':model.pending()?.uuid??''" [error]="model.error()" [savedRef]="model.original()?.client_uuid??null" [makeUpApprover]="canApproveMakeUp()" (action)="dispatch($event)"/>}
 
 }`,
   styleUrl: '../relief-rule-editor.css',
@@ -68,6 +68,8 @@ export class ReliefDecisionPage {
   /** Redesign A (16 Dec 2026): the request page shows this step inside its own card, for this request. */
   readonly intake = input('');
   readonly embedded = input(false);
+  /** The day a waiting request comes back, as the request page knows it. */
+  readonly waitsUntil = input<string | null | undefined>(null);
   /** A saved decision moves the request on: the request page reloads and opens the next step. */
   readonly changed = output<void>();
   /** Live test G1.7: the request was taken off the waiting list and is in To review again (sent just before `changed`). */

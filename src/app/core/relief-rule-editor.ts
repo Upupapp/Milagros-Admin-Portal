@@ -143,7 +143,7 @@ export function ruleDraftProblems(draft: RuleEditorDraft, context: RuleEditorCon
   if (draft.allowancePeriod === 'rolling_days' && !whole(draft.allowanceDays, 365))
     problems.push('Enter the days between packs, 1 to 365.');
   if (draft.allowancePeriod === 'rolling_days' && draft.allowanceEvacDays.trim() && !whole(draft.allowanceEvacDays, 365))
-    problems.push('Enter the days between packs in an evacuation centre, 1 to 365, or leave it empty.');
+    problems.push('Enter the days between packs in an evacuation center, 1 to 365, or leave it empty.');
   if (draft.allowancePeriod && draft.allowanceCap.trim() && !whole(draft.allowanceCap, 100))
     problems.push('Enter the most packs in one operation, 1 to 100, or leave it empty.');
   if (

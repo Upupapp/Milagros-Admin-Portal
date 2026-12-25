@@ -330,6 +330,9 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
             <!-- Review run 3 (19 Dec 2026): closing can't be undone, so it is the danger button, not the green one. -->
             <button type="button" class="btn danger solid" [disabled]="busy() || !reason().trim() || !impact() || mustDecide()" (click)="close()">Close operation</button>
             <button type="button" class="btn" [disabled]="busy()" (click)="cancel()">Keep it open</button>
+            @if (impact() && !busy() && !mustDecide() && !reason().trim()) {
+              <span class="rhint">Fill in why you are closing it.</span>
+            }
           </div>
         </section>
       }

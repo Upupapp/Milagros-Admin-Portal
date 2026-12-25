@@ -84,7 +84,7 @@
       }
       @case('program'){<app-live-relief-operation [intake]="id()" [embedded]="true" (changed)="moved()"/>}
       @case('coverage'){<app-live-relief-coverage [intake]="id()" [embedded]="true" (changed)="moved()"/>}
-      @case('decision'){<app-live-relief-decision [intake]="id()" [embedded]="true" (backInReview)="backInReview()" (changed)="moved()"/>}
+      @case('decision'){<app-live-relief-decision [intake]="id()" [embedded]="true" [waitsUntil]="detail.intake.eligible_from" (backInReview)="backInReview()" (changed)="moved()"/>}
       @case('handout'){<app-live-relief-physical [intake]="id()" [embedded]="true" (changed)="moved()"/>}
      }}</div>}
     </li>}</ol>

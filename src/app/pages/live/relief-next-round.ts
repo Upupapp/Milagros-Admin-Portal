@@ -330,6 +330,9 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
                   }
                 </div>
                 <p class="rhint">Ticked programs take new requests in the new operation.</p>
+                @if (draftOf()) {
+                  <p class="rhint">A saved draft doesn’t remember what you unticked: untick again the programs that stay where they are.</p>
+                }
               </div>
             }
             @if (moving().length) {

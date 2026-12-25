@@ -399,6 +399,13 @@ describe('relief plan 4.3 and 4.5: the allowance and the waiting list', () => {
     const wait = [...decision.querySelectorAll('button')].find((b) => b.textContent!.includes('Put on the waiting list'))!;
     wait.click();
     expect(intents).toEqual([{ kind: 'waiting' }]);
+    // N7 (25 Dec 2026): a family in an evacuation center reads its own number of days, not "the shorter period".
+    const shown = fixture.componentInstance.context();
+    fixture.componentRef.setInput('context', { ...shown, allowance: { ...shown.allowance!, in_evacuation_centre: true, period_days: 3 } });
+    fixture.detectChanges();
+    expect(el.querySelector('.allowance')!.textContent).toContain(
+      'For this family it is every 3 days, because it is in an evacuation center.',
+    );
   });
 });
 
@@ -558,10 +565,13 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     button('Refuse').click();
     fixture.detectChanges();
     expect(typed()).toEqual([]);
+    // N2 (25 Dec 2026): the grey Save refusal says which box it waits for.
+    expect(box.textContent).toContain('Not ready to save: Write the reason the resident will see.');
     const area = box.querySelector('textarea')!;
     area.value = 'SYNTHETIC: given at the centre';
     area.dispatchEvent(new Event('input'));
     fixture.detectChanges();
+    expect(box.textContent).not.toContain('Not ready to save');
     // The request's page asks before it is left with a reason typed here (25 Dec 2026).
     expect(typed()).toEqual(['SYNTHETIC: given at the centre']);
     await fixture.whenStable();
@@ -719,6 +729,16 @@ describe('live test G1.7 (24 Dec 2026): take a request off the waiting list', ()
     ...context(),
     intake: { ...context().intake, stage: 'waiting' as never },
     capabilities: { ...context().capabilities, ...(backToReview ? { back_to_review: backToReview } : {}) },
+  });
+  it('N6 (25 Dec 2026): says the day the request comes back, though the server sends no allowance while it waits', async () => {
+    const { fixture } = await setup();
+    const el = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('context', waiting());
+    fixture.detectChanges();
+    expect(el.textContent).toContain('On the waiting list until its next pack date.');
+    fixture.componentRef.setInput('waitsUntil', '2026-12-30');
+    fixture.detectChanges();
+    expect(el.textContent).toContain('On the waiting list until 30 Dec 2026.');
   });
   it('offers it only when the server says it is open, and sends the intent', async () => {
     const { fixture, page } = await setup();
