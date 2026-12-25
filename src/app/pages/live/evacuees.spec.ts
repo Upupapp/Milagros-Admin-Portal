@@ -6,7 +6,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { API_SESSION_KEY } from '../../core/session';
-import { EvacuationApi, EvacBundle, EvacAssistance, EvacPreparation } from '../../core/evacuation-api';
+import { EvacuationApi, EvacBundle, EvacAssistance, EvacPreparation, EvacRequest } from '../../core/evacuation-api';
 import { Toasts } from '../../core/toast';
 import { BarangayIds } from '../../core/incident-register-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
@@ -1202,6 +1202,70 @@ describe('FI-51 (24 Dec 2026): the families list narrows by center, barangay, gr
     expect(nav).toHaveBeenLastCalledWith(
       [],
       expect.objectContaining({ queryParams: { center: null, barangay: null, group: null, status: null } }),
+    );
+  });
+});
+
+/** Every request read "Requested" for good, whatever was done since, and nothing said what closes one. */
+describe('C10 (25 Dec 2026): help the family asked for in the app', () => {
+  beforeEach(() => sessionStorage.clear());
+  const asked = (id: string, created_at: string): EvacRequest => ({
+    id,
+    version: 1,
+    created_at,
+    updated_at: created_at,
+    aggregate_id: 'registry-a',
+    owner_user_id: 'user-a',
+    request: 'Sample request ' + id,
+    state: 'requested',
+  });
+  const given = (id: string, created_at: string): EvacAssistance => ({ ...assistance(), id, created_at, updated_at: created_at });
+  const morning = asked('r1', '2026-12-25T01:00:00.000Z'),
+    noon = asked('r2', '2026-12-25T04:00:00.000Z');
+  async function open(requests: EvacRequest[], records: EvacAssistance[], next: string | null = null) {
+    const s = await setup();
+    await until(
+      () => !s.page.busy() && !!s.page.record(),
+      () => s.fixture.detectChanges(),
+    );
+    s.api.requests.mockResolvedValue({ items: requests, next_cursor: null });
+    s.api.assistance.mockResolvedValue({ items: records, next_cursor: next });
+    s.page.refreshFamily();
+    await waitIdle(s.page);
+    s.fixture.detectChanges();
+    const card = () => (s.fixture.nativeElement as HTMLElement).querySelector('section[aria-labelledby="req-h"]') as HTMLElement;
+    const rows = () => Array.from(card().querySelectorAll('.arow')).map((x) => x.textContent!.replace(/\s+/g, ' ').trim());
+    return { ...s, card, rows };
+  }
+  it('reads Answered, with the date, once assistance was recorded after it; the next record answers the newer one', async () => {
+    const before = given('a1', '2026-12-24T09:00:00.000Z'),
+      after = given('a2', '2026-12-25T02:41:00.000Z'),
+      later = given('a3', '2026-12-25T03:00:00.000Z');
+    const { page, api, fixture, card, rows } = await open([morning, noon], [before, after, later]);
+    expect(rows()[0]).toContain('Answered');
+    // The first one recorded after it, in Milagros time.
+    expect(rows()[0]).toContain('answered ' + page.when(after.created_at));
+    expect(rows()[0]).toContain('10:41 AM');
+    expect(rows()[1]).toContain('Requested');
+    expect(rows()[1]).not.toMatch(/answered/i);
+    expect(card().textContent).toContain('Recording the assistance given closes a request');
+    api.assistance.mockResolvedValue({ items: [before, after, later, given('a4', '2026-12-25T05:00:00.000Z')], next_cursor: null });
+    page.aid.set({ ...aidFields });
+    page.saveAssistance();
+    await waitIdle(page);
+    fixture.detectChanges();
+    expect(rows()[1]).toContain('Answered');
+    expect(card().textContent).not.toContain('Requested');
+  });
+  it('with more assistance records than the ones shown, an open request says where its answer may be', async () => {
+    const { rows } = await open([noon], [given('a1', '2026-12-24T09:00:00.000Z')], 'page-2');
+    expect(rows()[0]).toContain('Requested');
+    expect(rows()[0]).toContain('press More assistance records to see whether it was answered');
+  });
+  it('without a request it says when one shows here and what closes it', async () => {
+    const { card } = await open([], []);
+    expect(card().textContent).toContain(
+      'When the family asks for help in the app, it shows here. Recording the assistance given closes it.',
     );
   });
 });

@@ -1294,6 +1294,13 @@ export class LiveEvacuees {
       }
     });
   }
+  /**
+   * C10 (25 Dec 2026): when a request for help was answered: the first assistance recorded for the family after it was sent; ''
+   * while none of the records read so far came after it.
+   */
+  answeredAt(r: EvacRequest): string {
+    return this.assistance().find((a) => a.created_at > r.created_at)?.created_at ?? '';
+  }
   loadRequests() {
     if (!this.id) return;
     void this.run(async (g) => {
