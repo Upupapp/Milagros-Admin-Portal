@@ -621,7 +621,7 @@
   [backTo]="{ label: 'Audit log', link: '/access/audit-log' }"
   desc="Every change to this emergency contact: who made it, when, and what changed."
   >@if(!auditContact()&&!typedAudit()){
-  <form besideTabs class="vfields srch dsearch" role="search" (ngSubmit)="findContacts()">
+  <form besideTabs class="vfields srch dsearch" role="search" (ngSubmit)="contactBox.now(contactSearch())">
     <app-icon name="search" [size]="16" /><input
       type="search"
       name="csearch"

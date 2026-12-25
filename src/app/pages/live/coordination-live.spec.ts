@@ -8,6 +8,7 @@ import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { OfficeAccessApi } from '../../core/office-access-api';
 import { apiMode } from '../../core/guards';
+import { SEARCH_PAUSE_MS } from '../../core/search-as-you-type';
 import { sourceLabel, sourceRoom } from '../../core/coordination-words';
 import { routes } from '../../app.routes';
 import { until } from '../../../testing/until';
@@ -515,6 +516,40 @@ describe('Contact history (Access control › Audit log)', () => {
     answers.get('sam')!({ items: [{ ...contact(), id: 'old' }], next_cursor: null });
     await fixture.whenStable();
     expect(page.contactResults().map((c) => c.id)).toEqual(['new']);
+  });
+  it('Show history pressed right after a letter stays open, and Enter asks once (25 Dec 2026)', async () => {
+    const list = vi.fn(async (_q: { search: string }) => ({ items: [contact()], next_cursor: null }));
+    const { page, fixture } = await setup('audit', { api: { list: list as unknown as Fn, audit: page0(), history: page0() } });
+    await until(
+      () => page.auditListed() && page.contactResults().length === 1,
+      () => fixture.detectChanges(),
+    );
+    const el = fixture.nativeElement as HTMLElement;
+    /** Types with the pause after a letter in the spec's hands; `then` is what the person does before it is over. */
+    const type = (words: string, then: () => void) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const box = el.querySelector<HTMLInputElement>('input[name="csearch"]')!;
+        box.value = words;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        then();
+        fixture.detectChanges();
+        vi.advanceTimersByTime(SEARCH_PAUSE_MS);
+        fixture.detectChanges();
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+    list.mockClear();
+    type('sam', () => el.querySelector('form.dsearch')!.dispatchEvent(new Event('submit', { cancelable: true })));
+    expect(list.mock.calls.map(([q]) => q.search)).toEqual(['sam']);
+    await until(
+      () => page.auditListed() && page.contactResults().length === 1,
+      () => fixture.detectChanges(),
+    );
+    type('samp', () => [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Show history')!.click());
+    expect(page.auditContact()?.id).toBe('contact');
+    expect(list).toHaveBeenCalledOnce();
   });
   it('asks for the link or ID only when none was given and the list is refused', async () => {
     const audit = page0();

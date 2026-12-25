@@ -679,6 +679,8 @@ export class LiveCoordinationPage {
   }
   /** Shows one contact's history: who did what, their role then, when, and what changed. */
   openAudit(c: Pick<CoordinationContact, 'id'> & { state: { data: { name: string } } }) {
+    // Pressed right after the last letter: that search would bring the list back over this contact's history.
+    this.contactBox.cancel();
     this.auditContact.set({ id: c.id, name: c.state.data.name });
     this.auditId.set(c.id);
     this.audit.set([]);

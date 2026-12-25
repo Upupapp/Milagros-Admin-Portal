@@ -18,6 +18,10 @@ export function searchAsYouType(apply: (q: string) => void) {
       if (timer) clearTimeout(timer);
       apply(q);
     },
+    /** The person pressed something else: what they typed is not searched any more. */
+    cancel() {
+      if (timer) clearTimeout(timer);
+    },
   };
 }
 
@@ -35,5 +39,12 @@ export function searchWhenIdle(busy: () => boolean, apply: () => void) {
       apply();
     });
   });
-  return searchAsYouType(() => due.set(true));
+  const box = searchAsYouType(() => due.set(true));
+  return {
+    ...box,
+    cancel() {
+      box.cancel();
+      due.set(false);
+    },
+  };
 }

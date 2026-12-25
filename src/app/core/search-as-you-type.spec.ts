@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { until } from '../../testing/until';
-import { searchWhenIdle } from './search-as-you-type';
+import { SEARCH_PAUSE_MS, searchWhenIdle } from './search-as-you-type';
 
 @Component({ template: '' })
 class List {
@@ -43,6 +43,33 @@ describe('A list that follows its search box (live run X6, 25 Dec 2026)', () => 
     list.busy.set(false);
     f.detectChanges();
     expect(list.asked).toEqual(['sample']);
+  });
+
+  it('asks nothing when the person went on to something else before the pause was over', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const f = TestBed.createComponent(List),
+        list = f.componentInstance;
+      list.type('sam');
+      list.box.cancel();
+      vi.advanceTimersByTime(SEARCH_PAUSE_MS);
+      f.detectChanges();
+      expect(list.asked).toEqual([]);
+      // Also while the list was still reading, once the pause was over.
+      list.busy.set(true);
+      list.type('samp');
+      vi.advanceTimersByTime(SEARCH_PAUSE_MS);
+      list.box.cancel();
+      list.busy.set(false);
+      f.detectChanges();
+      expect(list.asked).toEqual([]);
+      list.type('sample');
+      vi.advanceTimersByTime(SEARCH_PAUSE_MS);
+      f.detectChanges();
+      expect(list.asked).toEqual(['sample']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('asks nothing more once the page is left', () => {
