@@ -2368,6 +2368,67 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
       await page.send();
       expect(page.notice()).toBe('Sending was requested for 3. Not sent: no mobile number (1). Each attempt is in the Delivery log.');
     });
+    describe('an SMS text that takes more than three texts, which the server never sends', () => {
+      const connected = () => ({
+        context: vi.fn().mockResolvedValue({
+          offices: [{ id: 'o1', name: 'Sample office' }],
+          barangays: [{ id: 'b1', name: 'Tawad' }],
+          provider: 'semaphore',
+          server_time: new Date().toISOString(),
+          notice: '',
+        }),
+      });
+      const long = (state: string) => {
+        const b = live(state, { provider: { state: 'semaphore', delivery_proven: false } });
+        b.advisory.content = { ...b.advisory.content, sms_text: 'a'.repeat(700) };
+        return b;
+      };
+
+      it('is said while the message is written, also while the SMS text is folded away', async () => {
+        const { page, el, fixture } = await open('compose', live('Draft'), undefined, {}, connected());
+        const said = (body: string) => {
+          page.setField('body', body);
+          fixture.detectChanges();
+          return text(el.querySelector('#cf-sms-long'));
+        };
+        // The SMS text is "Sample notice: " and the message.
+        page.setField('title', 'Sample notice');
+        expect(said('a'.repeat(444))).toBe('');
+        expect(said('a'.repeat(445))).toBe('The SMS text takes 4 texts, and one that takes more than 3 is not sent. Shorten it.');
+        expect(el.querySelector('.cpush')).not.toBeNull();
+        expect(said('Don’t cross. ' + 'a'.repeat(300))).toContain(
+          'Shorten it, or take out ’: with such a character each text holds less than half.',
+        );
+        TestBed.resetTestingModule();
+        const none = await open('compose', live('Draft'));
+        none.page.setField('body', 'a'.repeat(900));
+        none.fixture.detectChanges();
+        expect(none.el.querySelector('#cf-sms-long')).toBeNull();
+      });
+      it('is said beside Publish, while its words can still be changed', async () => {
+        const { el } = await open('review', long('Approved'));
+        const note = el.querySelector('#sms-long')!;
+        expect(text(note)).toContain('The SMS text takes 5 texts, and one that takes more than 3 is not sent.');
+        expect(text(note)).toContain('Residents would get this in the app but not as a text message');
+        expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose/a');
+        // The app inbox still gets it, so publishing stays possible.
+        expect(el.querySelector<HTMLButtonElement>('.rvside .rvbtn')!.disabled).toBe(false);
+        TestBed.resetTestingModule();
+        const reader = await open('review', long('Approved'), ['View', 'Publish']);
+        expect(reader.el.querySelector('#sms-long')).not.toBeNull();
+        expect(reader.el.querySelector('#sms-long a')).toBeNull();
+      });
+      it('once published, sending it by text isn’t offered as the next step, and the way on is a replacement', async () => {
+        const audience = vi.fn().mockResolvedValue({});
+        const { page, el } = await open('review', long('Published'), ['View', 'Publish', 'Send advisory'], {}, { audience });
+        page.justPublished.set(true);
+        expect(page.canSendNow()).toBe(false);
+        expect(text(el.querySelector('#sms-needs'))).toBe(
+          'The SMS text takes 5 texts, and one that takes more than 3 is not sent. To text residents, write its replacement with a shorter one.',
+        );
+        expect(el.querySelector('#sms-long')).toBeNull();
+      });
+    });
     it('is not asked for someone who can’t send, or with no text service connected', async () => {
       const audience = vi.fn();
       await open('review', published(), ['View', 'Publish'], {}, { audience });

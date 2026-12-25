@@ -23,6 +23,14 @@ export function smsTexts(text: string): number {
   }
   return septets <= 160 ? 1 : Math.ceil(septets / 153);
 }
+/** The most texts one message may take: the server sends none of a longer one (25 Dec 2026). */
+export const MOST_SMS_TEXTS = 3;
+/** The characters that make a phone send the whole message as Unicode (a curly quote, a long dash, an emoji), once each. */
+export function smsWideMarks(text: string): string[] {
+  const plain = (ch: string) => GSM_BASIC.includes(ch) || GSM_EXTENDED.includes(ch);
+  // A space of another width or an emoji's hidden half can't be named: there is nothing to see.
+  return [...new Set([...text].filter((ch) => !plain(ch) && !/[\s\p{M}\p{C}]/u.test(ch)))];
+}
 
 export interface AdvisoryPhoneView {
   title: string;

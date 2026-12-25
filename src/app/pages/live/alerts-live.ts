@@ -64,7 +64,7 @@ import { limitedArea } from '../../core/advisory-scope';
 import { barangaysText } from '../../core/barangays';
 import { num } from '../../core/money';
 import { BackLink } from '../back-link';
-import { AdvisoryPhone, AdvisoryPhoneView } from './advisory-phone';
+import { AdvisoryPhone, AdvisoryPhoneView, MOST_SMS_TEXTS, smsTexts, smsWideMarks } from './advisory-phone';
 import { NotHere } from '../not-here';
 import { ContentApi } from '../../core/content-api';
 import { textHas } from '../../core/text-match';
@@ -600,6 +600,22 @@ export class LiveAlertsPage {
     const auto = autoChannelText(d);
     return d.push_text !== auto.push_text || d.sms_text !== auto.sms_text;
   }
+  /**
+   * 25 Dec 2026: the server sends no text message that takes more than three texts, and said so only at Send, when the words
+   * could no longer be changed. The SMS text follows the message unseen, so a long message was enough. '' while it fits, or
+   * while no text service is connected.
+   */
+  smsTooLong(text: string | null | undefined) {
+    const n = smsTexts(text ?? ''),
+      provider = this.bundle()?.provider?.state ?? this.context()?.provider ?? '';
+    if (n <= MOST_SMS_TEXTS || !isSmsProvider(provider)) return '';
+    return `The SMS text takes ${num(n)} texts, and one that takes more than ${MOST_SMS_TEXTS} is not sent.`;
+  }
+  /** How to make it fit: one curly quote, long dash or emoji more than doubles the texts a message takes. */
+  smsShorter(text: string) {
+    const marks = smsWideMarks(text).slice(0, 3);
+    return 'Shorten it' + (marks.length ? `, or take out ${listed(marks)}: with such a character each text holds less than half.` : '.');
+  }
   readonly whenOpen = signal(false);
   /** The month the range card shows ("YYYY-MM", Manila time) and whether the next day picked is the expiry day. */
   readonly calMonth = signal('');
@@ -712,6 +728,9 @@ export class LiveAlertsPage {
    * there aren't enough. Null on an older server, which doesn't say.
    */
   readonly smsLine = computed<{ text: string; short: boolean } | null>(() => {
+    const a = this.bundle()?.advisory,
+      long = a?.state === 'Published' ? this.smsTooLong(a.content.sms_text) : '';
+    if (long) return { short: true, text: long + ' To text residents, write its replacement with a shorter one.' };
     const n = this.smsNeeds();
     if (!n) return null;
     const need = n.texts_needed,
@@ -1812,7 +1831,7 @@ export class LiveAlertsPage {
   private sendChannels(b: AlertBundle): ('push' | 'sms')[] {
     const p = b.provider.state;
     if (p === 'unavailable') return [];
-    return [...(isSmsProvider(p) ? [] : ['push' as const]), 'sms' as const];
+    return [...(isSmsProvider(p) ? [] : ['push' as const]), ...(this.smsTooLong(b.advisory.content.sms_text) ? [] : ['sms' as const])];
   }
   /** Test matrix F2.19 (24 Dec 2026): Withdraw or replace opens its section and takes the reader to the reason box. */
   openWithdraw() {
