@@ -1180,12 +1180,16 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
       (a) => a.textContent!.trim() + ' ' + a.getAttribute('href'),
     );
     expect(items).toEqual([
+      '2 of 4 damage reports aren’t validated yet, so their families won’t be in the final SitRep /sakuna/damage-and-needs?event=d1',
       '2 incident reports linked to it are still open /sakuna/incident-reports?event=d1&status=open',
       '30 people are still in evacuation centers (all centers, not only for this disaster) /sakuna/evacuation-centres?status=in-use',
       // Matrix S S2.82: the one open operation is named and opens itself.
       'Sample relief o1, its relief operation, is still open /sakuna/relief-and-logistics/operations/o1',
       '2 advisories are still in effect (all advisories, not only for this disaster) /sakuna/advisories-and-alerts',
     ]);
+    // DMG-1: the damage reports come first; what is said about the others isn't true of them.
+    expect(s.text()).toContain('Have the damage reports sent and validated first; the final SitRep counts only validated ones.');
+    expect(s.text()).toContain('The others stay open after the disaster is completed: close them on their own pages.');
     // Matrix S S2.82: the final reports' due dates are said before completing.
     expect(s.el().querySelector('#dz-done-finals')!.textContent).toMatch(
       /^Completing it today starts the final reports: the final SitRep now, the DROMIC terminal report by \d{1,2} \w{3} \d{4} and the lessons-learned report by \d{1,2} \w{3} \d{4}\.$/,
@@ -1360,17 +1364,119 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     });
   });
 
+  /** The disaster with every incident closed and `validated` of its 4 damage reports validated. */
+  const quiet = (validated = 4) => {
+    const it = item(disaster());
+    it.figures.incidents = { total: 1, open: 0, by_barangay: [] };
+    it.figures.damage = { ...it.figures.damage!, validated };
+    return it;
+  };
+  const openList = (s: { el: () => HTMLElement }) =>
+    Array.from(s.el().querySelectorAll('[aria-label="Still open"] li')).map((li) => li.textContent!.trim());
+
   it('FI-21: with nothing open the person can see, it says so', async () => {
-    const quiet = item(disaster());
-    quiet.figures.incidents = { total: 1, open: 0, by_barangay: [] };
     const s = await setup({
       url: '/sakuna/disasters/d1',
       who: person({ 'Reports & executive': ['View', 'Manage disasters'] }),
-      one: quiet,
+      one: quiet(),
     });
     button(s, 'Mark as completed')!.click();
     await until(() => s.text().includes('Nothing you can see is still open.'));
     expect(s.relief.cycles).not.toHaveBeenCalled();
+  });
+
+  it('DMG-1 and O4 (25 Dec 2026): Mark as completed lists the damage reports not validated yet, and what to do first', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters/d1',
+      who: person({ 'Reports & executive': ['View', 'Manage disasters'], 'Damage & needs': ['View'] }),
+      one: quiet(2),
+    });
+    button(s, 'Mark as completed')!.click();
+    await until(() => openList(s).length > 0);
+    expect(openList(s)).toEqual(['2 of 4 damage reports aren’t validated yet, so their families won’t be in the final SitRep']);
+    expect(s.el().querySelector('[aria-label="Still open"] a')!.getAttribute('href')).toBe('/sakuna/damage-and-needs?event=d1');
+    expect(s.text()).toContain('Have the damage reports sent and validated first; the final SitRep counts only validated ones.');
+    // Closing a damage report after the disaster is completed is not possible on a newer server.
+    expect(s.text()).not.toContain('open after the disaster is completed');
+    expect(s.text()).not.toContain('Nothing you can see');
+    // Another one was validated meanwhile: asked again, the page counts anew.
+    button(s, 'Keep it open')!.click();
+    s.api.get.mockResolvedValue(quiet(3));
+    button(s, 'Mark as completed')!.click();
+    await until(() => openList(s).join().includes('1 of 4'));
+    expect(openList(s)).toEqual(['1 of 4 damage reports isn’t validated yet, so its families won’t be in the final SitRep']);
+    button(s, 'Keep it open')!.click();
+    s.api.get.mockResolvedValue(quiet());
+    button(s, 'Mark as completed')!.click();
+    await until(() => s.text().includes('Nothing you can see is still open.'));
+  });
+
+  describe('finding 9 (25 Dec 2026): Mark as completed when something could not be checked', () => {
+    const NONE_IN = { ...MANAGED, data: { ...MANAGED.data, present_people: 0, present_families: 0, by_centre: [] } };
+    const opened = (one = quiet()) =>
+      setup({
+        url: '/sakuna/disasters/d1',
+        who: everyone(),
+        one,
+        centres: { managed: NONE_IN },
+        advisories: { ...ADVISORIES, in_effect_items: [] },
+      });
+    const down = () => new ApiError(503, 'UNAVAILABLE', 'x');
+
+    it('names what failed, and Try again reads only that, keeping the end date typed', async () => {
+      const s = await opened();
+      s.relief.cycles.mockRejectedValue(down());
+      press(s, 'Mark as completed');
+      await until(() => s.text().includes('The relief operations could not be checked, so something may still be open.'));
+      expect(s.text()).not.toContain('Nothing you can see');
+      setEnd(s, '2026-09-26');
+      s.relief.cycles.mockResolvedValue({ items: [op('o1')], next_cursor: null });
+      const others = () => [s.api.get, s.analytics.centres, s.analytics.advisories].map((f) => f.mock.calls.length);
+      const before = others();
+      press(s, 'Try again');
+      await until(() => openList(s).length > 0);
+      expect(openList(s)).toEqual(['Sample relief o1, its relief operation, is still open']);
+      expect(s.text()).not.toContain('could not be checked');
+      expect(others()).toEqual(before);
+      expect(s.el().querySelector<HTMLInputElement>('#dz-ended')!.value).toBe('2026-09-26');
+    });
+
+    it('says it beside a list that isn’t empty too, for the disaster’s own figures as well', async () => {
+      const s = await opened(quiet(2));
+      s.api.get.mockRejectedValue(down());
+      s.analytics.centres.mockRejectedValue(down());
+      s.analytics.advisories.mockRejectedValue(down());
+      press(s, 'Mark as completed');
+      await until(() => openList(s).length > 0);
+      expect(openList(s)[0]).toContain('2 of 4 damage reports aren’t validated yet');
+      expect(s.text()).toContain(
+        'The incident and damage reports, the people in evacuation centers and the advisories in effect could not be checked, so more may still be open.',
+      );
+    });
+
+    it('a read the server refuses is outside the person’s access, not one that failed', async () => {
+      const s = await opened();
+      s.relief.cycles.mockRejectedValue(new ApiError(403, 'RELIEF_OFFICE_UNASSIGNED', 'x'));
+      press(s, 'Mark as completed');
+      await until(() => s.text().includes('Nothing you can see is still open.'));
+      expect(s.text()).not.toContain('could not be checked');
+    });
+
+    it('asked again before the first answers came, it waits for the newer ones', async () => {
+      const s = await opened();
+      const answers: ((v: { items: ReliefCycle[]; next_cursor: null }) => void)[] = [];
+      s.relief.cycles.mockImplementation(() => new Promise((r) => answers.push(r)));
+      press(s, 'Mark as completed');
+      press(s, 'Keep it open');
+      press(s, 'Mark as completed');
+      await until(() => answers.length === 2);
+      answers[0]({ items: [], next_cursor: null });
+      await new Promise((r) => setTimeout(r));
+      expect(s.text()).toContain('Checking what is still open…');
+      answers[1]({ items: [op('o1')], next_cursor: null });
+      await until(() => openList(s).length > 0);
+      expect(openList(s)).toEqual(['Sample relief o1, its relief operation, is still open']);
+    });
   });
 
   it('FI-18: Print situation now prints one page with every part, from what the page reads', async () => {
@@ -1446,7 +1552,7 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     const asked = async (who: Person) => {
       const s = await setup({ url: '/sakuna/disasters/d1', who });
       button(s, 'Mark as completed')!.click();
-      await until(() => /They stay open after|Nothing you can see is still open/.test(s.text()));
+      await until(() => /stay open after the disaster is completed|Nothing you can see is still open/.test(s.text()));
       return s.text();
     };
     expect(await asked(everyone())).toContain(line);

@@ -64,10 +64,10 @@ const whyOf = (reasons: string[]): LeftOut =>
   reasons.some((r) => ACCESS.has(r)) ? 'access' : reasons.some((r) => UNREAD.has(r)) ? 'unread' : 'approval';
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-/** "A, B and C"; more than three read "A, B, C and 2 more". */
-export const listed = (names: string[]) =>
-  names.length > 3
-    ? names.slice(0, 3).join(', ') + ' and ' + num(names.length - 3) + ' more'
+/** "A, B and C"; more than `most` read "A, B, C and 2 more". */
+export const listed = (names: string[], most = 3) =>
+  names.length > most
+    ? names.slice(0, most).join(', ') + ' and ' + num(names.length - most) + ' more'
     : names.length < 2
       ? names.join('')
       : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];

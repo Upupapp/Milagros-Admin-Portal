@@ -86,6 +86,8 @@ import { outdatedSignal, reliefOpen, situationSheet } from './disaster-situation
 
 /** The disaster page's own tabs (`?tab=`), Response first; the other tabs of the row are pages of their own. */
 type Part = 'response' | 'sitreps' | 'evacuation';
+/** What "Mark as completed?" reads: the disaster's own figures (incidents and damage), and the three other modules. */
+type OpenPart = 'own' | 'centres' | 'relief' | 'advisories';
 /** The newest linked reports read for the Response tab (the register's largest page). */
 const LINKED_MAX = 100;
 const PIPE: [string, string, string][] = [
@@ -384,13 +386,16 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                       <p id="dz-done-q" tabindex="-1">Mark {{ it.disaster.name }} as completed? It leaves the open disasters and the sidebar, and no more SitReps fall due for it.</p>
                       <!-- FI-21 (24 Dec 2026): what is still open, each a link to its list; completing anyway stays possible. -->
                       @if (checking()) { <p class="bnote" role="status">Checking what is still open…</p> }
-                      @else if (stillOpen().length) {
-                        <ul class="left" aria-label="Still open">@for (o of stillOpen(); track o.key) {
-                          <li>@if (o.link) { <a [routerLink]="o.link" [queryParams]="o.query">{{ o.text }}</a> } @else { {{ o.text }} }</li>
-                        }</ul>
-                        <p class="bnote">They stay open after the disaster is completed: close them on their own pages.</p>
-                      } @else { <p class="bnote">Nothing you can see is still open.</p> }
-                      @if (!checking() && ownRelief()) { <p class="bnote">Relief operations of other offices aren’t listed here.</p> }
+                      @else {
+                        @if (stillOpen().length) {
+                          <ul class="left" aria-label="Still open">@for (o of stillOpen(); track o.key) {
+                            <li>@if (o.link) { <a [routerLink]="o.link" [queryParams]="o.query">{{ o.text }}</a> } @else { {{ o.text }} }</li>
+                          }</ul>
+                          @for (h of openHow(); track h) { <p class="bnote">{{ h }}</p> }
+                        } @else if (!uncheckedLine()) { <p class="bnote">Nothing you can see is still open.</p> }
+                        @if (uncheckedLine(); as u) { <p class="bnote" role="alert">{{ u }} <button type="button" class="btn small" (click)="checkAgain()">Try again</button></p> }
+                        @if (ownRelief()) { <p class="bnote">Relief operations of other offices aren’t listed here.</p> }
+                      }
                       <!-- Matrix S S2.82: the final reports and their due dates are said while deciding, not only after. -->
                       <!-- L3 (25 Dec 2026): the day it ended can be given; an earlier end date is filled in again. -->
                       <label class="field">Ended on<span class="req-mark" aria-hidden="true">*</span><input id="dz-ended" type="date" aria-required="true" [min]="it.disaster.started_on" [max]="today()" [disabled]="saving()" [value]="endDraft()" [attr.aria-invalid]="!!endError() || null" [attr.aria-describedby]="endError() ? 'dz-ended-err' : null" (input)="setEnd($any($event.target).value)" /></label>
@@ -458,7 +463,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                     <li><span class="bn">{{ c.name }}</span><span class="bv">{{ c.present ?? 'Not counted' }}@if (c.capacity !== null) { of {{ c.capacity }} }</span></li>
                   }</ul>
                 }
-              } @else if (evacSay()) { <p class="bempty" role="status">{{ evacSay() }}</p> }
+              } @else if (evacSay()) { <p class="bempty" role="status">{{ evacSay() }}@if (evacFailed()) { <button type="button" class="btn small" (click)="loadEvacuation()">Try again</button> }</p> }
               <!-- Live run H2.ADM.2 (25 Dec 2026): the center directory opens with Center profiles only. -->
               @if (opens('centre-profiles')) { <a routerLink="/sakuna/evacuation-centres">See today’s counts in Evacuation centers</a> }
               @if (opens('evacuee-monitoring')) { <a routerLink="/sakuna/evacuee-monitoring">Open Evacuee monitoring</a> }
@@ -1103,6 +1108,8 @@ export class Disasters {
   protected readonly showClosed = signal(false);
   private readonly advReply = signal<object | null>(null);
   protected readonly advError = signal('');
+  /** The advisories could not be read; a refusal is about the person's access, not a failure. */
+  private readonly advFailed = signal(false);
   private incEpoch = 0;
   private advEpoch = 0;
   protected readonly route = recordRoute;
@@ -1308,6 +1315,8 @@ export class Disasters {
    */
   protected readonly evac = signal<CentresInside | null>(null);
   protected readonly evacSay = signal('');
+  /** The counts could not be read; a refusal is about the person's access, not a failure. */
+  protected readonly evacFailed = signal(false);
   protected readonly evacTop = computed(() => (this.evac()?.centres ?? []).slice(0, 5));
   protected evacFig(v: number | null) {
     return v === null ? 'Not counted' : num(v);
@@ -1316,28 +1325,36 @@ export class Disasters {
   async loadEvacuation() {
     const epoch = ++this.evacEpoch;
     this.evac.set(null);
+    this.evacFailed.set(false);
     this.evacSay.set('Reading today’s counts…');
     try {
       const r = await this.analyticsApi.centres(last90());
       if (epoch !== this.evacEpoch) return;
-      const c = centresInside(r, { everyOffice: this.access.current().superAdmin });
+      const c = centresInside(r, { everyOffice: this.access.current().superAdmin }),
+        failed = !c && [r.managed, r.roster].some((b) => b?.status === 'unavailable');
       this.evac.set(c);
-      this.evacSay.set(c ? '' : 'Today’s counts aren’t in your access.');
+      this.evacFailed.set(failed);
+      this.evacSay.set(c ? '' : failed ? 'Today’s counts could not be read.' : 'Today’s counts aren’t in your access.');
     } catch (e) {
-      if (epoch === this.evacEpoch) this.evacSay.set(isRefused(e) ? 'Today’s counts aren’t in your access.' : describeError(e));
+      if (epoch !== this.evacEpoch) return;
+      this.evacFailed.set(!isRefused(e));
+      this.evacSay.set(isRefused(e) ? 'Today’s counts aren’t in your access.' : describeError(e));
     }
   }
   async loadAdvisories() {
     const id = this.id(),
       epoch = ++this.advEpoch;
     this.advError.set('');
+    this.advFailed.set(false);
     this.advReply.set(null);
     if (!id || !this.canAdvisories()) return;
     try {
       const r = await this.analyticsApi.advisories({ ...last90(), event_id: id });
       if (epoch === this.advEpoch) this.advReply.set(r);
     } catch (e) {
-      if (epoch === this.advEpoch) this.advError.set(readProblem(e));
+      if (epoch !== this.advEpoch) return;
+      this.advFailed.set(!isRefused(e));
+      this.advError.set(readProblem(e));
     }
   }
 
@@ -1352,11 +1369,14 @@ export class Disasters {
   /** This disaster's relief operations (null until read, or when they can't be). */
   protected readonly reliefOps = signal<ReliefCycle[] | null>(null);
   protected readonly reliefSay = signal('');
+  /** They could not be read; a refusal is about the person's access, not a failure. */
+  private readonly reliefFailed = signal(false);
   private reliefEpoch = 0;
   async loadRelief(): Promise<ReliefCycle[] | null> {
     const id = this.id(),
       epoch = ++this.reliefEpoch;
     this.reliefSay.set('');
+    this.reliefFailed.set(false);
     if (!id || !this.canRelief()) {
       this.reliefOps.set(null);
       return null;
@@ -1377,13 +1397,30 @@ export class Disasters {
     } catch (e) {
       if (epoch === this.reliefEpoch) {
         this.reliefOps.set(null);
+        this.reliefFailed.set(!isRefused(e));
         this.reliefSay.set(describeError(e));
       }
       return null;
     }
   }
+  /** Its newest read failed, so its own figures are from an earlier one. */
+  private readonly oldFigures = signal(false);
+  /** Reads this disaster again: its figures may be hours old on a page left open. A read that failed keeps those at hand. */
+  private async readAgain() {
+    const id = this.item()?.disaster.id;
+    if (!id) return;
+    const fresh = await this.api.get(id).catch(() => null),
+      now = this.item()?.disaster;
+    if (!now || now.id !== id) return;
+    this.oldFigures.set(!fresh);
+    // A change saved meanwhile is newer than this answer.
+    if (!fresh || fresh.disaster.version < now.version) return;
+    this.ends.remember(fresh.disaster);
+    this.item.set(fresh);
+  }
   /** Mark as completed: asks, and reads what is still open while the question shows. */
   protected readonly checking = signal(false);
+  private checkEpoch = 0;
   protected async ask() {
     const d = this.item()?.disaster;
     this.endDraft.set((d && this.ends.before(d)) ?? this.clock.tick());
@@ -1392,11 +1429,26 @@ export class Disasters {
     this.typed.settled();
     // S1 (25 Dec 2026): the pressed button makes way for the question, so focus moves to the question, and back on Keep it open.
     this.focusOn('dz-done-q');
+    await this.check(['own', 'centres', 'relief', 'advisories']);
+  }
+  /** Finding 9 (25 Dec 2026): Try again repeats only the reads that failed, so the end date typed stays. */
+  protected async checkAgain() {
+    this.focusOn('dz-done-q');
+    await this.check(this.unchecked().map((u) => u.part));
+  }
+  private async check(parts: OpenPart[]) {
+    const epoch = ++this.checkEpoch;
     this.checking.set(true);
     try {
-      await Promise.all([this.loadRelief(), this.canCentres() && !this.evac() ? this.loadEvacuation() : null]);
+      await Promise.all([
+        parts.includes('own') ? this.readAgain() : null,
+        parts.includes('centres') && this.canCentres() ? this.loadEvacuation() : null,
+        parts.includes('relief') ? this.loadRelief() : null,
+        parts.includes('advisories') ? this.loadAdvisories() : null,
+      ]);
     } finally {
-      this.checking.set(false);
+      // Asked again meanwhile (Keep it open, then the button once more): that check is the one to wait for.
+      if (epoch === this.checkEpoch) this.checking.set(false);
     }
   }
   protected keepOpen() {
@@ -1408,12 +1460,29 @@ export class Disasters {
   private focusOn(id: string) {
     afterNextRender(() => document.getElementById(id)?.focus(), { injector: this.injector });
   }
-  /** FI-21: open incidents, people in centers, open relief operations and advisories in effect, each with its list. */
+  /**
+   * FI-21: damage reports not validated, open incidents, people in centers, open relief operations and advisories in
+   * effect, each with its list.
+   */
   protected readonly stillOpen = computed(() => {
     const it = this.item();
     if (!it) return [];
     const id = it.disaster.id,
       out: { key: string; text: string; link: string | string[] | null; query: Record<string, string> | null }[] = [];
+    // DMG-1 and O4 (25 Dec 2026): a draft, sent or returned damage report never reaches the final SitRep, and a newer
+    // server takes no more changes to it once the disaster is completed.
+    const dmg = it.figures.damage,
+      waiting = dmg ? dmg.assessments - dmg.validated : 0;
+    if (dmg && waiting > 0)
+      out.push({
+        key: 'damage',
+        text:
+          (dmg.assessments === 1 ? '1 damage report' : num(waiting) + ' of ' + num(dmg.assessments) + ' damage reports') +
+          (waiting === 1 ? ' isn’t validated yet, so its' : ' aren’t validated yet, so their') +
+          ' families won’t be in the final SitRep',
+        link: this.opens('damage-and-needs') ? '/sakuna/damage-and-needs' : null,
+        query: { event: id },
+      });
     const inc = it.figures.incidents?.open ?? 0;
     if (inc)
       out.push({
@@ -1489,6 +1558,49 @@ export class Disasters {
         query: null,
       });
     return out;
+  });
+  /** What to do about the list: damage reports come before completing, everything else can still be closed after it. */
+  protected readonly openHow = computed(() => {
+    const keys = this.stillOpen().map((o) => o.key),
+      damage = keys.includes('damage'),
+      others = keys.some((k) => k !== 'damage' && k !== 'uncounted');
+    return [
+      damage ? 'Have the damage reports sent and validated first; the final SitRep counts only validated ones.' : '',
+      others ? (damage ? 'The others stay' : 'They stay') + ' open after the disaster is completed: close them on their own pages.' : '',
+    ].filter(Boolean);
+  });
+  /**
+   * Finding 9 (25 Dec 2026): what could not be read, so a failed read never passes as "Nothing you can see is still open".
+   * A refused one isn't here: it is outside the person's access, and the question speaks of what they can see.
+   */
+  private readonly unchecked = computed(() => {
+    const f = this.item()?.figures,
+      adv = this.advSrc(),
+      out: { part: OpenPart; name: string }[] = [];
+    if (this.oldFigures() && (f?.incidents || f?.damage))
+      out.push({
+        part: 'own',
+        name: f?.incidents && f?.damage ? 'the incident and damage reports' : f?.incidents ? 'the incident reports' : 'the damage reports',
+      });
+    if (this.canCentres() && this.evacFailed()) out.push({ part: 'centres', name: 'the people in evacuation centers' });
+    if (this.canRelief() && this.reliefFailed()) out.push({ part: 'relief', name: 'the relief operations' });
+    if (this.canAdvisories() && (this.advFailed() || needsLatest(adv) || adv?.status === 'unavailable'))
+      out.push({ part: 'advisories', name: 'the advisories in effect' });
+    return out;
+  });
+  protected readonly uncheckedLine = computed(() => {
+    const names = listed(
+      this.unchecked().map((u) => u.name),
+      4,
+    );
+    return (
+      names &&
+      names[0].toUpperCase() +
+        names.slice(1) +
+        ' could not be checked, so ' +
+        (this.stillOpen().length ? 'more' : 'something') +
+        ' may still be open.'
+    );
   });
   /**
    * FI-18: "Print situation now" prints one A4 page for the Mayor. Matrix S S2.69 (25 Dec 2026): everything on it is read
@@ -1608,6 +1720,7 @@ export class Disasters {
     this.reliefEpoch++;
     this.reliefOps.set(null);
     this.reliefSay.set('');
+    this.reliefFailed.set(false);
   }
   async load() {
     const epoch = ++this.epoch;
