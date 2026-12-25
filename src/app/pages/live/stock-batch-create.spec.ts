@@ -387,6 +387,24 @@ describe('batch code and expiry as people read them (test matrix G, 24 Dec 2026)
     expect(s.page.expiryText('known', '2027-06-30')).toBe('30 Jun 2027');
     expect(s.page.expiryText('not_applicable', null)).toBe('Doesn’t expire');
   });
+  it('follows the newest batch of the item, past the first 50 the server sends (25 Dec 2026)', async () => {
+    const s = setup(),
+      coded = (lot_code: string): StockLot => ({ ...stockLot(lot_code), lot_code });
+    Object.assign(s.stock, {
+      inventory: vi.fn(async (_warehouse: string, _item?: string, cursor?: string) =>
+        cursor
+          ? { items: [coded('FFP-2026-12-C')], next_cursor: null }
+          : { items: Array.from({ length: 50 }, (_, i) => coded('FFP-2025-' + (i + 1))), next_cursor: 'next' },
+      ),
+    });
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    await s.page.select('warehouse', 'item');
+    expect(s.page.suggestedCode()).toBe('FFP-2026-12-D');
+  });
   it('G4.6: tells two codes run together from a code built on the suggestion', () => {
     expect(joinedTail('FFP-2026-12-C', 'FFP-2026-12-CFFP-BEN-A')).toBe('FFP-BEN-A');
     expect(joinedTail('FFP-2026-12-C', 'FFP-2026-12-C2')).toBe('');

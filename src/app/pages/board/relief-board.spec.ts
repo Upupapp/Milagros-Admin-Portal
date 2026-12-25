@@ -88,12 +88,15 @@ async function render(
                 warehouses: warehouses ?? [{ id: 'w1', name: 'Sample warehouse' }],
                 items: [],
               }),
-              inventory: vi.fn((w: string) =>
-                Promise.resolve({
-                  items: warehouses ? lots.filter((l) => (l as { warehouse: { id: string } }).warehouse.id === w) : lots,
-                  next_cursor: null,
-                }),
-              ),
+              // Oldest first, 50 batches to a page at most, as the server sends them.
+              inventory: vi.fn((w: string, _item?: string, cursor?: string) => {
+                const all = warehouses ? lots.filter((l) => (l as { warehouse: { id: string } }).warehouse.id === w) : lots,
+                  from = Number(cursor ?? 0);
+                return Promise.resolve({
+                  items: all.slice(from, from + 50),
+                  next_cursor: from + 50 < all.length ? String(from + 50) : null,
+                });
+              }),
             }
           : {
               context: vi.fn().mockResolvedValue(opts.stock ?? null),
@@ -491,6 +494,29 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     expect(uncounted.textContent).toContain('Not counted yet.');
     expect(el.querySelector('[aria-labelledby="rs-h"]')!.textContent).not.toContain('Not recorded');
     expect(rows.filter((li) => li.querySelector('.bar')).length).toBe(4);
+  });
+  it('counts the newest batch of a warehouse that has had more than 50 (25 Dec 2026)', async () => {
+    const lot = (n: number, balance: object = {}) => ({
+      lot_id: 'lot-' + n,
+      lot_code: 'SAMPLE-' + n,
+      warehouse: { id: 'w1', name: 'Sample warehouse' },
+      item: { id: 'i-' + n, name: 'Sample item ' + n },
+      unit: { unit_code: 'pack', precision: 0 },
+      expiry_kind: 'not_applicable',
+      expires_on: null,
+      opening: { state: 'declared' },
+      balance: { on_hand: '10', reserved: '0', quarantined: '0', available: '10', low_stock: false, ...balance },
+    });
+    const lots = [...Array.from({ length: 50 }, (_, i) => lot(i + 1)), lot(51, { available: '1', on_hand: '1', low_stock: true })];
+    const { el, f } = await render(undefined, [], lots);
+    const block = () => el.querySelector('[aria-labelledby="rs-h"]')!;
+    await until(
+      () => block().querySelectorAll('.bars li').length === 5,
+      () => f.detectChanges(),
+    );
+    expect(block().textContent).toContain('5 of 51 batches in 1 warehouse, most urgent first');
+    expect(block().querySelector('.bars li')!.textContent).toContain('Sample item 51');
+    expect([...el.querySelectorAll('.alerts li')].some((li) => li.textContent!.replace(/\s+/g, ' ').includes('item is low'))).toBe(true);
   });
   it("End-to-end run (22 Dec 2026): reads every warehouse, so a fourth warehouse's low batch is listed and named", async () => {
     const lot = (id: string, w: string, balance: object = {}) => ({

@@ -50,7 +50,17 @@ describe('what is wrong with a move before it is sent (relief stage B, 21 Dec 20
   });
 });
 
-async function setup(opts: { caps?: object; transfer?: () => Promise<unknown>; balance?: () => Promise<StockLot> } = {}) {
+async function setup(
+  opts: {
+    caps?: object;
+    transfer?: () => Promise<unknown>;
+    balance?: () => Promise<StockLot>;
+    /** Every batch of the warehouse, oldest first, and the batch the address names. */
+    lots?: StockLot[];
+    link?: string;
+  } = {},
+) {
+  const lots = opts.lots ?? [lot()];
   const stock = {
     context: vi.fn().mockResolvedValue({
       contract: 'S07-STOCK-1',
@@ -58,7 +68,11 @@ async function setup(opts: { caps?: object; transfer?: () => Promise<unknown>; b
       dependencies: { stock_recording: 'available' },
       warehouses: [wA, wB, wOther],
     }),
-    inventory: vi.fn().mockResolvedValue({ items: [lot()], next_cursor: null }),
+    // 50 batches to a page at most, as the server sends them.
+    inventory: vi.fn(async (_warehouse: string, _item?: string, cursor?: string) => {
+      const from = Number(cursor ?? 0);
+      return { items: lots.slice(from, from + 50), next_cursor: from + 50 < lots.length ? String(from + 50) : null };
+    }),
     balance: vi.fn(opts.balance ?? (() => Promise.resolve(lot()))),
   };
   const move = {
@@ -67,7 +81,10 @@ async function setup(opts: { caps?: object; transfer?: () => Promise<unknown>; b
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ warehouse: 'wa', lot: 'lot-1' }) } } },
+      {
+        provide: ActivatedRoute,
+        useValue: { snapshot: { queryParamMap: convertToParamMap({ warehouse: 'wa', lot: opts.link ?? 'lot-1' }) } },
+      },
       { provide: AccessService, useValue: { current: signal(who), signedIn: signal({ id: 'sa' }), viewingAs: signal(null) } },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
       { provide: ReliefStockApi, useValue: stock },
@@ -82,7 +99,7 @@ async function setup(opts: { caps?: object; transfer?: () => Promise<unknown>; b
     return el.textContent ?? '';
   };
   await until(
-    () => !!fixture.componentInstance.lot(),
+    () => fixture.componentInstance.lots().length > 0 && !fixture.componentInstance.busy(),
     () => render(),
   );
   render();
@@ -157,6 +174,40 @@ describe('Move stock (relief stage B, 21 Dec 2026)', () => {
       'Choose the batch',
       'Sample food pack · SAMPLE-1 · 185 packs free',
     ]);
+  });
+
+  it('offers a batch past the first 50 of its warehouse, also from its link and after a refused move (25 Dec 2026)', async () => {
+    const old = Array.from({ length: 50 }, (_, i) => ({
+      ...lot({ on_hand: '0', reserved: '0', quarantined: '0', available: '0' }),
+      lot_id: 'old-' + i,
+      lot_code: 'OLD-' + i,
+    }));
+    const x = await setup({
+      lots: [...old, { ...lot(), lot_id: 'lot-51', lot_code: 'SAMPLE-51' }],
+      link: 'lot-51',
+      balance: () => Promise.resolve({ ...lot(), lot_id: 'lot-51', lot_code: 'SAMPLE-51' }),
+      transfer: () => Promise.reject(new ApiError(409, 'VERSION_CONFLICT', 'x')),
+    });
+    expect(x.page.lot()?.lot_code).toBe('SAMPLE-51');
+    expect([...x.el.querySelectorAll('select[name=lot] option')].map((o) => o.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'Choose the batch',
+      'Sample food pack · SAMPLE-51 · 185 packs free',
+    ]);
+    x.page.set('to', 'wb');
+    x.page.set('quantity', '10');
+    const read = x.page.lots();
+    await x.page.save();
+    await until(() => x.page.lots() !== read);
+    expect(x.page.lots()).toHaveLength(51);
+    expect(x.page.lot()?.lot_code).toBe('SAMPLE-51');
+  });
+
+  it('says so when the batch its link names is not in the warehouse, instead of an empty choice (25 Dec 2026)', async () => {
+    const x = await setup({ link: 'lot-of-another-warehouse' });
+    expect(x.page.lot()).toBeNull();
+    expect(x.render()).toContain('That batch isn’t in this warehouse’s list. Choose the batch to move.');
+    x.page.pickLot('lot-1');
+    expect(x.render()).not.toContain('That batch isn’t in this warehouse’s list.');
   });
 
   it('resends the same request after an unclear answer, so it is never done twice', async () => {
