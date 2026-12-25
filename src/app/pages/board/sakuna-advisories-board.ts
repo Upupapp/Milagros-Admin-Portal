@@ -132,7 +132,7 @@ const pageIn = (v: string | null | undefined) => (/^[1-9]\d{0,4}$/.test(v ?? '')
     `
     .quiet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22.5rem); gap: var(--s-3); align-items: stretch; }
     @media (max-width: 900px) { .quiet { grid-template-columns: minmax(0, 1fr); } }
-    .qhero { display: flex; align-items: center; gap: var(--s-5); padding: var(--s-6); border-radius: var(--r-xl); border: 1px solid var(--line); background: linear-gradient(135deg, var(--brand-wash), var(--white)); box-shadow: var(--shadow-sm); min-width: 0; }
+    .qhero { display: flex; align-items: center; justify-content: center; gap: var(--s-5); padding: var(--s-6); border-radius: var(--r-xl); border: 1px solid var(--line); background: linear-gradient(135deg, var(--brand-wash), var(--white)); box-shadow: var(--shadow-sm); min-width: 0; }
     .qart { flex: none; width: 6rem; height: 6rem; border-radius: var(--r-xl); display: grid; place-items: center; background: var(--brand-100); color: var(--brand); }
     .qtext { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
     .qkick { font-size: var(--fs-xs); font-weight: 500; color: var(--brand-700); text-transform: uppercase; letter-spacing: .06em; }

@@ -225,7 +225,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
     .howto ol { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: var(--s-3); margin: 0; padding-left: var(--s-5); }
     .howto li span { display: block; font-size: var(--fs-sm); color: var(--muted); }
     .howto .btn { align-self: flex-start; }
-    .pfacts { flex: 1; display: grid; grid-auto-rows: minmax(0, 1fr); gap: var(--s-2); margin: 0; }
+    .pfacts { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--s-2); margin: 0; }
     .pfacts > div { display: flex; flex-direction: column; justify-content: center; gap: var(--s-1); padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--paper); }
     .pfacts dt { font-size: var(--fs-sm); color: var(--muted); }
     .pfacts dd { margin: 0; font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); }

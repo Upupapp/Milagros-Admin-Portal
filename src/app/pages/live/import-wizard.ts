@@ -268,7 +268,8 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
     .steps li { display: inline-flex; align-items: center; gap: var(--s-1); }
     .steps .n { display: inline-flex; align-items: center; justify-content: center; width: var(--s-6); height: var(--s-6); border-radius: 50%; background: var(--slate-50); font-size: var(--fs-xs); }
     .steps li.on { color: var(--ink); font-weight: 500; } .steps li.on .n { background: var(--brand); color: var(--white); } .steps li.done .n { background: var(--brand-50); color: var(--brand-700); }
-    .kinds { border: 0; margin: 0; padding: 0; gap: var(--s-2); }
+    /* The kinds of file share the card's width, not a list down its left edge (25 Dec 2026). */
+    .kinds { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--s-2) var(--s-4); }
     .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .map { display: flex; flex-direction: column; gap: var(--s-2); }

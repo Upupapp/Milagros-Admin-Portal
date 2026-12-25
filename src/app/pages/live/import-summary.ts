@@ -160,7 +160,7 @@ export function countsText(i: Import): string {
     .note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); font-size: var(--fs-sm); } .note.bad { background: var(--rose-50); color: var(--rose); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
     .note ul { margin: var(--s-1) 0 0; padding-left: var(--s-5); }
     .figs { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; }
-    .figs div { min-width: 120px; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); display: flex; flex-direction: column-reverse; }
+    .figs div { flex: 1 1 120px; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); display: flex; flex-direction: column-reverse; }
     .figs dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; } .figs dt { font-size: var(--fs-xs); color: var(--muted); }
     .foot { display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }

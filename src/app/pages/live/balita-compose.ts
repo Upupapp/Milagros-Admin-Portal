@@ -248,7 +248,9 @@ interface Form {
     .head h1 { font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); }
     .st { padding: var(--s-0) var(--s-3); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 500; } .st.slate { background: var(--slate-50); color: var(--slate); } .st.green { background: var(--green-50); color: var(--green); }
     .grid { display: grid; gap: var(--s-3); grid-template-columns: minmax(0, 1fr); align-items: start; }
-    @media (min-width: 1100px) { .grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } .prev { position: sticky; top: var(--s-3); } }
+    @media (min-width: 780px) { .grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } .prev { position: sticky; top: var(--s-3); } }
+    /* Just wide enough for the menu beside the page: the phone keeps its own width, the form takes the rest. */
+    @media (min-width: 1001px) and (max-width: 1099px) { .grid { grid-template-columns: minmax(0, 1fr) 21rem; } }
     .formcol { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
     .card { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4) calc(var(--s-4) + var(--s-0)); min-width: 0; }
     .card h2 { font-size: var(--fs-lg); font-weight: 600; }
@@ -275,7 +277,7 @@ interface Form {
     .kc { display: flex; flex-direction: column; gap: var(--s-0); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--white); color: var(--ink); font-size: var(--fs-sm); cursor: pointer; min-width: 0; }
     .kc span { font-size: var(--fs-xs); color: var(--muted); } .kc.on { background: var(--brand-50); border-color: var(--brand); color: var(--brand-700); } .kc.on span { color: var(--brand-700); }
     .kc:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+    .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); } .two input { min-width: 0; width: 100%; }
     .swrow { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
     .swtext { display: flex; flex-direction: column; gap: var(--s-0); font-size: var(--fs-sm); } .swtext b { font-weight: 600; color: var(--ink); }
     .swmini { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); }

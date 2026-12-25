@@ -244,7 +244,8 @@ const CONTACT = '/sakuna/hotlines/verify/';
     .hsplit > .preview { align-self: start; }
     .howto { flex: 1; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); border: 1px dashed var(--line); background: var(--paper); }
     .howto h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
-    .howto ol { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: var(--s-3); margin: 0; padding-left: var(--s-5); }
+    .howto ol { flex: 1; display: flex; flex-wrap: wrap; gap: var(--s-3); margin: 0; padding: 0; list-style-position: inside; }
+    .howto li { flex: 1 1 12rem; padding: var(--s-3); border-radius: var(--r-md); background: var(--white); }
     .howto li span { display: block; font-size: var(--fs-sm); color: var(--muted); }
     .howto .btn { align-self: flex-start; }
     .list { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }

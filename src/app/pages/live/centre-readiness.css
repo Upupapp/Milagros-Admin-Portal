@@ -141,7 +141,7 @@ a {
 }
 .grid4 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: var(--s-3);
 }
 .grid3 {
@@ -275,6 +275,22 @@ textarea.short {
   gap: var(--s-3);
   min-height: 24rem;
 }
+/* Beside an open declaration the list keeps its own height and stays in view while the declaration scrolls. */
+.rlay.chosen > .rlist {
+  position: sticky;
+  top: var(--s-4);
+  align-self: start;
+  min-height: 0;
+}
+.rlay.chosen > .rlist > .grow {
+  display: none;
+}
+.rsum > .tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rsum > .tiles > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
 .lab {
   margin: 0;
   font-size: var(--fs-sm);
@@ -353,8 +369,8 @@ textarea.short {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: var(--s-1);
 }
 .rcentres:empty {
@@ -467,8 +483,28 @@ textarea.short {
     position: static;
   }
 }
+@container (min-width: 36rem) and (max-width: 62rem) {
+  .rsum > .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rsum > .tiles > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
 @media (max-width: 900px) {
   .rlay {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rlist {
+    min-height: 0;
+  }
+  .rsteps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* An open declaration takes the whole page until its facts table fits beside the list (25 Dec 2026). */
+@media (max-width: 1300px) {
+  .rlay.chosen {
     grid-template-columns: minmax(0, 1fr);
   }
   .rlay.chosen .rlist {
@@ -476,9 +512,6 @@ textarea.short {
   }
   .backlist {
     display: inline-flex;
-  }
-  .rsteps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 /* Readiness checklist (owner, 15 Dec 2026): each room fact is a tick box; ticked is yes, unticked is no, untouched stays unknown. */

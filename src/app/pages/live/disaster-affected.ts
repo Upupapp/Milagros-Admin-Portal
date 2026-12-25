@@ -78,8 +78,14 @@ const fmt = (v: SectorCell | number | null | undefined) => (v === null || v === 
     th { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
     td.num, th.num { font-variant-numeric: tabular-nums; }
     tr.tot td { font-weight: 600; border-bottom: 0; }
-    .kvs { display: flex; flex-wrap: wrap; gap: var(--s-4); margin: 0; }
-    .kvs dt { font-size: var(--fs-xs); color: var(--muted); } .kvs dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; }
+    /* The figure at the tile's far end, so a tile across half the page is not empty beside a single number. */
+    .kvs > div { flex-direction: row; align-items: center; justify-content: space-between; }
+    .kvs dd { font-size: var(--fs-xl); font-weight: 600; }
+    /* Nine short figures a barangay: three to a line, two on a phone, each under its label. */
+    @media (max-width: 960px) {
+      .as-cards.wide tbody tr { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)) !important; gap: var(--s-2) var(--s-4) !important; }
+      .as-cards.wide tbody td:first-child { grid-column: 1 / -1; }
+    }
   `,
 })
 export class DisasterAffectedPage {

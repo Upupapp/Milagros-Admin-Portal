@@ -612,6 +612,10 @@ button.stat:hover {
   border-radius: var(--r-md);
   min-width: 0;
 }
+/* A last tile alone on its row, at three or at two to a row, takes the whole of it. */
+.tiles > :last-child:nth-child(6n + 1) {
+  grid-column: 1 / -1;
+}
 .tiles > div.none {
   border-style: dashed;
   border-color: var(--muted);
@@ -650,6 +654,11 @@ button.stat:hover {
   flex-direction: column;
   gap: var(--s-3);
   font-size: var(--fs-md);
+}
+.need .ticks,
+.gate .ticks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 }
 .ticks li {
   display: flex;

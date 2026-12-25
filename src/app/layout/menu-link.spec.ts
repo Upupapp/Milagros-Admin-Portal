@@ -12,7 +12,7 @@ import { GroupRow } from '../pages/group-row';
 import { Shell } from './shell';
 
 /**
- * The folded side menu (a window under 60rem, 25 Dec 2026): it opens over the page, and works by keyboard alone.
+ * The folded side menu (a window of 1000 px or less, 25 Dec 2026): it opens over the page, and works by keyboard alone.
  *
  * The menu's own link of the page already open (25 Dec 2026): the address is the same, so nothing happened and a search
  * stayed on. It opens the page afresh, and asks first when something typed would be lost.

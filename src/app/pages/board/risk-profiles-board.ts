@@ -199,6 +199,9 @@ const DAY_MS = 86_400_000;
     .kvs.four dd { font-size: var(--fs-xl); font-weight: 600; }
     .kvs.four dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nowrap, .blist .s { white-space: nowrap; }
+    /* Beside the menu on a small laptop the columns wrap, so the last ones are not cut off (25 Dec 2026). */
+    @media (min-width: 1001px) and (max-width: 1100px) { .tlist .tav { display: none; } .tlist .tgo { width: var(--s-5); } }
+    @media (max-width: 1340px) { .tlist .nowrap, .tlist .s { white-space: normal; } .tlist th, .tlist td { padding-inline: var(--s-1); } .tlist.minw { min-width: 0; } }
     .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-3); }
     .bl { display: flex; justify-content: space-between; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink); margin-bottom: var(--s-1); }
     .seg { display: flex; height: 8px; border-radius: var(--r-pill); overflow: hidden; background: var(--slate-50); }

@@ -48,16 +48,16 @@ import { BackLink } from '../back-link';
           </div>
           <app-list-state [loading]="list.loading()" [error]="list.error()" [count]="list.items().length" what="imports" empty="No imports yet. Start one with New import." (retry)="list.retry()" />
           @if (list.items().length) {
-            <div class="scroll-x"><table style="min-width: 720px"><caption class="sr-only">Past imports</caption>
+            <div class="scroll-x fit"><table class="as-cards"><caption class="sr-only">Past imports</caption>
               <thead><tr><th>Import</th><th>File</th><th>Started</th><th>Rows</th><th>State</th></tr></thead>
               <tbody>
                 @for (i of list.items(); track i.id) {
                   <tr>
                     <td><a class="link" [routerLink]="[area.base, i.id]">{{ i.ref }}</a><br /><span class="muted">{{ i.kind_label }}</span></td>
-                    <td>{{ i.filename }}</td>
-                    <td>{{ when(i.created_at) }}<br /><span class="muted">by {{ i.created_by }}</span></td>
-                    <td>{{ counts(i) }}@if (i.status === 'undone') { · undone }</td>
-                    <td>@let s = pill(i); <span [class]="'pill tone-' + s.tone">{{ s.word }}</span><br /><span class="muted">{{ s.when }}</span></td>
+                    <td class="file" data-label="File">{{ i.filename }}</td>
+                    <td data-label="Started"><span>{{ when(i.created_at) }}<br /><span class="muted">by {{ i.created_by }}</span></span></td>
+                    <td data-label="Rows">{{ counts(i) }}@if (i.status === 'undone') { · undone }</td>
+                    <td data-label="State">@let s = pill(i); <span><span [class]="'pill tone-' + s.tone">{{ s.word }}</span><br /><span class="muted">{{ s.when }}</span></span></td>
                   </tr>
                 }
               </tbody>
@@ -67,7 +67,10 @@ import { BackLink } from '../back-link';
       }
     }
   `,
-  styles: [LIST_STYLES, `.hrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); } .hrow h2 { margin: 0; }`],
+  styles: [
+    LIST_STYLES,
+    `.hrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); } .hrow h2 { margin: 0; } .file { overflow-wrap: anywhere; }`,
+  ],
 })
 export class ImportsPage {
   private readonly route = inject(ActivatedRoute);

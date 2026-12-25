@@ -58,7 +58,7 @@ import { Toasts } from '../core/toast';
             <img src="img/seal.png" alt="Seal of the Municipality of Milagros" width="40" height="40" />
             <span><b>Milagros Admin</b><small>Milagros, Masbate</small></span>
           </a>
-          <!-- Only while the menu is folded (under 60rem) and open over the page. -->
+          <!-- Only while the menu is folded (1000 px or less) and open over the page. -->
           <button #menuShut type="button" class="shutmenu" (click)="closeMenu()"><app-icon name="x" [size]="16" />Close</button>
         </div>
         @for (c of clusters(); track c.label) {
@@ -220,10 +220,10 @@ import { Toasts } from '../core/toast';
       .me .who { display: none; }
     }
     /* Live test (25 Dec 2026): the menu folded only under 760 px, but the page needed 560 px beside its 264, so from 761 to
-       about 840 px the whole menu stood above every page and its title began 1,364 px down. It folds under 60rem now, the
-       width at which wide lists become cards too, and opens over the page (it used to push the page, and the Menu button
-       with it, one screen down). The bell and the chats keep their counts in the top bar at every width. */
-    @media (max-width: 960px) {
+       about 840 px the whole menu stood above every page and its title began 1,364 px down. It folds under 1000 px now, so a
+       page beside it never has less than about 700 px, and opens over the page (it used to push the page, and the Menu
+       button with it, one screen down). The bell and the chats keep their counts in the top bar at every width. */
+    @media (max-width: 1000px) {
       .side { display: none; position: fixed; inset: 0 auto 0 0; z-index: 70; width: min(20rem, calc(100% - var(--s-8))); max-width: none; overflow-y: auto; overscroll-behavior: contain; border-right: 0; box-shadow: var(--shadow-lift); }
       .side.open { display: flex; }
       .side > * { flex: none; }
@@ -239,7 +239,7 @@ import { Toasts } from '../core/toast';
       .grow { display: none; }
       .menu { margin-right: auto; }
       .top > .field { order: 8; }
-      .gsearch { order: 9; flex: 1 1 0; min-width: 0; max-width: none; }
+      .gsearch { order: 9; flex: 1 1 7rem; min-width: 7rem; max-width: none; }
       .top > .field { min-width: 0; flex: 0 1 auto; }
       .field select { max-width: 160px; }
     }
@@ -264,7 +264,7 @@ export class Shell {
   protected readonly bar = inject(GroupBar);
   private readonly toasts = inject(Toasts);
   private readonly shut = signal<Record<string, boolean>>({});
-  /** The folded side menu (a window under 60rem) is open over the page. */
+  /** The folded side menu (a window of 1000 px or less) is open over the page. */
   protected readonly menuOpen = signal(false);
   private readonly menuButton = viewChild<ElementRef<HTMLElement>>('menuButton');
   private readonly menuShut = viewChild<ElementRef<HTMLElement>>('menuShut');
