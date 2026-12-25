@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { TableFoot, TableSearch } from './table-tools';
+import { TABLE_STYLES, TableFoot, TableSearch } from './table-tools';
 
 @Component({
   imports: [TableSearch, TableFoot],
@@ -64,5 +64,12 @@ describe('Table toolbar and footer (owner, 12 Dec 2026, option B)', () => {
     other.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }));
     expect(document.activeElement).toBe(other);
     other.remove();
+  });
+
+  it('C7 (25 Dec 2026): on a phone a fact takes one short line, and the arrow none', () => {
+    // The table's own cell padding and lines come first; the phone's rules must stand after them to win.
+    const phone = TABLE_STYLES.split('@media (max-width: 960px)')[1] ?? '';
+    expect(phone).toMatch(/\.tlist td \{ padding-block: 0; border-bottom: 0; \}/);
+    expect(phone).toMatch(/\.tlist td\.tgo \{ display: none; \}/);
   });
 });

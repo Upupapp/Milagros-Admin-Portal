@@ -122,4 +122,12 @@ export const TABLE_STYLES = `
   .tgo { width: var(--s-8); }
   .tgo span { display: grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-sm); color: var(--ink); visibility: hidden; }
   .tlist tbody tr:hover .tgo span, .tlist tbody tr.on .tgo span, .tlist tbody tr:focus-within .tgo span { visibility: visible; background: var(--white); border: 1px solid var(--line); }
+  /* C7 (25 Dec 2026): below 60rem the rows are cards (styles.css, .as-cards.wide). Each fact is one short line in step with
+     the toolbar, and the arrow, seen only under a pointer, takes no line of its own. */
+  @media (max-width: 960px) {
+    .tlist td { padding-block: 0; border-bottom: 0; }
+    .tlist td.tgo { display: none; }
+    .tlist tbody tr { padding-inline: var(--s-4); }
+    .tlist td:first-child { padding-left: var(--s-1); }
+  }
 `;
