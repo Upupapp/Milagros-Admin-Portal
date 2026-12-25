@@ -17,7 +17,7 @@ import {
   noticeLinkOpens,
 } from '../core/staff-notices-api';
 import { Icon, ROW_FILTER_CSS } from '../core/ui';
-import { StaffWorkQueue, WorkCard, ago, cardFromLocal, cardFromServer, kindCounts, kindOf } from '../core/work-items';
+import { StaffWorkQueue, WORK_LIMIT, WorkCard, ago, cardFromLocal, cardFromServer, kindCounts, kindOf } from '../core/work-items';
 import { statusText } from '../core/status';
 import { manilaDay } from '../core/dates';
 import { listHasKey } from '../pages/dialog';
@@ -70,6 +70,9 @@ const VIEWS: { key: BellView; label: string }[] = [
   { key: 'action', label: 'Needs action' },
   { key: 'system', label: 'System' },
 ];
+
+/** Lines the panel draws at most, the newest, so it opens quickly on a slow computer; My work queue has them all. */
+const PANEL_ROWS = 100;
 
 const seenKey = (personId: string) => `milagros.bell.seen.${personId}`;
 function readSeen(personId: string): Set<string> {
@@ -148,6 +151,7 @@ function bellItem(c: WorkCard, server: boolean): BellItem {
           <label class="chk"><input type="checkbox" [checked]="unreadOnly()" (change)="unreadOnly.set($any($event.target).checked)" />Unread</label>
         </div>
         @if (error()) { <p class="note err" role="alert">{{ error() }}</p> }
+        @if (tooMany() && shownView() !== 'system') { <p class="note" role="status">{{ tooMany() }} records are waiting, too many to list here, and the newest may be missing. Look for them on their own pages.</p> }
         @if (shownView() === 'system' && notices.missing()) { <p class="note muted" role="status">{{ missing }}</p> }
         @if (sections().length) {
           <div class="list">
@@ -175,6 +179,7 @@ function bellItem(c: WorkCard, server: boolean): BellItem {
                 }
               </ul>
             }
+            @if (older()) { <p class="note muted">{{ older() }} older {{ older() === 1 ? 'one is' : 'ones are' }} in My work queue.</p> }
           </div>
         } @else if (!error() && !(shownView() === 'system' && notices.missing())) {
           <p class="note muted">{{ loaded() ? emptyText() : 'Loading…' }}</p>
@@ -262,6 +267,8 @@ export class NotificationBell {
   protected readonly loaded = signal(false);
   private readonly workError = signal('');
   private readonly serverItems = signal<BellItem[]>([]);
+  /** How many records wait when that is more than the server lists (it leaves out the newest); 0 when they are all here. */
+  protected readonly tooMany = signal(0);
   private readonly seen = signal<Set<string>>(new Set());
   protected readonly newAtOpen = signal<Set<string>>(new Set());
   private asked = 0;
@@ -330,8 +337,8 @@ export class NotificationBell {
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
 
-  /** What the panel lists for the chosen view and filters, newest first, as Today and Earlier. */
-  protected readonly rows = computed<Row[]>(() => {
+  /** Everything that matches the chosen view and filters, newest first. */
+  private readonly matching = computed<Row[]>(() => {
     const view = this.shownView(),
       kind = this.kind(),
       unread = this.unreadOnly();
@@ -353,6 +360,9 @@ export class NotificationBell {
           }));
     return [...work, ...notes].sort((a, b) => (b.since ?? '').localeCompare(a.since ?? ''));
   });
+  /** What the panel lists: the newest of them, as Today and Earlier. */
+  protected readonly rows = computed(() => this.matching().slice(0, PANEL_ROWS));
+  protected readonly older = computed(() => this.matching().length - this.rows().length);
   protected readonly sections = computed(() => {
     const today = manilaDay(Date.now());
     const out: { label: string; rows: Row[] }[] = [];
@@ -410,13 +420,14 @@ export class NotificationBell {
     if (!this.canQueue()) {
       // Only their notices: My work queue's list is not asked for (the server would refuse it).
       this.serverItems.set([]);
+      this.tooMany.set(0);
       this.workError.set('');
       await notices;
       if (!this.gone) this.loaded.set(true);
       return;
     }
     try {
-      const q = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: 50 } });
+      const q = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: WORK_LIMIT } });
       if (this.gone) return;
       const items = q.items
         .map(cardFromServer)
@@ -424,6 +435,7 @@ export class NotificationBell {
         .map((c) => bellItem(c, true))
         .sort((a, b) => (b.since ?? '').localeCompare(a.since ?? ''));
       this.serverItems.set(items);
+      this.tooMany.set(q.total > q.items.length ? q.total : 0);
       this.workError.set('');
     } catch {
       if (!this.gone && this.open()) this.workError.set('The notifications could not be loaded. Try again in a moment.');

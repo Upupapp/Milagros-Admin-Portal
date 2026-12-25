@@ -76,9 +76,10 @@ const NOTICES = [
 function server(items: StaffWorkItem[], notices: StaffNotice[] | 'missing' = []) {
   let rows = notices === 'missing' ? [] : notices.map((n) => ({ ...n }));
   const get = vi.fn((path: string, opts?: { query?: Record<string, unknown> }) => {
-    if (path === '/staff/work-queue') return Promise.resolve(queue(items));
-    if (notices === 'missing') return Promise.reject(new ApiError(404, 'NOT_FOUND', 'Route GET /staff/notices not found'));
     const q = opts?.query ?? {};
+    // As the server does: the oldest first (as the spec lists them), cut off at the limit asked for, with the full count.
+    if (path === '/staff/work-queue') return Promise.resolve({ ...queue(items.slice(0, Number(q['limit'] ?? 100))), total: items.length });
+    if (notices === 'missing') return Promise.reject(new ApiError(404, 'NOT_FOUND', 'Route GET /staff/notices not found'));
     const counts = Object.fromEntries(NOTICE_CATEGORIES.map((c) => [c, rows.filter((n) => n.category === c && !n.read_at).length]));
     const list = rows.filter((n) => (!q['category'] || n.category === q['category']) && (!q['unread'] || !n.read_at));
     return Promise.resolve({
@@ -161,7 +162,7 @@ describe('the notification bell', () => {
       }),
     ]);
     const { f, el } = await render(api);
-    expect(api.get).toHaveBeenCalledWith('/staff/work-queue', { query: { limit: 50 } });
+    expect(api.get).toHaveBeenCalledWith('/staff/work-queue', { query: { limit: 500 } });
     expect(el.querySelector('.count')!.textContent).toBe('2');
     openPanel(f, el);
     const lines = el.querySelectorAll('#bell-panel li');
@@ -177,6 +178,26 @@ describe('the notification bell', () => {
     f.detectChanges();
     expect(el.querySelector('.count')).toBeNull();
     expect(JSON.parse(localStorage.getItem('milagros.bell.seen.staff-bell')!)).toEqual(['command_incident:c-1', 'verification:v-1']);
+  });
+
+  it('lists a new SOS first, however many older records wait (desk check O1)', async () => {
+    const old = Array.from({ length: 130 }, (_, i) => work({ id: 'v-' + i, ref: 'MM-RES-' + (1000 + i) }));
+    const sos = work({ kind: 'command_incident', id: 'c-9', ref: 'IR-2026-0031', title: 'SOS', since: '2026-11-26T03:00:00Z' });
+    const { f, el } = await render(server([...old, sos]));
+    openPanel(f, el);
+    expect(rows(el)[0]).toContain('IR-2026-0031');
+    // The panel draws the newest hundred; the others are one press away.
+    expect(rows(el)).toHaveLength(100);
+    expect(text(el.querySelector('#bell-panel .list'))).toContain('31 older ones are in My work queue.');
+    expect(text(el.querySelector('#bell-panel'))).not.toContain('too many to list here');
+  });
+
+  it('says the newest may be missing when more records wait than the server lists', async () => {
+    const { f, el } = await render(server(Array.from({ length: 503 }, (_, i) => work({ id: 'v-' + i }))));
+    openPanel(f, el);
+    expect(text(el.querySelector('#bell-panel'))).toContain('503 records are waiting, too many to list here');
+    pickView(f, el, 'System');
+    expect(text(el.querySelector('#bell-panel'))).not.toContain('too many to list here');
   });
 
   it('opens a record from the panel and closes on Escape', async () => {
