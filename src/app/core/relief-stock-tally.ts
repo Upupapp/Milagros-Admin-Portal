@@ -241,10 +241,36 @@ export const LEDGER_PAGES = 40;
 /** A stock record with more entries than {@link LEDGER_PAGES} hold: reading it again gives the same answer. */
 export class LedgerTooLong extends Error {}
 
+/** A stock record as far as it was read, oldest entry first. `next` is where to read on; null at its end. */
+export interface LedgerRead {
+  entries: LedgerEntry[];
+  next: string | null;
+}
+
 /**
- * Every entry of one item's stock record in one warehouse (all its batches, or the one given), read to its end: the server
- * lists the oldest first, so the newest are on the last page.
+ * One item's stock record in one warehouse (all its batches, or the one given), read on from the start or from where the last
+ * reading stopped, {@link LEDGER_PAGES} pages at most. The server lists the oldest first, so the newest are on the last page.
  */
+export async function readLedgerFrom(
+  api: Pick<ReliefStockApi, 'ledger'>,
+  item: string,
+  warehouse: string,
+  lot?: string,
+  from?: string,
+  signal?: AbortSignal,
+): Promise<LedgerRead> {
+  const entries: LedgerEntry[] = [];
+  let cursor = from;
+  for (let page = 0; page < LEDGER_PAGES; page++) {
+    const r = await api.ledger(item, warehouse, lot, cursor, signal);
+    entries.push(...r.items);
+    if (!r.next_cursor) return { entries, next: null };
+    cursor = r.next_cursor;
+  }
+  return { entries, next: cursor ?? null };
+}
+
+/** The whole stock record, for a sum or a check that needs its end: {@link LedgerTooLong} when it is longer than one reading. */
 export async function readLedger(
   api: Pick<ReliefStockApi, 'ledger'>,
   item: string,
@@ -252,15 +278,9 @@ export async function readLedger(
   signal?: AbortSignal,
   lot?: string,
 ): Promise<LedgerEntry[]> {
-  const out: LedgerEntry[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < LEDGER_PAGES; page++) {
-    const r = await api.ledger(item, warehouse, lot, cursor, signal);
-    out.push(...r.items);
-    if (!r.next_cursor) return out;
-    cursor = r.next_cursor;
-  }
-  throw new LedgerTooLong('The stock record is too long to count here.');
+  const r = await readLedgerFrom(api, item, warehouse, lot, undefined, signal);
+  if (r.next) throw new LedgerTooLong('The stock record is too long to count here.');
+  return r.entries;
 }
 
 /** What changed a batch's on hand after a time, in the unit's smallest step ({@link movedSince}). */

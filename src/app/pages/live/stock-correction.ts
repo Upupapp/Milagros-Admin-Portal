@@ -18,7 +18,7 @@ import {
   STOCK_ENTRY_MAX,
 } from '../../core/relief-stock-api';
 import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countText, previewCount } from '../../core/stock-correction-api';
-import { LedgerTooLong, movedSince, readLedger } from '../../core/relief-stock-tally';
+import { LedgerTooLong, movedSince, readLedger, readLedgerFrom } from '../../core/relief-stock-tally';
 import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
 import { dateTime, dayTime, fmtDate, manilaDay, timeOfDay } from '../../core/dates';
 import { Toasts } from '../../core/toast';
@@ -181,12 +181,14 @@ export class StockCorrectionPage {
   private soundFrom = '';
   readonly pending = signal<Pending | null>(null);
   readonly outcome = signal<CorrectionOutcome | null>(null);
+  /** The batch's history after a save, newest first. */
   readonly entries = signal<LedgerEntry[]>([]);
   /** End-to-end run (22 Dec 2026): after a save only the newest entries show, so the page stays about one screen. */
   readonly historyShown = 5;
-  readonly lastEntries = computed(() => this.entries().slice(-this.historyShown));
-  /** The history has more pages than were read (the batch's own page has them all). */
-  readonly historyMore = signal(false);
+  readonly lastEntries = computed(() => this.entries().slice(0, this.historyShown));
+  /** The history is longer than one reading takes, so its newest entries aren't known here; the batch's own page reads on. */
+  readonly historyLong = signal(false);
+  readonly readingHistory = signal(false);
   readonly busy = signal(false);
   readonly writing = signal(false);
   readonly conflict = signal(false);
@@ -748,7 +750,7 @@ export class StockCorrectionPage {
       Number.isFinite(Date.parse(result.server_time))
     );
   }
-  private async accepted(result: CorrectionOutcome, p: Pending) {
+  private accepted(result: CorrectionOutcome, p: Pending) {
     if (!this.retained(p)) return;
     if (!this.matches(result, p)) {
       this.error.set('The saved record does not match the correction you reviewed. Keep its reference; it cannot be replaced.');
@@ -766,7 +768,7 @@ export class StockCorrectionPage {
     this.toasts.success(result.original.changed ? 'Stock correction recorded.' : 'Count recorded with no stock change.');
     // The saved card says what was saved; the toast confirms it. No second line above.
     this.notice.set('');
-    if (this.context()?.capabilities.view_ledger) await this.readLedger();
+    if (this.context()?.capabilities.view_ledger) void this.readHistory();
   }
   async sendOriginal() {
     const p = this.pending();
@@ -799,7 +801,7 @@ export class StockCorrectionPage {
     this.notice.set('');
     try {
       const r = await this.api.correct(p.lot, p.body, dispatchGuard);
-      if (epoch === this.epoch) await this.accepted(r, p);
+      if (epoch === this.epoch) this.accepted(r, p);
     } catch (e) {
       if (epoch === this.epoch) {
         const rejected =
@@ -836,7 +838,7 @@ export class StockCorrectionPage {
     this.error.set('');
     try {
       const r = await this.api.recover(p.body.client_uuid, this.controller?.signal);
-      if (epoch === this.epoch) await this.accepted(r, p);
+      if (epoch === this.epoch) this.accepted(r, p);
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && e.status === 404)
@@ -885,28 +887,30 @@ export class StockCorrectionPage {
         : 'The current batch is loaded. Recount and enter a new count and time before you review a new correction.',
     );
   }
-  private async readLedger() {
-    const l = this.selected();
+  /**
+   * The newest entries under a saved count. The server lists a batch's history oldest first, so it is read to its end: from
+   * the first five pages, "the latest" were old ones once about 125 packs had gone out (25 Dec 2026).
+   */
+  private async readHistory() {
+    const l = this.selected(),
+      saved = this.outcome(),
+      epoch = this.epoch,
+      gone = () => epoch !== this.epoch || saved !== this.outcome();
     if (!l) return;
-    const epoch = this.epoch;
+    this.historyLong.set(false);
+    this.ledgerError.set('');
+    this.readingHistory.set(true);
     try {
-      // The server lists a batch's history oldest first: read up to five pages so the newest entries are the last.
-      let r = await this.stock.ledger(l.item.id, l.warehouse.id, l.lot_id, undefined, this.controller?.signal),
-        items = r.items;
-      for (let page = 1; r.next_cursor && page < 5 && epoch === this.epoch; page++) {
-        r = await this.stock.ledger(l.item.id, l.warehouse.id, l.lot_id, r.next_cursor, this.controller?.signal);
-        items = items.concat(r.items);
-      }
-      if (epoch === this.epoch) {
-        this.entries.set(items);
-        this.historyMore.set(!!r.next_cursor);
-        this.ledgerError.set('');
-      }
+      const r = await readLedgerFrom(this.stock, l.item.id, l.warehouse.id, l.lot_id, undefined, this.controller?.signal);
+      if (gone()) return;
+      this.entries.set(r.next ? [] : r.entries.reverse());
+      this.historyLong.set(!!r.next);
+      this.readingHistory.set(false);
     } catch (e) {
-      if (epoch === this.epoch) {
-        if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        else this.ledgerError.set('Saved, but the stock history couldn’t refresh. Don’t save the count again.');
-      }
+      if (gone()) return;
+      this.readingHistory.set(false);
+      if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+      else this.ledgerError.set('Saved, but the stock history couldn’t refresh. Don’t save the count again.');
     }
   }
 }

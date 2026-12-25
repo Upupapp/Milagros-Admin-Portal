@@ -356,16 +356,16 @@
       }
       @if (entries().length) {
         <app-stock-history [entries]="lastEntries()" />
-        @if (entries().length > historyShown || historyMore()) {
-          <p class="rhint">
-            The last {{ historyShown }} of {{ entries().length }}{{ historyMore() ? ' or more' : '' }} entries.
-            @if (selected(); as l) {
-              <a [routerLink]="['/sakuna/relief-and-logistics/inventory', l.lot_id]">See the batch’s whole history</a>
-            }
-          </p>
-        }
-      } @else {
-        <p>No entries yet. If the count didn’t change, nothing new is recorded.</p>
+      }
+      @if (historyLong() || entries().length > historyShown) {
+        <p class="rhint">
+          {{ historyLong() ? 'This batch’s history is too long to show here.' : 'The last ' + historyShown + ' of ' + entries().length + ' entries.' }}
+          @if (selected(); as l) {
+            <a [routerLink]="['/sakuna/relief-and-logistics/inventory', l.lot_id]">See the batch’s whole history</a>
+          }
+        </p>
+      } @else if (!entries().length && !ledgerError()) {
+        <p>{{ readingHistory() ? 'Reading the history…' : 'No entries yet. If the count didn’t change, nothing new is recorded.' }}</p>
       }
     </section>
   }

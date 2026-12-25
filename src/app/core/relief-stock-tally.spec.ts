@@ -12,6 +12,7 @@ import {
   matchesTally,
   movedSince,
   readLedger,
+  readLedgerFrom,
   stockEvents,
   tallyAddsUp,
   tallyLines,
@@ -302,6 +303,14 @@ describe('Inventory as a plain stock tally: reading the stock record', () => {
     const endless = vi.fn(async () => ({ items: [], next_cursor: 'more', server_time: '' }));
     await expect(readLedger({ ledger: endless }, 'i1', 'w1')).rejects.toBeInstanceOf(LedgerTooLong);
     expect(endless).toHaveBeenCalledTimes(40);
+    // A page that shows the record keeps what was read, and reads on from there.
+    expect((await readLedgerFrom({ ledger: endless }, 'i1', 'w1', 'a')).next).toBe('more');
+    ledger.mockClear();
+    expect(await readLedgerFrom({ ledger }, 'i1', 'w1', 'a', '1')).toMatchObject({ entries: [{}, {}], next: null });
+    expect(ledger.mock.calls.map((c) => c.slice(2, 4))).toEqual([
+      ['a', '1'],
+      ['a', '2'],
+    ]);
   });
 
   it('what went out and came in after a count goes by when it happened, not by when it was saved (25 Dec 2026)', () => {

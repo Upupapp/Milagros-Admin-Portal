@@ -70,7 +70,18 @@ const entry = (n: number, kind: LedgerEntry['kind'] = 'stock_receive'): LedgerEn
     reference: 'DR-2026-' + String(n).padStart(4, '0'),
   }) as LedgerEntry;
 
-async function render(actions: string[], caps: Partial<InventoryContext['capabilities']> = {}, balance?: () => Promise<StockLot>) {
+/** Twelve movements over two server pages, oldest first as the server lists them: four deliveries, then other movements. */
+const twelve = [
+  [entry(1), entry(2), entry(3), entry(4), entry(10, 'stock_reserve'), entry(11, 'stock_reserve')],
+  Array.from({ length: 6 }, (_, i) => entry(12 + i, 'stock_reserve')),
+];
+
+async function render(
+  actions: string[],
+  caps: Partial<InventoryContext['capabilities']> = {},
+  balance?: () => Promise<StockLot>,
+  pages = twelve,
+) {
   const context = {
     contract: 'S07-STOCK-1',
     capabilities: {
@@ -85,14 +96,13 @@ async function render(actions: string[], caps: Partial<InventoryContext['capabil
     warehouses: [lot.warehouse],
     items: [lot.item],
   } as InventoryContext;
-  // Twelve movements over two server pages: four deliveries, then other movements.
-  const all = [entry(1), entry(2), entry(3), entry(4), ...Array.from({ length: 8 }, (_, i) => entry(10 + i, 'stock_reserve'))];
   const stock = {
     context: vi.fn().mockResolvedValue(context),
     balance: vi.fn(balance ?? (async () => structuredClone(lot))),
-    ledger: vi.fn(async (_i: string, _w: string, _l?: string, cursor?: string) =>
-      cursor ? { items: all.slice(6), next_cursor: null, server_time: '' } : { items: all.slice(0, 6), next_cursor: 'p2', server_time: '' },
-    ),
+    ledger: vi.fn(async (_i: string, _w: string, _l?: string, cursor?: string) => {
+      const n = Number(cursor ?? 0);
+      return { items: pages[n]!, next_cursor: n + 1 < pages.length ? String(n + 1) : null, server_time: '' };
+    }),
   };
   const relief = {
     warehouse: vi.fn().mockResolvedValue({ id: 'w1', address: 'Purok 2, beside the barangay hall', active: true }),
@@ -300,22 +310,64 @@ describe('a batch’s own page (master table, Ella, 22 Dec 2026)', () => {
         li.querySelector('small')!.textContent,
       ]),
     ).toEqual([
-      ['1 pack from Sample donor 1 · Ref. DR-2026-0001', '10 Dec 2026'],
-      ['2 packs from Sample donor 2 · Ref. DR-2026-0002', '10 Dec 2026'],
+      ['4 packs from Sample donor 4 · Ref. DR-2026-0004', '10 Dec 2026'],
       ['3 packs from Sample donor 3 · Ref. DR-2026-0003', '10 Dec 2026'],
+      ['2 packs from Sample donor 2 · Ref. DR-2026-0002', '10 Dec 2026'],
     ]);
     expect(t).toContain('1 more in the history below.');
   });
 
-  it('shows the whole history, read page by page from the server, ten entries a page', async () => {
+  /** The amount of each row of the history on screen. */
+  const amounts = (el: HTMLElement) =>
+    [...el.querySelectorAll('app-stock-history tbody tr')].map((tr) => tr.querySelector('th small')!.textContent!.trim());
+
+  it('shows the whole history newest first, read page by page from the server, ten entries a page (25 Dec 2026)', async () => {
     const x = await render(['View']);
     expect(x.stock.ledger).toHaveBeenCalledTimes(2);
     expect(x.page.entries()).toHaveLength(12);
-    expect(x.el.querySelectorAll('app-stock-history tbody tr')).toHaveLength(10);
+    expect(amounts(x.el)).toEqual([17, 16, 15, 14, 13, 12, 11, 10, 4, 3].map((n) => n + ' packs'));
     x.page.histPage.set(1);
     x.fixture.detectChanges();
-    expect(x.el.querySelectorAll('app-stock-history tbody tr')).toHaveLength(2);
-    expect(x.text()).not.toContain('Show older changes');
+    expect(amounts(x.el)).toEqual(['2 packs', '1 pack']);
+    expect(x.text()).not.toContain('Show newer changes');
+  });
+
+  it('a history longer than one reading says its newest changes are missing, and reads on from there', async () => {
+    const x = await render(['View'], {}, undefined, Array.from({ length: 43 }, (_, i) => [entry(i + 1)]));
+    const press = () => {
+      const button = [...x.el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Show newer changes')!;
+      button.click();
+      return until(
+        () => !x.page.readingLedger(),
+        () => x.fixture.detectChanges(),
+      );
+    };
+    expect(x.stock.ledger).toHaveBeenCalledTimes(40);
+    expect(x.text()).toContain('This batch has more than 40 changes. The newest aren’t here yet.');
+    expect(x.text()).toContain('Newer deliveries may not be here yet: see the history below.');
+    expect(amounts(x.el)[0]).toBe('40 packs');
+    // Reading on fails once: what was read stays, and it can be pressed again.
+    x.stock.ledger.mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', 'No reply'));
+    await press();
+    expect(x.text()).toContain('Newer changes could not be read.');
+    expect(amounts(x.el)[0]).toBe('40 packs');
+    await press();
+    expect(amounts(x.el).slice(0, 4)).toEqual(['43 packs', '42 packs', '41 packs', '40 packs']);
+    expect(x.page.entries()).toHaveLength(43);
+    expect(x.text()).not.toMatch(/could not be read|aren’t here yet|may not be here yet/);
+    expect(x.el.querySelector('.rcpts li')!.textContent).toContain('43 packs from Sample donor 43');
+  });
+
+  it('a history that could not be read is not “None yet” under Deliveries received', async () => {
+    const x = await render(['View']);
+    x.stock.ledger.mockRejectedValue(new ApiError(0, 'NETWORK_ERROR', 'No reply'));
+    await x.page.load();
+    await until(
+      () => !x.page.readingLedger(),
+      () => x.fixture.detectChanges(),
+    );
+    expect(x.text()).toContain('The history could not be read.');
+    expect(x.el.querySelector('.rcpts')!.textContent!.trim()).toBe('They could not be read.');
   });
 
   it('offers each task only to someone who can do it, and always the way to its item and warehouse', async () => {

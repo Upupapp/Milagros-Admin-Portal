@@ -468,12 +468,14 @@ describe('Correct a count: end-to-end run (22 Dec 2026)', () => {
   });
 });
 describe('Correct a count after saving: end-to-end run (22 Dec 2026)', () => {
-  it('shows only the last five history entries, oldest pages read first, and links to the whole history', async () => {
+  const entry = (i: number): LedgerEntry => ({ ...correctionEntry(), movement_id: 'movement-' + i, reason: 'Sample entry ' + i });
+  it('shows only the newest five history entries, read to the end of a long history, and links to the whole of it', async () => {
     const s = setup(true);
-    const entry = (i: number): LedgerEntry => ({ ...correctionEntry(), movement_id: 'movement-' + i, reason: 'Sample entry ' + i });
-    s.stock.ledger
-      .mockResolvedValueOnce({ items: [0, 1, 2, 3, 4].map(entry), next_cursor: 'next' })
-      .mockResolvedValueOnce({ items: [5, 6, 7].map(entry), next_cursor: null });
+    // Eight server pages, oldest first: the newest entry is on the last one.
+    s.stock.ledger.mockImplementation(async (_item, _warehouse, _lot, cursor) => {
+      const n = Number(cursor ?? 0);
+      return { items: [entry(n)], next_cursor: n < 7 ? String(n + 1) : null };
+    });
     await ready(s);
     await s.page.submit();
     await until(
@@ -482,13 +484,27 @@ describe('Correct a count after saving: end-to-end run (22 Dec 2026)', () => {
     );
     s.fixture.detectChanges();
     const el = s.fixture.nativeElement as HTMLElement;
-    const rows = [...el.querySelectorAll('app-stock-history tbody tr')].map((r) => r.textContent!);
-    expect(rows.length).toBe(5);
-    expect(rows.some((r) => r.includes('Sample entry 7'))).toBe(true);
-    expect(rows.some((r) => r.includes('Sample entry 2'))).toBe(false);
+    const rows = [...el.querySelectorAll('app-stock-history tbody tr')].map((r) => /Sample entry \d/.exec(r.textContent!)?.[0]);
+    expect(rows).toEqual([7, 6, 5, 4, 3].map((n) => 'Sample entry ' + n));
     expect(el.textContent).toContain('The last 5 of 8 entries.');
     const whole = [...el.querySelectorAll('a')].find((a) => a.textContent?.includes('See the batch’s whole history'));
     expect(whole?.getAttribute('href')).toBe('/sakuna/relief-and-logistics/inventory/lot');
+  });
+  it('never calls old entries the latest: a history too long to read here is said, with the way to all of it (25 Dec 2026)', async () => {
+    const s = setup(true),
+      el = s.fixture.nativeElement as HTMLElement;
+    s.stock.ledger.mockImplementation(async () => ({ items: [entry(0)], next_cursor: 'more' }));
+    await ready(s);
+    await s.page.submit();
+    await until(
+      () => s.page.historyLong(),
+      () => s.fixture.detectChanges(),
+    );
+    s.fixture.detectChanges();
+    expect(el.querySelector('app-stock-history')).toBeNull();
+    expect(el.textContent).toContain('This batch’s history is too long to show here.');
+    expect(el.textContent).not.toContain('No entries yet');
+    expect([...el.querySelectorAll('a')].some((a) => a.textContent?.includes('See the batch’s whole history'))).toBe(true);
   });
 });
 
