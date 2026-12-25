@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
 import { AlertsApi, CanonicalAlert, everyAdvisory, writtenBy } from '../../core/alerts-api';
+import { ApiError } from '../../core/api-client';
 import { bareBarangay, barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
@@ -12,6 +13,7 @@ import { CoordinationApi, CoordinationContact, waitsForApp } from '../../core/co
 import { DamageApi, DamageAssessment, allDamageAssessments } from '../../core/damage-api';
 import { ago, instant, manilaDay } from '../../core/dates';
 import { Disaster, PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
+import { EvacuationApi } from '../../core/evacuation-api';
 import { BarangayIds, typeLabel } from '../../core/incident-register-api';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NORMAL_TRANSFER_CONTRACT } from '../../core/normal-transfer-types';
@@ -32,9 +34,22 @@ import { OverviewBlock } from './overview-block';
  *
  * DMG-4 (25 Dec 2026): damage reports returned for correction wait here too, for the staff who edit them: until one is fixed and
  * validated again its families are in no total. They are their own kind and group, so the Approvals figure still counts its own list.
+ *
+ * C10 (25 Dec 2026): so does help a family asked for in the app, for the staff who record assistance: it showed on that one family's
+ * page only, so nobody was told.
  */
 export type WaitingKind =
-  'closures' | 'handovers' | 'advisories' | 'contacts' | 'readiness' | 'preparedness' | 'damage' | 'corrections' | 'makeup' | 'transfers';
+  | 'closures'
+  | 'handovers'
+  | 'advisories'
+  | 'contacts'
+  | 'readiness'
+  | 'preparedness'
+  | 'damage'
+  | 'corrections'
+  | 'makeup'
+  | 'transfers'
+  | 'help';
 
 /** Each list's name (the Show filter and the notes), and the short word a row carries. */
 export const WAITING_KINDS: {
@@ -53,13 +68,15 @@ export const WAITING_KINDS: {
   { key: 'corrections', label: 'Damage reports to correct', word: 'Damage report', group: 'corrections' },
   { key: 'makeup', label: 'Make-up packs to approve', word: 'Make-up pack', group: 'approvals' },
   { key: 'transfers', label: 'Families on their way to your center', word: 'Transfer', group: 'evacuees' },
+  { key: 'help', label: 'Help asked in the app', word: 'Help asked', group: 'evacuees' },
 ];
 const KIND = Object.fromEntries(WAITING_KINDS.map((k) => [k.key, k])) as Record<WaitingKind, (typeof WAITING_KINDS)[number]>;
 /** At most this many centers' readiness records, and make-up packs' decisions, are read (one read each). */
 export const WAITING_MAX_READS = 40;
-/** The server lists the oldest first, 25 handovers or 20 requests a page: read on until the newest are in, up to these. */
+/** The server lists the oldest first, 25 handovers, 20 relief or 50 help requests a page: read on until the newest are in, up to these. */
 const HANDOVER_PAGES = 20,
-  REQUEST_PAGES = 25;
+  REQUEST_PAGES = 25,
+  HELP_PAGES = 20;
 /** A disaster completed this recently still has its damage reports to validate. */
 const DAMAGE_AFTER_DAYS = 30;
 const DAY = 86_400_000;
@@ -83,6 +100,11 @@ export interface WaitingRow {
   fragment?: string;
 }
 const plural = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many);
+/** The first words of what a family wrote, on one line and cut at a word; its page has the rest. */
+function firstWords(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return '“' + (line.length > 90 ? line.slice(0, 91).replace(/\s\S*$/, '') + '…' : line) + '”';
+}
 async function inBatches<T, R>(items: T[], size: number, run: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = [];
   for (let i = 0; i < items.length; i += size) out.push(...(await Promise.all(items.slice(i, i + size).map(run))));
@@ -137,6 +159,7 @@ export function waitingAccess(me: Person, mode: 'api' | 'local'): Record<Waiting
     corrections: sub('damage-and-needs') && may('Damage & needs', 'Edit assessment') && canReadDisasters(me),
     makeup: sub('relief-and-logistics') && may('Relief & logistics', 'Approve make-up packs'),
     transfers: mode === 'api' && sub('evacuee-monitoring') && may('Evacuee monitoring', 'Receive evacuation'),
+    help: mode === 'api' && sub('evacuee-monitoring') && may('Evacuee monitoring', 'Record evacuee assistance'),
   };
 }
 
@@ -158,6 +181,7 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
   private readonly intakes = inject(ReliefIntakeApi);
   private readonly coverage = inject(ReliefCoverageApi);
   private readonly transfersApi = inject(NormalTransferApi);
+  private readonly evacuation = inject(EvacuationApi);
 
   /** When the lists were read (for "waiting over a day"). */
   readonly now = signal(Date.now());
@@ -200,6 +224,7 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
     for (const kind of ['damage', 'corrections'] as const) run(kind, async () => damageRows(kind, await reports!));
     run('makeup', () => this.readMakeup(s));
     run('transfers', () => this.readTransfers(s));
+    run('help', () => this.readHelp(s));
   }
 
   /** Closures proposed by someone else (the person who proposed one may not approve it). */
@@ -548,6 +573,40 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
   }
 
   /**
+   * C10 (25 Dec 2026): help families asked for in the app, until assistance is recorded for them; each opens the family's page,
+   * where that is done. A page can be empty with more behind it (answered ones are passed over), so only its end ends the
+   * reading. An older server has no such list: null, never an empty one.
+   */
+  private async readHelp(s: AbortSignal) {
+    const rows: WaitingRow[] = [];
+    let cursor: string | undefined,
+      more = false;
+    try {
+      for (let page = 0; page < HELP_PAGES; page++) {
+        const p = await this.evacuation.openRequests(cursor, s);
+        for (const r of p.items)
+          rows.push({
+            key: 'help:' + r.id,
+            kind: 'help',
+            item: r.family_name,
+            what: firstWords(r.request),
+            where: r.centre_names.join(' and ') || 'Not in a center now',
+            barangays: [],
+            since: r.created_at,
+            link: ['/sakuna/evacuee-monitoring/family', r.aggregate_id],
+          });
+        if (!p.next_cursor) break;
+        cursor = p.next_cursor;
+        more = page === HELP_PAGES - 1;
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+    return { rows, note: more ? 'Help asked in the app: only the oldest ' + rows.length + ' were read.' : '' };
+  }
+
+  /**
    * The disasters whose damage reports may wait: the open ones, then those completed in the last weeks. A report sent before
    * the end can still be validated after it, and left this list on the day its disaster was completed (O4, 25 Dec 2026).
    */
@@ -599,7 +658,7 @@ export function waitingShown(rows: WaitingRow[], barangay: string, show: string,
           <thead><tr><th scope="col">Item</th><th scope="col">What is asked</th><th scope="col">Where</th><th scope="col">Waiting</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
           <tbody>@for (r of paged().rows; track r.key) {
             <tr><td><span class="nm"><span class="it">{{ r.item }}</span><span class="kw">{{ word(r) }}</span></span></td>
-              <td data-label="What is asked">{{ r.what }}</td><td data-label="Where">{{ r.where }}</td>
+              <td data-label="What is asked"><span class="wd">{{ r.what }}</span></td><td data-label="Where">{{ r.where }}</td>
               <td data-label="Waiting">@if (r.since) { @if (old(r)) { <span class="pill plain tone-gold">{{ since(r) }}</span> } @else { {{ since(r) }} } } @else { <span class="muted">Now</span> }</td>
               <td class="act"><a class="btn small" [routerLink]="r.link" [queryParams]="r.query ?? null" [fragment]="r.fragment" [attr.aria-label]="'Open ' + r.item">Open</a></td></tr>
           }</tbody>
@@ -619,6 +678,8 @@ export function waitingShown(rows: WaitingRow[], barangay: string, show: string,
     .wt .nm { display: flex; flex-direction: column; gap: var(--s-0); }
     .wt .it { font-weight: 500; color: var(--ink); }
     .wt .kw { font-size: var(--fs-xs); color: var(--muted); }
+    /* A family's own words can hold a long run without a space (a link). */
+    .wt .wd { overflow-wrap: anywhere; }
     .wt td.act { text-align: right; white-space: nowrap; }
     .again { align-self: flex-start; }
   `,

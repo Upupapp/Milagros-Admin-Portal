@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../core/api-client';
 import { until } from '../../../testing/until';
-import { ListReader, PASS_LIMIT_MS, RunList } from './list-reader';
+import { ListRead, ListReader, PASS_LIMIT_MS, RunList } from './list-reader';
 
 /**
  * Desk check O2 (25 Dec 2026): the lists behind "Waiting for me" and Upkeep were read once, so a page left open said that nothing
@@ -13,7 +13,7 @@ interface Row {
   kind: Kind;
   key: string;
 }
-type Read = () => Promise<{ rows: Row[]; note?: string }>;
+type Read = () => ListRead<Row>;
 const row = (kind: Kind, key: string): Row => ({ kind, key });
 
 class Lists extends ListReader<Kind, Row> {
@@ -99,6 +99,19 @@ describe('the lists behind the Sakuna overview’s Waiting for me and Upkeep', (
     await until(() => !r.loading().length);
     expect(r.kinds().map((k) => k.key)).toEqual(['closures']);
     expect([r.notes(), r.failed()]).toEqual([[], false]);
+  });
+
+  it('C10 (25 Dec 2026): a list this server doesn’t have yet is left out, not called empty or failed, and shows once the server has it', async () => {
+    const r = lists();
+    r.handovers.mockImplementation(async () => null);
+    r.load();
+    await until(() => !r.loading().length);
+    expect(r.kinds().map((k) => k.key)).toEqual(['closures']);
+    expect([keys(r), r.notes(), r.failed()]).toEqual([['c1'], [], false]);
+    r.handovers.mockImplementation(async () => ({ rows: [row('handovers', 'h1')] }));
+    expect(await r.again()).toBe(true);
+    expect(r.kinds().map((k) => k.key)).toEqual(['closures', 'handovers']);
+    expect(keys(r)).toEqual(['c1', 'h1']);
   });
 
   it('on a line that hangs, "Still reading" ends in a list that could not be read', async () => {
