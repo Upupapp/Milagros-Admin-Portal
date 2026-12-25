@@ -1,21 +1,24 @@
 <app-reports-head selected="reports" [canMake]="permission('Generate reports')" (make)="startMake()">
 @if(canView()&&report();as r){
-<label class="vfield"><span>Compare with</span><select aria-label="Compare with an earlier report" [disabled]="busy()||writing()" (change)="compare($any($event.target).value)"><option value="" [selected]="!comparisonId()">{{comparable().length?'None':'No earlier one'}}</option>@for(o of comparable();track o.id){<option [value]="o.id" [selected]="o.id===comparisonId()">{{when(o.created_at)}}</option>}</select></label>
+<label class="vfield"><span>Compare with</span><select aria-label="Compare with an earlier report" [disabled]="busy()||writing()" (change)="compare($any($event.target).value)"><option value="" [selected]="!comparisonId()">{{comparable().length?'None':listFailure()&&!listAt()?'Not read':'No earlier one'}}</option>@for(o of comparable();track o.id){<option [value]="o.id" [selected]="o.id===comparisonId()">{{when(o.created_at)}}</option>}</select></label>
 <button type="button" class="act" (click)="pop.set('details')"><app-icon name="info" [size]="16" />Details</button>
 <app-action-menu class="end" [label]="permission('Export reports') ? 'Download' : 'Print'" [icon]="permission('Export reports') ? 'download' : 'print'"><button type="button" (click)="printReport()">Print</button>@if(permission('Export reports')){<button type="button" [disabled]="busy()||writing()" (click)="export('xlsx')">Excel</button><button type="button" [disabled]="busy()||writing()" (click)="export('json')">Data file</button>}</app-action-menu>
 }@else if(canView()&&context()?.events?.length){
 <label class="vfield"><span>Disaster</span><select aria-label="Disaster" (change)="pickEvent($any($event.target).value)">@if(!scope()?.event_id){<option value="" selected>Choose the disaster</option>}@for(e of context()!.events;track e.id){<option [value]="e.id" [selected]="e.id===scope()?.event_id">{{eventLabel(e)}}</option>}</select></label>
 <label class="vfield"><span>Barangay</span><select aria-label="Barangay" (change)="pickArea($any($event.target).value)"><option value="" [selected]="!area()">All {{context()!.barangays.length}}</option>@if(area()==='some'){<option value="some" selected>{{scope()!.barangay_ids.length}} barangays</option>}@for(b of context()!.barangays;track b.id){<option [value]="b.id" [selected]="b.id===area()">{{b.name}}</option>}</select></label>
 @if(!allOffices()){<button type="button" class="act" (click)="everyOffice()">Show every office</button>}
+<app-as-of [at]="listAt()" [busy]="busy()||writing()" label="Refresh the reports" (again)="loadLibrary()" />
 }
 </app-reports-head>
 
 <!-- What went wrong, or a note: on the page, or inside the pop-up while one is open. -->
-<ng-template #said>@if(linkNote()){<p class="say" role="status">{{linkNote()}}</p>}@if(error()){<p class="say bad" role="alert" data-reveal>{{error()}}</p>}@if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}</ng-template>
+<ng-template #said>@if(linkNote()){<p class="say" role="status">{{linkNote()}}</p>}@if(error()&&(context()||busy()||pop())){<p class="say bad" role="alert" data-reveal>{{error()}}</p>}@if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}</ng-template>
 <ng-template #offices>@if((context()?.offices?.length??0)>1){<div class="field"><span>Offices</span><fieldset class="checks"><legend class="sr-only">Offices</legend>@for(o of context()!.offices;track o.id){<label class="check"><input type="checkbox" [ngModel]="params().office_ids.includes(o.id)" (ngModelChange)="toggleScope('office_ids',o.id,$event)" />{{o.name}}</label>}</fieldset></div>}</ng-template>
 
 @if(!canView()){<p class="say">This page needs Reports &amp; executive access. Ask an administrator for it.</p>}@else{
 @if(!pop()){<ng-container [ngTemplateOutlet]="said" />}
+<!-- P3-7 (26 Dec 2026): a read of the saved reports that failed leaves the cards, and says from when they are. -->
+@if(listFailure()&&!pop()&&(!report()||!listAt())){<p class="say bad" role="alert">{{report()?'The earlier reports could not be read, so this one can’t be compared now. ':''}}{{listFailure()}} <button type="button" class="btn small" [disabled]="busy()||writing()" (click)="loadLibrary()">Try again</button></p>}
 @if(report();as r){@if(shown();as v){
 @if(compareSay()){<p class="say" role="status">{{compareSay()}}</p>}
 @if(v.empty){<p class="say">{{gaps()||'Some records were not in the maker’s access, so this report has no figures from them.'}}</p>}
@@ -45,17 +48,17 @@
 </div>}}
 @else if(context()||busy()){
 @if(context()&&!context()!.events.length){<p class="say">No disaster yet. Reports are filed under a disaster; add one in Damage &amp; needs.</p>}
-@if(listSay()&&!busy()){<p class="say" role="status">{{listSay()}}</p>}
-@if(context()&&!busy()&&!reports().length&&!listRefused()){<app-office-assignment-hint domain="report" />}
+@if(listSay()){<p class="say" role="status">{{listSay()}}</p>}
+@if(context()&&(!busy()||listAt())&&!reports().length&&!listRefused()&&!listFailure()){<app-office-assignment-hint domain="report" />}
 <div class="rx" [attr.aria-busy]="busy()">@for(t of tiles();track t.id){<section class="c kt" [attr.aria-label]="t.label"><header><span class="ico"><app-icon [name]="t.icon" [size]="20" /></span><h2>@if(t.latest;as r){<button type="button" class="hit" (click)="show(r.id)">{{t.label}}</button>}@else{{{t.label}}}</h2>@if(t.latest){<app-icon name="chevron" [size]="18" />}</header><p class="kfor">{{t.files}}</p>
 @if(t.tile;as x){<p class="big"><b>{{x.value}}</b> {{x.words}}</p><div class="thin" aria-hidden="true">@for(s of x.bar;track $index){<i [class]="s.tone" [style.flex-grow]="s.grow"></i>}</div><div class="foot"><span>{{when(t.latest!.created_at)}}</span>@if(t.earlier){<button type="button" class="lk" (click)="earlierKind.set(t.id);pop.set('earlier')">{{t.earlier}}</button>}@if(t.id==='situation'&&sitrep();as sr){<a class="lk" [routerLink]="sr.link">SitRep {{sr.number}}</a>}</div>}
-@else if(t.id==='situation'&&sitrep();as sr){<p class="big"><b class="words">SitRep {{sr.number}}</b> saved {{when(sr.created_at)}}</p><div class="thin" aria-hidden="true"></div><div class="foot"><a class="lk" [routerLink]="sr.link">Open SitRep {{sr.number}}</a>@if(permission('Generate reports')&&!busy()){<button type="button" class="lk" (click)="startMake(t.id)">+ Make this report</button>}</div>}
-@else{<p class="big"><b class="words">{{busy()?'Loading…':listRefused()?'Not shown':'No report yet'}}</b>@if(!busy()&&!listRefused()){ {{noneFor()}} }</p><div class="thin" aria-hidden="true"></div><div class="foot">@if(permission('Generate reports')&&context()?.events?.length&&!busy()){<button type="button" class="lk" (click)="startMake(t.id)">+ Make this report</button>}</div>}</section>}</div>}
-@else{<p class="say">The reports did not load. <button type="button" class="btn small" (click)="load()">Try again</button></p>}
+@else if(t.id==='situation'&&sitrep();as sr){<p class="big"><b class="words">SitRep {{sr.number}}</b> saved {{when(sr.created_at)}}</p><div class="thin" aria-hidden="true"></div><div class="foot"><a class="lk" [routerLink]="sr.link">Open SitRep {{sr.number}}</a>@if(permission('Generate reports')&&(!busy()||listAt())){<button type="button" class="lk" (click)="startMake(t.id)">+ Make this report</button>}</div>}
+@else{<p class="big"><b class="words">{{noReport()}}</b>@if(noReport()==='No report yet'){ {{noneFor()}} }</p><div class="thin" aria-hidden="true"></div><div class="foot">@if(permission('Generate reports')&&context()?.events?.length&&(!busy()||listAt())){<button type="button" class="lk" (click)="startMake(t.id)">+ Make this report</button>}</div>}</section>}</div>}
+@else{<p class="say bad" role="alert">The reports did not load. {{error()}} <button type="button" class="btn small" (click)="load()">Try again</button></p>}
 }
 
 @if(pop()==='make'){<app-report-pop heading="New report" [form]="true" (closed)="closePop()"><ng-container [ngTemplateOutlet]="said" />
-@if(!context()?.events?.length){<p class="say">No disaster yet. Reports are filed under a disaster; add one in Damage &amp; needs.</p>}
+@if(context()&&!context()!.events.length){<p class="say">No disaster yet. Reports are filed under a disaster; add one in Damage &amp; needs.</p>}
 <fieldset class="form" [disabled]="busy()||writing()"><fieldset class="kinds"><legend class="sr-only">Kind of report</legend>@for(k of kinds;track k.id){<label><input type="radio" name="report-kind" [value]="k.id" [checked]="k.id===params().kind" (change)="setKind(k.id)" /><span class="ico"><app-icon [name]="k.icon" [size]="18" /></span>{{k.label}}</label>}</fieldset>
 @if(takesNumber();as n){<p class="say" role="status">{{n}} The SitRep itself is made on @if(params().event_id){<a class="lk" [routerLink]="['/sakuna/disasters',params().event_id]" [queryParams]="{tab:'sitreps'}">the disaster’s page</a>}@else{the disaster’s page}.</p>}
 <div class="g2"><label class="field">Disaster<span class="req-mark" aria-hidden="true">*</span><select name="report-event" aria-required="true" [ngModel]="params().event_id" (ngModelChange)="setParam('event_id',$event)">@if(!params().event_id){<option value="">Choose the disaster</option>}@for(e of context()?.events??[];track e.id){<option [value]="e.id">{{eventLabel(e)}}</option>}</select></label>

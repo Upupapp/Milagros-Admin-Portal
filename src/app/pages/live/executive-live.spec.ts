@@ -851,6 +851,95 @@ describe('Reports: six cards, one place to make a report', () => {
       }
     });
   });
+  describe('P3-7 (26 Dec 2026): Refresh', () => {
+    const down = () => new ApiError(503, 'UNAVAILABLE', 'x');
+    const again = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('button[aria-label="Refresh the reports"]');
+    const alerts = (el: HTMLElement) => Array.from(el.querySelectorAll('[role="alert"]')).map(words);
+    const figures = (el: HTMLElement) => Array.from(el.querySelectorAll('.kt .big')).map(words);
+
+    it('brings in a report a colleague just made, and the cards stay while it is read', async () => {
+      const { page, el, api, fixture, settle } = await library([saved('a', 'damage', 1)]);
+      expect(words(el.querySelector('app-as-of'))).toMatch(/^As of \d{1,2}:\d\d [AP]M$/);
+      const before = figures(el);
+      let answer!: () => void;
+      const held = new Promise<void>((done) => (answer = done));
+      api.list.mockImplementationOnce(async () => {
+        await held;
+        return { items: [saved('a', 'damage', 1), saved('b', 'situation', 2)], next_cursor: null };
+      });
+      again(el)!.click();
+      fixture.detectChanges();
+      expect(again(el)!.disabled).toBe(true);
+      expect(figures(el)).toEqual(before);
+      answer();
+      await settle();
+      expect(page.reports().map((r) => r.id)).toEqual(['b', 'a']);
+      expect(el.querySelectorAll('.kt .hit')).toHaveLength(2);
+      expect(again(el)!.disabled).toBe(false);
+    });
+    it('that fails keeps the cards and says from when they are, with one "Try again" that works', async () => {
+      const { page, el, api, settle } = await library([saved('a', 'damage', 1)]);
+      const before = figures(el);
+      api.list.mockRejectedValueOnce(down());
+      again(el)!.click();
+      await settle();
+      expect(figures(el)).toEqual(before);
+      expect(page.reports().map((r) => r.id)).toEqual(['a']);
+      expect(alerts(el)).toEqual([expect.stringMatching(/What you see is from .+ [AP]M\. Try again$/)]);
+      press(el, 'Try again');
+      await settle();
+      expect(alerts(el)).toEqual([]);
+    });
+    it('another disaster takes the cards of the one before away at once; one never read says "Not shown", not "No report yet"', async () => {
+      const { el, api, fixture, settle } = await library([saved('a', 'damage', 1)], {}, [], {
+        events: [
+          { id: 'event', name: 'Synthetic event', started_on: '2026-10-15' },
+          { id: 'older', name: 'Synthetic older event', started_on: '2026-09-01' },
+        ],
+      });
+      api.list.mockRejectedValueOnce(down());
+      const box = el.querySelector<HTMLSelectElement>('select[aria-label="Disaster"]')!;
+      box.value = 'older';
+      box.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(figures(el)).toEqual(Array(6).fill('Loading…'));
+      await settle();
+      expect(figures(el)).toEqual(Array(6).fill('Not shown'));
+      expect(again(el)).toBeNull();
+      expect(alerts(el)).toHaveLength(1);
+      expect(alerts(el)[0]).not.toContain('What you see is from');
+      press(el, 'Try again');
+      await settle();
+      expect(el.querySelectorAll('.kt .hit')).toHaveLength(1);
+      expect(alerts(el)).toEqual([]);
+    });
+    it('improvements that can’t be counted again keep their number, and the page says from when it is', async () => {
+      const { el, api, settle } = await library([saved('r', 'afteraction', 1)], {}, [plan('p', 'open', '2026-12-01')]);
+      const before = figures(el);
+      api.improvements.mockRejectedValueOnce(down());
+      again(el)!.click();
+      await settle();
+      expect(figures(el)).toEqual(before);
+      expect(alerts(el)).toEqual([
+        expect.stringMatching(/^The improvements could not be counted again\. What you see is from .+ [AP]M\. Try again$/),
+      ]);
+    });
+    it('an open report whose earlier ones can’t be read says so beside "Compare with"', async () => {
+      const { el, api, fixture, settle, params } = await library([saved('r', 'damage', 2), saved('before', 'damage', 1)]);
+      const other = saved('r', 'damage', 2);
+      other.manifest.params.event_id = 'older';
+      api.get.mockResolvedValueOnce(other);
+      api.list.mockRejectedValueOnce(down());
+      params.next(convertToParamMap({ snapshot: 'r' }));
+      await until(
+        () => alerts(el).length > 0,
+        () => fixture.detectChanges(),
+      );
+      await settle();
+      expect(alerts(el)).toEqual([expect.stringMatching(/^The earlier reports could not be read, .+ Try again$/)]);
+      expect(words(el.querySelector('select[aria-label="Compare with an earlier report"]'))).toBe('Not read');
+    });
+  });
   it('offers only earlier reports of the same kind, area and length to compare with', async () => {
     const longer = saved('longer', 'damage', 1);
     longer.manifest.params.from = '2026-10-10T00:00:00Z';
