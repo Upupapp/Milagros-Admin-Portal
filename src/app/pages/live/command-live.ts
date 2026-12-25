@@ -628,6 +628,8 @@ export class LiveCommandPage {
   readonly error = signal('');
   /** N10: the address leads to no report (or response team): `app-not-here` in place of the page, with the way back. */
   readonly missing = signal(false);
+  /** The report or team in the address is not in this person's access: only someone else can change that (25 Dec 2026). */
+  readonly notMine = signal(false);
   readonly notice = signal('');
   /**
    * E2E (10 Dec 2026): the last action's result, shown in the card where it was done (a toast alone was missed: a
@@ -2933,6 +2935,7 @@ export class LiveCommandPage {
     this.typed.keep();
     this.admissionDraft.set(emptyAdmissionDraft());
     this.missing.set(false);
+    this.notMine.set(false);
     this.queueRead = null;
     this.queueCycle = 0;
     this.queueSize = null;
@@ -3181,6 +3184,7 @@ export class LiveCommandPage {
     // them, and so does a failed read (owner: old figures must never pass for current ones).
     this.error.set('');
     this.missing.set(false);
+    this.notMine.set(false);
     this.busy.set(true);
     // N10: true only while the report or team in the address is being read, so only that read can say it is not there.
     let opening = false;
@@ -3264,7 +3268,10 @@ export class LiveCommandPage {
       if (epoch === this.epoch && (e as Error)?.name !== 'AbortError') {
         if (this.view === 'command') this.overview.set(null);
         if (opening && noSuchRecord(e)) this.missing.set(true);
-        else this.handle(e);
+        else {
+          this.handle(e);
+          this.notMine.set(opening && e instanceof ApiError && e.status === 403);
+        }
       }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
