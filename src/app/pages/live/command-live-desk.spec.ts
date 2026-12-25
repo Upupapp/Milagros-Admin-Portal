@@ -538,6 +538,59 @@ describe('R2 and RG4h: a new report whose answer got lost', () => {
   });
 });
 
+describe('Browser test RG10b: a photo that is not on the report is seen where the person stands', () => {
+  const photo = (name: string, type = 'image/jpeg') => new File(['SAMPLE'], name, { type });
+  const choose = (page: LiveCommandPage, ...list: File[]) =>
+    page.chooseFiles({ target: { files: list } } as unknown as Event, 'assessment');
+  it.each(['intake', 'response', 'closure'])('%s: one of the wrong kind brings its words, and what to do, into view', async (view) => {
+    const { el, page, tick } = await render(view, view === 'intake' ? { id: '' } : { start: report({ phase: 'responding' }) });
+    await choose(page, photo('IMG_2041.HEIC', 'image/heic'));
+    await until(() => !!page.error() && document.activeElement === el.querySelector('[data-reveal]'), tick);
+    expect(document.activeElement!.textContent).toBe(
+      'Not added: IMG_2041.HEIC. Proof can be a JPEG, PNG, WebP, MP4 or PDF file of up to 10 MB. ' +
+        'For an iPhone photo (HEIC), add a screenshot of it instead.',
+    );
+  });
+  it('one that could not be uploaded: its card comes into view under the form, not as a second step behind Next', async () => {
+    const upload = vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', 'offline'));
+    const { el, page, tick } = await render('intake', { id: '', api: { upload } });
+    const card = () => el.querySelector<HTMLElement>('#files-left');
+    await choose(page, photo('roof.jpg'));
+    await until(() => !!card() && document.activeElement === card(), tick);
+    expect(card()!.textContent).toContain('Files not uploaded');
+    expect(card()!.textContent).toContain("roof.jpg · Report · The server can't be reached.");
+    expect(card()!.style.display).toBe('');
+    expect(el.querySelector('app-page-parts .steps')).toBeNull();
+    expect(button(card()!, 'Retry the uploads')).toBeTruthy();
+  });
+  it('the same photo picked twice is said; a sixth one is told that five is the most', async () => {
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('SAMPLE'))))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    const upload = vi.fn().mockResolvedValue({
+      id: 'up1',
+      mime: 'image/jpeg',
+      size: 6,
+      sha256: hash,
+      original_name: 'roof.jpg',
+      scan_status: 'clean',
+      attached: false,
+    });
+    const { page } = await render('intake', { id: '', api: { upload } });
+    await choose(page, photo('roof.jpg'));
+    expect(page.fields().evidence_ids).toEqual(['up1']);
+    await choose(page, photo('roof.jpg'));
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(page.uploadsLeft()).toEqual([]);
+    expect(TestBed.inject(Toasts).list().at(-1)!.text).toBe('roof.jpg is already added here, so it was not added a second time.');
+    page.setFields({ ...page.fields(), evidence_ids: ['1', '2', '3', '4', '5'] });
+    await choose(page, photo('sixth.jpg'));
+    expect(page.uploadLine(page.uploadsLeft()[0])).toBe(
+      'sixth.jpg · Report · Only 5 files can be added here. Remove one, then press Retry the uploads.',
+    );
+  });
+});
+
 describe('Review of the joined work: a hand-over that comes back, and the shift check', () => {
   it('after signing in again the chosen office’s staff are there with their names, not "no staff"', async () => {
     const responders = vi.fn().mockResolvedValue({ items: [{ person_id: 'p-7', name: 'MSWDO Staff 2', role: 'MSWDO staff' }] });

@@ -5703,8 +5703,11 @@ export class LiveCommandPage {
     const bad = policy ? files.filter((f) => !policy.mimes.includes(f.type) || f.size > policy.per_file_bytes) : [];
     if (policy && bad.length) {
       this.error.set(
-        `Not added: ${bad.map((f) => f.name).join(', ')}. Proof can be a JPEG, PNG, WebP, MP4 or PDF file of up to ${Math.round(policy.per_file_bytes / 1048576)} MB.`,
+        `Not added: ${bad.map((f) => f.name).join(', ')}. Proof can be a JPEG, PNG, WebP, MP4 or PDF file of up to ${Math.round(policy.per_file_bytes / 1048576)} MB.` +
+          (bad.some((f) => /\.hei[cf]$/i.test(f.name)) ? ' For an iPhone photo (HEIC), add a screenshot of it instead.' : ''),
       );
+      // RG10b (25 Dec 2026): choosing a file presses no button, so nothing brought these words into view on a phone.
+      this.reveal();
       files = files.filter((f) => !bad.includes(f));
     }
     if (!files.length) return;
@@ -5712,7 +5715,11 @@ export class LiveCommandPage {
       ...rows,
       ...files.map((file) => ({ id: crypto.randomUUID(), file, stage, state: 'pending' as const, message: '' })),
     ]);
+    const epoch = this.epoch;
     await this.uploadPending();
+    // A photo that stayed behind looked as if it was on the report: its card, with the way to send it again, comes into view.
+    if (epoch === this.epoch && this.uploadsLeft().some((j) => files.includes(j.file)))
+      revealPart(this.host, this.injector, '#files-left');
   }
   async uploadPending() {
     const action = this.view === 'response' ? 'Respond' : this.view === 'closure' ? 'Respond' : 'Edit';
@@ -5724,18 +5731,18 @@ export class LiveCommandPage {
         try {
           const policy = this.context()!.media.staff,
             ids = this.stageIds(job.stage);
-          if (job.file.size > policy.per_file_bytes || ids.length >= policy.count || !policy.mimes.includes(job.file.type))
-            throw new Error('This file is not allowed: check the file type, the size limit and the number of files.');
+          if (job.file.size > policy.per_file_bytes || !policy.mimes.includes(job.file.type))
+            throw new Error('This kind of file, or its size, is not allowed.');
+          if (ids.length >= policy.count)
+            throw new Error('Only ' + policy.count + ' files can be added here. Remove one, then press Retry the uploads.');
           const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await job.file.arrayBuffer())))
             .map((b) => b.toString(16).padStart(2, '0'))
             .join('');
           const duplicate = ids.find((id) => this.metadata(id)?.sha256 === hash);
           if (duplicate) {
-            this.uploads.update((rows) =>
-              rows.map((j) =>
-                j.id === job.id ? { ...j, state: 'uploaded', message: 'Exact original already selected; no duplicate upload.' } : j,
-              ),
-            );
+            // The same photo picked again: it seemed to do nothing, as an uploaded file's words are not on the page.
+            this.uploads.update((rows) => rows.filter((j) => j.id !== job.id));
+            this.toasts.info(job.file.name + ' is already added here, so it was not added a second time.');
             continue;
           }
           const file = await this.api.upload(job.file);
