@@ -264,9 +264,9 @@ describe('adding a Tulong program from its form document', () => {
     t.confirm();
     t.click(t.button('Mark to release')); // no payment for Tulong
     expect(text(t.q('.banner .pill.state')[0])).toBe('Ready for pickup');
-    // Release is not in this person's access.
+    // Release is not in this person's access, and no office holds a program added here by its role.
     expect(t.q('[aria-labelledby="n-h"] button').map(text)).not.toContain('Release');
-    expect(text(t.q('[aria-labelledby="n-h"]')[0])).toMatch(/Releasing is done by staff at the /);
+    expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('Releasing is done by someone whose access includes it.');
 
     t.access.signIn('sa');
     t.harness.detectChanges();

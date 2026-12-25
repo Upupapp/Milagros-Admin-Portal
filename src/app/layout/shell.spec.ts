@@ -127,7 +127,7 @@ describe('the portal shell', () => {
     harness.detectChanges();
     const steps = Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="n-h"] button.btn'));
     expect(steps).toHaveLength(0);
-    expect(body.querySelector('[aria-labelledby="n-h"]')!.textContent).toMatch(/ is done by (an approver|staff|the Municipal)/);
+    expect(body.querySelector('[aria-labelledby="n-h"]')!.textContent).toMatch(/ is done by someone whose access includes it\./);
   });
 
   it('gives every staff member the bell, and the work queue in it only to those who can open My work queue (live test, 19 Dec 2026)', async () => {
@@ -213,7 +213,9 @@ describe('working a request', () => {
     press('Mark to release');
     // Release is not in their access.
     expect(buttons().some((b) => b.textContent!.trim() === 'Release')).toBe(false);
-    expect(body.querySelector('[aria-labelledby="n-h"]')!.textContent).toMatch(/Releasing is done by staff at the /);
+    expect(body.querySelector('[aria-labelledby="n-h"]')!.textContent).toContain(
+      'Releasing is done by staff at the Municipal Social Welfare and Development Office.',
+    );
     // The queue shows the same status.
     await go('/tulong/applications');
     harness.detectChanges();

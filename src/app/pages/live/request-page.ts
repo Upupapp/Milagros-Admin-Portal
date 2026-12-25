@@ -931,7 +931,7 @@ export class LiveRequestPage {
   /** Who takes the steps this person can't, from the steps the server locked and the request's own office. */
   protected readonly lockedLine = computed(() => {
     const d = this.r();
-    return d ? whoDoesIt(d.steps, { office: d.request?.office, handledBy: d.handled_by }) : '';
+    return d ? whoDoesIt(d.steps, { tab: d.kind, item: d.item, office: d.request?.office, handledBy: d.handled_by }) : '';
   });
 
   /**

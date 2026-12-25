@@ -346,8 +346,9 @@ export class RequestPage {
   /** Kim, 25 Dec 2026: only the steps this person can take; the line under them says who takes the others. */
   protected readonly openSteps = computed(() => this.steps().filter((s) => s.allowed));
   protected readonly lockedLine = computed(() => {
-    const def = this.services.byKey(this.rec()?.serviceKey ?? '');
-    return whoDoesIt(this.steps(), { office: def?.office, handledBy: def?.handledBy });
+    const r = this.rec();
+    const def = this.services.byKey(r?.serviceKey ?? '');
+    return whoDoesIt(this.steps(), { tab: r?.tab, item: r?.item, office: def?.office, handledBy: def?.handledBy });
   });
   /** Under a grey Mark as released button: what is still missing. */
   protected readonly releaseHint = computed(() => releaseNeeds(this.claimant().trim() ? [] : ['Released to']));
