@@ -502,4 +502,17 @@ describe('A1 (25 Dec 2026): several desks hand out from one batch at the same ti
     expect([x.m.pending()?.kind, x.m.locked()]).toEqual(['reserve', true]);
     expect(x.sent()).toEqual(['reserve']);
   });
+
+  it('hands over on a computer whose clock runs fast: whether a step is still in time is the server’s to say', async () => {
+    const x = await desk(),
+      // Past the end of the window the server gave (`valid_until`), by this computer's own clock.
+      fast = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(x.now.valid_until) + 60_000);
+    try {
+      expect(await x.handOver()).toEqual(DONE);
+    } finally {
+      fast.mockRestore();
+    }
+    expect(x.m.error()).toBe('');
+    expect(x.sent()).toEqual(['reserve', 'release', 'receive']);
+  });
 });

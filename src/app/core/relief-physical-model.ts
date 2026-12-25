@@ -381,12 +381,14 @@ export class ReliefPhysicalModel {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
-  /** `timed` is false for the basis the person reviewed: its binding may have renewed since, and is replaced before sending. */
-  private fields<K extends T.B2Kind>(kind: K, f: PhysicalFields<K>, c: T.B2Context, p: T.B2StockOptions | null, timed: boolean) {
+  /**
+   * The step fits the records it is checked against. Whether they are still in time is the server's to say, by its own clock
+   * (its binding covers `valid_until`): a computer whose clock runs fast would refuse every step here (25 Dec 2026).
+   */
+  private fields<K extends T.B2Kind>(kind: K, f: PhysicalFields<K>, c: T.B2Context, p: T.B2StockOptions | null) {
     requireOperation(
       c.capabilities[kind].allowed &&
         !!c.applicable_assignment &&
-        (!timed || Date.parse(c.valid_until) > Date.now()) &&
         f.expected_intake_version === c.intake.version &&
         f.expected_operation_version === c.operation.version &&
         f.expected_claim_id === c.current_claim.id &&
@@ -430,7 +432,6 @@ export class ReliefPhysicalModel {
       const r = p?.items.find((r) => r.lot_id === body['lot_id'] && r.warehouse.id === body['warehouse_id']);
       requireOperation(
         !!p &&
-          (!timed || Date.parse(p.valid_until) > Date.now()) &&
           !!r &&
           stockChoiceReservable(r, {
             id: c.current_claim.id,
@@ -502,7 +503,7 @@ export class ReliefPhysicalModel {
     try {
       this.earlier();
       requireOperation(!this.blockingEarlier());
-      this.fields(kind, fields, c, reviewedStock, false);
+      this.fields(kind, fields, c, reviewedStock);
       for (let attempt = 0; ; attempt++) {
         const fresh = await this.api.context(this.id, this.controller.signal);
         if (epoch !== this.epoch) return false;
@@ -541,7 +542,7 @@ export class ReliefPhysicalModel {
         }
         if (this.blockingEarlier()) return false;
         next = { ...next, expected_binding: fresh.binding };
-        this.fields(kind, next, fresh, stock, true);
+        this.fields(kind, next, fresh, stock);
         const sent = await this.send(kind, next, fresh, epoch, attempt === 0);
         if (sent !== 'renew') return sent;
       }
