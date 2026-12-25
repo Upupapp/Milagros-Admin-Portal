@@ -114,7 +114,6 @@ export const ADMIN = (): Record<string, ContentItem[]> => ({
       customized_at: T0,
     },
   ] as unknown as ContentItem[],
-  barangays: [{ id: 'bg1', name: 'Tawad', code: '054117026', population: 3121, status: 'Active' }],
 });
 
 const PATHS: Record<string, { col: string; tab: string; item: string; idKey?: string; one?: boolean; versioned?: boolean }> = {
@@ -123,7 +122,6 @@ const PATHS: Record<string, { col: string; tab: string; item: string; idKey?: st
   '/staff/notification-templates': { col: 'templates', tab: 'notifications', item: 'Templates', idKey: 'key', versioned: true },
   '/staff/privacy-requests': { col: 'privacy', tab: 'support', item: 'Privacy requests', one: true, versioned: true },
   '/staff/roles': { col: 'roles', tab: 'access', item: 'Roles', idKey: 'key', versioned: true },
-  '/staff/settings/barangays': { col: 'barangays', tab: 'settings', item: 'Barangays' },
 };
 
 /**

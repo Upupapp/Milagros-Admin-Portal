@@ -1,4 +1,6 @@
-import { StaffMe, can } from '../app/core/access';
+import { StaffMe, can, canOpenSub } from '../app/core/access';
+import type { BarangayFacts, HallFacts } from '../app/core/barangay-facts';
+import { BARANGAYS } from '../app/core/barangays';
 import type { CleanUp, RetentionDecision, RetentionRule } from '../app/core/retention';
 import type { Call } from './fake-api';
 import { envelope, fakeBackend } from './fake-api';
@@ -110,6 +112,95 @@ export function fakeRetention(api: ReturnType<typeof fakeBackend>, safe = true) 
       ...(safe ? { starts_at: wait, previous: wait ? counts(cur) : null } : {}),
     };
     return answer(record);
+  });
+  return state;
+}
+
+/** The second names the server keeps (PSA), for the three barangays that have one. */
+const ALSO: Record<string, string> = { Calumpang: 'Taisan', Paraiso: 'Potot', Tinaclipan: 'Bato' };
+
+/**
+ * Settings › Barangays on a {@link fakeBackend}: the 27 with the server's numbers, the halls as the app shows them
+ * (`GET /directory`), and the staff accounts and evacuation centers a barangay's panel names. All of it starts empty, as on
+ * staging; `set`, `hall`, `account` and `center` fill it. `today` is the server of 5146d9e, which doesn't send how many
+ * residents use the app, the centers and the staff of the whole LGU. Specs only.
+ */
+export function fakeBarangays(api: ReturnType<typeof fakeBackend>, today = false) {
+  const rows: BarangayFacts[] = BARANGAYS.map((b, i) => ({
+    id: 'brgy-' + (i + 1),
+    code: b.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/-$/, ''),
+    name: b.name,
+    alt_name: ALSO[b.name] ?? null,
+    population_2020: b.population,
+    residents: 0,
+    scoped_staff: 0,
+    ...(today ? {} : { residents_in_app: 0, evacuation_centers: 0 }),
+  }));
+  const halls: HallFacts[] = BARANGAYS.map((b) => ({
+    barangay: b.name,
+    name: 'Barangay ' + b.name + ' Hall',
+    address: null,
+    captain: null,
+    contact: null,
+    hours: null,
+  }));
+  const accounts: Record<string, unknown>[] = [];
+  const centers: Record<string, unknown>[] = [];
+  const state = {
+    whole: 13,
+    halls,
+    /** Addresses that answer "unavailable" while they are in here. */
+    down: new Set<string>(),
+    set: (name: string, patch: Partial<BarangayFacts>) =>
+      void Object.assign(
+        rows.find((b) => b.name === name)!,
+        patch,
+      ),
+    hall: (name: string, patch: Partial<HallFacts>) =>
+      void Object.assign(
+        halls.find((h) => h.barangay === name)!,
+        patch,
+      ),
+    account: (name: string, scope: 'lgu' | string[], off = false) =>
+      void accounts.push({
+        id: 'u-' + (accounts.length + 1),
+        person_id: 'p-' + (accounts.length + 1),
+        name,
+        role: scope === 'lgu' ? 'Social Welfare Officer' : 'Barangay staff',
+        scope,
+        disabled_at: off ? '2026-12-01T00:00:00.000Z' : null,
+      }),
+    center: (name: string, barangay: string, reported_status = 'Standby', reported_capacity: number | null = null) =>
+      void centers.push({
+        id: 'c-' + (centers.length + 1),
+        state: {
+          profile: { name, barangay_id: rows.find((b) => b.name === barangay)!.id, reported_status, reported_capacity },
+        },
+      }),
+  };
+  api.on((c) => {
+    // The portal's own list for "See as" (`include=access`) stays the built-in one.
+    if (c.method !== 'GET' || c.search.includes('include=')) return undefined;
+    if (state.down.has(c.path)) return envelope(503, 'UNAVAILABLE');
+    if (c.path === '/directory') return { status: 200, body: { barangay_halls: halls } };
+    const me = whoOf(c)?.person;
+    if (!me) return undefined;
+    if (c.path === '/staff/settings/barangays') {
+      if (!can(me, 'settings', 'Barangays', 'View')) return envelope(403, 'MISSING_ACTION');
+      return { status: 200, body: { editable: false, note: '…', items: rows, ...(today ? {} : { whole_lgu_staff: state.whole }) } };
+    }
+    if (c.path === '/staff/users')
+      return canOpenSub(me, 'access', 'admin-users')
+        ? { status: 200, body: { items: accounts, next_cursor: null } }
+        : envelope(403, 'MISSING_ACTION');
+    if (c.path === '/staff/centre-profiles')
+      return canOpenSub(me, 'sakuna', 'centre-profiles')
+        ? { status: 200, body: { items: centers, next_cursor: null } }
+        : envelope(403, 'MISSING_ACTION');
+    return undefined;
   });
   return state;
 }

@@ -1457,9 +1457,9 @@ export const routes: Routes = [
         path: 'settings/barangays',
         canMatch: [apiMode],
         canActivate: [subGuard],
-        data: { tab: 'settings', sub: 'barangays', area: 'barangays' },
+        data: { tab: 'settings', sub: 'barangays' },
         title: 'Barangays · Milagros Admin',
-        loadComponent: () => import('./pages/live/content-board').then((m) => m.LiveContentBoard),
+        loadComponent: () => import('./pages/live/barangays-live').then((m) => m.LiveBarangays),
       },
       {
         path: 'settings/status-labels',

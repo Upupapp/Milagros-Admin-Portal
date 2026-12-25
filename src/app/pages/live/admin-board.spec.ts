@@ -312,13 +312,6 @@ describe('A5 admin lists from the server (API mode)', () => {
     expect(say({ id: 'a', type: 'access' })).toContain('prepares a copy');
     expect(say({ id: 'a', type: 'access' })).not.toContain('closed');
   });
-
-  it('shows barangays read-only, without the reference-data note (FE-16)', async () => {
-    const { body, settle, text } = await open('sa', '/settings/barangays');
-    await settle(() => text().includes('Tawad'));
-    expect(text()).not.toContain('fixed reference data');
-    expect(Array.from(body.querySelectorAll('button')).some((b) => b.textContent!.trim() === 'Edit')).toBe(false);
-  });
 });
 
 describe('A5 roles (API mode)', () => {
