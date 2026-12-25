@@ -1103,10 +1103,13 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         provideRouter([]),
         { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
         { provide: CommandApi, useValue: api },
-        // The queue's address names no incident.
+        // The queue's address names no incident, and the Teams list's no team.
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap(view === 'queue' ? {} : { id: 'a' })) },
+          useValue: {
+            snapshot: { data: { view } },
+            paramMap: of(convertToParamMap(['queue', 'resources'].includes(view) ? {} : { id: 'a' })),
+          },
         },
       ],
     });
@@ -1649,6 +1652,17 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       expect(el.querySelector('.rpanel fieldset')).toBeNull();
       expect(el.querySelector('#review-lock')).toBeNull();
       expect(el.querySelector('li.cstep.open .nowtag')!.textContent).toBe('Waiting for another officer');
+    });
+    it('to someone who can’t close incidents, with no closure sent: one line, not a card with only its heading', async () => {
+      const { el, fixture } = await render(['View', 'Respond'], caseAt('responding', null), 'closure-review', '.rpanel');
+      fixture.detectChanges();
+      const card = el.querySelector('.rpanel')!;
+      expect(words(card.querySelectorAll(':scope > p'))).toEqual(['Nothing is waiting for approval here.']);
+      expect(card.querySelector('fieldset')).toBeNull();
+    });
+    it('to someone who can close incidents, the same step keeps its form as it was', async () => {
+      const { el } = await render(['View', 'Close'], caseAt('responding', null), 'closure-review', '.rpanel fieldset');
+      expect(el.querySelector('.rpanel')!.textContent).not.toContain('Nothing is waiting for approval here.');
     });
   });
   it('Owner (17 Dec 2026): the People pickers offer the office’s staff by name, from the server, to any officer', async () => {
@@ -2716,6 +2730,53 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       TestBed.resetTestingModule();
     }
   });
+  it('25 Dec 2026: the shift check asks before it is left once something on it was changed, and not after Close', async () => {
+    const resource = {
+      id: 't1',
+      version: 1,
+      updated_at: '2026-11-09T00:00:00Z',
+      name: 'Sample rescue team',
+      kind: 'team',
+      office_id: 'office',
+      barangay_ids: ['b1'],
+      lead_person_id: 'p1',
+      member_person_ids: ['p1'],
+      quantity: 1,
+      reserved_quantity: 0,
+      capabilities: [],
+      notes: '',
+      readiness: null,
+    };
+    const { fixture, el, page } = await render(['View', 'Verify'], caseAt('validated', null), 'resources', '#rs-h', {
+      resources: vi.fn().mockResolvedValue({
+        items: [{ resource, readiness_current: false, reason: 'readiness_missing_or_expired', available_quantity: 1 }],
+        next_cursor: null,
+      }),
+    });
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const press = async (name: string) => {
+      Array.from(el.querySelectorAll('button'))
+        .find((b) => b.textContent!.trim() === name)!
+        .click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await press('Check teams for this shift');
+    // It opens with the teams that need a check already ticked: nobody is asked about that.
+    expect(el.querySelector<HTMLInputElement>('.shiftname input')!.checked).toBe(true);
+    expect(page.typed.leave()).toBe(true);
+    const who = el.querySelector<HTMLInputElement>('.shift label.field input')!;
+    who.value = 'Team leads, at the roll call';
+    who.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('What you entered isn’t saved. Leave this page and discard it?');
+    await press('Close');
+    expect(el.querySelector('.shift')).toBeNull();
+    expect(page.typed.leave()).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(1);
+    ask.mockRestore();
+  });
 });
 
 describe('UI review FE-02: an unconfirmed command can be settled', () => {
@@ -3748,13 +3809,15 @@ describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back c
     expect(page.triage()).toMatchObject({ decision: 'duplicate', duplicate_of: 'IR-2026-0010', duplicates_checked: true });
     expect(page.dupRef()).toBe('IR-2026-0010');
   });
-  it('after a send-back the closure step gives the reason and starts from the earlier answers', () => {
-    const { page } = setup('closure');
+  /** The closure step of an incident whose closure was sent back; `arrives()` is its history coming in. */
+  function sentBackCase(incident: object = {}, answers: object = {}) {
+    const { page, api } = setup('closure');
     const triage = { decision: 'validate' };
     page.bundle.set({
-      incident: { id: 'case', version: 7, phase: 'responding', closure: null, triage },
+      incident: { id: 'case', version: 7, phase: 'responding', closure: null, triage, ...incident },
       evidence: [],
     } as unknown as CommandBundle);
+    page.closure.set(page['closureOf'](page.bundle()!));
     const prev = {
       outcome: 'resolved',
       summary: 'Sample: moved the family to the center.',
@@ -3765,8 +3828,9 @@ describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back c
       no_handoff_reason: 'Sample: no other office',
       followup_owner_person_id: null,
       followup: '',
+      ...answers,
     };
-    page.history.set([
+    const items = [
       {
         id: 'h1',
         action: 'closure',
@@ -3783,11 +3847,58 @@ describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back c
         occurred_at: '2026-12-23T02:00:00Z',
         snapshot: { phase: 'responding', closure: null, triage },
       },
-    ] as never);
+    ];
+    Object.assign(api, { history: vi.fn().mockResolvedValue({ items, next_cursor: null }) });
+    return { page, arrives: () => page.loadHistory() };
+  }
+  it('25 Dec 2026: a page that clears itself while staff names are being read does not stay on "Loading staff…"', () => {
+    const { page, api } = setup('response');
+    Object.assign(api, { responders: vi.fn(() => new Promise(() => {})) });
+    void page.loadReceivers('o1');
+    expect(page.receiversLoading()).toBe(true);
+    page['clear']();
+    expect(page.receiversLoading()).toBe(false);
+  });
+  it('after a send-back the closure step gives the reason and starts from the earlier answers', async () => {
+    const { page, arrives } = sentBackCase();
+    await arrives();
     expect(page.sentBack()?.reason).toBe('Sample: add where the family will stay.');
-    page['refillReturned']();
-    expect(page.closure().summary).toBe('Sample: moved the family to the center.');
-    expect(page.closure().evidence_ids).toEqual([]);
+    expect(page.closure()).toMatchObject({ summary: 'Sample: moved the family to the center.', people: 4, evidence_ids: [] });
+  });
+  it('25 Dec 2026: what was typed before the earlier answers arrive stays, and only the other boxes take them', async () => {
+    const { page, arrives } = sentBackCase();
+    page.setClosure('people', 6);
+    await arrives();
+    expect(page.closure()).toMatchObject({ people: 6, summary: 'Sample: moved the family to the center.' });
+    // A box emptied afterwards stays empty when the history is read again.
+    page.setClosure('summary', '');
+    await arrives();
+    expect(page.closure()).toMatchObject({ people: 6, summary: '' });
+  });
+  it('25 Dec 2026: "What was done" typed first keeps its words, and the other boxes still take the earlier answers', async () => {
+    const { page, arrives } = sentBackCase();
+    page.setClosure('summary', 'Sample: the family stays at the barangay hall.');
+    await arrives();
+    expect(page.closure()).toMatchObject({
+      summary: 'Sample: the family stays at the barangay hall.',
+      people: 4,
+      no_handoff_reason: 'Sample: no other office',
+    });
+  });
+  it('25 Dec 2026: an answer pressed before the earlier ones arrive stays, also when it is the one the form opened on', async () => {
+    const { page, arrives } = sentBackCase({}, { outcome: 'referred', handoff_required: true, no_handoff_reason: '' });
+    page.setClosure('outcome', 'unable_to_complete');
+    page.setClosure('outcome', 'resolved');
+    page.answerHandoff(false);
+    await arrives();
+    expect(page.closure()).toMatchObject({ outcome: 'resolved', handoff_required: false, people: 4 });
+    // "No" keeps the reason it came with, so nothing turns red on sending.
+    expect(page.whyNotMissing()).toBe(false);
+  });
+  it('25 Dec 2026: handed over after the send-back, the closure stays on "Yes", which the server asks for', async () => {
+    const { page, arrives } = sentBackCase({ receiving_status: 'acknowledged' });
+    await arrives();
+    expect(page.closure()).toMatchObject({ handoff_required: true, people: 4 });
   });
 });
 

@@ -238,6 +238,10 @@ export class LiveAlertsPage {
   readonly supportingError = signal('');
   readonly history = signal<AlertHistory[]>([]);
   readonly historyCursor = signal<string | null>(null);
+  /** The version of the advisory whose history was read, or could not be: until then nobody knows who wrote it (`writerUnknown`). */
+  private readonly historyDone = signal('');
+  /** The latest reading of the history: an earlier one that ends later changes nothing. */
+  private historyTurn = 0;
   readonly withheld = signal(false);
   readonly tasks = signal<AlertTask[]>([]);
   readonly taskCursor = signal<string | null>(null);
@@ -787,6 +791,7 @@ export class LiveAlertsPage {
     this.conflict.set(false);
     this.requiresReload.set(false);
     this.history.set([]);
+    this.historyDone.set('');
     this.historyCursor.set(null);
     this.withheld.set(false);
     this.tasks.set([]);
@@ -870,6 +875,14 @@ export class LiveAlertsPage {
     this.keys.set(action, { payload: text, uuid });
     return uuid;
   }
+  /**
+   * Why the button just pressed did nothing. The line is at the top of a long page, so the reader is taken to it (25 Dec
+   * 2026: Save draft at the end of the form looked dead). Only for the person's own press, never a read or a refresh.
+   */
+  private refuse(why: string) {
+    this.error.set(why);
+    revealAlert(this.host, this.injector);
+  }
   private allowed(action: string) {
     // Test matrix F1.8 (24 Dec 2026): a second press while the first is still on its way is ignored. It was reported as
     // "Someone saved a newer version", and a duty officer took it for someone else's change.
@@ -884,7 +897,7 @@ export class LiveAlertsPage {
       this.conflict() ||
       this.requiresReload()
     ) {
-      this.error.set(
+      this.refuse(
         'Someone saved a newer version, or you don’t have access to this. Your changes are kept; reload or compare before saving again.',
       );
       return false;
@@ -1424,7 +1437,7 @@ export class LiveAlertsPage {
   async save() {
     // N17 (24 Dec 2026): an advisory link that did not load is never saved as a new advisory.
     if (this.id() && !this.bundle()) {
-      this.error.set('This advisory couldn’t be loaded, so nothing was saved. Go back to Advisories & alerts and open it again.');
+      this.refuse('This advisory couldn’t be loaded, so nothing was saved. Go back to Advisories & alerts and open it again.');
       return;
     }
     // I45: a draft first saved on this page has no id in its link. While its saved copy is hidden, Save would make a
@@ -1434,6 +1447,8 @@ export class LiveAlertsPage {
       if (!this.bundle()) {
         if (!this.conflict())
           this.error.set('The saved draft couldn’t be read just now, so nothing was saved. What you typed is kept. Try again in a moment.');
+        // Or the card that compares the two versions, which is at the top as well.
+        revealAlert(this.host, this.injector);
         return;
       }
     }
@@ -1442,7 +1457,7 @@ export class LiveAlertsPage {
     if (miss.length) {
       this.draftTried.set(true);
       if (miss.some((m) => m[0] === 'push' || m[0] === 'sms')) this.pushOpen.set(true);
-      this.error.set('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.');
+      this.refuse('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.');
       return;
     }
     this.draftTried.set(false);
@@ -1720,11 +1735,43 @@ export class LiveAlertsPage {
   }
   /**
    * Live test 24 Dec 2026 (B5.12, F2.5): the server says the signed-in person wrote this advisory (`written_by_me`), so
-   * another person approves it (403 ADVISORY_SELF_APPROVAL). A server without the field leaves it false: Approve shows as
-   * before, and a refusal says why (error-copy.ts).
+   * another person approves it (403 ADVISORY_SELF_APPROVAL). An older server neither says it nor refuses (25 Dec 2026: the
+   * writer could approve and publish alone), so there it is worked out from the advisory's history, by the same rule.
    */
   writtenByMe() {
-    return this.bundle()?.written_by_me === true;
+    return this.bundle()?.written_by_me ?? this.wroteByHistory();
+  }
+  /** The history names the signed-in person as the one who created or adopted it, or whose edit made its current wording. */
+  private readonly wroteByHistory = computed(() => {
+    const a = this.bundle()?.advisory,
+      me = this.me()?.id;
+    return (
+      !!a &&
+      !!me &&
+      this.history().some(
+        (h) =>
+          h.acting_person_id === me &&
+          (h.action === 'create' || h.action === 'adopt' || (h.action === 'edit' && h.snapshot.content_revision === a.content_revision)),
+      )
+    );
+  });
+  /**
+   * An older server, where the history read so far doesn't say whether this approver wrote it: Approve waits for the rest.
+   * A history that can't be read, or that hides a part from them, leaves Approve as it was, so no advisory is ever stuck.
+   */
+  private readonly writerUnknown = computed(() => {
+    const b = this.bundle();
+    return (
+      !!b &&
+      b.written_by_me === undefined &&
+      this.view === 'review' &&
+      this.permission('Approve advisory') &&
+      !this.wroteByHistory() &&
+      this.historyDone() !== this.versionKey(b)
+    );
+  });
+  private versionKey(b: AlertBundle) {
+    return b.advisory.id + ':' + b.advisory.version;
   }
   /** Approving is a separate permission, and needs the signed-in person (not View as), who didn't write it. */
   canApprove() {
@@ -1747,6 +1794,8 @@ export class LiveAlertsPage {
   signOffReason() {
     if (this.endedReason()) return this.endedReason();
     if (this.access.viewingAs()) return 'Reviewing and approving use your own signed-in access; View as cannot do them.';
+    // While the page loads, saves or asks to be reloaded, its buttons wait anyway.
+    if (this.writerUnknown() && !(this.busy() || this.writing() || this.requiresReload())) return 'Checking who wrote this advisory…';
     if (this.waitingForApprover())
       return this.writtenByMe() && this.permission('Approve advisory')
         ? 'Reviewed. Someone else approves what you wrote: another person with the Approve advisory permission.'
@@ -1777,7 +1826,7 @@ export class LiveAlertsPage {
       // Test matrix F2.5 (24 Dec 2026): when Approve follows, the review step makes no toast of its own ("moved to In
       // review"); the approval's toast and next step say the state the advisory ends in.
       await this.review(false, this.canApprove());
-      if (!this.reviewed() || !this.canApprove()) return;
+      if (!this.reviewed() || !this.canApprove() || this.writerUnknown()) return;
       // The server may have approved it with the review: then it is done, and nothing more is sent.
       const now = this.bundle();
       if (now && (now.approval_current || now.advisory.state === 'Approved')) {
@@ -1802,11 +1851,11 @@ export class LiveAlertsPage {
     const b = this.bundle();
     if (!b) return;
     if (this.endedReason()) {
-      this.error.set(this.endedReason());
+      this.refuse(this.endedReason());
       return;
     }
     if (!Object.values(this.checks()).every(Boolean)) {
-      this.error.set('Explicitly confirm current audience, protective action and channel equivalence.');
+      this.refuse('First tick that you checked the audience, the wording, and when it starts and ends.');
       return;
     }
     const source = this.reviewSource().trim(),
@@ -1861,7 +1910,9 @@ export class LiveAlertsPage {
     const b = this.bundle();
     if (!b) return;
     if (action === 'publish' && !this.approvedNow()) {
-      this.error.set('Fresh applicable approval, audience and validity are required.');
+      this.refuse(
+        'Nothing was published. It needs a current approval, audience lists that are up to date, and a time between its start and end.',
+      );
       return;
     }
     // Owner (14 Dec 2026): publishing takes no reason; withdrawing does.
@@ -2120,14 +2171,12 @@ export class LiveAlertsPage {
     const b = this.bundle();
     if (!b || !this.allowed('Send advisory')) return;
     if (!this.approvedNow() || b.advisory.state !== 'Published') {
-      this.error.set('Only a published advisory can be sent. Check that it is still published.');
+      this.refuse('Only a published advisory can be sent. Check that it is still published.');
       return;
     }
     const ticked = this.selectedDeliveries().length;
     if (retry && ticked > RETRY_MAX) {
-      this.error.set(
-        `Retry takes ${RETRY_MAX} at a time and ${num(ticked)} are ticked. Untick ${num(ticked - RETRY_MAX)}. Nothing was sent.`,
-      );
+      this.refuse(`Retry takes ${RETRY_MAX} at a time and ${num(ticked)} are ticked. Untick ${num(ticked - RETRY_MAX)}. Nothing was sent.`);
       return;
     }
     const payload = {
@@ -2158,7 +2207,10 @@ export class LiveAlertsPage {
           .join(' '),
       );
     } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
+      if (epoch === this.epoch) {
+        this.handle(e);
+        revealAlert(this.host, this.injector);
+      }
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
     }
@@ -2204,6 +2256,7 @@ export class LiveAlertsPage {
     this.lastRead = this.bundle() ?? this.lastRead;
     this.bundle.set(null);
     this.history.set([]);
+    this.historyDone.set('');
     this.tasks.set([]);
     this.deliveries.set([]);
   }
@@ -2302,19 +2355,34 @@ export class LiveAlertsPage {
     const b = this.bundle(),
       epoch = this.epoch;
     if (!b) return;
+    const turn = ++this.historyTurn;
+    if (!more) this.historyDone.set('');
+    let rows = more ? this.history() : [],
+      cursor = more ? this.historyCursor() : null,
+      asked: string | null;
     try {
-      const r = await this.api.history(b.advisory.id, more ? (this.historyCursor() ?? undefined) : undefined, this.controller?.signal);
-      if (epoch === this.epoch && this.bundle()?.advisory.version === b.advisory.version) {
-        this.history.set(more ? [...this.history(), ...r.items] : r.items);
-        this.historyCursor.set(r.next_cursor);
+      // The oldest entries come first, a page at a time: the edit that made the current wording may be on a later one.
+      do {
+        asked = cursor;
+        const r: Awaited<ReturnType<AlertsApi['history']>> = await this.api.history(
+          b.advisory.id,
+          cursor ?? undefined,
+          this.controller?.signal,
+        );
+        if (epoch !== this.epoch || turn !== this.historyTurn || this.bundle()?.advisory.version !== b.advisory.version) return;
+        rows = [...rows, ...r.items];
+        cursor = r.next_cursor;
+        this.history.set(rows);
+        this.historyCursor.set(cursor);
         this.withheld.set(r.withheld_scopes);
-      }
+      } while (cursor && cursor !== asked && this.writerUnknown());
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.handle(e);
-        else this.supportingError.set(describeError(e));
+        else if (turn === this.historyTurn) this.supportingError.set(describeError(e));
       }
     }
+    if (epoch === this.epoch && turn === this.historyTurn) this.historyDone.set(this.versionKey(b));
   }
   async loadTasks(more = false) {
     const b = this.bundle(),

@@ -185,6 +185,8 @@ export class PersonPick {
   });
   /** A whole staff ID typed for someone not on the list: offered as its own line when no name matches. */
   readonly typedId = computed(() => {
+    // While the names are still coming, a surname is not a staff ID (25 Dec 2026): "Loading staff…" shows instead.
+    if (this.loading()) return '';
     const t = this.q().trim();
     return t && !/\s/.test(t) && !this.shown().length && !this.exclude().includes(t) ? t : '';
   });

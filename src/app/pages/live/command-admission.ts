@@ -1,4 +1,3 @@
-import { plainKey } from '../../core/plain-words';
 import {
   Component,
   DestroyRef,
@@ -25,6 +24,7 @@ import {
   AdmissionReviewState,
   AdmissionSourceItem,
   AdmissionSources,
+  CLOSURE_STAGE_REASONS,
   CommandAdmissionApi,
   RecentAdmission,
   parseAdmissionReference,
@@ -67,7 +67,6 @@ export const admissionTyped = (d: AdmissionDraft): boolean => !!(d.reference.tri
   styleUrls: ['../vulnerability.css', '../command.css', './command-admission.css'],
 })
 export class CommandAdmissionPanel {
-  readonly w = plainKey;
   readonly when = dateTime;
   readonly bundle = input.required<CommandBundle>();
   readonly locked = input(false);
@@ -162,9 +161,37 @@ export class CommandAdmissionPanel {
   readonly reviewWhy = computed(() => {
     const a = this.context()?.authority;
     if (!a || a.can_mdrrmo_review) return '';
-    return a.review?.reasons.length
-      ? a.review.reasons.map(reviewReasonWords).join(' ')
-      : 'You don’t have a current MDRRMO review assignment for this incident.';
+    if (!a.review) return 'You don’t have a current MDRRMO review assignment for this incident.';
+    // Each once, and only what is about this person: '' when just the closure's own stage stands in the way.
+    return [...new Set(a.review.reasons.filter((r) => !CLOSURE_STAGE_REASONS.includes(r)).map(reviewReasonWords))].join(' ');
+  });
+  /**
+   * What is wrong with the admission and what to do, from what the card holds (25 Dec 2026: it showed the server's own
+   * technical sentence). A saved confirmation that no longer matches says so in its own box, so it isn't said twice.
+   */
+  readonly stateWhy = computed(() => {
+    const c = this.context();
+    if (!c?.reason) return '';
+    if (c.anchors.length !== 1)
+      return (
+        (c.anchors.length
+          ? 'The team posted more than one trip to a center on this report. Only one trip can be matched with a check-in, so the closure can’t be sent for now.'
+          : 'The trip to the center isn’t on this report’s record, so no check-in can be matched with it.') +
+        ' Tell the MDRRMO officer who approves closures.'
+      );
+    if (c.state === 'partial')
+      return 'The check-in you chose has fewer people than the team took. Choose one that lists everyone on the trip.';
+    if (c.mode === 'source_preview' && (c.canonical_trip || !c.link))
+      return 'The people on the check-in you chose are already counted on another report’s trip, so they can’t be confirmed here too.';
+    return c.link ? '' : 'This admission can’t be confirmed now. Press Check admission to read it again.';
+  });
+  /** Why this person can't confirm it, while it still needs confirming (the server's own sentence was technical too). */
+  readonly confirmWhy = computed(() => {
+    const c = this.context();
+    if (!c || c.authority.can_confirm || c.state === 'confirmed') return '';
+    return this.access.viewingAs?.()
+      ? 'You are viewing as someone else. Confirming needs your own account.'
+      : 'Your role can’t confirm this. It takes someone who responds to incidents and checked these people in at the center.';
   });
   /** The form is open: nothing is confirmed yet, or a correction is being prepared. */
   readonly formOpen = computed(() => {

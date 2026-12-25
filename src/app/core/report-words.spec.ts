@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ExecutiveMetric } from './executive-api';
-import { reportFigures, reportGaps, reportNote, reportNotes } from './report-words';
+import { reportFigures, reportGaps, reportNote, reportNotes, sourceNotes } from './report-words';
 const metric = (over: Partial<ExecutiveMetric>): ExecutiveMetric => ({
   domain: 'damage',
   metric: 'families',
@@ -104,5 +104,50 @@ describe('Test matrix F4.10 (24 Dec 2026): All figures in staff words', () => {
     expect(
       reportNote('Needs stated on the damage assessments; the same need in the same unit is added up; not checked against relief given'),
     ).toBe('The needs written on the damage reports. The same need in the same unit is added up. Not checked against relief given.');
+  });
+});
+
+describe('25 Dec 2026: what a source could not count, in sentences', () => {
+  it('has a sentence for every code the servers send, and one for a code it does not know', () => {
+    const general = 'Some records could not be read or counted when this report was made.';
+    for (const code of [
+      'RESOURCE_CENTRE_HANDOFF_READINESS_UNAVAILABLE',
+      'PREPAREDNESS_ASSESSMENT_MISSING',
+      'SUPPORT_ASSESSMENT_MISSING_OR_INCONSISTENT',
+      'STOCK_OPENING_UNKNOWN',
+      'OPENING_UNKNOWN',
+      'EXPIRY_UNKNOWN',
+      'EXPIRED',
+      'UNIT_CHANGED',
+      'REFERENCE_INACTIVE',
+      'CENTRE_SOURCE_NOT_COMPARABLE',
+      'OVERVIEW_CAPACITY_INCONSISTENT',
+      'OVERVIEW_COUNT_OUT_OF_RANGE',
+      'CHECK_INS_TOO_MANY_TO_COUNT',
+      'CURRENT_REPORT_SOURCE_LIMIT',
+    ]) {
+      expect(reportNote(code)).toMatch(/^[A-Z][a-z].*\.$/);
+      expect(reportNote(code)).not.toBe(general);
+    }
+    expect(reportNote('SOMETHING_NEW')).toBe(general);
+  });
+  it('says each reason once, uses the center’s own words for its readiness, and says only that access is missing', () => {
+    expect(
+      sourceNotes({ source: 'relief_inventory', status: 'partial', reasons: ['OPENING_UNKNOWN', 'STOCK_OPENING_UNKNOWN', 'EXPIRED'] }),
+    ).toEqual([
+      'A batch has no starting count, so it is not in these totals.',
+      'A batch has expired. Don’t give it out. It is still counted in these totals.',
+    ]);
+    expect(sourceNotes({ source: 'centre_readiness', status: 'partial', reasons: ['EVIDENCE_WITHDRAWN'] })).toEqual([
+      'The evidence was withdrawn. Tick current evidence before sending again.',
+    ]);
+    expect(sourceNotes({ source: 'command', status: 'denied', reasons: ['COMMAND_OFFICE_UNASSIGNED'] })).toEqual([
+      'Some records are left out: whoever made this report has no access to them.',
+    ]);
+  });
+  it('leaves a source’s reasons to its own row, so the notes don’t repeat them', () => {
+    const dependencies = [{ domain: 'preparedness', reason: 'PREPAREDNESS_ASSESSMENT_MISSING' }];
+    expect(reportNotes({ metrics: [], dependencies, current_sources: [] })).toEqual([]);
+    expect(reportNotes({ metrics: [], dependencies })).toEqual(['Some barangays have no preparedness record yet.']);
   });
 });

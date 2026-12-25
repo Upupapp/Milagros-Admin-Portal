@@ -13,7 +13,7 @@
 @if(error()&&view!=='capture'&&!deciding()){<p class="note bad" role="alert">{{error()}}</p>}
 @if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}
 <!-- FI-27: after sending or deciding, the next barangay or the next report waiting, and the way back to the board. -->
-@if(nextSteps().length){<div class="nexts">@for(n of nextSteps();track n.label){<a class="btn" [class.primary]="n.primary" [routerLink]="n.link" [queryParams]="n.query??{}">{{n.label}}</a>}</div>}
+@if(nextSteps().length){<div class="nexts">@for(n of nextSteps();track n.label){<a class="btn" [class.primary]="n.primary" [routerLink]="n.link" [queryParams]="n.query??{}" (click)="n.query?.['barangay']&&startNew(n.query!['barangay'])">{{n.label}}</a>}</div>}
 @if(busy()){<p class="note" role="status" aria-busy="true">Loading…</p>}
 @if(requiresReload()&&!writing()){<section class="note warn"><h2>Saved, but the page could not refresh</h2><p>Reload the assessment before you change or send it.</p><button class="btn" [disabled]="busy()||uploading()" (click)="reload()">Reload the assessment</button></section>}
 

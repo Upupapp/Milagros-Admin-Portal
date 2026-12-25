@@ -2405,7 +2405,8 @@ export class LiveCommandPage {
   /** Flow 2 review (16 Dec 2026): "No" to another office taking in people comes with its reason written again if empty. */
   answerHandoff(value: boolean) {
     this.setClosure('handoff_required', value);
-    if (!value && !this.closure().no_handoff_reason.trim()) this.setClosure('no_handoff_reason', NO_HANDOFF_REASON);
+    // Its reason goes with the answer: earlier answers that arrive later don't blank it (`refillReturned`).
+    if (!value) this.setClosure('no_handoff_reason', this.closure().no_handoff_reason.trim() || NO_HANDOFF_REASON);
   }
   /** Flow 2 review (16 Dec 2026): the closure decision's two answers, in words that say what they do. */
   readonly reviewOptions = [
@@ -2872,6 +2873,8 @@ export class LiveCommandPage {
           : null,
       // Dispatch fills these in for its own readiness check, so only the team's page counts them.
       resource: this.view === 'resource-edit' ? this.resourceFields() : null,
+      // The shift check on the Teams list, only while it is open: its ticks start again each time it opens.
+      shift: this.shiftOpen() ? { source: this.shiftSource(), ticks: this.shiftTicks() } : null,
     }),
     write: (v) => {
       this.fields.set(v.fields);
@@ -2900,6 +2903,15 @@ export class LiveCommandPage {
         this.intakeSource.set(v.intake.source);
       }
       if (v.resource) this.resourceFields.set(v.resource);
+      if (v.shift && this.canCheckShift()) {
+        // Only what the person changed was kept, so it goes over the check as it opens now.
+        const kept = v.shift;
+        this.openShift();
+        this.shiftSource.set(kept.source ?? '');
+        this.shiftTicks.update((all) =>
+          Object.fromEntries(Object.entries({ ...all, ...kept.ticks }).map(([id, t]) => [id, { ...SHIFT_TICK, ...all[id], ...t }])),
+        );
+      }
     },
     key: () => 'command:' + this.view + ':' + (this.id() ?? ''),
     ask: () =>
@@ -2992,6 +3004,9 @@ export class LiveCommandPage {
     this.handoffAgain.set(false);
     this.handoffTried.set(false);
     this.receiverChoices.set([]);
+    // Names still being read stop here: a picker never stays on "Loading staff…".
+    this.receiversLoading.set(false);
+    this.staffLoading.set(false);
     this.followers.set([]);
     this.followersState.set('');
     this.cannotFollow.set({});
@@ -3017,6 +3032,10 @@ export class LiveCommandPage {
     this.resourceHistory.set([]);
     this.resourceHistoryCursor.set(null);
     this.people.set({});
+    this.shiftOpen.set(false);
+    this.shiftSource.set('');
+    this.shiftTicks.set({});
+    this.shiftResult.set(null);
     this.latest.set(null);
     this.latestResource.set(null);
     this.relation.set(null);
@@ -3301,6 +3320,8 @@ export class LiveCommandPage {
     // QA (10 Dec 2026): the dispatch's "Going to" starts from where the report says it is; staff can change it.
     if (!this.destination()) this.destination.set(b.incident.assessment.location?.description ?? '');
     this.closure.set(this.closureOf(b));
+    this.refilled = '';
+    this.closureMine = new Set();
     this.admissionDraft.set(emptyAdmissionDraft());
     this.metadataCache.update((all) => ({ ...all, ...Object.fromEntries(b.evidence.map((e) => [e.id, e])) }));
     this.inspected.set([]);
@@ -3518,22 +3539,36 @@ export class LiveCommandPage {
     if (r.snapshot.phase === 'closed' || (r.snapshot.phase === 'received' && !r.snapshot.triage)) return null;
     return { reason: r.source, at: r.occurred_at, prev: h.slice(at + 1).find((x) => x.action === 'closure')?.snapshot.closure ?? null };
   });
-  /** After a send-back, an empty closure form takes the returned proposal's answers. */
+  /** The send-back whose answers this form already took: a box cleared since then stays empty. */
+  private refilled = '';
+  /** The boxes of the closure this person filled in or answered, also when the answer is the one the form opened on. */
+  private closureMine = new Set<keyof ClosureDraft>();
+  /**
+   * After a send-back the closure form takes the returned proposal's answers, once, and only in the boxes this person has
+   * not filled in: the history can arrive after they started typing (25 Dec 2026: their new count became the refused one).
+   */
   private refillReturned() {
-    const c = this.sentBack()?.prev,
+    const back = this.sentBack(),
+      c = back?.prev,
       b = this.bundle();
-    if (!c || !b || this.closure().summary.trim()) return;
-    const kept = new Set(b.evidence.map((e) => e.id));
+    if (!back || !c || !b || this.refilled === back.at) return;
+    this.refilled = back.at;
+    const kept = new Set(b.evidence.map((e) => e.id)),
+      mine = this.closure();
     this.closure.set({
-      outcome: c.outcome,
-      summary: c.summary,
-      people: c.people,
-      evidence_ids: c.evidence_ids.filter((id) => kept.has(id)),
-      exception: c.exception,
-      handoff_required: c.handoff_required,
-      no_handoff_reason: c.no_handoff_reason,
-      followup_owner_person_id: c.followup_owner_person_id,
-      followup: c.followup,
+      ...keepTyped(this.closureOf(b), mine, {
+        outcome: c.outcome,
+        summary: c.summary,
+        people: c.people,
+        evidence_ids: c.evidence_ids.filter((id) => kept.has(id)),
+        exception: c.exception,
+        // Handed over since: the server refuses "No" (see `closureOf`).
+        handoff_required: c.handoff_required || handedOver(b.incident),
+        no_handoff_reason: c.no_handoff_reason,
+        followup_owner_person_id: c.followup_owner_person_id,
+        followup: c.followup,
+      }),
+      ...Object.fromEntries([...this.closureMine].map((k) => [k, mine[k]])),
     });
   }
   async loadHistory(more = false) {
@@ -4911,6 +4946,7 @@ export class LiveCommandPage {
   }
   setClosure<K extends keyof ClosureDraft>(key: K, value: ClosureDraft[K]) {
     this.closure.update((c) => ({ ...c, [key]: value }));
+    this.closureMine.add(key);
     this.reviewAttested.set(false);
     this.resetChecks('review-');
   }
@@ -5333,6 +5369,8 @@ export class LiveCommandPage {
       },
       triageWas = this.triageOf(was),
       closureWas = this.closureOf(was),
+      refilled = this.refilled,
+      closureMine = this.closureMine,
       reportChanged = was.incident.content_revision !== now.incident.content_revision,
       closureSame = JSON.stringify(was.incident.closure) === JSON.stringify(now.incident.closure),
       stillTyped = this.typed.carry(['dispatch', 'handoff', 'acknowledgement', ...own]);
@@ -5356,6 +5394,8 @@ export class LiveCommandPage {
     }
     this.response.set(mine.response);
     this.closure.set(keepTyped(closureWas, mine.closure, this.closureOf(now)));
+    this.refilled = refilled;
+    this.closureMine = closureMine;
     this.publicMessage.set(mine.publicMessage);
     this.reviewReason.set(mine.reason);
     if (closureSame) this.reviewDecision.set(mine.decision);
@@ -5546,6 +5586,7 @@ export class LiveCommandPage {
     this.resourceConflict.set(false);
     // E2E round 7 (11 Dec 2026): the check shows its ticks as saved (they were cleared after Save readiness).
     this.readinessTimesEdited.set(false);
+    this.checkBaseline = this.checkNow();
   }
   setResource<K extends keyof CommandResourceFields>(key: K, value: CommandResourceFields[K]) {
     const before = this.resourceFields(),
@@ -5704,6 +5745,7 @@ export class LiveCommandPage {
     // An old refusal is not about this check.
     this.error.set('');
     if (!this.resourceStatus()?.readiness_current && this.readiness().state !== 'available') this.setReadiness('state', 'available');
+    this.checkBaseline = this.checkNow();
     this.checkOpen.set(true);
   }
   private readonly adminUsers = inject(AdminPermissionsApi);
@@ -5889,19 +5931,29 @@ export class LiveCommandPage {
   }
   /** The form as it was opened or last saved, to tell whether leaving would lose typed changes. */
   readonly resourceBaseline = signal('');
-  /** Test matrix E1.17 (24 Dec 2026): the team page has changes that are not saved. */
+  /** The readiness check as it opened: opening one already sets its state, which is not the person's change. */
+  private checkBaseline = '';
+  /** What the check holds. Its times count once the person sets them; until then the save times it. */
+  private checkNow() {
+    const { checked_at, expires_at, ...entered } = this.readiness();
+    return JSON.stringify(this.readinessTimesEdited() ? { ...entered, checked_at, expires_at } : entered);
+  }
+  private fieldsDirty() {
+    return !!this.resourceBaseline() && JSON.stringify(this.resourceFields()) !== this.resourceBaseline();
+  }
+  /** Test matrix E1.17 (24 Dec 2026): the team page has changes that are not saved, in its boxes or in its readiness check. */
   resourceDirty() {
     return (
       this.view === 'resource-edit' &&
       !this.writing() &&
-      !!this.resourceBaseline() &&
-      JSON.stringify(this.resourceFields()) !== this.resourceBaseline()
+      (this.fieldsDirty() || (this.checkOpen() && this.checkNow() !== this.checkBaseline))
     );
   }
   /** Leaving the team page with unsaved changes asks first (the route's canDeactivate, as on Center teams). */
   leave(): boolean {
     if (!this.resourceDirty()) return true;
     const name = this.resourceFields().name.trim();
+    if (!this.fieldsDirty()) return confirm('The readiness check for ' + name + ' isn’t saved. Leave this page and discard it?');
     return confirm(
       (name ? 'Your changes to ' + name + ' aren’t saved.' : 'This new team or asset isn’t added yet.') +
         ' Leave this page and discard them?',
@@ -5944,6 +5996,11 @@ export class LiveCommandPage {
     this.shiftTried.set(false);
     this.shiftResult.set(null);
     this.shiftOpen.set(true);
+    this.typed.settled();
+  }
+  closeShift() {
+    this.shiftOpen.set(false);
+    this.typed.settled();
   }
   /** A tick in a team's row also ticks the team, so no box waits greyed out. */
   setShift(id: string, key: keyof ShiftTick, value: boolean) {
@@ -6026,8 +6083,8 @@ export class LiveCommandPage {
     this.shiftResult.set({ saved, failed });
     if (saved.length) this.toasts.success('Readiness saved for ' + listWords(saved) + '.');
     if (!failed.length) {
-      this.shiftOpen.set(false);
       this.shiftSource.set('');
+      this.closeShift();
     }
     await this.loadResources();
   }
@@ -6289,6 +6346,7 @@ export class LiveCommandPage {
       checking = this.checkOpen() || !!this.checkingTeam(),
       teamChanged = JSON.stringify(before) !== JSON.stringify(after),
       swap = (list: CommandResourceBundle[]) => list.map((x) => (x.resource.id === now.resource.id ? now : x)),
+      opened = this.checkBaseline,
       stillTyped = this.typed.carry();
     this.applyResource(now.resource, now);
     this.resourceFields.set(keepTyped(before, mine, after));
@@ -6299,6 +6357,7 @@ export class LiveCommandPage {
     if (checking) {
       this.readiness.set(teamChanged ? { ...check, roster_checked: false, equipment_checked: false, comms_checked: false } : check);
       this.readinessTimesEdited.set(timed);
+      this.checkBaseline = opened;
       if (teamChanged) this.resetChecks('resource-check-');
     }
     this.resourceRequiresReload.set(false);

@@ -2,11 +2,11 @@
      figures, a Details fold holding the sentences that were on the card, and its Open link. -->
 <section class="card stack phasecard" aria-labelledby="overview-title">
   <header class="ohead"><h2 id="overview-title">Incidents by phase</h2><p class="ohint">+n shows on a phase that rose since you looked</p></header>
-  @if(!supported()){<p class="note warn" role="status">Cross-module monitoring is unavailable from this connection. Existing incident and resource counts are shown below.</p>}
+  @if(!supported()){<p class="note warn" role="status">Centers, relief stock and advisories can’t be read now. Incidents and response resources are still shown below.</p>}
   <!-- UI review FE-06 (3 Dec 2026): a figure nobody has reported is "—" with "Not reported yet" under it, never "Unavailable" in display type. -->
   <ol class="pipeline" aria-label="Incidents by phase">@for(phase of phases;track phase[0]){<li [attr.data-phase]="phase[0]" [class.hot]="phase[0]==='received'&&(overview().phases[phase[0]]??0)>0"><span class="pl"><span class="pdot" aria-hidden="true"></span>{{phase[1]}}</span><span class="pn"><b>{{overview().phases[phase[0]]??0}}</b>@if(rise(phase[0]);as n){<span class="pill plain tone-gold rise">+{{n}}<span class="sr-only"> more in this phase than when you looked</span></span>}</span></li>}</ol>
  @for(reason of overview().command_counts_reasons??[];track $index){<p class="note warn">{{reasonText(reason)}}</p>}
-  @if(overview().dependencies.length){<details><summary>Additional monitoring limits</summary>@for(reason of overview().dependencies;track $index){<p>{{reason}}</p>}</details>}
+  @if(notCounted().length){<details><summary>What could not be counted</summary>@for(reason of notCounted();track reason){<p>{{reason}}</p>}</details>}
 </section>
 
 <div class="overview-grid">

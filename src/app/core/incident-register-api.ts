@@ -225,7 +225,7 @@ export function sourceReason(code: string): string {
     EVAC_OFFICE_UNASSIGNED: 'no evacuation office is assigned to you; ask the person who manages Access control',
     READINESS_CENTRE_UNASSIGNED: 'no center is assigned to you for readiness',
   };
-  return say[code] ?? 'the server could not read it (' + code + ')';
+  return say[code] ?? 'the server could not read it';
 }
 
 @Injectable({ providedIn: 'root' })

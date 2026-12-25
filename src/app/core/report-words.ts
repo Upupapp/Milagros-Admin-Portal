@@ -1,4 +1,6 @@
-import { ExecutiveMetric } from './executive-api';
+import { readinessReasonLabel } from './centre-readiness-copy';
+import { SOURCE_REASON_WORDS } from './command-overview-reasons';
+import { ExecutiveCurrentSource, ExecutiveMetric } from './executive-api';
 /**
  * A saved disaster report in plain words (owner, 16 Dec 2026). The server writes its notes for auditors ("Ungated operational
  * source/historical contract unavailable; no S03–S07 implementation triggered") and a saved report never changes, so the page
@@ -33,11 +35,41 @@ const NOTES: [RegExp, string][] = [
     'Current records for the chosen area when the report was made. They are not tied to this disaster.',
   ],
 ];
+const NO_ACCESS = 'Some records are left out: whoever made this report has no access to them.';
+/**
+ * A report made from current records gives a code for what a source could not count (25 Dec 2026: Details read
+ * "RESOURCE_CENTRE_HANDOFF_READINESS_UNAVAILABLE"). The sentences stand beside the source and on the printed sheet.
+ */
+const CODES: Readonly<Record<string, string>> = {
+  ...SOURCE_REASON_WORDS,
+  RESOURCE_CENTRE_HANDOFF_READINESS_UNAVAILABLE:
+    'The support figures are what families have on record. They don’t say if teams, centers or supplies are ready for them.',
+  PREPAREDNESS_ASSESSMENT_MISSING: 'Some barangays have no preparedness record yet.',
+  SUPPORT_ASSESSMENT_MISSING_OR_INCONSISTENT:
+    'Some families have no support needs on record, or their records don’t match. They are counted under “Families whose help is not recorded”.',
+  STOCK_OPENING_UNKNOWN: SOURCE_REASON_WORDS['OPENING_UNKNOWN']!,
+  CENTRE_SOURCE_NOT_COMPARABLE: 'Some centers are not in the totals: their readiness is not approved, or it could not be read.',
+  CHECK_INS_TOO_MANY_TO_COUNT: 'There were too many check-ins in this period to count. Make the report for a shorter period to see them.',
+  CURRENT_REPORT_SOURCE_LIMIT: 'There were too many records for one report. Make it again for fewer offices or barangays.',
+  CURRENT_SOURCE_SCOPE_DENIED: NO_ACCESS,
+  CURRENT_REPORT_SOURCE_REVOKED: NO_ACCESS,
+  NO_ACCESS,
+};
+const CODE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
 const sentence = (v: string) => {
   const t = v.replace(/_/g, ' ').trim();
   return t ? t[0].toUpperCase() + t.slice(1) : t;
 };
-export const reportNote = (v: string): string => NOTES.find(([match]) => match.test(v))?.[1] ?? sentence(v);
+/** A code it doesn't know is never shown, and never becomes a guess. */
+export const reportNote = (v: string): string =>
+  NOTES.find(([match]) => match.test(v))?.[1] ??
+  (CODE.test(v) ? (CODES[v] ?? 'Some records could not be read or counted when this report was made.') : sentence(v));
+/** Why a source of the report is not counted in full, each reason once. */
+export function sourceNotes(s: Pick<ExecutiveCurrentSource, 'source' | 'status' | 'reasons'>): string[] {
+  if (s.status === 'denied') return [NO_ACCESS];
+  const why = (code: string) => (s.source === 'centre_readiness' && !CODES[code] ? readinessReasonLabel(code) : reportNote(code));
+  return [...new Set(s.reasons.map(why))];
+}
 
 const DOMAINS: Record<string, string> = {
   situation: 'situation',
@@ -135,13 +167,20 @@ export function reportFigures(metrics: ExecutiveMetric[]): ReportFigure[] {
     };
   });
 }
-/** Each note once, in the order it first appears, without the line reportGaps already says. */
-export function reportNotes(r: { metrics: ExecutiveMetric[]; dependencies: { domain: string; reason: string }[] }): string[] {
+/**
+ * Each note once, in the order it first appears, without the line reportGaps already says. A report with its own list of
+ * sources repeats their reasons as dependencies: sourceNotes says those beside the source.
+ */
+export function reportNotes(r: {
+  metrics: ExecutiveMetric[];
+  dependencies: { domain: string; reason: string }[];
+  current_sources?: unknown;
+}): string[] {
   const gaps = new Set(r.metrics.filter(isGap).map((m) => m.domain));
   return [
     ...new Set([
       ...r.metrics.filter((m) => !isGap(m)).map((m) => reportNote(m.qualification)),
-      ...r.dependencies.filter((d) => !gaps.has(d.domain)).map((d) => reportNote(d.reason)),
+      ...(r.current_sources ? [] : r.dependencies.filter((d) => !gaps.has(d.domain)).map((d) => reportNote(d.reason))),
     ]),
   ];
 }

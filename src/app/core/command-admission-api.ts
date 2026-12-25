@@ -173,6 +173,12 @@ export function reviewReasonWords(reason: AdmissionReviewReason): string {
 }
 /** The reasons that a person can fix by being given the MDRRMO office assignment (or that ask for someone who has it). */
 export const ASSIGNMENT_REASONS: AdmissionReviewReason[] = ['MDRRMO_ASSIGNMENT_REQUIRED', 'MDRRMO_ASSIGNMENT_SUPER_ADMIN'];
+/** What the newer server also lists: the closure isn't sent yet, or its check-in isn't settled. Nothing about the person. */
+export const CLOSURE_STAGE_REASONS: readonly string[] = [
+  'CLOSURE_PROPOSAL_REQUIRED',
+  'CENTRE_ADMISSION_DEPENDENCY_UNAVAILABLE',
+  'ADMISSION_REVIEW_REQUIRED',
+];
 /**
  * Sakuna live test S3.18 (25 Dec 2026): the person's own check-ins and transfer arrivals since the incident's trip, read
  * from the server (GET .../admission/sources), so the closure picks one on any computer. Only the actual recorder's.

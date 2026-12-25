@@ -18,6 +18,7 @@ const WORDS: Record<string, string> = {
   // QA (10 Dec 2026): the portal spells it the American way everywhere else.
   centres: 'Centers',
   centre: 'Center',
+  centre_readiness: 'Center readiness',
 };
 const KEY = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 

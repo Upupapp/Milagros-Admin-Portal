@@ -64,7 +64,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
               <tbody>
                 @for (c of pageRows(); track c.id) {
                   <tr [class.on]="c.id === selectedId()">
-                    <td><button type="button" class="link" [attr.aria-current]="c.id === selectedId() ? 'true' : null" (click)="select(c.id)">{{ c.name }}</button>
+                    <td><button type="button" class="link" [attr.aria-current]="c.id === selectedId() ? 'true' : null" (click)="typed.leave() && select(c.id)">{{ c.name }}</button>
                       @if (expired(c)) { <div><span class="pill tone-gold">Check ran out</span></div> }</td>
                     <td>{{ barangayName(c.barangay_id) }}</td>
                     <td class="num">{{ c.member_count ?? 0 }}</td>
@@ -503,13 +503,14 @@ export class AdvisoryAudiences {
     this.sentNew = null;
     void this.load();
   }
-  /** An audience typed and not saved isn't lost to a link or Back unasked. */
+  /** An audience typed and not saved isn't lost unasked: to a link, Back, another audience, New audience or Cancel. */
   readonly typed = typedWork({
     read: () => ({ name: this.name().trim(), barangay: this.barangay(), checked: this.checked().trim(), until: this.until() }),
     saved: () => this.panel() !== 'form',
-    ask: 'This audience isn’t saved. Leave this page and discard what you typed?',
+    ask: 'This audience isn’t saved. Discard what you typed?',
   });
   protected startNew() {
+    if (!this.typed.leave()) return;
     this.dropSent();
     this.editing.set(null);
     this.name.set('');
@@ -533,6 +534,7 @@ export class AdvisoryAudiences {
     this.typed.settled();
   }
   protected closeForm() {
+    if (!this.typed.leave()) return;
     this.dropSent();
     this.problem.set('');
     this.panel.set('view');

@@ -502,6 +502,89 @@ describe('transport admission: who may approve the closure', () => {
     await until(() => !!p.context());
     expect(p.reviewWhy()).toBe('You don’t have a current MDRRMO review assignment for this incident.');
   });
+  it('25 Dec 2026: says each reason once, and leaves out what is about the closure and not the person', async () => {
+    const { p } = await setup();
+    await until(() => !!p.context());
+    const say = (...reasons: string[]) => {
+      const review = { allowed: false, reasons: reasons as never, mdrrmo_assignment: { held: false, office_id: null, can_assign: false } };
+      p.context.set({ ...context(), authority: { ...context().authority, review } });
+      return p.reviewWhy();
+    };
+    const stage = ['CLOSURE_PROPOSAL_REQUIRED', 'CENTRE_ADMISSION_DEPENDENCY_UNAVAILABLE', 'ADMISSION_REVIEW_REQUIRED'];
+    expect(say('MISSING_ACTION', ...stage, 'MDRRMO_ASSIGNMENT_REQUIRED')).toBe(
+      'Your role can’t close incidents on Command & response. The MDRRMO office isn’t in your Command & response office assignment.',
+    );
+    // Before the closure is sent, an officer who can approve it reads nothing about it.
+    expect(say(...stage)).toBe('');
+    expect(say('NEW_CODE', 'OTHER_NEW_CODE')).toBe('You can’t approve this closure.');
+  });
+});
+
+// 25 Dec 2026: the card printed the server's own sentences, for example "Current source, identity or authority requires…".
+describe('transport admission: what stops it, in plain words', () => {
+  const technical = 'Actual Command Respond required; source confirmation separately checks S06 authority';
+  async function card() {
+    const { fixture, p } = await setup({ rendered: true });
+    const el = fixture.nativeElement as HTMLElement;
+    await until(
+      () => !!p.context() && !p.busy(),
+      () => fixture.detectChanges(),
+    );
+    /** The yellow notes on the card once this is what the server says. */
+    const warned = (c: Partial<AdmissionContext>) => {
+      p.context.set({ ...context(), state: 'review_needed', reason: technical, ...c });
+      fixture.detectChanges();
+      expect(el.textContent).not.toContain('S06');
+      return Array.from(el.querySelectorAll('.note.warn')).map((n) => n.textContent!.trim());
+    };
+    return { fixture, p, el, warned };
+  }
+  it('says what is wrong from what the card holds', async () => {
+    const { warned } = await card();
+    const [trip] = context().anchors;
+    expect(warned({ anchors: [trip, { ...trip, history_id: 'second-trip' }] })[0]).toBe(
+      'The team posted more than one trip to a center on this report. Only one trip can be matched with a check-in, so the closure can’t be sent for now. Tell the MDRRMO officer who approves closures.',
+    );
+    expect(warned({ mode: 'source_preview', state: 'partial', preview: preview() })[0]).toBe(
+      'The check-in you chose has fewer people than the team took. Choose one that lists everyone on the trip.',
+    );
+    expect(warned({ mode: 'source_preview', preview: preview() })[0]).toBe(
+      'The people on the check-in you chose are already counted on another report’s trip, so they can’t be confirmed here too.',
+    );
+    // A saved confirmation that no longer matches says so once, in its own box.
+    const link = {
+      id: 'link',
+      revision: 1,
+      transport_history_id: 'transport-history',
+      selected_count: 1,
+      family_reference: 'Synthetic family',
+      members: preview().members.slice(0, 1),
+      source: preview().source,
+      event: null,
+      event_association_source: 'Synthetic source',
+      confirmed_by_label: 'Recorder',
+      confirmed_at: context().checked_at,
+      supersedes_revision: null,
+      correction_reason: null,
+      current: preview().current,
+      mdrrmo_review: null,
+    };
+    expect(warned({ link, link_revision: 1 })).toEqual([
+      'This saved confirmation no longer matches, so it can’t be used to close the incident. Correct the people or the incident link and confirm again.',
+    ]);
+  });
+  it('says who can confirm it to someone whose role can’t, and nothing once it is confirmed', async () => {
+    const { fixture, p, el } = await card();
+    const authority = { ...context().authority, can_confirm: false, confirm_reason: technical };
+    p.context.set({ ...context(), authority });
+    fixture.detectChanges();
+    const words = 'Your role can’t confirm this. It takes someone who responds to incidents and checked these people in at the center.';
+    expect(el.textContent).toContain(words);
+    expect(el.textContent).not.toContain('S06');
+    p.context.set({ ...context(), state: 'confirmed', authority });
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain(words);
+  });
 });
 
 // 25 Dec 2026: someone else's change makes the page read the incident again; what is on this form stays, like the page's own.

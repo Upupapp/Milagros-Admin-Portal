@@ -246,6 +246,10 @@ describe('DB-02 block states and DB-03 access', () => {
     });
     expect(kpi('k', 'Open', ok({ n: 0 }), v)).toMatchObject({ state: 'ok', value: '0' });
   });
+  it('25 Dec 2026: a reason the page has no words for is not shown as the server’s code', () => {
+    const src = { status: 'unavailable' as const, reasons: ['SOMETHING_NEW'], complete: false, checked_at: T0, data: null };
+    expect(kpi('k', 'Open', src, { value: () => 0 })).toMatchObject({ state: 'unavailable', sub: 'The server could not read it' });
+  });
   it('opens an overview for anyone with any sub of the section, including the Sakuna subs the backend adds', () => {
     expect(overviewSubs('dokyu')).toEqual(['request-queue', 'services-catalogue', 'fees', 'release-and-pickup']);
     expect(overviewSubs('sakuna')).toContain('centre-readiness');

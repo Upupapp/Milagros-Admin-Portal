@@ -182,6 +182,17 @@ export class CommandOverviewPanel {
     return k ? (SCOPE_WORDS[k] ?? k.replaceAll('_', ' ').replace(/\bcanonical /, '')) : 'Area not known';
   }
   reasons(s: Source<unknown> | null) {
-    return s?.reasons.map(commandOverviewReason) ?? ['This source summary is unavailable. Refresh or review the source page.'];
+    if (s?.status === 'denied') return [commandOverviewReason('NO_ACCESS')];
+    return s?.reasons.map(commandOverviewReason) ?? ['These figures can’t be read now. Refresh the page to try again.'];
   }
+  /** What the server could not add up. It says one thing here today, in technical words: the resources' totals. */
+  readonly notCounted = computed(() => [
+    ...new Set(
+      this.overview().dependencies.map((d) =>
+        d.startsWith('Resource aggregate unavailable')
+          ? 'Teams, vehicles and equipment can’t be added up: no office is assigned to you in Command & response, or there are too many. Open Resources to see them.'
+          : commandOverviewReason(d),
+      ),
+    ),
+  ]);
 }

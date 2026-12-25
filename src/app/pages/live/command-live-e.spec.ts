@@ -1011,13 +1011,37 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       expect(ask.mock.calls[0][0]).toContain('Your changes to Sample Team aren’t saved.');
       expect(TestBed.runInInjectionContext(() => leaveCommandResource(s.page, null!, null!, null!))).toBe(false);
     });
-    it('the guard is on the connected team pages only', () => {
+    it('25 Dec 2026: so does a readiness check being filled in; one only opened, or put away, does not', async () => {
+      const s = await loaded(setup('resource-edit'));
+      Object.assign(s.api, { resourceHistory: vi.fn().mockResolvedValue({ items: [], next_cursor: null }) });
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(false),
+        saved = team('a');
+      s.page['applyResource'](saved.resource, saved);
+      s.page.openTeamCheck();
+      // Opening it already sets "Yes, ready to send".
+      expect(s.page.readiness().state).toBe('available');
+      expect(s.page.leave()).toBe(true);
+      // The same after someone else changed the team first and the page carries on over their version.
+      s.page.resourceConflict.set(true);
+      s.page.latestResource.set(team('a', { version: 5, notes: 'Sample: now has two boats.' }));
+      await s.page.keepResource();
+      expect(s.page.resource()!.version).toBe(5);
+      expect(s.page.leave()).toBe(true);
+      expect(ask).not.toHaveBeenCalled();
+      s.page.setReadiness('source', 'The team lead, by radio');
+      expect(s.page.leave()).toBe(false);
+      expect(ask).toHaveBeenCalledWith('The readiness check for Sample Team A isn’t saved. Leave this page and discard it?');
+      s.page.discardReadiness();
+      s.page.checkOpen.set(false);
+      expect(s.page.leave()).toBe(true);
+    });
+    it('the team page has its own guard; the Teams list asks for its shift check', () => {
       const shell = routes.find((r) => r.path === '' && r.children)!;
       const own = (path: string) =>
         shell.children!.find((r) => r.path === 'sakuna/command-and-response' + path && r.canMatch?.includes(apiMode))!;
       expect(own('/resource-edit').canDeactivate).toEqual([leaveCommandResource]);
       expect(own('/resource-edit/:id').canDeactivate).toEqual([leaveCommandResource]);
-      expect(own('/resources').canDeactivate).toBeUndefined();
+      expect(own('/resources').canDeactivate).toEqual([leaveTyped]);
     });
     it('after Add it, the new resource opens on its own page', async () => {
       const s = await loaded(setup('resource-edit'));
@@ -1168,19 +1192,46 @@ describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before
     typing(s, () => s.page.newIntake());
     expect(s.page.typed.leave()).toBe(true);
   });
+  it('25 Dec 2026: the shift check comes back after the page had to clear itself, and asks nothing once it is saved', async () => {
+    const s = await loaded(setup('resources'));
+    s.api.resources.mockResolvedValue({ items: [team('a'), team('b')], next_cursor: null });
+    await s.page.loadResources();
+    typing(s, () => s.page.openShift(), 'click');
+    expect(s.page.typed.dirty()).toBe(false);
+    typing(s, () => s.page.setShift('a', 'roster_checked', true));
+    typing(s, () => s.page.shiftSource.set('Team leads, at the roll call'));
+    expect(s.page.typed.dirty()).toBe(true);
+    s.page['handle'](new ApiError(403, 'NO_ACCESS', 'x'));
+    expect(s.page.shiftOpen()).toBe(false);
+    expect(s.page.shiftSource()).toBe('');
+    await s.page.load();
+    // What was entered is over the check as it opens now: the teams that need a check are ticked.
+    expect(s.page.shiftOpen()).toBe(true);
+    expect(s.page.shiftSource()).toBe('Team leads, at the roll call');
+    expect(s.page.shiftTick('a')).toEqual({ on: true, roster_checked: true, equipment_checked: false, comms_checked: false });
+    expect(s.page.shiftTick('b').on).toBe(true);
+    expect(s.page.typed.dirty()).toBe(true);
+    for (const id of ['a', 'b'])
+      for (const k of ['roster_checked', 'equipment_checked', 'comms_checked'] as const) s.page.setShift(id, k, true);
+    s.api.readiness.mockResolvedValue({ id: 'a', version: 5 });
+    await s.page.saveShift();
+    expect(s.api.readiness).toHaveBeenCalledTimes(2);
+    expect(s.page.shiftOpen()).toBe(false);
+    expect(s.page.typed.dirty()).toBe(false);
+  });
   it('choosing a disaster or a phase on the queue is not typed work', async () => {
     const s = await loaded(setup('queue'));
     typing(s, () => s.page.eventId.set('ev1'));
     expect(s.page.typed.dirty()).toBe(false);
   });
-  it('the question is on every step, the intake and the inbox, not on the lists or the chat', () => {
+  it('the question is on every step, the intake, the inbox and the Teams list (its shift check), not on the queue or the chat', () => {
     const shell = routes.find((r) => r.path === '' && r.children)!;
     const own = (path: string) =>
       shell.children!.find((r) => r.path === 'sakuna/command-and-response' + path && r.canMatch?.includes(apiMode))!;
     for (const view of ['incident', 'validate', 'dispatch', 'response', 'closure', 'closure-review'])
       expect(own('/' + view + '/:id').canDeactivate).toEqual([leaveTyped]);
-    for (const path of ['', '/command', '/intake']) expect(own(path).canDeactivate).toEqual([leaveTyped]);
-    for (const path of ['/queue', '/resources', '/chat/:id']) expect(own(path).canDeactivate).toBeUndefined();
+    for (const path of ['', '/command', '/intake', '/resources']) expect(own(path).canDeactivate).toEqual([leaveTyped]);
+    for (const path of ['/queue', '/chat/:id']) expect(own(path).canDeactivate).toBeUndefined();
   });
 });
 
