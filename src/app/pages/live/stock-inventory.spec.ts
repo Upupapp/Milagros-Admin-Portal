@@ -7,6 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ReliefApi } from '../../core/relief-api';
 import { CurrentRound } from '../../core/relief-current-round';
 import { InventoryContext, LedgerEntry, ReliefStockApi, StockLot, WarehouseSummary } from '../../core/relief-stock-api';
+import { ApiError } from '../../core/api-client';
 import { until } from '../../../testing/until';
 import { ReliefInventoryPage } from './stock-inventory';
 
@@ -262,6 +263,28 @@ describe('Inventory as a plain stock tally (Ella, 22 Dec 2026)', () => {
     const reads = x.stock.context.mock.calls.length;
     x.el.querySelector<HTMLButtonElement>('app-stock-tally-list .tlink')!.click();
     await until(() => x.stock.context.mock.calls.length > reads);
+  });
+
+  it('P3-7 (26 Dec 2026): Refresh without a signal leaves the list and its counts, and says from when they are', async () => {
+    const x = await render(['View']);
+    await x.counted();
+    const before = x.rows(),
+      bad = () => x.el.querySelector('.rnote.bad');
+    x.stock.context.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Synthetic network error'));
+    [...x.el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Refresh')!.click();
+    await until(
+      () => !!bad(),
+      () => x.fixture.detectChanges(),
+    );
+    expect(bad()!.textContent).toMatch(/What you see is from .+ [AP]M\./);
+    expect(x.rows()).toEqual(before);
+    bad()!.querySelector('button')!.click();
+    await until(
+      () => !bad() && !x.page.book.loading(),
+      () => x.fixture.detectChanges(),
+    );
+    await x.counted();
+    expect(x.rows()).toEqual(before);
   });
 
   it('says Too many entries, with no Try again, when the stock record is too long to add up (25 Dec 2026)', async () => {

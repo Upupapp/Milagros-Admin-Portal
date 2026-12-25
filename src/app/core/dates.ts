@@ -142,6 +142,12 @@ export function dayTime(v: When, now: When = Date.now()): string {
 }
 
 /**
+ * After an error, when what was read before is still on the screen: from when that is. '' when nothing was read yet.
+ * P3-7 (26 Dec 2026): a refresh that fails leaves the last rows and figures, and never lets them pass for new ones.
+ */
+export const shownFrom = (at: When): string => (at ? ' What you see is from ' + dayTime(at) + '.' : '');
+
+/**
  * "15 Oct 2026, 12:05:05 AM": the exact instant, with seconds, for audit and legal records (incident command, relief,
  * damage, centre and access records). "Not recorded" when there is none.
  */

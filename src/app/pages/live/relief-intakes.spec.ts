@@ -308,6 +308,13 @@ describe('ReliefIntakesPage', () => {
     x.page.list.busy.set(true);
     x.page.refreshList();
     expect(load).toHaveBeenCalledOnce();
+    // P3-7 (26 Dec 2026): when it can't be read again the last rows stay, and the reason says from when they are.
+    x.page.list.busy.set(false);
+    x.page.list.page.set({ items: [], next_cursor: null } as never);
+    x.render();
+    x.page.list.page.set(null);
+    x.page.list.error.set('The server can’t be reached.');
+    expect(x.render()).toMatch(/The server can’t be reached\. What you see is from .+ [AP]M\./);
   });
 
   it('recovers only its own pending start, not one for another need', async () => {

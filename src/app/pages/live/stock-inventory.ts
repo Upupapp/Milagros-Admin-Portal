@@ -62,7 +62,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
         <h2>Stock access unavailable</h2>
         <p>You need Relief &amp; logistics access (View) and this warehouse’s barangay. Ask the Super Admin.</p>
       </section>
-    } @else if (book.error()) {
+    } @else if (book.error() && !book.readAt()) {
       <div class="rnote bad racts" role="alert">
         <span>{{ book.error() }}</span><span class="sp"></span
         ><button type="button" class="btn small" [disabled]="book.loading()" (click)="refresh()">Try again</button>
@@ -96,6 +96,13 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
         <app-office-assignment-hint domain="relief" />
       </section>
     } @else {
+      <!-- P3-7 (26 Dec 2026): a refresh that failed leaves the last list, and says from when it is. -->
+      @if (book.error()) {
+        <div class="rnote bad racts" role="alert">
+          <span>{{ book.failure() }}</span><span class="sp"></span
+          ><button type="button" class="btn small" [disabled]="book.loading()" (click)="refresh()">Try again</button>
+        </div>
+      }
       <section class="rcard tcard" aria-labelledby="stock-h">
         <div class="thead">
           <h2 id="stock-h">{{ countLine() }}</h2>
@@ -301,8 +308,11 @@ export class ReliefInventoryPage {
   async refresh() {
     this.controller?.abort();
     this.controller = new AbortController();
-    this.tally.clear();
-    await this.book.load({}, this.controller.signal);
+    // The counts go with the list they were made from: a read that failed leaves both as they were.
+    if (await this.book.load({}, this.controller.signal)) {
+      this.tally.clear();
+      if (this.ledger()) this.tally.want(this.onPage());
+    }
     // A warehouse the person no longer has is not kept as a filter.
     const w = this.query().warehouse;
     if (w && this.ctx() && !this.places().some((x) => x.id === w)) {

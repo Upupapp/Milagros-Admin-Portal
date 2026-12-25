@@ -38,7 +38,7 @@ import {
   summaryNeeds,
   summaryPlaces,
 } from './damage-summary';
-import { dateTime, timeOfDay } from '../../core/dates';
+import { dateTime, shownFrom, timeOfDay } from '../../core/dates';
 import { DAMAGE_STATUS } from '../../core/status';
 import { DisastersApi, canManageDisasters, canReadDisasters } from '../../core/disasters-api';
 import { DisasterStates, eventChoice, isEnded, openFirst, readDisasterStates } from '../../core/disaster-states';
@@ -97,6 +97,10 @@ interface Tile {
             <span class="asof"><app-info about="the summary"><p>Only validated reports count. Totals are what each barangay reported, so a family may be counted twice. Kinds of damage can overlap, so use the total cost as a guide.@if (noAmount(); as n) { No amount given: {{ n }}. }</p></app-info><span [title]="when(aggregate()!.cutoff)">As of {{ clock(aggregate()!.cutoff) }}</span>
               <button type="button" class="again" aria-label="Refresh the summary" [disabled]="busy()" (click)="refresh()"><app-icon name="rotate" [size]="16" /></button></span>
           }
+          @else if (view() === 'board' && !unread()) {
+            <!-- P3-7 (26 Dec 2026): on the Overview too, so new reports come in without leaving the page. -->
+            <span class="asof"><span [title]="when(readAt())">As of {{ clock(readAt()) }}</span><button type="button" class="again" aria-label="Refresh the reports" [disabled]="busy()" (click)="refresh()"><app-icon name="rotate" [size]="16" /></button></span>
+          }
           <label class="vfield"><span>Disaster</span><select aria-label="Disaster event" (change)="pickEvent($any($event.target).value)">@for (e of eventOptions(); track e.id) { <option [value]="e.id" [selected]="e.id === eventId()">{{ e.label }}</option> }</select></label>
           @if (view() === 'board' && tiles().length) { <app-board-tabs field="Status" label="Filter by status" [tabs]="statusChips()" [(selected)]="status" /> }
         </div>
@@ -119,13 +123,15 @@ interface Tile {
       }
     } @else if (canView() && view() === 'summary') {
       @if (aggregate(); as s) {
+        <!-- P3-7: a refresh that failed leaves the last totals, with their time. -->
+        @if (error()) { <app-list-state [error]="failure()" [count]="1" (retry)="again()" /> }
         <!-- DMG-2 (25 Dec 2026): one line however many reports, and outside the cards, whose rows have a fixed height. -->
         @if (leftOut().length) {
           <p class="linknote" role="status">Not in these totals: @for (r of leftOut(); track r.id; let last = $last) { <a [routerLink]="[base, canReview() ? 'review' : 'capture', r.id]">{{ placeOf(r) }}</a>{{ familiesOf(r) }}{{ last ? '.' : ',' }} } {{ leftOutWhy() }} {{ leftOutNext() }}</p>
         }
         <app-damage-summary [barangays]="places()" [rows]="scopedRows()" [aggregate]="scoped(s)" />
       } @else {
-        <section class="bcard"><app-list-state [loading]="busy()" [error]="error() || sumError()" [count]="0" what="totals" empty="The totals did not load." (retry)="load()" /></section>
+        <section class="bcard"><app-list-state [loading]="busy()" [error]="error() || sumError()" [count]="0" what="totals" empty="The totals did not load." (retry)="again()" /></section>
       }
     } @else if (canView()) {
       <div class="bsplit">
@@ -133,8 +139,9 @@ interface Tile {
           <section class="bcard rise d1" aria-labelledby="dw-h" [attr.aria-busy]="busy()">
             <div class="bhead"><div><h2 id="dw-h">Where the damage is</h2><p class="bnote">Color is families affected.</p></div>
             </div>
-            <app-list-state [loading]="busy()" [error]="error()" [count]="tiles().length" what="barangays" empty="No barangays are in your damage assignment." (retry)="load()" />
-            @if (tiles().length) {
+            <app-list-state [loading]="busy()" [error]="failure()" [count]="unread() ? 0 : tiles().length" what="reports" empty="No barangays are in your damage assignment." (retry)="again()" />
+            <!-- P3-7: a barangay reads "No report" only once the reports are read, never after a failed read. -->
+            @if (!unread() && tiles().length) {
               <div class="grid" role="list">
                 @for (t of tiles(); track t.id) {
                   <button type="button" role="listitem" class="tile" [class]="'tile ' + shade(t)" [class.on]="t.id === pickedId()" [class.dim]="!matches(t)" [attr.aria-pressed]="t.id === pickedId()" (click)="pickedId.set(t.id)">
@@ -193,11 +200,11 @@ interface Tile {
               @if (canCapture()) { <div class="bfoot"><a class="btn primary" [routerLink]="[base, 'capture']" [queryParams]="eventId() ? { barangay: t.id, event: eventId() } : { barangay: t.id }"><app-icon name="plus" [size]="16" />Assessment<span class="sr-only"> for {{ t.name }}</span></a></div> }
             }
           } @else {
-            <p class="bempty">Select a barangay to see its report.</p>
+            <p class="bempty">{{ !unread() ? 'Select a barangay to see its report.' : busy() ? 'Reading the reports…' : 'The reports couldn’t be read yet.' }}</p>
           }
         </aside>
       </div>
-      @if (!busy() && !error()) {
+      @if (!unread()) {
         <section class="bcard rise d3" aria-labelledby="dl-h">
           <div class="bhead"><h2 id="dl-h">Assessments</h2>
             @if (scopedRows().length) { <div class="bsearch find"><app-icon name="search" [size]="16" /><input type="search" placeholder="Search barangay" aria-label="Search barangay" [value]="query()" (input)="query.set($any($event.target).value)" /></div> }
@@ -352,8 +359,21 @@ export class DamageBoard {
     return [event, view].filter(Boolean).join(' ');
   });
   protected readonly rows = signal<DamageAssessment[]>([]);
+  /** The disaster whose reports are in `rows`, and when they were read ('' before the first answer). */
+  private readonly readFor = signal('');
+  protected readonly readAt = signal('');
+  /**
+   * P3-7 (26 Dec 2026): the chosen disaster's reports aren't read (yet). Its figures are then "–" and no barangay reads
+   * "No report": before, a refresh without a signal said 0 families and 0 houses.
+   */
+  protected readonly unread = computed(() => !this.eventId() || this.readFor() !== this.eventId());
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  /** Why the last read failed and, when older figures are still shown, from when those are. */
+  protected readonly failure = computed(() => {
+    const at = this.unread() ? '' : this.view() === 'summary' ? this.aggregate()?.cutoff : this.readAt();
+    return this.error() && this.error() + shownFrom(at);
+  });
   /**
    * FI-19 (24 Dec 2026): a figure's link opens the list it counts: `?status=validated` starts on that status, and
    * `?barangay=` (an id or a name, from Affected people) starts the panel on that barangay.
@@ -388,7 +408,7 @@ export class DamageBoard {
     const by = new Map(this.scopedRows().map((r) => [r.barangay_id, r]));
     return this.places().map((b) => ({ id: b.id, name: b.name, row: by.get(b.id) ?? null }));
   });
-  protected readonly picked = computed(() => (this.events().length ? (this.tiles().find((t) => t.id === this.pickedId()) ?? null) : null));
+  protected readonly picked = computed(() => (this.unread() ? null : (this.tiles().find((t) => t.id === this.pickedId()) ?? null)));
   /** The other barangays nobody has reported on, named beside the one that is open. */
   protected readonly silent = computed(() => this.tiles().filter((t) => !t.row && t.id !== this.pickedId()));
   protected readonly waiting = computed(() =>
@@ -400,10 +420,17 @@ export class DamageBoard {
     { label: 'Overview', link: BASE, value: 'board', count: this.waiting().length || null },
     ...(this.canSummary() ? [{ label: 'Summary', link: BASE, query: { view: 'summary' }, value: 'summary' }] : []),
   ]);
-  protected readonly statusChips = computed<BoardTab[]>(() => [
-    { label: 'All reports', value: 'all', count: this.scopedRows().length },
-    ...STATUSES.map((s) => ({ label: DAMAGE_STATUS[s].label, value: s, count: this.scopedRows().filter((r) => r.status === s).length })),
-  ]);
+  protected readonly statusChips = computed<BoardTab[]>(() => {
+    const count = (rows: DamageAssessment[]) => (this.unread() ? null : rows.length);
+    return [
+      { label: 'All reports', value: 'all', count: count(this.scopedRows()) },
+      ...STATUSES.map((s) => ({
+        label: DAMAGE_STATUS[s].label,
+        value: s,
+        count: count(this.scopedRows().filter((r) => r.status === s)),
+      })),
+    ];
+  });
   /** The list: waiting for review first, then to correct, drafts and validated; the most families first in each. */
   protected readonly listed = computed(() => {
     const order = ['submitted', 'correction', 'draft', 'validated'];
@@ -412,8 +439,12 @@ export class DamageBoard {
       .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || (b.data.families ?? -1) - (a.data.families ?? -1));
   });
   protected readonly shortList = computed(() => (this.showAll() ? this.listed() : this.listed().slice(0, SHORT_LIST)));
-  /** No figures until there is an event to count for. */
-  protected readonly figures = computed<BannerFigure[]>(() => (this.events().length ? damageFigures(this.scopedRows()) : []));
+  /** No figures until there is an event to count for, and "–" while its reports aren't read. */
+  protected readonly figures = computed<BannerFigure[]>(() => {
+    if (!this.events().length) return [];
+    const figures = damageFigures(this.scopedRows());
+    return this.unread() ? figures.map((f) => ({ ...f, value: '–' })) : figures;
+  });
   protected readonly desc = 'Barangay damage and needs reports.';
 
   constructor() {
@@ -432,7 +463,7 @@ export class DamageBoard {
       const tiles = this.tiles(),
         waiting = this.waiting();
       // The barangays arrive before their reports: wait for both, or the panel opens on a barangay with nothing in it.
-      if (this.busy()) return;
+      if (this.busy() || this.unread()) return;
       untracked(() => {
         if (tiles.some((t) => t.id === this.pickedId())) return;
         const b = this.askedBarangay,
@@ -454,6 +485,7 @@ export class DamageBoard {
     this.context.set(null);
     this.events.set([]);
     this.rows.set([]);
+    this.readFor.set('');
     this.aggregate.set(null);
     this.sumError.set('');
     this.error.set('');
@@ -474,7 +506,10 @@ export class DamageBoard {
         first = open.find((e) => !isEnded(states, e)) ?? open[0];
       this.eventGone.set(!!keep && !events.some((e) => e.id === keep));
       this.eventId.set(events.some((e) => e.id === keep) ? keep : (first?.id ?? ''));
-      if (this.eventId()) await this.loadRows(epoch);
+      const event = this.eventId();
+      if (!event) return;
+      const rows = await allDamageAssessments(this.api, event);
+      if (epoch === this.epoch) this.show(event, rows);
     } catch (e) {
       if (epoch === this.epoch) this.error.set(damageError(e));
     } finally {
@@ -482,10 +517,10 @@ export class DamageBoard {
     }
   }
 
-  private async loadRows(epoch: number) {
-    const event = this.eventId(),
-      rows = await allDamageAssessments(this.api, event);
-    if (epoch === this.epoch && event === this.eventId()) this.rows.set(rows);
+  private show(event: string, rows: DamageAssessment[]) {
+    this.rows.set(rows);
+    this.readFor.set(event);
+    this.readAt.set(new Date().toISOString());
   }
 
   async pickEvent(id: string) {
@@ -500,17 +535,34 @@ export class DamageBoard {
     await this.refresh();
   }
 
-  /** The chosen event's reports again; on Summary its totals follow them. The old totals go first, so they never stand
-   *  beside a failed read. */
+  /** Try again: the chosen disaster's reports, or the whole page when not even the list of disasters could be read. */
+  protected again() {
+    void (this.eventId() && this.events().length ? this.refresh() : this.load());
+  }
+
+  /**
+   * The chosen disaster's reports again, with its totals when they are shown. P3-7: the last ones stay until both are in,
+   * also when the read fails (the page then says from when they are). Another disaster's go at once.
+   */
   async refresh() {
-    const epoch = ++this.epoch;
-    this.rows.set([]);
-    this.aggregate.set(null);
+    const epoch = ++this.epoch,
+      event = this.eventId();
+    if (this.unread()) {
+      this.rows.set([]);
+      this.aggregate.set(null);
+    }
     this.sumError.set('');
     this.error.set('');
     this.busy.set(true);
     try {
-      await this.loadRows(epoch);
+      const [rows, sum] = await Promise.all([
+        allDamageAssessments(this.api, event),
+        this.view() === 'summary' && this.aggregate() ? this.api.aggregate(event) : null,
+      ]);
+      if (epoch !== this.epoch) return;
+      this.show(event, rows);
+      // Read here only when they were on the screen; else the Summary asks for them when it opens.
+      this.aggregate.set(sum);
     } catch (e) {
       if (epoch === this.epoch) this.error.set(damageError(e));
     } finally {

@@ -70,7 +70,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { OPS_BOARD_STYLES } from '../board/ops-board';
-import { dateTime, manilaInput, manilaOffset } from '../../core/dates';
+import { dateTime, dayTime, manilaInput, manilaOffset } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { ServerClock } from '../../core/server-clock';
 import { revealAlert, revealPart, revealRefusals } from '../reveal-alert';
@@ -139,7 +139,7 @@ const OFFLINE = {
   family:
     'You’re offline, so this family can’t be refreshed. You see it as it was last read, and what you typed is kept. Nothing can be saved until you’re back online.',
   none: 'You’re offline, so the family can’t be shown yet. It comes up by itself once you’re back online.',
-  list: 'You’re offline, so the families are hidden. The list comes back by itself once you’re back online.',
+  list: 'You’re offline. The list of families comes up to date by itself once you’re back online.',
 };
 const NOT_REFRESHED = 'This family couldn’t be refreshed. You see it as it was last read, and what you typed is kept.';
 /** What was typed is back while a save has no clear answer yet: that save goes out again, or is checked, before anything new. */
@@ -603,7 +603,11 @@ export class LiveEvacuees {
    * The page's own "Working…" line, for an action no area of the page reports. E2E round 9 (11 Dec 2026): while the families
    * list loaded, the page read "Working…", "Loading…" and "Loading families…" at once; the list's own line is the one then.
    */
-  readonly working = computed(() => this.busy() && !(this.view === 'registry' && this.listing()));
+  readonly working = computed(() => this.busy() && !(this.view === 'registry' && (this.listing() || this.stale())));
+  /** The list isn't up to date: it is being read again, that failed, or the line dropped. It then says from when it is. */
+  readonly stale = signal(false);
+  readonly listedAt = signal('');
+  readonly dayTime = dayTime;
   readonly record = signal<EvacBundle | null>(null);
   /**
    * A4 (25 Dec 2026): the family that was on the screen when the line dropped. It stays in view until it is read again, but
@@ -727,22 +731,26 @@ export class LiveEvacuees {
       this.controller = new AbortController();
       this.busy.set(false);
       this.recovered.set(null);
-      this.loaded.set([]);
-      this.listed.set(false);
       this.latest.set(null);
+      this.error.set('');
+      if (this.view === 'registry') {
+        // P3-7 (26 Dec 2026): on a weak signal the line drops often: the families stay, and the list says from when it is.
+        this.stale.set(this.listed());
+        this.notice.set(OFFLINE.list);
+        return;
+      }
       this.context.set(null);
       // A4 (25 Dec 2026): the family, its lists and what was typed stay on the screen. Nothing can be saved on them.
       this.held.set(this.shown());
       this.record.set(null);
       this.unread.set(true);
-      this.error.set('');
-      this.notice.set(this.view === 'registry' ? OFFLINE.list : this.shown() ? OFFLINE.family : OFFLINE.none);
+      this.notice.set(this.shown() ? OFFLINE.family : OFFLINE.none);
     };
     // The line is back: what the page was showing is read again by itself, as Advisories does.
     const online = () => {
       if (Object.values(OFFLINE).includes(this.notice())) this.notice.set('');
       if (this.view === 'registry') {
-        if (!this.listed() && !this.busy()) this.refreshRegistry();
+        if ((this.stale() || !this.listed()) && !this.busy()) this.refreshRegistry();
       } else if (this.view !== 'unavailable' && (this.unread() || !this.shown())) this.refreshFamily();
     };
     window.addEventListener('offline', offline);
@@ -948,12 +956,7 @@ export class LiveEvacuees {
       this.context.set(c);
       if (this.view === 'registry') {
         const p = await this.api.list(undefined, this.controller.signal);
-        if (g === this.generation) {
-          this.loaded.set(p.items);
-          this.next.set(p.next_cursor);
-          this.listed.set(true);
-          void this.readFilterNames(g);
-        }
+        if (g === this.generation) this.showList(p, g);
       }
     });
   }
@@ -1352,20 +1355,30 @@ export class LiveEvacuees {
     void this.run((g) => this.readFamily(g));
   }
   refreshRegistry(more = false) {
-    this.loaded.set(more ? this.loaded() : []);
-    if (!more) this.listed.set(false);
+    if (this.busy()) return;
+    // P3-7 (26 Dec 2026): the families stay until the new list is in, also when it can't be read: the list then says so.
+    if (!more) this.stale.set(this.listed());
     void this.run(async (g) => {
       const context = await this.api.context(this.controller.signal);
       if (g !== this.generation) return;
       this.context.set(context);
       const p = await this.api.list(more ? (this.next() ?? undefined) : undefined, this.controller.signal);
       if (g === this.generation) {
-        this.loaded.set(more ? [...this.loaded(), ...p.items] : p.items);
+        if (!more) return this.showList(p, g);
+        this.loaded.update((all) => [...all, ...p.items]);
         this.next.set(p.next_cursor);
-        this.listed.set(true);
         void this.readFilterNames(g);
       }
     });
+  }
+  /** The first page of the list, just read. */
+  private showList(p: { items: EvacBundle[]; next_cursor: string | null }, g: number) {
+    this.loaded.set(p.items);
+    this.next.set(p.next_cursor);
+    this.listed.set(true);
+    this.listedAt.set(new Date().toISOString());
+    this.stale.set(false);
+    void this.readFilterNames(g);
   }
   loadAssistance() {
     if (!this.id) return;

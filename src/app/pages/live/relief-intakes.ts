@@ -48,7 +48,7 @@ import { ReliefOperationPage } from './relief-operation';
 import { ReliefCoveragePage } from './relief-coverage';
 import { ReliefDecisionPage } from './relief-decision';
 import { ReliefPhysicalPage } from './relief-physical';
-import { dateTime, fmtDate } from '../../core/dates';
+import { dateTime, fmtDate, shownFrom } from '../../core/dates';
 import { CursorPager } from './live-bits';
 import { NotHere } from '../not-here';
 import { BackLink } from '../back-link';
@@ -331,6 +331,11 @@ export class ReliefIntakesPage {
   private readonly lastPage = signal<StaffQueue | null>(null);
   private readonly lastDetail = signal<StaffDetail | null>(null);
   readonly rows = computed(() => (this.list.page() ?? this.lastPage())?.items ?? []);
+  /** When the rows shown were read, and why the list couldn't be read again (P3-7, 26 Dec 2026). */
+  private readonly listAt = signal('');
+  readonly listFailure = computed(
+    () => this.list.error() && this.list.error() + (!this.list.page() && this.lastPage() ? shownFrom(this.listAt()) : ''),
+  );
   private readonly sideRows = viewChild<ElementRef<HTMLElement>>('sideRows');
   /** Requests by operation (22 Dec 2026): the Operation column shows when the server names each request's operation. */
   readonly opOn = computed(() => this.rows().some((r) => r.operation !== undefined));
@@ -531,7 +536,11 @@ export class ReliefIntakesPage {
     });
     effect(() => {
       const page = this.list.page();
-      if (page) untracked(() => this.lastPage.set(page));
+      if (page)
+        untracked(() => {
+          this.lastPage.set(page);
+          this.listAt.set(new Date().toISOString());
+        });
     });
     // The list beside an open request scrolls inside its card (live run H1.15): the open request's row is brought into it.
     afterRenderEffect(() => {

@@ -465,22 +465,81 @@ describe('FE-01 Damage & needs board', () => {
     });
   });
 
-  it('takes the old totals away while it refreshes and when the read fails, and loads again on Try again', async () => {
-    let answer: () => Promise<DamageAggregate> = async () => sums({ families: { known_sum: 5, unknown_record_count: 0 } });
-    const { page, el, settle } = await summary(() => answer(), rows);
-    await settle(() => !!page.aggregate());
-    answer = async () => {
-      throw new ApiError(503, 'UNAVAILABLE', 'Synthetic totals unavailable');
+  describe('P3-7 (26 Dec 2026): a refresh never puts 0 in the place of what was read', () => {
+    const green = (el: HTMLElement) => Array.from(el.querySelectorAll('.bfig dd')).map((d) => d.textContent!.trim());
+    const press = (el: HTMLElement, selector: string) => el.querySelector<HTMLButtonElement>(selector)!.click();
+    const noSignal = async (): Promise<never> => {
+      throw new ApiError(0, 'NETWORK', 'Synthetic network error');
     };
-    const asked = page.refresh();
-    expect(page.aggregate()).toBeNull();
-    await asked;
-    await settle(() => el.textContent!.includes('Synthetic totals unavailable'));
-    expect(el.querySelector('app-damage-summary')).toBeNull();
-    expect(el.textContent).not.toContain('UNAVAILABLE)');
-    answer = async () => sums({ families: { known_sum: 7, unknown_record_count: 0 } });
-    await page.load();
-    await settle(() => page.aggregate()?.families.known_sum === 7);
+
+    it('on the Summary the last totals stay while it reads and when that fails, with their time; Try again reads them', async () => {
+      let answer: () => Promise<DamageAggregate> = async () => sums({ families: { known_sum: 5, unknown_record_count: 0 } });
+      const { page, el, settle } = await summary(() => answer(), rows);
+      await settle(() => !!el.querySelector('app-damage-summary'));
+      expect(green(el)).toEqual(['12', '95', '3']);
+      let fail: ((e: unknown) => void) | undefined;
+      answer = () => new Promise((_, no) => (fail = no));
+      press(el, '[aria-label="Refresh the summary"]');
+      await settle(() => !!fail);
+      expect(el.querySelector('app-damage-summary')).not.toBeNull();
+      expect(green(el)).toEqual(['12', '95', '3']);
+      fail!(new ApiError(0, 'NETWORK', 'Synthetic network error'));
+      await settle(() => !!el.querySelector('.state.bad'));
+      expect(el.querySelector('.state.bad')!.textContent).toMatch(/What you see is from 10 Nov.*, 9:00 AM\./);
+      expect(page.aggregate()?.families.known_sum).toBe(5);
+      expect(green(el)).toEqual(['12', '95', '3']);
+      answer = async () => sums({ families: { known_sum: 7, unknown_record_count: 0 } });
+      press(el, '.state.bad button');
+      await settle(() => page.aggregate()?.families.known_sum === 7 && !el.querySelector('.state.bad'));
+    });
+
+    it('the totals that never came say why, and Try again asks for them', async () => {
+      let answer: () => Promise<DamageAggregate> = noSignal;
+      const { page, el, settle } = await summary(() => answer(), rows);
+      await settle(() => !!el.querySelector('.state.bad'));
+      expect(el.querySelector('app-damage-summary')).toBeNull();
+      // The reports were read, so the green figures are true.
+      expect(green(el)).toEqual(['12', '95', '3']);
+      answer = async () => sums({ families: { known_sum: 7, unknown_record_count: 0 } });
+      press(el, '.state.bad button');
+      await settle(() => page.aggregate()?.families.known_sum === 7);
+    });
+
+    it('on the Overview reports that aren’t read are "–", never 0 or "No report"; Refresh is there too and keeps the rows', async () => {
+      const read = async () => ({ items: rows, next_cursor: null });
+      let list: () => Promise<{ items: DamageAssessment[]; next_cursor: null }> = noSignal;
+      TestBed.configureTestingModule({
+        providers: [
+          disasters,
+          provideRouter([]),
+          { provide: AccessService, useValue: access(person({ 'Damage & needs': ['View'] }, ['damage-and-needs'])) },
+          { provide: DamageApi, useValue: { ...api, list: () => list() } },
+        ],
+      });
+      const f = TestBed.createComponent(DamageBoard),
+        el = f.nativeElement as HTMLElement;
+      const settle = (ready: () => boolean) => until(ready, () => f.detectChanges());
+      await settle(() => !!el.querySelector('.state.bad'));
+      expect(green(el)).toEqual(['–', '–', '–']);
+      expect(el.querySelectorAll('.tile')).toHaveLength(0);
+      expect(el.textContent).not.toMatch(/No report|No assessments for this disaster yet/);
+      list = read;
+      press(el, '.state.bad button');
+      await settle(() => el.querySelectorAll('.tile').length === 4 && !!el.querySelector('.bpanel .kvs'));
+      expect(green(el)).toEqual(['12', '95', '3']);
+      list = noSignal;
+      press(el, '[aria-label="Refresh the reports"]');
+      await settle(() => !!el.querySelector('.state.bad'));
+      expect(el.querySelector('.state.bad')!.textContent).toMatch(/What you see is from .+ [AP]M\./);
+      expect(el.querySelectorAll('.tile')).toHaveLength(4);
+      expect(el.querySelectorAll('.list tbody tr')).toHaveLength(3);
+      expect(green(el)).toEqual(['12', '95', '3']);
+      // Another disaster: the reports on the screen aren't its own, so they go at once.
+      await f.componentInstance.pickEvent('other');
+      f.detectChanges();
+      expect(green(el)).toEqual(['–', '–', '–']);
+      expect(el.querySelectorAll('.tile, .list')).toHaveLength(0);
+    });
   });
 
   it('ignores the totals of an event the person has left', async () => {

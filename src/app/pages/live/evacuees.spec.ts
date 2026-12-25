@@ -1430,13 +1430,37 @@ describe('A4 (25 Dec 2026): a dropped line or a failed read never empties a fami
     await settle(() => page.listed() && !page.busy());
     window.dispatchEvent(new Event('offline'));
     fixture.detectChanges();
-    expect(page.rows()).toEqual([]);
-    expect(fixture.nativeElement.textContent).toContain('You’re offline, so the families are hidden.');
+    // P3-7 (26 Dec 2026): on a weak signal the line drops often; the families stay, and the list says from when it is.
+    expect(page.rows()).toHaveLength(1);
+    expect(fixture.nativeElement.textContent).toContain('You’re offline. The list of families comes up to date by itself');
+    expect(fixture.nativeElement.textContent).toMatch(/This list is from .+ [AP]M and may be out of date\./);
     window.dispatchEvent(new Event('online'));
-    await settle(() => page.listed() && !page.busy());
+    await settle(() => !page.stale() && !page.busy());
     expect(page.rows()).toHaveLength(1);
     expect(page.notice()).toBe('');
+    expect(fixture.nativeElement.textContent).not.toContain('may be out of date');
     expect(api.list).toHaveBeenCalledTimes(2);
+  });
+  it('P3-7 (26 Dec 2026): Refresh keeps the families while it reads and when that fails, and says from when they are', async () => {
+    const { page, fixture, api } = await setup('registry'),
+      el = fixture.nativeElement as HTMLElement,
+      settle = (ready: () => boolean) => until(ready, () => fixture.detectChanges()),
+      refresh = () => el.querySelector<HTMLButtonElement>('.bhead > button')!;
+    await settle(() => page.listed() && !page.busy());
+    const figures = page.figures();
+    api.list.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    refresh().click();
+    fixture.detectChanges();
+    expect(refresh().textContent).toBe('Reading…');
+    expect(el.querySelectorAll('.blist tbody tr')).toHaveLength(1);
+    await settle(() => !!page.error() && !page.busy());
+    expect(el.querySelectorAll('.blist tbody tr')).toHaveLength(1);
+    expect(page.figures()).toEqual(figures);
+    expect(el.textContent).toMatch(/This list is from .+ [AP]M and may be out of date\./);
+    refresh().click();
+    await settle(() => !page.stale() && !page.busy());
+    expect(page.error()).toBe('');
+    expect(el.textContent).not.toContain('may be out of date');
   });
   it('a refused follow-up takes the reader to the reason above the family', async () => {
     const { page, api, el, settle, button, box, type } = await open();

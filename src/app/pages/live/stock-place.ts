@@ -53,7 +53,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
         <h2>Stock access unavailable</h2>
         <p>You need Relief &amp; logistics access (View). Ask the Super Admin.</p>
       </section>
-    } @else if (book.error()) {
+    } @else if (book.error() && !book.readAt()) {
       <div class="rnote bad racts" role="alert">
         <span>{{ book.error() }}</span><span class="sp"></span
         ><button type="button" class="btn small" [disabled]="book.loading()" (click)="load()">Try again</button>
@@ -64,6 +64,13 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
       <app-not-here [what]="kind" [to]="[base, 'inventory']" label="Back to Inventory" />
     } @else {
       <div class="pgrid">
+        <!-- P3-7 (26 Dec 2026): what was read stays after a failed read, with its time. -->
+        @if (book.error()) {
+          <div class="rnote bad racts" role="alert">
+            <span>{{ book.failure() }}</span><span class="sp"></span
+            ><button type="button" class="btn small" [disabled]="book.loading()" (click)="load()">Try again</button>
+          </div>
+        }
         @if (done()) {
           <p [appDidNote]="done()" role="status">{{ done() }}</p>
         }
