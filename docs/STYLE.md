@@ -65,6 +65,9 @@ Buttons, pills and avatars are fully round, as in the mobile app.
 - **Beside the page, the menu stays in place.** It is as tall as the window; its list scrolls inside it, with "More below" under
   it while there is more. So a page is only as long as its own content: never count on the menu to fill a short page. It shows
   the open page's link by itself and otherwise stays where the person left it (`layout/menu-scroll.ts`, 25 Dec 2026).
+- **Going back lands where the person was.** A new page opens at its top. The browser's Back and a page's own back link follow
+  the page down to where it was left as its rows arrive, and stop at the first scroll, press or key (`layout/return-place.ts`,
+  25 Dec 2026). A list does nothing for it.
 - **Rows fill whatever the number of cards.** Key figures sit in `.kpirow` (four across, or two and two, never three and
   one). A grid of cards shares its last row out, as `sakuna-centres-board.ts` does for one to any number of centers.
 - **A table that turns into cards** uses `table.as-cards` (`.wide` for six or more columns); its cells drop the columns' own

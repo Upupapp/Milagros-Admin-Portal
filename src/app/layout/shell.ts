@@ -35,12 +35,14 @@ import { RecordTab, residentEntries, residentGroupOfUrl } from '../core/resident
 import { GroupBar } from '../core/group-bar';
 import { MENU_LINK, fromMenu, openAfresh } from '../core/menu-link';
 import { hiddenInNav } from '../core/guards';
+import { NavHistory } from '../core/nav-history';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
 import { Icon, initials } from '../core/ui';
 import { describeError } from '../core/api-client';
 import { bringInto, cutOff } from './menu-scroll';
 import { NotificationBell } from './notification-bell';
+import { returnTo } from './return-place';
 import { ToastHost } from './toasts';
 import { BoxLimits } from '../core/box-limit';
 import { Toasts } from '../core/toast';
@@ -482,18 +484,39 @@ export class Shell {
       if (this.chatTimer) clearInterval(this.chatTimer);
     });
     // QA (10 Dec 2026): a new page opens at its top, not at the last page's scroll position (a short page opened
-    // halfway down showed only background). Back and forward keep the browser's own position, and a change of
-    // filter in the address (the query) keeps the place on the page.
-    let trigger: 'imperative' | 'popstate' | 'hashchange' = 'imperative';
+    // halfway down showed only background). A page the person goes back to, by the browser's Back or a back link, opens
+    // where they left it (return-place.ts), and a change of filter in the address (the query) keeps the place on the page.
+    const history = inject(NavHistory);
+    let trigger: 'imperative' | 'popstate' | 'hashchange' = 'imperative',
+      returning = false;
     let path = pathOf(this.router.url);
+    /** How far down each page was when it was left. */
+    const places = new Map<string, number>();
+    let stop = () => {};
+    inject(DestroyRef).onDestroy(() => stop());
     this.router.events.pipe(takeUntilDestroyed()).subscribe((e) => {
-      if (e instanceof NavigationStart) trigger = e.navigationTrigger ?? 'imperative';
+      if (e instanceof NavigationStart) {
+        trigger = e.navigationTrigger ?? 'imperative';
+        returning = history.returning();
+        const leaves = pathOf(e.url) !== path,
+          byBrowser = trigger === 'popstate';
+        // A list that writes its own address as it opens stays the page the person goes back to.
+        if (leaves || byBrowser) stop();
+        // The browser has moved the page already when its Back button reaches the router: that is no place to keep.
+        if (leaves && !byBrowser) places.set(path, window.scrollY);
+      }
       if (e instanceof NavigationSkipped && e.code === NavigationSkippedCode.IgnoredSameUrlNavigation && fromMenu(this.router))
         return void this.openAgain();
       if (!(e instanceof NavigationEnd)) return;
       const next = pathOf(e.urlAfterRedirects);
       if (next === path && fromMenu(this.router)) void this.openAgain();
-      if (next !== path && trigger !== 'popstate' && canScroll()) window.scrollTo({ top: 0, left: 0 });
+      if (next !== path && canScroll()) {
+        const place = places.get(next),
+          main = document.getElementById('main');
+        places.delete(next);
+        if (returning && place && main) stop = returnTo(place, main);
+        else if (trigger !== 'popstate') window.scrollTo({ top: 0, left: 0 });
+      }
       path = next;
     });
     // The menu shows the open page's own link when the portal loads, when the page changes and when the pinned disasters
