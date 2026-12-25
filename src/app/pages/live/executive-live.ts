@@ -24,6 +24,7 @@ import {
 import { exportFileName } from '../../core/file-names';
 import { plainKey } from '../../core/plain-words';
 import { printSheet } from '../../core/print';
+import { isRefused } from '../../core/refused-read';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { REPORT_KINDS, comparedFigures, reportView } from '../../core/report-view';
 import { reportFigures, reportGaps, reportNotes, sourceNotes } from '../../core/report-words';
@@ -184,6 +185,28 @@ export class LiveExecutivePage {
   readonly reports = signal<ExecutiveReport[]>([]);
   /** There are more saved reports than the page reads. */
   readonly moreReports = signal(false);
+  /**
+   * E3 (25 Dec 2026): one saved report outside the person's access makes the server refuse the disaster's whole list. The
+   * page emptied itself, with a Try again that never helped and no box to choose another disaster.
+   */
+  readonly listRefused = signal(false);
+  readonly listSay = computed(() =>
+    this.listRefused()
+      ? 'One of this disaster’s saved reports can’t be opened with your access, so ' +
+        (this.reports().length ? 'not every report is listed here' : 'none can be listed here') +
+        '. Choose another disaster or barangay, or ask whoever made the report for a printed copy.'
+      : '',
+  );
+  /** The list holds only reports made for just these offices and barangays, so an empty card says whose it means. */
+  readonly noneFor = computed(() => {
+    const n = this.context()?.offices.length ?? 0,
+      area = this.area();
+    if (!n) return '';
+    return (
+      (this.allOffices() ? (n === 1 ? 'for your office' : 'for your offices') : 'for these offices') +
+      (area && area !== 'some' ? ' in ' + this.barangayName(area) : '')
+    );
+  });
   readonly comparisonId = signal('');
   readonly comparison = signal<ExecutiveComparison | null>(null);
   readonly source = signal<{ ref: string; assessment_id: string; history_id: string | null; record: unknown } | null>(null);
@@ -460,6 +483,7 @@ export class LiveExecutivePage {
     this.report.set(null);
     this.reports.set([]);
     this.moreReports.set(false);
+    this.listRefused.set(false);
     this.scope.set(null);
     this.counts.set(null);
     this.pop.set('');
@@ -496,6 +520,21 @@ export class LiveExecutivePage {
       return;
     }
     this.error.set(describeError(error, labels));
+  }
+  /**
+   * E3: a refusal has two causes. The person's access to reports changed, and then everything goes, as before; or one
+   * saved report holds records they may not open. What the server now gives them to choose from tells which.
+   */
+  private async oneLocked(error: unknown): Promise<boolean> {
+    const had = this.context();
+    if (!had || !isRefused(error)) return false;
+    try {
+      const now = await this.api.context(this.controller?.signal);
+      const kept = (a: { id: string }[], b: { id: string }[]) => a.every((x) => b.some((y) => y.id === x.id));
+      return kept(had.offices, now.offices) && kept(had.barangays, now.barangays);
+    } catch {
+      return false;
+    }
   }
   async load() {
     const epoch = this.epoch;
@@ -747,6 +786,7 @@ export class LiveExecutivePage {
       epoch = this.epoch,
       live = () => epoch === this.epoch && sequence === this.listSequence;
     this.moreReports.set(false);
+    this.listRefused.set(false);
     this.counts.set(null);
     this.sitreps.set([]);
     if (!s?.event_id || !s.office_ids.length || !s.barangay_ids.length) {
@@ -755,8 +795,9 @@ export class LiveExecutivePage {
     }
     void this.loadSitreps(s.event_id, live);
     this.busy.set(true);
+    const all: ExecutiveReport[] = [],
+      list = () => this.reports.set(all.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)));
     try {
-      const all: ExecutiveReport[] = [];
       let cursor: string | null = null;
       for (let page = 0; page < MAX_PAGES && (page === 0 || cursor); page++) {
         const got: { items: ExecutiveReport[]; next_cursor: string | null } = await this.api.list(
@@ -768,12 +809,18 @@ export class LiveExecutivePage {
         all.push(...got.items);
         cursor = got.next_cursor;
       }
-      this.reports.set(all.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)));
+      list();
       this.moreReports.set(!!cursor);
       if (!keepError) this.error.set('');
       await this.countPlans(live);
     } catch (e) {
-      if (live()) this.handle(e);
+      const locked = live() && (await this.oneLocked(e));
+      if (!live()) return;
+      if (locked) {
+        list();
+        this.listRefused.set(true);
+        if (!keepError) this.error.set('');
+      } else this.handle(e);
     } finally {
       if (live()) this.busy.set(false);
     }
@@ -902,9 +949,11 @@ export class LiveExecutivePage {
       if (r.manifest.kind === 'afteraction') await this.loadPlans();
       if (epoch === this.epoch) await this.beside(r);
     } catch (e) {
+      const locked = epoch === this.epoch && (await this.oneLocked(e));
       if (epoch === this.epoch) {
-        if (e instanceof ApiError && e.status === 404) this.report.set(null);
-        this.handle(e);
+        if (locked || (e instanceof ApiError && e.status === 404)) this.report.set(null);
+        if (locked) this.error.set('This saved report can’t be opened with your access. Ask whoever made it for a printed copy.');
+        else this.handle(e);
         if (this.canView() && this.context() && !this.report() && !this.reports().length) await this.loadLibrary(true);
       }
     } finally {
