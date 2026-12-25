@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Component, EnvironmentInjector, Type, createComponent, signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -18,9 +19,11 @@ import { CurrentRound } from '../../core/relief-current-round';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { NavHistory } from '../../core/nav-history';
 import { physicalFixture } from '../../core/relief-physical-fixtures';
+import { ReliefPhysicalModel } from '../../core/relief-physical-model';
 import { leaveTyped } from '../../core/typed-work';
 import { ReliefAssessmentEditor, type ReliefAssessmentContext } from '../relief-assessment-editor';
-import { ReliefPhysicalEditor } from '../relief-physical-editor';
+import { ReliefPhysicalEditor, type PhysicalEditorIntent } from '../relief-physical-editor';
+import { ReliefPhysicalPage } from './relief-physical';
 
 @Component({ template: '' })
 class Elsewhere {}
@@ -558,6 +561,41 @@ describe('ReliefIntakesPage', () => {
     // While a fresh copy loads after a save, the steps wait rather than show the old state.
     x.page.decisionFor.set('');
     expect(x.page.steps()).toEqual([]);
+  });
+
+  it('A6 (25 Dec 2026): why a hand-over stopped half way stays on the request’s page', async () => {
+    const why = 'Hand over stopped. Saved: stock held. Not saved: released from the warehouse. Sample reason.';
+    vi.spyOn(ReliefPhysicalModel.prototype, 'initialize').mockImplementation(async function (this: ReliefPhysicalModel) {
+      this.context.set(physicalFixture('reserved'));
+    });
+    const handOver = vi.spyOn(ReliefPhysicalModel.prototype, 'handOver').mockImplementation(async function (this: ReliefPhysicalModel) {
+      this.error.set(why);
+      return { saved: ['reserve'], stopped: 'release' };
+    });
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i2' });
+    x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+    x.page.model.detail.set({
+      intake: { id: 'i2', stage: 'approved', history: [], need: 'Sample need', dependency: { reasons: [], status: 'available' } },
+      family: { family_name: 'Sample family', members: [] },
+      assessment: null,
+      capabilities: { start_assessment: { allowed: false, reasons: [] } },
+    } as never);
+    const step = () => x.harness.routeDebugElement!.query(By.directive(ReliefPhysicalPage))?.componentInstance as ReliefPhysicalPage;
+    await until(
+      () => !!step()?.model.context(),
+      () => x.render(),
+    );
+    const press = { kind: 'handover', reserve: {}, at: { source: 'Sample desk', recipient: {} } } as unknown as PhysicalEditorIntent,
+      reads = x.init.mock.calls.length;
+    await step().dispatch(press);
+    expect(handOver).toHaveBeenCalledOnce();
+    expect(x.render()).toContain(why);
+    expect(x.init).toHaveBeenCalledTimes(reads);
+    // A finished one: the page reads the request again and opens the step to do next, as before.
+    handOver.mockResolvedValue({ saved: ['reserve', 'release', 'receive'], stopped: null });
+    await step().dispatch(press);
+    expect(x.init).toHaveBeenCalledTimes(reads + 1);
+    expect(x.init).toHaveBeenLastCalledWith('staff-person', 'i2');
   });
 
   it('FI-13: opened from Hand out, a family handed out ends on Next ready family and Back to Hand out', async () => {
