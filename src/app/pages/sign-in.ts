@@ -6,6 +6,7 @@ import { pageAsked } from '../core/guards';
 import { lastPerson } from '../core/session';
 import { ApiClient, ApiError, describeError } from '../core/api-client';
 import { TABS } from '../core/nav';
+import { PAGE_NOT_LOADED, isStaleBuildError } from '../core/stale-build';
 import { initials } from '../core/ui';
 import { SignInWelcome } from './sign-in-welcome';
 
@@ -128,7 +129,8 @@ export class SignIn implements OnInit {
       await this.access.signInWithPassword(identifier, password);
       await this.openPortal();
     } catch (e) {
-      this.error.set(describeError(e));
+      // Signed in, but their first page didn't come: the toast that says so over an open page has no place here.
+      this.error.set(isStaleBuildError(e) ? PAGE_NOT_LOADED : describeError(e));
     } finally {
       this.busy.set(false);
     }

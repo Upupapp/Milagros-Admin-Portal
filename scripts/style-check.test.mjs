@@ -33,6 +33,17 @@ test('control heights come from the --ctl scale', () => {
   assert.deepEqual(find(/min-height:\s*(?:3[0-9]|4[0-9]|5[0-9]|6[0-9])px/g), []);
 });
 
+// C10 (25 Dec 2026): the way back and other text links were 17 to 20 px high on a phone.
+test('the way back and stand-alone text links reach the touch size under a finger', () => {
+  const touch = [...tokens.matchAll(/@media \(pointer: coarse\) \{\n([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
+  const reached = [...touch.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /min-height:\s*var\(--ctl-sm\)/.test(m[2])).map((m) => m[1]);
+  for (const link of ['a.back', '.backall', '.rlink', '.linkbtn', '.textlink', '.timeline a'])
+    assert.ok(
+      reached.some((sel) => sel.includes(link)),
+      link,
+    );
+});
+
 test('corners come from the --r scale', () => {
   assert.deepEqual(find(/border-radius:\s*(?:[4-9]|[1-9]\d)px/g), []);
 });

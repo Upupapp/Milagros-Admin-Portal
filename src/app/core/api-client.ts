@@ -327,8 +327,9 @@ export class ApiClient {
   viewAs: () => string | null = () => null;
   onUnauthorized: (err: ApiError) => void = () => {};
   /**
-   * Renews the session (`POST /auth/refresh`) and reports whether it worked. Supplied by the session owner.
-   * Calls go through {@link refreshOnce}, so many expiries or 401s at the same time share one refresh.
+   * Renews the session (`POST /auth/refresh`) and reports whether it worked; it fails when the server gave no answer.
+   * Supplied by the session owner. Calls go through {@link refreshOnce}, so many expiries or 401s at the same time share
+   * one refresh.
    */
   refreshSession: (() => Promise<boolean>) | null = null;
   /** True when the access token has expired or is about to (checked before sending). */
@@ -338,9 +339,7 @@ export class ApiClient {
   /** One refresh at a time: every caller that needs it waits for the same call. */
   refreshOnce(): Promise<boolean> {
     if (!this.refreshSession) return Promise.resolve(false);
-    this.refreshing ??= this.refreshSession()
-      .catch(() => false)
-      .finally(() => (this.refreshing = null));
+    this.refreshing ??= this.refreshSession().finally(() => (this.refreshing = null));
     return this.refreshing;
   }
 
@@ -387,8 +386,13 @@ export class ApiClient {
   }
 
   async request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
-    // An access token about to expire is renewed first (shared with any other call doing the same).
-    if (!opts.anonymous && !opts.retried && this.refreshSession && this.token() && this.tokenExpiring()) await this.refreshOnce();
+    // An access token about to expire is renewed first (shared with any other call doing the same). When that gets no answer
+    // the call goes out all the same: the token may have a moment left, and a 401 below asks once more. A command that may
+    // not be sent again is not sent at all, because its 401 would end the session.
+    if (!opts.anonymous && !opts.retried && this.refreshSession && this.token() && this.tokenExpiring())
+      await this.refreshOnce().catch((e: unknown) => {
+        if (opts.retryUnauthorized === false) throw e;
+      });
     const headers: Record<string, string> = { accept: 'application/json', ...opts.headers };
     const token = opts.anonymous ? null : this.token();
     if (token) headers['authorization'] = 'Bearer ' + token;
@@ -428,7 +432,8 @@ export class ApiClient {
       // The token changed while this call was out (another call refreshed it): just try again with the new one.
       if (opts.retryUnauthorized !== false && !opts.retried && this.token() && this.token() !== token)
         return this.request<T>(method, path, { ...opts, retried: true });
-      // Otherwise renew once (shared) and try again; a refresh that fails ends the session.
+      // Otherwise renew once (shared) and try again. A refused refresh ends the session; one without an answer fails this
+      // call as a dropped request does, and the person stays signed in (25 Dec 2026).
       if (opts.retryUnauthorized !== false && !opts.retried && this.refreshSession && (await this.refreshOnce()))
         return this.request<T>(method, path, { ...opts, retried: true });
       // Any 401 that is left means the session is over (expired, revoked, disabled).

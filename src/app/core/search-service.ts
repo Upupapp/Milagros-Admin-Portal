@@ -1,12 +1,13 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, linkedSignal } from '@angular/core';
 import { AccessService, apiHiddenPage, can, canOpenSub } from './access';
 import { feesInServices, hiddenInNav } from './guards';
 import { BARANGAYS, barangayName } from './barangays';
 import { TABS, TAB_ITEMS, Tab } from './nav';
 import { displayLabel } from './display-text';
 import { idTypeByShort } from './id-types';
+import { ListSearches } from './list-search';
 import { RECORD_SPECS } from './records';
-import { load, save } from './persist';
+import { drop } from './persist';
 import { PageData } from './page-data';
 import { PageStore } from './page-store';
 import { pageFor } from './pages';
@@ -16,7 +17,6 @@ import { FAQ_ITEMS } from './sakuna-faq';
 import { sidebarPlace } from './resident-groups';
 import { num } from './money';
 
-const RECENT_KEY = 'searches.v2';
 export const TYPE_LABEL: Record<ResultType, string> = {
   page: 'Pages',
   action: 'Things to do',
@@ -39,9 +39,22 @@ export class SearchService {
   private readonly access = inject(AccessService);
   private readonly data = inject(PageData);
   private readonly store = inject(PageStore);
-  /** Recent searches are each person's own: one person's are never suggested to the next. */
-  private readonly recents = signal<Record<string, string[]>>(loadRecent());
-  readonly recent = computed(() => this.recents()[this.access.current().id] ?? []);
+  private readonly searches = inject(ListSearches);
+  private readonly owner = computed(() => this.searches.who());
+  /**
+   * What the person looked for last. It can be a person's name and the municipality's computers are shared (25 Dec 2026), so
+   * it is held as a list's search is (`core/list-search.ts`): in memory only, and signing out, another person taking over or
+   * viewing the portal as someone else forgets it.
+   */
+  private readonly recents = linkedSignal<string, string[]>({ source: this.owner, computation: () => [] });
+  readonly recent = this.recents.asReadonly();
+
+  constructor() {
+    // Read at every change of person, so signing out forgets them for the same person too.
+    effect(() => void this.recents());
+    // Saved in the browser until 25 Dec 2026.
+    for (const saved of ['searches.v1', 'searches.v2']) drop(saved);
+  }
 
   /**
    * Every findable thing, for this person only. Rebuilt when their access or the data changes. An API build indexes only
@@ -222,18 +235,10 @@ export class SearchService {
   remember(query: string) {
     const q = query.trim();
     if (q.length < 2) return;
-    const next = [q, ...this.recent().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 6);
-    this.recents.update((m) => ({ ...m, [this.access.current().id]: next }));
-    save(RECENT_KEY, this.recents());
+    this.recents.update((list) => [q, ...list.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 6));
   }
 
   clearRecent() {
-    this.recents.update((m) => ({ ...m, [this.access.current().id]: [] }));
-    save(RECENT_KEY, this.recents());
+    this.recents.set([]);
   }
-}
-
-function loadRecent(): Record<string, string[]> {
-  const v = load<unknown>(RECENT_KEY, {});
-  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string[]>) : {};
 }

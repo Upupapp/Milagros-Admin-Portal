@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { routes } from '../app.routes';
-import { fakeBackend } from '../../testing/fake-api';
+import { envelope, fakeBackend } from '../../testing/fake-api';
 import { AccessService } from './access';
 import { API_CONFIG } from './api-config';
 import { ApiClient } from './api-client';
@@ -89,6 +89,39 @@ describe('refresh tokens (API mode, backend 1.1)', () => {
     expect(api.refreshes).toBe(1);
     expect(access.signedIn()).toBeNull();
     expect(sessionStorage.getItem(API_SESSION_KEY)).toBeNull();
+  });
+
+  it('a renewal that gets no answer fails that call only: the person stays signed in, and the next call renews', async () => {
+    const { access, client } = setup();
+    await access.signInWithPassword('mswdo2@milagros-admin.test', 'demo');
+    let answer: (() => ReturnType<typeof envelope>) | null = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    api.on((c) => (answer && c.path === '/auth/refresh' ? answer() : undefined));
+    api.expireAccess();
+    await expect(client.get('/staff/me')).rejects.toMatchObject({ code: 'NETWORK' });
+    answer = () => envelope(503, 'UNAVAILABLE');
+    await expect(client.get('/staff/me')).rejects.toMatchObject({ status: 503 });
+    expect(access.signedIn()?.id).toBe('mswdo2');
+    expect(stored().refreshToken).toMatch(/^rt-mswdo2-/);
+    answer = null;
+    expect((await client.get<{ person: { id: string } }>('/staff/me')).person.id).toBe('mswdo2');
+  });
+
+  it('a command that may not be sent twice is not sent while the renewal before it gets no answer, and nobody is signed out', async () => {
+    const { access, client } = setup();
+    await access.signInWithPassword('mswdo2@milagros-admin.test', 'demo');
+    sessionStorage.setItem(API_SESSION_KEY, JSON.stringify({ ...stored(), expiresAt: '2000-01-01T00:00:00.000Z' }));
+    // The service reads its own copy: make it see the expiry too.
+    (access as unknown as { session: unknown }).session = loadApiSession();
+    api.expireAccess();
+    api.on((c) => {
+      if (c.path === '/auth/refresh') throw new TypeError('Failed to fetch');
+      return undefined;
+    });
+    await expect(client.post('/a-command', {}, { retryUnauthorized: false })).rejects.toMatchObject({ code: 'NETWORK' });
+    expect(api.calls.some((c) => c.path === '/a-command')).toBe(false);
+    expect(access.signedIn()?.id).toBe('mswdo2');
   });
 
   it('restores a session whose access token expired, through the refresh token', async () => {

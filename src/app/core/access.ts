@@ -5,6 +5,7 @@ import { load, save } from './persist';
 import { TABS, TAB_ITEMS, Tab, tabByKey } from './nav';
 import { StoredSession, isExpired, loadApiSession, newSessionId, saveApiSession, saveLastPerson } from './session';
 import { REFRESH_SYNC, Rotation } from './refresh-sync';
+import { LIST_TIMEOUT_MS } from './remote-list';
 
 /**
  * A person's access, in the owner's four layers:
@@ -683,6 +684,9 @@ interface SignInReply {
   user: { id: string; kind: string; display_name: string; person_id?: string } | null;
 }
 
+/** The server's no to this sign-in. No answer at all, or a server that is down or busy, is not a no. */
+const refused = (e: unknown): e is ApiError => e instanceof ApiError && [400, 401, 403, 501].includes(e.status);
+
 /** A row of `GET /staff/users?include=access`: the list row plus the person's access tree. */
 interface StaffUserRow {
   person_id: string;
@@ -733,6 +737,11 @@ export class AccessService {
   private restoring: Promise<void> | null = null;
   /** Why the person was sent back to sign-in, for the sign-in screen to say. */
   readonly endedReason = signal<string | null>(null);
+  /**
+   * Set while the first check of a saved sign-in has no answer: asks the server again. No page opens until it has passed, so
+   * the root says so and offers Try again (app.ts).
+   */
+  readonly unanswered = signal<(() => void) | null>(null);
 
   /** How often access is checked again with the server while someone is signed in (API mode). */
   static REFRESH_MS = 5 * 60_000;
@@ -939,38 +948,60 @@ export class AccessService {
     return this.restoring;
   }
 
+  /**
+   * Only the server's refusal ends a saved sign-in. Without an answer (a weak signal, the server restarting; 25 Dec 2026) it is
+   * kept and the check waits for Try again ({@link unanswered}): one dropped request used to ask for the password again.
+   */
   private async restore() {
-    if (!this.session) return;
-    const viewAs = this.session.viewAs;
-    try {
-      this.setSession({ ...this.session, viewAs: null });
-      await this.loadSelf();
-      if (viewAs && viewAs !== this.self()?.id) await this.viewAs(viewAs);
-      this.startRefresh();
-    } catch (e) {
-      // A 401 has already cleared the session. Anything else (server down) also returns to sign-in, with the reason.
-      if (!(e instanceof ApiError && e.status === 401)) {
-        this.clear();
-        this.endedReason.set(e instanceof ApiError ? e.code : 'NETWORK');
+    const viewAs = this.session?.viewAs ?? null;
+    while (this.session) {
+      try {
+        this.setSession({ ...this.session, viewAs: null });
+        await this.loadSelf(AbortSignal.timeout(LIST_TIMEOUT_MS));
+        if (viewAs && viewAs !== this.self()?.id) await this.viewAgain(viewAs);
+        this.startRefresh();
+        return;
+      } catch (e) {
+        // A 401 has already cleared the session.
+        if (!this.session) return;
+        if (refused(e)) {
+          this.clear();
+          this.endedReason.set(e.code);
+          return;
+        }
+        this.forget();
+        this.setSession({ ...this.session, viewAs });
+        await new Promise<void>((again) => this.unanswered.set(again));
+        this.unanswered.set(null);
       }
     }
   }
 
+  /** The view a reload interrupted; one's own when that person is gone or may not be viewed any more. */
+  private async viewAgain(id: string) {
+    try {
+      await this.viewAs(id);
+    } catch (e) {
+      if (!this.session || !(e instanceof ApiError && (e.status === 403 || e.status === 404))) throw e;
+      this.setSession({ ...this.session, viewAs: null });
+    }
+  }
+
   /** Loads the signed-in person's own access, and the admin users when they may see them. */
-  private async loadSelf() {
-    const me = await this.api.get<StaffMe>('/staff/me');
+  private async loadSelf(signal?: AbortSignal) {
+    const me = await this.api.get<StaffMe>('/staff/me', { signal });
     this.me.set(me);
     const self = personFromServer(me);
     this.self.set(self);
     saveLastPerson(self.id);
-    await this.loadRoster();
+    await this.loadRoster(signal);
   }
 
   /**
    * The admin users, for the Super Admin's "View the portal as" list and the Access control pages.
    * Needs View on Access control › Admin users; anyone else sees only themself.
    */
-  private async loadRoster() {
+  private async loadRoster(signal?: AbortSignal) {
     const self = this.self();
     if (!self) return;
     if (!canOpenSub(self, 'access', 'admin-users')) {
@@ -979,7 +1010,7 @@ export class AccessService {
     }
     try {
       // One call with every person's access tree (backend 1.1, batched on the server).
-      const page = await this.api.get<{ items: StaffUserRow[] }>('/staff/users', { query: { include: 'access', limit: 100 } });
+      const page = await this.api.get<{ items: StaffUserRow[] }>('/staff/users', { query: { include: 'access', limit: 100 }, signal });
       const rows = page.items.filter((u) => !u.disabled_at);
       this.people.set(
         rows.map((u) =>
@@ -1008,6 +1039,8 @@ export class AccessService {
       // is dropped here. The person is signed out on this screen at once, whether or not the call gets through.
       if (this.session) void this.api.post('/auth/sign-out', {}).catch(() => {});
       this.clear();
+      // A first check still waiting for an answer is over.
+      this.unanswered()?.();
       saveLastPerson(null);
       this.endedReason.set(null);
       this.scopeFilter.set('ALL');
@@ -1079,7 +1112,7 @@ export class AccessService {
    * `POST /auth/refresh` with the single-use refresh token: a new access token and a new refresh token, same
    * session. Only {@link ApiClient.refreshOnce} calls this, so concurrent expiries share one refresh (a refresh
    * token sent twice closes the session on the server: REFRESH_REUSED). False when it cannot renew; the caller
-   * then ends the session.
+   * then ends the session. It fails when the server gave no answer: the session goes on, and the next call renews it.
    */
   private async renewSession(): Promise<boolean> {
     const s = this.session;
@@ -1095,8 +1128,9 @@ export class AccessService {
           refreshToken: r.refresh_token ?? null,
           refreshExpiresAt: r.refresh_expires_at ?? s.refreshExpiresAt ?? null,
         };
-      } catch {
-        return null;
+      } catch (e) {
+        if (refused(e)) return null;
+        throw e;
       }
     };
     // Across tabs: only one tab spends this refresh token; the others take its result.
@@ -1192,6 +1226,10 @@ export class AccessService {
     this.stopRefresh();
     this.session = null;
     saveApiSession(null);
+    this.forget();
+  }
+  /** What the server said this person may see. */
+  private forget() {
     this.me.set(null);
     this.self.set(null);
     this.people.set([]);

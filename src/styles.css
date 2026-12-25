@@ -1816,6 +1816,14 @@ app-overview-block .body:has(> app-donut-chart) {
     align-items: center;
     min-height: var(--ctl-sm);
   }
+  /* The way back and the other text links (25 Dec 2026): they were one line of small text. A link inside a sentence stays
+     in its line, and a page that hides one keeps it hidden (its own rule is the stronger). */
+  main :is(a.back, .backall, .rlink, .linkbtn, .textlink):not(p *, dd *),
+  main .timeline a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--ctl-sm);
+  }
 }
 @media (pointer: coarse) {
   main td a {
@@ -2000,6 +2008,20 @@ app-overview-block .blk > p.say[role='status'] {
   gap: var(--s-2);
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+/* No page could open (25 Dec 2026): why, and the way on, in the middle of the screen. */
+.boot.failed {
+  flex-wrap: wrap;
+  align-content: center;
+  gap: var(--s-3);
+  padding: var(--s-5);
+}
+.boot.failed p {
+  flex: 0 0 100%;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-md);
+  text-align: center;
 }
 .bootdot {
   width: var(--s-2);

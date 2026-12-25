@@ -256,6 +256,15 @@ describe('signing in (API build)', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('says so when the first page doesn’t come on a weak connection, not that something went wrong', async () => {
+    const { $, type, submit, navigate } = await mount();
+    navigate.mockRejectedValue(new TypeError('Failed to fetch dynamically imported module: https://portal/chunk-A.js'));
+    type('#signin-id', 'staff@example.test');
+    type('#signin-pw', 'secret');
+    await submit();
+    expect($('.note.bad')!.textContent!.trim()).toBe("This page couldn't load. Check your connection.");
+  });
+
   it('says once why the last session ended', async () => {
     const { $, endedSet } = await mount({ ended: 'SESSION_EXPIRED' });
     expect($('.note.warn')!.textContent!.trim()).toBe(describeError(new ApiError(401, 'SESSION_EXPIRED', '')));

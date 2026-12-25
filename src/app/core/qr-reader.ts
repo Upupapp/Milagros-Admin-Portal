@@ -1,4 +1,14 @@
 import { Injectable } from '@angular/core';
+import { isStaleBuildError } from './stale-build';
+
+/**
+ * What staff read when the part that reads codes, fetched with the first scan, didn't come (25 Dec 2026): neither the camera
+ * nor the picture is at fault. `otherWay` is what the page offers besides scanning. '' for any other failure.
+ */
+export function scannerNotLoaded(error: unknown, otherWay = ''): string {
+  if (!isStaleBuildError(error)) return '';
+  return "The scanner couldn't load. " + (otherWay ? otherWay + ', or check' : 'Check') + ' your connection and reload the page.';
+}
 
 /** Local decoding only. Decoded text is untrusted input, never an identity assertion. */
 @Injectable({ providedIn: 'root' })

@@ -17,7 +17,7 @@ import { barangayName, barangayShort, bareBarangay } from '../../core/barangays'
 import { dateTime, fmtDate } from '../../core/dates';
 import { tabByKey } from '../../core/nav';
 import { load, save } from '../../core/persist';
-import { QrReader } from '../../core/qr-reader';
+import { QrReader, scannerNotLoaded } from '../../core/qr-reader';
 import { toneOf } from '../../core/status';
 import { Icon, ROW_FILTER_CSS } from '../../core/ui';
 import { PageFrame } from '../page-frame';
@@ -425,7 +425,7 @@ export class LiveIdScans {
     } catch (error) {
       if (generation === this.generation) {
         this.stop();
-        this.capMsg.set(cameraProblem(error));
+        this.capMsg.set(scannerNotLoaded(error) || cameraProblem(error));
       }
     } finally {
       if (generation === this.generation) this.working.set(false);
@@ -457,9 +457,12 @@ export class LiveIdScans {
     try {
       const text = await this.reader.image(file);
       if (generation === this.generation) this.decoded(text, 'image');
-    } catch {
+    } catch (error) {
       if (generation === this.generation)
-        this.capMsg.set('No QR code was found in this image. Try a sharper photo, or a screenshot with the whole code in view.');
+        this.capMsg.set(
+          scannerNotLoaded(error) ||
+            'No QR code was found in this image. Try a sharper photo, or a screenshot with the whole code in view.',
+        );
     } finally {
       if (generation === this.generation) this.working.set(false);
     }

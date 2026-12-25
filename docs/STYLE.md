@@ -41,7 +41,8 @@ Weights: 400 body, 500 emphasis, 600 only for headings and large figures. Line h
 | `--ctl-lg` | 44px  | 48px  | Search results, large avatars, banner icon           |
 | `--ctl-xl` | 52px  | 56px  | Sign-in accounts, large choices                      |
 
-Touch sizes apply on devices with a coarse pointer, so targets stay finger-sized on phones.
+Touch sizes apply on devices with a coarse pointer, so targets stay finger-sized on phones. The way back and other text
+links (`.back`, `.rlink`, `.linkbtn`, `.textlink`) reach `--ctl-sm` there by themselves; one inside a sentence stays in its line.
 
 ## Corners
 
@@ -64,7 +65,11 @@ Buttons, pills and avatars are fully round, as in the mobile app.
   width, where a layout depends on its own room (25 Dec 2026).
 - **Beside the page, the menu stays in place.** It is as tall as the window; its list scrolls inside it, with "More below" under
   it while there is more. So a page is only as long as its own content: never count on the menu to fill a short page. It shows
-  the open page's link by itself and otherwise stays where the person left it (`layout/menu-scroll.ts`, 25 Dec 2026).
+  the open page's link by itself and otherwise stays where the person left it (`layout/menu-scroll.ts`, 25 Dec 2026). A link
+  pressed there with the mouse gives the keys to the page, so Page Down moves the page.
+- **Going back lands where the person was.** A new page opens at its top. The browser's Back and a page's own back link follow
+  the page down to where it was left as its rows arrive, and stop at the first scroll, press or key (`layout/return-place.ts`,
+  25 Dec 2026). A list does nothing for it.
 - **Rows fill whatever the number of cards.** Key figures sit in `.kpirow` (four across, or two and two, never three and
   one). A grid of cards shares its last row out, as `sakuna-centres-board.ts` does for one to any number of centers.
 - **A table that turns into cards** uses `table.as-cards` (`.wide` for six or more columns); its cells drop the columns' own
@@ -128,6 +133,9 @@ Buttons, pills and avatars are fully round, as in the mobile app.
    `sr-only` for screen readers). No page has a row of sub-function pills (FE-17: the sidebar lists them). Rows that are
    not the sidebar's entries stay: Sakuna's and Residents' group tabs (pages the sidebar shows as one group entry), a board's view chips,
    a record's own tabs and filters.
+7. **A dropped connection takes nothing away** (25 Dec 2026). Until a page is open, the root shows the loading line or "This page
+   couldn't load. Check your connection." with Try again, never an empty screen (`app.ts`). With a page open, that page stays
+   and a toast says the same (`core/stale-build.ts`).
 
 ## Shared pieces
 
