@@ -346,6 +346,45 @@ describe('S05-O frozen API integration safety', () => {
     expect(c.latest()).toBeNull();
     expect(c.dirty()).toBe(true);
   });
+  it('I2: evidence being changed keeps the box changed here, and every other box takes what the other person saved (25 Dec 2026)', async () => {
+    const { c } = await setup(true, 'assessment');
+    const saved = (version: number, source: string, finding: string): OEvidence => ({
+      id: eid,
+      version,
+      kind: 'assessment',
+      withdrawn: false,
+      status: 'Ready',
+      room_id: null,
+      limit: null,
+      unit: 'people',
+      recorded_at: '2026-10-16T12:00:00Z',
+      authorization: 'unverified',
+      bindings: { profile_revision: 1, inventory_revision: 2, policy_revision: 1 },
+      private: {
+        subject: 'Sample check',
+        source,
+        claimed_assessor: 'Claimed',
+        qualification_source: '',
+        source_revision: '',
+        effective: '2026-10-16T00:00:00Z',
+        expires: null,
+        finding,
+        action: 'Sample action',
+        recorded_by: 'actual-user',
+      },
+      applicability: { approved: false, reasons: [] },
+    });
+    c.record.set({ ...oFixture(), evidence: [saved(2, 'Sample report', 'Sample finding')] });
+    c.editEvidence(saved(2, 'Sample report', 'Sample finding'));
+    c.fields.action = 'Typed here';
+    c.changed();
+    c.conflict.set(true);
+    c.latest.set({ ...oFixture(7), evidence: [saved(3, 'Newer report', 'Newer finding')] });
+    c.keepMine();
+    expect([c.fields.action, c.fields.source, c.note]).toEqual(['Typed here', 'Newer report', 'Newer finding']);
+    expect(c.record()!.version).toBe(7);
+    expect(c.dirty()).toBe(true);
+  });
   it('desk check X5 (25 Dec 2026): a short Wi-Fi drop hides the setup but gives back the zones and rooms typed', async () => {
     const { f, c, api } = await setup(true, 'rooms');
     c.inventory.zones = [zone('z1', 'Sample new zone')];
