@@ -74,7 +74,7 @@ export class FamilyRecordCapture {
     const generation = this.generation;
     this.message.set('');
     if (!navigator.mediaDevices?.getUserMedia) {
-      this.message.set('Camera capture is unavailable. Read a QR image or enter the readable reference.');
+      this.message.set('The camera can’t be used here. Read a QR image or type a name in Find the family.');
       return;
     }
     this.working.set(true);
@@ -104,9 +104,9 @@ export class FamilyRecordCapture {
         this.stop();
         this.message.set(
           error instanceof DOMException && error.name === 'NotAllowedError'
-            ? 'Camera permission was denied. Read a QR image or enter the readable reference.'
-            : scannerNotLoaded(error, 'Enter the readable reference') ||
-                'Camera could not start. Read a QR image or enter the readable reference.',
+            ? 'Camera permission was denied. Read a QR image or type a name in Find the family.'
+            : scannerNotLoaded(error, 'Type a name in Find the family') ||
+                'Camera could not start. Read a QR image or type a name in Find the family.',
         );
       }
     } finally {
@@ -116,10 +116,10 @@ export class FamilyRecordCapture {
   private accept(text: string) {
     this.stop();
     if (!text || text.length > 256) {
-      this.message.set('This is not a supported family record reference. Use the readable reference or manual family review.');
+      this.message.set('This QR isn’t a family’s QR for check-in. Type a name in Find the family.');
       return;
     }
-    this.message.set('Code read. Choose the current office and check the family record explicitly.');
+    this.message.set('Code read.');
     this.decoded.emit(text);
   }
   async readImage(event: Event) {
@@ -128,7 +128,7 @@ export class FamilyRecordCapture {
     input.value = '';
     if (!file || this.disabled() || this.working() || this.active()) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
-      this.message.set('Choose a PNG, JPEG or WebP image up to 10 MB, or enter the readable reference.');
+      this.message.set('Choose a PNG, JPEG or WebP image up to 10 MB, or type a name in Find the family.');
       return;
     }
     this.stop();
@@ -141,8 +141,8 @@ export class FamilyRecordCapture {
     } catch (error) {
       if (generation === this.generation)
         this.message.set(
-          scannerNotLoaded(error, 'Enter the readable reference') ||
-            'No readable QR was found. Try a clearer image or enter the readable reference.',
+          scannerNotLoaded(error, 'Type a name in Find the family') ||
+            'No readable QR was found. Try a clearer image or type a name in Find the family.',
         );
     } finally {
       if (generation === this.generation) this.working.set(false);
