@@ -4894,7 +4894,7 @@ export class LiveCommandPage {
   servesWords(r: CommandResourceBundle): string {
     return listWords(r.resource.barangay_ids.map((id) => this.barangayName(id)));
   }
-  /** Adding a barangay to a team is a team edit: town-wide staff who can edit teams (the team page asks the same). */
+  /** Adding a team, or a barangay to one, is a team edit: town-wide staff who can edit teams (the team page asks the same). */
   canServeHere() {
     return this.municipal() && this.permission('Edit');
   }
