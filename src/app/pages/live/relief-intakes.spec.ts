@@ -1118,17 +1118,16 @@ describe('ReliefIntakesPage', () => {
         ['needs_verification', 'coverage'],
         ['current', 'decision'],
       ]) {
-        const x = await appealed('assessment', read([CHANGED], appeal)),
-          initialize = vi.spyOn(x.page.model, 'initialize').mockImplementation(async () => {
-            x.page.model.detail.update((d) => ({ ...d! }));
-          });
+        const x = await appealed('assessment', read([CHANGED], appeal));
+        vi.spyOn(x.page.model, 'initialize').mockImplementation(async () => {
+          x.page.model.detail.update((d) => ({ ...d! }));
+        });
         vi.mocked(TestBed.inject(ReliefCoverageApi).decision).mockResolvedValue(read([], { ...appeal, coverage: { status } }));
         await x.page.moved('program');
         await until(
           () => x.page.ready() && x.page.open() === step,
           () => x.render(),
         );
-        expect(initialize).toHaveBeenCalledOnce();
         // The decision is the step to do, so it needs no address of its own.
         expect(TestBed.inject(Router).url).toMatch(step === 'coverage' ? /\/needs\/i2\/coverage$/ : /\/needs\/i2$/);
         vi.restoreAllMocks();

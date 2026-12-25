@@ -778,46 +778,55 @@ describe('live test G2.8 (24 Dec 2026): the server says the relief operation has
     expect(words()).toContain('To decline: it opens again once the program is resumed.');
     expect(words()).not.toContain('Its program was archived');
   });
-  it('what was chosen changed since (26 Dec 2026): it is chosen again first, with one button, in an appeal and under review', async () => {
+  // 26 Dec 2026: what was chosen no longer holds (the family's record or the program changed since).
+  const changed = (c: DecisionDetailR2, decline: boolean, chosen = '2026-10-17T10:00:00Z'): DecisionDetailR2 => ({
+    ...c,
+    mapping: { ...c.mapping!, recorded_at: chosen },
+    operation: { ...c.operation, ended: false },
+    coverage: { ...c.coverage, status: 'needs_verification' },
+    evaluation: {
+      status: 'needs_configuration',
+      intake_id: c.intake.id,
+      intake_version: c.intake.version,
+      operation_version: c.operation.version,
+      mapping_version: 1,
+      publication_id: id(11),
+      publication_revision: 1,
+      material_hash: 'a'.repeat(64),
+      identity_fingerprint: 'SYNTHETIC corrected record',
+      coverage_generation: 'SYNTHETIC generation',
+      binding: null,
+      reasons: [{ code: 'MAPPING_OR_PUBLICATION_CHANGED', detail: 'SYNTHETIC' }],
+      evaluated_at: time,
+      valid_until: null,
+      manual_approval_recorded: false,
+      stock_effect: 'none',
+    },
+    capabilities: {
+      approve: { allowed: false, reasons: [{ code: 'MANUAL_DECISION_UNAVAILABLE', detail: 'SYNTHETIC' }] },
+      decline: decline
+        ? { allowed: true, reasons: [] }
+        : { allowed: false, reasons: [{ code: 'MANUAL_DECISION_UNAVAILABLE', detail: 'SYNTHETIC' }] },
+    },
+  });
+  // A page of its own for each: words typed against one read lock the form when another one arrives.
+  async function shown(c: DecisionDetailR2) {
     const { fixture, page } = await setup();
-    const changed = (c: DecisionDetailR2, decline: boolean, chosen = '2026-10-17T10:00:00Z'): DecisionDetailR2 => ({
-      ...c,
-      mapping: { ...c.mapping!, recorded_at: chosen },
-      operation: { ...c.operation, ended: false },
-      coverage: { ...c.coverage, status: 'needs_verification' },
-      evaluation: {
-        status: 'needs_configuration',
-        intake_id: c.intake.id,
-        intake_version: c.intake.version,
-        operation_version: c.operation.version,
-        mapping_version: 1,
-        publication_id: id(11),
-        publication_revision: 1,
-        material_hash: 'a'.repeat(64),
-        identity_fingerprint: 'SYNTHETIC corrected record',
-        coverage_generation: 'SYNTHETIC generation',
-        binding: null,
-        reasons: [{ code: 'MAPPING_OR_PUBLICATION_CHANGED', detail: 'SYNTHETIC' }],
-        evaluated_at: time,
-        valid_until: null,
-        manual_approval_recorded: false,
-        stock_effect: 'none',
-      },
-      capabilities: {
-        approve: { allowed: false, reasons: [{ code: 'MANUAL_DECISION_UNAVAILABLE', detail: 'SYNTHETIC' }] },
-        decline: decline
-          ? { allowed: true, reasons: [] }
-          : { allowed: false, reasons: [{ code: 'MANUAL_DECISION_UNAVAILABLE', detail: 'SYNTHETIC' }] },
-      },
-    });
     const intents: unknown[] = [];
     page.action.subscribe((i) => intents.push(i));
-    const el = fixture.nativeElement as HTMLElement,
-      words = () => el.textContent!.replace(/\s+/g, ' '),
-      button = () => [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Choose what to give again');
-    // A family that corrected its record after a decline, and appealed: past relief comes after the new choice.
-    fixture.componentRef.setInput('context', changed(appeal(false), true));
+    fixture.componentRef.setInput('context', c);
     fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    return {
+      page,
+      intents,
+      words: () => el.textContent!.replace(/\s+/g, ' '),
+      button: () => [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Choose what to give again'),
+    };
+  }
+  it('what was chosen changed since: in an appeal it is chosen again first, with one button, and the decline is kept without it', async () => {
+    // A family that corrected its record after a decline, and appealed: past relief comes after the new choice.
+    const { page, intents, words, button } = await shown(changed(appeal(false), true));
     expect(words()).toContain('Choose what to give again first');
     expect(words()).toContain('Keeping the decline doesn’t need it.');
     expect(words()).not.toContain('Program allowance not set up yet');
@@ -830,38 +839,38 @@ describe('live test G2.8 (24 Dec 2026): the server says the relief operation has
     page.update('decision', 'decline');
     page.update('citizenReason', 'SYNTHETIC: we checked again');
     expect(page.decideBlocker()).toBe('Tick the box to say you checked the request.');
-    // Under review the server takes neither answer before the new choice: the card says so once.
-    fixture.componentRef.setInput('context', changed(context(), false));
-    fixture.detectChanges();
+  });
+  it('under review neither answer is taken before the new choice: the card says so once', async () => {
+    const { page, words, button } = await shown(changed(context(), false));
     expect(button()).toBeTruthy();
     expect(words()).toContain('What to give has to be chosen again · checked');
     expect(words()).not.toContain('Keeping the decline');
     expect(words()).not.toContain('To decline:');
     page.update('decision', 'decline');
     expect(page.decideBlocker()).toBe('Choose what to give again first (the button above).');
-    // Chosen again minutes ago and still not taken: never "it changed, choose it again", which went round in circles.
-    fixture.componentRef.setInput('context', changed(context(), false, '2026-10-18T09:55:00Z'));
-    fixture.detectChanges();
+  });
+  it('chosen again minutes ago and still not taken: never "it changed, choose it again", which went round in circles', async () => {
+    const { page, words, button } = await shown(changed(context(), false, '2026-10-18T09:55:00Z'));
     expect(words()).toContain('What to give was chosen a few minutes ago. Its program may be paused');
     expect(words()).toContain('Nothing can be given from this choice yet · checked');
     expect(words()).not.toContain('Choose what to give again first');
     expect(button()).toBeTruthy();
     page.update('decision', 'approve');
     expect(page.decideBlocker()).toBe('Nothing can be given from this choice yet (see above).');
-    // Nothing changed, but the chosen operation opens on a later day: that day is said, once, and nothing is chosen again.
+  });
+  it('nothing changed, but the chosen operation opens on a later day: that day is said once, and nothing is chosen again', async () => {
     const early = changed(context(), false);
     early.mapping = { ...early.mapping!, cycle: { ...early.mapping!.cycle, opens_at: '2026-10-20T00:00:00+08:00' } };
-    fixture.componentRef.setInput('context', early);
-    fixture.detectChanges();
+    const { page, words, button } = await shown(early);
     expect(button()).toBeUndefined();
     expect(words()).toContain('Its relief operation opens on 20 Oct 2026 · checked');
     expect(words()).toContain('Decide the request from then, or choose another operation on the What to give step.');
     expect(words()).not.toContain('To decline:');
     page.update('decision', 'decline');
     expect(page.decideBlocker()).toBe('Its relief operation opens on 20 Oct 2026. Decide the request from then.');
-    // Today's server doesn't open step 2 in an appeal, and refuses its decline: no button that leads nowhere.
-    fixture.componentRef.setInput('context', changed(appeal(false), false));
-    fixture.detectChanges();
+  });
+  it('a server that doesn’t open step 2 in an appeal, and refuses its decline, gets no button that leads nowhere', async () => {
+    const { words, button } = await shown(changed(appeal(false), false));
     expect(button()).toBeUndefined();
     expect(words()).toContain('Check past relief again first');
   });
