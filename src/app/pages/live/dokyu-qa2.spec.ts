@@ -275,6 +275,38 @@ describe('Transactions on a slow line (review, 25 Dec 2026)', () => {
     expect(t.row('PAY-2026-0002').textContent).toContain('Refunded');
     expect(t.text()).toContain('PAY-2026-0002 refunded.');
   });
+
+  it('shows the list of the filter pressed last, in whatever order the answers arrive', async () => {
+    const answer: Record<string, (v: unknown) => void> = {};
+    const payments = vi.fn((q: { status?: string }) =>
+      q.status ? new Promise((done) => (answer[q.status!] = done)) : Promise.resolve({ items: [], next_cursor: null }),
+    );
+    const t = transactions(treasurer, [], { payments });
+    await until(() => t.text().includes('No payments yet.'), t.tick);
+    const load = vi.spyOn(t.fixture.componentInstance, 'load');
+    for (const filter of ['Paid', 'Refunded', 'Pending']) {
+      t.button(t.el, filter)!.click();
+      t.tick();
+    }
+    expect(Object.keys(answer)).toEqual(['paid', 'refunded', 'pending']);
+    // An older answer first: not shown, and the page still waits for the newest one.
+    answer['paid']({ items: [pay('1', { status: 'paid' })], total: 90, next_cursor: 'more' });
+    await load.mock.results[0].value;
+    t.tick();
+    expect(t.row('PAY-2026-0001')).toBeUndefined();
+    const list = t.el.querySelector('[aria-labelledby="tx-h"]')!;
+    expect(list.getAttribute('aria-busy')).toBe('true');
+    answer['pending']({ items: [pay('4', { request_status: 'Approved' })], total: 1, next_cursor: null });
+    await until(() => !!t.row('PAY-2026-0004'), t.tick);
+    // An older answer last: the pending payments, their count and their pages stay.
+    answer['refunded']({ items: [pay('2', { status: 'refunded' })], total: 80, next_cursor: 'more' });
+    await load.mock.results[1].value;
+    t.tick();
+    expect(t.row('PAY-2026-0004')).toBeTruthy();
+    expect(t.row('PAY-2026-0002')).toBeUndefined();
+    expect(list.querySelector('.muted')!.textContent!.trim()).toBe('1 payment');
+    expect(t.button(t.el, 'Show more payments')).toBeUndefined();
+  });
 });
 
 describe('FE-18 (QA-02 LOW) Transactions names the service, not its access item', () => {

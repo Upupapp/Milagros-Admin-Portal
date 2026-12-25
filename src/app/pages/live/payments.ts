@@ -178,8 +178,11 @@ export class LivePayments {
   }
 
   protected readonly noAccess = signal('');
+  /** Goes up with every read, so an answer for an older filter, barangay or page is left out (as in dokyu-pickup.ts). */
+  private epoch = 0;
 
   async load(cursor: string | null = null) {
+    const epoch = ++this.epoch;
     this.loading.set(true);
     this.error.set('');
     this.noAccess.set('');
@@ -191,16 +194,18 @@ export class LivePayments {
         limit: PAGE,
         cursor: cursor ?? undefined,
       });
+      if (epoch !== this.epoch) return;
       this.items.update((all) => (cursor ? [...all, ...r.items.filter((x) => !all.some((y) => y.id === x.id))] : r.items));
       this.count.set(typeof r.total === 'number' ? r.total : null);
       this.next.set(r.next_cursor ?? null);
     } catch (e) {
+      if (epoch !== this.epoch) return;
       if (!cursor) this.items.set([]);
       // v1.1.2+: a top-bar barangay outside the person's scope answers 403 OUT_OF_SCOPE; say so plainly, not as an error.
       if (e instanceof ApiError && e.code === 'OUT_OF_SCOPE') this.noAccess.set(noAccessText(this.scope(), 'payments'));
       else this.error.set(describeError(e));
     } finally {
-      this.loading.set(false);
+      if (epoch === this.epoch) this.loading.set(false);
     }
   }
 
