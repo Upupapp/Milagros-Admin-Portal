@@ -202,6 +202,64 @@ describe('New-user walk (16 Dec 2026): Save check result says what is missing', 
   });
 });
 
+describe('R1 (25 Dec 2026): help recorded at an evacuation center', () => {
+  const help: CoverageSource = {
+      ...source(),
+      source_id: id(9),
+      kind: 'authoritative_system',
+      reference: id(10),
+      provenance_label: 'S06 assistance recorded at 2026-10-17T04:03:27.250Z; reconcile its returned record reference',
+    },
+    centerList: CoverageSource = { ...source(), source_id: id(11), kind: 'reviewed_centre_register' };
+  async function setup() {
+    TestBed.configureTestingModule({ imports: [ReliefCoverageEditor] });
+    const fixture = TestBed.createComponent(ReliefCoverageEditor),
+      sources = [help, source(), centerList],
+      c = context();
+    c.sources.items = sources;
+    c.source_count = 3;
+    fixture.componentRef.setInput('context', c);
+    fixture.componentRef.setInput('sources', sources);
+    fixture.componentRef.setInput('sourcesComplete', true);
+    fixture.componentRef.setInput('entriesComplete', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return { fixture, page: fixture.componentInstance, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('says it still has to be matched, and "Match this record" fills in what the center already wrote', async () => {
+    const { fixture, page, el } = await setup();
+    const entry = () => el.querySelector('.checked .entry')!;
+    expect(el.querySelector<HTMLDetailsElement>('details.checked')!.open).toBe(true);
+    expect(entry().textContent).toContain('Relief given at a center');
+    expect(entry().textContent).not.toContain('Already counted by the portal');
+    expect(entry().textContent).toContain('how much SYNTHETIC rice the family got');
+    entry().querySelector('button')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.form()).toMatchObject({
+      source: centerList.source_id,
+      externalKey: help.reference,
+      link: 'new',
+      occurredAt: '2026-10-17T12:03:27',
+      effectiveAt: '2026-10-17T12:03:27',
+      quantity: '',
+      stage: '',
+      reference: '',
+    });
+    expect(entry().querySelector('button')).toBeNull();
+    expect(el.textContent).toContain('Save relief record');
+  });
+
+  it('R5: adding a paper record warns that the date of the next pack may not count it', async () => {
+    const { fixture, page, el } = await setup();
+    expect(el.textContent).not.toContain('Check when the last pack was given');
+    page.startAdd();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Check when the last pack was given before you approve another.');
+  });
+});
+
 describe('Flow 3 walk (17 Dec 2026): relief the portal already counts', () => {
   const claim = (): CoverageSource => ({
     ...source(),

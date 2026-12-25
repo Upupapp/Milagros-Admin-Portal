@@ -1,5 +1,5 @@
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { ManilaPipe, fmtDate } from '../core/dates';
+import { ManilaPipe, fmtDate, manilaInput } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { coverageHasKnownRecords } from '../core/relief-coverage-records';
 import { coverageOpenStage } from '../core/relief-coverage-checks';
@@ -389,6 +389,33 @@ export class ReliefCoverageEditor {
     this.clearForm();
     this.mode.set('add');
     this.formOpen.set(true);
+  }
+  /** When a center recorded help for this family (R1, 25 Dec 2026), or '' for relief the portal already counts. */
+  centerHelp(s: T.CoverageSource) {
+    const at = /^S06 assistance recorded at ([^;]+);/.exec(s.provenance_label ?? '')?.[1] ?? '';
+    return Number.isFinite(Date.parse(at)) ? at : '';
+  }
+  /** That help is on a relief list: a current list record carries its reference. */
+  matched(s: T.CoverageSource) {
+    return this.entries().some((e) => e.state === 'current' && e.external_record_key === s.reference);
+  }
+  /** Center help still waits to be matched, so the lists open by themselves. */
+  readonly toMatch = computed(() => this.portalRelief().some((s) => !!this.centerHelp(s) && !this.matched(s)));
+  /** The add form with everything the center's record already says; the amount, the stage and the proof stay for the person. */
+  startMatch(s: T.CoverageSource) {
+    if (this.locked() || !s.reference || !this.centerHelp(s)) return;
+    this.startAdd();
+    const lists = this.sources().filter((x) => x.kind === 'reviewed_centre_register' && x.status !== 'unavailable'),
+      // The server compares the time to the whole second.
+      given = manilaInput(Math.floor(Date.parse(this.centerHelp(s)) / 1000) * 1000);
+    this.form.update((f) => ({
+      ...f,
+      source: lists.length === 1 ? lists[0].source_id : '',
+      externalKey: s.reference!,
+      link: 'new',
+      occurredAt: given,
+      effectiveAt: given,
+    }));
   }
   /** Closes the add or correct form without saving: what was typed in it is cleared, the check result below is kept. */
   closeForm() {
