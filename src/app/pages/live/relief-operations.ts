@@ -11,10 +11,12 @@ import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
 import { CurrentRound, canStartRound, getsByOperation, type CurrentRoundRow } from '../../core/relief-current-round';
 import { ASSESSMENT_CONTRACT, ReliefIntakeApi } from '../../core/relief-intake-api';
 import { notReceivedYet } from '../../core/relief-intake-assessment';
+import { typedWork } from '../../core/typed-work';
 import { Pager, pageOf } from '../pager';
 import { RELIEF_STYLES, ReliefRulePending, ReliefTabs } from './relief-kit';
 import { ReliefUnfinished, unfinishedRows } from './relief-unfinished-note';
 import { Icon } from '../../core/ui';
+import { revealRefusals } from '../reveal-alert';
 
 /** An operation made to stay open (a disaster's, or one with no end set) shows "until closed", not its far-off end. */
 /**
@@ -146,7 +148,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
       <p class="rnote" role="status">Sign in with your own staff account to see relief operations.</p>
     } @else {
       @if (error()) {
-        <p class="rnote bad" role="alert">{{ error() }}</p>
+        <p class="rnote bad" role="alert" data-reveal>{{ error() }}</p>
       }
       @if (closeNote()) {
         <p class="rnote warn" role="status">{{ closeNote() }}</p>
@@ -459,6 +461,7 @@ export class ReliefOperationsPage {
     void this.router.navigate([], { queryParams: { event: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
   constructor() {
+    revealRefusals(() => this.error());
     if (this.eventId()) void this.pinned.refresh();
     effect(() => {
       if (this.allowed()) untracked(() => void this.load());
@@ -474,7 +477,11 @@ export class ReliefOperationsPage {
   protected handedText(id: string) {
     return handedOutText(this.handed().get(id));
   }
-  /** Counts Handed out for the operations not counted yet, two at a time. A draft takes no requests: none. */
+  /**
+   * Counts Handed out for the operations not counted yet. A draft takes no requests: none. Live run X6 (25 Dec 2026):
+   * every row said "Counting…" for 10 to 12 seconds, because the rows were asked two at a time. Six are asked side by
+   * side (as many as a browser keeps open to one server), top row first, and each figure shows when its own count ends.
+   */
   private async countHanded(list: ReliefCycle[]) {
     const signal = (this.counting ??= new AbortController()).signal,
       todo = list.filter((c) => !this.handed().has(c.id));
@@ -491,7 +498,7 @@ export class ReliefOperationsPage {
         }
       }
     };
-    await Promise.all([worker(), worker()]);
+    await Promise.all(Array.from({ length: 6 }, worker));
   }
   /** Puts a closed operation away (archive) or brings it back. Both can be undone, so nothing is asked first. */
   async archive(c: ReliefCycle, archive: boolean) {
@@ -559,6 +566,11 @@ export class ReliefOperationsPage {
       this.error.set(describeError(e));
     }
   }
+  /** Review of the leave questions (25 Dec 2026): a typed reason, or a tick given, isn't lost to the side menu or Back. */
+  readonly typed = typedWork({
+    read: () => (this.closing() ? { reason: this.reason().trim(), unfinished: this.closeUnfinished(), anyway: this.closeAnyway() } : {}),
+    ask: 'This operation isn’t closed yet. Leave this page and discard the reason you typed?',
+  });
   /** S10: the button that opened Close, which takes the focus again on Keep it open. */
   private closeFrom: HTMLElement | null = null;
   async startClose(c: ReliefCycle) {
@@ -573,6 +585,7 @@ export class ReliefOperationsPage {
     this.stuckFailed.set(false);
     this.closeAnyway.set(false);
     this.closeUnfinished.set(false);
+    this.typed.settled();
     this.error.set('');
     // Matrix S S7.11: the programs are read again, so a move left unfinished since the page opened is said here.
     void this.current.load(true);
@@ -600,6 +613,7 @@ export class ReliefOperationsPage {
   protected readonly impactFailed = signal(false);
   cancel() {
     this.closing.set(null);
+    this.typed.settled();
     this.impact.set(null);
     const from = this.closeFrom;
     this.closeFrom = null;
@@ -621,6 +635,7 @@ export class ReliefOperationsPage {
     try {
       await this.api.closeCycle(c.id, { client_uuid: crypto.randomUUID(), expected_version: c.version, reason: this.reason().trim() });
       this.closing.set(null);
+      this.typed.settled();
       // DR-48 (24 Dec 2026): closing gives the operation's closing report, on its own page.
       const opened = await this.router
         .navigate(['/sakuna/relief-and-logistics/operations', c.id], { fragment: 'op-report' })

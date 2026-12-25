@@ -560,6 +560,72 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     expect(queue.mock.calls.every(([q]) => q.stage === 'given_out' && q.limit === 20 && !!q.cycle_id)).toBe(true);
   });
 
+  it('live run X6 (25 Dec 2026): the rows are counted side by side, and each figure shows as its own count ends', async () => {
+    const ends = new Map<string, (n: number) => void>(),
+      queue = vi.fn(
+        (q: StaffQueueQuery) =>
+          new Promise((done) =>
+            ends.set(q.cycle_id!, (n) =>
+              done({
+                items: Array.from({ length: n }, (_, i) => ({ family: { family_id: 'fam-' + i }, operation: { id: q.cycle_id } })),
+                next_cursor: null,
+              }),
+            ),
+          ),
+      ) as unknown as ReturnType<typeof given>;
+    const five = [1, 2, 3, 4, 5].map((n) => op(n, { ...closed, archived_at: null, opens_at: '2026-0' + n + '-01T00:00:00Z' }));
+    const x = await setup(five, { queue });
+    const cell = (n: number) =>
+      [...x.el.querySelectorAll('tbody tr')]
+        .find((tr) => tr.textContent!.includes('Sample operation ' + n))!
+        .querySelectorAll('td')[2]!
+        .textContent!.trim();
+    // With no answer yet, every row was asked (two at a time before this).
+    await until(
+      () => ends.size === 5,
+      () => x.render(),
+    );
+    ends.get(op(3).id)!(4);
+    await until(
+      () => cell(3) === '4',
+      () => x.render(),
+    );
+    for (const n of [1, 2, 4, 5]) expect(cell(n)).toBe('Counting…');
+    for (const n of [1, 2, 4, 5]) ends.get(op(n).id)!(n);
+    await until(
+      () => cell(5) === '5' && cell(1) === '1',
+      () => x.render(),
+    );
+  });
+
+  it('leaving with a typed reason asks first; Keep it open and an untouched card ask nothing (25 Dec 2026)', async () => {
+    const x = await setup([op(1, { archived_at: null, status: 'open' })]);
+    const api = x.api as typeof x.api & { closeImpact: ReturnType<typeof vi.fn> };
+    const none = { cycle_id: op(1).id, open: true, programs: [], approved: 0, under_review: 0, waiting: 0, server_time: '' };
+    api.closeImpact = vi.fn(async () => none);
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const open = async () => {
+      x.button('Close operation')!.click();
+      await until(
+        () => !!x.el.querySelector('section[aria-labelledby="close-h"] textarea, textarea'),
+        () => x.render(),
+      );
+      return x.el.querySelector<HTMLTextAreaElement>('textarea')!;
+    };
+    await open();
+    expect(x.page.typed.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    const box = await open();
+    box.value = 'The hand-out is done.';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(x.page.reason()).toBe('The hand-out is done.');
+    expect(x.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This operation isn’t closed yet. Leave this page and discard the reason you typed?');
+    x.button('Keep it open')!.click();
+    expect(x.page.typed.leave()).toBe(true);
+    ask.mockRestore();
+  });
+
   it('shows no Handed out column on an older server', async () => {
     const x = await setup([op(1), op(2, { ...closed })]);
     expect([...x.el.querySelectorAll('thead th')].map((th) => th.textContent!.trim())).not.toContain('Handed out');

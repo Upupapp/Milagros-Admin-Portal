@@ -208,16 +208,16 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     );
     expect(counted.el.querySelector('.bfigs, [aria-label="Key figures"]')?.textContent ?? counted.el.textContent).toContain('5');
     TestBed.resetTestingModule();
+    // The server refuses the lists to someone who reviews nothing; the card then says who reviews them.
     intake = {
       context: vi.fn().mockResolvedValue({ capabilities: { view_queue: { allowed: false, reasons: [] } } }),
-      queue: vi.fn(),
+      queue: vi.fn().mockRejectedValue(new Error('Refused in this test')),
     };
     const none = await render();
     await until(
       () => none.el.textContent!.includes('Only reviewers see them.'),
       () => none.f.detectChanges(),
     );
-    expect(intake.queue).not.toHaveBeenCalled();
     expect(none.el.textContent).toContain('Ask the Super Admin.');
     // 19 Dec 2026: no Waiting card for someone who can't see the requests list.
     expect(none.el.querySelectorAll('app-kpi-card').length).toBe(4);
@@ -261,6 +261,38 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     // Five figures in one row, each card the row's height.
     expect(el.querySelectorAll('app-kpi-card').length).toBe(5);
     expect(el.querySelector('.kpis')!.classList).toContain('five');
+    intake = {
+      context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
+      queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),
+    };
+  });
+  it('live run X6 (25 Dec 2026): each figure shows as its own list is read, without waiting for any other answer', async () => {
+    const context = vi.fn(() => new Promise(() => undefined));
+    let toReview: (v: object) => void = () => undefined;
+    intake = {
+      context,
+      queue: vi.fn((q: { stage?: string }) =>
+        q.stage
+          ? Promise.resolve({
+              items: q.stage === 'waiting' ? [{ intake: { stage: 'waiting', eligible_from: '2099-01-01' } }] : [],
+              next_cursor: null,
+            })
+          : new Promise((done) => (toReview = done)),
+      ),
+    } as never;
+    const { f, el } = await render();
+    const card = (label: string) => [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes(label))!;
+    // Neither who reviews nor the review list has answered yet.
+    await until(
+      () => card('Families waiting').textContent!.includes('Families waiting1'),
+      () => f.detectChanges(),
+    );
+    expect(card('Requests to review').textContent).toContain('…');
+    toReview({ items: queueRows(), next_cursor: null });
+    await until(
+      () => card('Requests to review').textContent!.includes('Requests to review3'),
+      () => f.detectChanges(),
+    );
     intake = {
       context: vi.fn().mockResolvedValue({ capabilities: { view_queue: allowed } }),
       queue: vi.fn().mockResolvedValue({ items: queueRows(), next_cursor: null }),

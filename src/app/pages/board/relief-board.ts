@@ -609,6 +609,10 @@ export class ReliefBoard {
         ]
       : [];
   });
+  /** This page's reads still count: it was not read again, and the person is a reviewer as far as is known. */
+  private counts(epoch: number) {
+    return epoch === this.epoch && this.family()?.state !== 'no_assignment';
+  }
   private async countWaiting(epoch: number) {
     try {
       const week = day(new Date(Date.now() + 7 * 86400_000));
@@ -617,7 +621,7 @@ export class ReliefBoard {
         cursor: string | undefined;
       for (let page = 0; page < 5; page++) {
         const r = await this.intakeApi.queue({ contract: ASSESSMENT_CONTRACT, limit: 20, cursor, stage: 'waiting' });
-        if (epoch !== this.epoch) return;
+        if (!this.counts(epoch)) return;
         count += r.items.length;
         soon += r.items.filter((i) => !!i.intake?.eligible_from && i.intake.eligible_from <= week).length;
         cursor = r.next_cursor ?? undefined;
@@ -625,7 +629,7 @@ export class ReliefBoard {
       }
       this.waitList.set({ state: 'counted', count: count + (cursor ? '+' : ''), soon, later: count - soon });
     } catch {
-      if (epoch === this.epoch) this.waitList.set({ state: 'unknown' });
+      if (this.counts(epoch)) this.waitList.set({ state: 'unknown' });
     }
   }
   private async countReady(epoch: number) {
@@ -635,7 +639,7 @@ export class ReliefBoard {
         cursor: string | undefined;
       for (let page = 0; page < 5; page++) {
         const r = await this.intakeApi.queue({ contract: ASSESSMENT_CONTRACT, limit: 20, cursor, stage: 'approved' });
-        if (epoch !== this.epoch) return;
+        if (!this.counts(epoch)) return;
         count += r.items.length;
         for (const i of r.items) {
           const s = i.intake?.stage,
@@ -648,27 +652,36 @@ export class ReliefBoard {
       const byBarangay = [...by].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
       this.ready.set({ state: 'counted', count: count + (cursor ? '+' : ''), byBarangay });
     } catch {
-      if (epoch === this.epoch) this.ready.set({ state: 'unknown' });
+      if (this.counts(epoch)) this.ready.set({ state: 'unknown' });
     }
   }
+  /**
+   * Live run X6 (25 Dec 2026): "Families waiting" stayed "…" for about 6 seconds, because the lists were read only after
+   * the answer on whether the person reviews requests. All four are asked side by side now, and each figure shows as
+   * soon as its own list is read to the end. For someone with no review assignment the lists are refused, and left out.
+   */
   private async countFamily(epoch: number) {
+    void this.countToReview(epoch);
+    void this.countReady(epoch);
+    void this.countWaiting(epoch);
     try {
       const ctx = await this.intakeApi.context();
-      if (epoch !== this.epoch) return;
-      if (!ctx.capabilities.view_queue.allowed) {
-        this.family.set({ state: 'no_assignment' });
-        this.ready.set({ state: 'unknown' });
-        this.waitList.set({ state: 'unknown' });
-        return;
-      }
-      void this.countReady(epoch);
-      void this.countWaiting(epoch);
+      if (epoch !== this.epoch || ctx.capabilities.view_queue.allowed) return;
+      this.family.set({ state: 'no_assignment' });
+      this.ready.set({ state: 'unknown' });
+      this.waitList.set({ state: 'unknown' });
+    } catch {
+      // Each list says for itself whether it could be counted.
+    }
+  }
+  private async countToReview(epoch: number) {
+    try {
       let count = 0,
         fresh = 0,
         cursor: string | undefined;
       for (let page = 0; page < 5; page++) {
         const r = await this.intakeApi.queue({ contract: ASSESSMENT_CONTRACT, limit: 20, cursor });
-        if (epoch !== this.epoch) return;
+        if (!this.counts(epoch)) return;
         count += r.items.length;
         fresh += r.items.filter((i) => i.intake?.stage === 'requested').length;
         if (!r.next_cursor) {
@@ -679,12 +692,7 @@ export class ReliefBoard {
       }
       this.family.set({ state: 'counted', count: count + '+', fresh, reviewing: count - fresh });
     } catch {
-      if (epoch === this.epoch) {
-        this.family.set({ state: 'unknown' });
-        this.waitList.set({ state: 'unknown' });
-        // Audit 21 Dec 2026: Ready to hand out is read with them, so it says it couldn't be counted rather than "…".
-        this.ready.set({ state: 'unknown' });
-      }
+      if (this.counts(epoch)) this.family.set({ state: 'unknown' });
     }
   }
 
