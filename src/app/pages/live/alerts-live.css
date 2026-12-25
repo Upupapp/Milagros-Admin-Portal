@@ -1245,6 +1245,34 @@ input.switch:disabled {
     grid-area: 1 / 2 / span 3;
   }
 }
+/* Live check (26 Dec 2026): at 1366 a withdrawn advisory left an empty area under its phone. An ended one has nothing to
+   approve or publish there any more, so on a wide screen too the delivery log and the history go under both, and the
+   three cards beside the phone share the height it leaves. */
+@media (min-width: 740px) {
+  .rvgrid.over {
+    grid-template-rows: none;
+  }
+  .over > .rvmain {
+    display: contents;
+  }
+  .over .rvmsg {
+    grid-area: 1 / 1;
+    justify-content: space-between;
+  }
+  .over .rvreach {
+    grid-area: 2 / 1;
+    justify-content: space-between;
+  }
+  .over .rvside {
+    grid-area: 3 / 1;
+  }
+  .over .rvfolds {
+    grid-area: 4 / 1 / auto / -1;
+  }
+  .over > .rvright {
+    grid-area: 1 / 2 / span 3;
+  }
+}
 .rvmsg {
   display: flex;
   flex-direction: column;
