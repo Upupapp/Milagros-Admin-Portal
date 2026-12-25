@@ -249,6 +249,9 @@ import { Toasts } from '../core/toast';
       .top { padding: var(--s-2) var(--s-3); }
       .field select { max-width: 180px; }
       .gsearch { flex-basis: 120px; }
+      /* The suggestions end where the box ends and grow to the left: begun at its left end they ran off a phone's screen
+         (25 Dec 2026). */
+      .suggest { left: auto; width: 100%; }
     }
     /* Phones: the banner carries the page title, so the top bar keeps two rows: menu and account, then scope and search. */
     @media (max-width: 600px) {
