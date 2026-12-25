@@ -578,7 +578,8 @@ describe('Create staff account (N, 26 Dec 2026)', () => {
       const id = staff.people[0].person_id;
       expect(p.link('Choose the center')).toBe(`/access/permissions/office-access?person=${id}&domain=evacuation`);
       expect(p.link('Choose the warehouse')).toBe(`/access/permissions/office-access?person=${id}&domain=relief`);
-      expect(staff.holdings['damage'][0].office_ids).toEqual(['o1']);
+      // Their own office is there already (an MDRRMO role may bring more offices for damage reports).
+      expect(staff.holdings['damage'][0].office_ids).toContain('o1');
       // The center was chosen there: it is no longer to do.
       staff.holdings['evacuation'][0].receiving_centre_ids = ['c1'];
       await p.go('/elsewhere');
