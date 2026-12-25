@@ -112,8 +112,8 @@ import { RELIEF_STYLES } from './relief-kit';
                     <option [value]="it.id">{{ it.name }}</option>
                   }
                 </select>
-                <span class="num" [attr.aria-label]="'Free now, row ' + (i + 1) + ': ' + free(r)">{{ free(r) }}</span>
-                <input class="qty" [attr.name]="'plan-q-' + i" inputmode="decimal" maxlength="25" [attr.aria-label]="'Quantity, row ' + (i + 1)" [disabled]="disabled() || elsewhere(r)" [ngModel]="r.planned_quantity" (ngModelChange)="set(i, 'planned_quantity', $event)" />
+                <span class="num" data-label="Free now" [attr.aria-label]="'Free now, row ' + (i + 1) + ': ' + free(r)">{{ free(r) }}</span>
+                <span class="qbox" data-label="Quantity"><input class="qty" [attr.name]="'plan-q-' + i" inputmode="decimal" maxlength="25" [attr.aria-label]="'Quantity, row ' + (i + 1)" [disabled]="disabled() || elsewhere(r)" [ngModel]="r.planned_quantity" (ngModelChange)="set(i, 'planned_quantity', $event)" /></span>
                 <div class="pdates">
                   <label>Hand out from <input [attr.name]="'plan-f-' + i" type="date" [attr.aria-label]="'Hand out from, row ' + (i + 1)" [disabled]="disabled() || elsewhere(r)" [ngModel]="r.from" (ngModelChange)="set(i, 'from', $event)" /></label>
                   <label>to <input [attr.name]="'plan-t-' + i" type="date" [attr.aria-label]="'Hand out to, row ' + (i + 1)" [disabled]="disabled() || elsewhere(r)" [ngModel]="r.to" (ngModelChange)="set(i, 'to', $event)" /></label>
@@ -165,7 +165,10 @@ import { RELIEF_STYLES } from './relief-kit';
     .pdates label{display:inline-flex;align-items:center;gap:var(--s-2);white-space:nowrap}
     .pdates input{width:auto}
     .pdates .sp{flex:1 1 auto}
-    @container (max-width: 30rem){.phead{display:none}.prow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+    .prow .qbox{display:contents}
+    /* On a phone the row of titles is gone, so the figure and the quantity carry their own. */
+    @container (max-width: 30rem){.phead{display:none}.prow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+      .prow .qbox{display:block}.prow .num::before,.prow .qbox::before{content:attr(data-label);display:block;color:var(--muted);font-size:var(--fs-xs)}}
     .free{display:flex;flex-direction:column;gap:var(--s-1);padding:var(--s-2) var(--s-3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--paper);min-width:0;overflow-x:auto;container-type:inline-size}
     .free h3{margin:0;font-size:var(--fs-sm);font-weight:600;color:var(--ink)}
     .ftable{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}

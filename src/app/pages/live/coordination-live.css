@@ -99,6 +99,10 @@
   text-align: right;
   white-space: nowrap;
 }
+/* A website breaks after a slash (phoneParts), never inside a word: the column is as wide as its longest part. */
+.dtable td.num {
+  overflow-wrap: normal;
+}
 .dtable td p {
   margin: 0;
 }

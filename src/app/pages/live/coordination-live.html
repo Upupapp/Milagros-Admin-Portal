@@ -492,7 +492,7 @@
         class="btn primary"
         [attr.aria-describedby]="saveWarning()?'save-leaves':null"
         [disabled]="busy()||conflict()"
-        >Save changes</button
+        >{{id==='new'?'Save contact':'Save changes'}}</button
       >
     </div>
     }

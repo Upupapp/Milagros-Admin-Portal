@@ -255,6 +255,13 @@ input.auto {
 .pick.when .pv {
   white-space: normal;
 }
+/* So is who gets it, up to two lines; a long list of communities ends in "…" and opens with the box. */
+.pick.aud .pv {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
 .pick .pv.ph {
   color: var(--muted);
 }
@@ -1153,6 +1160,17 @@ input.switch:disabled {
 }
 .hw {
   text-align: right;
+}
+/* On a phone the time stands under the words, which take the whole width. */
+@media (max-width: 600px) {
+  .hlist summary {
+    grid-template-columns: var(--ctl-sm) minmax(0, 1fr);
+    row-gap: var(--s-0);
+  }
+  .hw {
+    grid-column: 2;
+    text-align: left;
+  }
 }
 .hlist pre {
   margin: 0 0 var(--s-3);
