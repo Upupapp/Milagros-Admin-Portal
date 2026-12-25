@@ -783,6 +783,27 @@ describe('Owner (14–15 Dec 2026): under the stepper the hand-out shows its tit
 });
 
 describe('Flow 3 (16 Dec 2026): hand-out progress comes first and names the one next step', () => {
+  it('practice run NP2 (26 Dec 2026): an approval whose program was archived offers no stock step, only its cancellation', async () => {
+    const c = physicalFixture(),
+      shut = { allowed: false, reasons: [{ code: 'PHYSICAL_RESERVE_UNAVAILABLE', detail: 'SYNTHETIC' }] };
+    c.approved.source_status = 'changed';
+    c.approved.reasons = [{ code: 'APPROVED_PROGRAM_ARCHIVED', detail: 'SYNTHETIC' }];
+    c.capabilities.reserve = shut;
+    c.capabilities.cancel = { allowed: true, reasons: [] };
+    const { fixture } = await setup(c);
+    fixture.componentRef.setInput('embedded', true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement,
+      words = () => el.textContent!.replace(/\s+/g, ' '),
+      buttons = () => [...el.querySelectorAll('button')].map((b) => b.textContent!.trim());
+    expect(words()).toContain('This program was archived, so nothing can be handed out from it. Cancel the approved relief');
+    expect(words()).toContain('No stock held yet.');
+    expect(words()).not.toContain('Next: choose the batch');
+    expect(words()).not.toContain('Hold stock only for a current approval');
+    expect(buttons()).toContain('Cancel approved relief');
+    for (const gone of ['Hold stock', 'Choose the stock batch', 'Hand over now']) expect(buttons()).not.toContain(gone);
+  });
+
   it('lists reserve, release and receipt with the app word for each, and offers only the next one', async () => {
     const { fixture, page } = await setup(physicalFixture('released'));
     const el = fixture.nativeElement as HTMLElement;

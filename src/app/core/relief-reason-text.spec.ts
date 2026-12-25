@@ -1,6 +1,6 @@
 import { ApiError, describeError } from './api-client';
 import { plainRuleWords } from './relief-operation-projections';
-import { REASON_FALLBACK, reasonDetailTexts, reasonText, reasonTexts } from './relief-reason-text';
+import { REASON_FALLBACK, programStopped, reasonDetailTexts, reasonText, reasonTexts } from './relief-reason-text';
 
 describe('relief reason text', () => {
   it('turns a known code into a plain sentence that says who can fix it', () => {
@@ -20,9 +20,12 @@ describe('relief reason text', () => {
     }
     expect(reasonText('APPROVED_SOURCE_CHANGED')).toContain('or the item is past its “Check again by” day');
     // 26 Dec 2026: an archived or paused program is named, with what to do.
-    expect(reasonText('APPROVED_PROGRAM_ARCHIVED')).toContain('Cancel this approval with a reason');
+    expect(reasonText('APPROVED_PROGRAM_ARCHIVED')).toContain('Cancel the approved relief with a reason');
     expect(reasonText('APPROVED_PROGRAM_PAUSED')).toContain('until it is resumed. The approval stays.');
     expect(reasonText('RELIEF_PROGRAM_PAUSED')).toContain('This program is paused');
+    expect(programStopped([{ code: 'PROGRAMME_WINDOW_CLOSED' }, { code: 'RELIEF_PROGRAM_ARCHIVED' }])).toBe('archived');
+    expect(programStopped([{ code: 'APPROVED_PROGRAM_PAUSED' }])).toBe('paused');
+    expect([programStopped([{ code: 'APPROVED_SOURCE_CHANGED' }]), programStopped([]), programStopped(null)]).toEqual(['', '', '']);
   });
 
   it('never shows the server message or the code for an unknown code', () => {

@@ -945,6 +945,48 @@ describe('ReliefIntakesPage', () => {
     expect(appeal[3].line).toContain('check past relief again first');
   });
 
+  it('practice run NP2 (26 Dec 2026): no step says "approve" or "hold the stock" when neither can be done', () => {
+    const at = (stage: string, over: object, handout: string[] = []) =>
+      requestSteps(
+        { intake: { stage, history: [] }, program: null } as unknown as StaffDetail,
+        {
+          intake: { id: 'i1' },
+          coverage: { status: 'current' },
+          mapping: {
+            program: { label: 'Sample program' },
+            line: { item: { label: 'Food pack', unit: { unit_code: 'pack' } }, quantity: '1.000' },
+          },
+          manual_decision: null,
+          ...over,
+        } as never,
+        { approved: { reasons: handout.map((code) => ({ code })) } },
+      );
+    const why = (code: string) => ({ evaluation: { status: 'needs_configuration', reasons: [{ code }] } });
+    const deciding = (stage: string, over: object) => at(stage, over)[3].line;
+    expect(deciding('under_review', { evaluation: { status: 'eligible', reasons: [] } })).toBe(
+      'Everything is checked. Approve or decline the request.',
+    );
+    expect(deciding('under_review', why('RELIEF_PROGRAM_ARCHIVED'))).toBe(
+      'Its program was archived. Choose another program in step 2, or decline the request.',
+    );
+    expect(deciding('under_review', why('RELIEF_PROGRAM_PAUSED'))).toBe(
+      'Its program is paused. Wait until it is resumed, or choose another program in step 2.',
+    );
+    expect(deciding('under_review', why('MAPPING_OR_PUBLICATION_CHANGED'))).toContain('It can’t be approved yet.');
+    expect(deciding('under_review', { ...why('MAPPING_OR_PUBLICATION_CHANGED'), operation: { ended: true } })).toContain(
+      'Its relief operation has ended.',
+    );
+    expect(deciding('appeal_under_review', why('RELIEF_PROGRAM_ARCHIVED'))).toContain('Keep the decline, or choose another program');
+    // The hand-out step: from the approval's own reasons, before and after the stock is held.
+    const handingOut = (stage: string, ...codes: string[]) => at(stage, {}, codes)[4].line;
+    expect(handingOut('approved')).toContain('On hand-out day: hold the stock');
+    expect(handingOut('approved', 'APPROVED_PROGRAM_ARCHIVED')).toContain('its program was archived. Cancel the approved relief');
+    expect(handingOut('reserved', 'APPROVED_PROGRAM_PAUSED')).toContain('until its program is resumed');
+    expect(handingOut('approved', 'APPROVED_SOURCE_CHANGED')).toContain('something changed after the approval');
+    // Once it left the warehouse, the receipt can still be recorded.
+    expect(handingOut('released', 'APPROVED_PROGRAM_ARCHIVED')).toBe('Released. Next: record what the family received.');
+  });
+
   it('live test M11 (24 Dec 2026): the list follows the barangay chosen at the top, and says so only when the server applied it', async () => {
     const x = await setup({ scope: 'Tawad' });
     expect(x.page.list.barangay()).toBe('Tawad');

@@ -154,7 +154,7 @@ const TEXT: Record<string, string> = {
   APPROVED_SOURCE_CHANGED:
     'The program was paused or archived, its allowance was stopped, its item or the family changed after approval, or the item is past its “Check again by” day. The approval must be checked again.',
   APPROVED_PROGRAM_ARCHIVED:
-    'This program was archived, so nothing can be handed out from it. Cancel this approval with a reason the family can read, or have the program restored first, in Tulong, Programs.',
+    'This program was archived, so nothing can be handed out from it. Cancel the approved relief with a reason the family can read, or have the program restored first, in Tulong, Programs.',
   APPROVED_PROGRAM_PAUSED:
     'This program is paused, so nothing can be handed out from it until it is resumed. The approval stays. Ask whoever paused it, in Tulong, Programs.',
   PHYSICAL_RESERVE_UNAVAILABLE: 'Hold stock only for a current approval, from a batch you choose.',
@@ -236,6 +236,14 @@ export function reliefOperationEnded(
 ): boolean | null {
   const said = decision?.operation?.ended ?? intake?.appeal?.operation_ended;
   return typeof said === 'boolean' ? said : null;
+}
+/**
+ * 26 Dec 2026: the request's relief program was archived or paused meanwhile, as a newer server says ('' when it doesn't):
+ * among the reasons of the eligibility check, or of an approval that waits for its hand-out.
+ */
+export function programStopped(reasons: readonly { code: string }[] | null | undefined): '' | 'archived' | 'paused' {
+  const has = (end: string) => (reasons ?? []).some((r) => r.code === 'RELIEF_PROGRAM_' + end || r.code === 'APPROVED_PROGRAM_' + end);
+  return has('ARCHIVED') ? 'archived' : has('PAUSED') ? 'paused' : '';
 }
 export function reasonText(code: string, permission?: string): string {
   if (code === 'MISSING_ACTION' && permission) return `You need the ${permission} permission for this step. ${ASK_ADMIN}`;

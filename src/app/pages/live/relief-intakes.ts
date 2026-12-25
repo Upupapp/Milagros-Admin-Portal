@@ -32,7 +32,7 @@ import { reliefCell, rememberGive } from '../../core/relief-give-memo';
 import type { StaffDetail, StaffQueue } from '../../core/relief-intake-types';
 import { qtyUnit } from '../../core/relief-qty';
 import { familyTitle } from '../../core/relief-family';
-import { ENDED_OPERATION_LINE, reasonText, reliefOperationEnded } from '../../core/relief-reason-text';
+import { ENDED_OPERATION_LINE, programStopped, reasonText, reliefOperationEnded } from '../../core/relief-reason-text';
 import { needsProgram } from '../../core/relief-needs-program';
 import { ChipRow, Icon } from '../../core/ui';
 import { reliefAppWord, reliefStageTone } from '../relief-steps';
@@ -76,6 +76,12 @@ const TITLES: Record<RequestStep, string> = {
   handout: 'Hand out',
 };
 const HANDING_OUT = ['approved', 'reserved', 'released', 'in_transit', 'delivery_recorded'];
+/** An approval that can't be handed out as it stands (its program was archived or paused, or what it was based on changed). */
+const HANDOUT_STOPPED = {
+  archived: 'Nothing can be handed out: its program was archived. Cancel the approved relief, or have the program restored first.',
+  paused: 'Nothing can be handed out until its program is resumed. The approval stays.',
+  changed: 'Nothing can be handed out yet: something changed after the approval. See the note below.',
+};
 export interface StepView {
   key: RequestStep;
   n: number;
@@ -113,8 +119,13 @@ const withEnded = (line: string, ended: boolean) =>
 /**
  * The five steps of one request, each with its state and one plain line (redesign A, 16 Dec 2026). The program staff
  * chose, past relief and the decision come from the decision read; without it (no program chosen yet) step 2 is next.
+ * `handout` is the hand-out step's own read, once it is open.
  */
-export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | null): StepView[] {
+export function requestSteps(
+  detail: StaffDetail,
+  decision: DecisionDetailR2 | null,
+  handout: { approved: { reasons: readonly { code: string }[] } } | null = null,
+): StepView[] {
   const stage: string = detail.intake.stage,
     mapped = !!decision?.mapping,
     checked = decision ? decision.coverage.status === 'current' : null,
@@ -133,6 +144,10 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     staleAppeal = stage === 'appeal_under_review' && checked === false,
     // Live test G2.8 (24 Dec 2026): the server says the request's relief operation has ended (null on an older server).
     ended = reliefOperationEnded(decision, detail.intake) === true,
+    // Practice run NP2 (26 Dec 2026): never "Everything is checked" or "hold the stock" when neither can be done.
+    stopped = programStopped(decision?.evaluation?.reasons),
+    noHandout = handout?.approved.reasons.length ? programStopped(handout.approved.reasons) || 'changed' : '',
+    unsettled = !!decision?.evaluation && decision.evaluation.status !== 'eligible',
     nextPack = decision?.allowance?.next_pack_date ? fmtDate(decision.allowance.next_pack_date + 'T00:00:00+08:00') : '';
   const done: Record<RequestStep, string> = {
     request: started ? 'Review started ' + dateTime(started.recorded_at) : 'Review started',
@@ -164,23 +179,37 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
             : stage === 'appeal_under_review'
               ? ended
                 ? 'The family appealed the decline. ' + ENDED_OPERATION_LINE
-                : staleAppeal
-                  ? 'The family appealed the decline. To approve on appeal, check past relief again first; to keep the decline, give the reason.'
-                  : 'The family appealed the decline. Look at the request again, then approve or decline it.'
+                : stopped === 'archived'
+                  ? 'The family appealed the decline, and its program was archived. Keep the decline, or choose another program to approve it.'
+                  : stopped === 'paused'
+                    ? 'The family appealed the decline, and its program is paused. Keep the decline, or wait until the program is resumed to approve it.'
+                    : staleAppeal
+                      ? 'The family appealed the decline. To approve on appeal, check past relief again first; to keep the decline, give the reason.'
+                      : 'The family appealed the decline. Look at the request again, then approve or decline it.'
               : // Matrix G G1.5n: one instruction. The next pack date alone stops the pack: the waiting list, not "not eligible".
-                decision?.allowance?.reason_code === 'RELIEF_NOT_YET_ELIGIBLE'
-                ? `Not yet: the family's next pack date${nextPack ? ' (' + nextPack + ')' : ''} hasn't come. Put it on the waiting list${decision.make_up_evaluation?.status === 'eligible' ? ', give a make-up pack' : ''}, or decline it.`
-                : decision?.evaluation?.status === 'ineligible'
-                  ? 'Not eligible in this operation. Decline it, or choose another operation in step 2.'
-                  : 'Everything is checked. Approve or decline the request.',
+                ended
+                ? 'Its relief operation has ended. Choose the operation now running in step 2, or decline the request.'
+                : stopped === 'archived'
+                  ? 'Its program was archived. Choose another program in step 2, or decline the request.'
+                  : stopped === 'paused'
+                    ? 'Its program is paused. Wait until it is resumed, or choose another program in step 2.'
+                    : decision?.allowance?.reason_code === 'RELIEF_NOT_YET_ELIGIBLE'
+                      ? `Not yet: the family's next pack date${nextPack ? ' (' + nextPack + ')' : ''} hasn't come. Put it on the waiting list${decision.make_up_evaluation?.status === 'eligible' ? ', give a make-up pack' : ''}, or decline it.`
+                      : decision?.evaluation?.status === 'ineligible'
+                        ? 'Not eligible in this operation. Decline it, or choose another operation in step 2.'
+                        : unsettled
+                          ? 'It can’t be approved yet. Eligibility below says what is still needed.'
+                          : 'Everything is checked. Approve or decline the request.',
     handout:
-      stage === 'reserved'
-        ? 'Stock is held. Next: release it from the warehouse.'
-        : stage === 'released' || stage === 'in_transit'
-          ? 'Released. Next: record what the family received.'
-          : stage === 'delivery_recorded'
-            ? 'Delivered. Next: record what the family received.'
-            : 'On hand-out day: hold the stock, release it, and record what the family got.',
+      noHandout && (stage === 'approved' || stage === 'reserved')
+        ? HANDOUT_STOPPED[noHandout]
+        : stage === 'reserved'
+          ? 'Stock is held. Next: release it from the warehouse.'
+          : stage === 'released' || stage === 'in_transit'
+            ? 'Released. Next: record what the family received.'
+            : stage === 'delivery_recorded'
+              ? 'Delivered. Next: record what the family received.'
+              : 'On hand-out day: hold the stock, release it, and record what the family got.',
   };
   const wait: Record<RequestStep, string> = {
     request: '',
@@ -421,6 +450,33 @@ export class ReliefIntakesPage {
     if (!own) return null;
     return step && step.id === own.id && !(own.version > step.version) ? step.stage : own.stage;
   });
+  /** The decision step, while it is open: it reads the request for itself. */
+  private readonly deciding = viewChild(ReliefDecisionPage);
+  /**
+   * The decision read, with what the open decision step was told since (its program archived meanwhile), so the step's
+   * line never says the opposite of the step. Where the request stands still comes from this page's own read: nothing
+   * closes the step while someone types in it.
+   */
+  private readonly decisionNow = computed(() => {
+    const read = this.decision(),
+      own = this.deciding()?.model.context(),
+      d = this.detail();
+    if (!read || !d || read.intake.id !== d.intake.id) return null;
+    return own && own.intake.id === d.intake.id && own.intake.stage === d.intake.stage && own.server_time > read.server_time
+      ? {
+          ...read,
+          operation: own.operation,
+          evaluation: own.evaluation,
+          allowance: own.allowance,
+          make_up_evaluation: own.make_up_evaluation,
+        }
+      : read;
+  });
+  /** The hand-out step's read of this request, while the step is open. */
+  private readonly handoutRead = computed(() => {
+    const c = this.handout()?.model.context();
+    return c && c.intake.id === this.detail()?.intake.id ? c : null;
+  });
   /** The decision read: the program, past relief and decision of the open request, for the finished steps' lines. */
   readonly decision = signal<DecisionDetailR2 | null>(null);
   /** The request whose decision read has finished, found or not. */
@@ -436,11 +492,10 @@ export class ReliefIntakesPage {
   readonly steps = computed(() => {
     const d = this.detail();
     if (!d || !this.ready()) return [];
-    const decision = this.decision(),
-      stage = this.stageNow(),
+    const stage = this.stageNow(),
       // Only while the hand-out goes on: once it has ended, the step stays open until this page is read again.
       at = stage && stage !== d.intake.stage && HANDING_OUT.includes(stage) ? { ...d, intake: { ...d.intake, stage } } : d;
-    return requestSteps(at, decision && decision.intake.id === d.intake.id ? decision : null);
+    return requestSteps(at, this.decisionNow(), this.handoutRead());
   });
   /** The step that is open: the one named in the address when it is done or due, else the step to do now. */
   readonly open = computed<RequestStep | null>(() => {
@@ -476,6 +531,12 @@ export class ReliefIntakesPage {
     const d = this.detail();
     if (!d || !this.ready() || this.finished() || !this.model.detail()) return null;
     const stage: string = this.stageNow() ?? '';
+    // Its hand-out can't go on (program archived or paused, or a change since): the step below says why and what to do.
+    if (stage === 'approved' && this.handoutRead()?.approved.reasons.length)
+      return {
+        title: 'Approved',
+        line: "The family's app shows Approved, but nothing can be handed out as it stands. See the step below.",
+      };
     if (stage === 'approved')
       return { title: 'Approved', line: "The family's app shows Approved. On hand-out day, scan their relief QR on Hand out." };
     if (stage === 'waiting') {

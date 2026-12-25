@@ -141,6 +141,8 @@ export class ReliefPhysicalEditor {
     const c = this.context();
     return c.receipt || c.cancellation ? [] : c.approved.reasons;
   });
+  /** Nothing can be held for this approval as it stands; the note above the steps says why, and what can be done. */
+  readonly holdStopped = computed(() => !!this.approvalNotes().length && !this.context().capabilities.reserve.allowed);
   /** A server reason in plain words, chosen by its code. */
   readonly text = reasonText;
   private baseline = '';
@@ -510,6 +512,8 @@ export class ReliefPhysicalEditor {
     if (!k || k === 'reserve') return '';
     if (k === 'release' && this.heldExpired()) return HELD_BATCH_EXPIRED;
     if (c.capabilities[k].allowed) return '';
+    // The approval can't be handed out as it stands: the note above the steps says so.
+    if (k === 'release' && this.approvalNotes().length) return '';
     if (k === 'release' && c.reservation?.due) return 'This hold has ended. Free the stock, or cancel the relief.';
     const reasons = c.capabilities[k].reasons.map((r) => reasonText(r.code, physicalPermissions[k]));
     return anotherPersonFor(c, k) || [...new Set(reasons)].join(' ') || reasonText('PHYSICAL_ACTION_UNAVAILABLE');
