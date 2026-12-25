@@ -5,7 +5,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { keepInAddress } from '../../core/address-filters';
 import { ApiError, describeError } from '../../core/api-client';
 import { CentreProfilesApi, ManagedCentre, normalizedReportedServices } from '../../core/centre-profiles-api';
-import { CentreReadinessApi, RTotals, RView, sentByThisPerson } from '../../core/centre-readiness-api';
+import { CentreReadinessApi, RTotals, RView, sentByThisPerson, sentChanged } from '../../core/centre-readiness-api';
 import { readinessReasonLabel } from '../../core/centre-readiness-copy';
 import { tabByKey } from '../../core/nav';
 import { printSheet } from '../../core/print';
@@ -69,7 +69,9 @@ function countsOf(v: RView | null): RTotals | null {
 type ReadinessRecord = Pick<RView, 'declaration' | 'counter'> & {
   actor?: RView['actor'];
   applicability?: RView['applicability'];
+  basis?: RView['basis'];
   capabilities?: RView['capabilities'];
+  submission_current?: RView['submission_current'];
 };
 /**
  * R13 (24 Dec 2026): why a lapsed approval no longer holds, in the readiness page's own words (`readinessReasonLabel`),
@@ -77,6 +79,8 @@ type ReadinessRecord = Pick<RView, 'declaration' | 'counter'> & {
  */
 export function lapseReason(v: ReadinessRecord): string {
   if (readinessNow(v) !== 'lapsed') return '';
+  // EC-3 (25 Dec 2026): "Waiting for the MDRRMO decision" was said of a center the MDRRMO can't approve as it was sent.
+  if (sentChanged(v)) return 'The center changed after it was sent, so it has to be sent again.';
   const reasons = (v.applicability?.reasons ?? []).filter((r) => r !== 'READINESS_PRIVATE_REQUIRED'),
     code = reasons.find((r) => LAPSED.includes(r)) ?? reasons[0];
   if (!code) return '';
@@ -87,12 +91,14 @@ export function lapseReason(v: ReadinessRecord): string {
 /**
  * R13: what this person can do on the readiness page to get a lapsed approval back, from the server's answer for the
  * center: send it again (its manager or the MDRRMO), or review what was sent (its approver, unless they sent it
- * themselves: nobody approves their own work); '' when neither.
+ * themselves: nobody approves their own work); '' when neither. EC-3: a center that changed after it was sent is sent
+ * again too, but not by its approver, who could then no longer approve it.
  */
 export function reapproval(v: ReadinessRecord): '' | 'send' | 'review' {
   const k = v.capabilities;
   if (!k) return '';
-  if (v.declaration?.state === 'submitted') return k.approve && !sentByThisPerson(v) ? 'review' : '';
+  if (v.declaration?.state === 'submitted' && k.approve && !sentByThisPerson(v)) return 'review';
+  if (v.declaration?.state === 'submitted' && !sentChanged(v)) return '';
   return k.prepare && k.submit ? 'send' : '';
 }
 

@@ -198,6 +198,23 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     expect(sent('someone-else', 'other-account')).toBe('review');
   });
 
+  it('EC-3 (25 Dec 2026): a center that changed after it was sent says so, and its manager can send it again', () => {
+    const changed = (send: boolean, approve: boolean) =>
+      ({
+        actor: { user_id: 'my-account', person_id: 'me', viewing_as: false },
+        declaration: { state: 'submitted', submission: { preparer_person_id: 'someone-else', basis_hash: 'then' } },
+        counter: { generation: 1 },
+        basis: { basis_hash: 'now' },
+        applicability: { available: false, reasons: ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'] },
+        capabilities: { prepare: send, submit: send, approve },
+      }) as never;
+    expect(lapseReason(changed(true, false))).toBe('The center changed after it was sent, so it has to be sent again.');
+    expect(reapproval(changed(true, false))).toBe('send');
+    // Its approver reviews it: whoever sends it can't approve it.
+    expect(reapproval(changed(true, true))).toBe('review');
+    expect(reapproval(changed(false, false))).toBe('');
+  });
+
   it('opens filtered from the URL: Can take people now leaves out lapsed, not set up and full centers', async () => {
     const t = await open('/sakuna/evacuation-centres?status=can-take');
     await t.settle(() => t.names().length > 0 && !t.body.querySelector('main [aria-busy="true"]') && t.select().value === 'can-take');

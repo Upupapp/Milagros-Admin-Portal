@@ -822,6 +822,23 @@ describe('normal center readiness boundaries', () => {
     await page.decide('approved');
     expect(api.decide).not.toHaveBeenCalled();
   });
+  it('EC-3: compares what was sent with the center as it is now, unless the server says whether it still holds', async () => {
+    const sentThen = (over: Partial<RView>): RView => {
+      const d = submitted('sender-user', 'sender-person');
+      d.declaration!.submission!.basis_hash = 'basis-before';
+      return { ...d, ...over };
+    };
+    api.decide.mockRejectedValue(new ApiError(409, 'READINESS_PREPARER_CHANGED', 'Refused'));
+    await mountReviewed(sentThen({}));
+    expect(page.currentSubmission()).toBe(false);
+    await page.decide('approved');
+    expect(api.decide).not.toHaveBeenCalled();
+    fixture.destroy();
+    await mountReviewed(sentThen({ submission_current: true }));
+    expect(page.currentSubmission()).toBe(true);
+    await page.decide('approved');
+    expect(api.decide).toHaveBeenCalledTimes(1);
+  });
   it('lists only what stops a submission as its blockers', () => {
     expect(
       readinessSubmitBlockers(['EXPLICIT_MDRRMO_APPROVAL_REQUIRED', 'APPROVED_MATERIAL_CHANGED', 'ROOM_FACTS_UNKNOWN_OR_NOT_READY']),

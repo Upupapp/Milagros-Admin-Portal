@@ -34,6 +34,7 @@ import {
   CentreReadinessApi,
   isReadinessPhysicalExecution,
   sentByThisPerson,
+  sentChanged,
   RPhysicalExecution,
   RView,
   RMaterial,
@@ -301,12 +302,7 @@ export class LiveCentreReadiness {
   );
   readonly currentSubmission = computed(() => {
     const d = this.detail();
-    return (
-      !!d?.basis &&
-      d.declaration?.state === 'submitted' &&
-      !!d.declaration.submission &&
-      d.declaration.submission.basis_hash === d.basis.basis_hash
-    );
+    return !!d?.basis && d.declaration?.state === 'submitted' && !!d.declaration.submission && !sentChanged(d);
   });
   /**
    * Review pressed with boxes empty: they turn red and one line names each by its label (live test D1.16, 24 Dec 2026:
