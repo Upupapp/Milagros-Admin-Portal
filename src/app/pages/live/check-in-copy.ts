@@ -7,7 +7,7 @@ const REASONS: Record<string, string> = {
   ARRIVAL_SOURCE_CHANGED:
     'Its readiness approval has lapsed: the center or its head count changed after it was approved. The MDRRMO has to approve it again.',
   // Edge check R13: the portal's own key, from the readiness record's SOURCE_ENDED.
-  ARRIVAL_SOURCE_ENDED: 'Its readiness approval has ended: its Applies until date has passed. The MDRRMO has to approve it again.',
+  ARRIVAL_SOURCE_ENDED: 'Its readiness approval has ended: the date it applied until has passed. The MDRRMO has to approve it again.',
   ARRIVAL_UNAVAILABLE: 'Not ready for check-in: a room or limit is not ready, or more people are inside than a limit.',
   ARRIVAL_COUNTER_RECONCILIATION:
     "Its head count doesn't match the people recorded there. An authorized person has to match the counts first.",
