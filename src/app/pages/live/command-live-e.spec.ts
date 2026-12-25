@@ -1308,6 +1308,18 @@ describe('Edge cases N25 and N29 (25 Dec 2026): an incident’s step asks before
     expect(s.page.notice()).toBe('What you typed before is back. Check it, then save it.');
     expect(s.page.typed.dirty()).toBe(true);
   });
+  it('CMD-7: the number typed in the duplicate box comes back with the rest', async () => {
+    const s = await loaded(setup('validate'));
+    typing(s, () => {
+      s.page.setTriage('decision', 'duplicate');
+      s.page.setDupRef('IR-2026-0010');
+    });
+    s.page['handle'](new ApiError(403, 'NO_ACCESS', 'x'));
+    expect(s.page.dupShown()).toBe('');
+    await s.page.load();
+    expect(s.page.triage().duplicate_of).toBe('IR-2026-0010');
+    expect(s.page.dupShown()).toBe('IR-2026-0010');
+  });
   it('Dispatch: opening a team’s page asks nothing, as what was typed is kept for the way back', async () => {
     const s = await loaded(setup('dispatch'));
     s.page['applyCase'](bundle({ phase: 'validated' }));

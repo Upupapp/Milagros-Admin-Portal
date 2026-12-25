@@ -55,7 +55,7 @@ import {
   emptyCommandFields,
   emptyCommandTriage,
 } from '../../core/command-api';
-import { IncidentRegisterApi, typeLabel } from '../../core/incident-register-api';
+import { IncidentRegisterApi, RegisterItem, statusLabel, typeLabel } from '../../core/incident-register-api';
 import { DisastersApi, canReadDisasters as readsDisasters } from '../../core/disasters-api';
 import { AdminPermissionsApi } from '../../core/admin-permissions-api';
 import { OfficeAccessApi, domainSpec, hasFunction, officeAccessGate, readsOfficeLists } from '../../core/office-access-api';
@@ -100,7 +100,7 @@ import { DupSubject, PossibleDuplicates } from './possible-duplicates';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from '../board/board-kit';
 import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { CASE_PHASES, OPS_BOARD_STYLES, phaseAt, phaseBar, severityTone } from '../board/ops-board';
-import { dateTime, dayLabel, dayTime, fmtDate, ManilaPipe, timeOfDay } from '../../core/dates';
+import { dateTime, dayLabel, dayTime, fmtDate, manilaDay, ManilaPipe, timeOfDay } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { PHASE_LABELS, RESIDENT_PHASE, incidentState, noTeamOutcome, residentView } from '../../core/status';
 import { InfoTip } from '../info-tip';
@@ -131,6 +131,8 @@ const ACTOR_RULES = [
 const FOLLOWER_REFUSED = ['FOLLOWUP_OWNER_OUT_OF_SCOPE', 'INVALID_RESPONDER'];
 /** An unconfirmed action older than this is checked with the server when the page loads (QA flow 05). */
 export const PENDING_STALE_MS = 15 * 60_000;
+/** CMD-7: how long before a duplicate the report it repeats is looked for in the register. */
+const DUP_LOOK_BACK_MS = 90 * 24 * 3_600_000;
 
 export function definiteRefusal(e: unknown): boolean {
   return e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && !!e.code;
@@ -1024,10 +1026,6 @@ export class LiveCommandPage {
     return word && stage === 'validate' && ['received', 'closure_review', 'closed'].includes(phase) ? 'Reviewed: ' + word : '';
   }
   /**
-   * A closure's outcome in words. E2E round 9 (11 Dec 2026): a report reviewed as not actionable or a duplicate is closed
-   * without a response, whatever outcome its form carried ("Resolved" by default), so it says that.
-   */
-  /**
    * CMD-7 (25 Dec 2026): the report this one was recorded to repeat, so whoever approves can look at it. Only a link: reading
    * a received report marks it as seen for its resident.
    */
@@ -1035,6 +1033,39 @@ export class LiveCommandPage {
     const t = this.bundle()?.incident.triage;
     return t?.decision === 'duplicate' ? t.duplicate_of : null;
   });
+  /** Its row in the incident register, once found there. */
+  private readonly duplicateRow = signal<RegisterItem | null>(null);
+  /** Its number and status ("IR-2026-0012", "Responding"); null while they are not known, and the words do without them. */
+  readonly duplicate = computed(() => {
+    const row = this.duplicateRow();
+    return row && row.id === this.duplicateOf() ? { ref: row.ref, status: statusLabel(row) } : null;
+  });
+  /** Looks for it in the register's list, by barangay and dates, as the server keeps only its id. The report itself is never read. */
+  private async findDuplicate() {
+    const i = this.bundle()?.incident,
+      id = this.duplicateOf(),
+      epoch = this.epoch;
+    if (!i || !id) return;
+    // It was in before this one was reviewed. It is most often from the same barangay, but a number can be typed from another.
+    const dates = { from: manilaDay(Date.parse(i.created_at) - DUP_LOOK_BACK_MS), to: manilaDay(i.triage?.recorded_at) };
+    try {
+      for (const filters of [{ ...dates, barangay_id: i.barangay_id }, dates]) {
+        const page = await this.registerApi.list(filters, null, 100, this.controller?.signal);
+        if (epoch !== this.epoch || id !== this.duplicateOf()) return;
+        const row = page.items.find((r) => r.kind === 'command' && r.id === id);
+        if (row) {
+          this.duplicateRow.set(row);
+          return;
+        }
+      }
+    } catch {
+      // Only a help: the link is there without it.
+    }
+  }
+  /**
+   * A closure's outcome in words. E2E round 9 (11 Dec 2026): a report reviewed as not actionable or a duplicate is closed
+   * without a response, whatever outcome its form carried ("Resolved" by default), so it says that.
+   */
   closureOutcome(outcome: string) {
     const word = this.noTeamWord(this.bundle()?.incident.triage?.decision);
     if (!word) return outcomeWord(outcome);
@@ -2759,6 +2790,11 @@ export class LiveCommandPage {
       const id = this.followerToName();
       if (id) untracked(() => void this.nameFollower(id));
     });
+    // CMD-7: the number and status of the report this one repeats, each time the incident is loaded or saved.
+    if (['validate', 'closure', 'closure-review'].includes(this.view))
+      effect(() => {
+        if (this.bundle() && this.duplicateOf()) untracked(() => void this.findDuplicate());
+      });
     effect(() => {
       this.actor();
       this.id();
@@ -3311,6 +3347,7 @@ export class LiveCommandPage {
       this.fields.set(v.fields);
       this.editReason.set(v.edit_reason);
       this.triage.set(v.triage);
+      this.dupRef.set(v.triage.duplicate_of ?? '');
       this.dispatchLead.set(v.dispatch.lead);
       this.dispatchInstructions.set(v.dispatch.instructions);
       this.destination.set(v.dispatch.destination);
@@ -3423,6 +3460,7 @@ export class LiveCommandPage {
     this.editReason.set('');
     this.triage.set(emptyCommandTriage());
     this.dupRef.set('');
+    this.duplicateRow.set(null);
     this.history.set([]);
     this.historyCursor.set(null);
     this.assignments.set([]);
@@ -4549,6 +4587,10 @@ export class LiveCommandPage {
   }
   /** The duplicate box takes the report number staff see (IR-2026-0010), not the record's internal id (test matrix A7). */
   readonly dupRef = signal('');
+  /** The box still holds the report on record, which the server keeps by its id: nothing else was typed or picked. */
+  readonly dupKept = computed(() => !!this.dupRef() && this.dupRef() === this.duplicateOf());
+  /** CMD-7 (25 Dec 2026): what the box shows. That id read as a long code; its number stands there, or nothing until it is known. */
+  readonly dupShown = computed(() => (this.dupKept() ? (this.duplicate()?.ref ?? '') : this.dupRef()));
   setDupRef(v: string) {
     this.dupRef.set(v);
     this.setTriage('duplicate_of', v.trim() || null);
@@ -4577,7 +4619,10 @@ export class LiveCommandPage {
     if (!/^ir-\d{4}-\d+$/i.test(ref)) return ref;
     // I10 (25 Dec 2026): with no dates the register looks at the last 90 days only, so an older report read as "not found".
     const page = await this.registerApi.list({ q: ref, from: Number(ref.slice(3, 7)) - 1 + '-12-31' }, null, 10);
-    return page.items.find((r) => r.kind === 'command' && r.ref.toUpperCase() === ref.toUpperCase())?.id ?? null;
+    const row = page.items.find((r) => r.kind === 'command' && r.ref.toUpperCase() === ref.toUpperCase());
+    // Once this is saved, its number shows without another search.
+    if (row) this.duplicateRow.set(row);
+    return row?.id ?? null;
   }
   async verify() {
     const b = this.bundle();
