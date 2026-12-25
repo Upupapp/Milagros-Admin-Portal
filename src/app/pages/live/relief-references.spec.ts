@@ -443,6 +443,20 @@ describe('ReliefReferencesPanel', () => {
     expect(x.render()).toContain('Warehouse saved');
   });
 
+  it('P3-7 (26 Dec 2026): when the list can’t be read again after a save, it says so and from when it is', async () => {
+    const x = await setup();
+    fill(x.panel, draft());
+    x.api.createWarehouse.mockImplementation(echo);
+    x.api.context.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x'));
+    await x.panel.save();
+    await until(
+      () => x.text().includes('The list could not be read again.'),
+      () => x.render(),
+    );
+    expect(x.text()).toContain('What you see is from');
+    expect(x.text()).toContain('Warehouse saved');
+  });
+
   it('marks the field at fault and sends nothing when the entries are incomplete', async () => {
     const x = await setup();
     x.panel.choose('item');
@@ -918,6 +932,50 @@ describe('Remove warehouse on the Warehouses list (Ella, 22 Dec 2026)', () => {
     expect(x.el().querySelector('.segbar')).toBeNull();
     expect(buttonIn(rowOf(x, 'Spare warehouse'), 'Remove')).toBeUndefined();
     expect(x.stock.inventory).not.toHaveBeenCalled();
+  });
+
+  it('P3-7 (26 Dec 2026): Refresh lists that fails keeps the list and says from when it is; Try again brings the new warehouse', async () => {
+    const x = await setup({ only: 'warehouse', ctx, onHand: { 'w-north': '10' } });
+    await ready(x);
+    const names = () => [...x.el().querySelectorAll('ul.records li b')].map((b) => b.textContent!.trim());
+    x.api.context.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x'));
+    x.el().querySelector<HTMLButtonElement>('[aria-label="Refresh lists"]')!.click();
+    await until(
+      () => !!x.panel.listsNote() && !x.panel.busy(),
+      () => x.render(),
+    );
+    const note = x.el().querySelector('.rnote.bad')!;
+    expect(note.textContent).toContain('The list could not be read again.');
+    expect(note.textContent).toContain('What you see is from');
+    expect(names()).toEqual(['North warehouse', 'Spare warehouse']);
+    x.api.context.mockResolvedValue(
+      context({ inventory: { ...ctx.inventory!, warehouses: [...ctx.inventory!.warehouses, wh('w-new', 'New warehouse')] } }),
+    );
+    buttonIn(note, 'Try again')!.click();
+    await until(
+      () => names().includes('New warehouse') && !x.panel.busy(),
+      () => x.render(),
+    );
+    expect(x.panel.listsNote()).toBe('');
+  });
+
+  it('P3-7: stock that can’t be read again keeps “Holds stock” with its time; stock never read says that none can be removed yet', async () => {
+    const x = await setup({ only: 'warehouse', ctx, onHand: { 'w-north': '10' } });
+    await ready(x);
+    x.stock.inventory.mockRejectedValue(new ApiError(0, 'NETWORK', 'x'));
+    await x.panel.refreshLists();
+    x.render();
+    expect(rowOf(x, 'North warehouse')!.textContent).toContain('Holds stock, so it can’t be removed yet');
+    expect(x.text()).toContain('Which warehouses still hold stock could not be read again.');
+    expect(x.text()).toContain('What you see is from');
+    // Someone else signs in: nothing was read for them yet.
+    x.current.set(person());
+    await until(
+      () => x.text().includes('so none can be removed yet'),
+      () => x.render(),
+    );
+    expect(buttonIn(rowOf(x, 'Spare warehouse'), 'Remove')).toBeUndefined();
+    expect(x.text()).not.toContain('What you see is from');
   });
 
   it('asks first, then reads the warehouse and its stock and sends active: false with the rest as read', async () => {

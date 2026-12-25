@@ -1,7 +1,8 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { ConfirmDialog } from './live-bits';
+import { dayTime, timeOfDay } from '../../core/dates';
+import { AsOf, ConfirmDialog } from './live-bits';
 
 @Component({
   imports: [ConfirmDialog],
@@ -32,5 +33,63 @@ describe('confirm dialog', () => {
     scrim().click();
     cancel().click();
     expect(fixture.componentInstance.closed).toBe(3);
+  });
+});
+
+@Component({
+  imports: [AsOf],
+  template: `<app-as-of [at]="at()" [busy]="busy()" label="Refresh the reports" (again)="pressed = pressed + 1"><i class="tip">i</i></app-as-of>`,
+})
+class AsOfHost {
+  readonly at = signal<string | null>(null);
+  readonly busy = signal(false);
+  pressed = 0;
+}
+
+describe('P3-7 (26 Dec 2026): “As of” with the button that reads a page again', () => {
+  const open = () => {
+    const fixture = TestBed.createComponent(AsOfHost),
+      el = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    return {
+      host: fixture.componentInstance,
+      text: () => el.textContent!.trim(),
+      button: () => el.querySelector<HTMLButtonElement>('button'),
+      el,
+      render: () => fixture.detectChanges(),
+    };
+  };
+
+  it('shows nothing until something was read, then the time, with what the page puts in front of it', () => {
+    const x = open();
+    expect(x.button()).toBeNull();
+    expect(x.text()).toBe('');
+    const now = new Date().toISOString();
+    x.host.at.set(now);
+    x.render();
+    expect(x.el.querySelector('.at')!.textContent).toBe('As of ' + timeOfDay(now));
+    expect(x.el.querySelector('.tip')!.nextElementSibling!.className).toBe('at');
+    expect(x.button()!.getAttribute('aria-label')).toBe('Refresh the reports');
+  });
+
+  it('says the day too when the last good reading is not of today', () => {
+    const x = open(),
+      before = '2026-12-01T07:42:00Z';
+    x.host.at.set(before);
+    x.render();
+    expect(x.el.querySelector('.at')!.textContent).toBe('As of ' + dayTime(before));
+  });
+
+  it('asks the page to read again, once: the button waits while it reads', () => {
+    const x = open();
+    x.host.at.set(new Date().toISOString());
+    x.render();
+    x.button()!.click();
+    expect(x.host.pressed).toBe(1);
+    x.host.busy.set(true);
+    x.render();
+    expect(x.button()!.disabled).toBe(true);
+    x.button()!.click();
+    expect(x.host.pressed).toBe(1);
   });
 });
