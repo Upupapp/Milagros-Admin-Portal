@@ -53,7 +53,7 @@ import { Toasts } from '../core/toast';
   host: { '(document:keydown)': 'shortcut($event)' },
   imports: [RouterOutlet, RouterLink, Icon, NotificationBell, ToastHost],
   template: `
-    <a class="skip" href="#main">Skip to content</a>
+    <a class="skip" href="#main" (click)="skipToPage($event)">Skip to content</a>
     <div class="shell">
       <nav class="side" [class.open]="menuOpen()" id="side" aria-label="Portal sections" (click)="picked($event)">
         <div class="sidetop" [class.cut]="cut().above">
@@ -192,7 +192,8 @@ import { Toasts } from '../core/toast';
     .me { display: flex; align-items: center; gap: var(--s-2); } .me b { display: block; font-size: var(--fs-sm); font-weight: 500; } .me small { font-size: var(--fs-xs); color: var(--muted); }
     .viewing { padding: var(--s-2) var(--s-5); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); } .viewing button { min-height: var(--ctl-sm); border: 0; background: transparent; color: var(--brand-700); font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
 
-    .skip { position: absolute; left: -9999px; } .skip:focus { left: 12px; top: 12px; z-index: 10; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--white); }
+    /* Over the open menu too: the keyboard can come back to it from there. */
+    .skip { position: absolute; left: -9999px; } .skip:focus { left: 12px; top: 12px; z-index: 71; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--white); }
     .shell { min-height: 100vh; display: flex; align-items: stretch; }
     /* The menu stays in place while the page scrolls, as tall as the window, so a page is only as long as its own content.
        The name on top and the line under the list keep their room; the list between them scrolls. */
@@ -600,10 +601,24 @@ export class Shell {
     this.menuOpen.set(false);
     this.menuButton()?.nativeElement.focus({ preventScroll: true });
   }
-  /** A page chosen in the open menu closes it at once; one opened in another tab leaves it as it is. */
+  /**
+   * A page chosen in the open menu closes it at once; one opened in another tab leaves it as it is. Beside the page, a link
+   * pressed with the mouse gives the keys to the page: Page Down, Space and the arrows moved the menu's own list instead
+   * (25 Dec 2026). Pressed with Enter (no clicks counted), the link keeps the focus for the next one.
+   */
   protected picked(event: MouseEvent) {
-    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if ((event.target as Element).closest('a')) this.closeMenu();
+    if (event.ctrlKey || event.metaKey || event.shiftKey || !(event.target as Element).closest('a')) return;
+    if (this.menuOpen()) this.closeMenu();
+    else if (event.detail > 0) this.focusPage();
+  }
+  /** "Skip to content": the link alone would load the portal's first page, because every address starts at the root. */
+  protected skipToPage(event: Event) {
+    event.preventDefault();
+    this.focusPage();
+  }
+  /** The keyboard goes to the page; the page itself doesn't move. */
+  private focusPage() {
+    document.getElementById('main')?.focus({ preventScroll: true });
   }
   /** Tab went past the menu's last link into the page: the menu does not stay over what has the focus. */
   protected pageFocused() {
@@ -616,7 +631,7 @@ export class Shell {
     const outlet = this.outlet();
     if (!outlet || !(await openAfresh(outlet, this.outlets, this.router)) || this.gone) return;
     // A tab inside the page went away with it. A link of the side menu keeps the focus.
-    if (document.activeElement === document.body) document.getElementById('main')?.focus({ preventScroll: true });
+    if (document.activeElement === document.body) this.focusPage();
     if (canScroll()) window.scrollTo({ top: 0, left: 0 });
   }
 

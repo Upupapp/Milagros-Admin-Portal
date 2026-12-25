@@ -151,6 +151,32 @@ describe('the side menu’s link of the page already open', () => {
     expect(FormPage.open.words()).toBe('');
     await see(() => document.activeElement === el.querySelector('#main'));
   });
+  it('a menu link pressed with the mouse gives the keys to the page; pressed with Enter it keeps the focus', async () => {
+    const { router, el, link, see } = await open(LIST);
+    const press = (href: string, clicks: number) => {
+      link(href).focus();
+      link(href).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: clicks }));
+    };
+    press(FORM, 1);
+    await see(() => router.url === FORM);
+    expect(document.activeElement).toBe(el.querySelector('#main'));
+    press(LIST, 0);
+    await see(() => router.url === LIST);
+    expect(document.activeElement).toBe(link(LIST));
+  });
+  it('“Skip to content” puts the keyboard on the page and leaves the page as it is', async () => {
+    const { router, el } = await open(LIST);
+    ListPage.open.words.set('Sample');
+    const skip = el.querySelector<HTMLAnchorElement>('a.skip')!,
+      press = new MouseEvent('click', { bubbles: true, cancelable: true });
+    skip.focus();
+    skip.dispatchEvent(press);
+    // Followed by the browser, the link would load the portal's first page.
+    expect(press.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(el.querySelector('#main'));
+    expect(router.url).toBe(LIST);
+    expect(ListPage.open.words()).toBe('Sample');
+  });
   it('relief access given for the first time reads the page again, but never over something typed on it', async () => {
     TestBed.overrideProvider(SuperAdminRelief, { useValue: { ensure: async () => true } });
     const { router, harness } = await open(FORM),
