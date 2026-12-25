@@ -3789,6 +3789,14 @@ describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back c
     Object.assign(api, { history: vi.fn().mockResolvedValue({ items, next_cursor: null }) });
     return { page, arrives: () => page.loadHistory() };
   }
+  it('25 Dec 2026: a page that clears itself while staff names are being read does not stay on "Loading staff…"', () => {
+    const { page, api } = setup('response');
+    Object.assign(api, { responders: vi.fn(() => new Promise(() => {})) });
+    void page.loadReceivers('o1');
+    expect(page.receiversLoading()).toBe(true);
+    page['clear']();
+    expect(page.receiversLoading()).toBe(false);
+  });
   it('after a send-back the closure step gives the reason and starts from the earlier answers', async () => {
     const { page, arrives } = sentBackCase();
     await arrives();

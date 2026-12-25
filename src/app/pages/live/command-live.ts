@@ -2992,6 +2992,9 @@ export class LiveCommandPage {
     this.handoffAgain.set(false);
     this.handoffTried.set(false);
     this.receiverChoices.set([]);
+    // Names still being read stop here: a picker never stays on "Loading staff…".
+    this.receiversLoading.set(false);
+    this.staffLoading.set(false);
     this.followers.set([]);
     this.followersState.set('');
     this.cannotFollow.set({});
