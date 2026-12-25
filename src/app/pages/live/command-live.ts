@@ -65,7 +65,13 @@ import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { CommandFieldsEditor } from './command-fields';
 import { CommandOriginal } from './command-original';
 import { AdmissionDraft, CommandAdmissionPanel, admissionTyped, emptyAdmissionDraft } from './command-admission';
-import { ASSIGNMENT_REASONS, AdmissionCommand, AdmissionReviewState, reviewReasonWords } from '../../core/command-admission-api';
+import {
+  ASSIGNMENT_REASONS,
+  AdmissionCommand,
+  AdmissionReviewState,
+  CLOSURE_STAGE_REASONS,
+  reviewReasonWords,
+} from '../../core/command-admission-api';
 import { OFFICE_ACCESS_PATH, OfficeAssignmentHint } from './office-access';
 import { typedWork } from '../../core/typed-work';
 import { PageParts } from '../page-parts';
@@ -2653,10 +2659,12 @@ export class LiveCommandPage {
     const i = this.bundle()?.incident,
       a = this.admissionReview();
     if (!i?.evacuees_transported || i.phase !== 'closure_review' || !a || a.can_review) return null;
-    const reasons = a.review?.reasons;
+    // What is still open in the closure itself reads only "You can't approve this closure.", so it is said when nothing else is.
+    const own = a.review?.reasons.filter((r) => !CLOSURE_STAGE_REASONS.includes(r));
+    const reasons = own?.length ? own : a.review?.reasons;
     // "You proposed this closure" already has its own note.
     const why = reasons
-      ? reasons.filter((r) => r !== 'INDEPENDENT_CLOSURE_REVIEW_REQUIRED' || !this.closureByMe()).map(reviewReasonWords)
+      ? [...new Set(reasons.filter((r) => r !== 'INDEPENDENT_CLOSURE_REVIEW_REQUIRED' || !this.closureByMe()).map(reviewReasonWords))]
       : ['You don’t have a current MDRRMO review assignment for this incident.'];
     if (!why.length) return null;
     const assignment = !reasons || reasons.some((r) => ASSIGNMENT_REASONS.includes(r)),
