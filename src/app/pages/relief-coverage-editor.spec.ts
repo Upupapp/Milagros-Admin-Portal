@@ -211,11 +211,22 @@ describe('R1 (25 Dec 2026): help recorded at an evacuation center', () => {
       provenance_label: 'S06 assistance recorded at 2026-10-17T04:03:27.250Z; reconcile its returned record reference',
     },
     centerList: CoverageSource = { ...source(), source_id: id(11), kind: 'reviewed_centre_register' };
-  async function setup() {
+  /** What the server that takes a 0 for a center's record says is still to do. */
+  const stillToMatch: CoverageContextR3['gaps'][number] = {
+    id: id(12),
+    code: 'ASSISTANCE_RECONCILIATION_REQUIRED',
+    detail:
+      'Use a reviewed register with the returned S06 record reference as external record key and its actual occurrence time; record explicit evidenced quantity/unit, 0 when it was none of this item',
+    source_id: id(9),
+    interval: null,
+    resolution: 'review_source',
+  };
+  async function setup(change: (c: CoverageContextR3) => void = () => {}) {
     TestBed.configureTestingModule({ imports: [ReliefCoverageEditor] });
     const fixture = TestBed.createComponent(ReliefCoverageEditor),
       sources = [help, source(), centerList],
       c = context();
+    change(c);
     c.sources.items = sources;
     c.source_count = 3;
     fixture.componentRef.setInput('context', c);
@@ -249,6 +260,41 @@ describe('R1 (25 Dec 2026): help recorded at an evacuation center', () => {
     });
     expect(entry().querySelector('button')).toBeNull();
     expect(el.textContent).toContain('Save relief record');
+  });
+
+  it('help that was none of this item, such as clothes, is matched with 0 once the server takes it; any other record is not', async () => {
+    const { fixture, page, el } = await setup((c) => (c.gaps = [stillToMatch]));
+    expect(el.querySelector('.checked .entry')!.textContent).toContain(
+      'type how much SYNTHETIC rice the family got, or 0 if it was something else, such as clothes or medicine.',
+    );
+    el.querySelector<HTMLButtonElement>('.checked .entry button')!.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('or 0 if none of it was SYNTHETIC rice');
+    page.update('quantity', '0');
+    page.update('stage', 'issued');
+    page.update('reference', 'Center logbook, page 4');
+    expect(page.factValid()).toBe(true);
+    // A record from a paper list says an amount, as before.
+    page.update('externalKey', 'SYNTHETIC-paper-1');
+    fixture.detectChanges();
+    expect(page.factValid()).toBe(false);
+    expect(el.textContent).not.toContain('or 0 if none of it was');
+    page.update('quantity', '2');
+    expect(page.factValid()).toBe(true);
+  });
+
+  it('a server that does not take 0 yet is not offered one', async () => {
+    const { fixture, page, el } = await setup(
+      (c) => (c.gaps = [{ ...stillToMatch, detail: 'Use a reviewed register; record explicit evidenced quantity/unit' }]),
+    );
+    expect(el.textContent).not.toContain('or 0 if');
+    el.querySelector<HTMLButtonElement>('.checked .entry button')!.click();
+    fixture.detectChanges();
+    page.update('quantity', '0');
+    page.update('stage', 'issued');
+    page.update('reference', 'Center logbook, page 4');
+    expect(page.factValid()).toBe(false);
+    expect(el.textContent).not.toContain('or 0 if');
   });
 
   it('R5: adding a paper record warns that the date of the next pack may not count it', async () => {

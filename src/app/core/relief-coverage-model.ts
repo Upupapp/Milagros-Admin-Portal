@@ -16,7 +16,7 @@ import {
   sameOperationValue,
 } from './relief-operation-checks';
 import { exactDecimalEquivalent, exactDecimalValid } from './relief-stock-api';
-import { coverageOpenStage, verifyCoverageContext, verifyEntryPage, verifySourcePage } from './relief-coverage-checks';
+import { coverageOpenStage, noneOfItem, verifyCoverageContext, verifyEntryPage, verifySourcePage } from './relief-coverage-checks';
 import { readCoveragePending, readDecisionPending, readMappingPending, reliefBPendingKey } from './relief-b-pending';
 import type { BActor, CoveragePending, DecisionPending } from './relief-b-pending';
 import type * as T from './relief-coverage-types';
@@ -292,7 +292,7 @@ export class ReliefCoverageModel {
       this.provenance({ source: f.source, reference: f.reference, effective_at: f.effective_at }) &&
       validText(f.external_record_key) &&
       sameOperationValue(f.unit, c.scope.item.unit) &&
-      exactDecimalValid(f.quantity, f.unit.precision) &&
+      exactDecimalValid(f.quantity, f.unit.precision, noneOfItem(c, this.sources(), f.external_record_key)) &&
       ['issued', 'received'].includes(f.stage) &&
       operationDate(f.occurred_at) &&
       (f.assistance_key === null || this.entries().some((e) => e.state === 'current' && e.assistance_key === f.assistance_key))

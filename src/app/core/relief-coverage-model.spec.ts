@@ -189,6 +189,50 @@ describe('coverage evidence and command boundaries', () => {
     }
     expect(api.add).not.toHaveBeenCalled();
   });
+  it('R1: a center’s help that was none of this item is saved as 0, only for its own record and once the server takes it', async () => {
+    const help: CoverageSource = {
+        ...source(8),
+        kind: 'authoritative_system',
+        reference: id(10),
+        provenance_label: 'S06 assistance recorded at 2026-10-18T10:00:00.000Z; reconcile its returned record reference',
+      },
+      with0 = (c: CoverageContextR3, record: string) => {
+        const f = fields(c);
+        return { ...f, fact: { ...f.fact, external_record_key: record, quantity: '0' } };
+      },
+      withHelp = (detail: string) => {
+        const c = context();
+        c.sources.items = [source(), help];
+        c.source_count = 2;
+        c.gaps = [
+          {
+            id: id(12),
+            code: 'ASSISTANCE_RECONCILIATION_REQUIRED',
+            detail,
+            source_id: id(8),
+            interval: null,
+            resolution: 'review_source',
+          },
+        ];
+        return c;
+      };
+    const older = withHelp('Record the evidenced quantity/unit');
+    const before = fixture(older);
+    await before.m.initialize(actor.person_id, older.intake_id);
+    expect(await before.m.add(with0(older, id(10)))).toBe(false);
+    expect(before.api.add).not.toHaveBeenCalled();
+
+    const c = withHelp('Record the evidenced quantity/unit, 0 when it was none of this item'),
+      { m, api } = fixture(c);
+    api.add.mockImplementation(async (_i, b) => outcome(c, b));
+    await m.initialize(actor.person_id, c.intake_id);
+    expect(await m.add(with0(c, 'SYNTHETIC-paper-1'))).toBe(false);
+    expect(api.add).not.toHaveBeenCalled();
+    expect(await m.add(with0(c, id(10)))).toBe(true);
+    expect(api.add.mock.calls[0][1].fact.quantity).toBe('0');
+    // What was saved reads back as saved: a 0 is no broken record.
+    expect(m.entries().map((e) => e.quantity)).toEqual(['0']);
+  });
   it('does not dispatch a new fact against a read-only authoritative system source', async () => {
     const c = context();
     c.sources.items[0].kind = 'authoritative_system';

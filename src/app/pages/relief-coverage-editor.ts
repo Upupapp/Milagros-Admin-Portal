@@ -2,7 +2,7 @@ import { Component, computed, effect, input, output, signal, untracked } from '@
 import { ManilaPipe, fmtDate, manilaInput } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { coverageHasKnownRecords } from '../core/relief-coverage-records';
-import { coverageOpenStage } from '../core/relief-coverage-checks';
+import { centerHelpAt, coverageOpenStage, noneOfItem } from '../core/relief-coverage-checks';
 import { exactDecimalValid } from '../core/relief-stock-api';
 import type * as T from '../core/relief-coverage-types';
 import type { AddCoverageEntryR2, CorrectCoverageEntryR2 } from '../core/relief-coverage-extension';
@@ -203,7 +203,7 @@ export class ReliefCoverageEditor {
       f.reference.length <= 2000 &&
       ['issued', 'received'].includes(f.stage) &&
       !!coverageLocalTime(f.occurredAt) &&
-      exactDecimalValid(f.quantity, this.context().scope.item.unit.precision) &&
+      exactDecimalValid(f.quantity, this.context().scope.item.unit.precision, this.noneAllowed()) &&
       (f.link === 'new' || (f.link === 'existing' && this.existingKeys().some((x) => x.assistance_key === f.assistanceKey)))
     );
   });
@@ -392,8 +392,19 @@ export class ReliefCoverageEditor {
   }
   /** When a center recorded help for this family (R1, 25 Dec 2026), or '' for relief the portal already counts. */
   centerHelp(s: T.CoverageSource) {
-    const at = /^S06 assistance recorded at ([^;]+);/.exec(s.provenance_label ?? '')?.[1] ?? '';
-    return Number.isFinite(Date.parse(at)) ? at : '';
+    return centerHelpAt(s);
+  }
+  /** The record being typed is a center's own, and the server takes 0 for it: help that was none of this item. */
+  readonly noneAllowed = computed(() => noneOfItem(this.context(), this.sources(), this.form().externalKey.trim()));
+  /** 0 can be the answer for this center record, so its line says so before the form is opened. */
+  noneFor(s: T.CoverageSource) {
+    return noneOfItem(this.context(), this.sources(), s.reference ?? '');
+  }
+  /** What a list record says the family got; a center's help that was none of this item reads so, never "0 pack". */
+  entryAmount(entry: T.CoverageEntry) {
+    return entry.state === 'current' && /^0(\.0+)?$/.test(entry.quantity)
+      ? 'None of it was ' + this.context().scope.item.label
+      : entry.quantity + ' ' + entry.unit.unit_code;
   }
   /** That help is on a relief list: a current list record carries its reference. */
   matched(s: T.CoverageSource) {
