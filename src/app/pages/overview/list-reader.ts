@@ -18,8 +18,10 @@ export interface ListState {
   /** It was asked again after that, and did not answer. */
   stale?: boolean;
 }
+/** What a list's read gives: its rows, or null when this server is older than the list. */
+export type ListRead<R> = Promise<{ rows: R[]; note?: string } | null>;
 /** Reads one list, when the person has it. */
-export type RunList<K extends string, R> = (kind: K, read: () => Promise<{ rows: R[]; note?: string }>) => void;
+export type RunList<K extends string, R> = (kind: K, read: () => ListRead<R>) => void;
 
 /** How often an open part reads its lists again. One pass can be dozens of requests, so not as often as the figures above it. */
 export const LISTS_REFRESH = { ...AUTO_REFRESH, intervalMs: 5 * 60_000, maxBackoffMs: 5 * 60_000, minGapMs: 60_000 };
@@ -37,7 +39,8 @@ const readTime = (at: number) => (manilaDay(at) === manilaDay() ? timeOfDay(at) 
  *
  * What is on screen stays until a list's new answer is in. A list that fails the first time says so and leaves the others
  * standing; one that fails later keeps its rows and says since when they are. One the server refuses is not this person's
- * (no center to receive at, for one), so it is left out like the lists outside their access.
+ * (no center to receive at, for one), so it is left out like the lists outside their access. So is one the server doesn't have
+ * yet: it is asked for again at each read, and shows once the server has it.
  */
 export abstract class ListReader<K extends string, R extends { kind: K }> {
   readonly rows = signal<R[]>([]);
@@ -146,10 +149,12 @@ export abstract class ListReader<K extends string, R extends { kind: K }> {
     this.reading = done;
     return done;
   }
-  private async readOne(kind: K, read: () => Promise<{ rows: R[]; note?: string }>, s: AbortSignal): Promise<boolean> {
+  private async readOne(kind: K, read: () => ListRead<R>, s: AbortSignal): Promise<boolean> {
     try {
       const r = await read();
-      if (!s.aborted) this.put(kind, r.rows, { state: r.note ? 'partial' : 'ok', note: r.note, at: Date.now() });
+      if (s.aborted) return true;
+      if (r) this.put(kind, r.rows, { state: r.note ? 'partial' : 'ok', note: r.note, at: Date.now() });
+      else this.put(kind, [], { state: 'off' });
       return true;
     } catch (e) {
       // A newer pass took over, or the page was left; a pass given up by its limit goes on below.

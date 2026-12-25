@@ -11,6 +11,7 @@ import { CommandApi } from '../../core/command-api';
 import { CoordinationApi } from '../../core/coordination-api';
 import { DamageApi } from '../../core/damage-api';
 import { PinnedDisasters } from '../../core/disasters-api';
+import { EvacuationApi } from '../../core/evacuation-api';
 import { BarangayIds } from '../../core/incident-register-api';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { PreparednessApi } from '../../core/preparedness-api';
@@ -210,6 +211,13 @@ function apis() {
         next_cursor: null,
       })),
     },
+    // No family asked for help unless a test says so.
+    evacuation: {
+      openRequests: vi.fn(async (_cursor?: string): Promise<{ items: unknown[]; next_cursor: string | null }> => ({
+        items: [],
+        next_cursor: null,
+      })),
+    },
     ids: { byName: async () => new Map([['Tawad', 'b-tawad']]) },
   };
 }
@@ -242,6 +250,7 @@ function providers(a: Apis, person: Person, viewingAs = false) {
     { provide: ReliefIntakeApi, useValue: a.intakes },
     { provide: ReliefCoverageApi, useValue: a.coverage },
     { provide: NormalTransferApi, useValue: a.transfers },
+    { provide: EvacuationApi, useValue: a.evacuation },
   ];
 }
 
@@ -624,6 +633,106 @@ describe('FI-29 Waiting for me', () => {
       a.pinned.open.mockRejectedValue(new ApiError(0, 'NETWORK', 'x'));
       const r = await renderList(ADMIN, a);
       expect(r.el.textContent).toContain('Damage reports to validate could not be read.');
+    });
+  });
+
+  /** A family’s request showed on that one family’s page only, so nobody at the municipality was told. */
+  describe('C10 (25 Dec 2026): help a family in a center asked for in the app', () => {
+    const staff = (sub: string, ...acts: string[]): Person => ({
+      ...ADMIN,
+      superAdmin: false,
+      tabs: { sakuna: { subs: [sub], items: { 'Evacuee monitoring': ['View', ...acts] } } },
+    });
+    const recorder = staff('evacuee-monitoring', 'Record evacuee assistance');
+    const asked = (id: string, hours: number, over: object = {}) => ({
+      id,
+      aggregate_id: 'agg-' + id,
+      family_name: 'Sample family ' + id,
+      centre_names: ['Sample Center A'],
+      request: 'We need a mat.',
+      created_at: ago(hours),
+      ...over,
+    });
+    const options = (el: HTMLElement) => Array.from(el.querySelectorAll('select option')).map((o) => o.textContent?.trim());
+
+    it('waits for the staff who record assistance, in the family’s own words, opening the family’s page', async () => {
+      const a = apis();
+      const long =
+        'We need a mat and a blanket for my mother.\nShe cannot sleep on the floor, and the two children have had a fever since last night.';
+      a.evacuation.openRequests.mockResolvedValue({
+        items: [
+          asked('r1', 30, { request: long }),
+          asked('r2', 2, { centre_names: [] }),
+          asked('r3', 1, { centre_names: ['Sample Center A', 'Sample Center B'] }),
+        ],
+        next_cursor: null,
+      });
+      const r = await renderList(recorder, a);
+      expect(r.items()).toEqual(['Sample family r1', 'Sample family r2', 'Sample family r3']);
+      expect(r.hrefs()).toEqual(['agg-r1', 'agg-r2', 'agg-r3'].map((id) => '/sakuna/evacuee-monitoring/family/' + id));
+      const rows = r.f.componentInstance.reader.rows();
+      expect(rows.map((x) => x.what)).toEqual([
+        '“We need a mat and a blanket for my mother. She cannot sleep on the floor, and the two…”',
+        '“We need a mat.”',
+        '“We need a mat.”',
+      ]);
+      expect(rows.map((x) => x.where)).toEqual(['Sample Center A', 'Not in a center now', 'Sample Center A and Sample Center B']);
+      expect(options(r.el)).toEqual(['Everything (3)', 'Waiting over a day (1)', 'Help asked in the app (3)']);
+    });
+    it('is read only for staff who can open the family’s page and record assistance on it', async () => {
+      expect(waitingAccess(recorder, 'api').help).toBe(true);
+      expect(waitingAccess(recorder, 'local').help).toBe(false);
+      expect(waitingAccess(staff('command-and-response', 'Record evacuee assistance'), 'api').help).toBe(false);
+      const a = apis();
+      await renderList(staff('evacuee-monitoring', 'Receive evacuation', 'Manage evacuation'), a);
+      expect(a.transfers.context).toHaveBeenCalled();
+      expect(a.evacuation.openRequests).not.toHaveBeenCalled();
+    });
+    it('a server that has no such list yet: it is left out quietly, never as “nothing waiting”, until the server has it', async () => {
+      const a = apis();
+      const older = new ApiError(404, 'NOT_FOUND', 'This page or action does not exist.');
+      a.evacuation.openRequests.mockRejectedValueOnce(older);
+      const r = await renderList(ADMIN, a),
+        reader = r.f.componentInstance.reader;
+      expect(r.items()).toHaveLength(9);
+      expect(r.el.textContent).not.toMatch(/help asked/i);
+      expect([reader.notes(), reader.failed()]).toEqual([[], false]);
+      a.evacuation.openRequests.mockResolvedValue({ items: [asked('r1', 3)], next_cursor: null });
+      await reader.again();
+      r.f.detectChanges();
+      expect(r.items()).toContain('Sample family r1');
+      expect(options(r.el)).toContain('Help asked in the app (1)');
+
+      // Staff with this list alone, on that older server.
+      TestBed.resetTestingModule();
+      const b = apis();
+      b.evacuation.openRequests.mockRejectedValue(older);
+      TestBed.configureTestingModule({ providers: providers(b, recorder) });
+      const f = TestBed.createComponent(Host);
+      f.componentInstance.reader.load();
+      await until(
+        () => f.componentInstance.reader.states()['help']?.state === 'off',
+        () => f.detectChanges(),
+      );
+      f.detectChanges();
+      expect(f.nativeElement.textContent).not.toMatch(/nothing is waiting|could not/i);
+    });
+    it('one that could not be read is said, not left out', async () => {
+      const a = apis();
+      a.evacuation.openRequests.mockRejectedValueOnce(new ApiError(500, 'SERVER_ERROR', 'x'));
+      const r = await renderList(ADMIN, a);
+      expect(r.items()).toHaveLength(9);
+      expect(r.el.textContent).toContain('Help asked in the app could not be read.');
+    });
+    it('answered ones are passed over, so a page can be empty with more behind it: it is read to its end', async () => {
+      const a = apis();
+      a.evacuation.openRequests.mockImplementation(async (cursor?: string) =>
+        cursor ? { items: [asked('r9', 1)], next_cursor: null } : { items: [], next_cursor: 'later' },
+      );
+      const r = await renderList(recorder, a);
+      expect(r.items()).toEqual(['Sample family r9']);
+      expect(a.evacuation.openRequests.mock.calls.map(([cursor]) => cursor)).toEqual([undefined, 'later']);
+      expect(r.f.componentInstance.reader.notes()).toEqual([]);
     });
   });
 
