@@ -382,6 +382,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Relief operation · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/relief-operation-detail').then((m) => m.ReliefOperationDetailPage),
       },
       {

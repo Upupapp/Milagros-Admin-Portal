@@ -77,7 +77,7 @@ interface Tile {
         <div class="vfields">
           @if (view() === 'summary' && aggregate()) {
             <!-- FI-33: validated needs lead to a relief operation for this disaster, and the summary prints for the briefing. -->
-            @if (canPlanRelief()) { <a class="btn small" routerLink="/sakuna/relief-and-logistics/next-round" [queryParams]="{ kind: 'disaster', event: eventId() }">Plan relief for these needs</a> }
+            @if (canPlanRelief()) { <a class="btn small" routerLink="/sakuna/relief-and-logistics/next-round" [queryParams]="{ kind: 'disaster', event: eventId(), plan: 1 }">Plan relief for these needs</a> }
             <button type="button" class="btn small" (click)="print()"><app-icon name="print" [size]="16" />Print</button>
             <span class="asof"><app-info about="the summary"><p>Only validated reports count. Totals are what each barangay reported, so a family may be counted twice. Kinds of damage can overlap, so use the total cost as a guide.@if (noAmount(); as n) { No amount given: {{ n }}. }</p></app-info><span [title]="when(aggregate()!.cutoff)">As of {{ clock(aggregate()!.cutoff) }}</span>
               <button type="button" class="again" aria-label="Refresh the summary" [disabled]="busy()" (click)="refresh()"><app-icon name="rotate" [size]="16" /></button></span>

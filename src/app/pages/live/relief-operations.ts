@@ -44,6 +44,13 @@ export function operationStatus(c: Pick<ReliefCycle, 'active' | 'closed_at' | 's
           ? { label: 'Open', tone: 'tone-green' }
           : { label: 'Closed', tone: 'tone-slate' };
 }
+/**
+ * R6 (25 Dec 2026): the operation is running (or starts later), so its plan by barangay can be made or changed. A draft's
+ * plan is a step of New operation, and an older server (no `draft`) keeps no plan.
+ */
+export function takesPlan(c: Pick<ReliefCycle, 'active' | 'closed_at' | 'status' | 'archived_at' | 'draft'>): boolean {
+  return c.draft === false && c.active && !c.closed_at && operationStatus(c).label !== 'Closed';
+}
 /** Archived operations (22 Dec 2026): the server's refusals in plain words; anything else is described as usual. */
 export function archiveError(e: unknown): string | null {
   const code = e instanceof ApiError ? e.code : '';

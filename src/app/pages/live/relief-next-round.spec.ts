@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -506,6 +506,39 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
     await vi.waitFor(() => expect(page.disaster()).toBe(ben.id));
     expect(page.kind()).toBe('disaster');
     expect(page.name()).toMatch(/^Typhoon Ben relief, .* \(2\)$/);
+  });
+
+  it('R6 (25 Dec 2026): a disaster’s needs open the plan of the operation already running for it, else a new operation', async () => {
+    const ben = damageEvent('00000000-0000-4000-8000-0000000000e4', 'Typhoon Ben', '2026-11-20'),
+      made = { event_id: ben.id, code: 'X', name: 'Typhoon Ben Relief', active: true, closed_at: null },
+      go = vi.spyOn(Router.prototype, 'navigate').mockResolvedValue(true);
+    try {
+      const query = { kind: 'disaster', event: ben.id, plan: '1' };
+      await setup({
+        who: recorder(),
+        events: [ben],
+        query,
+        cycles: [
+          { ...made, id: 'ben-1', draft: false, status: 'open', opens_at: '2026-11-21T00:00:00Z' },
+          { ...made, id: 'ben-2', draft: false, status: 'open', opens_at: '2026-11-25T00:00:00Z' },
+          { ...made, id: 'ben-3', draft: true, status: 'draft', opens_at: '2026-11-28T00:00:00Z' },
+        ],
+      });
+      await vi.waitFor(() => expect(go).toHaveBeenCalled());
+      expect(go.mock.calls[0]).toEqual([
+        ['/sakuna/relief-and-logistics/operations', 'ben-2'],
+        { queryParams: { plan: 1 }, replaceUrl: true },
+      ]);
+      TestBed.resetTestingModule();
+      go.mockClear();
+      const ended = { ...made, id: 'ben-1', draft: false, status: 'closed', closed_at: '2026-11-30T00:00:00Z', opens_at: '2026-11-21T00:00:00Z' };
+      const { page } = await setup({ who: recorder(), events: [ben], query, cycles: [ended] });
+      await vi.waitFor(() => expect(page.disaster()).toBe(ben.id));
+      expect(page.looking()).toBe(false);
+      expect(go).not.toHaveBeenCalled();
+    } finally {
+      go.mockRestore();
+    }
   });
 
   it('matrix G N23.b: a draft link that can’t be read says so with the way back, not a blank form', async () => {

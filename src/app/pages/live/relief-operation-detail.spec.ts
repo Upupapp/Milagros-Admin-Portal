@@ -8,6 +8,7 @@ import { ReliefApi, type ReliefCloseImpact, type ReliefCycle, type ReliefPlanRea
 import { CurrentRound, type CurrentRoundRow } from '../../core/relief-current-round';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { DisastersApi } from '../../core/disasters-api';
+import { ReliefStockApi } from '../../core/relief-stock-api';
 import type { ProgramRuleSummary } from '../../core/relief-program-summary';
 import { until } from '../../../testing/until';
 import { ReliefOperationDetailPage } from './relief-operation-detail';
@@ -128,6 +129,11 @@ async function setup(
     superAdmin?: boolean;
     /** Every relief program was read; false after a failed read. */
     complete?: boolean;
+    /** The stock the plan editor reads, and what saving the operation does. */
+    stock?: object;
+    edit?: (id: string, body: { expected_version: number; client_uuid: string; data: ReliefCycle }) => Promise<ReliefCycle>;
+    /** The address's query (`?plan=1`). */
+    query?: Record<string, string>;
   } = {},
 ) {
   const who = { ...person(opts.actions ?? ['View', 'Manage relief catalogue']), superAdmin: !!opts.superAdmin };
@@ -140,6 +146,10 @@ async function setup(
         items: ['f1', 'f2', 'f1'].map((f) => ({ family: { family_id: f }, operation: { id, code: 'X', name: 'X' } })),
         next_cursor: null,
       });
+  const edit =
+    opts.edit ??
+    (async (_id: string, b: { expected_version: number; client_uuid: string; data: ReliefCycle }) =>
+      cycle({ ...b.data, version: b.expected_version + 1 }));
   const api = {
     cycle: opts.cycleFails ? vi.fn().mockRejectedValue(opts.cycleFails) : vi.fn().mockResolvedValue(opts.op ?? cycle()),
     closeImpact: opts.impactFails ? vi.fn().mockRejectedValue(new ApiError(500, 'INTERNAL', 'x')) : vi.fn().mockResolvedValue(impact),
@@ -154,6 +164,7 @@ async function setup(
       { id: TAWAD, name: 'Tawad' },
       { id: BARA, name: 'Bara' },
     ]),
+    editCycle: vi.fn(edit),
     archiveCycle: vi.fn(async (_id: string, b: { expected_version: number }, on: boolean) =>
       cycle({ ...(opts.op ?? {}), version: b.expected_version + 1, archived_at: on ? '2026-12-22T01:00:00Z' : null }),
     ),
@@ -167,13 +178,14 @@ async function setup(
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id }), queryParamMap: convertToParamMap({}) } } },
+      { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id }), queryParamMap: convertToParamMap(opts.query ?? {}) } } },
       { provide: AccessService, useValue: { current: signal(who), signedIn: signal({ id: who.id }), viewingAs: signal(null) } },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
       { provide: ReliefApi, useValue: api },
       { provide: ReliefIntakeApi, useValue: { queue } },
       { provide: DisastersApi, useValue: disasters },
       { provide: CurrentRound, useValue: current },
+      { provide: ReliefStockApi, useValue: opts.stock ?? {} },
     ],
   });
   const fixture = TestBed.createComponent(ReliefOperationDetailPage);
@@ -572,5 +584,167 @@ describe('Archived operations on the operation’s own page (22 Dec 2026)', () =
       () => x.render().includes('Close the operation before you archive it.'),
       () => x.render(),
     );
+  });
+});
+
+describe('R6 (25 Dec 2026): the plan of an operation that is already running', () => {
+  afterEach(() => TestBed.resetTestingModule());
+  const running = (over: Partial<ReliefCycle> = {}) => cycle({ draft: false, status: 'open', ...over });
+  const w = { id: W_A, version: 1, office_id: 'office', name: 'Sample warehouse A', barangay_id: TAWAD },
+    item = { id: ITEM, version: 1, office_id: 'office', name: 'Family food pack', unit_code: 'pack', precision: 0, active: true };
+  /** Sample warehouse A with this many packs free to give. */
+  const stock = (available: string) => ({
+    context: vi.fn().mockResolvedValue({ capabilities: { view_inventory: true }, warehouses: [w], items: [item] }),
+    inventory: vi.fn().mockResolvedValue({
+      items: [
+        {
+          warehouse: w,
+          item,
+          unit: { unit_code: 'pack', precision: 0, item_version: 1 },
+          expiry_kind: 'known',
+          expires_on: '2099-01-01',
+          opening: { state: 'declared', declaration: {} },
+          balance: { on_hand: available, reserved: '0', quarantined: '0', available, low_stock: false },
+        },
+      ],
+      next_cursor: null,
+    }),
+  });
+  /** Tawad got all of its 150 packs; Bara still waits for its 50. */
+  const planned = () =>
+    running({
+      sites: [
+        { ...site(TAWAD, '150'), id: 's1', note: 'SYNTHETIC note' },
+        { ...site(BARA, '50'), id: 's2' },
+      ],
+    });
+  const served = (): ReliefPlanRead => {
+    const p = planRead('50');
+    p.sites[0] = { ...p.sites[0]!, handed_out: 150, handed_out_quantity: '150' };
+    return p;
+  };
+  const button = (el: HTMLElement, name: string) => [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === name);
+  const press = (x: Awaited<ReturnType<typeof setup>>, name: string) => {
+    x.render();
+    button(x.el, name)!.click();
+    x.render();
+  };
+  /** The editor is open and the stock free to give is read. */
+  const opened = (x: Awaited<ReturnType<typeof setup>>) =>
+    until(
+      () => !!x.el.querySelector('.ftable'),
+      () => x.render(),
+    );
+  const type = (x: Awaited<ReturnType<typeof setup>>, label: string, value: string) => {
+    const box = x.el.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
+    box.value = value;
+    box.dispatchEvent(new Event(box.tagName === 'SELECT' ? 'change' : 'input'));
+    x.render();
+  };
+
+  it('is made there when it started without one, sent with the operation as it is', async () => {
+    const x = await setup({ op: running(), stock: stock('200') });
+    expect(x.render()).toContain('No plan yet, so staff choose the warehouse on hand-out day.');
+    press(x, 'Plan by barangay');
+    await opened(x);
+    press(x, 'Save the plan');
+    expect(x.render()).toContain('Nothing in the plan is changed yet.');
+    press(x, 'Add a barangay');
+    type(x, 'Barangay, row 1', TAWAD);
+    type(x, 'Quantity, row 1', '120');
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('The plan is saved.'),
+      () => x.render(),
+    );
+    const [saved, body] = x.api.editCycle.mock.calls[0]!;
+    expect(saved).toBe(id);
+    expect(body).toMatchObject({ expected_version: 1, data: { code: 'SAMPLE-OP-1', office_id: 'office', active: true } });
+    expect(body.data.sites).toMatchObject([{ barangay_id: TAWAD, warehouse_id: W_A, item_id: ITEM, planned_quantity: '120' }]);
+    // Left out, the server keeps them as they are.
+    expect(Object.keys(body.data)).not.toContain('draft');
+    expect(button(x.el, 'Save the plan')).toBeUndefined();
+  });
+
+  it('keeps the row of a barangay already served, and asks stock only for what is still to hand out', async () => {
+    const x = await setup({ op: planned(), plan: served(), stock: stock('50') });
+    await until(
+      () => !!button(x.el, 'Change the plan'),
+      () => x.render(),
+    );
+    press(x, 'Change the plan');
+    await opened(x);
+    await until(
+      () => x.render().includes('150 packs already handed out'),
+      () => x.render(),
+    );
+    expect(x.el.querySelector<HTMLSelectElement>('[aria-label="Barangay, row 1"]')!.disabled).toBe(true);
+    expect(x.el.querySelector('[aria-label="Remove row 1"]')).toBeNull();
+    expect(x.el.querySelector('[aria-label="Remove row 2"]')).not.toBeNull();
+    type(x, 'Hand out from, row 2', '2026-12-28');
+    expect(x.el.textContent).not.toContain('Lower the quantities');
+    press(x, 'Save the plan');
+    await until(
+      () => x.api.editCycle.mock.calls.length === 1,
+      () => x.render(),
+    );
+    const sites = x.api.editCycle.mock.calls[0]![1].data.sites!;
+    expect(sites[0]).toMatchObject({ id: 's1', planned_quantity: '150', note: 'SYNTHETIC note' });
+    expect(sites[1]).toMatchObject({ id: 's2', starts_at: '2026-12-27T16:00:00.000Z' });
+  });
+
+  it('says that nothing was saved and why, and sends a save whose answer was lost again as it was', async () => {
+    const answers = [
+      new ApiError(409, 'RELIEF_SITE_SHORT', 'x', { warehouse_id: W_A, item_id: ITEM, planned: '200', giveable: '50' }),
+      new ApiError(0, 'NETWORK', 'x'),
+    ];
+    const x = await setup({
+      op: planned(),
+      plan: served(),
+      stock: stock('50'),
+      edit: async (_id, b) => {
+        const e = answers.shift();
+        if (e) throw e;
+        return cycle({ ...b.data, version: b.expected_version + 1 });
+      },
+      query: { plan: '1' },
+    });
+    // The address of a disaster's needs opens the plan by itself.
+    await opened(x);
+    type(x, 'Hand out from, row 2', '2026-12-28');
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('The plan wasn’t saved.'),
+      () => x.render(),
+    );
+    expect(x.el.textContent).toContain('Packs already handed out count in it too');
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('No clear answer came back'),
+      () => x.render(),
+    );
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('The plan is saved.'),
+      () => x.render(),
+    );
+    const sent = x.api.editCycle.mock.calls.map((c) => c[1]);
+    expect(sent.length).toBe(3);
+    expect(sent[2]).toEqual(sent[1]);
+    expect(sent[1]!.client_uuid).not.toBe(sent[0]!.client_uuid);
+  });
+
+  it('is not offered for a draft, a closed operation or one past its end, nor without Manage relief catalogue', async () => {
+    for (const opts of [
+      { op: running({ draft: true, status: 'draft' }) },
+      { op: running({ closed_at: '2026-12-20T00:00:00Z', status: 'closed' }) },
+      { op: running({ status: 'closed' }) },
+      { op: running(), actions: ['View'] },
+    ]) {
+      const x = await setup({ ...opts, query: { plan: '1' } });
+      expect(button(x.el, 'Plan by barangay')).toBeUndefined();
+      expect(x.el.querySelector('app-relief-plan-change')).toBeNull();
+      TestBed.resetTestingModule();
+    }
   });
 });

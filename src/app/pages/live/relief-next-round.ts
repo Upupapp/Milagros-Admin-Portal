@@ -1,7 +1,7 @@
 import { Component, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
@@ -45,6 +45,7 @@ import { BackLink } from '../back-link';
 import { PageParts } from '../page-parts';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { ReliefPlanEditor } from './relief-plan-editor';
+import { takesPlan } from './relief-operations';
 import { ReliefUnfinished } from './relief-unfinished-note';
 
 type Kind = 'regular' | 'disaster';
@@ -187,7 +188,7 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         </div>
       </div>
     } @else {
-      @if (current.rows() === null) {
+      @if (current.rows() === null || looking()) {
         <p class="rhint" role="status">Reading the current relief operation…</p>
       } @else {
         <!-- Relief stage C (21 Dec 2026): with the server's distribution plan, New operation is three steps: Details,
@@ -696,6 +697,37 @@ export class ReliefNextRoundPage {
     return this.config.mode === 'api' && !!a.signedIn() && a.signedIn()?.id === a.current().id && !a.viewingAs() && this.canOpen();
   }
   private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router);
+  /** Looking for an operation already running for the disaster the address names. */
+  readonly looking = signal(false);
+  /**
+   * R6 (25 Dec 2026): "Plan relief for these needs" (`?event=…&plan=1`) opens the plan of the operation already running
+   * for the disaster; a second operation would take the programs out of it. With none, a new operation is started.
+   */
+  private async toRunning(event: string) {
+    this.looking.set(true);
+    let running: ReliefCycle | undefined;
+    try {
+      let cursor: string | undefined;
+      const all: ReliefCycle[] = [];
+      for (let i = 0; i < 4; i++) {
+        const page = await this.relief.cycles({ cursor, limit: 50 });
+        all.push(...page.items);
+        cursor = page.next_cursor ?? undefined;
+        if (!cursor) break;
+      }
+      running = all.filter((c) => c.event_id === event && takesPlan(c)).sort((a, b) => b.opens_at.localeCompare(a.opens_at))[0];
+    } catch {
+      // Can't be read now: a new operation is offered, as before.
+    }
+    if (running)
+      return void this.router.navigate(['/sakuna/relief-and-logistics/operations', running.id], {
+        queryParams: { plan: 1 },
+        replaceUrl: true,
+      });
+    this.looking.set(false);
+    this.choose('disaster', true);
+  }
   constructor() {
     effect(() => {
       if (this.allowed()) untracked(() => void this.current.load());
@@ -709,7 +741,8 @@ export class ReliefNextRoundPage {
         // FI-32 (matrix G): from a disaster's operations or its damage summary, the new operation starts on that disaster.
         if (!draft && !this.kind() && (q?.get('kind') === 'disaster' || q?.get('event'))) {
           this.wantEvent = q?.get('event') ?? '';
-          this.choose('disaster', true);
+          if (q?.get('plan') && this.wantEvent) void this.toRunning(this.wantEvent);
+          else this.choose('disaster', true);
         }
       });
     });

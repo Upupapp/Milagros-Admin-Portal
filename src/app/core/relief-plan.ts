@@ -68,8 +68,22 @@ export interface PlanLook {
 const named = (list: readonly { id: string; name: string }[], id: unknown, fallback: string) =>
   list.find((x) => x.id === id)?.name ?? fallback;
 
-/** The first thing stopping the plan, in plain words; '' when it can be saved. `giveable` null: stock not read. */
-export function planProblem(rows: readonly PlanRow[], giveable: ReadonlyMap<string, bigint> | null, look: PlanLook): string {
+/** A row's share of the warehouse: what is planned less what already left it (`out`, by row, on a running operation). */
+export function stillToGive(r: PlanRow, precision: number, out: ReadonlyMap<string, bigint>): bigint {
+  const left = (toUnits(r.planned_quantity, precision) ?? 0n) - (out.get(r.id) ?? 0n);
+  return left > 0n ? left : 0n;
+}
+
+/**
+ * The first thing stopping the plan, in plain words; '' when it can be saved. `giveable` null: stock not read. `out`, for
+ * an operation that is running: what already left the warehouse, by row (it needs no stock any more).
+ */
+export function planProblem(
+  rows: readonly PlanRow[],
+  giveable: ReadonlyMap<string, bigint> | null,
+  look: PlanLook,
+  out: ReadonlyMap<string, bigint> = new Map(),
+): string {
   if (rows.length > PLAN_MAX_ROWS) return `A plan has at most ${PLAN_MAX_ROWS} rows, one per barangay and item.`;
   const seen = new Set<string>(),
     totals = new Map<string, bigint>();
@@ -89,7 +103,7 @@ export function planProblem(rows: readonly PlanRow[], giveable: ReadonlyMap<stri
     if (seen.has(pair)) return `${b} has ${item.name} twice. Keep one row for it.`;
     seen.add(pair);
     const k = planKey(r.warehouse_id, r.item_id);
-    totals.set(k, (totals.get(k) ?? 0n) + (toUnits(q, item.precision) ?? 0n));
+    totals.set(k, (totals.get(k) ?? 0n) + stillToGive(r, item.precision, out));
   }
   if (!giveable) return rows.length ? 'Reading the stock free to give…' : '';
   for (const [k, total] of totals) {
@@ -97,7 +111,7 @@ export function planProblem(rows: readonly PlanRow[], giveable: ReadonlyMap<stri
       item = look.items.find((x) => x.id === i)!,
       free = giveable.get(k) ?? 0n;
     if (total > free)
-      return `${named(look.warehouses, w, 'The warehouse')} has ${fromUnits(free, item.precision)} ${unitFor(fromUnits(free, item.precision), item.unit_code)} of ${item.name} free to give, and the plan asks for ${fromUnits(total, item.precision)}. Lower the quantities or choose another warehouse.`;
+      return `${named(look.warehouses, w, 'The warehouse')} has ${fromUnits(free, item.precision)} ${unitFor(fromUnits(free, item.precision), item.unit_code)} of ${item.name} free to give, and the plan ${out.size ? 'still needs' : 'asks for'} ${fromUnits(total, item.precision)}. Lower the quantities or choose another warehouse.`;
   }
   return '';
 }
