@@ -128,6 +128,9 @@ const ID_CHECKS = [
   OTHER_CHECK,
 ];
 const ROOMS_READING = 'The rooms are still being read. Try again in a moment.';
+/** For staff who can't record needs themselves; taken back once the page reads that a colleague did. */
+const NEEDS_FIRST =
+  'Their needs have to be recorded first. Ask the Super Admin, or someone with Household vulnerability access. Then press Check again.';
 const CHANGED = 'This family or the center changed just now. Check who is here, then press Record arrival again.';
 /** Another desk was first, or an earlier press was saved after all: there is no one left in this family to check in. */
 const ALL_IN = 'They are checked in already, so nothing was recorded twice. You can go on with the next family.';
@@ -1153,7 +1156,7 @@ export class CheckInPage {
     } finally {
       if (mine()) {
         this.reading.set(false);
-        if (this.problem() === ROOMS_READING) this.problem.set('');
+        if (this.problem() === ROOMS_READING || (this.problem() === NEEDS_FIRST && !this.unknownPeople().length)) this.problem.set('');
       }
     }
   }
@@ -1337,8 +1340,11 @@ export class CheckInPage {
   async record() {
     if (this.recording() || !this.canManage() || this.pending() || this.model.storageError()) return;
     this.problem.set('');
-    if (this.unknownPeople().length && !this.canRecordNeeds())
-      return this.problem.set('Their needs have to be recorded first, by someone with Household vulnerability access.');
+    if (this.unknownPeople().length && !this.canRecordNeeds()) {
+      // Practice run RG14 (26 Dec 2026): a colleague may have recorded them since, and the page never looked again.
+      this.readRooms(0);
+      return this.problem.set(NEEDS_FIRST);
+    }
     const gap = this.missing();
     if (gap) return this.problem.set(gap);
     if (!this.centreId()) return this.problem.set('Before you record: choose the center.');

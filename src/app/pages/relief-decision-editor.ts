@@ -167,7 +167,7 @@ export class ReliefDecisionEditor {
       this.appealing() &&
       decisionOpen(c) &&
       !this.operationEnded() &&
-      !this.programArchived() &&
+      !this.programStop() &&
       (c.coverage.status !== 'current' || c.coverage.gaps.length > 0 || this.blockCodes().has('COVERAGE_REVIEW_REQUIRED'))
     );
   });

@@ -652,7 +652,7 @@ function servicePage(d: ServiceDetail) {
   });
   const fixture = TestBed.createComponent(LiveServicePage);
   const el = fixture.nativeElement as HTMLElement;
-  return { tick: () => fixture.detectChanges(), text: () => el.textContent!.replace(/\s+/g, ' '), el };
+  return { tick: () => fixture.detectChanges(), text: () => el.textContent!.replace(/\s+/g, ' '), el, page: fixture.componentInstance };
 }
 
 describe('FE-18 (QA-02 LOW) a service page has no 1970 date and marks a sample fee as the app does', () => {
@@ -668,6 +668,16 @@ describe('FE-18 (QA-02 LOW) a service page has no 1970 date and marks a sample f
     await until(() => t.text().includes('Publishing history'), t.tick);
     expect(t.text()).toContain('₱50.00 · Sample: confirm with the office');
     expect(t.text()).toContain('1-2 working days · Sample: confirm with the office');
+  });
+  it.each([
+    ['dokyu', false],
+    ['tulong', true],
+  ] as const)('the Pause question names relief packs for a program, never for a document (%s, 26 Dec 2026)', async (kind, packs) => {
+    const t = servicePage(service({ kind }));
+    await until(() => t.text().includes('Publishing history'), t.tick);
+    const body = (t.page as unknown as { moveCopy(m: 'pause'): { body: string } }).moveCopy('pause').body;
+    expect(body).toContain('Requests already filed carry on as usual.');
+    expect(body.includes('relief packs')).toBe(packs);
   });
   it('without the flag the fee is shown as it is', async () => {
     const t = servicePage(service());

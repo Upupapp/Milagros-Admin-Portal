@@ -196,7 +196,7 @@ describe('normal physical action presentation boundaries', () => {
     expect(page.nextWhy()).toBe('');
   });
   it('look check (25 Dec 2026): a finished request no longer says that its approval must be checked again', async () => {
-    const changed = (stage: 'approved' | 'received' | 'cancelled') => {
+    const changed = (stage: 'approved' | 'reserved' | 'released' | 'received' | 'cancelled') => {
       const c = physicalFixture(stage);
       c.approved.reasons = [{ code: 'APPROVED_SOURCE_CHANGED', detail: 'SYNTHETIC' }];
       return c;
@@ -212,6 +212,9 @@ describe('normal physical action presentation boundaries', () => {
       };
     for (const embedded of [true, false]) {
       expect(await show(changed('approved'), embedded)).toContain('The approval must be checked again.');
+      expect(await show(changed('reserved'), embedded)).toContain('The approval must be checked again.');
+      // 26 Dec 2026: it left the warehouse, so it is given and its receipt recorded.
+      expect(await show(changed('released'), embedded)).not.toContain('The approval must be checked again.');
       expect(await show(changed('received'), embedded)).not.toContain('The approval must be checked again.');
       expect(await show(changed('cancelled'), embedded)).not.toContain('The approval must be checked again.');
     }

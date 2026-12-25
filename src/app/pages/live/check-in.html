@@ -115,7 +115,7 @@
           @if (canArrive() && canManage()) {
             @if (unknownPeople().length) {
               <div class="sec"><h3>Does anyone need help?<span class="req-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></h3>
-              @if (!canRecordNeeds()) { <p class="note warn">Not recorded yet for {{ plural(unknownPeople().length, 'person', 'people') }}. Ask someone with Household vulnerability access to record it first.</p> }
+              @if (!canRecordNeeds()) { <div class="row"><p class="note warn grow">Not recorded yet for {{ plural(unknownPeople().length, 'person', 'people') }}. Ask the Super Admin, or someone with Household vulnerability access, to record it. Then press Check again.</p><button type="button" class="btn small" [disabled]="reading() || recording() || !!pending()" (click)="checkRooms()">Check again</button></div> }
               @else if (toAsk().length) { <div class="row"><button type="button" [class]="'btn pick' + (noneNeeds() ? ' on' : '')" [attr.aria-pressed]="noneNeeds()" [disabled]="recording()" (click)="noneNeeds.set(!noneNeeds()); problem.set('')">{{ (noneNeeds() ? '✓ ' : '') + 'No one ' + (someNeed() ? 'else ' : '') + 'needs help' }}</button><span class="fine grow">If someone does, click “Add a need” beside their name.</span></div> }
               @else { <p class="fine">Answered for everyone ticked.</p> }</div>
             }

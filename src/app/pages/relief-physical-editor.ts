@@ -135,11 +135,12 @@ export class ReliefPhysicalEditor {
   }
   /**
    * Why the approval may not hold any more. Once the relief is received or cancelled nothing is left to check: "The approval
-   * must be checked again" stood above "All done for this family" (look check, 25 Dec 2026).
+   * must be checked again" stood above "All done for this family" (look check, 25 Dec 2026). Nor once it left the warehouse:
+   * a pack that stands on the table is still given and its receipt recorded, whatever became of its program (26 Dec 2026).
    */
   readonly approvalNotes = computed(() => {
     const c = this.context();
-    return c.receipt || c.cancellation ? [] : c.approved.reasons;
+    return c.release || c.receipt || c.cancellation ? [] : c.approved.reasons;
   });
   /** Nothing can be held for this approval as it stands; the note above the steps says why, and what can be done. */
   readonly holdStopped = computed(() => !!this.approvalNotes().length && !this.context().capabilities.reserve.allowed);

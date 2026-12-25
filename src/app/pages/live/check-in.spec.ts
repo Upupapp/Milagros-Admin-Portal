@@ -1561,8 +1561,21 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     page.chooseCheck('Barangay ID shown');
     page.inPerson.set(true);
     await page.record();
-    expect(page.problem()).toBe('Their needs have to be recorded first, by someone with Household vulnerability access.');
+    expect(page.problem()).toContain('Their needs have to be recorded first. Ask the Super Admin');
     expect(api.needs.save).not.toHaveBeenCalled();
+    // Practice run RG14 (26 Dec 2026): a colleague records them, and the page reads it: nobody has to open the family again.
+    await ready();
+    expect(text()).toContain('Not recorded yet for 1 person.');
+    expect(page.problem()).toContain('Their needs have to be recorded first.');
+    api.s.needs.set('juan', { medical: none, mobility: none, assisted: none });
+    button('Check again')!.click();
+    await until(() => !page.unknownPeople().length && !page.reading(), tick);
+    expect(page.problem()).toBe('');
+    expect(text()).not.toContain('Not recorded yet for');
+    expect(page.picked()).toEqual(['juan']);
+    page.inPerson.set(true);
+    await page.record();
+    await shows('Sample checked in');
   });
 
   it.each(['Full', 'Closed'])('a center marked %s warns first, and staff may go on', async (marked) => {
