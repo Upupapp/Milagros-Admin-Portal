@@ -105,11 +105,12 @@
   @if(catalog();as cat){<app-grant-editor
     [catalog]="cat"
     [(draft)]="draft"
+    [saved]="savedAccess()"
+    [limited]="draft().scope!=='lgu'"
     [(selected)]="selectedTab"
     [canToggle]="toggleCheck"
     [locked]="locked()"
   />}
-  <p class="hint">Unticking a section takes away everything in it; you see the list before saving.</p>
 </section>
 <section class="card stack">
   <h2>Review and save</h2>
