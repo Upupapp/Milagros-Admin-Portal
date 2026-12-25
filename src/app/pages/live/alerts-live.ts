@@ -60,6 +60,7 @@ import { dateTime, dayTime, manilaDay, manilaMidnight, ManilaPipe } from '../../
 import { Toasts } from '../../core/toast';
 import { InfoTip } from '../info-tip';
 import { ConfirmDialog } from './live-bits';
+import { limitedArea } from '../../core/advisory-scope';
 import { barangaysText } from '../../core/barangays';
 import { num } from '../../core/money';
 import { BackLink } from '../back-link';
@@ -989,6 +990,10 @@ export class LiveAlertsPage {
           this.given.set(this.draft());
         }
         if (!kept && this.typed.bringBack() && !this.error()) this.notice.set('What you typed before is back. Check it, then save it.');
+        // Browser run (25 Dec 2026): a draft kept from before can still be for the whole municipality, which this person can't choose.
+        const wide = !!this.ownArea() && this.draft().audience === 'municipality_public';
+        if (wide) this.setAudience('communities');
+        if (!id && (!kept || wide)) this.startWithOwnBarangay();
         for (const id of this.draft().community_ids) void this.loadStale(id);
         void this.loadCentres();
       }
@@ -1078,7 +1083,7 @@ export class LiveAlertsPage {
     const name = ctx.barangays.find((b) => b.id === barangay)?.name;
     const hazard = (q?.get('hazard') ?? '').trim();
     const ids = this.communities()
-      .filter((c) => c.barangay_id === barangay && c.active)
+      .filter((c) => c.barangay_id === barangay && this.usable(c))
       .map((c) => c.id);
     // Edge matrix K7 (24 Dec 2026): the title fits its box (140 characters), however long the hazard in the link is.
     const tail = ` advisory for ${name ? 'Barangay ' + name : 'the barangay'}`;
@@ -1341,25 +1346,59 @@ export class LiveAlertsPage {
   toggleAudience() {
     this.whenOpen.set(false);
     this.audOpen.set(!this.audOpen());
-    if (this.audOpen()) this.focusCard('#cf-aud input:checked');
+    if (this.audOpen()) this.focusCard('#cf-aud input:checked', '#cf-aud input');
   }
   /** A card that opens takes the focus, so the keyboard and a screen reader land in it. */
-  private focusCard(selector: string) {
-    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+  private focusCard(...first: string[]) {
+    const find = () => first.map((s) => this.host.nativeElement.querySelector<HTMLElement>(s)).find((e) => !!e);
+    afterNextRender(() => find()?.focus(), { injector: this.injector });
   }
   pickAudience(value: AlertContent['audience']) {
     if (this.draft().audience !== value) this.setAudience(value);
   }
-  /** Every community the page has read is ticked. */
+  /**
+   * Browser run (25 Dec 2026): staff of one barangay were offered "Whole municipality", and the server refused the advisory
+   * (OUT_OF_SCOPE: only for those who cover the whole town) once everything was typed. The barangays such a person writes
+   * for, in words; '' for whole-town staff, who alone have the choice.
+   */
+  readonly ownArea = computed(() => limitedArea(this.access.current()));
+  /** Someone who covers one barangay writes for it: a new advisory starts with that barangay's audiences ticked. */
+  private startWithOwnBarangay() {
+    const p = this.access.current();
+    if (!this.ownArea() || p.scope.length !== 1 || this.draft().community_ids.length) return;
+    const own = this.context()?.barangays.find((b) => b.name === p.scope[0])?.id,
+      ids = this.communities()
+        .filter((c) => this.usable(c) && (!own || c.barangay_id === own))
+        .map((c) => c.id);
+    if (ids.length) this.draft.update((d) => ({ ...d, audience: 'communities', community_ids: ids }));
+  }
+  /** In use, and its check has not run out: the server approves no advisory for any other (25 Dec 2026). */
+  usable(c: AlertCommunity) {
+    return c.active !== false && this.now() < this.parseTime(c.provenance?.expires_at);
+  }
+  /** How many of the communities read can't be used now. */
+  readonly notUsable = computed(() => this.communities().filter((c) => !this.usable(c)).length);
+  /** Every community the page has read that can be used is ticked. */
   allChosen(d: AlertContent) {
-    const list = this.communities();
+    const list = this.communities().filter((c) => this.usable(c));
     return list.length > 0 && list.every((c) => d.community_ids.includes(c.id));
   }
+  /** All communities: not the ones switched off or whose check ran out, which only stopped the approval later. */
   chooseAll(value: boolean) {
     if (!value) return this.setField('community_ids', []);
-    const ids = this.communities().map((c) => c.id);
+    const ids = this.communities()
+      .filter((c) => this.usable(c))
+      .map((c) => c.id);
     this.setField('community_ids', [...new Set([...this.draft().community_ids, ...ids])]);
     for (const id of ids) void this.loadStale(id);
+  }
+  /** The ticked communities no advisory can be approved with, said while it is written; '' when there are none. */
+  offWords(ids: string[]) {
+    const off = this.communities().filter((c) => ids.includes(c.id) && !this.usable(c)),
+      them = off.length === 1 ? 'it' : 'them';
+    if (!off.length) return '';
+    const list = off.map((c) => `${c.name} (${this.communityCheck(c)})`).join(', ');
+    return `The advisory can’t be approved with ${list}. Untick ${them}, or put ${them} right under Audiences first.`;
   }
   /** What the Audience field shows: the whole municipality, or the ticked communities and their residents. */
   audienceSummary(d: AlertContent) {
@@ -1367,7 +1406,7 @@ export class LiveAlertsPage {
     const chosen = this.chosenCommunities(d);
     if (!chosen.length) return 'Choose communities';
     if (chosen.length === 1) return chosen[0].name + this.residentsWords(chosen);
-    const count = (this.allChosen(d) ? 'All ' : '') + `${chosen.length} communities`;
+    const count = (chosen.length === this.communities().length ? 'All ' : '') + `${chosen.length} communities`;
     return `${count}${this.residentsWords(chosen)}: ${chosen.map((c) => c.name).join(', ')}`;
   }
   private residentsWords(chosen: { residents: number | null }[]) {

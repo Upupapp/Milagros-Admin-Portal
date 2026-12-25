@@ -357,7 +357,8 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     name,
     active: true,
     member_count,
-    provenance: { expires_at: '2026-12-11T01:20:00Z' },
+    // Still good: one whose check ran out is not ticked by "All communities".
+    provenance: { expires_at: '2099-12-11T01:20:00Z' },
   });
   async function render(actions = ['View', 'Edit advisory', 'Manage advisory targeting'], id: string | null = null) {
     const current = signal(actor(actions));
@@ -654,6 +655,30 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     click(el, 'Done');
     fixture.detectChanges();
     expect(el.querySelector('#cf-aud')).toBeNull();
+  });
+  it('25 Dec 2026: "All communities" leaves out the ones no advisory can be approved with, and a ticked one is said at once', async () => {
+    const { el, page, fixture } = await render();
+    const off = [
+      { ...community('c3', 'Sample old list', 4), active: false },
+      { ...community('c4', 'Sample coast', 2), provenance: { expires_at: '2020-01-01T00:00:00Z' } },
+    ];
+    page.communities.update((list) => [...list, ...(off as unknown as typeof list)]);
+    page.toggleAudience();
+    page.chooseAll(true);
+    fixture.detectChanges();
+    expect(page.draft().community_ids).toEqual(['c1', 'c2']);
+    const all = el.querySelector('#cf-communities .pall')!;
+    expect(all.querySelector('input')!.checked).toBe(true);
+    expect(all.textContent).toContain('Leaves out 2 that can’t be used now');
+    // Two of four are ticked, so the field doesn't say "All".
+    expect(el.querySelector('.pick.aud')!.textContent!.trim()).toMatch(/^2 communities · up to 4 residents/);
+    expect(el.querySelector('#cf-off')).toBeNull();
+    page.chooseCommunity('c3', true);
+    page.chooseCommunity('c4', true);
+    fixture.detectChanges();
+    expect(el.querySelector('#cf-off')!.textContent).toBe(
+      'The advisory can’t be approved with Sample old list (switched off), Sample coast (check ran out). Untick them, or put them right under Audiences first.',
+    );
   });
   it('owner, 14 Dec 2026: the issue and expiry are one field whose card picks the range, its times and a quick length', async () => {
     const { el, page, fixture } = await render();
@@ -1817,25 +1842,36 @@ describe('section 4 (Kim, 19 Dec 2026): the advisory page phone follows what the
   });
 });
 describe('Sakuna review (23 Dec 2026): Draft advisory from a barangay', () => {
-  async function compose(params: Record<string, string>) {
-    const current = signal(actor(['View', 'Edit advisory']));
+  const compose = async (params: Record<string, string>) => (await openCompose(params)).page;
+  /** `scope`: the barangays the person covers; the server lists only their audiences to them. */
+  async function openCompose(params: Record<string, string>, scope: Person['scope'] = 'lgu') {
+    const current = signal<Person>({ ...actor(['View', 'Edit advisory']), scope });
+    const mine = <T extends { name: string }>(rows: T[], barangay: (x: T) => string) =>
+        rows.filter((x) => scope === 'lgu' || scope.includes(barangay(x))),
+      provenance = { expires_at: '2099-12-11T01:20:00Z' };
     const api = {
       context: vi.fn().mockResolvedValue({
         offices: [{ id: 'o1', name: 'MDRRMO' }],
-        barangays: [
-          { id: 'b1', name: 'Bacolod' },
-          { id: 'b2', name: 'Tawad' },
-        ],
+        barangays: mine(
+          [
+            { id: 'b1', name: 'Bacolod' },
+            { id: 'b2', name: 'Tawad' },
+          ],
+          (x) => x.name,
+        ),
         provider: 'unavailable',
         server_time: new Date().toISOString(),
         notice: '',
       }),
       communities: vi.fn().mockResolvedValue({
-        items: [
-          { id: 'c1', version: 1, office_id: 'o1', barangay_id: 'b1', name: 'Bacolod residents', active: true },
-          { id: 'c2', version: 1, office_id: 'o1', barangay_id: 'b2', name: 'Tawad residents', active: true },
-          { id: 'c3', version: 1, office_id: 'o1', barangay_id: 'b1', name: 'Old list', active: false },
-        ],
+        items: mine(
+          [
+            { id: 'c1', version: 1, office_id: 'o1', barangay_id: 'b1', name: 'Bacolod residents', active: true, provenance },
+            { id: 'c2', version: 1, office_id: 'o1', barangay_id: 'b2', name: 'Tawad residents', active: true, provenance },
+            { id: 'c3', version: 1, office_id: 'o1', barangay_id: 'b1', name: 'Old list', active: false, provenance },
+          ],
+          (x) => (x.barangay_id === 'b1' ? 'Bacolod' : 'Tawad'),
+        ),
         next_cursor: null,
       }),
       members: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
@@ -1861,7 +1897,8 @@ describe('Sakuna review (23 Dec 2026): Draft advisory from a barangay', () => {
       () => api.communities.mock.calls.length > 0 && !page.busy(),
       () => fixture.detectChanges(),
     );
-    return page;
+    fixture.detectChanges();
+    return { page, fixture, el: fixture.nativeElement as HTMLElement };
   }
   it('opens Compose with the hazard and barangay in the title and that barangay’s audience ticked', async () => {
     const page = await compose({ barangay: 'b1', hazard: 'Flooding' });
@@ -1877,6 +1914,42 @@ describe('Sakuna review (23 Dec 2026): Draft advisory from a barangay', () => {
   it("Connected modules (23 Dec 2026): Publish an advisory on a disaster's page names the disaster in the title", async () => {
     const page = await compose({ disaster: 'Typhoon Ben' });
     expect(page.draft().title).toBe('Typhoon Ben advisory');
+  });
+
+  describe('browser run (25 Dec 2026): the audiences offered are the ones the server lets this person write to', () => {
+    const openAudience = (el: HTMLElement, fixture: { detectChanges(): void }) => {
+      el.querySelector<HTMLButtonElement>('.pick.aud')!.click();
+      fixture.detectChanges();
+      return el.querySelector('#cf-aud')!;
+    };
+    it('staff of one barangay are not offered the whole municipality, and start on their own barangay', async () => {
+      const { page, el, fixture } = await openCompose({}, ['Bacolod']);
+      // The list switched off is not ticked.
+      expect(page.draft()).toMatchObject({ audience: 'communities', community_ids: ['c1'] });
+      const card = openAudience(el, fixture);
+      expect(card.querySelector('[role=radiogroup]')).toBeNull();
+      expect(Array.from(card.querySelectorAll('b')).map((b) => b.textContent)).not.toContain('Whole municipality');
+      expect(card.textContent).toContain('Your advisories go to Barangay Bacolod only. For one to the whole municipality, ask the MDRRMO.');
+      // One kept from before for the whole municipality comes back to their own barangay: the server would refuse it.
+      page.setAudience('municipality_public');
+      await page.load();
+      expect(page.draft()).toMatchObject({ audience: 'communities', community_ids: ['c1'] });
+    });
+    it('staff of more than one barangay choose which; the whole municipality is not offered to them either', async () => {
+      const { page, el, fixture } = await openCompose({}, ['Bacolod', 'Tawad']);
+      expect(page.draft().community_ids).toEqual([]);
+      expect(openAudience(el, fixture).textContent).toContain('Your advisories go to Barangays Bacolod and Tawad only.');
+    });
+    it('staff who cover the whole municipality are offered both, with nothing ticked for them', async () => {
+      const { page, el, fixture } = await openCompose({});
+      expect(page.draft().community_ids).toEqual([]);
+      const card = openAudience(el, fixture);
+      expect(Array.from(card.querySelectorAll('.popopt b')).map((b) => b.textContent)).toEqual([
+        'Whole municipality',
+        'Selected communities',
+      ]);
+      expect(card.textContent).not.toContain('Your advisories go to');
+    });
   });
 });
 
