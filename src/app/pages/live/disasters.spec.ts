@@ -904,6 +904,30 @@ describe('Sakuna step 2: Disasters', () => {
     await vi.waitFor(() => expect(go).toHaveBeenCalledWith(['/sakuna/damage-and-needs'], { queryParams: { event: 'new-one' } }));
   });
 
+  it('a disaster that is saved but whose next page can’t be loaded reads as saved, with the way to it (25 Dec 2026)', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters?start=1&then=damage',
+      who: person({ 'Damage & needs': ['View', 'Consolidate assessments'] }),
+    });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'));
+    const read = s.api.list.mock.calls.length;
+    const i = s.el().querySelector<HTMLInputElement>('#dz-name')!;
+    i.value = 'Bagyong Sample';
+    i.dispatchEvent(new Event('input'));
+    pickKind(s.el(), 'typhoon');
+    s.el().querySelector<HTMLFormElement>('#dz-form')!.dispatchEvent(new Event('submit'));
+    await until(() => s.text().includes('the next page didn’t open'));
+    expect(s.text()).toContain(
+      'The disaster record for Sample typhoon is saved, but the next page didn’t open. Don’t start it again. Open Sample typhoon to go on.',
+    );
+    const open = Array.from(s.el().querySelectorAll('.did-note a')).find((a) => a.textContent!.trim() === 'Open Sample typhoon')!;
+    expect(open.getAttribute('href')).toBe('/sakuna/disasters/new-one');
+    // The form is gone, and the list is read again so the new disaster is on it.
+    expect(s.el().querySelector('#dz-form')).toBeNull();
+    await until(() => s.api.list.mock.calls.length > read);
+    expect(s.api.create).toHaveBeenCalledTimes(1);
+  });
+
   it('Test matrix A (23 Dec 2026): Start with a blank name or a future day names the field in red; Cancel goes back to Damage & needs', async () => {
     const s = await setup({
       url: '/sakuna/disasters?start=1&then=damage',
@@ -1329,6 +1353,23 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
       const [first, second] = s.api.createSitrep.mock.calls;
       expect(second).toEqual(first);
       expect(s.go).toHaveBeenCalledWith(['/sakuna/disasters', 'd1', 'sitreps', 'new-sitrep']);
+    });
+    it('a SitRep that is made but whose page can’t be loaded reads as saved, with the way to it', async () => {
+      const s = await sitreps();
+      s.go.mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'));
+      s.api.createSitrep.mockResolvedValueOnce({ id: 'r3', number: 3 });
+      s.api.get.mockResolvedValue(item(disaster(), 120, sitrep({ count: 3 })));
+      press(s, 'Generate SitRep');
+      await until(() => s.text().includes('SitRep 3 is made and saved, but its page didn’t open.'));
+      expect(s.el().querySelector('.note.warn a')!.getAttribute('href')).toBe('/sakuna/disasters/d1/sitreps/r3');
+      expect(s.text()).not.toContain('No clear answer came back');
+      // One more press makes the next one on purpose, never the same one again.
+      await until(() => !button(s, 'Generate SitRep')!.disabled);
+      press(s, 'Generate SitRep');
+      await until(() => s.go.mock.calls.length === 2);
+      const [first, second] = s.api.createSitrep.mock.calls;
+      expect(second[1].last_number).toBe(3);
+      expect(second[1].client_uuid).not.toBe(first[1].client_uuid);
     });
     it('a SitRep filed from another tab is shown, and one more press makes the next on purpose', async () => {
       const s = await sitreps();

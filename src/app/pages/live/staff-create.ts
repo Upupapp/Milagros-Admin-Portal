@@ -463,8 +463,21 @@ export class StaffCreatePage {
       if (!this.clear(p)) return;
       const done = `${created.name}'s account is ready with the role ${r.title}.`;
       this.toasts.success(done);
-      await this.router.navigate(['/access/admin-users'], { queryParams: { person: created.person_id } });
+      // Its own step: the account has its role by now, so a page that doesn't open (weak line, new version) is not a failed save.
+      const opened = await this.router.navigate(['/access/admin-users'], { queryParams: { person: created.person_id } }).catch(() => false);
       if (words) this.toasts.success(words);
+      if (opened || epoch !== this.epoch) return;
+      this.account.set(withRole);
+      this.notice.set(
+        `Account created with the role ${r.title}. The next page didn’t open: press Open ${created.name} in Admin users to go on.`,
+      );
+      // The form starts empty again, so the same account isn't sent a second time.
+      this.form.set(blank());
+      this.roleKey.set('');
+      this.scopeMode.set('');
+      this.selected.set([]);
+      this.touched.set(false);
+      this.review.set(false);
     } catch (e) {
       if (epoch === this.epoch)
         this.roleProblem.set(
