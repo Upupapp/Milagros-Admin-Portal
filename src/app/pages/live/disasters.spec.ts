@@ -1516,6 +1516,67 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     expect(s.intake.queue).toHaveBeenCalledWith(expect.objectContaining({ cycle_id: 'o1', stage: 'given_out' }), undefined);
   });
 
+  describe('E5 (25 Dec 2026): the Mayor’s sheet when the disaster itself can’t be read again', () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const lines = (selector: string) =>
+      Array.from(document.querySelectorAll('body > .print-sheet ' + selector + ' .ps-line')).map((l) => l.textContent);
+    const OLD = /could not be read again|as read on/i;
+
+    it('says from when its signal, incidents, damage and next SitRep are, and nothing of the kind once it was read', async () => {
+      const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+      vi.setSystemTime(new Date('2026-12-25T06:10:00Z')); // 2:10 PM in Milagros
+      const one = item(disaster());
+      one.figures.evacuees_recorded = { families: 120, people: 480 };
+      const s = await setup({ url: '/sakuna/disasters/d1', who: everyone(), centres: { managed: MANAGED }, one });
+      await until(() => s.text().includes('Sample flood advisory'));
+      const said = vi.spyOn(TestBed.inject(Toasts), 'info');
+      // 9 PM, on a weak signal: the disaster itself gives no answer, the other parts do.
+      vi.setSystemTime(new Date('2026-12-25T13:00:00Z'));
+      s.api.get.mockRejectedValue(new ApiError(503, 'UNAVAILABLE', 'x'));
+      button(s, 'Print situation now')!.click();
+      await until(() => print.mock.calls.length === 1);
+      expect(lines('.ps-head').at(-1)).toBe(
+        'This disaster could not be read again when this was printed. From 25 Dec, 2:10 PM, and perhaps changed since: the signal level and state, the number of incidents, the imported evacuee lists, the damage figures and the next SitRep.',
+      );
+      const parts = lines('.ps-section');
+      expect(parts).toContain('2 open of 3 linked to this disaster, as read on 25 Dec, 2:10 PM');
+      expect(parts).toContain('As read on 25 Dec, 2:10 PM');
+      expect(parts).toContain(
+        'Evacuees on record (imported lists): 120 families · 480 people, as read on 25 Dec, 2:10 PM, kept apart from the count above',
+      );
+      await until(() => said.mock.calls.length > 0);
+      expect(said.mock.calls[0][0]).toContain('Print it again when the signal is back.');
+      // The signal is back: everything on the sheet is of now.
+      s.api.get.mockResolvedValue(item(disaster({ level: 'signal_4' })));
+      await until(() => button(s, 'Print situation now')?.disabled === false);
+      button(s, 'Print situation now')!.click();
+      await until(() => print.mock.calls.length === 2);
+      expect(lines('.ps-head')[0]).toContain('Signal no. 4');
+      expect(document.querySelector('body > .print-sheet')!.textContent).not.toMatch(OLD);
+      expect(said).toHaveBeenCalledOnce();
+    });
+
+    it('another disaster opened before the reads came back is not printed under the first one’s parts', async () => {
+      const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+      const s = await setup({ url: '/sakuna/disasters/d1', who: everyone(), relief: [op('o1')] });
+      await until(() => s.text().includes('Sample flood advisory'));
+      const page = s.page as unknown as { printing: () => boolean };
+      let answer: (v: DisasterItem) => void = () => {};
+      s.api.get.mockReturnValueOnce(new Promise((r) => (answer = r)));
+      button(s, 'Print situation now')!.click();
+      await until(() => page.printing());
+      s.api.get.mockResolvedValue(item(disaster({ id: 'd2', name: 'Sample storm two' })));
+      await s.go('/sakuna/disasters/d2');
+      await until(() => s.text().includes('Sample storm two'));
+      answer(item(disaster()));
+      await until(() => !page.printing());
+      expect(print).not.toHaveBeenCalled();
+    });
+  });
+
   it('D2 (25 Dec 2026): the Mayor’s sheet says whose relief operations it lists, and that there is none only for the Super Admin', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => {});
     /** The relief part of the sheet, as this person prints it. */

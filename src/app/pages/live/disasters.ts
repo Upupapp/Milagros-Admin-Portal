@@ -696,7 +696,7 @@ export class Disasters {
     const now = read ?? (await this.api.get(id).catch(() => null));
     if (this.id() !== id) return;
     // The list and the count follow, so one more press makes the next one on purpose.
-    if (now) this.item.set(now);
+    if (now) this.showRead(now);
     else
       this.item.update((i) =>
         i?.sitrep && typeof d.count === 'number' ? { ...i, sitrep: { ...i.sitrep, count: Math.max(i.sitrep.count, d.count) } } : i,
@@ -1403,8 +1403,15 @@ export class Disasters {
       return null;
     }
   }
-  /** Its newest read failed, so its own figures are from an earlier one. */
+  /** When this disaster was last read: its own figures (signal, incidents, damage, next SitRep) are as of then. */
+  private readAt = 0;
+  /** Its newest read failed, so those figures are from an earlier one. */
   private readonly oldFigures = signal(false);
+  private showRead(it: DisasterItem) {
+    this.readAt = Date.now();
+    this.oldFigures.set(false);
+    this.item.set(it);
+  }
   /** Reads this disaster again: its figures may be hours old on a page left open. A read that failed keeps those at hand. */
   private async readAgain() {
     const id = this.item()?.disaster.id;
@@ -1416,7 +1423,7 @@ export class Disasters {
     // A change saved meanwhile is newer than this answer.
     if (!fresh || fresh.disaster.version < now.version) return;
     this.ends.remember(fresh.disaster);
-    this.item.set(fresh);
+    this.showRead(fresh);
   }
   /** Mark as completed: asks, and reads what is still open while the question shows. */
   protected readonly checking = signal(false);
@@ -1605,7 +1612,8 @@ export class Disasters {
   /**
    * FI-18: "Print situation now" prints one A4 page for the Mayor. Matrix S S2.69 (25 Dec 2026): everything on it is read
    * again first (the disaster, incidents, center counts, relief, advisories), so an advisory withdrawn or a signal raised
-   * since the page opened is not printed as it was then.
+   * since the page opened is not printed as it was then. E5: when the disaster itself could not be read again, the sheet
+   * says from when its figures are.
    */
   protected readonly printing = signal(false);
   protected async printSituation() {
@@ -1613,25 +1621,27 @@ export class Disasters {
     if (!it || this.printing()) return;
     this.printing.set(true);
     try {
-      const [ops, fresh] = await Promise.all([
+      const [ops] = await Promise.all([
         this.loadRelief(),
-        this.api.get(it.disaster.id).catch(() => null),
+        this.readAgain(),
         this.canCentres() ? this.loadEvacuation() : null,
         this.loadIncidents(),
         this.loadAdvisories(),
       ]);
-      if (fresh && this.item()?.disaster.id === fresh.disaster.id) this.item.set(fresh);
       // Families served, for the newest few operations (one count each; open ones first).
       const relief = ops
         ? await Promise.all(
             ops.slice(0, 6).map(async (op) => ({ op, served: await countHandedOut(this.intakeApi, op.id).catch(() => null) })),
           )
         : null;
-      const cur = this.item() ?? it;
+      // Another disaster was opened meanwhile: its figures don't belong on this one's sheet.
+      if (this.id() !== it.disaster.id) return;
+      const asOf = this.oldFigures() ? this.readAt : null;
       printSheet(
         situationSheet(
           {
-            item: cur,
+            item: this.item() ?? it,
+            asOf,
             incidents: this.incRows(),
             incMore: this.incMore(),
             centres: this.evac(),
@@ -1654,6 +1664,10 @@ export class Disasters {
           this.access.current().role,
         ),
       );
+      if (asOf)
+        this.toasts.info(
+          'This disaster could not be read again, so the sheet says from when its figures are. Print it again when the signal is back.',
+        );
     } finally {
       this.printing.set(false);
     }
@@ -1736,7 +1750,7 @@ export class Disasters {
       if (id) {
         const it = await this.api.get(id);
         this.ends.remember(it.disaster);
-        if (epoch === this.epoch) this.item.set(it);
+        if (epoch === this.epoch) this.showRead(it);
       } else {
         const me = this.access.current();
         const [r, sc] = await Promise.all([
@@ -1865,7 +1879,7 @@ export class Disasters {
       // SitRep line showed "Every 6 hours at Signal no. 3" until the page was reloaded.
       try {
         const fresh = await this.api.get(saved.id);
-        if (this.item()?.disaster.id === saved.id && fresh.disaster.version >= saved.version) this.item.set(fresh);
+        if (this.item()?.disaster.id === saved.id && fresh.disaster.version >= saved.version) this.showRead(fresh);
       } catch {
         /* the saved disaster stays shown */
       }
