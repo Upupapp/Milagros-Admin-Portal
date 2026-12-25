@@ -548,16 +548,16 @@ export class NormalCheckoutPage {
     if (!c) return this.changed.set(null);
     if (this.model.conflict())
       return this.say(
-        'Your departure was not recorded',
+        'The departure was not recorded',
         'The newest records could not be loaded. Check your connection, then try again.',
         true,
       );
     this.refused = null;
     if (c.aggregate.version === was.version)
-      return this.say('Your departure was not recorded', 'The newest records are loaded. ' + this.nextText());
+      return this.say('The departure was not recorded', 'The newest records are loaded. ' + this.nextText());
     this.say(
       'Someone else just updated this family',
-      ['Your departure was not recorded.', this.goneText(was.members), this.nextText()].filter(Boolean).join(' '),
+      ['The departure was not recorded.', this.goneText(was.members), this.nextText()].filter(Boolean).join(' '),
     );
   }
   note(field: 'reported_destination' | 'follow_up_note', status: '' | 'recorded' | 'not_known_or_not_provided', detail = '') {

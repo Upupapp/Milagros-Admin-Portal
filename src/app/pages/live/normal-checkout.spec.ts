@@ -999,7 +999,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     it('someone else changed the family first: says who left, keeps the others ticked and asks again (Kim, 17 Dec 2026)', async () => {
       await refused(childLeft);
       expect(note()!.textContent).toBe(
-        'Someone else just updated this familyYour departure was not recorded. Sample child already left. Check who is leaving, then confirm again.',
+        'Someone else just updated this familyThe departure was not recorded. Sample child already left. Check who is leaving, then confirm again.',
       );
       expect(note()!.querySelector('button')).toBeNull();
       expect((fixture.nativeElement as HTMLElement).querySelector('.warning')).toBeNull();
@@ -1014,7 +1014,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     it('does not blame someone else when the family did not change', async () => {
       await refused(() => undefined);
       expect(note()!.textContent).toBe(
-        'Your departure was not recordedThe newest records are loaded. Check who is leaving, then confirm again.',
+        'The departure was not recordedThe newest records are loaded. Check who is leaving, then confirm again.',
       );
     });
     it('offers Try again only when the newest records could not be loaded', async () => {

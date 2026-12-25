@@ -685,7 +685,7 @@ describe('checkout first-dispatch rejection proof', () => {
       });
     });
     await m.save();
-    expect(m.error()).toBe('Your departure was not recorded.');
+    expect(m.error()).toBe('The departure was not recorded.');
     expect(m.pending()).toBeNull();
     expect(f.store.size).toBe(0);
     expect(m.conflict()).toBe(true);
@@ -1011,6 +1011,19 @@ describe('C1 (25 Dec 2026): what staff read when something did not finish', () =
     vi.spyOn(f.api, 'current').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
     await m.reviewOptions();
     expect(m.error()).toBe('The newest records couldn’t be read. Check your connection, then try again.');
+    m.destroy();
+  });
+  it('a check that is refused says who to ask, not to check again (25 Dec 2026)', async () => {
+    const f = checkoutFixture(),
+      m = await ready(f);
+    f.loseResponse();
+    await m.save();
+    vi.spyOn(f.api, 'receipt').mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'server words'));
+    await m.recover();
+    expect(m.pending()).not.toBeNull();
+    expect(m.error()).toBe(
+      'We still can’t tell if it was saved. You don’t have access to this family’s record now. Ask the Super Admin if you should.',
+    );
     m.destroy();
   });
   it('a family that never opened says so, and someone without access reads who to ask', async () => {

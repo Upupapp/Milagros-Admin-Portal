@@ -355,10 +355,11 @@ export class NormalCheckoutModel {
    * answer (its card on the page says what to do), or a check that can't tell yet.
    */
   private unfinished(doing: 'read' | 'save' | 'check', refused: boolean): string {
-    if (doing === 'check') return 'We still can’t tell if it was saved. Check again in a moment, and don’t record it again.';
-    if (doing === 'save' && this.pending()) return 'No clear answer came back.';
     const why = refused ? 'You don’t have access to this family’s record now. Ask the Super Admin if you should.' : '';
-    if (doing === 'save') return why ? 'Your departure was not recorded. ' + why : 'Your departure was not recorded.';
+    // Checking again never helps someone whose access was taken away (25 Dec 2026).
+    if (doing === 'check') return 'We still can’t tell if it was saved. ' + (why || 'Check again in a moment, and don’t record it again.');
+    if (doing === 'save' && this.pending()) return 'No clear answer came back.';
+    if (doing === 'save') return why ? 'The departure was not recorded. ' + why : 'The departure was not recorded.';
     return (
       why ||
       (this.current()
