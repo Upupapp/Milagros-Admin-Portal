@@ -39,6 +39,7 @@ import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
 import { Icon, initials } from '../core/ui';
 import { describeError } from '../core/api-client';
+import { bringInto, cutOff } from './menu-scroll';
 import { NotificationBell } from './notification-bell';
 import { ToastHost } from './toasts';
 import { BoxLimits } from '../core/box-limit';
@@ -53,14 +54,15 @@ import { Toasts } from '../core/toast';
     <a class="skip" href="#main">Skip to content</a>
     <div class="shell">
       <nav class="side" [class.open]="menuOpen()" id="side" aria-label="Portal sections" (click)="picked($event)">
-        <div class="sidetop">
+        <div class="sidetop" [class.cut]="cut().above">
           <a class="brand" routerLink="/">
             <img src="img/seal.png" alt="Seal of the Municipality of Milagros" width="40" height="40" />
             <span><b>Milagros Admin</b><small>Milagros, Masbate</small></span>
           </a>
-          <!-- Only while the menu is folded (under 60rem) and open over the page. -->
+          <!-- Only while the menu is folded (1000 px and under) and open over the page. -->
           <button #menuShut type="button" class="shutmenu" (click)="closeMenu()"><app-icon name="x" [size]="16" />Close</button>
         </div>
+        <div #sideList class="sidelist"><div class="sideall">
         @for (c of clusters(); track c.label) {
           <div class="cluster">
             <button type="button" class="cluster-head" (click)="toggle(c.label)" [attr.aria-expanded]="c.open">
@@ -82,6 +84,11 @@ import { Toasts } from '../core/toast';
             }
           </div>
         }
+        </div></div>
+        <!-- 25 Dec 2026: the menu stays in place and its list scrolls inside it. This line has its own room under the list,
+             so it never covers a link. It is for the mouse: by keyboard the list follows the focused link, and a press here
+             leaves the focus where it was. -->
+        <button type="button" class="morebelow" tabindex="-1" aria-hidden="true" [class.on]="cut().below" (mousedown)="$event.preventDefault()" (click)="menuDown()">More below<app-icon name="down" [size]="12" /></button>
       </nav>
       @if (menuOpen()) { <div class="shade" aria-hidden="true" (click)="closeMenu()"></div> }
 
@@ -185,8 +192,15 @@ import { Toasts } from '../core/toast';
 
     .skip { position: absolute; left: -9999px; } .skip:focus { left: 12px; top: 12px; z-index: 10; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--white); }
     .shell { min-height: 100vh; display: flex; align-items: stretch; }
-    .side { flex: 0 0 264px; max-width: 264px; min-width: 0; padding: var(--s-4) var(--s-3) var(--s-4); background: var(--white); color: var(--ink); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--s-1); }
-    .sidetop { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); }
+    /* The menu stays in place while the page scrolls, as tall as the window, so a page is only as long as its own content.
+       The name on top and the line under the list keep their room; the list between them scrolls. */
+    .side { flex: 0 0 264px; max-width: 264px; min-width: 0; position: sticky; top: 0; align-self: flex-start; height: 100vh; height: 100dvh; padding: var(--s-4) 0 var(--s-1); background: var(--white); color: var(--ink); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+    .sidetop { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-2); padding: 0 var(--s-3); border-bottom: 1px solid transparent; } .sidetop.cut { border-bottom-color: var(--line); }
+    /* The scrollbar's room is kept, so no label moves when a section opens. A focused link stops short of the edge.
+       Positioned, or the words for screen readers inside it would hang below the menu and make the page longer. */
+    .sidelist { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-gutter: stable; scroll-padding-block: var(--s-6); padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); }
+    .sideall { display: flex; flex-direction: column; gap: var(--s-1); }
+    .morebelow { flex: none; visibility: hidden; display: flex; align-items: center; justify-content: center; gap: var(--s-1); min-height: var(--ctl-sm); margin: 0 var(--s-3); padding: 0; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--brand-700); font-size: var(--fs-xs); font-weight: 500; cursor: pointer; } .morebelow.on { visibility: visible; }
     .shutmenu { display: none; align-items: center; gap: var(--s-1); min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
     .brand { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-2) var(--s-3); text-decoration: none; color: var(--ink); }
     .brand img { border-radius: 50%; background: var(--white); padding: var(--s-0); box-shadow: var(--shadow-sm); }
@@ -224,9 +238,9 @@ import { Toasts } from '../core/toast';
        page beside it never has less than about 700 px, and opens over the page (it used to push the page, and the Menu
        button with it, one screen down). The bell and the chats keep their counts in the top bar at every width. */
     @media (max-width: 1000px) {
-      .side { display: none; position: fixed; inset: 0 auto 0 0; z-index: 70; width: min(20rem, calc(100% - var(--s-8))); max-width: none; overflow-y: auto; overscroll-behavior: contain; border-right: 0; box-shadow: var(--shadow-lift); }
+      .side { display: none; position: fixed; inset: 0 auto 0 0; z-index: 70; width: min(20rem, calc(100% - var(--s-8))); max-width: none; height: auto; border-right: 0; box-shadow: var(--shadow-lift); }
       .side.open { display: flex; }
-      .side > * { flex: none; }
+      .sidelist { overscroll-behavior: contain; }
       .shutmenu { display: inline-flex; }
       .shade { position: fixed; inset: 0; z-index: 69; background: var(--brand-veil); }
       .menu { display: inline-flex; }
@@ -253,6 +267,8 @@ import { Toasts } from '../core/toast';
     .drills a:hover { text-decoration: underline; }
     .drills a.active { color: var(--ink); }
     .drills a + a::before { content: '·'; margin-right: var(--s-3); color: var(--muted); }
+    /* No menu on paper. */
+    @media print { .side, .side.open, .shade, .menu { display: none; } }
   `,
 })
 export class Shell {
@@ -264,10 +280,13 @@ export class Shell {
   protected readonly bar = inject(GroupBar);
   private readonly toasts = inject(Toasts);
   private readonly shut = signal<Record<string, boolean>>({});
-  /** The folded side menu (a window under 60rem) is open over the page. */
+  /** The folded side menu (a window of 1000 px and under) is open over the page. */
   protected readonly menuOpen = signal(false);
   private readonly menuButton = viewChild<ElementRef<HTMLElement>>('menuButton');
   private readonly menuShut = viewChild<ElementRef<HTMLElement>>('menuShut');
+  private readonly sideList = viewChild<ElementRef<HTMLElement>>('sideList');
+  /** The menu's list goes on above or below what shows (menu-scroll.ts). */
+  protected readonly cut = signal({ above: false, below: false }, { equal: (a, b) => a.above === b.above && a.below === b.below });
   protected readonly menuLink = MENU_LINK;
   private readonly outlet = viewChild(RouterOutlet);
   private readonly outlets = inject(ChildrenOutletContexts);
@@ -477,6 +496,21 @@ export class Shell {
       if (next !== path && trigger !== 'popstate' && canScroll()) window.scrollTo({ top: 0, left: 0 });
       path = next;
     });
+    // The menu shows the open page's own link when the portal loads, when the page changes and when the pinned disasters
+    // arrive above it. A change of filter in the address is the same page and leaves the menu alone.
+    const page = computed(() => pathOf(this.url() ?? '') + ' ' + this.activeEntry());
+    const pins = computed(() =>
+      this.pinnedDisasters
+        .shown()
+        .map((d) => d.id)
+        .join(),
+    );
+    effect(() => {
+      page();
+      pins();
+      untracked(() => afterNextRender(() => this.showOwnLink(), { injector: this.injector }));
+    });
+    afterNextRender(() => this.watchMenu());
     // Owner (17 Dec 2026): the Super Admin is never stuck in a relief flow. On a relief page the portal makes sure
     // they hold every relief office, warehouse and review assignment (core/super-admin-relief.ts), then opens the
     // page again so it reads with them.
@@ -494,10 +528,45 @@ export class Shell {
     });
   }
 
+  /** The menu's scrolling is read here, not in the template: a scroll redraws nothing unless a sign comes or goes. */
+  private watchMenu() {
+    const list = this.sideList()?.nativeElement;
+    if (!list || this.gone) return;
+    const read = () => this.cut.set(cutOff(list));
+    list.addEventListener('scroll', read, { passive: true });
+    if (typeof ResizeObserver === 'undefined') return;
+    // The window got shorter, a section opened or the pinned disasters arrived.
+    const seen = new ResizeObserver(read);
+    seen.observe(list);
+    if (list.firstElementChild) seen.observe(list.firstElementChild);
+    this.injector.get(DestroyRef).onDestroy(() => seen.disconnect());
+  }
+  /** Brings the open page's own link into view in the menu; a link already in view moves nothing. */
+  private showOwnLink() {
+    const list = this.sideList()?.nativeElement;
+    // Folded away, the menu has no height: it is asked again when it opens.
+    if (!list?.clientHeight) return;
+    const own =
+      list.querySelector<HTMLElement>('ul a[aria-current="page"]') ?? list.querySelector<HTMLElement>('a.tab[aria-current="page"]');
+    if (own) bringInto(list, own);
+    this.cut.set(cutOff(list));
+  }
+  /** "More below" under the menu's list: most of a list further down. */
+  protected menuDown() {
+    const list = this.sideList()?.nativeElement;
+    if (list) list.scrollTop += list.clientHeight * 0.8;
+  }
+
   /** The Menu button: the menu opens over the page and the keyboard goes into it. */
   protected openMenu() {
     this.menuOpen.set(true);
-    afterNextRender(() => this.menuShut()?.nativeElement.focus(), { injector: this.injector });
+    afterNextRender(
+      () => {
+        this.menuShut()?.nativeElement.focus();
+        this.showOwnLink();
+      },
+      { injector: this.injector },
+    );
   }
   /** Close, Escape, a press beside the menu or a chosen page: the keyboard is back on the Menu button. */
   protected closeMenu() {
@@ -531,8 +600,19 @@ export class Shell {
     if (!(await this.injector.get(SuperAdminRelief).ensure()) || this.gone) return;
     this.toasts.success('As Super Admin you can work in every relief office, warehouse and program.');
     if (this.router.url !== url) return;
+    // The menu passes by the first page and back: it stays where the person had it.
+    const at = this.sideList()?.nativeElement.scrollTop ?? 0;
     await this.router.navigateByUrl('/', { skipLocationChange: true });
     await this.router.navigateByUrl(url);
+    if (this.gone) return;
+    afterNextRender(
+      () => {
+        const list = this.sideList()?.nativeElement;
+        if (list) list.scrollTop = at;
+        this.showOwnLink();
+      },
+      { injector: this.injector },
+    );
   }
 
   private async askUnread(force: boolean) {

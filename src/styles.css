@@ -156,6 +156,11 @@ html,
 body {
   margin: 0;
 }
+/* A short page has no scrollbar now that the side menu scrolls by itself (25 Dec 2026). The scrollbar's room is kept, so
+   nothing moves sideways when a page's list arrives and makes it long. */
+html:has(app-shell) {
+  scrollbar-gutter: stable;
+}
 body {
   font-family: 'Inter', system-ui, sans-serif;
   font-size: var(--fs-md);

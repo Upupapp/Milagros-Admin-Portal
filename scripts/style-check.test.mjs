@@ -126,3 +126,21 @@ test('a phone preview keeps its size however long its words are', () => {
     [],
   );
 });
+
+// Owner (25 Dec 2026): no blank space under a short page. The menu was part of the page and 1,258 px tall, so every page was
+// at least that long. It stays in place as tall as the window, and its list scrolls inside it.
+test('the side menu never makes a page longer, and is not printed', () => {
+  const shell = readFileSync('src/app/layout/shell.ts', 'utf8');
+  const side = shell.match(/^ {4}\.side \{([^}]*)\}/m)[1];
+  assert.match(side, /position: sticky; top: 0; align-self: flex-start;/);
+  assert.match(side, /height: 100dvh/);
+  const list = shell.match(/^ {4}\.sidelist \{([^}]*)\}/m)[1];
+  // Positioned, or the hidden words for screen readers hang below the menu and lengthen the page all the same.
+  assert.match(list, /position: relative/);
+  assert.match(list, /min-height: 0; overflow: hidden auto/);
+  // A link reached by Tab stops short of the list's edge.
+  assert.match(list, /scroll-padding-block/);
+  assert.match(shell, /@media print \{ \.side, \.side\.open, [^}]*display: none/);
+  // Without its scrollbar a short page would be wider, and everything would move when its list arrives.
+  assert.match(tokens, /html:has\(app-shell\) \{\s*scrollbar-gutter: stable;/);
+});
