@@ -10,7 +10,7 @@ import { barangayName, bareBarangay } from '../../core/barangays';
 import { TallyBook, matchesTally, tallyRows, warehousesHolding, type ItemRow } from '../../core/relief-stock-tally';
 import { warehouseInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
-import { OfficeAssignmentHint } from './office-access';
+import { OfficeAssignmentHint } from './office-hint';
 import { ActionMenu } from './report-kit';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { STOCK_BASE } from './stock-list';

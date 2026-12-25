@@ -1,6 +1,6 @@
 @if(missing()){<app-not-here what="family" why="It may have been removed, or the link may be wrong." to="/sakuna/evacuee-monitoring" label="Back to evacuees" />}@else{<app-page-frame [tab]="tab" active="evacuee-monitoring" [board]="true" [live]="true" [title]="title" [figures]="figures()" icon="home"
   desc="Registered families, how they prepare and what they received.">
-  @if(can('Register evacuees')){<a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring/checkin"><app-icon name="plus" [size]="16" />Check in a family</a>}
+  @if(maySearch()){<a inBanner class="btn light" routerLink="/sakuna/evacuee-monitoring/checkin"><app-icon name="plus" [size]="16" />Check in a family</a>}
 </app-page-frame>
 <app-board-tabs label="Evacuation centers sections" [tabs]="chips()" selected="/sakuna/evacuee-monitoring" />}
 @if(working()){<p role="status">Working…</p>}@if(error()){<p class="note bad" role="alert" data-reveal tabindex="-1">{{error()}}</p>}@if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}

@@ -595,8 +595,8 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.text()).toContain('shows only records from the offices assigned to you, and you have none yet');
     expect(t.text()).not.toContain('No advisory is reaching residents');
     expect(t.text()).not.toContain('No advisory is in effect');
-    // Option A (owner, 19 Dec 2026): offices come with the role, or are set for one person under Offices.
-    expect(t.text()).toContain('Ask an administrator for an office: it comes with your role');
+    // Nobody sets their own office (26 Dec 2026): whom to ask, and for what.
+    expect(t.text()).toContain('Ask the Super Admin to set your office for Advisories & alerts, in Admin users under Offices.');
     expect(t.body.querySelectorAll('.bfigs .bfig').length).toBe(0);
   });
 

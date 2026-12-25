@@ -11,7 +11,7 @@ import { dateTime, manilaDay } from '../../core/dates';
 import { printSheet } from '../../core/print';
 import { Icon } from '../../core/ui';
 import { ListState } from '../live/live-bits';
-import { OfficeAssignmentHint } from '../live/office-access';
+import { OfficeAssignmentHint } from '../live/office-hint';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
 import { BOARD_STYLES, BoardTab, BoardTabs } from './board-kit';
