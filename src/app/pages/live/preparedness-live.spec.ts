@@ -336,6 +336,25 @@ describe('plain staff wording (flow 04, 10 Dec 2026)', () => {
     expect(text).not.toContain('Asia/Manila');
     expect(text).not.toContain('not supplied');
   });
+
+  it('C8 (25 Dec 2026): a long answer in the recorded evidence is shown whole, never cut after two lines', async () => {
+    const b = bundle();
+    b.assessment.hazard = 'Storm surge along the shore, river flooding after two days of rain, and landslides above the school road';
+    const api = { get: vi.fn().mockResolvedValue(b), history: noHistory(), identity: signedInAs(null) };
+    const { h, current } = await setup(api);
+    // Someone who only views reads the evidence in the tiles, where there is no form that shows the rest.
+    current.set({ ...actor, tabs: { sakuna: { subs: ['barangay-preparedness'], items: { 'Barangay preparedness': ['View'] } } } });
+    const answers = () => Array.from((h.routeNativeElement as HTMLElement).querySelectorAll('.tiles dd')).map((d) => d.textContent);
+    await until(
+      () => answers().length > 0,
+      () => h.detectChanges(),
+    );
+    expect(answers()).toContain(b.assessment.hazard);
+    const css = ((LivePreparednessPage as unknown as { ɵcmp: { styles: string[] } }).ɵcmp.styles ?? []).join('\n');
+    const rule = /\.tiles\[[^\]]+\]\s+dd\[[^\]]+\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toContain('overflow-wrap');
+    expect(rule).not.toMatch(/line-clamp|overflow:\s*hidden/);
+  });
 });
 describe('E2E 10 Dec 2026 bug 3: a refused validation keeps the page and the step', () => {
   it('shows INDEPENDENT_VALIDATION_REQUIRED in the Validate step; the record, draft and steps stay', async () => {
