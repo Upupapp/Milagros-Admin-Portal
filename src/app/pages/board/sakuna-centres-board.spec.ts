@@ -109,6 +109,7 @@ describe('FI-50 Centers board: which centers can take people now', () => {
           },
         };
       const m = /^\/staff\/centre-readiness\/(c\d)$/.exec(c.path);
+      if (m && served[m[1]] === 'down') return { status: 503, body: { error: { code: 'INTERNAL', message: 'x' } } };
       if (m && served[m[1]] === null) return { status: 403, body: { error: { code: 'READINESS_MEMBER_SCOPE', message: 'x' } } };
       if (m)
         return {
@@ -138,7 +139,7 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     const settle = (ready: () => boolean) => until(ready, () => harness.detectChanges());
     const names = () => Array.from(body.querySelectorAll('main .ccard h2')).map((h) => h.textContent!.trim());
     const select = () => body.querySelector('main select[aria-label="Filter by status"]') as HTMLSelectElement;
-    return { harness, body, settle, names, select };
+    return { harness, body, settle, names, select, served };
   }
 
   it('reads an approval as lapsed once its setup or count changed, or while it is approved again', () => {
@@ -296,6 +297,25 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     expect(card.textContent).toContain('The center’s profile changed after its Setup was made.');
     const again = Array.from(card.querySelectorAll('.cacts a')).map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
     expect(again).toEqual([['Send for approval again', '/sakuna/evacuation-centres/profile/c2']]);
+  });
+
+  it('CG20g (25 Dec 2026): a count on its way reads so, and one that didn’t come can be tried again', async () => {
+    const t = await open('/sakuna/evacuation-centres', undefined, { c4: 'down' });
+    const card = (name: string) =>
+      Array.from(t.body.querySelectorAll('main .ccard')).find((c) => c.querySelector('h2')!.textContent!.includes(name))!;
+    const again = () =>
+      Array.from(t.body.querySelectorAll('main button')).find((b) => b.textContent!.trim() === 'Try again') as HTMLButtonElement;
+    await t.settle(() => !!again());
+    expect(t.body.textContent).toContain('The count of 1 center could not be read, so the places used leave it out.');
+    expect(card('Four').textContent).toContain('Not counted · 20 places');
+    t.served['c4'] = records['c4'];
+    again().click();
+    await t.settle(() => t.names().length === 4 && card('Four').textContent!.includes('Reading the count…'));
+    expect(card('Four').textContent).toContain('Reading its readiness…');
+    expect(card('Four').textContent).not.toContain('not shown');
+    await t.settle(() => card('Four').textContent!.includes('of 20 · 100%'));
+    expect(again()).toBeUndefined();
+    expect(t.body.textContent).not.toContain('could not be read');
   });
 
   it('EC-2 (25 Dec 2026): people inside are counted from the saved count when the list can’t be read; an unread record says so', async () => {

@@ -588,6 +588,12 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(el().querySelector('form[aria-labelledby="ci-need"] input[aria-required="true"]')!.getAttribute('maxlength')).toBe('1000');
     page.saveNeeds();
     expect(page.needsProblem()).toBe('Medical support: say what help is needed.');
+    // Beside the box it is about, and gone once something is typed there.
+    f.detectChanges();
+    expect(el().querySelector('.dlg .note.bad')!.previousElementSibling!.querySelector('input[aria-required="true"]')).not.toBeNull();
+    page.setNeed('medical', { help: 'S' });
+    f.detectChanges();
+    expect(el().querySelector('.dlg .note.bad')).toBeNull();
     page.setNeed('medical', { help: 'Daily medicine' });
     page.saveNeeds();
     await shows('Medical support: Daily medicine');

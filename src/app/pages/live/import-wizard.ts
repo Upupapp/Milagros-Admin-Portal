@@ -104,7 +104,7 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
           @if (cfg(); as c) {
             <p class="wrap" style="gap: var(--s-2); align-items: center">
               <button type="button" class="btn small" [disabled]="busy()" (click)="downloadTemplate()">Download the template</button>
-              <span class="muted">Excel file with the columns, two example rows and instructions. Your own file works too: you match its columns next.</span>
+              <span class="muted">{{ c.kind === 'evacuees' ? 'The LGU’s Pre-Disaster Profile form, empty, as an Excel file.' : 'Excel file with the columns, two example rows and instructions.' }} Your own file works too: you match its columns next.</span>
             </p>
             @if (c.needsDisaster) {
               <p class="muted" id="iw-where">The list is added to the disaster you choose, and shows on that disaster’s Evacuee lists tab. Importing it does not start a disaster record.</p>

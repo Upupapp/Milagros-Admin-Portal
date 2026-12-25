@@ -133,6 +133,9 @@ export class EvacueeNeeds {
         ? { value: fmt(m.capacity_residual_people), say: '' }
         : { value: '', say: m ? 'Not recorded' : !loading && blockState(this.reply()?.managed) === 'unavailable' ? 'Not available' : wait };
     const latest = 'This needs the latest server';
+    // Staff of a barangay read their own barangay's figures; without its name they read as the whole town's.
+    const mine = this.access.current().scope,
+      own = Array.isArray(mine) && mine.length ? (mine.length === 1 ? mine[0]! : 'your barangays') : '';
     const inside = canOpenSub(this.access.current(), 'sakuna', 'evacuee-monitoring')
       ? { link: EVACUEES as string | null, query: { status: 'inside' } as Record<string, string> | null }
       : { link: null, query: null };
@@ -142,7 +145,7 @@ export class EvacueeNeeds {
         icon: 'home',
         tone: 'tone-brand-soft',
         ...open,
-        note: open.say === 'Not available' ? latest : 'With people checked in',
+        note: open.say === 'Not available' ? latest : own ? 'With people checked in, in ' + own : 'With people checked in',
         // FI-19 (24 Dec 2026): the centers with people inside, as counted (the board's ?status=in-use). The board opens
         // with Center profiles only (centresEntryGuard; live run H2.ADM.2, 25 Dec 2026).
         link: canOpenSub(this.access.current(), 'sakuna', 'centre-profiles') ? '/sakuna/evacuation-centres' : null,
@@ -163,7 +166,7 @@ export class EvacueeNeeds {
         icon: 'home',
         tone: 'tone-gold',
         ...left,
-        note: 'Places left in all approved centers',
+        note: own ? 'Places left in the approved centers of ' + own : 'Places left in all approved centers',
         // FI-19: the centers that can take people now (FI-50's filter on the board).
         link: canOpenSub(this.access.current(), 'sakuna', 'centre-profiles') ? '/sakuna/evacuation-centres' : null,
         query: { status: 'can-take' } as Record<string, string> | null,

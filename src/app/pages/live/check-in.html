@@ -194,10 +194,11 @@
     <div class="scrim" (click)="dismissNeeds()"></div>
     <form class="dlg" role="dialog" aria-modal="true" aria-labelledby="ci-need" appDialog (dismiss)="dismissNeeds()" (ngSubmit)="saveNeeds()">
       <div class="t"><h2 id="ci-need" tabindex="-1" data-dialog-start>What does {{ given(needsFor()) }} need?</h2><span>Saved to the family’s record. Don’t write a diagnosis.</span></div>
-      @if (needsProblem()) { <p class="note bad" role="alert">{{ needsProblem() }}</p> }
       @for (k of kinds; track k) {
         <div class="two"><label class="field">{{ needLabels[k] }}<select [name]="'ci-n-' + k" [ngModel]="f[k].status" (ngModelChange)="setNeed(k, { status: $event })"><option value="none">No help needed</option><option value="required">Needs help</option></select></label>
         @if (f[k].status === 'required') { <label class="field">What help?<span class="req-mark" aria-hidden="true">*</span><input [name]="'ci-h-' + k" aria-required="true" maxlength="1000" autocomplete="off" placeholder="e.g. wheelchair, someone to assist" [ngModel]="f[k].help" (ngModelChange)="setNeed(k, { help: $event })" /></label> }</div>
+        <!-- 25 Dec 2026: beside the box it is about; at the top it was a phone's half screen away from it. -->
+        @if (needsGap() === k) { <p class="note bad" role="alert">{{ needsProblem() }}</p> }
       }
       <div class="foot"><button type="button" class="btn" (click)="dismissNeeds()">Cancel</button><button type="submit" class="btn primary">Save</button></div>
     </form>

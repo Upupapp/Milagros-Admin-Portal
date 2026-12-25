@@ -339,6 +339,8 @@ export class CheckInPage {
   readonly needsFor = signal('');
   readonly needsForm = signal<Needs | null>(null);
   readonly needsProblem = signal('');
+  /** The need whose "What help?" is still empty, for that message. */
+  readonly needsGap = signal<NeedKind | ''>('');
   readonly recording = signal(false);
   readonly problem = signal('');
   readonly done = signal<Done | null>(null);
@@ -1171,12 +1173,14 @@ export class CheckInPage {
       return a && a.status !== 'unknown' ? { status: a.status, help: a.help } : { status: 'none', help: '' };
     };
     this.needsProblem.set('');
+    this.needsGap.set('');
     const form = { medical: of('medical'), mobility: of('mobility'), assisted: of('assisted') };
     this.needsAtOpen = JSON.stringify(form);
     this.needsForm.set(form);
     this.needsFor.set(id);
   }
   setNeed(kind: NeedKind, change: Partial<NeedAnswer>) {
+    if (this.needsGap() === kind) this.needsGap.set('');
     this.needsForm.update((f) => f && { ...f, [kind]: { ...f[kind], ...change } });
   }
   /** Escape, Cancel or a press beside the box: what was typed or chosen in it is asked about first. */
@@ -1198,6 +1202,7 @@ export class CheckInPage {
     const f = this.needsForm();
     if (!f) return;
     const gap = NEED_KINDS.find((k) => f[k].status === 'required' && !f[k].help.trim());
+    this.needsGap.set(gap ?? '');
     if (gap) return this.needsProblem.set(NEED_LABELS[gap] + ': say what help is needed.');
     const id = this.needsFor();
     this.answers.update((a) => ({ ...a, [id]: f }));

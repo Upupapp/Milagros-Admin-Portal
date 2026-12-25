@@ -201,7 +201,7 @@ type View = 'grid' | 'list' | 'map';
       </div>
     </div>
     <app-barangay-chips [options]="brgyOptions()" />
-    @if (countsNote()) { <p class="notice warn" role="status">{{ countsNote() }}</p> }
+    @if (countsNote()) { <p class="notice warn" role="status">{{ countsNote() }}@if (countsFailed()) { <button type="button" class="btn small" [disabled]="counting()" (click)="load()">Try again</button> }</p> }
     <app-list-state [loading]="loading()" [error]="error()" [count]="shown().length" what="evacuation centers"
       [empty]="emptyText()" [icon]="cards().length ? 'sliders' : 'building'"
       [hint]="cards().length ? '' : 'Centers you add show up here.'" (retry)="load()" />
@@ -345,6 +345,8 @@ export class SakunaCentresBoard {
   protected readonly loading = signal(false);
   protected readonly error = signal('');
   protected readonly countsNote = signal('');
+  /** Some counts didn't come (not refused): Try again reads them once more. */
+  protected readonly countsFailed = signal(false);
   /** The people inside are still being read: printing waits for them. */
   protected readonly counting = signal(false);
   protected readonly status = signal('');
@@ -470,9 +472,11 @@ export class SakunaCentresBoard {
       ? 'Loading…'
       : !this.canCount()
         ? 'People inside are counted under Center readiness, which your access does not include.'
-        : this.inBrgy().length < this.cards().length
-          ? 'No center in the chosen barangays has a readiness count yet.'
-          : 'No center has a readiness count yet.';
+        : this.counting()
+          ? 'Reading the count of each center…'
+          : this.inBrgy().length < this.cards().length
+            ? 'No center in the chosen barangays has a readiness count yet.'
+            : 'No center has a readiness count yet.';
     return {
       known: known.length > 0,
       present,
@@ -496,7 +500,11 @@ export class SakunaCentresBoard {
       lat: c.lat,
       lng: c.lng,
       inside: c.counts ? this.inside(c) : '',
-      ofShort: c.counts ? '/ ' + (c.capacity ? this.fmt(c.capacity) : 'capacity not recorded') : 'Not counted',
+      ofShort: c.counts
+        ? '/ ' + (c.capacity ? this.fmt(c.capacity) : 'capacity not recorded')
+        : this.readingCount(c)
+          ? 'Reading the count…'
+          : 'Not counted',
       usedPct: this.usedPct(c),
       heldPct: this.heldPct(c),
       band: this.bandTone(c),
@@ -544,6 +552,7 @@ export class SakunaCentresBoard {
     this.loading.set(true);
     this.error.set('');
     this.countsNote.set('');
+    this.countsFailed.set(false);
     try {
       const [rows, refs] = await Promise.all([
         this.allProfiles(abort.signal),
@@ -606,11 +615,14 @@ export class SakunaCentresBoard {
       const want = this.cards()
         .filter((c) => !ids.size || ids.has(c.id))
         .slice(0, MAX_COUNTS);
+      let unread = 0;
       const views = await Promise.all(
         want.map(async (c) => {
           try {
             return [c.id, await this.readiness.get(c.id, signal)] as const;
-          } catch {
+          } catch (e) {
+            // One the server refuses isn't this person's to count; any other failure can be tried again.
+            if (!(e instanceof ApiError) || ![403, 404].includes(e.status)) unread++;
             return [c.id, null] as const;
           }
         }),
@@ -638,14 +650,24 @@ export class SakunaCentresBoard {
         }),
       );
       const missing = this.cards().length - got.filter(([, n]) => !!n).length;
-      if (missing > 0 && got.some(([, n]) => !!n))
+      if (unread) {
+        this.countsFailed.set(true);
+        this.countsNote.set(
+          (unread === 1 ? 'The count of 1 center' : 'The counts of ' + unread + ' centers') +
+            ' could not be read, so the places used leave ' +
+            (unread === 1 ? 'it' : 'them') +
+            ' out.',
+        );
+      } else if (missing > 0 && got.some(([, n]) => !!n))
         this.countsNote.set(
           missing === 1
             ? '1 center has no readiness count, so it is left out of the places used.'
             : missing + ' centers have no readiness count, so they are left out of the places used.',
         );
     } catch (e) {
-      if (epoch === this.epoch && !signal.aborted) this.countsNote.set('The people inside could not be read. ' + describeError(e));
+      if (epoch !== this.epoch || signal.aborted) return;
+      this.countsFailed.set(true);
+      this.countsNote.set('The people inside could not be read. ' + describeError(e));
     }
   }
 
@@ -788,13 +810,19 @@ export class SakunaCentresBoard {
   protected inside(c: Card) {
     return c.counts ? this.fmt(c.counts.present) : '–';
   }
+  /** Its count is still on the way: it read "Not counted" and "not shown" for as long as a slow line took. */
+  private readingCount(c: Card) {
+    return !c.counts && !c.uncounted && this.counting() && this.canCount();
+  }
   /** "of 600 · 69%", "· capacity not recorded", or why there is no count. */
   protected ofText(c: Card) {
+    if (this.readingCount(c)) return 'Reading the count…';
     if (!c.counts) return c.capacity ? 'Not counted · ' + this.fmt(c.capacity) + ' places' : 'Not counted';
     return c.capacity ? 'of ' + this.fmt(c.capacity) + ' · ' + this.pct(c) + '%' : '· capacity not recorded';
   }
   protected sub(c: Card) {
     // EC-2 (25 Dec 2026): a record that wasn't read, or whose count is private, says nothing about who is inside.
+    if (this.readingCount(c)) return c.capacity ? this.fmt(c.capacity) + ' places' : 'No capacity on record';
     if (!c.counts && !c.uncounted) return 'People inside not shown';
     if (!c.counts) return c.capacity ? 'No one checked in on record' : 'No capacity on record';
     const f = c.counts.present_families,
@@ -814,7 +842,7 @@ export class SakunaCentresBoard {
     if (c.approved === false) return 'Readiness not approved';
     if (c.counts && c.counts.present === 0 && c.counts.reserved === 0) return 'No one inside';
     if (c.updated) return 'Updated ' + dayTime(c.updated);
-    return c.approved === null ? 'Readiness not shown' : 'Readiness approved';
+    return c.approved === null ? (this.readingCount(c) ? 'Reading its readiness…' : 'Readiness not shown') : 'Readiness approved';
   }
   /**
    * Check in only where readiness is approved and in force, and the center takes people (Open or Standby). FI-50: a

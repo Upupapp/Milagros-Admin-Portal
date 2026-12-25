@@ -119,7 +119,7 @@ export class FamilyRecordCapture {
       this.message.set('This is not a supported family record reference. Use the readable reference or manual family review.');
       return;
     }
-    this.message.set('Code read. Choose the current office and check the family record explicitly.');
+    this.message.set('Code read.');
     this.decoded.emit(text);
   }
   async readImage(event: Event) {
