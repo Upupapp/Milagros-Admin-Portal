@@ -119,7 +119,6 @@
   }
   .dtable table.wide td.num {
     font-size: var(--fs-sm);
-    text-align: right;
   }
 }
 .lnk {

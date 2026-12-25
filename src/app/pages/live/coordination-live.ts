@@ -1266,7 +1266,7 @@ export class LiveCoordinationPage {
   }
   /** The same in the parts a narrow column may break it at: a website after each slash, never inside a word (look check, 25 Dec 2026). */
   phoneParts(c: CoordinationContact) {
-    return this.phoneText(c).split(/(?<=\/)(?!\/)/);
+    return this.phoneText(c).match(/[^/]+\/*|\/+/g) ?? [];
   }
   /*
    * The phone is a copy of the app's Public contact page (Milagros-Mobile contact_list_parts.dart ContactDetailCard,
