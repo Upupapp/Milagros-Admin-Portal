@@ -1052,7 +1052,13 @@ export class LiveDamagePage {
   };
   /** Writes the address without opening a page. The page's place in the browser's history stays, so Back still counts right. */
   private setAddress(link: string[]) {
-    this.location.replaceState(link.join('/'), '', this.location.getState());
+    this.placed = link.join('/');
+    this.location.replaceState(this.placed, '', this.location.getState());
+  }
+  private placed = '';
+  /** The address written above is this page, though the router doesn't know it (`leaveTyped`). */
+  here(url: string) {
+    return !!this.placed && url === this.placed;
   }
   /** Starts another assessment while one made on this page is still open (the address already says "capture"). */
   startNew() {

@@ -145,7 +145,7 @@ export class TypedWork<T extends object = object> {
       const base = JSON.parse(this.baseline || this.now()) as Plain;
       for (const k of own) if (k in was) base[k] = was[k];
       this.baseline = JSON.stringify(base);
-      if (dirty || this.now() !== this.baseline) this.touch();
+      if (this.now() !== this.baseline) this.touch();
     };
   }
   /** Before the page clears itself: what was typed is held for this person and this form. */
@@ -221,9 +221,17 @@ export function typedPart(read: () => unknown) {
 /** Nobody is signed in: the session ended or the person signed out. No question then; the page has already cleared. */
 export const signedOut = (): boolean => inject(AccessService).signedIn?.() === null;
 
-/** The route's guard for a page with `typed`. */
-export const leaveTyped: CanDeactivateFn<{ readonly typed: { leave(): boolean; keep(): void } }> = (c) => {
+/**
+ * The route's guard for a page with `typed`. `here`: whether an address the page wrote itself is this page (a new record's own
+ * address after its first save). After Back and "stay" the browser returns to that address, which the router takes for
+ * another page: nothing is left, so nobody is asked a second time.
+ */
+export const leaveTyped: CanDeactivateFn<{
+  readonly typed: { leave(): boolean; keep(): void };
+  here?(url: string): boolean;
+}> = (c, _route, state, next) => {
   if (!c?.typed) return true;
+  if (next && next.url !== state?.url && c.here?.(next.url)) return false;
   if (!signedOut()) return c.typed.leave();
   c.typed.keep();
   return true;

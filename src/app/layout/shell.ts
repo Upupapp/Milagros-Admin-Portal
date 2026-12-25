@@ -530,9 +530,17 @@ export class Shell {
     if (this.gone) return;
     if (!(await this.injector.get(SuperAdminRelief).ensure()) || this.gone) return;
     this.toasts.success('As Super Admin you can work in every relief office, warehouse and program.');
-    if (this.router.url !== url) return;
+    // What is being typed there stays, and is not asked about: the next relief page reads with the new access.
+    if (this.router.url !== url || this.typedOnPage()) return;
     await this.router.navigateByUrl('/', { skipLocationChange: true });
     await this.router.navigateByUrl(url);
+  }
+
+  /** Something typed on the open page isn't saved yet: its one question knows (core/typed-work.ts), or the page's own. */
+  private typedOnPage(): boolean {
+    const outlet = this.outlet(),
+      page = outlet?.isActivated ? (outlet.component as { typed?: { dirty?(): boolean }; unsaved?(): unknown }) : null;
+    return !!page?.typed?.dirty?.() || page?.unsaved?.() === true;
   }
 
   private async askUnread(force: boolean) {

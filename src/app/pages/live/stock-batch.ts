@@ -225,7 +225,11 @@ export class StockBatchPage {
   private readonly route = inject(ActivatedRoute);
   private readonly expiry = viewChild(BatchExpiry);
   /** Leaving asks first when the expiry was filled in and not saved (`leaveTyped`). */
-  readonly typed = { leave: () => this.expiry()?.typed.leave() ?? true, keep: () => this.expiry()?.typed.keep() };
+  readonly typed = {
+    dirty: () => this.expiry()?.typed.dirty() ?? false,
+    leave: () => this.expiry()?.typed.leave() ?? true,
+    keep: () => this.expiry()?.typed.keep(),
+  };
   protected readonly base = STOCK_BASE;
   protected readonly batchName = batchName;
   protected readonly expires = expiryText;

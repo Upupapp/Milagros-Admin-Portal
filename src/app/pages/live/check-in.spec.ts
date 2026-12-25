@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
+import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
@@ -710,8 +711,11 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     page.dismissNeeds();
     expect(page.needsFor()).toBe('');
     expect(ask).not.toHaveBeenCalled();
-    page.openNeeds('juan');
-    page.setNeed('medical', { status: 'required', help: 'Daily medicine' });
+    // The box opens filled in with what is known: only a change in it is the person's.
+    asTyped(el(), () => page.openNeeds('juan'));
+    expect(page.typed.leave()).toBe(true);
+    asTyped(el(), () => page.setNeed('medical', { status: 'required', help: 'Daily medicine' }));
+    expect(page.typed.leave()).toBe(false);
     page.dismissNeeds();
     expect(ask).toHaveBeenLastCalledWith('Close and discard what you entered about their needs?');
     expect(page.needsFor()).toBe('juan');

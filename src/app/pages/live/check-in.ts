@@ -308,7 +308,7 @@ export class CheckInPage {
       room: this.roomChoice(),
       check: this.source(),
       here: this.inPerson(),
-      needs: [this.noneNeeds(), this.answers(), this.needsForm()],
+      needs: [this.noneNeeds(), this.answers(), this.needsTyped()],
       adding: !!this.addBox()?.hasTyped(),
     }),
     ask: 'This check-in isn’t recorded yet. Leave this family and discard what you entered?',
@@ -1024,10 +1024,15 @@ export class CheckInPage {
   }
   /** Escape, Cancel or a press beside the box: what was typed or chosen in it is asked about first. */
   dismissNeeds() {
-    if (JSON.stringify(this.needsForm()) !== this.needsAtOpen && !confirm('Close and discard what you entered about their needs?')) return;
+    if (this.needsTyped() && !confirm('Close and discard what you entered about their needs?')) return;
     this.closeNeeds();
   }
   private needsAtOpen = '';
+  /** The open needs box once something in it was changed: it opens filled in with what is known, which nobody typed. */
+  private needsTyped(): Needs | null {
+    const f = this.needsForm();
+    return JSON.stringify(f) === this.needsAtOpen ? null : f;
+  }
   private closeNeeds() {
     this.needsFor.set('');
     this.needsForm.set(null);

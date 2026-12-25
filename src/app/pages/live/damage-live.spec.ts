@@ -1035,6 +1035,9 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     expect(await x.page.save()).toBe(true);
     expect(location.path()).toBe('/sakuna/damage-and-needs/capture/assessment-id');
     expect(location.getState()).toEqual(place);
+    // The router doesn't know that address: the page tells its leave question that nothing is left there.
+    expect(x.page.here('/sakuna/damage-and-needs/capture/assessment-id')).toBe(true);
+    expect(x.page.here('/sakuna/damage-and-needs/capture/other-id')).toBe(false);
     // Saved: it is kept, and opens again as it was.
     expect(x.page.typed.leave()).toBe(true);
     ask.mockRestore();

@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { until } from '../../testing/until';
 import { AccessService } from '../core/access';
 import { keepSearch } from '../core/list-search';
+import { SuperAdminRelief } from '../core/super-admin-relief';
 import { leaveTyped, typedWork } from '../core/typed-work';
 import { DialogKeys } from '../pages/dialog';
 import { GroupRow } from '../pages/group-row';
@@ -149,6 +150,21 @@ describe('the side menu’s link of the page already open', () => {
     expect(ask).toHaveBeenLastCalledWith('Leave this page?');
     expect(FormPage.open.words()).toBe('');
     await see(() => document.activeElement === el.querySelector('#main'));
+  });
+  it('relief access given for the first time reads the page again, but never over something typed on it', async () => {
+    TestBed.overrideProvider(SuperAdminRelief, { useValue: { ensure: async () => true } });
+    const { router, harness } = await open(FORM),
+      shell = harness.routeDebugElement!.componentInstance as Shell,
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    FormPage.open.type('Sample');
+    await shell['openReliefToSuperAdmin'](FORM);
+    expect(ask).not.toHaveBeenCalled();
+    expect(FormPage.made).toBe(1);
+    expect(FormPage.open.words()).toBe('Sample');
+    FormPage.open.typed.settled();
+    await shell['openReliefToSuperAdmin'](FORM);
+    expect(FormPage.made).toBe(2);
+    expect(router.url).toBe(FORM);
   });
 
   describe('folded away on a tablet or a phone', () => {

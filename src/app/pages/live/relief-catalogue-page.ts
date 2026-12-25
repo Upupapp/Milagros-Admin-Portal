@@ -30,7 +30,11 @@ export class ReliefCataloguePage {
   readonly open: ReferenceOpen | null = this.opened();
   private readonly panel = viewChild(ReliefReferencesPanel);
   /** The form is in the panel, which knows what was typed; the page's address asks it before it is left. */
-  readonly typed = { leave: () => this.panel()?.typed.leave() ?? true, keep: () => this.panel()?.typed.keep() };
+  readonly typed = {
+    dirty: () => this.panel()?.typed.dirty() ?? false,
+    leave: () => this.panel()?.typed.leave() ?? true,
+    keep: () => this.panel()?.typed.keep(),
+  };
   private opened(): ReferenceOpen | null {
     const q = this.route.snapshot.queryParamMap,
       edit = q?.get('edit');
