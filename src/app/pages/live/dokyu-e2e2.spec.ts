@@ -129,6 +129,10 @@ describe('E2E2-03 a refused action keeps the request on screen', () => {
     await until(() => !!t.button('Payment'), t.tick);
     t.button('Payment')!.click();
     t.tick();
+    const or = document.querySelector<HTMLInputElement>('input[aria-describedby^="or-hint"]')!;
+    or.value = '0012345';
+    or.dispatchEvent(new Event('input'));
+    t.tick();
     t.button('Record ₱50')!.click();
     await until(() => pay.mock.calls.length === 1 && t.text().includes("Only the Municipal Treasurer's Office records payments"), t.tick);
     expect(t.text()).toContain('DOK-2026-0001');
@@ -384,6 +388,10 @@ describe("E2E2-02 (QA follow-up) Payments › Transactions offers Mark paid only
     await until(() => !!t.row('PAY-2026-0004'), t.tick);
     // FE-18: Mark paid asks first; the confirmation sends it.
     const confirm = () => {
+      t.tick();
+      const or = document.querySelector<HTMLInputElement>('[role=alertdialog] input')!;
+      or.value = '0012345';
+      or.dispatchEvent(new Event('input'));
       t.tick();
       [...document.querySelectorAll('[role=alertdialog] button')]
         .find((b) => b.textContent?.trim() === 'Mark paid')!

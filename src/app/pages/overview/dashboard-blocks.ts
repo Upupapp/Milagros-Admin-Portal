@@ -10,7 +10,7 @@ import { LabelBars, LegendItem, LineChart, LineSeries, Legend } from './charts';
 import { StaffWorkItem, StaffWorkQueue, workDestination } from '../live/work-queue';
 import { workStatus } from '../../core/work-items';
 import { OverviewBlock } from './overview-block';
-import { TONE_FILL, toneOf } from '../../core/status';
+import { statusText, TONE_FILL, toneOf } from '../../core/status';
 import { weekday } from '../../core/dates';
 
 const validQueue = (q: unknown): q is StaffWorkQueue =>
@@ -34,7 +34,7 @@ const waited = (iso: string) => {
         <thead><tr><th>Record</th><th>Barangay</th><th>Waiting</th><th>Status</th></tr></thead>
         <tbody>@for (i of rows(); track i.kind + ':' + i.id) {
           <tr><td>@if (dest(i); as d) { <a [routerLink]="d.commands" [queryParams]="d.query ?? null">{{ i.title }} · {{ i.ref }}</a> } @else { {{ i.title }} · {{ i.ref }} }</td>
-            <td data-label="Barangay">{{ i.barangay || 'Not recorded' }}</td><td data-label="Waiting">{{ wait(i.since) }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(status(i))">{{ status(i) }}</span></td></tr>
+            <td data-label="Barangay">{{ i.barangay || 'Not recorded' }}</td><td data-label="Waiting">{{ wait(i.since) }}</td><td data-label="Status"><span [class]="'pill tone-' + tone(status(i))">{{ statusText(status(i)) }}</span></td></tr>
         }</tbody>
       </table></div>
     </app-overview-block>
@@ -43,6 +43,7 @@ const waited = (iso: string) => {
   styles: `:host { display: flex; flex-direction: column; min-width: 0; } :host > app-overview-block { flex: 1; display: grid; }`,
 })
 export class NeedsAction {
+  protected readonly statusText = statusText;
   private readonly api = inject(ApiClient);
   readonly queue = signal<StaffWorkQueue | null>(null);
   readonly error = signal<unknown>(null);
@@ -215,7 +216,7 @@ export class RequestCharts {
   readonly weekdays = computed(() => ((this.q('dokyu') ?? this.q('tulong'))?.filed_trend.points ?? []).map((p) => WEEKDAY(p.start)));
   /** M-3: the open statuses in workflow order, then "Released this week" as the last bar (`--brand`), one scale. */
   readonly pipelineBars = computed(() => {
-    const rows = this.pipeline().map((r) => ({ ...r, tone: TONE_FILL[toneOf(r.label)] }));
+    const rows = this.pipeline().map((r) => ({ ...r, tone: TONE_FILL[toneOf(r.key)] }));
     const readable = this.kinds()
       .map((k) => this.q(k))
       .filter((x) => !!x);
@@ -235,7 +236,7 @@ export class RequestCharts {
     const sum: Record<string, number> = {};
     for (const k of this.kinds())
       for (const [s, n] of Object.entries(this.q(k)?.by_status ?? {})) if (PIPELINE.includes(s)) sum[s] = (sum[s] ?? 0) + n;
-    return PIPELINE.filter((s) => s in sum).map((s) => ({ key: s, label: s, value: sum[s] }));
+    return PIPELINE.filter((s) => s in sum).map((s) => ({ key: s, label: statusText(s), value: sum[s] }));
   });
   readonly released = computed(() => {
     const readable = this.kinds()

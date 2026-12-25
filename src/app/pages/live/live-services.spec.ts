@@ -97,7 +97,7 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => text().includes('DOK-2026-0001'));
   });
 
-  it('renders the server steps, claims, and keeps Approve blocked for someone without the Approve action', async () => {
+  it('renders the server steps, claims, and hides Approve from someone without the Approve action, saying who takes it', async () => {
     const { settle, text, find, click } = await open('tawad1', '/requests/dokyu/req-tawad');
     await settle(() => text().includes('DOK-2026-0002'));
     expect(text()).toContain('Nobody is working on this yet.');
@@ -105,11 +105,11 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => text().includes('You are working on this.'));
     expect(find('Stop working on this')).toBeTruthy();
     expect(calls('/staff/requests/req-tawad/claim', 'POST').length).toBe(1);
-    const approve = find('Approve') as HTMLButtonElement;
-    expect(approve.disabled).toBe(true);
-    expect(approve.classList.contains('off') && !!approve.querySelector('app-icon')).toBe(true);
+    expect(find('Approve')).toBeFalsy();
+    expect(find('Reject')).toBeFalsy();
+    expect(text()).toMatch(/Approving and rejecting is done by an approver at the [^.]+\./);
     expect((find('Flag a requirement') as HTMLButtonElement).disabled).toBe(false);
-    expect(text()).toMatch(/your access does not include: Approve(, [A-Z][a-z ]+)*\./);
+    expect(text()).not.toContain('your access does not include');
   });
 
   it('sends the version with a move, and reloads with a clear message when someone else changed the request', async () => {
@@ -134,7 +134,7 @@ describe('services from the server (API mode, A3)', () => {
   it('shows an Onsite app request as unpaid and records it at the counter; a 403 CASHIER_ROLE_REQUIRED hides the action (v1.1.5)', async () => {
     const r = svc.db.requests.find((x) => x.id === 'req-tawad')!;
     r.payment = { ...r.payment, method: 'Onsite', reference: 'DOK-2026-0002' };
-    const { settle, text, click, find } = await open('sa', '/requests/dokyu/req-tawad');
+    const { settle, text, click, find, field, type } = await open('sa', '/requests/dokyu/req-tawad');
     await settle(() => text().includes('DOK-2026-0002'));
     click('Payment');
     expect(text()).toContain('Not yet paid · to be paid at the counter (DOK-2026-0002)');
@@ -143,6 +143,7 @@ describe('services from the server (API mode, A3)', () => {
       (c) => (c.path === '/staff/requests/req-tawad/payment' ? envelope(403, 'CASHIER_ROLE_REQUIRED', 'Cashier only') : undefined),
       true,
     );
+    type(field('Official Receipt no.'), '0012345');
     click(/^Record ₱50\.00$/);
     await settle(() => text().includes("Only the Municipal Treasurer's Office records payments."));
     expect(find(/^Record ₱50\.00$/)).toBeFalsy();
@@ -167,6 +168,7 @@ describe('services from the server (API mode, A3)', () => {
     }
     await settle(() => !(find('Approve') as HTMLButtonElement).disabled);
     click('Approve');
+    expect(document.querySelector('[role=dialog] input[type=number]')).toBeNull(); // Dokyu has no amount to approve
     click('Approve', '[role=dialog] button.go'); // FE-13: confirmed in a dialog, with the suggested remark
     await settle(() => text().includes('Approved. The resident sees it in the app.'));
     expect(calls('/staff/requests/req-tawad/transition', 'POST')[0].body).toEqual({
@@ -177,16 +179,23 @@ describe('services from the server (API mode, A3)', () => {
     expect((find('Mark to release') as HTMLButtonElement).disabled).toBe(true);
     expect(text()).toContain('Record the payment first.');
     click('Payment');
+    expect((find(/^Record ₱50\.00$/) as HTMLButtonElement).disabled).toBe(true); // the Official Receipt no. first
+    expect(text()).toContain('To record the payment, fill in: Official Receipt no.');
+    type(field('Official Receipt no.'), ' 0012345 ');
     click(/^Record ₱50\.00$/);
     await settle(() => text().includes('Payment recorded at the counter.'));
-    expect(calls('/staff/requests/req-tawad/payment', 'POST')[0].body).toMatchObject({ method: 'Onsite' });
+    expect(calls('/staff/requests/req-tawad/payment', 'POST')[0].body).toEqual({ method: 'Onsite', or_number: '0012345' });
     click('Mark to release');
     click('Mark to release', 'button.btn.primary');
     await settle(() => text().includes('A claim code was sent to the resident'));
     click('Release');
     expect(field('Released to')!.value).toBe('Lorna Dizon');
+    const needs = () => body.querySelector('#rel-needs')!.textContent!.trim();
+    expect(needs()).toBe('To release, fill in: Claim code.');
+    expect(find('Release', 'button.btn.primary')!.getAttribute('aria-describedby')).toBe('rel-needs');
     body.querySelectorAll<HTMLInputElement>('input[name=how]')[1].click();
     await settle(() => !!field('ID shown'));
+    expect(needs()).toBe('To release, fill in: ID shown, Last 4 digits.');
     type(field('ID shown'), 'philsys');
     expect(Array.from((field('ID shown') as unknown as HTMLSelectElement).options).length).toBe(17); // Choose one + 16 server ID types
     expect((find('Release', 'button.btn.primary') as HTMLButtonElement).disabled).toBe(true);
@@ -197,6 +206,7 @@ describe('services from the server (API mode, A3)', () => {
     type(field('Last 4 digits'), '123456789012'); // E2E2-11: a full ID number keeps its LAST four digits
     expect(field('Last 4 digits')!.value).toBe('9012');
     expect(field('Last 4 digits')!.getAttribute('inputmode')).toBe('numeric');
+    expect(body.querySelector('#rel-needs')).toBeNull();
     click('Release', 'button.btn.primary');
     await settle(() => text().includes('The resident was told it was released.'));
     const rel = calls('/staff/requests/req-tawad/transition', 'POST').pop()!.body as Record<string, unknown>;
@@ -251,6 +261,32 @@ describe('services from the server (API mode, A3)', () => {
     await settle(() => calls('/staff/requests/tul-1/transition', 'POST').length === 2 && !text().includes('Saving…'));
     const rel = calls('/staff/requests/tul-1/transition', 'POST').pop()!.body as Record<string, unknown>;
     expect(rel).toMatchObject({ to: 'Released', claim_code: 'ABCD-2345', payout: { amount_centavos: 250050 } });
+  });
+
+  it('Kim, 25 Dec 2026: a Tulong approval can carry the amount, shown in Details and put in the release form', async () => {
+    const r = svc.db.requests.find((x) => x.id === 'tul-1')!;
+    r.status = 'Under Verification';
+    r.requirements.forEach((q) => Object.assign(q, { received: true, flag: null }));
+    const { settle, text, click, field, type, body } = await open('sa', '/requests/tulong/tul-1');
+    await settle(() => text().includes('TUL-2026-0001'));
+    expect(text()).not.toContain('Amount approved'); // an older server sends none
+    click('Approve');
+    const amount = () => body.querySelector<HTMLInputElement>('[role=dialog] input[type=number]')!;
+    type(amount(), '1000000.01');
+    click('Approve', '[role=dialog] button.go');
+    expect(text()).toContain('Enter the amount in pesos, more than zero and up to 1,000,000');
+    expect(calls('/staff/requests/tul-1/transition', 'POST').length).toBe(0);
+    type(amount(), '5000');
+    click('Approve', '[role=dialog] button.go');
+    await settle(() => calls('/staff/requests/tul-1/transition', 'POST').length === 1 && !text().includes('Saving…'));
+    expect(calls('/staff/requests/tul-1/transition', 'POST')[0].body).toMatchObject({ to: 'Approved', amount_approved_centavos: 500_000 });
+    click('Mark to release');
+    click('Mark to release', 'button.btn.primary');
+    await settle(() => text().includes('Ready for pickup. A claim code was sent to the resident'));
+    expect(text()).toContain('Amount approved');
+    expect(text()).toContain('₱5,000.00');
+    click('Release');
+    expect(field('Amount released')!.value).toBe('5000.00');
   });
 
   it('records an appeal with the grounds, and the decision needs a reason', async () => {
@@ -639,9 +675,9 @@ describe('services from the server (API mode, A3)', () => {
     const { settle, text, buttons, find, router, body } = await open('viewer', '/requests/dokyu/req-v');
     await settle(() => text().includes('DOK-2026-0099'));
     expect(buttons()).not.toContain('Claim it');
-    expect((find('Start verification') as HTMLButtonElement).disabled).toBe(true);
-    expect((find('Reject') as HTMLButtonElement).disabled).toBe(true);
-    expect(text()).toContain('your access does not include: Start verification, Reject.'); // every locked step
+    expect(find('Start verification')).toBeFalsy();
+    expect(find('Reject')).toBeFalsy();
+    expect(text()).toMatch(/Rejecting is done by an approver at the [^.]+\. Starting verification is done by staff at the [^.]+\./);
     (find(/^Requirements/) as HTMLElement).click();
     // FE-15: View alone shows each requirement's state, with no checkbox to press.
     await settle(() => !!body.querySelector('.req .mark'));

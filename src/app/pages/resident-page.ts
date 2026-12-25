@@ -10,7 +10,7 @@ import { PageData } from '../core/page-data';
 import { pageFor } from '../core/pages';
 import { DUPLICATE_PAIRS, OPTIONS, ResidentStore, ageOf, parseBirthdate, secondOf } from '../core/resident-store';
 import { Icon, initials } from '../core/ui';
-import { toneOf } from '../core/status';
+import { statusText, toneOf } from '../core/status';
 import { NotHere } from './not-here';
 import { Toasts } from '../core/toast';
 
@@ -171,7 +171,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
           <section class="card stack" style="gap: var(--s-2)">
             <h2>Dokyu requests and Tulong applications</h2>
             @for (q of requests(); track q.id) {
-              <a class="line" [routerLink]="['/requests', q.tab, q.id]"><span><b>{{ q.item }}</b><small>{{ q.id }} · {{ q.tab === 'dokyu' ? 'Dokyu' : 'Tulong' }}</small></span><span class="pill" [class]="'pill tone-' + tone(q.status)">{{ q.status }}</span></a>
+              <a class="line" [routerLink]="['/requests', q.tab, q.id]"><span><b>{{ q.item }}</b><small>{{ q.id }} · {{ q.tab === 'dokyu' ? 'Dokyu' : 'Tulong' }}</small></span><span class="pill" [class]="'pill tone-' + tone(q.status)">{{ statusText(q.status) }}</span></a>
             }
             @if (!requests().length) { <p class="muted">{{ r.status === 'Verified' ? 'None that you can open. You see only the services and programs in your access.' : 'None. Requests open once the resident is verified.' }}</p> }
           </section>
@@ -209,6 +209,7 @@ const VIEWS: View[] = ['profile', 'verification', 'household', 'requests', 'id',
   styles: [`.off { opacity: .5; pointer-events: none; }`],
 })
 export class ResidentPage {
+  protected readonly statusText = statusText;
   /** An option value as shown, in sentence case (the value kept stays as it is). */
   protected readonly opt = optionLabel;
   protected readonly opts = (list: string[]) => list.map(optionLabel).join(', ');

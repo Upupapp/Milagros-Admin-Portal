@@ -159,7 +159,7 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
   });
 
   it('asks before Mark paid, and only the confirmation sends it', async () => {
-    const markPaid = vi.fn().mockResolvedValue(pay('3', { status: 'paid', paid_at: '2026-11-17T03:00:00Z' }));
+    const markPaid = vi.fn().mockResolvedValue(pay('3', { status: 'paid', paid_at: '2026-11-17T03:00:00Z', or_number: '0012345' }));
     const t = transactions(treasurer, [pay('3', { request_status: 'Approved' })], { markPaid });
     await until(() => !!t.row('PAY-2026-0003'), t.tick);
     t.button(t.row('PAY-2026-0003'), 'Mark paid')!.click();
@@ -168,9 +168,19 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
     const dialog = document.querySelector('[role=alertdialog]')!;
     expect(dialog.textContent).toContain('Mark PAY-2026-0003 paid?');
     expect(dialog.textContent).toContain('₱155.00 in cash for DOK-2026-0003, Certificate of Live Birth (Certified Copy)');
+    // Kim, 25 Dec 2026: off until the paper receipt's number is in, and it says why.
+    expect(t.button(dialog, 'Mark paid')!.disabled).toBe(true);
+    expect(dialog.textContent).toContain('Official Receipt no.');
+    expect(dialog.textContent).toContain('Required, 3 to 40 characters (now 0).');
+    const or = document.querySelector<HTMLInputElement>('[role=alertdialog] input')!;
+    or.value = ' 0012345 ';
+    or.dispatchEvent(new Event('input'));
+    t.tick();
     t.button(dialog, 'Mark paid')!.dispatchEvent(new Event('click'));
     await until(() => markPaid.mock.calls.length === 1 && t.text().includes('PAY-2026-0003 marked paid.'), t.tick);
     expect(document.querySelector('[role=alertdialog]')).toBeNull();
+    expect(markPaid.mock.calls[0][1]).toBe('0012345');
+    expect(t.text()).toContain('OR no. 0012345');
   });
 
   it('a 409 REQUEST_CLOSED (the request closed meanwhile) is worded by its code and the list is read again', async () => {
@@ -178,6 +188,10 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
     const t = transactions(treasurer, [pay('3', { request_status: 'Approved' })], { markPaid });
     await until(() => !!t.row('PAY-2026-0003'), t.tick);
     t.button(t.row('PAY-2026-0003'), 'Mark paid')!.click();
+    t.tick();
+    const or = document.querySelector<HTMLInputElement>('[role=alertdialog] input')!;
+    or.value = ' 0012345 ';
+    or.dispatchEvent(new Event('input'));
     t.tick();
     t.button(document.querySelector('[role=alertdialog]')!, 'Mark paid')!.dispatchEvent(new Event('click'));
     await until(() => t.text().includes(describeError(new ApiError(409, 'REQUEST_CLOSED', 'x'))), t.tick);

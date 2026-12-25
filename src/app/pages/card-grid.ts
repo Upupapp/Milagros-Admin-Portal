@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { fmtDate } from '../core/dates';
 import { Card } from '../core/page-config';
 import { Icon } from '../core/ui';
-import { toneOf } from '../core/status';
+import { statusText, toneOf } from '../core/status';
 
 /**
  * The original photos shipped in public/img must not be shown (Paul, Oct 4 2026): portraits come only from official
@@ -39,7 +39,7 @@ export function initialsOf(name: string): string {
           <div class="stack" style="gap: var(--s-2); padding: var(--s-3)">
             <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
               @if (c.tag) { <span class="pill plain tone-blue" style="font-weight: 400">{{ c.tag }}</span> }
-              @if (c.status) { <span class="pill" [class]="'pill tone-' + tone(c.status)">{{ c.status }}</span> }
+              @if (c.status) { <span class="pill" [class]="'pill tone-' + tone(c.status)">{{ statusText(c.status) }}</span> }
             </div>
             <h2 style="font-size: var(--fs-md); font-weight: 500; line-height: 1.4">{{ c.title }}</h2>
             @if (c.sub) { <span style="font-size: var(--fs-sm); color: var(--slate)">{{ c.sub }}</span> }
@@ -74,6 +74,7 @@ export function initialsOf(name: string): string {
   `,
 })
 export class CardGrid {
+  protected readonly statusText = statusText;
   readonly cards = input.required<Card[]>();
   readonly label = input('');
   readonly editLabel = input('Edit');

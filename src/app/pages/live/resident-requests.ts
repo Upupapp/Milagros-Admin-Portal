@@ -4,7 +4,7 @@ import { describeError } from '../../core/api-client';
 import { RegistryApi, type ResidentRequest, type ResidentRequests } from '../../core/registry-api';
 import { peso } from '../../core/money';
 import { fmtDate } from '../../core/dates';
-import { toneOf } from '../../core/status';
+import { statusText, toneOf } from '../../core/status';
 
 const day = (iso: string | null) => fmtDate(iso);
 
@@ -26,7 +26,7 @@ const day = (iso: string | null) => fmtDate(iso);
       @if (data(); as d) {
         @if (d.items.length && compact()) {
           @for (r of d.items; track r.id) {
-            <div class="line"><span><a class="link" [routerLink]="['/requests', r.kind, r.id]">{{ r.reference_no }}</a><small>{{ r.kind === 'dokyu' ? 'Dokyu' : 'Tulong' }} · {{ r.service }} · {{ day(r.submitted_at) }}</small></span><span [class]="'pill tone-' + tone(r.status)">{{ r.status }}</span></div>
+            <div class="line"><span><a class="link" [routerLink]="['/requests', r.kind, r.id]">{{ r.reference_no }}</a><small>{{ r.kind === 'dokyu' ? 'Dokyu' : 'Tulong' }} · {{ r.service }} · {{ day(r.submitted_at) }}</small></span><span [class]="'pill tone-' + tone(r.status)">{{ statusText(r.status) }}</span></div>
           }
         } @else if (d.items.length) {
           <div class="scroll-x"><table style="min-width: 640px"><caption class="sr-only">Requests and applications</caption>
@@ -36,7 +36,7 @@ const day = (iso: string | null) => fmtDate(iso);
                 <tr>
                   <td><a class="link" [routerLink]="['/requests', r.kind, r.id]">{{ r.reference_no }}</a>@if (r.source === 'Imported') { <span class="pill plain tone-slate" title="A past record imported from the office's logbook">Imported</span> }</td>
                   <td>{{ r.kind === 'dokyu' ? 'Dokyu' : 'Tulong' }} · {{ r.service }}</td>
-                  <td><span [class]="'pill tone-' + tone(r.status)">{{ r.status }}</span></td>
+                  <td><span [class]="'pill tone-' + tone(r.status)">{{ statusText(r.status) }}</span></td>
                   <td>{{ day(r.submitted_at) }}</td>
                   <td>{{ day(r.closed_at) }}</td>
                   <td class="num">{{ r.amount_centavos === null ? '' : peso(r.amount_centavos) }}</td>
@@ -50,7 +50,7 @@ const day = (iso: string | null) => fmtDate(iso);
           <h3>Past records that may be this resident's</h3>
           <p class="muted">Imported from an office logbook and linked to nobody yet: the name agrees with this resident.</p>
           @for (r of d.possible; track r.id) {
-            <div class="line"><span>{{ r.reference_no }} · {{ r.service }} · {{ r.status }} · {{ day(r.closed_at) }}@if (r.amount_centavos !== null) { · {{ peso(r.amount_centavos) }} }<small>Name in the file: {{ r.name_in_file }}</small></span>
+            <div class="line"><span>{{ r.reference_no }} · {{ r.service }} · {{ statusText(r.status) }} · {{ day(r.closed_at) }}@if (r.amount_centavos !== null) { · {{ peso(r.amount_centavos) }} }<small>Name in the file: {{ r.name_in_file }}</small></span>
               <button type="button" class="btn small" [disabled]="busy() === r.id" (click)="link(r)">{{ busy() === r.id ? 'Linking…' : 'Link to this resident' }}</button></div>
           }
         }
@@ -66,6 +66,7 @@ const day = (iso: string | null) => fmtDate(iso);
   `,
 })
 export class ResidentRequestsCard {
+  protected readonly statusText = statusText;
   private readonly api = inject(RegistryApi);
   readonly accountId = input.required<string>();
   /** A side rail (a walk-in's record): one line per request instead of the table. */

@@ -15,7 +15,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { FilterPanel } from '../filter-panel';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from './board-kit';
 import { fmtDate } from '../../core/dates';
-import { toneOf } from '../../core/status';
+import { statusText, toneOf } from '../../core/status';
 import { StepProgress, statusStepStates } from '../step-progress';
 import { RowOpen } from '../row-open';
 
@@ -118,7 +118,7 @@ export function publishedDays(words: unknown): number | null {
                 <td><span class="t sm">{{ r.applicant_name }}</span><span class="s">{{ r.barangay }}</span></td>
                 @if (closed(r)) { <td>@if (closedOn(r); as c) { {{ c }} } @else { <span aria-hidden="true">—</span><span class="sr-only">Not waiting</span> }</td> }
                 @else { <td [class.late]="late(r)" [attr.title]="lateTitle(r)">{{ waited(r.submitted_at) }}</td> }
-                <td><span [class]="'tag dot tone-' + tone(r.status)">{{ r.status }}</span>@if (r.open_flags) { <span class="tag tone-gold">{{ r.open_flags }} flagged</span> }@if (r.appeal_state === 'open') { <span class="tag tone-blue">Appeal</span> }@if (r.source === 'Imported') { <span class="tag tone-slate" title="Brought in from a file">Imported</span> }</td>
+                <td><span [class]="'tag dot tone-' + tone(r.status)">{{ statusText(r.status) }}</span>@if (r.open_flags) { <span class="tag tone-gold">{{ r.open_flags }} flagged</span> }@if (r.appeal_state === 'open') { <span class="tag tone-blue">Appeal</span> }@if (r.source === 'Imported') { <span class="tag tone-slate" title="Brought in from a file">Imported</span> }</td>
               </tr>
             }</tbody>
           </table></div>
@@ -126,12 +126,12 @@ export function publishedDays(words: unknown): number | null {
       </section>
       <aside class="bcard bpanel rise d3" [attr.aria-label]="'Selected ' + noun" [attr.aria-busy]="detailLoading()">
         @if (picked(); as r) {
-          <div class="wrap" style="gap: var(--s-2); align-items: center"><span class="ref">{{ r.reference_no }}</span><span [class]="'tag dot tone-' + tone(r.status)">{{ r.status }}</span></div>
+          <div class="wrap" style="gap: var(--s-2); align-items: center"><span class="ref">{{ r.reference_no }}</span><span [class]="'tag dot tone-' + tone(r.status)">{{ statusText(r.status) }}</span></div>
           <h2>{{ r.type_name }}</h2>
           <p class="bnote">{{ r.applicant_name }} · Brgy. {{ r.barangay }} · sent {{ date(r.submitted_at) }}{{ r.source ? ' through ' + r.source : '' }}</p>
           @if (r.status !== 'Rejected' && r.status !== 'Under Review') {
             <!-- The same step line as every other panel (owner, 16 Dec 2026, option B). -->
-            <app-step-progress label="Progress of this request" [steps]="stages" [states]="stageStates(r.status)" doneLabel="Released" />
+            <app-step-progress label="Progress of this request" [steps]="stageLabels" [states]="stageStates(r.status)" doneLabel="Released" />
           }
           @if (detailError()) { <p class="bempty" role="alert">{{ detailError() }}</p> }
           @if (detail(); as d) {
@@ -175,6 +175,9 @@ export function publishedDays(words: unknown): number | null {
   `,
 })
 export class DokyuQueueBoard {
+  protected readonly statusText = statusText;
+  /** The step line's names as people read them; the states are worked out from the stored ones. */
+  protected readonly stageLabels = STAGES.map(statusText);
   protected readonly svc = inject(DokyuServiceState);
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
@@ -190,7 +193,6 @@ export class DokyuQueueBoard {
     this.kind === 'tulong'
       ? (pageFor('tulong', 'applications')?.desc ?? 'Every assistance application from the app and the counter.')
       : 'Document requests from the app and counter.';
-  protected readonly stages = STAGES;
   /** §9: arriving from an overview tile, the list takes its status, service and barangay from the address. */
   private readonly fromOverview = readOverviewQuery(this.route, this.access, this.kind);
   protected readonly undated = undatedNote(this.fromOverview);
@@ -222,9 +224,9 @@ export class DokyuQueueBoard {
   private readonly counts = signal<Record<string, number | null>>({});
   protected readonly chips = computed<BoardTab[]>(() => [
     { label: 'All open', value: 'open', count: this.counts()['open'] ?? null },
-    ...STATUSES.map((s) => ({ label: s, value: s, count: this.counts()[s] ?? null })),
+    ...STATUSES.map((s) => ({ label: statusText(s), value: s, count: this.counts()[s] ?? null })),
     // Closed requests and any status a link brought (e.g. Waiting Requirements) stay one click away, counted like the rest.
-    ...this.extra.map((s) => ({ label: s, value: s, count: this.counts()[s] ?? null })),
+    ...this.extra.map((s) => ({ label: statusText(s), value: s, count: this.counts()[s] ?? null })),
     { label: 'All', value: 'all', count: this.counts()['all'] ?? null },
   ]);
   /** The chips after the open statuses: the closed ones, and a status an overview link brought. */
@@ -238,7 +240,7 @@ export class DokyuQueueBoard {
       { value: n('open'), label: 'open ' + this.noun + 's' },
       { value: n('Submitted'), label: 'waiting to be opened' },
       { value: n('Under Review'), label: 'need the resident' },
-      { value: n('Mark to Release'), label: this.kind === 'tulong' ? 'ready for release' : 'ready for pickup' },
+      { value: n('Mark to Release'), label: 'ready for pickup' },
     ];
   });
 

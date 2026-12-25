@@ -154,7 +154,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'At a glance',
       target: 'app-dokyu-queue-board .bfigs',
-      body: 'How many applications are open, waiting to be opened, waiting on the resident, and ready for release.',
+      body: 'How many applications are open, waiting to be opened, waiting on the resident, and ready for pickup.',
     },
     {
       title: 'Filter by status',
@@ -484,7 +484,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'Key figures',
       target: 'app-overview-frame section.kpis',
-      body: 'Open requests, released, Mark to Release, turnaround, waiting on requirements and fees collected, each with its change from the period before. Click a card to open the list behind it.',
+      body: 'Open requests, released, Ready for pickup, turnaround, waiting on requirements and fees collected, each with its change from the period before. Click a card to open the list behind it.',
     },
     {
       title: 'Open a section',
@@ -543,7 +543,7 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
     {
       title: 'The selected fee',
       target: 'app-dokyu-fees-board aside.bpanel',
-      body: 'The fee and the ways to pay. Change in Services opens the service to set a new fee; requests already sent keep the fee they started with. You only see it when your access allows.',
+      body: 'The fee and the ways to pay. Requests already sent keep the fee they started with.',
     },
   ],
 

@@ -181,6 +181,7 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
                 <dl class="kvs">
                   <div><dt>Processing time</dt><dd>{{ once(s.days) || 'Not recorded' }}</dd></div>
                   <div><dt>Fee</dt><dd>{{ once(s.fee) || 'Not recorded' }}</dd></div>
+                  @if (paidWith(); as w) { <div><dt>Paid with</dt><dd>{{ w }}</dd></div> }
                   <div><dt>Claim at</dt><dd>{{ claimAt() }}</dd></div>
                   @if (counting()) { <div><dt>Open requests</dt><dd>{{ open(s) }}</dd></div> }
                 </dl>
@@ -525,6 +526,11 @@ export class DokyuCatalogueBoard {
       s = this.picked();
     return p?.output?.pickup || (p?.handledBy === 'barangay' ? 'Barangay hall' : s?.office) || 'Not recorded';
   });
+  /** How residents pay the fee, from the published service ('' when it takes none or is not in the app). */
+  protected readonly paidWith = computed(() => {
+    const p = this.pub()?.payment;
+    return p?.required ? (p.methods ?? []).join(', ') : '';
+  });
   /** The links to the boards that show this service, each only when the person can open it. */
   protected readonly shortcuts = computed(() => {
     const me = this.access.current(),
@@ -538,8 +544,6 @@ export class DokyuCatalogueBoard {
         link: '/dokyu/request-queue',
         query: { service: s.key },
       });
-    if (canOpenSub(me, 'dokyu', 'fees'))
-      out.push({ label: 'Fee and payment methods', value: 'Fees', link: '/dokyu/fees', query: { service: s.key } });
     return out;
   });
   /** What residents must send: the published list, each required or optional. */

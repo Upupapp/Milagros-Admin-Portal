@@ -93,17 +93,14 @@ describe('FE-01 Dokyu › Fees board', () => {
     TestBed.resetTestingModule();
     t = mount(
       DokyuFeesBoard,
-      who(['fees', 'services-catalogue'], false, { payments: { subs: ['transactions'], items: {} } }),
+      who(['fees'], false, { payments: { subs: ['transactions'], items: {} } }),
       [{ provide: ApiClient, useValue: { get: vi.fn().mockResolvedValue(CATALOG) } }],
       { service: 'dokyu_live_birth' },
     );
     await until(() => t.text().includes('Live Birth copy'), t.tick);
     expect(t.hrefs()).toContain('/payments/transactions');
-    expect(t.hrefs()).toContain('/services/dokyu_live_birth');
-    // The banner says only what the page is for; the fee rule is in the "i" beside Change in Services.
-    const tip = [...t.el.querySelectorAll('app-info')].find(
-      (x) => x.querySelector('.i')!.getAttribute('aria-label') === 'About Change in Services',
-    )!;
+    // The banner says only what the page is for; the fee rule is in the "i" beside the fee.
+    const tip = [...t.el.querySelectorAll('app-info')].find((x) => x.querySelector('.i')!.getAttribute('aria-label') === 'About Fee')!;
     expect(tip.querySelector('.tip')!.textContent!.trim()).toBe(
       'Requests already sent keep the fee they started with. A new fee applies to requests sent after the new version is published.',
     );
@@ -231,9 +228,9 @@ describe('FE-01 Dokyu › Services board (Services catalogue with Requirements &
     ]);
     expect(tabs(t)).toEqual(['Details', 'Requirements · 2', 'What residents see']);
     expect(t.text()).toContain('Open requests for this service');
-    expect(t.text()).toContain('Fee and payment methods');
+    expect(t.text()).not.toContain('Fee and payment methods');
     expect(t.hrefs().filter((h) => h!.includes('requirements-and-forms'))).toEqual([]);
-    expect(t.hrefs()).toContain('/dokyu/fees?service=dokyu_live_birth');
+    expect(t.hrefs().filter((h) => h!.includes('/dokyu/fees'))).toEqual([]);
     expect(t.hrefs()).toContain('/dokyu/request-queue?service=dokyu_live_birth');
     // Switched off: folded away inside the list, kept in the page for reading.
     const off = t.el.querySelector('[aria-labelledby="sc-off-h"]')!;

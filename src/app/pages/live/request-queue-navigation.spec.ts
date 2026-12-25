@@ -101,7 +101,7 @@ describe('UI review FE-18: Tulong › Applications uses the Request queue patter
     );
     const chips = Array.from(el.querySelectorAll('app-board-tabs button')).map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
     expect(chips[0]).toBe('All open4');
-    expect(chips).toContain('Mark to Release4');
+    expect(chips).toContain('Ready for pickup4');
     expect(Array.from(el.querySelectorAll('thead th')).map((t) => t.textContent!.trim())).toEqual([
       'Application',
       'Resident · barangay',

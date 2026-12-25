@@ -12,7 +12,7 @@ import { SystemNotices } from './system-notices';
 import { WorkBoard } from './work-board';
 
 /**
- * My notifications in the sample-data build (owner, 27 Nov 2026): Waiting for action holds everything still open across
+ * My work queue in the sample-data build (owner, 27 Nov 2026): Waiting for action holds everything still open across
  * the queues this person can open, by phase (records they can only view are marked so), and System notices the sample
  * notices kept in this browser.
  */
@@ -20,7 +20,7 @@ import { WorkBoard } from './work-board';
   selector: 'app-work-queue',
   imports: [PageFrame, NoticeTabs, WorkBoard, SystemNotices, NgTemplateOutlet],
   template: `
-    <app-page-frame [tab]="tab" active="my-work-queue" title="My notifications"
+    <app-page-frame [tab]="tab" active="my-work-queue" title="My work queue"
       desc="Open records waiting in your queues." />
     <app-notice-tabs [(tab)]="view" [waiting]="cards().length" [unread]="notices.summary()?.unread ?? 0">
       @if (view() === 'work') { @if (board(); as b) { <ng-container [ngTemplateOutlet]="b.bar()" /> } }

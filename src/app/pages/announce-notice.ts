@@ -9,7 +9,7 @@ const LABELS: FieldLabels = { '/title': 'Title', '/detail': 'Details', '/link': 
 /**
  * Notifications › Broadcasts (moved from System settings › Barangays in the UI audit, Kim, 21 Dec 2026; first added
  * 27 Nov 2026): the Super Admin posts a notice to every active staff person, such as planned
- * maintenance. It reaches them under System updates in the bell and on My notifications. Shown to the Super Admin only
+ * maintenance. It reaches them under System updates in the bell and on My work queue. Shown to the Super Admin only
  * (the server refuses anyone else with 403 FORBIDDEN).
  */
 @Component({

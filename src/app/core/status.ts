@@ -38,6 +38,16 @@ export const TONE_FILL: Record<Tone, string> = {
   indigo: 'var(--indigo)',
 };
 
+/**
+ * A status as people read it (Kim, 25 Dec 2026): the stored 'Mark to Release' reads "Ready for pickup", the words the app
+ * shows residents, for Dokyu and Tulong. Only the display changes: every compared, filtered or sent value stays
+ * 'Mark to Release'. It also works inside a sentence that names the status (a history remark, an export cell).
+ */
+export const READY_FOR_PICKUP = 'Ready for pickup';
+export function statusText(status: string | null | undefined): string {
+  return (status ?? '').replaceAll('Mark to Release', READY_FOR_PICKUP);
+}
+
 /** The app's status labels, in its order (`AppStatus` in app_status.dart), each with the tone of its StatusStyle. */
 export const APP_STATUS_TONE: Readonly<Record<string, Tone>> = {
   Draft: 'slate',

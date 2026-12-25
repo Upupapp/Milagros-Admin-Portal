@@ -18,6 +18,7 @@ import {
 } from '../core/staff-notices-api';
 import { Icon, ROW_FILTER_CSS } from '../core/ui';
 import { StaffWorkQueue, WorkCard, ago, cardFromLocal, cardFromServer, kindCounts, kindOf } from '../core/work-items';
+import { statusText } from '../core/status';
 import { manilaDay } from '../core/dates';
 
 export { ago, kindOf } from '../core/work-items';
@@ -91,7 +92,7 @@ function bellItem(c: WorkCard, server: boolean): BellItem {
     key: c.key,
     kind: c.kind,
     title: server && c.who ? `${c.title}: ${c.who}` : c.title,
-    detail: [c.ref, c.barangay, c.status].filter(Boolean).join(' · '),
+    detail: [c.ref, c.barangay, statusText(c.status)].filter(Boolean).join(' · '),
     since: c.since,
     commands: c.to!.commands,
     query: c.to!.query,

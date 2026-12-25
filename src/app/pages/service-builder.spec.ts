@@ -243,7 +243,7 @@ describe('adding a Tulong program from its form document', () => {
       'Submitted',
       'Under Verification',
       'Approved',
-      'Mark to Release',
+      'Ready for pickup',
       'Released',
     ]);
     expect(text(t.q('.banner')[0])).toContain('filed at the counter');
@@ -263,10 +263,10 @@ describe('adding a Tulong program from its form document', () => {
     t.click(t.button('Approve'));
     t.confirm();
     t.click(t.button('Mark to release')); // no payment for Tulong
-    expect(text(t.q('.banner .pill.state')[0])).toBe('Mark to Release');
+    expect(text(t.q('.banner .pill.state')[0])).toBe('Ready for pickup');
     // Release is not in this person's access.
-    expect(t.button('Release').disabled).toBe(true);
-    expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('does not include: Release');
+    expect(t.q('[aria-labelledby="n-h"] button').map(text)).not.toContain('Release');
+    expect(text(t.q('[aria-labelledby="n-h"]')[0])).toMatch(/Releasing is done by staff at the /);
 
     t.access.signIn('sa');
     t.harness.detectChanges();
@@ -426,7 +426,7 @@ describe('adding a Dokyu service with a fee', () => {
     t.click(t.button('Record a payment'));
     t.click(t.button('Record ₱350.00'));
     t.click(t.button('Mark to release'));
-    expect(text(t.q('.banner .pill.state')[0])).toBe('Mark to Release');
+    expect(text(t.q('.banner .pill.state')[0])).toBe('Ready for pickup');
 
     // Reversing needs a reason, puts the request back to Approved, and keeps the transaction as Refunded.
     t.click(t.button('Reverse the payment'));

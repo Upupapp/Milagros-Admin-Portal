@@ -11,7 +11,7 @@ import { textHas } from './text-match';
 /**
  * System notices for staff (owner, 27 Nov 2026; contract "Staff notices"): what happened to my imports, exports,
  * advisories, access and Sakuna reports, and announcements from the Super Admin. Each notice belongs to one staff
- * person; the server returns only the caller's own. Shown in the bell's System view and on My notifications › System
+ * person; the server returns only the caller's own. Shown in the bell's System view and on My work queue › System
  * notices. Local mode (sample data) keeps a few sample notices in this browser instead.
  */
 export type NoticeCategory = 'imports' | 'exports' | 'advisories' | 'access' | 'sakuna' | 'system';

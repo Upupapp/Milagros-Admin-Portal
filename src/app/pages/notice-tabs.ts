@@ -14,7 +14,7 @@ export function tabFromAddress(): WritableSignal<NoticeTab> {
 }
 
 /**
- * The two tabs of My notifications (owner, 27 Nov 2026): Waiting for action and System notices. Choosing one puts it in
+ * The two tabs of My work queue (owner, 27 Nov 2026): Waiting for action and System notices. Choosing one puts it in
  * the address (`?tab=system`), so the bell's "See all notifications" opens System notices and a reload stays there.
  */
 @Component({
@@ -23,7 +23,7 @@ export function tabFromAddress(): WritableSignal<NoticeTab> {
   // own controls (Refresh) at the right end of the same line, so the strip is one compact row.
   template: `
     <div class="nbar">
-      <div class="ntabs segbar" role="tablist" aria-label="My notifications">
+      <div class="ntabs segbar" role="tablist" aria-label="My work queue">
         <button type="button" role="tab" id="nt-work" aria-controls="np-work" [attr.aria-selected]="tab() === 'work'" [class.on]="tab() === 'work'" (click)="pick('work')">
           Waiting for action@if (waiting() !== null) { {{ ' ' }}<span class="n">{{ waiting() }}</span> }
         </button>

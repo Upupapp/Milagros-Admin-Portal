@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AccessService, apiHiddenPage, can, canOpenSub } from './access';
-import { hiddenInNav } from './guards';
+import { feesInServices, hiddenInNav } from './guards';
 import { BARANGAYS, barangayName } from './barangays';
 import { TABS, TAB_ITEMS, Tab } from './nav';
 import { displayLabel } from './display-text';
@@ -28,7 +28,7 @@ export const TYPE_LABEL: Record<ResultType, string> = {
 export const TYPE_ORDER: ResultType[] = ['page', 'action', 'record', 'service', 'person', 'barangay'];
 
 /** Old names that still find a page: Requirements & forms joined Services (owner, 7 Dec 2026). */
-const ALSO_KNOWN_AS: Record<string, string> = { 'dokyu/services-catalogue': 'Requirements & forms' };
+const ALSO_KNOWN_AS: Record<string, string> = { 'dokyu/services-catalogue': 'Requirements & forms, Fees' };
 
 /** Actions on pages that have their own component rather than a PageConfig. */
 const EXTRA_ACTIONS: Record<string, string> = { 'access/admin-users': 'Invite an admin', 'access/permissions': "Edit a person's access" };
@@ -57,6 +57,7 @@ export class SearchService {
 
     for (const t of TABS) {
       for (const s of t.subs) {
+        if (feesInServices(me, t.key, s.slug)) continue;
         if (!canOpenSub(me, t.key, s.slug) || (api && apiHiddenPage(t.key, s.slug)) || (api && hiddenInNav(me, t.key, s.slug))) continue;
         const p = pageFor(t.key, s.slug);
         // Residents (owner, 23 Nov 2026): a page grouped in the sidebar says where ("People › Residents › Verification"),

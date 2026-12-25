@@ -22,7 +22,7 @@ import { Mode, SAKUNA_FAQ_ENTRY, groupOfUrl, sakunaEntries, tabOfUrl, visibleTab
 import { RecordTab, residentEntries, residentGroupOfUrl } from '../core/resident-groups';
 import { GroupBar } from '../core/group-bar';
 import { MENU_LINK, fromMenu, openAfresh } from '../core/menu-link';
-import { hiddenInNav } from '../core/guards';
+import { feesInServices, hiddenInNav } from '../core/guards';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
 import { Icon, initials } from '../core/ui';
@@ -294,7 +294,12 @@ export class Shell {
         .tabs()
         .filter((t) => t.cluster === label)
         .map((t) => {
-          const subs = t.subs.filter((s) => canOpenSub(me, t.key, s.slug) && !(this.mode === 'api' && hiddenInNav(me, t.key, s.slug)));
+          const subs = t.subs.filter(
+            (s) =>
+              canOpenSub(me, t.key, s.slug) &&
+              !feesInServices(me, t.key, s.slug) &&
+              !(this.mode === 'api' && hiddenInNav(me, t.key, s.slug)),
+          );
           // Sakuna shows its groups (AUDIT-NAV §2), not its sub functions one by one; every other tab lists its subs as before.
           const sakuna = t.key === 'sakuna' ? sakunaEntries(me, this.mode, t.subs) : [];
           // FE-17: the staff Sakuna FAQ comes last, for anyone with a Sakuna page (canOpenSakunaFaq, its guard's rule).

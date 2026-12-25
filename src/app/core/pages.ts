@@ -131,7 +131,7 @@ const MAIN_PAGES: PageConfig[] = [
       ['Open requests', '373', 'doc', 'blue'],
       ['Pending Review', '75', 'clock', 'gold'],
       ['Under Review', '45', 'alert', 'gold'],
-      ['Mark to Release', '52', 'box', 'green'],
+      ['Ready for pickup', '52', 'box', 'green'],
     ],
     title: 'Document requests',
     hint: 'Oldest first',

@@ -42,7 +42,7 @@ describe('page tutorials', () => {
   template: `
     <button id="i" type="button" (click)="guide().show($event.currentTarget)">i</button>
     <app-live-work-queue><div class="ntabs" style="display: block; height: 40px">Tabs</div></app-live-work-queue>
-    <app-page-guide [page]="'dashboard/my-work-queue'" [title]="'My notifications'" />
+    <app-page-guide [page]="'dashboard/my-work-queue'" [title]="'My work queue'" />
   `,
 })
 class Host {

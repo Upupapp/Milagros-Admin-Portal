@@ -258,7 +258,7 @@ export class LiveDashboard {
       'Waiting for verification': ['check', 'tone-gold'],
       'Open requests': ['doc', 'tone-brand-soft'],
       'Open applications': ['heart', 'tone-brand-soft'],
-      'Mark to Release': ['box', 'tone-green'],
+      'Ready for pickup': ['box', 'tone-green'],
       'Active incidents': ['alert', 'tone-rose'],
     };
     const tile = (
@@ -316,7 +316,7 @@ export class LiveDashboard {
         'Open applications',
       ),
       tile(
-        'Mark to Release',
+        'Ready for pickup',
         [dm, tm],
         () => [dm ? 'Dokyu ' + this.number(dm.value) : '', tm ? 'Tulong ' + this.number(tm.value) : ''].filter(Boolean).join(' · '),
         dm ? this.link('dokyu', 'release-and-pickup') : (this.link('tulong', 'payouts') ?? this.link('tulong', 'applications')),

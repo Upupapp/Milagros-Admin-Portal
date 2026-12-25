@@ -9,7 +9,7 @@ import { NOTICE_CATEGORIES, NoticeCategory, StaffNotice, StaffNoticesApi, notice
 import { AnnounceNotice } from './announce-notice';
 import { SystemNotices } from './system-notices';
 
-// My notifications › System notices against the server's feed (contract "Staff notices", 27 Nov 2026). Synthetic data.
+// My work queue › System notices against the server's feed (contract "Staff notices", 27 Nov 2026). Synthetic data.
 const person: Person = {
   id: 'staff-n',
   name: 'Synthetic staff',

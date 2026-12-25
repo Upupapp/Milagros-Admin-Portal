@@ -102,7 +102,7 @@ describe('DB-41 urgent-task ranking and words (Q-47)', () => {
     ).toBe('1 request is past its published processing time');
     const p = urgentView(x([item({ category: 'pickup' })]), desk);
     expect([p.headline, p.detail, p.main?.label]).toEqual([
-      '3 documents are marked to release',
+      '3 documents are ready for pickup',
       'Longest waiting 2 days',
       'Open Release & pickup',
     ]);
@@ -198,8 +198,8 @@ describe('DB-41 banner component', () => {
     expect(f.componentInstance.announced()).toBe('');
     f.componentRef.setInput('data', x([item({ category: 'pickup' })]));
     f.detectChanges();
-    expect(f.componentInstance.announced()).toBe('Most urgent now: 3 documents are marked to release.');
-    expect(f.nativeElement.querySelector('[aria-live="polite"]')?.textContent).toBe('Most urgent now: 3 documents are marked to release.');
+    expect(f.componentInstance.announced()).toBe('Most urgent now: 3 documents are ready for pickup.');
+    expect(f.nativeElement.querySelector('[aria-live="polite"]')?.textContent).toBe('Most urgent now: 3 documents are ready for pickup.');
   });
 });
 
@@ -282,7 +282,7 @@ describe('DB-42 the Merged dashboard', () => {
   }
   it('shows the banner, the key figures with "Registered residents" (no census share) and the oldest waits', async () => {
     const { el, text } = await render();
-    expect(el.querySelector('app-urgent-banner')?.textContent).toContain('5 documents are marked to release');
+    expect(el.querySelector('app-urgent-banner')?.textContent).toContain('5 documents are ready for pickup');
     // UX-10: no second green banner; the urgent task is the first banner and the head is a plain row.
     expect(el.querySelector('.banner')).toBeNull();
     expect(el.querySelector('.plainhead h1')?.textContent).toBe('Dashboard');
@@ -294,7 +294,7 @@ describe('DB-42 the Merged dashboard', () => {
     expect(kpis[0]).toContain('Registered residents');
     expect(kpis[0]).toContain('10,359');
     expect(kpis[1]).toContain('Oldest waiting 2 days');
-    expect(kpis[3]).toContain('Mark to Release');
+    expect(kpis[3]).toContain('Ready for pickup');
     expect(kpis[3]).toContain('Dokyu 5');
     expect(text).not.toMatch(/18%|57,538|census/);
     expect(text).not.toContain('Each card counts its own category');
