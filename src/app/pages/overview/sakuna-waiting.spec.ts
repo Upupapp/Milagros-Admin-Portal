@@ -112,6 +112,8 @@ function apis() {
     // No contact waits unless a test says so.
     coordination: {
       list: vi.fn(async (): Promise<{ items: unknown[]; next_cursor: string | null }> => ({ items: [], next_cursor: null })),
+      // The overview's phone numbers.
+      publicList: vi.fn(async () => ({ items: [], next_cursor: null })),
     },
     readiness: {
       centres: vi.fn(async () => ({
@@ -162,6 +164,8 @@ function apis() {
       items: signal([{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]),
       ordered: signal([{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]),
       every: signal<object[]>([]),
+      known: signal(true),
+      failed: signal(null),
       open: vi.fn(async () => [{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]),
     },
     intakes: {

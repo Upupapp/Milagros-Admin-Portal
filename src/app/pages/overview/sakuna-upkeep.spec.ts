@@ -77,6 +77,8 @@ function apis() {
       refresh: vi.fn(async () => {}),
       items: signal([{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]),
       ordered: signal([]),
+      known: signal(true),
+      failed: signal(null),
       open: vi.fn(async () => [{ id: 'd1', name: 'Sample Typhoon', state: 'active' }]),
     },
     command: {
