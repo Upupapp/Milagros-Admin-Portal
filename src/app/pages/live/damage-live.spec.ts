@@ -1317,6 +1317,119 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
       await settle(() => !!line(el));
     });
   });
+
+  describe('RG4g (25 Dec 2026): the signal drops while a report is filled in', () => {
+    const gone = () => new ApiError(0, 'NETWORK', 'Network error');
+    type Sent = Saved & { client_uuid: string };
+    const kept = 'What you typed is kept on this page as long as it stays open.';
+
+    it('Next says the report isn’t saved yet and that the typing is kept, and the note by Next goes on saying it', async () => {
+      const { api, page, el, settle, step, next } = fresh();
+      await settle(() => !!page.draft() && !page.busy() && step() === 'Where and counts');
+      page.set('families', 12);
+      api.create.mockRejectedValueOnce(gone());
+      next();
+      await settle(() => !page.writing() && !!page.error());
+      expect(page.error()).toBe(
+        'The server can’t be reached, so this report isn’t saved yet. ' + kept + ' Check your connection, then try again.',
+      );
+      expect(el.querySelector('form')!.textContent).toContain('this report isn’t saved yet');
+      expect(step()).toBe('Where and counts');
+      page.set('families', 14);
+      expect(page.error()).toBe('');
+      await settle(() => el.querySelector('form')!.textContent!.includes('Not saved yet'));
+      expect(page.draft()!.families).toBe(14);
+    });
+    it('sends a lost first save again as it was, then what was typed since: no second report, and nothing typed is lost', async () => {
+      const { api, page, settle, step, next } = fresh();
+      await settle(() => !!page.draft() && !page.busy() && step() === 'Where and counts');
+      page.set('families', 12);
+      api.create.mockRejectedValueOnce(gone());
+      next();
+      await settle(() => !page.writing() && !!page.error());
+      page.set('families', 14);
+      next();
+      await settle(() => step() === 'Damage and needs' && !page.writing());
+      const sent = api.create.mock.calls.map(([b]) => b as Sent);
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toEqual(sent[0]);
+      expect(sent[0].data.families).toBe(12);
+      expect(api.save).toHaveBeenCalledOnce();
+      expect(api.save.mock.calls[0][1]).toMatchObject({ expected_version: 1, data: { families: 14 } });
+      expect(page.bundle()!.assessment.data.families).toBe(14);
+      expect(page.savedLine()).toMatch(/^Saved /);
+    });
+    it('does the same with a later save, so the person’s own save is never taken for someone else’s newer version', async () => {
+      const { api, page, settle } = fresh({ id: true });
+      await settle(() => !!page.bundle() && !page.busy());
+      page.set('families', 3);
+      api.save.mockRejectedValueOnce(new ApiError(503, 'HTTP_503', ''));
+      // Also on the way back, where a box that isn't ready yet says nothing.
+      expect(await page.leaveStep(false)).toBe(false);
+      expect(page.error()).toBe('Something went wrong, so this report isn’t saved yet. ' + kept + ' Wait a moment, then try again.');
+      page.set('families', 4);
+      expect(await page.save()).toBe(true);
+      const sent = api.save.mock.calls.map(([, b]) => b as Sent);
+      expect(sent.map((b) => b.data.families)).toEqual([3, 3, 4]);
+      expect(sent[1]).toEqual(sent[0]);
+      expect(sent[2].expected_version).toBe(2);
+      expect(sent[2].client_uuid).not.toBe(sent[0].client_uuid);
+      expect(page.conflict()).toBe(false);
+    });
+    it('goes on with what is typed now when the lost save turns out to be refused', async () => {
+      const { api, page, settle } = fresh();
+      await settle(() => !!page.draft() && !page.busy());
+      page.set('families', 12);
+      api.create.mockRejectedValueOnce(gone()).mockRejectedValueOnce(new ApiError(400, 'INVALID_DAMAGE_CONTENT', 'x'));
+      expect(await page.save()).toBe(false);
+      page.set('families', 14);
+      expect(await page.save()).toBe(true);
+      const sent = api.create.mock.calls.map(([b]) => b as Sent);
+      expect(sent.map((b) => b.data.families)).toEqual([12, 12, 14]);
+      expect(sent[2].client_uuid).not.toBe(sent[0].client_uuid);
+    });
+    it('never writes over what a colleague changed in that new draft meanwhile', async () => {
+      const { api, page, settle } = fresh();
+      await settle(() => !!page.draft() && !page.busy());
+      page.set('families', 12);
+      api.create.mockRejectedValueOnce(gone());
+      expect(await page.save()).toBe(false);
+      page.set('families', 14);
+      const theirs = bundle();
+      Object.assign(theirs.assessment, { version: 3, data: { ...theirs.assessment.data, families: 20 } });
+      api.create.mockResolvedValueOnce(theirs);
+      expect(await page.save()).toBe(false);
+      expect(api.save).not.toHaveBeenCalled();
+      expect(page.conflict()).toBe(true);
+      expect(page.draft()!.families).toBe(14);
+    });
+    it('Send and Return say it isn’t clear whether it was done, and the same button sends the very same thing again', async () => {
+      const { api, page, settle } = fresh({ id: true });
+      await settle(() => !!page.bundle() && !page.busy());
+      page.reason.set('Count the families again');
+      for (const [kind, line] of [
+        [
+          'correction',
+          'it isn’t clear whether the report was returned. ' +
+            kept +
+            ' Check your connection, then press Return for correction again: it is recorded only once.',
+        ],
+        [
+          'submit',
+          'it isn’t clear whether the report was sent. The report itself is saved. ' +
+            'Check your connection, then press Send for municipal review again: it is never sent twice.',
+        ],
+      ] as const) {
+        api.command.mockClear();
+        api.command.mockRejectedValueOnce(gone()).mockRejectedValueOnce(gone());
+        await page.command(kind);
+        expect(page.error()).toBe('The server can’t be reached, so ' + line);
+        await page.command(kind);
+        const [first, second] = api.command.mock.calls.map((c) => c.slice(0, 3));
+        expect(second).toEqual(first);
+      }
+    });
+  });
 });
 describe('Sakuna review (23 Dec 2026): the Barangay box', () => {
   it('lists the barangays A to Z, whatever order the server sends', () => {

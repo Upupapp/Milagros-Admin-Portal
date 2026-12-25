@@ -34,7 +34,9 @@ import {
   damageVersionClash,
   emptyDamageContent,
   familiesOf,
+  noAnswerLine,
 } from '../../core/damage-api';
+import { noAnswer } from '../../core/lost-answer';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { damageCountWarnings, damageFieldLabels, damageValueProblems } from '../../core/damage-checks';
 import { NEED_NAMES, needOffice, needUnit } from '../../core/damage-needs';
@@ -68,6 +70,15 @@ import { DAMAGE_STATUS } from '../../core/status';
 /** What was just done on this page, so the next step can be offered beside the message (FI-27). */
 type Done = '' | 'submit' | 'validate' | 'correction';
 type DamageKind = keyof typeof DAMAGE_LABELS;
+/** One save as it was sent, so it can be sent again exactly the same. */
+interface SentSave {
+  /** The disaster, the office and the barangay it was for. */
+  place: string;
+  /** What it saves, as text. */
+  data: string;
+  send: (guard: () => boolean) => Promise<DamageBundle>;
+}
+const KEPT = 'What you typed is kept on this page as long as it stays open.';
 const CALL = 'Phone or radio call';
 /** How checked: the ticked answers are saved together as text ("Site visit; Others text"), as a typed answer always was. */
 export const WAYS = ['House-to-house visit', 'Site visit', CALL, 'Barangay report', 'Photos or video'];
@@ -434,6 +445,12 @@ export class LiveDamagePage {
   private submitKey = crypto.randomUUID();
   private validateKey = crypto.randomUUID();
   private correctionKey = crypto.randomUUID();
+  /**
+   * RG4g (25 Dec 2026): a save whose answer was lost with the signal; it may have arrived. The next save first sends it again as it
+   * was (the server never saves it twice), then puts what was typed since on top of it. Before, one more word typed after a lost
+   * "Next" ended in "this barangay already has an assessment", or in "someone saved a newer version" of the person's own report.
+   */
+  private readonly lost = signal<SentSave | null>(null);
   readonly actor = computed(() =>
     JSON.stringify([this.access.current().id, this.access.current().scope, this.access.current().superAdmin, this.access.current().tabs]),
   );
@@ -586,7 +603,9 @@ export class LiveDamagePage {
   }
   readonly savedLine = computed(() => {
     const b = this.bundle();
-    if (!b || !this.editable()) return '';
+    // A new report whose first save got no answer: said until it is saved, also while the person types on.
+    if (!b) return this.lost() ? 'Not saved yet' : '';
+    if (!this.editable()) return '';
     if (this.dirty()) return 'Not saved yet';
     const at = b.assessment.updated_at;
     return 'Saved ' + (manilaDay(at) === manilaDay() ? timeOfDay(at) : dateTime(at));
@@ -725,6 +744,7 @@ export class LiveDamagePage {
     this.referenceBusy.set(false);
     this.createKey = crypto.randomUUID();
     this.saveKey = crypto.randomUUID();
+    this.lost.set(null);
     this.rotateCommands();
     this.typed.settled();
   }
@@ -776,9 +796,16 @@ export class LiveDamagePage {
     this.reason.set('');
     this.createKey = crypto.randomUUID();
     this.saveKey = crypto.randomUUID();
+    this.lost.set(null);
     this.rotateCommands();
     this.typed.settled();
     notInReport();
+  }
+  /** What was typed, back in the boxes over what is saved. */
+  private putBack(typed: DamageContent) {
+    this.draft.set(structuredClone(typed));
+    this.setWaysFrom(typed.method);
+    this.needKeys = typed.needs.map(() => crypto.randomUUID());
   }
   /** A failed read only hides the figures: the form does not need them. */
   private async loadFigures(event: string) {
@@ -859,9 +886,7 @@ export class LiveDamagePage {
     if (!['draft', 'correction'].includes(b.assessment.status) || !this.permission('Edit assessment')) return;
     const kept = keptDamageDraft(this.access.current().id, b.assessment.id, b.assessment.version);
     if (!kept || JSON.stringify(kept) === JSON.stringify(b.assessment.data)) return;
-    this.draft.set(structuredClone(kept));
-    this.setWaysFrom(kept.method);
-    this.needKeys = kept.needs.map(() => crypto.randomUUID());
+    this.putBack(kept);
     this.notice.set('What you typed before the page reloaded is back. It is not saved yet: press Next or Save draft to keep it.');
   }
   eventAdded(event: DamageEvent) {
@@ -1136,8 +1161,10 @@ export class LiveDamagePage {
         d.needs.filter((_, i) => i !== index),
       );
   }
+  /** Something isn't saved yet, or may not be (`lost`). */
   dirty() {
-    return !!this.bundle() && JSON.stringify(this.bundle()!.assessment.data) !== JSON.stringify(this.draft());
+    const b = this.bundle();
+    return !!b && (!!this.lost() || JSON.stringify(b.assessment.data) !== JSON.stringify(this.draft()));
   }
   private actualWriter() {
     return !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs();
@@ -1178,7 +1205,8 @@ export class LiveDamagePage {
     // Going back never asks for anything: a step that is not ready yet is saved when the person goes forward.
     if (!forward && (this.problem(this.draft()!) || this.goneLine())) return true;
     const saved = await this.save(true);
-    if (!saved && !forward && !this.conflict()) this.error.set('');
+    // Said on the way back too when the signal is gone: what was typed isn't saved, though nothing is wrong with it.
+    if (!saved && !forward && !this.conflict() && !this.lost()) this.error.set('');
     return saved;
   };
   /** Writes the address without opening a page. The page's place in the browser's history stays, so Back still counts right. */
@@ -1242,11 +1270,14 @@ export class LiveDamagePage {
       return false;
     }
     const epoch = this.epoch,
-      b = this.bundle(),
       actor = this.actor(),
       event = this.eventId(),
       office = this.officeId(),
-      barangay = this.barangayId();
+      barangay = this.barangayId(),
+      place = [event, office, barangay].join('|'),
+      typed = JSON.stringify(data),
+      before = this.lost()?.place === place ? this.lost() : null;
+    let b = this.bundle();
     const dispatchGuard = () =>
       epoch === this.epoch &&
       actor === this.actor() &&
@@ -1259,12 +1290,27 @@ export class LiveDamagePage {
     this.writing.set(true);
     this.error.set('');
     try {
-      const result = b
-        ? await this.api.save(b.assessment.id, { client_uuid: this.saveKey, expected_version: b.assessment.version, data }, dispatchGuard)
-        : await this.api.create(
-            { client_uuid: this.createKey, event_id: event, barangay_id: barangay, office_id: office, data },
-            dispatchGuard,
-          );
+      let result = before && (await this.sendAgain(before, dispatchGuard, epoch));
+      if (epoch !== this.epoch) return false;
+      if (result && before && before.data !== typed) {
+        // It is saved now, and what was typed since goes on top of it; never on top of what a colleague changed in that new draft.
+        const theirs = !b && result.assessment.version > 1;
+        this.apply(result);
+        if (!b && !this.id()) this.setAddress(this.link('capture', result.assessment.id));
+        this.putBack(data);
+        if (theirs) throw new ApiError(409, 'VERSION_CONFLICT', '');
+        b = this.bundle();
+        result = null;
+      }
+      if (!result) {
+        const at = b?.assessment,
+          key = at ? this.saveKey : this.createKey,
+          send = (guard: () => boolean) =>
+            at
+              ? this.api.save(at.id, { client_uuid: key, expected_version: at.version, data }, guard)
+              : this.api.create({ client_uuid: key, event_id: event, barangay_id: barangay, office_id: office, data }, guard);
+        result = await this.sendSave({ place, data: typed, send }, dispatchGuard, epoch);
+      }
       if (epoch !== this.epoch) return false;
       this.apply(result);
       this.requiresReload.set(true);
@@ -1277,7 +1323,9 @@ export class LiveDamagePage {
       return fresh;
     } catch (e) {
       if (epoch === this.epoch && !this.denied(e)) {
-        this.error.set(damageError(e, damageFieldLabels(data)));
+        this.error.set(
+          noAnswer(e) ? noAnswerLine(e, 'this report isn’t saved yet. ' + KEPT, 'try again.') : damageError(e, damageFieldLabels(data)),
+        );
         this.refusedDate.set(damageDateRefused(e) ? data.observed_at : null);
         if (e instanceof ApiError && e.code === 'ASSESSMENT_ALREADY_EXISTS') await this.findExisting(epoch, event, barangay);
         else if (damageVersionClash(e)) this.conflict.set(true);
@@ -1286,6 +1334,28 @@ export class LiveDamagePage {
       return false;
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
+    }
+  }
+  /** Sends a save, and remembers it as it was while no clear answer came. */
+  private async sendSave(one: SentSave, guard: () => boolean, epoch: number): Promise<DamageBundle> {
+    try {
+      const saved = await one.send(guard);
+      if (epoch === this.epoch) this.lost.set(null);
+      return saved;
+    } catch (e) {
+      if (epoch === this.epoch) this.lost.set(noAnswer(e) ? one : null);
+      throw e;
+    }
+  }
+  /** Sends the lost save again. Null when it is refused for good: then it never was saved, and what is typed now goes on its own. */
+  private async sendAgain(one: SentSave, guard: () => boolean, epoch: number): Promise<DamageBundle | null> {
+    try {
+      return await this.sendSave(one, guard, epoch);
+    } catch (e) {
+      // Told to wait (429) says nothing about the first time.
+      if (!noAnswer(e) && !(e instanceof ApiError && e.status === 429)) return null;
+      if (epoch === this.epoch) this.lost.set(one);
+      throw e;
     }
   }
   private async findExisting(epoch: number, event: string, barangay: string) {
@@ -1399,13 +1469,22 @@ export class LiveDamagePage {
       await this.loadHistory();
     } catch (e) {
       if (epoch === this.epoch && !this.denied(e)) {
-        this.error.set(damageError(e));
+        this.error.set(noAnswer(e) ? this.unclear(kind, e) : damageError(e));
         if (damageVersionClash(e)) this.conflict.set(true);
         else if (kind === 'submit') await this.refusedForGone(e);
       }
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
     }
+  }
+  /** RG4g (25 Dec 2026): no clear answer came, so it may be done already; the same button sends the very same thing again. */
+  private unclear(kind: 'submit' | 'validate' | 'correction', e: unknown): string {
+    const [done, button, once] = {
+      submit: ['sent. The report itself is saved.', 'Send for municipal review', 'it is never sent twice.'],
+      validate: ['validated. ' + KEPT, 'Validate the assessment', 'it is recorded only once.'],
+      correction: ['returned. ' + KEPT, 'Return for correction', 'it is recorded only once.'],
+    }[kind];
+    return noAnswerLine(e, 'it isn’t clear whether the report was ' + done, `press ${button} again: ${once}`);
   }
   async reload() {
     if (this.busy() || this.writing() || this.uploading()) return;

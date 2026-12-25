@@ -260,6 +260,16 @@ export function damageError(error: unknown, labels?: FieldLabels) {
   return describeError(error, labels);
 }
 /**
+ * RG4g (25 Dec 2026): the line when no clear answer came to a save, a send or a decision. Between why and what to press it says
+ * what isn't known and what is kept, e.g. `noAnswerLine(e, 'this report isn’t saved yet.', 'try again.')`.
+ */
+export function noAnswerLine(error: unknown, state: string, again: string): string {
+  const offline = error instanceof ApiError && (error.status === 0 || error.status === 408);
+  return offline
+    ? `The server can’t be reached, so ${state} Check your connection, then ${again}`
+    : `Something went wrong, so ${state} Wait a moment, then ${again}`;
+}
+/**
  * Edge matrix I31 (24 Dec 2026): only a version clash (someone saved this assessment first) opens the "Someone saved a
  * newer version" panel. Every other refusal (an ended disaster, a locked or already-made assessment, a changed family)
  * shows its own line and next step.

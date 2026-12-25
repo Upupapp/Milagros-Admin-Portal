@@ -1,6 +1,7 @@
 import { Component, inject, output, signal } from '@angular/core';
 import { Clock } from '../../core/clock';
-import { DamageApi, DamageEvent, damageError } from '../../core/damage-api';
+import { DamageApi, DamageEvent, damageError, noAnswerLine } from '../../core/damage-api';
+import { noAnswer } from '../../core/lost-answer';
 import {
   DisasterStart,
   blankDisasterStart,
@@ -92,7 +93,16 @@ export class DamageEventForm {
       this.typed.settled();
       this.added.emit(event);
     } catch (e) {
-      this.error.set(damageError(e));
+      // RG4g (25 Dec 2026): the record may be started already; the same details keep their key, so pressing again is safe.
+      this.error.set(
+        noAnswer(e)
+          ? noAnswerLine(
+              e,
+              'it isn’t clear whether the disaster record was started. What you typed is kept.',
+              'press Start disaster record again with the same details: it is never started twice.',
+            )
+          : damageError(e),
+      );
     } finally {
       this.busy.set(false);
     }

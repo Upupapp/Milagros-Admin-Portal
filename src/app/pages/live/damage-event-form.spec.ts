@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AccessService } from '../../core/access';
+import { ApiError } from '../../core/api-client';
 import { DamageApi } from '../../core/damage-api';
 import { API_CONFIG } from '../../core/api-config';
 import { manilaDay } from '../../core/dates';
@@ -87,6 +88,20 @@ describe('DR-1: Damage & needs starts a disaster with the shared fields', () => 
     expect(second.level).toBe('none');
     // Changed details are a new record, not a resend of the first.
     expect(second.client_uuid).not.toBe(first.client_uuid);
+  });
+
+  it('RG4g (25 Dec 2026): with no signal, says it isn’t clear whether it was started; the same details never start two', async () => {
+    const s = await setup();
+    s.set('ev-name', 'Sample flood');
+    s.set('ev-hazard', 'flood', 'change');
+    s.api.createEvent.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    s.submit();
+    await until(() => s.el().textContent!.includes('it isn’t clear whether the disaster record was started. What you typed is kept.'));
+    expect(s.el().querySelector<HTMLInputElement>('#ev-name')!.value).toBe('Sample flood');
+    s.submit();
+    await until(() => s.added.mock.calls.length > 0);
+    const [first, second] = s.api.createEvent.mock.calls;
+    expect(second).toEqual(first);
   });
 
   it('Cancel asks before a typed disaster is lost, and only then (25 Dec 2026)', async () => {
