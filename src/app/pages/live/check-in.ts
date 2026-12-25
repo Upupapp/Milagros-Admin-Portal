@@ -59,6 +59,9 @@ interface NeedAnswer {
   help: string;
 }
 type Needs = Record<NeedKind, NeedAnswer>;
+const sameNeed = (a: NeedAnswer, b: NeedAnswer) => a.status === b.status && (a.status !== 'required' || a.help.trim() === b.help.trim());
+/** How the line starts when someone else saved the same need first. */
+const NEED_TAKEN = 'Someone else just changed what help ';
 interface RoomChoice {
   id: string;
   name: string;
@@ -331,7 +334,8 @@ export class CheckInPage {
   readonly source = computed(() => (this.check() === OTHER_CHECK ? this.checkText().trim() : this.check()));
   readonly inPerson = signal(false);
   readonly noneNeeds = signal(false);
-  readonly answers = signal<Record<string, Needs>>({});
+  /** What was said here about each person's needs: only the ones changed at this desk. */
+  readonly answers = signal<Record<string, Partial<Needs>>>({});
   readonly needsRecord = signal<VulnerabilityBundle | null>(null);
   readonly needsFor = signal('');
   readonly needsForm = signal<Needs | null>(null);
@@ -1196,8 +1200,11 @@ export class CheckInPage {
     if (!f) return;
     const gap = NEED_KINDS.find((k) => f[k].status === 'required' && !f[k].help.trim());
     if (gap) return this.needsProblem.set(NEED_LABELS[gap] + ': say what help is needed.');
-    const id = this.needsFor();
-    this.answers.update((a) => ({ ...a, [id]: f }));
+    // 25 Dec 2026: the needs left alone were sent too, so one that someone else had just saved was put back without a word.
+    const id = this.needsFor(),
+      open = JSON.parse(this.needsAtOpen) as Needs,
+      mine = NEED_KINDS.filter((k) => this.answers()[id]?.[k] || !sameNeed(f[k], open[k]));
+    this.answers.update((a) => ({ ...a, [id]: Object.fromEntries(mine.map((k) => [k, f[k]])) as Partial<Needs> }));
     this.problem.set('');
     this.closeNeeds();
     // Test matrix D3.8: the server checks the rooms against the needs on record, so a changed need is written at once
@@ -1219,7 +1226,11 @@ export class CheckInPage {
       await before;
       if (mine()) await this.writeNeeds(false, [id]);
     } catch (e) {
-      if (mine()) this.problem.set(said(e) + ' Their needs weren’t saved yet: open them again beside their name and press Save.');
+      const why = said(e);
+      if (mine())
+        this.problem.set(
+          why.startsWith(NEED_TAKEN) ? why : why + ' Their needs weren’t saved yet: open them again beside their name and press Save.',
+        );
     } finally {
       if (mine() && !this.recording()) this.readRooms(0);
     }
@@ -1253,8 +1264,26 @@ export class CheckInPage {
       this.needsRecord.set(await api.save(b.state.family_id, { expected_version: b.state.version, members }));
     } catch (e) {
       if (again || !(e instanceof ApiError) || e.code !== 'VERSION_CONFLICT') throw Error(vulnerabilityError(e));
-      this.needsRecord.set(await api.family(b.state.family_id));
+      const now = await api.family(b.state.family_id);
+      this.needsRecord.set(now);
+      this.stopOnTheirNeeds(b, now);
       await this.writeNeeds(true, only);
+    }
+  }
+  /** The same need changed here and by someone else: theirs is shown, and nothing goes over it until it was looked at. */
+  private stopOnTheirNeeds(before: VulnerabilityBundle, now: VulnerabilityBundle) {
+    for (const m of now.state.members) {
+      const id = m.individual_id,
+        was = before.state.members.find((x) => x.individual_id === id),
+        taken = (k: NeedKind) => {
+          const mine = this.answers()[id]?.[k];
+          return !!was && !!mine && !sameNeed(m[k], was[k]) && !sameNeed(m[k], mine);
+        };
+      if (!NEED_KINDS.some(taken)) continue;
+      this.answers.update((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== id)));
+      throw Error(
+        `${NEED_TAKEN}${this.given(id)} needs: ${this.needLines(id).join('; ') || 'none'}. Yours wasn’t saved. Look at it beside the name, and change it there if it isn’t right.`,
+      );
     }
   }
 
