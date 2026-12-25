@@ -138,6 +138,9 @@ export class CursorPager {
  * The content between the tags explains what will happen; the parent runs the change on `confirm`. While `busy` (the
  * change is being sent) it stays open: Escape, the dimmed page and Cancel do nothing, so it never closes on a request
  * that is still running.
+ *
+ * A box that is higher than the window (a role's preview on a phone, 26 Dec 2026) scrolls between its title and its
+ * buttons, so both always stay in sight.
  */
 @Component({
   selector: 'app-confirm-dialog',
@@ -147,7 +150,7 @@ export class CursorPager {
     <div class="scrim" (click)="close()"></div>
     <div class="box" role="alertdialog" aria-modal="true" appDialog (dismiss)="close()" [attr.aria-labelledby]="id + '-t'" [attr.aria-describedby]="id + '-d'" [attr.aria-busy]="busy()">
       <h2 [id]="id + '-t'">{{ title() }}</h2>
-      <div [id]="id + '-d'" class="stack" style="gap: var(--s-2)"><ng-content /></div>
+      <div class="what"><div [id]="id + '-d'" class="stack" style="gap: var(--s-2)"><ng-content /></div></div>
       <div class="wrap" style="gap: var(--s-2); justify-content: flex-end">
         <button type="button" class="btn" [disabled]="busy()" (click)="close()" data-dialog-start>{{ cancelLabel() }}</button>
         <button type="button" class="btn" [class.primary]="!danger()" [class.danger]="danger()" [class.solid]="danger()" [disabled]="busy() || disabled()" (click)="confirm.emit()">{{ busy() ? 'Saving…' : confirmLabel() }}</button>
@@ -157,8 +160,11 @@ export class CursorPager {
   styles: `
     :host { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: var(--s-3); }
     .scrim { position: absolute; inset: 0; background: rgb(15 23 42 / 0.45); }
-    .box { position: relative; display: flex; flex-direction: column; gap: var(--s-3); width: min(480px, 100%); padding: var(--s-4); border-radius: var(--r-lg); background: var(--white); box-shadow: 0 20px 50px rgb(15 23 42 / 0.25); font-size: var(--fs-md); }
+    .box { position: relative; display: flex; flex-direction: column; gap: var(--s-3); width: min(480px, 100%); max-height: 100%; padding: var(--s-4); border-radius: var(--r-lg); background: var(--white); box-shadow: 0 20px 50px rgb(15 23 42 / 0.25); font-size: var(--fs-md); }
     .box h2 { font-size: var(--fs-lg); font-weight: 600; }
+    .box h2, .box > .wrap { flex: none; }
+    /* Only this part scrolls. The room around it is for the ring of a field at its edge, which would be cut off. */
+    .what { min-height: 0; margin: calc(-1 * var(--s-1)); padding: var(--s-1); overflow-y: auto; overscroll-behavior: contain; }
   `,
 })
 export class ConfirmDialog {
