@@ -40,6 +40,9 @@ describe('DR-48: the closing report of a relief operation', () => {
     expect(sheet.title).toBe('Closing report: Sample typhoon relief');
     expect(sheet.lines).toContain('Why it closed: The hand-out is done.');
     expect(sheet.lines).toContain('Families handed out to: 12 families');
+    // 25 Dec 2026: counted when it is printed, so it doesn't pass for the count on the day it closed.
+    expect(sheet.lines).toContain('Approved, not collected when this was printed: 2 families');
+    expect(sheet.lines).toContain('Under review or waiting when this was printed: 4 families');
     expect(sheet.by).toBe('MSWDO Staff 2');
     expect(sheet.sections![0]!.rows[0]).toEqual(['Tawad', 'Family food pack', '8 packs', '8 families']);
   });

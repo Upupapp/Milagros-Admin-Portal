@@ -440,7 +440,12 @@ describe('Reports & executive: Overview (API mode)', () => {
       'Low relief stock',
       'Relief given',
     ]);
-    expect(Array.from(sheet()!.querySelectorAll('.ps-head .ps-line')).map((p) => p.textContent)).toContain('Every barangay');
+    const lines = Array.from(sheet()!.querySelectorAll('.ps-head .ps-line')).map((p) => p.textContent);
+    expect(lines).toContain('Every barangay');
+    // 25 Dec 2026: last month's sheet holds today's people in centers and stock, so it says which figures are of when.
+    expect(lines.at(-1)).toMatch(
+      /^Active incidents, people in centers, preparedness and stock are as of \d+ \w+(?: \d{4})?, \d+:\d\d [AP]M\. The rest is for the dates above\.$/,
+    );
     const relief = sheet()!.querySelectorAll('.ps-section')[5];
     expect(
       Array.from(relief.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent)),

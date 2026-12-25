@@ -219,7 +219,7 @@ export function periodRange(v: string, today: string): { from: string; to: strin
 
     @if (pop() === 'details') {
       <app-report-pop heading="Details" (closed)="pop.set('')">
-        <div class="sec"><h3>What the period covers</h3><p>{{ rangeWords() }}. Closed incidents, damage reports and relief follow it. The rest is as of now.</p></div>
+        <div class="sec"><h3>What the period covers</h3><p>{{ rangeWords() }}. Closed incidents, the slowest step, damage reports and relief follow it. The rest is as of now.</p></div>
         @if (waiting()) { <div class="sec"><h3>Waiting</h3><p>{{ waiting() }}</p></div> }
         @if (unknowns().length) { <div class="sec"><h3>What we do not know yet</h3><ul class="notes">@for (l of unknowns(); track l.title) { <li><b>{{ l.title }}</b>: {{ l.sub }}</li> }</ul></div> }
         <div class="sec"><h3>Relief</h3>@if (ownRelief()) { <p>{{ ownNote }}</p> }<p>{{ stockNote }}</p>@if (leftOut()) { <p>{{ leftOut() }}</p> }</div>
@@ -306,6 +306,8 @@ export class ReportsBoard {
   protected readonly error = signal('');
   protected readonly working = signal<'' | 'xlsx' | 'pdf'>('');
   private epoch = 0;
+  /** When the figures on the page were read. */
+  private readAt = 0;
 
   private readonly idOf = signal<Map<string, string>>(new Map());
   /** The barangays in the person's Sakuna scope, A to Z, by the server's ids. */
@@ -727,6 +729,7 @@ export class ReportsBoard {
       ),
     ]);
     if (epoch !== this.epoch) return;
+    this.readAt = Date.now();
     if (errors.length) this.error.set(errors[0]);
     this.busy.set(false);
   }
@@ -858,7 +861,15 @@ export class ReportsBoard {
     ];
     printSheet({
       title: 'Sakuna report',
-      lines: [this.rangeWords(), this.disasterLine(), this.placeLine()],
+      lines: [
+        this.rangeWords(),
+        this.disasterLine(),
+        this.placeLine(),
+        // 25 Dec 2026: a sheet for last month gave today's people in centers and stock under last month's dates; only Details said so.
+        'Active incidents, people in centers, preparedness and stock are as of ' +
+          dayTime(this.readAt) +
+          '. The rest is for the dates above.',
+      ],
       heads: [],
       rows: [],
       empty: '',

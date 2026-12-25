@@ -1,5 +1,6 @@
 import { ADVISORY_DRAFTS, draftTitle, signalsNamed } from '../../core/advisory-drafts';
-import { outdatedSignal } from './disaster-situation';
+import type { RegisterItem } from '../../core/incident-register-api';
+import { Situation, outdatedSignal, situationSheet } from './disaster-situation';
 
 describe('an advisory naming another signal than the disaster is at (matrix S S2.69, 25 Dec 2026)', () => {
   const dante = { name: 'Sample typhoon', hazard: 'typhoon' as const, level: 'signal_3' as const };
@@ -52,5 +53,62 @@ describe('an advisory naming another signal than the disaster is at (matrix S S2
     expect(outdatedSignal({ title: 'Signal no. 2: get ready' }, dante, true)).toBe(
       'Names Signal no. 2; Sample typhoon is at Signal no. 3 now',
     );
+  });
+});
+
+describe('the oldest open incidents, when more reports are linked than the page reads (25 Dec 2026)', () => {
+  const report = (n: number, phase: string) =>
+    ({
+      kind: 'command',
+      id: 'r' + n,
+      ref: 'IR-2026-000' + n,
+      type: 'flood',
+      barangay: 'Bangad',
+      phase,
+      received_at: '2026-12-24T0' + n + ':00:00Z',
+    }) as RegisterItem;
+  /** The incident parts of the sheet; everything else is outside the person's access. */
+  const parts = (incidents: RegisterItem[] | null, open: number, incMore: boolean) =>
+    situationSheet(
+      {
+        item: {
+          disaster: {
+            name: 'Sample typhoon',
+            hazard: 'typhoon',
+            level: 'signal_3',
+            state: 'active',
+            started_on: '2026-12-24',
+            ended_on: null,
+          },
+          figures: { incidents: { total: 130, open, by_barangay: [] }, damage: null, relief: null },
+          sitrep: null,
+        },
+        incidents,
+        incMore,
+        centres: null,
+        centresSay: '',
+        relief: null,
+        reliefSay: '',
+        advisories: null,
+        advSay: '',
+        advLinked: false,
+      } as unknown as Situation,
+      'MDRRMO Staff 2',
+    ).sections!;
+
+  it('says an older one may still be open, and never that none is', () => {
+    const [phases, oldest] = parts([report(1, 'received'), report(2, 'closed')], 9, true);
+    expect(phases.lines).toContain('Phases counted from the newest 2 linked reports');
+    expect(oldest.lines).toEqual(['Only among the newest 2 linked reports; older ones may still be open']);
+    expect(oldest.rows.map((r) => r[0])).toEqual(['IR-2026-0001']);
+    expect(parts([report(2, 'closed')], 9, true)[1]).toMatchObject({ rows: [], empty: 'None of the newest 1 linked reports is open.' });
+  });
+
+  it('says nothing of it when every open one was read, and no "newest 0" when none could be', () => {
+    expect(parts([report(1, 'received'), report(2, 'closed')], 1, true)[1].lines).toEqual([]);
+    expect(parts([report(2, 'closed')], 0, false)[1]).toMatchObject({ lines: [], empty: 'No incident is open.' });
+    const unread = parts(null, 9, true);
+    expect(unread[1]).toMatchObject({ lines: [], empty: 'The reports could not be read.' });
+    expect(unread[0].lines!.join()).not.toContain('newest');
   });
 });

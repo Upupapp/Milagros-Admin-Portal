@@ -5,7 +5,7 @@ import { qtyUnit } from './relief-qty';
  * DR-48 (Sakuna data review, 24 Dec 2026): closing a relief operation gives its report, the assistance part of the
  * DROMIC terminal report (due within 14 working days, DSWD MC 05 s.2024 pp. 11-12). It is built from what the operation's
  * page already reads: the families handed out to, the plan's rows (what each barangay was given, and to how many
- * families), and the requests still open when it closed. Nothing is counted from sample rows and nothing is stored.
+ * families), and the requests still open now. Nothing is counted from sample rows and nothing is stored.
  */
 export interface CloseReportSite {
   barangay: string;
@@ -79,8 +79,9 @@ export function closeReportSheet(i: CloseReportInput, by: string): PrintSheet {
         ? ['Only families in the relief programs and barangays open to the person who printed this page are counted']
         : []),
       'Handed out: ' + r.given,
-      'Approved, not collected when it closed: ' + r.approved,
-      'Under review or waiting when it closed: ' + r.pending,
+      // 25 Dec 2026: these are counted now, not kept from the day it closed; packs approved before are still handed out after it.
+      'Approved, not collected when this was printed: ' + r.approved,
+      'Under review or waiting when this was printed: ' + r.pending,
     ],
     heads: [],
     rows: [],
