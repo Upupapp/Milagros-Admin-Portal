@@ -640,7 +640,7 @@ describe('ReliefIntakesPage', () => {
       // The same step stays open, with what it says.
       expect(x.part(ReliefPhysicalPage)).toBe(x.step);
       x.step.model.context.set(own('released'));
-      expect(x.render()).toContain('The resident sees: On the way');
+      expect(x.render()).toContain('The resident sees: Being handed out');
     });
 
     it('closes the form of a step that Check if it was saved finds saved, and never says that nothing was sent', async () => {

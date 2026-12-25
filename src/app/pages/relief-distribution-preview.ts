@@ -238,7 +238,7 @@ export class ReliefDistributionPreview {
     'eligible-review': 'Eligible, ready for review',
     'coverage-overlap': 'Overlaps a center allocation',
     reserved: 'Stock reserved',
-    'in-transit': 'On the way',
+    'in-transit': 'Being handed out',
     variance: 'Received with a shortfall',
     received: 'Received in full',
     changed: 'Changed by someone else',

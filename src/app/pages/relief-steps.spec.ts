@@ -113,7 +113,7 @@ describe('Flow 3 (16 Dec 2026): the steps bar says what to do and what the app s
       'Under review',
       'Approved',
       'Ready to collect',
-      'On the way',
+      'Being handed out',
       'Waiting',
     ]);
     const el = await render('decision', 'approved', true);

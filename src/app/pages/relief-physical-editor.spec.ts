@@ -755,7 +755,7 @@ describe('Flow 3 (16 Dec 2026): hand-out progress comes first and names the one 
     expect(el.querySelector('section.card:nth-of-type(2)')?.id).toBe('handout-progress');
     expect(Array.from(progress.querySelectorAll('.appw')).map((a) => a.textContent)).toEqual([
       'app: Ready to collect',
-      'app: On the way',
+      'app: Being handed out',
       'app: Collected',
     ]);
     expect(page.nextKind()).toBe('receive');
