@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { AccessService } from '../../core/access';
 import { BarangayChips, BarangayFilter, BarangayFilterState, BarangayOption } from './barangay-filter';
 
 const CENTRES = [
@@ -106,5 +107,21 @@ describe('Barangay filter (Evacuation centers)', () => {
     f.detectChanges();
     expect(el.querySelector('.bfpop')).toBeNull();
     expect(btn().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('D3 (25 Dec 2026): the next person on a shared computer starts with every barangay, not with the last one’s choice', () => {
+    const current = signal({ id: 'first' }),
+      signedIn = signal<{ id: string } | null>({ id: 'first' });
+    TestBed.configureTestingModule({ providers: [{ provide: AccessService, useValue: { current, signedIn } }] });
+    const { f, rows, state } = make();
+    state.picked.set(new Set(['b2']));
+    f.detectChanges();
+    expect(rows()).toEqual([]);
+    signedIn.set({ id: 'second' });
+    current.set({ id: 'second' });
+    TestBed.tick();
+    f.detectChanges();
+    expect(state.picked()).toBeNull();
+    expect(rows()).toEqual(['c1', 'c2', 'c3']);
   });
 });

@@ -765,6 +765,8 @@ export class ReliefBoard {
     if (!this.canView()) return;
     void this.loadPeriod();
     void this.countFamily(epoch);
+    // D3 (25 Dec 2026): read for the person in view now, and again once the answer is old.
+    void this.round.load();
     this.busy.set(true);
     const now = new Date();
     const q: Record<string, string> = { from: day(new Date(now.getTime() - 6 * 86400_000)), to: day(now) };

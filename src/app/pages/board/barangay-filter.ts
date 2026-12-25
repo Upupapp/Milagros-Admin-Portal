@@ -1,4 +1,5 @@
-import { Component, ElementRef, Injectable, computed, inject, input, signal } from '@angular/core';
+import { Component, ElementRef, Injectable, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { AccessService } from '../../core/access';
 import { textHas } from '../../core/text-match';
 
 /** One barangay a filter can choose, with how many centers are listed in it. */
@@ -15,6 +16,19 @@ export interface BarangayOption {
 @Injectable({ providedIn: 'root' })
 export class BarangayFilterState {
   readonly picked = signal<ReadonlySet<string> | null>(null);
+  constructor() {
+    // D3 (25 Dec 2026): the computers are shared. The next person in this tab starts with every barangay, not with the
+    // last one's choice, which left them an empty list of centers.
+    const access = inject(AccessService),
+      who = () => (access.signedIn?.()?.id ?? '') + '|' + access.current().id;
+    let owner = untracked(who);
+    effect(() => {
+      const now = who();
+      if (now === owner) return;
+      owner = now;
+      untracked(() => this.picked.set(null));
+    });
+  }
   has(id: string) {
     const p = this.picked();
     return !p || p.has(id);

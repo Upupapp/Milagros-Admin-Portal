@@ -1,7 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ReliefTabs } from './relief-kit';
+import { AccessService } from '../../core/access';
+import { Clock } from '../../core/clock';
 import { CurrentRound } from '../../core/relief-current-round';
 
 function render(inputs: Record<string, unknown>) {
@@ -110,5 +112,30 @@ describe('the shared relief banner and tabs (owner’s pick A, 17 Dec 2026)', ()
     TestBed.inject(CurrentRound).rows.set([row('B', false)]);
     x.fixture.detectChanges();
     expect(x.el.textContent).not.toContain('Now giving');
+  });
+  it('D3 (25 Dec 2026): Hand out, left open all day, keeps asking which operation gives relief now; the other pages ask once', () => {
+    for (const [active, more] of [
+      ['handoff', 1],
+      ['requests', 0],
+    ] as const) {
+      const now = signal(1),
+        who = signal({ id: 'desk', name: 'Sample hand-out staff', role: 'Sample', superAdmin: false, scope: 'lgu', tabs: {} }),
+        load = vi.fn().mockResolvedValue(undefined);
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: AccessService, useValue: { current: who, signedIn: who, viewingAs: signal(null), scopeFilter: signal('ALL') } },
+          { provide: Clock, useValue: { now, today: signal('2026-12-25'), tick: () => '2026-12-25' } },
+          { provide: CurrentRound, useValue: { rows: signal(null), summaries: signal([]), complete: signal(false), load } },
+        ],
+      });
+      const x = render({ active }),
+        opened = load.mock.calls.length;
+      now.set(2);
+      x.fixture.detectChanges();
+      expect(load.mock.calls.length - opened).toBe(more);
+      // A plain read: `load` itself decides whether its answer is old.
+      expect(load.mock.calls.every((c) => !c[0])).toBe(true);
+      TestBed.resetTestingModule();
+    }
   });
 });
