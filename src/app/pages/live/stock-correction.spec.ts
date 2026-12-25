@@ -401,7 +401,12 @@ describe('board 35 A: the correction stepper', () => {
     s.page.choosing.set(true);
     expect(s.page.step()).toBe(1);
     expect(s.page.selected()?.lot_id).toBe('lot');
-    s.page.choosing.set(false);
+    // Next: Count goes on with no refusal of an earlier try left over it.
+    s.page.error.set('An earlier refusal.');
+    s.fixture.detectChanges();
+    [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Next: Count')!.click();
+    expect(s.page.step()).toBe(2);
+    expect(s.page.error()).toBe('');
     s.page.set('count', '8.250');
     s.page.set('occurred', new Date(Date.now() - 1000).toISOString());
     s.page.set('source', 'Counted by MDRRMO Staff 1');

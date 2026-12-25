@@ -1393,6 +1393,16 @@ describe('Edge case N28 (25 Dec 2026): the profile box asks before typed changes
     expect(ask).not.toHaveBeenCalled();
     expect(page.dialog()).toBe('');
   });
+  it('Update opens the box with no refusal of an earlier action in it (25 Dec 2026)', async () => {
+    const { page, fixture } = await setup(),
+      el = fixture.nativeElement as HTMLElement;
+    page.error.set('An earlier refusal.');
+    fixture.detectChanges();
+    button(el, 'Update').click();
+    fixture.detectChanges();
+    expect(page.dialog()).toBe('profile');
+    expect(el.querySelector('[role="dialog"]')!.textContent).not.toContain('An earlier refusal.');
+  });
   it('Esc, X and Cancel ask once something was typed; staying keeps it, leaving puts the saved profile back', async () => {
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { page, dlg, type } = await box();

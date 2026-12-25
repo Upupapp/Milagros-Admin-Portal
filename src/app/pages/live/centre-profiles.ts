@@ -1073,6 +1073,11 @@ export class LiveCentreProfiles {
       }
     });
   }
+  /** A box opens with nothing said in it yet: an old refusal is not about it. */
+  openBox(box: Dialog) {
+    this.error.set('');
+    this.dialog.set(box);
+  }
   /** The status asked for while people are inside: Closed is confirmed first (Kim, 16 Dec 2026). */
   readonly insideNow = computed(() => this.readyCounts());
   readonly plural = plural;
@@ -1080,7 +1085,7 @@ export class LiveCentreProfiles {
   pickStatus(status: CentreProfile['reported_status']) {
     const c = this.record();
     if (!c || !this.canEdit() || this.busy() || c.state.profile.reported_status === status) return;
-    if (status === 'Open' || status === 'Closed') return this.dialog.set(status === 'Open' ? 'open' : 'close');
+    if (status === 'Open' || status === 'Closed') return this.openBox(status === 'Open' ? 'open' : 'close');
     this.changeStatus(status);
   }
   /**
@@ -1639,7 +1644,7 @@ export class LiveCentreProfiles {
     }
     this.setupPart.set(part);
     this.sendError.set('');
-    this.dialog.set('setup');
+    this.openBox('setup');
   }
   /** From a "Fix in Setup" link: straight to the part that fixes it, and to the evidence the line names (FI-26). */
   fixIn(part: SetupPart, evidence = '') {
@@ -1874,7 +1879,7 @@ export class LiveCentreProfiles {
     this.sendChecked.set(false);
     this.sendError.set('');
     this.sendReasons.set([]);
-    this.dialog.set('send');
+    this.openBox('send');
   }
   /** What is sent: every fact comes from Setup, the evidence and the check-ins; only the two ticks are chosen here. */
   private material(r: RView): RMaterial | null {
@@ -1954,7 +1959,7 @@ export class LiveCentreProfiles {
     this.reviewReason.set('');
     this.sendError.set('');
     this.sendReasons.set([]);
-    this.dialog.set('review');
+    this.openBox('review');
   }
   /** Why Approve can't be used for what was sent, or '' (FI-26: the approver learned it only from a refusal, D3.0). */
   reviewApproveBlock(): string {

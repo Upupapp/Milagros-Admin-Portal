@@ -2244,7 +2244,10 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       })),
       readiness,
     });
+    // A refusal of an earlier save is not about this check, and doesn't take the reader away from it.
+    page.error.set('An earlier refusal.');
     page.openTeamCheck();
+    expect(page.error()).toBe('');
     fixture.detectChanges();
     const check = el.querySelector('fieldset.tcheck')!;
     // Two labels, two names: the check's time (folded under "Checked earlier?"), and what was checked.

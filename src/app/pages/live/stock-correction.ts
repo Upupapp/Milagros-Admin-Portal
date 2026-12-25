@@ -438,6 +438,11 @@ export class StockCorrectionPage {
     this.choosing.set(true);
     await this.choose(id);
   }
+  /** Next: Count, on the batch shown beside the steps. An old refusal is not about the count. */
+  toCount() {
+    this.error.set('');
+    this.choosing.set(false);
+  }
   set(key: keyof Input, value: string) {
     if (this.locked()) return;
     this.input.update((d) => ({ ...d, [key]: value }));

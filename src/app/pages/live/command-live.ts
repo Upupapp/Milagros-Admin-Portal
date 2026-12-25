@@ -5701,6 +5701,8 @@ export class LiveCommandPage {
   }
   /** Opening a new check starts on "Yes, ready to send" when the saved one has run out; staff change it if not. */
   openTeamCheck() {
+    // An old refusal is not about this check.
+    this.error.set('');
     if (!this.resourceStatus()?.readiness_current && this.readiness().state !== 'available') this.setReadiness('state', 'available');
     this.checkOpen.set(true);
   }

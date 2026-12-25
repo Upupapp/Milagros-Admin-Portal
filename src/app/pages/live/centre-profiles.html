@@ -48,9 +48,9 @@
 </section>
 <!-- Sharing is a switch on the summary (owner, 15 Dec 2026): on asks how the details were checked; off asks to confirm. -->
 <section class="card sharebar" aria-label="Sharing with residents">
-<button type="button" role="switch" class="switch" [attr.aria-checked]="c.sharing_current" aria-label="Shared with residents" [disabled]="busy()||conflict()||readRequired()||!canShare()" (click)="dialog.set(c.sharing_current?'stop':'share')"><span></span></button>
+<button type="button" role="switch" class="switch" [attr.aria-checked]="c.sharing_current" aria-label="Shared with residents" [disabled]="busy()||conflict()||readRequired()||!canShare()" (click)="openBox(c.sharing_current?'stop':'share')"><span></span></button>
 <div class="stext"><b>{{sharingLine(c)}}</b><span>@if(c.sharing_current){Residents see the name, address, map pin, status and services in the app. Checked {{dateOnly(c.state.sharing?.checked_at)}}.}@else{Residents don’t see this center in the app until it’s shared.}@if(!canShare()){ {{sharerText()}}}</span></div>
-@if(c.sharing_current){<button type="button" class="btn small" (click)="dialog.set('preview');previewPublic()">Public preview</button>}
+@if(c.sharing_current){<button type="button" class="btn small" (click)="openBox('preview');previewPublic()">Public preview</button>}
 </section>
 <!-- FI-50 (24 Dec 2026): who leads this center for each open disaster, one click from the disaster's center teams. -->
 @if(openTeams().length){<section class="card teambar" aria-label="Center teams for open disasters">@for(t of openTeams();track t.disaster.id){<div class="tmrow"><div class="stext"><b>Team for {{t.disaster.name}}</b><span>{{teamLine(t)}}</span></div><a class="btn small" [routerLink]="['/sakuna/disasters',t.disaster.id,'teams']">{{!t.size&&t.assign?'Name a team':'Open center teams'}}</a></div>}</section>}
@@ -60,7 +60,7 @@
 @if(hasPoint()){<span class="spin" aria-hidden="true"></span><button type="button" class="btn small light stool" [attr.aria-pressed]="!street()" (click)="setStreet(!street())">{{street()?'Plain map':'Street map'}}</button>@if(street()){<span class="sattr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></span>}}@else{<span class="snone">No map pin yet</span>}
 </div>
 <div class="cbody">
-<div class="chd"><h2 id="cp-prof">Profile</h2>@if(canEdit()){<button type="button" class="btn primary small" [disabled]="busy()||conflict()||readRequired()" (click)="dialog.set('profile')">Update</button>}</div>
+<div class="chd"><h2 id="cp-prof">Profile</h2>@if(canEdit()){<button type="button" class="btn primary small" [disabled]="busy()||conflict()||readRequired()" (click)="openBox('profile')">Update</button>}</div>
 <dl class="kv2"><div><dt>Address</dt><dd>{{c.state.profile.address||'Not recorded'}}</dd></div><div><dt>Building capacity</dt><dd>{{c.state.profile.reported_capacity===null?'Unknown':c.state.profile.reported_capacity+' people'}}</dd></div><div><dt>Location · not confirmed</dt><dd>{{hasPoint()?c.state.profile.latitude+', '+c.state.profile.longitude:'No map pin'}}</dd></div><div><dt>Manager · staff only</dt><dd>{{c.state.profile.manager||'Not recorded'}}@if(c.state.profile.contact){<span class="fine"> · {{c.state.profile.contact}}</span>}</dd></div></dl>
 @if(c.state.sample_origin){<p class="fine">This record came from sample data.</p>}
 @if(mapsUrl();as u){<a class="btn small cgo" [href]="u" target="_blank" rel="noopener noreferrer">Open in maps</a>}
