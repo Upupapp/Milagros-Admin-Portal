@@ -88,7 +88,7 @@ import { RELIEF_STYLES } from './relief-kit';
             </div>
             @for (r of rows(); track r.id; let i = $index) {
               <div class="prow" role="listitem">
-                <select [attr.name]="'plan-b-' + i" [attr.aria-label]="'Barangay, row ' + (i + 1)" [disabled]="disabled() || out().has(r.id) || elsewhere(r)" [ngModel]="r.barangay_id" (ngModelChange)="set(i, 'barangay_id', $event)">
+                <select [attr.name]="'plan-b-' + i" [attr.aria-label]="'Barangay, row ' + (i + 1)" [disabled]="disabled() || stays(r) || elsewhere(r)" [ngModel]="r.barangay_id" (ngModelChange)="set(i, 'barangay_id', $event)">
                   <option value="">Choose</option>
                   @for (b of stock().barangays(); track b.id) {
                     <option [value]="b.id">{{ b.name }}</option>
@@ -103,7 +103,7 @@ import { RELIEF_STYLES } from './relief-kit';
                     <option [value]="w.id">{{ w.name }}</option>
                   }
                 </select>
-                <select [attr.name]="'plan-i-' + i" [attr.aria-label]="'Item, row ' + (i + 1)" [attr.title]="nameOf(stock().items(), r.item_id)" [disabled]="disabled() || out().has(r.id) || elsewhere(r)" [ngModel]="r.item_id" (ngModelChange)="set(i, 'item_id', $event)">
+                <select [attr.name]="'plan-i-' + i" [attr.aria-label]="'Item, row ' + (i + 1)" [attr.title]="nameOf(stock().items(), r.item_id)" [disabled]="disabled() || stays(r) || elsewhere(r)" [ngModel]="r.item_id" (ngModelChange)="set(i, 'item_id', $event)">
                   @if (elsewhere(r) && !nameOf(stock().items(), r.item_id)) {
                     <option [value]="r.item_id">An item from there</option>
                   }
@@ -120,7 +120,7 @@ import { RELIEF_STYLES } from './relief-kit';
                   <span class="sp"></span>
                   @if (elsewhere(r)) {
                     <span>This row stays as it is. The Super Admin can change it.</span>
-                  } @else if (out().has(r.id)) {
+                  } @else if (stays(r)) {
                     <span>{{ given(r) }}</span>
                   } @else {
                     <button type="button" class="btn small" [attr.aria-label]="'Remove row ' + (i + 1)" [disabled]="disabled()" (click)="remove(i)"><app-icon name="x" [size]="14" />Remove</button>
@@ -196,10 +196,12 @@ export class ReliefPlanEditor {
   /** R6 (25 Dec 2026), the plan of an operation that is running: what already left the warehouse, and what is on hold there. */
   readonly soFar = input<PlanSoFar>(NOTHING_YET);
   /**
-   * A row whose packs left keeps its barangay and item and can't be removed, or its hand-outs would leave the plan and the
-   * closing report.
+   * A row whose packs left, or are on hold for families, keeps its barangay and item and can't be removed, or its hand-outs
+   * would leave the plan and the closing report. Its warehouse, quantity and days can still change.
    */
-  protected readonly out = computed(() => this.soFar().out);
+  protected stays(r: PlanRow) {
+    return this.soFar().out.has(r.id) || this.soFar().holds.has(r.id);
+  }
   /** The operation runs already, so "start without a plan" is no way out. */
   readonly running = input(false);
   protected readonly max = PLAN_MAX_ROWS;
@@ -267,7 +269,7 @@ export class ReliefPlanEditor {
         .warehouses()
         .map((w) => w.id),
     );
-    return this.rows().findIndex((r) => (!r.warehouse_id || !inUse.has(r.warehouse_id)) && !this.elsewhere(r) && !this.out().has(r.id));
+    return this.rows().findIndex((r) => (!r.warehouse_id || !inUse.has(r.warehouse_id)) && !this.elsewhere(r) && !this.stays(r));
   }
   readonly canUse = computed(() => this.openRow() >= 0 || this.rows().length < this.max);
   /** Fills a warehouse and item into the first row without a warehouse, or adds a row with them. */
@@ -297,15 +299,17 @@ export class ReliefPlanEditor {
   nameOf(list: readonly { id: string; name: string }[], id: string): string | null {
     return list.find((x) => x.id === id)?.name ?? null;
   }
-  /** "120 packs already handed out", in place of Remove. */
+  /** "120 packs already handed out · 40 packs on hold for its families", in place of Remove. */
   given(r: PlanRow) {
     const item = this.stock()
         .items()
         .find((i) => i.id === r.item_id),
-      n = this.out().get(r.id) ?? 0n;
-    return item && n > 0n
-      ? qtyUnit(fromUnits(n, item.precision), item.unit_code) + ' already handed out'
-      : 'Already handed out to some families';
+      say = (n: bigint | undefined, what: string, uncounted: string) =>
+        n === undefined ? [] : [item && n > 0n ? `${qtyUnit(fromUnits(n, item.precision), item.unit_code)} ${what}` : uncounted];
+    return [
+      ...say(this.soFar().out.get(r.id), 'already handed out', 'Already handed out to some families'),
+      ...say(this.soFar().holds.get(r.id), 'on hold for its families', 'On hold for some families'),
+    ].join(' · ');
   }
   free(r: PlanRow) {
     const s = this.stock(),

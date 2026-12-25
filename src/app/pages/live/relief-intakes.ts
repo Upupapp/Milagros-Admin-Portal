@@ -34,7 +34,7 @@ import { qtyUnit } from '../../core/relief-qty';
 import { familyTitle } from '../../core/relief-family';
 import { ENDED_OPERATION_LINE, reasonText, reliefOperationEnded } from '../../core/relief-reason-text';
 import { needsProgram } from '../../core/relief-needs-program';
-import { Icon } from '../../core/ui';
+import { ChipRow, Icon } from '../../core/ui';
 import { reliefAppWord, reliefStageTone } from '../relief-steps';
 import { ReliefTabs } from './relief-kit';
 import { ApiError, describeError } from '../../core/api-client';
@@ -226,6 +226,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     ManilaPipe,
     FormsModule,
     RouterLink,
+    ChipRow,
     Icon,
     ReliefTabs,
     ReliefOperationPage,

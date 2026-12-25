@@ -20,6 +20,9 @@ import { revealAlert } from '../reveal-alert';
 import { RELIEF_STYLES } from './relief-kit';
 import { ReliefPlanEditor } from './relief-plan-editor';
 
+const MAY_BE_SAVED =
+  'No clear answer came back, so the plan may already be saved. Press Save the plan again when the signal is back: it is never saved twice.';
+
 interface PlanSave {
   /** The rows as they were sent. */
   rows: string;
@@ -83,16 +86,20 @@ export class ReliefPlanChange implements OnInit {
   protected readonly soFar = computed<PlanSoFar>(() => {
     const items = this.stock.items(),
       out = new Map<string, bigint>(),
-      held = new Map<string, bigint>();
+      held = new Map<string, bigint>(),
+      holds = new Map<string, bigint>();
     for (const s of (this.newest() ?? this.plan())?.sites ?? []) {
       const precision = items.find((i) => i.id === s.item_id)?.precision ?? 0,
         units = (v: string | undefined) => toUnits(v, precision) ?? 0n,
         gone = units(s.handed_out_quantity) + units(s.released_waiting_quantity),
         kept = units(s.held_quantity);
       if (gone > 0n || s.handed_out > 0) out.set(s.id, gone);
-      if (kept > 0n) held.set(siteKey(s), kept);
+      if (kept > 0n) {
+        held.set(siteKey(s), kept);
+        holds.set(s.id, kept);
+      }
     }
-    return { out, held };
+    return { out, held, holds };
   });
   /** The plan as read when Save was pressed, for a row that was taken out (`kept`). */
   private readonly newest = signal<ReliefPlanRead | null>(null);
@@ -109,7 +116,8 @@ export class ReliefPlanChange implements OnInit {
   protected readonly note = computed(() => (this.tried() || this.changed() ? this.missing() : ''));
   /**
    * The operation these rows were taken from (25 Dec 2026). The page's Refresh may bring a newer one with a colleague's rows:
-   * saved over that one, theirs were gone without a word. Over this one, the server refuses and the person looks first.
+   * saved over that one, theirs were gone without a word. Over this one, the server refuses and the person looks first. The
+   * person's own save that arrived late is the newer one: the next save goes over it, not against "someone else".
    */
   private from!: ReliefCycle;
   /** The page was left while the save was on its way. */
@@ -145,7 +153,7 @@ export class ReliefPlanChange implements OnInit {
       let at = this.from,
         done: ReliefCycle | null = null;
       if (lost) {
-        at = await this.send(lost);
+        at = this.from = await this.send(lost);
         if (lost.rows === rows) done = at;
       }
       this.saved.emit(done ?? (await this.send({ rows, body: this.body(at) })));
@@ -162,8 +170,9 @@ export class ReliefPlanChange implements OnInit {
   }
 
   /**
-   * A row taken out, or given to another barangay or item, while packs were leaving for it: its hand-outs would leave the
-   * plan and the closing report, and the server doesn't stop it. It comes back as it was; '' when there is none.
+   * A row taken out, or given to another barangay or item, while packs were leaving for it or put on hold: its hand-outs
+   * would leave the plan and the closing report, and the server doesn't stop it. It comes back as it was, and what was typed
+   * in its place stays as a row of its own. '' when there is none.
    */
   private async putBack(): Promise<string> {
     const now = new Map(this.rows().map((r) => [r.id, siteKey(r)])),
@@ -172,14 +181,26 @@ export class ReliefPlanChange implements OnInit {
     try {
       this.newest.set(await this.api.cyclePlan(this.op().id));
     } catch {
-      return 'What was handed out by now couldn’t be read, so the plan isn’t saved yet. Press Save the plan again.';
+      return this.sent()
+        ? MAY_BE_SAVED
+        : 'What was handed out by now couldn’t be read, so the plan isn’t saved yet. Press Save the plan again.';
     }
-    const served = moved.filter((r) => this.soFar().out.has(r.id));
+    const { out, holds } = this.soFar(),
+      served = moved.filter((r) => out.has(r.id) || holds.has(r.id));
     if (!served.length) return '';
-    this.rows.update((rows) => [...served, ...rows.filter((r) => !served.some((s) => s.id === r.id))]);
+    this.rows.update((rows) => [
+      ...served,
+      ...rows.map((r) => (served.some((s) => s.id === r.id) ? { ...r, id: crypto.randomUUID() } : r)),
+    ]);
     const list = this.stock.look().barangays,
-      names = [...new Set(served.map((r) => list.find((b) => b.id === r.barangay_id)?.name ?? 'A barangay'))];
-    return `${names.join(' and ')} got packs while you worked, so ${names.length === 1 ? 'its row is' : 'their rows are'} back in the plan. Check the plan, then save it again.`;
+      names = [...new Set(served.map((r) => list.find((b) => b.id === r.barangay_id)?.name ?? 'A barangay'))],
+      one = names.length === 1,
+      left = served.filter((r) => out.has(r.id)).length,
+      why =
+        left === served.length
+          ? 'got packs while you worked'
+          : `${left ? 'got packs or ' : ''}${one ? 'has' : 'have'} packs on hold for families by now`;
+    return `${names.join(' and ')} ${why}, so ${one ? 'its row is' : 'their rows are'} back in the plan. ${this.changed() ? 'Check the plan, then save it again.' : 'Nothing else was changed, so there is nothing left to save.'}`;
   }
 
   private async send(one: PlanSave): Promise<ReliefCycle> {
@@ -226,8 +247,7 @@ export class ReliefPlanChange implements OnInit {
     );
   }
   private refused(e: unknown): string {
-    if (noAnswer(e))
-      return 'No clear answer came back, so the plan may already be saved. Press Save the plan again when the signal is back: it is never saved twice.';
+    if (noAnswer(e)) return MAY_BE_SAVED;
     const code = (e as ApiError).code;
     if (code === 'VERSION_CONFLICT') {
       this.newer.set(true);

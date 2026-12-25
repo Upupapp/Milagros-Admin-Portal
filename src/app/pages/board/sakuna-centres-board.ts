@@ -180,7 +180,7 @@ type View = 'grid' | 'list' | 'map';
             <!-- FI-50: which centers can take people now, from each center's readiness (only for people who can read it). -->
             @if (canCount()) {
               <optgroup label="Taking people">
-                @for (f of readyFilters; track f[0]) { <option [value]="f[0]" [selected]="filter() === f[0]">{{ f[1] }} ({{ countOf(f[0]) }})</option> }
+                @for (f of readyFilters; track f[0]) { <option [value]="f[0]" [selected]="filter() === f[0]">{{ f[1] }}{{ counting() ? '' : ' (' + countOf(f[0]) + ')' }}</option> }
               </optgroup>
             }
           </select>
@@ -442,6 +442,8 @@ export class SakunaCentresBoard {
       return this.brgyOptions().some((o) => this.brgyState.has(o.id))
         ? 'No center in the chosen barangays.'
         : 'Choose at least one barangay.';
+    // Until every count is in, "none" and "(0)" would only be a guess.
+    if (isReadyFilter(this.filter()) && this.counting()) return 'Reading the count of each center…';
     return isReadyFilter(this.filter())
       ? 'No center in the chosen barangays is “' + this.filterLabel() + '”.'
       : 'No center has this status in the chosen barangays.';

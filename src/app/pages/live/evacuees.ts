@@ -1378,11 +1378,18 @@ export class LiveEvacuees {
     });
   }
   /**
-   * C10 (25 Dec 2026): when a request for help was answered: the first assistance recorded for the family after it was sent; ''
-   * while none of the records read so far came after it.
+   * C10 (25 Dec 2026): when a request for help was answered: the first help given to the family in or after the minute it was
+   * sent ("When" on the form has no seconds). Help given before it and typed in later answers nothing. '' while none of the
+   * records read so far is an answer.
    */
   answeredAt(r: EvacRequest): string {
-    return this.assistance().find((a) => a.created_at > r.created_at)?.created_at ?? '';
+    const minute = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
+    return (
+      this.assistance()
+        .map((a) => a.occurred_at)
+        .filter((at) => minute(at) >= minute(r.created_at))
+        .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? ''
+    );
   }
   loadRequests() {
     if (!this.id) return;

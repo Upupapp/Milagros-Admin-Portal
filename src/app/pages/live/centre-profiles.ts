@@ -490,7 +490,9 @@ export function centreCommandCopy(
     .stbl th[scope='row'] { font-weight: 400; } .stbl th[scope='row'] .s { display: block; font-size: var(--fs-xs); color: var(--muted); }
     .stbl td.miss { color: var(--gold-800); font-weight: 500; }
     .stbl input[type='checkbox'] { width: 1.25rem; height: 1.25rem; accent-color: var(--brand); margin: 0; }
-    /* 25 Dec 2026: on a phone each room is a short card with its column names, so no column is out of sight to the right. */
+    /* 25 Dec 2026: on a phone each room is a short card with its column names, so no column is out of sight to the right.
+       Its own small width too: the shared 680 px of vulnerability.css made each card wider than the box. */
+    .stbl { min-width: 0; }
     @media (max-width: 600px) { .stbl thead { display: none; } .stbl tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-1) var(--s-5); padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
       .stbl tbody th { grid-column: 1 / -1; padding: 0; border-bottom: 0; font-size: var(--fs-md); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; } .stbl tbody td { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: 0; border-bottom: 0; white-space: normal; }
       .stbl tbody td[data-label]::before { content: attr(data-label); font-size: var(--fs-xs); color: var(--muted); } .stbl tbody td[colspan] { grid-column: 1 / -1; } }

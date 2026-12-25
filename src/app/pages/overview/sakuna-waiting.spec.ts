@@ -668,8 +668,9 @@ describe('FI-29 Waiting for me', () => {
         next_cursor: null,
       });
       const r = await renderList(recorder, a);
-      expect(r.items()).toEqual(['Sample family r1', 'Sample family r2', 'Sample family r3']);
-      expect(r.hrefs()).toEqual(['agg-r1', 'agg-r2', 'agg-r3'].map((id) => '/sakuna/evacuee-monitoring/family/' + id));
+      // The family that has left the center stands below the ones who are there.
+      expect(r.items()).toEqual(['Sample family r1', 'Sample family r3', 'Sample family r2']);
+      expect(r.hrefs()).toEqual(['agg-r1', 'agg-r3', 'agg-r2'].map((id) => '/sakuna/evacuee-monitoring/family/' + id));
       const rows = r.f.componentInstance.reader.rows();
       expect(rows.map((x) => x.what)).toEqual([
         '“We need a mat and a blanket for my mother. She cannot sleep on the floor, and the two…”',
@@ -773,6 +774,22 @@ describe('FI-29 Waiting for me', () => {
     );
     expect(r.el.textContent).toContain('Your filters leave these out.');
     expect(r.el.textContent).not.toContain('Nothing is waiting');
+  });
+
+  it('a family that left the center stands below the others, however long it waits (25 Dec 2026)', () => {
+    const row = (key: string, since: string, last?: boolean) => ({
+      key,
+      kind: 'help' as const,
+      item: key,
+      what: '',
+      where: '',
+      barangays: [],
+      since,
+      link: ['/'],
+      last,
+    });
+    const rows = [row('left', '2026-12-20T01:00:00Z', true), row('new', '2026-12-25T02:00:00Z'), row('old', '2026-12-25T01:00:00Z', false)];
+    expect(waitingShown(rows, '', '', Date.now()).map((r) => r.key)).toEqual(['old', 'new', 'left']);
   });
 
   it('waitingShown keeps one barangay and the rows for the whole LGU', () => {

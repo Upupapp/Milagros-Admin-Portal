@@ -12,7 +12,7 @@
   <aside class="card side" aria-label="Relief requests">
    <div class="sidehead"><h2>Relief requests</h2>@if(list.page();as page){<span class="count">{{page.items.length}}{{page.next_cursor?'+':''}}</span>}<!-- Walkthrough (23 Dec 2026): the list is read again here, as on Hand out, so a new request shows without reloading the page. --><button type="button" class="ibtn" aria-label="Refresh the list" title="Refresh the list" [disabled]="list.busy()" (click)="refreshList()"><app-icon name="rotate" [size]="16" /></button></div>
    <div class="filt"><form class="find" role="search" (ngSubmit)="search()"><input type="search" maxlength="100" name="query" aria-label="Search by family name" placeholder="Search a family" [ngModel]="list.filter().query" (ngModelChange)="setFilter('query',$event)"/></form>
-   <div class="segbar show" role="group" aria-label="Show requests">
+   <div class="segbar show" appChipRow role="group" aria-label="Show requests">
     @for(chip of stageChips;track chip.key){<button type="button" [class.on]="list.filter().stage===chip.key" [attr.aria-pressed]="list.filter().stage===chip.key" [disabled]="list.busy()" (click)="setFilter('stage',chip.key)">{{chip.label}}</button>}
    </div>
    @if(list.filter().cycle){<p class="cyclenote" role="status">Only the requests of one relief operation. <button type="button" class="btn small" [disabled]="list.busy()" (click)="setFilter('cycle','')">Show all requests</button></p>}

@@ -785,15 +785,156 @@ describe('R6 (25 Dec 2026): the plan of an operation that is already running', (
     expect(x.api.editCycle.mock.calls[0]![1].data.sites!.map((s) => s.id)).toEqual(['s1']);
   });
 
-  it('25 Dec 2026: the plan can be changed while packs are on hold for families, whose rows stay open', async () => {
+  it('25 Dec 2026: a row given to another barangay while packs were leaving for it comes back, and the new row stays', async () => {
+    const x = await setup({ op: planned(), plan: early(), stock: stock('400'), query: { plan: '1' } });
+    await opened(x);
+    // Tawad's row is given to Bara's neighbour of the list: Bara has its own row, so that one goes first.
+    x.el.querySelector<HTMLButtonElement>('[aria-label="Remove row 2"]')!.click();
+    x.render();
+    type(x, 'Barangay, row 1', BARA);
+    type(x, 'Quantity, row 1', '120');
+    x.api.cyclePlan.mockResolvedValue(served());
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('Tawad got packs while you worked, so its row is back in the plan. Check the plan, then save it again.'),
+      () => x.render(),
+    );
+    press(x, 'Save the plan');
+    await until(
+      () => x.api.editCycle.mock.calls.length === 1,
+      () => x.render(),
+    );
+    const sites = x.api.editCycle.mock.calls[0]![1].data.sites!;
+    expect(sites.map((s) => [s.barangay_id, s.planned_quantity])).toEqual([
+      [TAWAD, '150'],
+      [BARA, '120'],
+    ]);
+    expect(sites[0]!.id).toBe('s1');
+    expect(sites[1]!.id).not.toBe('s1');
+  });
+
+  it('25 Dec 2026: a row taken out while packs were put on hold for its families comes back too (next server)', async () => {
+    const x = await setup({ op: planned(), plan: early(), stock: stock('200'), query: { plan: '1' } });
+    await opened(x);
+    x.el.querySelector<HTMLButtonElement>('[aria-label="Remove row 1"]')!.click();
+    x.render();
+    x.api.cyclePlan.mockResolvedValue(planRead('160', { handed_out: 0, handed_out_quantity: '0', held_quantity: '40' }));
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('Tawad has packs on hold for families by now, so its row is back in the plan.'),
+      () => x.render(),
+    );
+    // It was the only change, and nothing of it is left.
+    expect(x.el.textContent).toContain('Nothing else was changed, so there is nothing left to save.');
+    expect(x.api.editCycle).not.toHaveBeenCalled();
+    expect(x.el.textContent).toContain('40 packs on hold for its families');
+    expect(x.el.querySelector('[aria-label="Remove row 1"]')).toBeNull();
+  });
+
+  it('25 Dec 2026: the plan opens over the operation as it is now, or says that it was closed', async () => {
+    // The page was opened before a colleague made the plan.
+    const x = await setup({ op: running(), plan: served(), stock: stock('50') });
+    expect(x.render()).toContain('No plan yet');
+    x.api.cycle.mockResolvedValue({ ...planned(), version: 2 });
+    press(x, 'Plan by barangay');
+    await opened(x);
+    await until(
+      () => x.render().includes('150 packs already handed out'),
+      () => x.render(),
+    );
+    type(x, 'Hand out from, row 2', '2026-12-28');
+    press(x, 'Save the plan');
+    await until(
+      () => x.api.editCycle.mock.calls.length === 1,
+      () => x.render(),
+    );
+    expect(x.api.editCycle.mock.calls[0]![1].expected_version).toBe(2);
+    TestBed.resetTestingModule();
+    const y = await setup({ op: planned(), plan: served(), stock: stock('50') });
+    await until(
+      () => !!button(y.el, 'Change the plan'),
+      () => y.render(),
+    );
+    y.api.cycle.mockResolvedValue({ ...planned(), version: 2, closed_at: '2026-12-25T01:00:00Z', status: 'closed' });
+    press(y, 'Change the plan');
+    await until(
+      () => y.render().includes('This operation was closed or changed meanwhile, so its plan can’t be changed any more.'),
+      () => y.render(),
+    );
+    expect(y.el.querySelector('app-relief-plan-change')).toBeNull();
+    expect(button(y.el, 'Change the plan')).toBeUndefined();
+  });
+
+  it('25 Dec 2026: after a lost answer it never says “not saved yet”, and its own late save is not “someone else”', async () => {
+    let version = 1;
+    const taken = new Map<string, number>(),
+      answers: (ApiError | null)[] = [
+        new ApiError(0, 'NETWORK', 'x'),
+        null,
+        new ApiError(409, 'RELIEF_SITE_SHORT', 'x', { warehouse_id: W_A, item_id: ITEM, planned: '60', giveable: '50' }),
+      ];
+    const x = await setup({
+      op: planned(),
+      plan: early(),
+      stock: stock('400'),
+      // Like the server: a save sent again is answered as before, and one over an older version is refused.
+      edit: async (_id, b) => {
+        const e = answers.shift();
+        if (!taken.has(b.client_uuid)) {
+          if (b.expected_version !== version) throw new ApiError(409, 'VERSION_CONFLICT', 'x');
+          if (e?.code === 'RELIEF_SITE_SHORT') throw e;
+          taken.set(b.client_uuid, ++version);
+        }
+        if (e) throw e;
+        return cycle({ ...b.data, version: taken.get(b.client_uuid)! });
+      },
+      query: { plan: '1' },
+    });
+    await opened(x);
+    x.el.querySelector<HTMLButtonElement>('[aria-label="Remove row 2"]')!.click();
+    x.render();
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('No clear answer came back'),
+      () => x.render(),
+    );
+    // Pressed again without a signal: the plan can't be read, and it may be saved already.
+    x.api.cyclePlan.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x'));
+    press(x, 'Save the plan');
+    await until(
+      () => x.api.cyclePlan.mock.calls.length === 3 && !!button(x.el, 'Save the plan'),
+      () => x.render(),
+    );
+    expect(x.el.textContent).toContain('the plan may already be saved');
+    expect(x.el.textContent).not.toContain('isn’t saved yet');
+    // Changed since: the first save goes through late, the change is refused for its quantity, and a lower one is saved over it.
+    type(x, 'Quantity, row 1', '390');
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('has only 50'),
+      () => x.render(),
+    );
+    type(x, 'Quantity, row 1', '140');
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('The plan is saved.'),
+      () => x.render(),
+    );
+    expect(x.api.editCycle.mock.calls.map((c) => c[1].expected_version)).toEqual([1, 1, 2, 2]);
+  });
+
+  it('25 Dec 2026: the plan can be changed while packs are on hold for families, whose rows keep their barangay', async () => {
     // Tawad got all of its packs and Bara's 50 are on hold for its families: 10 are left, and the plan needs none of them.
     const plan = served();
     plan.sites[1] = { ...plan.sites[1]!, approved_waiting: 50, held_quantity: '50' };
     const x = await setup({ op: planned(), plan, stock: stock('10'), query: { plan: '1' } });
     await opened(x);
     expect(x.render()).toContain('What is on hold for families is set aside already');
-    expect(x.el.querySelector<HTMLSelectElement>('[aria-label="Barangay, row 2"]')!.disabled).toBe(false);
-    expect(x.el.querySelector('[aria-label="Remove row 2"]')).not.toBeNull();
+    // Taken out or given away, its packs would leave the plan and the closing report once they are handed out.
+    expect(x.el.querySelector<HTMLSelectElement>('[aria-label="Barangay, row 2"]')!.disabled).toBe(true);
+    expect(x.el.querySelector<HTMLSelectElement>('[aria-label="Item, row 2"]')!.disabled).toBe(true);
+    expect(x.el.querySelector('[aria-label="Remove row 2"]')).toBeNull();
+    expect(x.el.textContent).toContain('50 packs on hold for its families');
     type(x, 'Hand out to, row 2', '2026-12-29');
     expect(x.el.textContent).not.toContain('Lower the quantities');
     press(x, 'Save the plan');

@@ -53,7 +53,7 @@ import { FinalReport, SavedReports, addedAfterDue, finalReports, savedReports } 
 import { ExecutiveApi } from '../../core/executive-api';
 import { canImportSakuna } from '../../core/imports-api';
 import { tabByKey } from '../../core/nav';
-import { Icon } from '../../core/ui';
+import { ChipRow, Icon } from '../../core/ui';
 import { BOARD_STYLES, BoardTab, BoardTabs } from '../board/board-kit';
 import { NotHere } from '../not-here';
 import { Pager, pageOf } from '../pager';
@@ -175,7 +175,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
  */
 @Component({
   selector: 'app-disasters',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, KpiCard, IncidentMap, Pager, DisasterStartFields, NotHere],
+  imports: [PageFrame, BoardTabs, RouterLink, ChipRow, Icon, ListState, KpiCard, IncidentMap, Pager, DisasterStartFields, NotHere],
   template: `
     @if (!id()) {
       <app-page-frame [tab]="tab" active="disasters" title="Disasters" [board]="true" [live]="true" icon="alert" [figures]="dashFigures()" [desc]="dashDesc">
@@ -210,7 +210,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
         <section class="bcard dtools" aria-label="Find a disaster">
           <label class="bsearch"><app-icon name="search" [size]="16" /><span class="sr-only">Find a disaster by name</span>
             <input type="search" placeholder="Find a disaster by name" [value]="q()" (input)="find($any($event.target).value)" /></label>
-          <div class="segbar" role="group" aria-label="Show">
+          <div class="segbar" appChipRow role="group" aria-label="Show">
             @for (o of showOptions(); track o.key) {
               <button type="button" [class.on]="show() === o.key" [attr.aria-pressed]="show() === o.key" (click)="pick(o.key)">{{ o.label }} <span class="n">{{ o.n }}</span></button>
             }

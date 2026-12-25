@@ -41,8 +41,10 @@ export interface PlanSoFar {
   out: ReadonlyMap<string, bigint>;
   /** Packs on hold for a family, by `siteKey`: still to hand out, but off the stock free to give already. */
   held: ReadonlyMap<string, bigint>;
+  /** The same packs by row: such a row stays with its barangay and item, like one whose packs left. */
+  holds: ReadonlyMap<string, bigint>;
 }
-export const NOTHING_YET: PlanSoFar = { out: new Map(), held: new Map() };
+export const NOTHING_YET: PlanSoFar = { out: new Map(), held: new Map(), holds: new Map() };
 
 /** A decimal string as whole units of 10^-precision; null when it is not a plain decimal within the precision. */
 export function toUnits(v: string | null | undefined, precision: number): bigint | null {

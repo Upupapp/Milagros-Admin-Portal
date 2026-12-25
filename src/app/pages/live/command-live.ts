@@ -87,7 +87,7 @@ import {
 } from './command-fields';
 import { revealAlert, revealPart, revealRefusals } from '../reveal-alert';
 import { tabByKey } from '../../core/nav';
-import { Icon } from '../../core/ui';
+import { ChipRow, Icon } from '../../core/ui';
 import { IncidentPanel, IncidentPanelView, incidentSeverity } from '../board/incident-panel';
 import { IncidentProgress } from '../step-progress';
 import { RequestChat } from '../request-chat';
@@ -558,6 +558,7 @@ const resourceFields = (r: CommandResource): CommandResourceFields => ({
     ScopeNote,
     BoardTabs,
     BackLink,
+    ChipRow,
     Icon,
     RequestChat,
     InfoTip,

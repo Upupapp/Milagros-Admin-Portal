@@ -76,7 +76,7 @@
 </section>
 <section class="bcard" aria-labelledby="req-h"><h2 id="req-h">Resident assistance requests</h2>
 <!-- C10 (25 Dec 2026): every request read "Requested" for good, and nothing said what closes one. -->
-@if(requests().length){<p class="fine">Recording the assistance given closes a request: every request sent before it then shows as Answered.</p>}
+@if(requests().length){<p class="fine">Recording the assistance given closes a request: every request sent before that help was given then shows as Answered.</p>}
 @for(r of requests();track r.id){@let done=answeredAt(r);<article class="arow"><div class="lhead"><p>{{r.request}}</p><span [class]="'pill tone-'+(done?'green':'gold')">{{done?'Answered':'Requested'}}</span></div><p class="fine">{{when(r.created_at)}}@if(done){ · answered {{when(done)}}}@else if(assistanceNext()){ · press More assistance records to see whether it was answered}</p></article>}@empty{<p class="fine">No requests yet. When the family asks for help in the app, it shows here. Recording the assistance given closes it.</p>}@if(requestNext()){<button class="btn link" [disabled]="busy()" (click)="loadRequests()">More requests</button>}</section>
 }
 <section class="bcard" aria-labelledby="hist-h"><div class="lhead"><h2 id="hist-h">Registry history</h2><button class="btn small" [disabled]="busy()" (click)="loadHistory()">Show history</button></div>@for(h of history();track h.id){<article class="arow"><p>{{w(h.action)}} · {{when(h.created_at)}}</p>@if(h.detail){<p class="fine">Destination: {{h.detail.destination||'Not recorded'}} · Follow-up: {{h.detail.follow_up||'Not recorded'}}</p>}</article>}@if(historyNext()){<button class="btn link" [disabled]="busy()" (click)="loadHistory(true)">More history</button>}</section>

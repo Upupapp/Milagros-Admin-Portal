@@ -1219,7 +1219,13 @@ describe('C10 (25 Dec 2026): help the family asked for in the app', () => {
     request: 'Sample request ' + id,
     state: 'requested',
   });
-  const given = (id: string, created_at: string): EvacAssistance => ({ ...assistance(), id, created_at, updated_at: created_at });
+  const given = (id: string, created_at: string, occurred_at = created_at): EvacAssistance => ({
+    ...assistance(),
+    id,
+    created_at,
+    updated_at: created_at,
+    occurred_at,
+  });
   const morning = asked('r1', '2026-12-25T01:00:00.000Z'),
     noon = asked('r2', '2026-12-25T04:00:00.000Z');
   async function open(requests: EvacRequest[], records: EvacAssistance[], next: string | null = null) {
@@ -1256,6 +1262,18 @@ describe('C10 (25 Dec 2026): help the family asked for in the app', () => {
     fixture.detectChanges();
     expect(rows()[1]).toContain('Answered');
     expect(card().textContent).not.toContain('Requested');
+  });
+  it('help given before the request and typed in after it is no answer; help in the same minute is', async () => {
+    // Asked at 12:00 noon; blankets given at 11:30 AM were typed in at 12:10 PM.
+    const early = given('a1', '2026-12-25T04:10:00.000Z', '2026-12-25T11:30:00+08:00'),
+      asked = { ...noon, created_at: '2026-12-25T04:00:42.000Z' };
+    const first = await open([asked], [early]);
+    expect(first.rows()[0]).toContain('Requested');
+    expect(first.rows()[0]).not.toMatch(/answered/i);
+    TestBed.resetTestingModule();
+    const second = await open([asked], [early, given('a2', '2026-12-25T04:20:00.000Z', '2026-12-25T12:00:00+08:00')]);
+    expect(second.rows()[0]).toContain('Answered');
+    expect(second.rows()[0]).toContain('12:00 PM');
   });
   it('with more assistance records than the ones shown, an open request says where its answer may be', async () => {
     const { rows } = await open([noon], [given('a1', '2026-12-24T09:00:00.000Z')], 'page-2');

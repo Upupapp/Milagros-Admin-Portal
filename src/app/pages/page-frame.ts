@@ -45,6 +45,7 @@ export interface BannerFigure {
       <div class="btext">
         <div class="ttl"><h1>{{ title() }}</h1><ng-container [ngTemplateOutlet]="infoBtn" /></div>
         <p>{{ desc() }}</p>
+        @if (asks()) { <p class="asks">{{ asks() }}</p> }
         <div class="bact">
           @if (chip()) { <span class="pill plain alert">{{ chip() }}</span> }
           @if (!pillAfter()) { <span class="pill plain on-brand">{{ pill() || (live() ? 'Live data' : 'Sample data') }}</span> }
@@ -155,7 +156,7 @@ export interface BannerFigure {
        figures are compact tiles. Look check P2 (25 Dec 2026): two in a row; in one row that scrolled sideways the last
        ones were out of sight and nothing showed it. */
     @media (max-width: 600px) {
-      .board .btext p, .banner .stack > p { display: none; }
+      .board .btext p:not(.asks), .banner .stack > p { display: none; }
       .bfigs { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .bfig { min-width: 0; min-height: calc(var(--s-8) + var(--s-4)); justify-content: center; } .bfig:last-child:nth-child(odd) { grid-column: 1 / -1; }
       .bfig dd { font-size: var(--fs-lg); }
@@ -189,6 +190,8 @@ export class PageFrame implements OnInit, OnDestroy {
   readonly active = input.required<string>();
   readonly title = input.required<string>();
   readonly desc = input.required<string>();
+  /** Board pages: whom to ask for what this person can't do here. Unlike the description it stays on a phone. */
+  readonly asks = input('');
   readonly stats = input<string[][]>([]);
   readonly action = input('');
   /** True on pages that show the server's records (API mode) rather than sample data. */

@@ -461,19 +461,32 @@ export class ReliefOperationDetailPage {
   });
   /**
    * On a hand-out day what was handed out and is on hold changes by the minute, and a row that gave packs has to stay. The
-   * page may have been open since morning (25 Dec 2026), so the plan is read again before it opens for a change.
+   * page may have been open since morning (25 Dec 2026), so the operation and its plan are read again before the plan opens
+   * for a change: over a colleague's newer plan, everything typed here was refused at Save.
    */
   async openPlan() {
     if (this.opening()) return;
+    const epoch = this.epoch,
+      signal = this.controller!.signal;
     this.planDone.set('');
-    if (this.op()?.sites?.length) {
-      const epoch = this.epoch;
-      this.opening.set(true);
-      await this.readPlan(epoch, this.controller!.signal);
+    this.planError.set('');
+    this.opening.set(true);
+    try {
+      const c = await this.api.cycle(this.id, signal);
+      if (epoch !== this.epoch) return;
+      this.op.set(c);
+      if (!this.mayPlan()) {
+        this.planDone.set('This operation was closed or changed meanwhile, so its plan can’t be changed any more.');
+        return;
+      }
+      if (c.sites?.length) await this.readPlan(epoch, signal);
+    } catch (e) {
+      if (epoch === this.epoch && !signal.aborted) this.planError.set('The plan could not be read again. ' + describeError(e));
+      return;
+    } finally {
       this.opening.set(false);
-      if (epoch !== this.epoch || this.planError()) return;
     }
-    this.showPlan();
+    if (epoch === this.epoch && !this.planError()) this.showPlan();
   }
   private showPlan() {
     this.planning.set(true);

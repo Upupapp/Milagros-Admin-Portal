@@ -324,6 +324,27 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     expect(t.body.textContent).not.toContain('could not be read');
   });
 
+  it('while the counts are read, a filter that waits for them says so: never “no center” or “(0)”', async () => {
+    const t = await open('/sakuna/evacuation-centres?status=can-take', undefined, { c4: 'down' });
+    const taking = () =>
+      Array.from(t.select().querySelectorAll('optgroup[label="Taking people"] option')).map((o) => o.textContent!.trim());
+    const again = () =>
+      Array.from(t.body.querySelectorAll('main button')).find((b) => b.textContent!.trim() === 'Try again') as HTMLButtonElement;
+    await t.settle(() => !!again() && t.names().join() === 'TEST Center One');
+    expect(taking()[0]).toBe('Can take people now (1)');
+    let arrives!: () => void;
+    t.served['c4'] = records['c4'];
+    t.held['c1'] = new Promise((r) => (arrives = r));
+    again().click();
+    await t.settle(
+      () => t.names().length === 0 && t.body.querySelector('main')!.textContent!.includes('Reading the count of each center…'),
+    );
+    expect(taking()).toEqual(['Can take people now', 'With people inside', 'Approval lapsed', 'Not set up']);
+    expect(t.body.querySelector('main')!.textContent).not.toContain('No center in the chosen barangays');
+    arrives();
+    await t.settle(() => t.names().join() === 'TEST Center One' && taking()[0] === 'Can take people now (1)');
+  });
+
   it('EC-2 (25 Dec 2026): people inside are counted from the saved count when the list can’t be read; an unread record says so', async () => {
     const t = await open('/sakuna/evacuation-centres?status=in-use', undefined, {
       // Its profile was changed with 60 people inside: the server withholds the list and still sends the saved count.

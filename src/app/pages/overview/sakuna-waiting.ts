@@ -95,6 +95,8 @@ export interface WaitingRow {
   barangays: string[];
   /** Since when it has waited (an instant), or '' when the list does not say. */
   since: string;
+  /** Below the others, however long it waits: a family that asked for help and has left the center. */
+  last?: boolean;
   link: string[];
   query?: Record<string, string>;
   fragment?: string;
@@ -595,6 +597,7 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
             item: r.family_name,
             what: firstWords(r.request),
             where: r.centre_names.join(' and ') || 'Not in a center now',
+            last: !r.centre_names.length,
             barangays: [],
             since: r.created_at,
             link: ['/sakuna/evacuee-monitoring/family', r.aggregate_id],
@@ -624,7 +627,7 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
   }
 }
 
-/** The rows a filter keeps: one barangay (rows for the whole LGU stay), and the Show choice; oldest first. */
+/** The rows a filter keeps: one barangay (rows for the whole LGU stay), and the Show choice; oldest first, `last` ones below. */
 export function waitingShown(rows: WaitingRow[], barangay: string, show: string, now: number): WaitingRow[] {
   const group = WAITING_KINDS.find((k) => k.group === show) ? show : '';
   return rows
@@ -638,7 +641,13 @@ export function waitingShown(rows: WaitingRow[], barangay: string, show: string,
             ? KIND[r.kind].group === group
             : r.kind === show,
     )
-    .sort((a, b) => (a.since || '9999').localeCompare(b.since || '9999') || a.kind.localeCompare(b.kind) || a.item.localeCompare(b.item));
+    .sort(
+      (a, b) =>
+        Number(!!a.last) - Number(!!b.last) ||
+        (a.since || '9999').localeCompare(b.since || '9999') ||
+        a.kind.localeCompare(b.kind) ||
+        a.item.localeCompare(b.item),
+    );
 }
 
 /** The "Waiting for me" list on the overview: one card, oldest first, ten rows a page, each row opening its page. */

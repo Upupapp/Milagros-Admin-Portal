@@ -607,7 +607,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       'Reports from the app and from staff are handled in Command & response, and your access does not include them',
     );
     // RG16a (25 Dec 2026): no Record a report for them, so the page says who does it.
-    expect(t.text()).toContain('To add one, call the MDRRMO: they record it.');
+    expect(t.text()).toContain('To add a report, call the MDRRMO: they record it.');
     // The total counts only the store the person can read; the other is named above, never counted as zero.
     expect(t.text()).toContain('1 report');
     expect(t.text()).not.toContain('IR-2026-0002');

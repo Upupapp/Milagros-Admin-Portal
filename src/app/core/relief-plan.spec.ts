@@ -127,7 +127,7 @@ describe('relief plan (stage C, 21 Dec 2026)', () => {
       done = row({ planned_quantity: '150' }),
       next = row({ barangay_id: BARA, planned_quantity: '50' });
     expect(planProblem([done, next], free, look)).toContain('the plan asks for 200');
-    const out = (n: bigint) => ({ out: new Map([[done.id, n]]), held: new Map<string, bigint>() });
+    const out = (n: bigint) => ({ out: new Map([[done.id, n]]), held: new Map<string, bigint>(), holds: new Map<string, bigint>() });
     expect(planProblem([done, next], free, look, out(150n))).toBe('');
     expect(planProblem([done, { ...next, planned_quantity: '60' }], free, look, out(160n))).toContain(
       'has 50 packs of Family food pack free to give, and the plan still needs 60.',
@@ -139,7 +139,7 @@ describe('relief plan (stage C, 21 Dec 2026)', () => {
     const free = new Map([[planKey(W_A, ITEM), 180n]]),
       tawad = row({ planned_quantity: '150' }),
       bara = row({ barangay_id: BARA, planned_quantity: '50' }),
-      held = { out: new Map<string, bigint>(), held: new Map([[siteKey(tawad), 20n]]) };
+      held = { out: new Map<string, bigint>(), held: new Map([[siteKey(tawad), 20n]]), holds: new Map([[tawad.id, 20n]]) };
     expect(planProblem([tawad, bara], free, look)).toContain('the plan asks for 200');
     expect(planProblem([tawad, bara], free, look, held)).toBe('');
     expect(planProblem([tawad, { ...bara, planned_quantity: '51' }], free, look, held)).toContain('the plan still needs 181.');
