@@ -408,8 +408,7 @@ export class LiveCentreOriginals {
       if (this.chosen()?.configuration_id) await this.readCurrent(n);
       else if (this.centre())
         this.notice.set('This center has no saved evidence you can open. Save the evidence first, in Setup on the center’s page.');
-      if (this.invalidRef())
-        this.notice.set('The note of your last upload can’t be read, so no new upload can be started here.');
+      if (this.invalidRef()) this.notice.set('The note of your last upload can’t be read, so no new upload can be started here.');
       else if (this.pending())
         this.notice.set(
           'Something you started here isn’t confirmed yet. Open Upload and press ' + this.checkLabel() + '. Nothing is sent twice.',
