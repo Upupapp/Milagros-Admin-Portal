@@ -198,6 +198,15 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     expect(sent('someone-else', 'other-account')).toBe('review');
   });
 
+  it('EC-4 (25 Dec 2026): a need of someone inside reads as check-in stopped, with no approval to ask for again', async () => {
+    const stopped = { ...(records['c2'] as object), applicability: { available: false, reasons: ['PERSON_SUPPORT_UNAVAILABLE'] } };
+    expect(readinessNow(stopped as never)).toBe('stopped');
+    const t = await open('/sakuna/evacuation-centres', undefined, { c2: stopped });
+    const card = () => Array.from(t.body.querySelectorAll('main .ccard')).find((c) => c.querySelector('h2')!.textContent!.includes('Two'));
+    await t.settle(() => !!card()?.textContent!.includes('Check-in stopped · Someone inside needs help their room can’t give.'));
+    expect(card()!.textContent).not.toContain('Approval lapsed');
+    expect(Array.from(card()!.querySelectorAll('.cacts a')).map((a) => a.textContent!.trim())).toEqual(['Open']);
+  });
   it('EC-3 (25 Dec 2026): a center that changed after it was sent says so, and its manager can send it again', () => {
     const changed = (send: boolean, approve: boolean) =>
       ({

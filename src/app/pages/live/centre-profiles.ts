@@ -76,10 +76,13 @@ import { plural } from '../../core/overview';
 import {
   ONLY_APPROVER_NOTE,
   OPENING_PLANS,
+  centreStopText,
   openingPlanFor,
   openingPlanProblem,
   readinessActionLabel,
   readinessReasonLabel,
+  sendProblems,
+  shutReasons,
 } from '../../core/centre-readiness-copy';
 import { DISASTER_SUBS, DisastersApi, PINNED_LIMIT, PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
 import { destinationUrl, mapPoint, viewportTiles } from '../../core/centre-map';
@@ -1805,14 +1808,27 @@ export class LiveCentreProfiles {
       })
     );
   });
-  readonly readyState = computed<'' | 'new' | 'approved' | 'changed' | 'submitted' | 'changes'>(() => {
+  readonly readyState = computed<'' | 'new' | 'approved' | 'changed' | 'stopped' | 'submitted' | 'changes'>(() => {
     const r = this.readiness(),
       d = r?.declaration;
     if (!r) return '';
     if (!d || d.state === 'draft') return 'new';
     if (d.state === 'submitted') return 'submitted';
     if (d.state === 'changes_requested') return 'changes';
-    return this.setupChanged() ? 'changed' : 'approved';
+    if (this.setupChanged()) return 'changed';
+    // EC-4 (25 Dec 2026): approved, but the server takes no one in (someone inside needs help their room can't give): the
+    // card stayed green.
+    return shutReasons(r).length ? 'stopped' : 'approved';
+  });
+  /**
+   * EC-4: why Check in isn't offered: the center waits for its approval, or it is approved and stopped for now. Someone
+   * who isn't shown the center's private details keeps Check in: that says nothing about the center.
+   */
+  readonly checkInShut = computed<'' | 'approval' | 'stopped'>(() => {
+    const r = this.readiness();
+    if (r?.applicability?.available !== false) return '';
+    if (r.declaration?.state !== 'approved') return 'approval';
+    return shutReasons(r).length ? 'stopped' : '';
   });
   readyTone() {
     const s = this.readyState();
@@ -1826,6 +1842,8 @@ export class LiveCentreProfiles {
         return 'Approved ' + this.dateOnly(d?.decision?.recorded_at);
       case 'changed':
         return 'Setup changed since the last approval';
+      case 'stopped':
+        return 'Approved ' + this.dateOnly(d?.decision?.recorded_at) + ', but check-in is stopped';
       case 'submitted':
         return 'Sent for approval ' + this.dateOnly(d?.submission?.recorded_at);
       case 'changes':
@@ -1844,6 +1862,10 @@ export class LiveCentreProfiles {
     const senders = 'Only the center’s manager or approver can send it (see Manager and approver).',
       who = this.canSend() ? '' : ' ' + senders,
       asked = s === 'changes' && d?.decision?.reason ? '“' + d.decision.reason + '” ' : '';
+    if (s === 'stopped') {
+      const r = this.readiness()!;
+      return centreStopText(r) || readinessReasonLabel(shutReasons(r)[0], 'approved');
+    }
     if (!this.canSend() && s !== 'approved' && s !== 'submitted') return asked + senders + (fix ? ' Still missing in Setup:' : '');
     if (s === 'approved')
       return d?.material?.expires ? 'Until ' + this.dateOnly(d.material.expires) + ', when its evidence ends' : 'No end date';
@@ -1868,7 +1890,7 @@ export class LiveCentreProfiles {
       return r.capabilities.approve ? { label: 'Review', primary: true, run: () => this.openReview() } : null;
     }
     if (!this.canSend()) return null;
-    return s === 'approved'
+    return s === 'approved' || s === 'stopped'
       ? { label: 'Send again', primary: false, run: () => this.openSend() }
       : { label: s === 'new' ? 'Send for approval' : 'Send again', primary: true, run: () => this.openSend() };
   }
@@ -1902,11 +1924,29 @@ export class LiveCentreProfiles {
     this.sendReasons.set([]);
     this.openBox('send');
   }
+  /**
+   * EC-4: what the server would refuse this for, by name, as the ticks are now. Sending saves a draft first, which ends the
+   * approval the center has, so a refusal then left it with none.
+   */
+  readonly sendStops = computed(() =>
+    sendProblems(this.readiness()?.basis, { centre_limit: this.sendLimit()?.limit ?? null, rooms: this.sendFacts() }),
+  );
+  /** The rooms as they are sent: limits and access from Setup, and the two ticks. */
+  private readonly sendFacts = computed(() =>
+    this.sendRooms().map((x) => ({
+      room_id: x.id,
+      limit: x.limit,
+      ready: 'yes' as RFact,
+      accessible: x.accessible,
+      medical: (this.sendMedical()[x.id] ? 'yes' : 'no') as RFact,
+      assisted: (this.sendAssisted()[x.id] ? 'yes' : 'no') as RFact,
+    })),
+  );
   /** What is sent: every fact comes from Setup, the evidence and the check-ins; only the two ticks are chosen here. */
   private material(r: RView): RMaterial | null {
     const src = this.sendSource(),
       limit = this.sendLimit();
-    if (!r.basis || !src || !limit || this.sendBlockers().length) return null;
+    if (!r.basis || !src || !limit || this.sendBlockers().length || this.sendStops().length) return null;
     // FI-26: the same plan the server approves (live test D3.0: a re-approval with people inside was sent as the first
     // opening count, and only the approver's Approve was refused).
     const intent = openingPlanFor(r);
@@ -1919,14 +1959,7 @@ export class LiveCentreProfiles {
       expires: this.sendEnds(),
       centre_limit: limit.limit,
       ready: 'yes',
-      rooms: this.sendRooms().map((x) => ({
-        room_id: x.id,
-        limit: x.limit,
-        ready: 'yes' as RFact,
-        accessible: x.accessible,
-        medical: (this.sendMedical()[x.id] ? 'yes' : 'no') as RFact,
-        assisted: (this.sendAssisted()[x.id] ? 'yes' : 'no') as RFact,
-      })),
+      rooms: this.sendFacts(),
       opening: {
         intent,
         source,

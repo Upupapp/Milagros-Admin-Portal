@@ -1,4 +1,4 @@
-import type { RBasis, RCounter, RView } from './centre-readiness-api';
+import type { RBasis, RCounter, RFact, RPerson, RView } from './centre-readiness-api';
 import { serverCopy } from './error-copy';
 import { num } from './money';
 
@@ -110,6 +110,144 @@ export function readinessReasonLabel(code: string, state?: string): string {
     serverCopy(code, null) ??
     'Readiness could not be confirmed. Review the source and current center details before you continue.'
   );
+}
+
+type Seen = Partial<Pick<RView, 'declaration' | 'applicability' | 'basis'>> | null | undefined;
+/** Why the server takes no one in at a center. That this person isn't shown its private details is no such reason. */
+export function shutReasons(v: Seen): string[] {
+  return (v?.applicability?.reasons ?? []).filter((r) => r !== 'READINESS_PRIVATE_REQUIRED');
+}
+/**
+ * EC-4 (25 Dec 2026): what stops check-in at a center whose approval still holds: help someone inside can't get in their
+ * room, needs that aren't recorded, or more people than a limit. The server looks at them again on every arrival
+ * (`blockers` in centre-readiness/basis.ts), so check-in opens by itself once they are solved. The portal said that the
+ * approval had lapsed and that the MDRRMO had to give it again.
+ */
+export type CentreStop = 'support' | 'unknown' | 'limit';
+const STOPS: Record<string, CentreStop | undefined> = {
+  PERSON_SUPPORT_UNAVAILABLE: 'support',
+  ROOM_SUPPORT_REVIEW_REQUIRED: 'support',
+  PERSON_NEEDS_UNKNOWN: 'unknown',
+  CENTRE_OVER_CAPACITY: 'limit',
+  ROOM_OVER_CAPACITY: 'limit',
+};
+/** The same in one line, for a card or a list. */
+export const CENTRE_STOPS: Record<CentreStop, string> = {
+  support: 'Someone inside needs help their room can’t give.',
+  unknown: 'Someone inside has needs that aren’t recorded.',
+  limit: 'More people are inside than a limit allows.',
+};
+/** '' when nothing stops check-in, when the center isn't approved, or when any other reason ends the approval as well. */
+export function centreStop(v: Seen): '' | CentreStop {
+  const why = shutReasons(v).map((r) => STOPS[r]);
+  if (v?.declaration?.state !== 'approved' || !why.length || why.includes(undefined)) return '';
+  return why.includes('support') ? 'support' : why.includes('unknown') ? 'unknown' : 'limit';
+}
+/** What a center and its rooms can take: as it was approved, or as it is about to be sent. */
+export interface CentreFacts {
+  centre_limit: number | null;
+  rooms: readonly { room_id: string; limit: number | null; accessible: RFact; medical: RFact; assisted: RFact }[];
+}
+/** People in one room, or on their way to it, who need help it doesn't give, or whose needs aren't all recorded. */
+export interface UnmetNeed {
+  room: string;
+  need: 'medical' | 'mobility' | 'assisted' | 'unknown';
+  names: string[];
+}
+/** Who that is, by room, worked out as the server does. */
+export function unmetNeeds(basis: RBasis | null | undefined, facts: CentreFacts | null | undefined): UnmetNeed[] {
+  const out: UnmetNeed[] = [];
+  for (const room of basis?.rooms ?? []) {
+    const gives = facts?.rooms?.find((f) => f.room_id === room.room_id);
+    if (!gives) continue;
+    const there = [...basis!.present, ...(basis!.reservations ?? [])].filter((p) => p.room_id === room.room_id);
+    const found: [UnmetNeed['need'], RPerson[]][] = [
+      ['medical', there.filter((p) => p.medical === 'required' && gives.medical === 'no')],
+      ['mobility', there.filter((p) => p.mobility === 'required' && gives.accessible === 'no')],
+      ['assisted', there.filter((p) => p.assisted === 'required' && gives.assisted === 'no')],
+      ['unknown', there.filter((p) => [p.medical, p.mobility, p.assisted].includes('unknown'))],
+    ];
+    for (const [need, who] of found) if (who.length) out.push({ room: room.name, need, names: who.map((p) => p.label) });
+  }
+  return out;
+}
+/** The rooms, and the center itself, with more people inside or on their way than their limit. */
+export function overLimits(basis: RBasis | null | undefined, facts: CentreFacts | null | undefined): string[] {
+  if (!basis || !facts) return [];
+  const rooms = basis.rooms.map((r) => {
+    const c = basis.counts.rooms.find((x) => x.room_id === r.room_id);
+    return {
+      name: r.name,
+      people: (c?.present ?? 0) + (c?.reserved ?? 0),
+      limit: facts.rooms.find((x) => x.room_id === r.room_id)?.limit ?? null,
+    };
+  });
+  const centre = { name: 'The center', people: basis.counts.present + basis.counts.reserved, limit: facts.centre_limit };
+  return [...rooms, centre]
+    .filter((x) => x.limit !== null && x.people > x.limit)
+    .map((x) => {
+      const people = num(x.people) + (x.people === 1 ? ' person' : ' people');
+      return x.name + ' has ' + people + ' inside or on their way, more than its limit of ' + num(x.limit!) + '.';
+    });
+}
+/** "Rosa Manalo", "Rosa Manalo and Ana Cruz", "Rosa Manalo, Ana Cruz and 3 more". */
+function someOf(names: readonly string[]): string {
+  if (names.length < 3) return names.join(' and ');
+  return names[0] + ', ' + names[1] + ' and ' + (names.length - 2) + ' more';
+}
+const HELP = { medical: 'medical support', mobility: 'an accessible room', assisted: 'assisted-evacuation support', unknown: 'help' };
+/** "Rosa Manalo needs medical support", "Rosa Manalo and Ana Cruz need an accessible room". */
+function needsHelp(u: UnmetNeed): string {
+  return someOf(u.names) + (u.names.length === 1 ? ' needs ' : ' need ') + HELP[u.need];
+}
+function needsNotRecorded(the: 'the' | 'The', unmet: readonly UnmetNeed[]): string {
+  const names = [...new Set(unmet.filter((u) => u.need === 'unknown').flatMap((u) => u.names))];
+  return the + ' medical, walking or help needs of ' + (someOf(names) || 'someone inside') + ' are not recorded.';
+}
+/** What stops check-in at an approved center, who it is about and what opens it again; '' when nothing does. */
+export function centreStopText(v: Seen): string {
+  if (!centreStop(v)) return '';
+  const why = shutReasons(v),
+    facts = v?.declaration?.material,
+    unmet = unmetNeeds(v?.basis, facts),
+    say: string[] = [];
+  if (why.some((r) => STOPS[r] === 'support')) {
+    // Someone from an office this person can't see is never named (ROOM_SUPPORT_REVIEW_REQUIRED).
+    const list = why.includes('PERSON_SUPPORT_UNAVAILABLE') ? unmet.filter((u) => u.need !== 'unknown') : [],
+      named = list.slice(0, 2).map((u) => needsHelp(u) + ', which ' + u.room + (u.need === 'mobility' ? ' isn’t' : ' doesn’t have')),
+      who = new Set(list.flatMap((u) => u.names)).size > 1 ? 'them' : 'that person';
+    if (list.length > 2) named.push('others need help too');
+    say.push(
+      (named.join('; ') || 'someone inside needs help their room can’t give') +
+        '. Move ' +
+        who +
+        ' to a center that can help, or check them out and in again to a room here that can.',
+    );
+  }
+  if (why.includes('PERSON_NEEDS_UNKNOWN')) say.push(needsNotRecorded('the', unmet) + ' Record them in Household vulnerability.');
+  if (why.some((r) => STOPS[r] === 'limit')) {
+    const over = overLimits(v?.basis, facts).join(' ') || 'more people are inside than a limit allows.';
+    say.push(over + ' Move some of them to another center.');
+  }
+  return 'Check-in is stopped for now: ' + say.join(' Also: ') + ' Check-in then opens by itself.';
+}
+/**
+ * EC-4: what the server would refuse a center for, seen before it is sent: sending saves a draft first, which ends the
+ * approval the center has. `facts` is what is about to be sent.
+ */
+export function sendProblems(basis: RBasis | null | undefined, facts: CentreFacts): string[] {
+  const unmet = unmetNeeds(basis, facts);
+  const lines = unmet
+    .filter((u) => u.need !== 'unknown')
+    .map((u) => {
+      const first = ', or move ' + (u.names.length === 1 ? 'that person' : 'them') + ' first.';
+      return u.need === 'mobility'
+        ? needsHelp(u) + ', but Setup says ' + u.room + ' isn’t one. Correct that in Setup if it is' + first
+        : needsHelp(u) + ', but ' + u.room + ' isn’t ticked for it. Tick it if the room is ready for that' + first;
+    });
+  if (unmet.some((u) => u.need === 'unknown'))
+    lines.push(needsNotRecorded('The', unmet) + ' Record them in Household vulnerability first.');
+  return [...lines, ...overLimits(basis, facts).map((x) => x + ' Move some of them, or correct the limit in Setup.')];
 }
 
 /** How a readiness declaration treats the opening count (the server's `opening.intent`). */
