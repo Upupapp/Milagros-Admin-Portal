@@ -16,10 +16,19 @@ import { Toasts } from './toast';
 /** What the person reads when a page, or the answer that opens the portal, doesn't come. */
 export const PAGE_NOT_LOADED = "This page couldn't load. Check your connection.";
 
-/** Set when the portal's first page didn't open and nothing more is on its way: what Try again does. The root says it (app.ts). */
+/**
+ * Set when the portal's first page didn't open and nothing more is on its way: what Try again does. The root says it (app.ts), and
+ * right after a sign-in its card (sign-in.ts).
+ */
 export const FIRST_PAGE_FAILED = new InjectionToken<WritableSignal<(() => void) | null>>('the first page did not open', {
   providedIn: 'root',
   factory: () => signal<(() => void) | null>(null),
+});
+
+/** A page didn't come and the portal is being asked whether it answers, for up to ten seconds: the shell still says "Opening…". */
+export const ASKING_PORTAL = new InjectionToken<WritableSignal<boolean>>('the portal is being asked whether it answers', {
+  providedIn: 'root',
+  factory: () => signal(false),
 });
 
 /** True when a navigation failed because a page's code file could not be loaded (Chrome, Firefox, Safari wording). */
@@ -91,6 +100,7 @@ export function handleStaleBuild(e: NavigationError, deps: Deps = {}): void {
     at = inject(Location),
     toasts = inject(Toasts),
     failed = inject(FIRST_PAGE_FAILED),
+    asking = inject(ASKING_PORTAL),
     signedIn = !!inject(AccessService).signedIn(),
     stale = isStaleBuildError(e.error);
 
@@ -109,11 +119,15 @@ export function handleStaleBuild(e: NavigationError, deps: Deps = {}): void {
   // Signed out: nothing of that person may stay on the screen, so the sign-in page is loaded whatever the connection.
   if (!signedIn) return assign(e.url);
 
-  const say = () => toasts.show('info', PAGE_NOT_LOADED, { label: 'Try again', run: () => void load(true) });
+  const again = () => void load(true);
+  // Toasts are drawn inside the portal only: over the sign-in card nobody saw why, nor Try again.
+  const say = () =>
+    pathOf(router.url) === '/sign-in' ? failed.set(again) : toasts.show('info', PAGE_NOT_LOADED, { label: 'Try again', run: again });
   /** Loads the address asked for, unless the person has gone on to another page while the portal was asked. */
   const load = async (pressed = false) => {
-    const from = pathOf(router.url),
-      ok = await answers();
+    const from = pathOf(router.url);
+    asking.set(true);
+    const ok = await answers().finally(() => asking.set(false));
     if (router.currentNavigation() || pathOf(router.url) !== from) return;
     if (ok && pressed) assign(e.url);
     else if (!ok || !reloadForNewBuild(e.url, { ...rest, assign })) say();

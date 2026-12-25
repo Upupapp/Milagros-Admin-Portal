@@ -27,6 +27,12 @@ export interface StaffWorkQueue {
   items: StaffWorkItem[];
 }
 
+/**
+ * How many records to ask for: the most the server gives. It sends the oldest first and cuts the end off, so with a
+ * smaller number a new SOS is left out as soon as that many older records wait (desk check O1, 25 Dec 2026).
+ */
+export const WORK_LIMIT = 500;
+
 /** Where a record opens: router commands, and whether it is the record itself or only its section. */
 export interface WorkTarget {
   commands: (string | number)[];

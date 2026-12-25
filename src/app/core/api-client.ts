@@ -343,6 +343,27 @@ export class ApiClient {
     return this.refreshing;
   }
 
+  /**
+   * Waits for the shared renewal, but no longer than the call's own signal allows. The renewal itself goes on, because its key
+   * works only once, and the next call joins it. A reload on a line that hangs said "Loading…" without a way out (25 Dec 2026).
+   */
+  private renewed(signal?: AbortSignal): Promise<boolean> {
+    const renewal = this.refreshOnce();
+    if (!signal) return renewal;
+    return new Promise<boolean>((done, fail) => {
+      // As fetch does below: out of time reads as a lost connection, and a page that was left as nothing at all.
+      const stop = () =>
+        fail(
+          (signal.reason as Error | undefined)?.name === 'TimeoutError'
+            ? new ApiError(0, 'NETWORK', 'Network error')
+            : new DOMException('Request context changed', 'AbortError'),
+        );
+      if (signal.aborted) stop();
+      else signal.addEventListener('abort', stop, { once: true });
+      void renewal.then(done, fail).finally(() => signal.removeEventListener('abort', stop));
+    });
+  }
+
   get enabled() {
     return this.config.mode === 'api' && !!this.config.baseUrl;
   }
@@ -390,8 +411,8 @@ export class ApiClient {
     // the call goes out all the same: the token may have a moment left, and a 401 below asks once more. A command that may
     // not be sent again is not sent at all, because its 401 would end the session.
     if (!opts.anonymous && !opts.retried && this.refreshSession && this.token() && this.tokenExpiring())
-      await this.refreshOnce().catch((e: unknown) => {
-        if (opts.retryUnauthorized === false) throw e;
+      await this.renewed(opts.signal).catch((e: unknown) => {
+        if (opts.retryUnauthorized === false || opts.signal?.aborted) throw e;
       });
     const headers: Record<string, string> = { accept: 'application/json', ...opts.headers };
     const token = opts.anonymous ? null : this.token();
@@ -434,7 +455,7 @@ export class ApiClient {
         return this.request<T>(method, path, { ...opts, retried: true });
       // Otherwise renew once (shared) and try again. A refused refresh ends the session; one without an answer fails this
       // call as a dropped request does, and the person stays signed in (25 Dec 2026).
-      if (opts.retryUnauthorized !== false && !opts.retried && this.refreshSession && (await this.refreshOnce()))
+      if (opts.retryUnauthorized !== false && !opts.retried && this.refreshSession && (await this.renewed(opts.signal)))
         return this.request<T>(method, path, { ...opts, retried: true });
       // Any 401 that is left means the session is over (expired, revoked, disabled).
       this.onUnauthorized(err);

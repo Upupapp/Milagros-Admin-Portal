@@ -5,7 +5,7 @@ import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { load, save } from '../../core/persist';
 import { StaffNoticesApi } from '../../core/staff-notices-api';
-import { StaffWorkItem, StaffWorkQueue, WorkCard, cardFromServer, workKey } from '../../core/work-items';
+import { StaffWorkItem, StaffWorkQueue, WORK_LIMIT, WorkCard, cardFromServer, workKey } from '../../core/work-items';
 import { NoticeTabs, tabFromAddress } from '../notice-tabs';
 import { PageFrame } from '../page-frame';
 import { SystemNotices } from '../system-notices';
@@ -46,8 +46,8 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
         } @else if (result(); as queue) {
           <!-- Owner (18 Dec 2026): the lanes, search and filters stay when nothing is waiting; each empty lane says so. -->
           @if (!queue.items.length) { <p class="sr-only">Nothing is waiting on an action available to you.</p> }
+          @if (queue.total > queue.items.length) { <p class="note warn" role="status">Showing the oldest {{ queue.items.length }} of {{ queue.total }} records. The newest are not listed here: look for them on their own pages.</p> }
           <app-work-board [cards]="cards()" [isNew]="isNewCard" [lastVisit]="lastVisit()" [barOutside]="true" />
-          @if (queue.total > queue.items.length) { <p>Showing the oldest {{ queue.items.length }} records. Complete or review these first, then refresh for the remaining work.</p> }
         }
       </section>
     } @else {
@@ -87,8 +87,8 @@ export class LiveWorkQueue {
   readonly isNew = (item: StaffWorkItem) => !this.seen().keys.has(workKey(item));
   readonly isNewCard = (c: WorkCard) => !this.seen().keys.has(c.key);
   /**
-   * New since the person looked: the shown items that were not there then. The list holds the oldest 100, so new work
-   * can be past the end; then the rise in the total counts too.
+   * New since the person looked: the shown items that were not there then. The list holds the oldest 500 (WORK_LIMIT),
+   * so new work can be past the end; then the rise in the total counts too.
    */
   readonly freshCount = computed(() => {
     const q = this.result();
@@ -161,7 +161,7 @@ export class LiveWorkQueue {
     this.loading.set(true);
     const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
     try {
-      const queue = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: 100 }, signal: abort.signal });
+      const queue = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: WORK_LIMIT }, signal: abort.signal });
       if (current()) {
         this.result.set(queue);
         this.markSeen();
@@ -189,7 +189,7 @@ export class LiveWorkQueue {
     const abort = (this.abort = new AbortController());
     const current = () => epoch === this.epoch && owner === this.access.current() && actor === this.access.signedIn() && this.allowed();
     try {
-      const queue = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: 100 }, signal: abort.signal });
+      const queue = await this.api.get<StaffWorkQueue>('/staff/work-queue', { query: { limit: WORK_LIMIT }, signal: abort.signal });
       if (!current()) return true;
       this.result.set(queue);
       this.stale.set(false);

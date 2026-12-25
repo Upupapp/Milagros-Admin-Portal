@@ -42,6 +42,31 @@ describe('family record local capture privacy', () => {
     expect(x.page.message()).toContain('permission was denied');
     expect(x.decoded).not.toHaveBeenCalled();
   });
+  it('asks for the QR only once the scanner itself is there (25 Dec 2026)', async () => {
+    const x = await setup();
+    const stream = { getTracks: () => [{ stop: vi.fn() }] } as unknown as MediaStream;
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn().mockResolvedValue(stream) } });
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    for (const compact of [false, true]) {
+      x.fixture.componentRef.setInput('compact', compact);
+      x.fixture.detectChanges();
+      let there!: (stop: () => void) => void;
+      x.reader.camera.mockReturnValue(new Promise((r) => (there = r)));
+      const says = () => x.fixture.nativeElement.querySelector('p[role="status"]')?.textContent.trim() ?? '',
+        starting = x.page.start();
+      await until(
+        () => x.page.active(),
+        () => x.fixture.detectChanges(),
+      );
+      x.fixture.detectChanges();
+      expect(says()).toBe('Getting the scanner ready…');
+      there(vi.fn());
+      await starting;
+      x.fixture.detectChanges();
+      expect(says()).toContain('Point the camera at one QR.');
+      x.page.stop();
+    }
+  });
   it('says when the scanner itself didn’t load, instead of asking for a clearer picture', async () => {
     const x = await setup();
     x.reader.image.mockRejectedValue(new TypeError('Failed to fetch dynamically imported module: https://portal/chunk-A.js'));

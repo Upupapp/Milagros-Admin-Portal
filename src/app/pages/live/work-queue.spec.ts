@@ -51,7 +51,7 @@ describe('API work queue currentness and privacy', () => {
   it('loads canonical read-only work and uses the existing request detail route', async () => {
     const s = setup();
     await settled(s);
-    expect(s.get).toHaveBeenCalledWith('/staff/work-queue', expect.objectContaining({ query: { limit: 100 } }));
+    expect(s.get).toHaveBeenCalledWith('/staff/work-queue', expect.objectContaining({ query: { limit: 500 } }));
     expect(s.fixture.nativeElement.textContent).toContain('Synthetic citizen');
     expect(s.fixture.nativeElement.querySelector('a[href="/requests/dokyu/request-1"]')).not.toBeNull();
     expect(s.fixture.nativeElement.textContent).toContain('Next: Approve');
@@ -194,7 +194,7 @@ describe('API work queue currentness and privacy', () => {
   it('labels truncated lists and does not treat unknown destinations as connected records', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 }));
     await settled(s);
-    expect(s.fixture.nativeElement.textContent).toContain('Showing the oldest 1 records');
+    expect(s.fixture.nativeElement.textContent).toContain('Showing the oldest 1 of 150 records. The newest are not listed here');
     expect(workDestination({ ...item, kind: 'unknown', link: 'https://example.test' })).toBeNull();
     expect(workDestination({ ...item, kind: 'duplicate', link: 'https://example.test' })).toEqual({
       commands: ['/residents/duplicate-accounts'],
@@ -238,7 +238,25 @@ describe('API work queue currentness and privacy', () => {
     expect(el.querySelector('li.card-item .pill')).toBeNull();
     expect(el.textContent).not.toContain('new since you looked');
   });
-  it('counts new work past the oldest 100 from the total', async () => {
+  it('lists a new SOS when more than a hundred older records wait: the server sends the oldest first and cuts the end off', async () => {
+    const old = Array.from({ length: 130 }, (_, i) => ({ ...item, id: 'request-' + i, ref: 'DOK-2026-' + (1000 + i) }));
+    const sos: StaffWorkItem = { ...item, kind: 'command_incident', id: 'case-9', ref: 'IR-2026-0031', title: 'SOS', action: 'Verify' };
+    const all = [...old, sos];
+    const s = setup(
+      vi
+        .fn()
+        .mockImplementation(async (_path: string, o: { query: { limit: number } }) => ({
+          total: all.length,
+          counts: {},
+          items: all.slice(0, o.query.limit),
+        })),
+    );
+    await settled(s);
+    const text = s.fixture.nativeElement.textContent as string;
+    expect(text).toContain('IR-2026-0031');
+    expect(text).not.toContain('Showing the oldest');
+  });
+  it('counts new work past the end of the list from the total', async () => {
     const s = setup(vi.fn().mockResolvedValue({ ...queue, total: 150 }));
     await settled(s);
     s.get.mockResolvedValueOnce({ ...queue, total: 153 });

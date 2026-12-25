@@ -258,12 +258,20 @@ describe('QR scan log: Check a Resident ID', () => {
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn().mockResolvedValue(stream) } });
     vi.spyOn(s.el.querySelector('video')!, 'play').mockResolvedValue(undefined);
     const stopReader = vi.fn();
-    let receive: (text: string) => void = () => {};
-    s.reader.camera.mockImplementation(async (_v: HTMLVideoElement, cb: (text: string) => void) => {
+    let receive: (text: string) => void = () => {},
+      there!: () => void;
+    s.reader.camera.mockImplementation((_v: HTMLVideoElement, cb: (text: string) => void) => {
       receive = cb;
-      return stopReader;
+      return new Promise((r) => (there = () => r(stopReader)));
     });
-    await s.page.scan();
+    const opening = s.page.scan();
+    // 25 Dec 2026: the QR is asked for once the scanner itself is there, not while it is still on its way.
+    await s.settle(() => s.text().includes('Getting the scanner ready…'));
+    expect(s.text()).not.toContain('Point the camera at one QR.');
+    there();
+    await opening;
+    s.fixture.detectChanges();
+    expect(s.text()).toContain('Point the camera at one QR. It will stop after a code is read.');
     expect(s.page.active()).toBe(true);
     receive(TOKEN);
     receive('a second code');

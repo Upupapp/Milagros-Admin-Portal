@@ -51,6 +51,7 @@ import { ReliefPhysicalPage } from './relief-physical';
 import { dateTime, fmtDate } from '../../core/dates';
 import { CursorPager } from './live-bits';
 import { NotHere } from '../not-here';
+import { BackLink } from '../back-link';
 import { barangayName } from '../../core/barangays';
 
 const BASE = '/sakuna/relief-and-logistics/needs';
@@ -233,6 +234,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
     ReliefPhysicalPage,
     RowOpen,
     CursorPager,
+    BackLink,
     NotHere,
     ReliefRefused,
     ReliefStepRecord,

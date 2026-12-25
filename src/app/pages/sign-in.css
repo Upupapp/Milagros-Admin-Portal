@@ -245,6 +245,19 @@ h2 {
 .eye:hover {
   background: var(--brand-50);
 }
+/* Signed in, but the first page didn't come: why, with Sign out beside it. */
+.unopened {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.unopened .note {
+  flex: 1;
+  margin: 0;
+}
+.unopened .btn {
+  flex: none;
+}
 .signin .go {
   width: 100%;
   min-height: var(--ctl-xl);

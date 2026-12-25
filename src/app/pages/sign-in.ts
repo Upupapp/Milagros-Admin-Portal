@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { resetAll } from '../core/persist';
 import { AccessService } from '../core/access';
@@ -6,7 +6,7 @@ import { pageAsked } from '../core/guards';
 import { lastPerson } from '../core/session';
 import { ApiClient, ApiError, describeError } from '../core/api-client';
 import { TABS } from '../core/nav';
-import { PAGE_NOT_LOADED, isStaleBuildError } from '../core/stale-build';
+import { ASKING_PORTAL, FIRST_PAGE_FAILED, isStaleBuildError } from '../core/stale-build';
 import { initials } from '../core/ui';
 import { SignInWelcome } from './sign-in-welcome';
 
@@ -48,11 +48,23 @@ export class SignIn implements OnInit {
   private readonly router = inject(Router);
   private readonly client = inject(ApiClient);
   /** N31: the page asked for before signing in (`authGuard`, or where the session ended); '' after Sign out. */
-  private readonly next = pageAsked(this.router.currentNavigation()?.extras.state?.['next']);
+  private next = pageAsked(this.router.currentNavigation()?.extras.state?.['next']);
   /** Whose session ended here: the page asked for is theirs. '' when nobody was signed in, so a link opens for anyone. */
   private readonly before = this.access.mode === 'api' ? lastPerson() : '';
   protected readonly api = this.access.mode === 'api';
-  protected readonly busy = signal(false);
+  private readonly checking = signal(false);
+  private readonly asking = inject(ASKING_PORTAL);
+  /** The password is being checked, or the first page didn't come and the portal is asked whether it answers. */
+  protected readonly busy = computed(() => this.checking() || this.asking());
+  /** What gets the first page that didn't come after a sign-in (stale-build.ts). */
+  private readonly firstPage = inject(FIRST_PAGE_FAILED);
+  /**
+   * Signed in, but still on this card because the first page didn't come (25 Dec 2026). It looked signed out, so on a shared
+   * computer the next person at the same address was in the portal as the last one: the card says it, with Sign out.
+   */
+  protected readonly unopened = computed(() => !!this.firstPage() && !!this.access.signedIn());
+  /** Something was typed since the last sign-in: perhaps by somebody else. */
+  private typed = false;
   /** Shows the password as text while on. */
   protected readonly showPw = signal(false);
   protected readonly error = signal('');
@@ -122,18 +134,41 @@ export class SignIn implements OnInit {
       this.error.set('Enter your email or mobile number and your password.');
       return;
     }
-    this.busy.set(true);
+    const again = this.firstPage();
+    this.firstPage.set(null);
     this.error.set('');
     this.notice.set('');
+    // Signed in here already, and nothing typed since: only the page is missing, so no second sign-in.
+    const signedIn = !!this.access.signedIn(),
+      pageOnly = signedIn && !this.typed;
+    if (pageOnly && again) return again();
+    this.checking.set(true);
     try {
-      await this.access.signInWithPassword(identifier, password);
+      if (!pageOnly) {
+        if (signedIn) this.access.signOut();
+        this.typed = false;
+        await this.access.signInWithPassword(identifier, password);
+      }
       await this.openPortal();
     } catch (e) {
-      // Signed in, but their first page didn't come: the toast that says so over an open page has no place here.
-      this.error.set(isStaleBuildError(e) ? PAGE_NOT_LOADED : describeError(e));
+      // Signed in, but the first page didn't come: `unopened` says so once the portal doesn't answer either.
+      if (!isStaleBuildError(e)) this.error.set(describeError(e));
     } finally {
-      this.busy.set(false);
+      this.checking.set(false);
     }
+  }
+  protected edited() {
+    this.typed = true;
+    this.error.set('');
+  }
+  /** Nothing of this person stays for the next one: not the sign-in, the password, or the page they asked for. */
+  protected signOut(password: HTMLInputElement) {
+    this.access.signOut();
+    this.firstPage.set(null);
+    this.error.set('');
+    this.next = '';
+    password.value = '';
+    this.showPw.set(false);
   }
   protected readonly people = () =>
     this.access.all().map((p) => ({

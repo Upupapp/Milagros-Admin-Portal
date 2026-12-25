@@ -1,6 +1,7 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal, untracked } from '@angular/core';
 import { AccessService, Person, can, canOpenSub } from './access';
-import { ApiClient } from './api-client';
+import { ApiClient, ApiError } from './api-client';
+import { LIST_TIMEOUT_MS } from './remote-list';
 
 /**
  * Sakuna step 2 (Kim, 19 Nov 2026; Sakuna restructure Option A): disasters as the place staff work in. The server is
@@ -375,32 +376,89 @@ export class DisastersApi {
   }
 }
 
-/** The disasters pinned in the Sakuna sidebar: active and monitoring ones, newest first. Refreshed by the disaster pages. */
+/**
+ * The disasters pinned in the Sakuna sidebar: active and monitoring ones, newest first. The frame asks again every few
+ * minutes and when the person comes back to the tab, so a disaster a colleague starts or completes shows without a reload
+ * (desk check O3, 25 Dec 2026). The pages that start or change one ask at once.
+ */
 @Injectable({ providedIn: 'root' })
 export class PinnedDisasters {
+  /** An answer newer than this is not asked for again. */
+  static readonly FRESH_MS = 3 * 60_000;
   private readonly api = inject(DisastersApi);
   private readonly access = inject(AccessService);
+  /** Until `known` is true an empty list means "not read yet", never "no disaster is open". */
   readonly items = signal<Disaster[]>([]);
   /** Every disaster, ended ones too, newest start first: reports are mostly made after one ends (N7, 25 Dec 2026). */
   readonly every = signal<Disaster[]>([]);
-  private loadedFor = '';
-  /** Load once per signed-in person (API builds only); `force` after a disaster is started or changed. */
-  async refresh(force = false) {
-    const me = this.access.current();
-    if (this.access.mode !== 'api' || !canReadDisasters(me)) {
-      this.set([]);
-      this.loadedFor = '';
-      return;
+  /** The server answered for this person. A later read that fails keeps the list there was. */
+  readonly known = signal(false);
+  /** Why the last read brought nothing; null when it went well. */
+  readonly failed = signal<unknown>(null);
+  /** Whose list it is: the person signed in or viewed as, or '-' for somebody who can't read disasters. */
+  private who = '';
+  private readAt = 0;
+  /** Reads sent, and the newest one whose answer is shown: an older answer that comes late never replaces it. */
+  private sent = 0;
+  private taken = 0;
+  private reading: { who: string; done: Promise<void> } | null = null;
+
+  /**
+   * Reads the list (API builds only) for a new person, when the last answer is not fresh any more, and with `force` after
+   * a disaster is started or changed. Whoever asks while a read is out waits for that one.
+   */
+  async refresh(force = false): Promise<void> {
+    const me = this.access.current(),
+      who = this.access.mode === 'api' && canReadDisasters(me) ? me.id : '-';
+    // Somebody else's list never stays on screen.
+    if (this.who !== who) this.forget(who);
+    if (who === '-') return this.known.set(true);
+    if (!force) {
+      if (this.reading?.who === who) return this.reading.done;
+      if (Math.abs(Date.now() - this.readAt) < PinnedDisasters.FRESH_MS) return;
     }
-    if (!force && this.loadedFor === me.id) return;
-    this.loadedFor = me.id;
+    const reading = { who, done: this.read(who) };
+    this.reading = reading;
+    await reading.done;
+    if (this.reading === reading) this.reading = null;
+  }
+  /** The open disasters, for a list that goes through them. It fails when they could not be read, so that list says so too. */
+  async open(): Promise<Disaster[]> {
+    await this.refresh();
+    if (!this.known()) throw this.failed() ?? new ApiError(0, 'NETWORK', 'No answer');
+    return this.items();
+  }
+  private async read(who: string): Promise<void> {
+    const mine = ++this.sent;
     try {
-      this.set((await this.api.list()).items.map((i) => i.disaster));
-    } catch {
-      this.loadedFor = '';
+      const all = (await this.api.list(AbortSignal.timeout(LIST_TIMEOUT_MS))).items.map((i) => i.disaster);
+      if (mine > this.taken && who === this.access.current().id) this.take(mine, who, all);
+    } catch (e) {
+      if (mine !== this.sent || who !== this.access.current().id) return;
+      this.readAt = 0;
+      this.failed.set(e);
     }
   }
+  /** The Disasters page has just read the whole list. */
   set(all: Disaster[]) {
+    this.take(++this.sent, this.access.current().id, all);
+  }
+  private take(read: number, who: string, all: Disaster[]) {
+    this.taken = read;
+    this.who = who;
+    this.readAt = Date.now();
+    this.failed.set(null);
+    this.known.set(true);
+    this.show(all);
+  }
+  private forget(who: string) {
+    this.who = who;
+    this.readAt = 0;
+    this.failed.set(null);
+    this.known.set(false);
+    if (untracked(this.items).length || untracked(this.every).length) this.show([]);
+  }
+  private show(all: Disaster[]) {
     this.items.set(all.filter((d) => d.state !== 'completed'));
     this.every.set([...all].sort((a, b) => b.started_on.localeCompare(a.started_on)));
   }

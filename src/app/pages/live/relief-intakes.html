@@ -47,7 +47,7 @@
   </aside>
   @if(id()){<div class="main">
    <!-- Beginner-clear pass (22 Dec 2026): on a laptop the list is hidden while a request is open; this leads back to it. -->
-   @if(fromHandout()){<a class="backall" routerLink="/sakuna/relief-and-logistics/distribution-lookup"><app-icon name="back" [size]="14"/>Hand out</a>}@else{<a class="backall" routerLink="/sakuna/relief-and-logistics/needs" [queryParams]="listQuery()"><app-icon name="back" [size]="14"/>All requests</a>}
+   @if(fromHandout()){<a class="backall" appBackLink="/sakuna/relief-and-logistics/distribution-lookup" [backAlways]="true"><app-icon name="back" [size]="14"/>Hand out</a>}@else{<a class="backall" appBackLink="/sakuna/relief-and-logistics/needs" [backQuery]="listQuery()" [backAlways]="true"><app-icon name="back" [size]="14"/>All requests</a>}
    @if(badStep()){<app-not-here what="step" why="This request has no step at that address. The link may be wrong." [to]="['/sakuna/relief-and-logistics/needs',id()]" label="Back to the request"/>}
    @else{
    @if(model.error()){<p class="notice bad" role="alert">{{model.error()}}</p>@if(model.gone()){<a class="btn" routerLink="/sakuna/relief-and-logistics/needs">Back to Requests</a>}@else{<button type="button" class="btn" [disabled]="model.busy()" (click)="refresh()">Try again</button>}}

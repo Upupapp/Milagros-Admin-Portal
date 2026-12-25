@@ -1,18 +1,17 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
 import { AlertsApi, CanonicalAlert, everyAdvisory, writtenBy } from '../../core/alerts-api';
-import { ApiError, describeError } from '../../core/api-client';
 import { bareBarangay, barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { CommandApi } from '../../core/command-api';
 import { CoordinationApi, CoordinationContact, waitsForApp } from '../../core/coordination-api';
 import { DamageApi, DamageAssessment, allDamageAssessments } from '../../core/damage-api';
-import { ago, instant } from '../../core/dates';
-import { PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
+import { ago, instant, manilaDay } from '../../core/dates';
+import { Disaster, PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
 import { BarangayIds, typeLabel } from '../../core/incident-register-api';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NORMAL_TRANSFER_CONTRACT } from '../../core/normal-transfer-types';
@@ -21,6 +20,7 @@ import { PreparednessApi } from '../../core/preparedness-api';
 import { ReliefCoverageApi } from '../../core/relief-coverage-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { Pager, pageOf } from '../pager';
+import { ListReader, RunList } from './list-reader';
 import { OverviewBlock } from './overview-block';
 
 /**
@@ -57,6 +57,11 @@ export const WAITING_KINDS: {
 const KIND = Object.fromEntries(WAITING_KINDS.map((k) => [k.key, k])) as Record<WaitingKind, (typeof WAITING_KINDS)[number]>;
 /** At most this many centers' readiness records, and make-up packs' decisions, are read (one read each). */
 export const WAITING_MAX_READS = 40;
+/** The server lists the oldest first, 25 handovers or 20 requests a page: read on until the newest are in, up to these. */
+const HANDOVER_PAGES = 20,
+  REQUEST_PAGES = 25;
+/** A disaster completed this recently still has its damage reports to validate. */
+const DAMAGE_AFTER_DAYS = 30;
 const DAY = 86_400_000;
 
 export interface WaitingRow {
@@ -77,13 +82,6 @@ export interface WaitingRow {
   query?: Record<string, string>;
   fragment?: string;
 }
-export type WaitingState = 'off' | 'loading' | 'ok' | 'partial' | 'denied' | 'error';
-export interface WaitingKindState {
-  state: WaitingState;
-  /** Why the list is incomplete or missing, in a sentence. */
-  note?: string;
-}
-
 const plural = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many);
 async function inBatches<T, R>(items: T[], size: number, run: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = [];
@@ -143,11 +141,10 @@ export function waitingAccess(me: Person, mode: 'api' | 'local'): Record<Waiting
 }
 
 /**
- * The lists, read when the part opens (not with every overview read) and again on Try again. Each list fills in as it
- * arrives; one that fails says so and leaves the others standing. Viewing as someone else reads nothing: the lists are
- * answered for the signed-in person, and no one acts for another.
+ * The lists, read when the part opens (not with every overview read) and again while it stays open (list-reader.ts). Viewing
+ * as someone else reads nothing: the lists are answered for the signed-in person, and no one acts for another.
  */
-export class WaitingReader {
+export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
   private readonly access = inject(AccessService);
   private readonly ids = inject(BarangayIds);
   private readonly command = inject(CommandApi);
@@ -162,49 +159,28 @@ export class WaitingReader {
   private readonly coverage = inject(ReliefCoverageApi);
   private readonly transfersApi = inject(NormalTransferApi);
 
-  readonly rows = signal<WaitingRow[]>([]);
-  readonly states = signal<Partial<Record<WaitingKind, WaitingKindState>>>({});
   /** When the lists were read (for "waiting over a day"). */
   readonly now = signal(Date.now());
   /** Viewing as someone else: nothing is read. */
   readonly viewingAs = signal(false);
-  private abort: AbortController | null = null;
-  private loadedFor = '';
+
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.abort?.abort());
+    super(WAITING_KINDS);
   }
-
-  readonly kinds = computed(() => WAITING_KINDS.filter((k) => (this.states()[k.key]?.state ?? 'off') !== 'off'));
-  readonly loading = computed(() => this.kinds().filter((k) => this.states()[k.key]?.state === 'loading'));
-  readonly failed = computed(() => this.kinds().some((k) => this.states()[k.key]?.state === 'error'));
-  readonly notes = computed(() =>
-    this.kinds()
-      .map((k) => this.states()[k.key]?.note ?? '')
-      .filter(Boolean),
-  );
-
-  /** Reads every list once per signed-in person; `force` reads them again. */
-  load(force = false): void {
-    const me = this.access.current(),
-      viewing = !!this.access.viewingAs();
-    const who = me.id + (viewing ? ':as' : '');
-    if (!force && this.loadedFor === who) return;
-    this.loadedFor = who;
-    this.abort?.abort();
-    const ctl = new AbortController();
-    this.abort = ctl;
-    const s = ctl.signal;
-    this.now.set(Date.now());
-    this.rows.set([]);
-    this.viewingAs.set(viewing);
-    const may = waitingAccess(me, this.access.mode === 'local' ? 'local' : 'api');
-    const on = (k: WaitingKind) => may[k] && !viewing;
-    this.states.set(
-      Object.fromEntries(
-        WAITING_KINDS.map((k): [WaitingKind, WaitingKindState] => [k.key, { state: on(k.key) ? 'loading' : 'off' }]),
-      ) as Partial<Record<WaitingKind, WaitingKindState>>,
-    );
-    if (viewing) return;
+  protected allowed(): Record<WaitingKind, boolean> {
+    const may = waitingAccess(this.access.current(), this.access.mode === 'local' ? 'local' : 'api');
+    if (this.access.viewingAs()) for (const k of WAITING_KINDS) may[k.key] = false;
+    return may;
+  }
+  protected who(): string {
+    return this.access.current().id + (this.access.viewingAs() ? ':as' : '');
+  }
+  protected begin(now: number): void {
+    this.now.set(now);
+    this.viewingAs.set(!!this.access.viewingAs());
+  }
+  protected readLists(s: AbortSignal, run: RunList<WaitingKind, WaitingRow>, on: (kind: WaitingKind) => boolean): void {
+    const me = this.access.current();
     // The signed-in account's user id (lists that name the person who proposed or recorded by user id).
     const user = this.preparedness
       .identity(s)
@@ -214,25 +190,6 @@ export class WaitingReader {
       .byName()
       .then((m) => new Map([...m].map(([name, id]) => [id, name])))
       .catch(() => new Map<string, string>());
-    const run = (kind: WaitingKind, read: () => Promise<{ rows: WaitingRow[]; note?: string }>) => {
-      if (!on(kind)) return;
-      read().then(
-        (r) => {
-          if (s.aborted) return;
-          this.rows.update((all) => [...all.filter((x) => x.kind !== kind), ...r.rows]);
-          this.set(kind, r.note ? { state: 'partial', note: r.note } : { state: 'ok' });
-        },
-        (e) => {
-          if (s.aborted) return;
-          this.set(
-            kind,
-            e instanceof ApiError && e.status === 403
-              ? { state: 'denied', note: KIND[kind].label + ' are not in your access.' }
-              : { state: 'error', note: KIND[kind].label + ' could not be read. ' + describeError(e) },
-          );
-        },
-      );
-    };
     run('closures', () => this.readClosures(s, user));
     run('handovers', () => this.readHandovers(s));
     run('advisories', () => this.readAdvisories(s, me));
@@ -243,9 +200,6 @@ export class WaitingReader {
     for (const kind of ['damage', 'corrections'] as const) run(kind, async () => damageRows(kind, await reports!));
     run('makeup', () => this.readMakeup(s));
     run('transfers', () => this.readTransfers(s));
-  }
-  private set(kind: WaitingKind, st: WaitingKindState) {
-    this.states.update((all) => ({ ...all, [kind]: st }));
   }
 
   /** Closures proposed by someone else (the person who proposed one may not approve it). */
@@ -277,11 +231,15 @@ export class WaitingReader {
     return { rows, note: more ? 'Incident closures to review: only the first 100 were read.' : '' };
   }
 
-  /** Handovers other offices sent to this person, not yet confirmed and still current. */
+  /**
+   * Handovers other offices sent to this person, not yet confirmed and still current. The inbox keeps the confirmed ones too,
+   * oldest first, so it is read to its end: after a person's first hundred, a new one never reached this list.
+   */
   private async readHandovers(s: AbortSignal) {
     const rows: WaitingRow[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < 4; page++) {
+    let cursor: string | undefined,
+      more = false;
+    for (let page = 0; page < HANDOVER_PAGES; page++) {
       const p = await this.command.receiving(cursor, s);
       for (const h of p.items)
         if (h.state === 'pending' && h.current)
@@ -302,8 +260,9 @@ export class WaitingReader {
           });
       if (!p.next_cursor) break;
       cursor = p.next_cursor;
+      more = page === HANDOVER_PAGES - 1;
     }
-    return { rows };
+    return { rows, note: more ? 'Handovers sent to you: only the oldest ' + HANDOVER_PAGES * 25 + ' were read.' : '' };
   }
 
   /**
@@ -466,23 +425,24 @@ export class WaitingReader {
   }
 
   /**
-   * The damage reports of each open disaster (the server lists them one disaster at a time), read once for both damage lists: the ones
+   * The damage reports of each disaster (the server lists them one disaster at a time), read once for both damage lists: the ones
    * to validate and the ones to correct.
    */
   private async readDamage(s: AbortSignal): Promise<DamageRead> {
-    await this.pinned.refresh();
-    const open = this.pinned.items();
+    const open = await this.damageDisasters();
     const reports: DamageRead['reports'] = [];
     let unread = 0;
     for (const d of open.slice(0, 5)) {
       try {
-        for (const a of await allDamageAssessments(this.damageApi, d.id, s)) reports.push({ a, disaster: d.name });
+        // A completed disaster takes no corrected report any more, so only the ones to validate are listed for it.
+        for (const a of await allDamageAssessments(this.damageApi, d.id, s))
+          if (d.state !== 'completed' || a.status === 'submitted') reports.push({ a, disaster: d.name });
       } catch {
         unread++;
       }
     }
     const note = [
-      open.length > 5 ? 'only the first 5 open disasters were read' : '',
+      open.length > 5 ? 'only the first 5 disasters were read' : '',
       unread ? plural(unread, 'disaster’s reports', 'disasters’ reports') + ' could not be read' : '',
     ]
       .filter(Boolean)
@@ -491,21 +451,22 @@ export class WaitingReader {
   }
 
   /**
-   * Make-up packs waiting for a second approver. The queue has no make-up filter, so every stage is read and the
-   * waiting ones kept; each one's decision says who asked for it (they may not approve their own).
+   * Make-up packs waiting for a second approver. The queue has no make-up filter, so the open requests are read (what the
+   * server gives when no stage is asked for) and the waiting packs kept; each one's decision says who asked for it (they may
+   * not approve their own). Every stage was read before, closed requests too: past the town's first hundred no pack came here.
    */
   private async readMakeup(s: AbortSignal) {
     const waiting: { id: string; family: string; program: string }[] = [];
     let cursor: string | undefined,
       more = false;
-    for (let page = 0; page < 5; page++) {
-      const p = await this.intakes.queue({ contract: 'S07-ASSESSMENT-1', stage: 'all', limit: 20, cursor }, s);
+    for (let page = 0; page < REQUEST_PAGES; page++) {
+      const p = await this.intakes.queue({ contract: 'S07-ASSESSMENT-1', limit: 20, cursor }, s);
       for (const x of p.items)
         if ((x.intake.stage as string) === 'make_up_pending')
           waiting.push({ id: x.intake.id, family: x.family.family_name, program: x.program?.label ?? x.intake.program?.label ?? '' });
       if (!p.next_cursor) break;
       cursor = p.next_cursor;
-      more = page === 4;
+      more = page === REQUEST_PAGES - 1;
     }
     let unread = 0;
     const read = await inBatches(waiting.slice(0, WAITING_MAX_READS), 6, (w) =>
@@ -534,7 +495,7 @@ export class WaitingReader {
       });
     }
     const note = [
-      more ? 'only the most recent requests were read' : '',
+      more ? 'only the oldest ' + REQUEST_PAGES * 20 + ' open requests were read' : '',
       waiting.length > WAITING_MAX_READS ? 'only the first ' + WAITING_MAX_READS + ' waiting packs were checked' : '',
       unread ? plural(unread, 'pack', 'packs') + ' could not be read' : '',
     ]
@@ -548,10 +509,14 @@ export class WaitingReader {
     const ctx = await this.transfersApi.context(s);
     if (!ctx.capabilities.receive.allowed || !ctx.receiving_centre_ids.length) return { rows: [] };
     const label = new Map(ctx.receiving_centres.map((c) => [c.id, c.label]));
-    let unread = 0;
+    let unread = 0,
+      more = ctx.receiving_centre_ids.length > 20;
     const pages = await inBatches(ctx.receiving_centre_ids.slice(0, 20), 4, (id) =>
       this.transfersApi.inbox({ contract: NORMAL_TRANSFER_CONTRACT, centre_id: id, state: 'in_transit', limit: 50 }, s).then(
-        (p) => ({ id, items: p.items }),
+        (p) => {
+          more ||= !!p.next_cursor;
+          return { id, items: p.items };
+        },
         () => {
           unread++;
           return { id, items: [] };
@@ -573,7 +538,26 @@ export class WaitingReader {
           query: { transfer: r.transfer.id, phase: 'receive' },
         })),
     );
-    return { rows, note: unread ? 'Families on their way: ' + plural(unread, 'center', 'centers') + ' could not be read.' : '' };
+    const note = [
+      more ? 'more are coming than are listed here' : '',
+      unread ? plural(unread, 'center', 'centers') + ' could not be read' : '',
+    ]
+      .filter(Boolean)
+      .join('; ');
+    return { rows, note: note ? 'Families on their way: ' + note + '.' : '' };
+  }
+
+  /**
+   * The disasters whose damage reports may wait: the open ones, then those completed in the last weeks. A report sent before
+   * the end can still be validated after it, and left this list on the day its disaster was completed (O4, 25 Dec 2026).
+   */
+  private async damageDisasters(): Promise<Disaster[]> {
+    const open = await this.pinned.open(),
+      since = manilaDay(this.now() - DAMAGE_AFTER_DAYS * DAY);
+    return [
+      ...open,
+      ...this.pinned.every().filter((d) => d.state === 'completed' && manilaDay(d.completed_at ?? d.ended_on ?? d.updated_at) >= since),
+    ];
   }
 }
 
@@ -601,7 +585,7 @@ export function waitingShown(rows: WaitingRow[], barangay: string, show: string,
   host: { style: 'display: contents' },
   template: `
     <app-overview-block heading="Waiting for me" span="full" subject="Work waiting for you" [state]="state()" [notes]="notes()" [filteredOut]="filteredOut()"
-      aside="Waiting longest first" [emptyText]="emptyText()" (retry)="reader().load(true)">
+      aside="Waiting longest first" [emptyText]="emptyText()" (retry)="reader().retry()">
       <span head class="show"><label>Show
         <select (change)="setShow($any($event.target).value)">
           <option value="" [selected]="show() === ''">Everything ({{ count('') }})</option>
@@ -623,7 +607,7 @@ export function waitingShown(rows: WaitingRow[], barangay: string, show: string,
         <app-pager [total]="shown().length" [(page)]="page" label="Pages of the waiting list" />
       }
       @if (reader().loading().length && state() !== 'loading') { <p class="muted" role="status">Still reading: {{ stillReading() }}.</p> }
-      @if (reader().failed() && state() !== 'error') { <button type="button" class="btn small again" (click)="reader().load(true)">Try again</button> }
+      @if (reader().failed() && state() !== 'error') { <button type="button" class="btn small again" (click)="reader().retry()">Try again</button> }
     </app-overview-block>
   `,
   styles: `
@@ -643,6 +627,7 @@ export class SakunaWaitingList {
   readonly reader = input.required<WaitingReader>();
   /** The overview's barangay filter (a bare name), or '' for all. */
   readonly barangay = input('');
+  private readonly access = inject(AccessService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   /** `?show=` keeps the choice in the address, so a key figure above can open the list on it, and Back returns to it. */
@@ -657,22 +642,34 @@ export class SakunaWaitingList {
       this.barangay();
       untracked(() => this.page.set(0));
     });
+    // What is sent for a second person while the part is open shows up without a reload (O2, 25 Dec 2026).
+    effect((onCleanup) => {
+      const reader = this.reader();
+      untracked(() => onCleanup(reader.watch()));
+    });
   }
   protected readonly shown = computed(() => waitingShown(this.reader().rows(), this.barangay(), this.show(), this.reader().now()));
   protected readonly paged = computed(() => pageOf(this.shown(), this.page()));
-  protected readonly filteredOut = computed(() => !!this.show() && !this.shown().length && !!this.reader().rows().length);
+  protected readonly filteredOut = computed(() => !this.shown().length && !!this.reader().rows().length);
   protected readonly notes = computed(() => this.reader().notes());
-  protected readonly emptyText = computed(() =>
-    this.reader().viewingAs()
-      ? 'This list is the signed-in person’s own work. Stop viewing as someone else to see yours.'
-      : 'Nothing is waiting for you. Every list you can act on is clear.',
-  );
+  /** Only what these lists cover is called clear: a new SOS and a family's relief request wait on their own pages. */
+  protected readonly emptyText = computed(() => {
+    const r = this.reader(),
+      me = this.access.current();
+    if (r.viewingAs()) return 'This list is the signed-in person’s own work. Stop viewing as someone else to see yours.';
+    if (r.loading().length || r.failed()) return 'Nothing is waiting for you in the lists read so far.';
+    return (
+      'Nothing is waiting for you in the lists under Show.' +
+      (canOpenSub(me, 'sakuna', 'command-and-response') ? ' New SOS and reports, and teams to send, are in Command & response.' : '') +
+      (canOpenSub(me, 'sakuna', 'relief-and-logistics') ? ' Relief requests are in Relief & logistics.' : '')
+    );
+  });
   protected readonly state = computed<BlockState>(() => {
     const r = this.reader(),
       kinds = r.kinds();
     if (r.viewingAs()) return 'empty';
     if (!kinds.length) return 'denied';
-    if (r.loading().length === kinds.length) return 'loading';
+    if (r.loading().length === kinds.length && !r.rows().length) return 'loading';
     if (kinds.every((k) => r.states()[k.key]?.state === 'error')) return 'error';
     return this.shown().length ? 'ok' : 'empty';
   });

@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
+import { Clock } from '../../core/clock';
 import { BarangayIds } from '../../core/incident-register-api';
 import {
   BAD_SHAPE,
@@ -23,6 +24,7 @@ import {
   deniedSource,
   filtersFromQuery,
   MAX_RANGE_DAYS_OF,
+  presetOf,
   presetRange,
   queryOf,
   rangeProblem,
@@ -62,6 +64,7 @@ export class OverviewController {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly ids = inject(BarangayIds);
+  private readonly clock = inject(Clock);
   private readonly readers: ReaderImpl<unknown>[] = [];
   private abort: AbortController | null = null;
   private epoch = 0;
@@ -76,15 +79,17 @@ export class OverviewController {
 
   /** The barangays this person may pick, from their own scope. */
   readonly choices = computed(() => barangayChoices(this.access.current(), this.section));
-  readonly filters: Signal<OverviewFilters> = computed(() =>
-    filtersFromQuery(this.query(), {
+  readonly filters: Signal<OverviewFilters> = computed(() => {
+    // Read again on a new day: "Last 7 days" ends today.
+    this.clock.today();
+    return filtersFromQuery(this.query(), {
       section: this.section,
       barangays: this.choices().names,
       header: this.access.scopeFilter(),
       sectionValues: this.opts.sectionValues?.(),
       sectionDefault: this.opts.remember?.(),
-    }),
-  );
+    });
+  });
   readonly words = computed(() => compareWords(this.filters().preset, daysIn(this.filters().from, this.filters().to)));
   readonly rangeLine = computed(() => rangeText(this.filters().from, this.filters().to) + ' (Manila)');
   readonly presetLabel = computed(() => PRESETS.find((p) => p.key === this.filters().preset)!.label);
@@ -143,6 +148,21 @@ export class OverviewController {
         const s = this.filters().section;
         untracked(() => remember.set(s));
       });
+    // O6 (25 Dec 2026): left open past midnight, the page stopped at yesterday, and the night's reports were in no figure. A
+    // period picked on the page is in the address with its dates, so those move on too; dates of their own stay.
+    let day = untracked(this.clock.today);
+    effect(() => {
+      const today = this.clock.today(),
+        was = day;
+      day = today;
+      if (today === was) return;
+      untracked(() => {
+        const from = this.query()['from'],
+          to = this.query()['to'];
+        const preset = from && to ? presetOf(from, to, new Date(was + 'T12:00:00+08:00')) : 'custom';
+        if (preset !== 'custom') this.set({ preset }, true);
+      });
+    });
     effect(() => {
       const key = JSON.stringify(this.filters()) + '|' + this.access.current().id;
       if (key === this.lastKey) return;
@@ -191,8 +211,8 @@ export class OverviewController {
     return r;
   }
 
-  /** Changes filters in the web address (a new history entry, so Back returns to the previous filters). */
-  set(patch: Partial<OverviewFilters>) {
+  /** Changes filters in the web address (a new history entry, so Back returns to the previous filters; `replaceUrl` for none). */
+  set(patch: Partial<OverviewFilters>, replaceUrl = false) {
     const f = { ...this.filters(), ...patch };
     // Before the address changes: "All" leaves the key out of the address, so the remembered value must already be blank.
     if (patch.section !== undefined) this.opts.remember?.set(patch.section);
@@ -202,6 +222,7 @@ export class OverviewController {
       relativeTo: this.route,
       queryParams: queryOf(f, this.section),
       queryParamsHandling: 'merge',
+      replaceUrl,
       state: { ovOwn: true },
     });
   }

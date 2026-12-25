@@ -300,6 +300,72 @@ describe('access from the server (API mode)', () => {
       await until(passed);
       expect(access.signedIn()?.id).toBe('sa');
     });
+    /** The time limits of a check, ended by hand. */
+    function timeLimits() {
+      const limits: AbortController[] = [];
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+        limits.push(new AbortController());
+        return limits.at(-1)!.signal;
+      });
+      return { limits, end: (n: number) => limits[n].abort(new DOMException('Timed out', 'TimeoutError')) };
+    }
+    it('a renewal that hangs is given up too, but not cut: Try again joins the one still under way', async () => {
+      // The computer slept overnight, so the saved sign-in is renewed before it is checked.
+      const kept = JSON.parse(sessionStorage.getItem(API_SESSION_KEY)!) as object;
+      sessionStorage.setItem(API_SESSION_KEY, JSON.stringify({ ...kept, expiresAt: '2020-01-01T00:00:00.000Z' }));
+      const { limits, end } = timeLimits(),
+        answering = globalThis.fetch;
+      let renewals = 0,
+        answer!: () => void;
+      const held = new Promise<void>((go) => (answer = go));
+      globalThis.fetch = (async (url, init) => {
+        if (String(url).endsWith('/auth/refresh')) {
+          renewals++;
+          await held;
+        }
+        return answering(url, init);
+      }) as typeof fetch;
+      const { access, passed } = check();
+      await until(() => renewals === 1);
+      end(0);
+      await until(() => !!access.unanswered());
+      expect(passed()).toBe(false);
+      expect(saved()?.viewAs).toBe('editor1');
+      access.unanswered()!();
+      await until(() => limits.length === 2);
+      answer();
+      await until(passed);
+      expect(access.signedIn()?.id).toBe('sa');
+      expect(access.current().id).toBe('editor1');
+      expect(renewals).toBe(1);
+    });
+    it('the view a reload interrupted is given up like the check itself, and comes back with Try again', async () => {
+      const answering = globalThis.fetch;
+      // Either of its two requests can hang: starting the view, and the access of the person viewed.
+      for (const hangs of [
+        (url: string) => url.endsWith('/staff/view-as/editor1'),
+        (url: string, viewed: boolean) => url.endsWith('/staff/me') && viewed,
+      ]) {
+        const { limits, end } = timeLimits();
+        let down = true;
+        globalThis.fetch = ((url, init) =>
+          down && hangs(String(url), 'x-view-as' in (init!.headers as object))
+            ? new Promise((_, lost) => init!.signal!.addEventListener('abort', () => lost(init!.signal!.reason)))
+            : answering(url, init)) as typeof fetch;
+        const { access, passed } = check();
+        await until(() => limits.length === 2);
+        end(1);
+        await until(() => !!access.unanswered());
+        expect(saved()?.viewAs).toBe('editor1');
+        down = false;
+        access.unanswered()!();
+        await until(passed);
+        expect(access.current().id).toBe('editor1');
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+      }
+      globalThis.fetch = answering;
+    });
     it('signing out ends the wait', async () => {
       api.on(() => envelope(503, 'UNAVAILABLE'));
       const { access, passed } = check();

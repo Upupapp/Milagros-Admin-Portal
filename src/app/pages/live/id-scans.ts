@@ -104,6 +104,9 @@ export const plainReason = (reason: string | null) => (reason ? (PLAIN_REASON[re
               <p>{{ working() ? 'Opening the camera or reading the image…' : 'Point the camera at the QR on the resident’s phone or printed card.' }}</p>
             }
           </div>
+          @if (active()) {
+            <p class="hint" role="status">{{ working() ? 'Getting the scanner ready…' : 'Point the camera at one QR. It will stop after a code is read.' }}</p>
+          }
           <div class="acts">
             @if (active()) {
               <button type="button" class="btn" (click)="stop()"><app-icon name="x" [size]="16" />Stop camera</button>

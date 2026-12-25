@@ -26,6 +26,7 @@ import { filter, map, startWith } from 'rxjs';
 import { AccessService, canOpenChats, canOpenSub } from '../core/access';
 import type { ChatSample } from '../core/chat-sample';
 import { BARANGAYS } from '../core/barangays';
+import { Clock } from '../core/clock';
 import { displayLabel } from '../core/display-text';
 import { ListPlaces } from '../core/list-places';
 import { CLUSTERS, tabByKey } from '../core/nav';
@@ -39,6 +40,7 @@ import { feesInServices, hiddenInNav } from '../core/guards';
 import { NavHistory } from '../core/nav-history';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
+import { ASKING_PORTAL } from '../core/stale-build';
 import { Icon, initials } from '../core/ui';
 import { describeError } from '../core/api-client';
 import { bringInto, cutOff } from './menu-scroll';
@@ -47,6 +49,9 @@ import { returnTo } from './return-place';
 import { ToastHost } from './toasts';
 import { BoxLimits } from '../core/box-limit';
 import { Toasts } from '../core/toast';
+
+/** A page that takes longer than this to arrive is said to be on its way; a change of filter ends within it. */
+const OPENING_AFTER_MS = 500;
 
 /** Sidebar, top bar and the page outlet. The sidebar lists only what the current person was given. */
 @Component({
@@ -149,6 +154,8 @@ import { Toasts } from '../core/toast';
           <p class="viewing" role="status">You are viewing the portal as {{ access.current().name }}. <button type="button" (click)="viewAs(access.signedIn()!.id)">Back to my own view</button></p>
         }
         @if (viewError()) { <p class="viewing" role="alert">{{ viewError() }}</p> }
+        <!-- 25 Dec 2026: the page pressed for is still on its way. The line lies over the page, so nothing moves under it. -->
+        <p class="opening" role="status">@if (opening()) { <span>Opening…</span> }</p>
         <main id="main" tabindex="-1">
           <!-- Sakuna v2 (and Residents, 23 Nov 2026): one row of tabs for the open group (display only; each tab keeps its own route and permission). -->
           @if (groupRow(); as row) {
@@ -192,6 +199,10 @@ import { Toasts } from '../core/toast';
     .bell span { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--gold); color: var(--ink); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
     .me { display: flex; align-items: center; gap: var(--s-2); } .me b { display: block; font-size: var(--fs-sm); font-weight: 500; } .me small { font-size: var(--fs-xs); color: var(--muted); }
     .viewing { padding: var(--s-2) var(--s-5); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); } .viewing button { min-height: var(--ctl-sm); border: 0; background: transparent; color: var(--brand-700); font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
+
+    /* It takes no room of its own, and stays in sight however far down the page the link was. */
+    .opening { position: sticky; top: var(--s-3); z-index: 40; flex: none; align-self: center; height: 0; margin: 0; pointer-events: none; }
+    .opening span { display: block; width: max-content; margin-top: var(--s-3); padding: var(--s-2) var(--s-4); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); box-shadow: var(--shadow); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; }
 
     /* Over the open menu too: the keyboard can come back to it from there. */
     .skip { position: absolute; left: -9999px; } .skip:focus { left: 12px; top: 12px; z-index: 71; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--white); }
@@ -277,18 +288,22 @@ import { Toasts } from '../core/toast';
     .drills a.active { color: var(--ink); }
     .drills a + a::before { content: '·'; margin-right: var(--s-3); color: var(--muted); }
     /* No menu on paper. */
-    @media print { .side, .side.open, .shade, .menu { display: none; } }
+    @media print { .side, .side.open, .shade, .menu, .opening { display: none; } }
   `,
 })
 export class Shell {
   protected readonly access = inject(AccessService);
   /** Sakuna step 2: active and monitoring disasters, pinned under Disasters in the sidebar. */
   protected readonly pinnedDisasters = inject(PinnedDisasters);
+  private readonly clock = inject(Clock);
   private readonly router = inject(Router);
   private readonly recordTab = inject(RecordTab);
   protected readonly bar = inject(GroupBar);
   private readonly toasts = inject(Toasts);
   private readonly shut = signal<Record<string, boolean>>({});
+  /** The next page has been on its way for longer than a moment. */
+  protected readonly opening = signal(false);
+  private readonly asking = inject(ASKING_PORTAL);
   /** The folded side menu (a window of 1000 px and under) is open over the page. */
   protected readonly menuOpen = signal(false);
   private readonly menuButton = viewChild<ElementRef<HTMLElement>>('menuButton');
@@ -475,9 +490,13 @@ export class Shell {
     // Every form in the portal says when a box is at its limit.
     inject(BoxLimits);
     this.bar.connect(() => (this.boardPage() ? null : this.groupRow()));
+    // Asked again as time passes and on coming back to the tab; the server is asked only when the list is a few minutes old.
     effect(() => {
       this.access.current();
-      untracked(() => void this.pinnedDisasters.refresh());
+      this.clock.now();
+      untracked(() => {
+        if (!document.hidden || !this.pinnedDisasters.known()) void this.pinnedDisasters.refresh();
+      });
     });
     // A shell torn down before the chat code arrives (sign-out, a test) takes nothing from it.
     if (this.access.mode === 'local')
@@ -526,6 +545,8 @@ export class Shell {
       if (e instanceof NavigationSkipped && e.code === NavigationSkippedCode.IgnoredSameUrlNavigation && fromMenu(this.router))
         return void this.openAgain();
       if (!(e instanceof NavigationEnd)) return;
+      // Gone on to another page while the portal was asked about the last one.
+      this.asking.set(false);
       const next = pathOf(e.urlAfterRedirects);
       if (next === path && fromMenu(this.router)) void this.openAgain();
       if (next !== path) lists.arrive(next, returning);
@@ -537,6 +558,17 @@ export class Shell {
         else if (trigger !== 'popstate') window.scrollTo({ top: 0, left: 0 });
       }
       path = next;
+    });
+    // On a slow line a pressed link gave no sign until its page had arrived, for many seconds (25 Dec 2026). Read through a
+    // computed: the router's own signal changes at each step of one opening, and the half second would start again.
+    const moving = computed(() => !!this.router.currentNavigation() || this.asking());
+    effect((onCleanup) => {
+      if (!moving()) return;
+      const soon = setTimeout(() => this.opening.set(moving()), OPENING_AFTER_MS);
+      onCleanup(() => {
+        clearTimeout(soon);
+        this.opening.set(false);
+      });
     });
     // The menu shows the open page's own link when the portal loads, when the page changes and when the pinned disasters
     // arrive above it. A change of filter in the address is the same page and leaves the menu alone.

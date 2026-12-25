@@ -1112,6 +1112,14 @@ describe('Sakuna review (23 Dec 2026): the open disasters lead the overview', ()
     created_at: started_on,
     updated_at: started_on,
   });
+  /** No disaster to show: because none is open (known), or because the list was not read. */
+  const none = (known: boolean, failed: unknown = null) => ({
+    items: signal([]),
+    ordered: signal([]),
+    known: signal(known),
+    failed: signal(failed),
+    refresh: async () => undefined,
+  });
   it('names each open disaster, active first, linked to its page', async () => {
     const pinned = {
       items: signal([]),
@@ -1119,6 +1127,8 @@ describe('Sakuna review (23 Dec 2026): the open disasters lead the overview', ()
         disaster('d1', 'Typhoon Ben', 'active', 'signal_2', '2026-12-22'),
         disaster('d2', 'Typhoon Ada', 'monitoring', 'none', '2026-12-17'),
       ]),
+      known: signal(true),
+      failed: signal(null),
       refresh: async () => undefined,
     };
     const { el } = await render({}, {}, [{ provide: PinnedDisasters, useValue: pinned }]);
@@ -1127,8 +1137,13 @@ describe('Sakuna review (23 Dec 2026): the open disasters lead the overview', ()
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/sakuna/disasters/d1', '/sakuna/disasters/d2']);
   });
   it('shows no line when no disaster is open', async () => {
-    const pinned = { items: signal([]), ordered: signal([]), refresh: async () => undefined };
-    const { el } = await render({}, {}, [{ provide: PinnedDisasters, useValue: pinned }]);
+    const { el } = await render({}, {}, [{ provide: PinnedDisasters, useValue: none(true) }]);
     expect(el.querySelector('.opendis')).toBeNull();
+    expect(words(el.querySelector('app-section-cards')!)).toContain('0 Active disasters');
+  });
+  it('says the open disasters could not be read instead of "0 Active disasters" (desk check O3)', async () => {
+    const { el, text } = await render({}, {}, [{ provide: PinnedDisasters, useValue: none(false, new Error('No line')) }]);
+    expect(text).toContain('The open disasters could not be read. The page tries again by itself.');
+    expect(words(el.querySelector('app-section-cards')!)).not.toContain('Active disaster');
   });
 });
