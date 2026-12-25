@@ -1392,15 +1392,16 @@ export class LiveEvacuees {
   }
   /**
    * C10 (25 Dec 2026): when a request for help was answered: the first help given to the family in or after the minute it was
-   * sent ("When" on the form has no seconds). Help given before it and typed in later answers nothing. '' while none of the
-   * records read so far is an answer.
+   * sent ("When" on the form has no seconds). Help given before it and typed in later answers nothing, and neither does help
+   * already on record when it came in, also in the same minute (26 Dec 2026). '' while none of the records read so far is an
+   * answer.
    */
   answeredAt(r: EvacRequest): string {
     const minute = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
     return (
       this.assistance()
+        .filter((a) => minute(a.occurred_at) >= minute(r.created_at) && Date.parse(a.created_at) >= Date.parse(r.created_at))
         .map((a) => a.occurred_at)
-        .filter((at) => minute(at) >= minute(r.created_at))
         .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? ''
     );
   }

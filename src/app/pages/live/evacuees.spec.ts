@@ -1275,6 +1275,15 @@ describe('C10 (25 Dec 2026): help the family asked for in the app', () => {
     expect(second.rows()[0]).toContain('Answered');
     expect(second.rows()[0]).toContain('12:00 PM');
   });
+  it('help already on record when a request comes in is no answer to it, also within the same minute (26 Dec 2026)', async () => {
+    // Blankets given at 12:00 noon were recorded at 12:00:20; at 12:00:42 the family asks for something else.
+    const { rows } = await open(
+      [{ ...noon, created_at: '2026-12-25T04:00:42.000Z' }],
+      [given('a1', '2026-12-25T04:00:20.000Z', '2026-12-25T12:00:00+08:00')],
+    );
+    expect(rows()[0]).toContain('Requested');
+    expect(rows()[0]).not.toMatch(/answered/i);
+  });
   it('with more assistance records than the ones shown, an open request says where its answer may be', async () => {
     const { rows } = await open([noon], [given('a1', '2026-12-24T09:00:00.000Z')], 'page-2');
     expect(rows()[0]).toContain('Requested');
