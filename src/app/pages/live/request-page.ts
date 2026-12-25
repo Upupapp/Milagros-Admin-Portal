@@ -271,7 +271,8 @@ export function requestError(e: unknown): string {
                       <option value="" [selected]="!payForm()">As the program gives it</option>
                       @for (f of payForms; track f) { <option [value]="f" [selected]="payForm() === f">{{ f }}</option> }
                     </select></label>
-                    <label class="field" style="flex: 1 1 160px">Amount released, ₱ (Optional)<input type="number" min="0.01" step="0.01" inputmode="decimal" [value]="payAmount()" (input)="payAmount.set($any($event.target).value)" placeholder="5000.00" [attr.aria-invalid]="payAmountBad() ? 'true' : null" /></label>
+                    <!-- [attr.value] only fills the box when it opens. [value] wrote into it at every key: going back over 5000.00 dropped the point, and "50" typed next made 500050 (review, 25 Dec 2026). -->
+                    <label class="field" style="flex: 1 1 160px">Amount released, ₱ (Optional)<input type="number" min="0.01" step="0.01" inputmode="decimal" [attr.value]="payAmount()" (input)="payAmount.set($any($event.target).value)" placeholder="5000.00" [attr.aria-invalid]="payAmountBad() ? 'true' : null" /></label>
                   </div>
                   @if (payAmountBad()) { <p class="note bad" role="alert">Enter the amount in pesos, more than zero (for example 5000 or 5000.50), or leave it blank.</p> }
                   @if (payForm() === 'Goods' || payForm() === 'Service') { <label class="field">What was given (Optional)<input type="text" maxlength="500" [value]="payWhat()" (input)="payWhat.set($any($event.target).value)" /></label> }
