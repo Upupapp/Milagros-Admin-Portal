@@ -127,7 +127,7 @@ describe('the portal shell', () => {
     harness.detectChanges();
     const steps = Array.from(body.querySelectorAll<HTMLButtonElement>('[aria-labelledby="n-h"] button.btn'));
     expect(steps).toHaveLength(0);
-    expect(body.querySelector('[aria-labelledby="n-h"]')!.textContent).toMatch(/ is done by someone whose access includes it\./);
+    expect(body.querySelector('[aria-labelledby="n-h"]')!.textContent).toMatch(/ is done by (an approver|staff|the Municipal)/);
   });
 
   it('gives every staff member the bell, and the work queue in it only to those who can open My work queue (live test, 19 Dec 2026)', async () => {

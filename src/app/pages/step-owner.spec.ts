@@ -13,38 +13,42 @@ describe('Who takes the steps an account cannot (Kim, 25 Dec 2026)', () => {
     expect(whoDoesIt([APPROVE, FLAG, REJECT], civil)).toBe('Approving and rejecting is done by the Municipal Civil Registrar.');
     expect(whoDoesIt([step('Release', 'Release', true), REJECT], civil)).toBe('Rejecting is done by the Municipal Civil Registrar.');
     expect(whoDoesIt([step('Release', 'Release')], civil)).toBe("Releasing is done by staff at the Municipal Civil Registrar's Office.");
+    expect(whoDoesIt([APPROVE, REJECT], { office: 'MSWDO', handledBy: 'lgu' })).toBe(
+      'Approving and rejecting is done by an approver at the MSWDO.',
+    );
     expect(whoDoesIt([step('Start verification', 'Process')], { office: 'Barangay hall', handledBy: 'barangay' })).toBe(
       'Starting verification is done by staff at the barangay hall.',
     );
+    expect(whoDoesIt([APPROVE], {})).toBe('Approving is done by an approver at the municipal office.');
   });
-  it("names the MSWDO on a Tulong application when the program's own office can't take the step (review, 25 Dec 2026)", () => {
-    const tulong = (item: string, office: string) => ({ tab: 'tulong', item, office, handledBy: 'lgu' });
-    const release = step('Release', 'Release');
+  it('takes the office from the roles that can take the step, not from the one written on the program (review, 25 Dec 2026)', () => {
+    const RELEASE = step('Release', 'Release');
+    const said = (tab: string, item: string, office: string, ...steps: ReturnType<typeof step>[]) =>
+      whoDoesIt(steps, { tab, item, office, handledBy: 'lgu' });
     const atMswdo =
       'Approving and rejecting is done by an approver at the Municipal Social Welfare and Development Office. ' +
       'Releasing is done by staff at the Municipal Social Welfare and Development Office.';
     // The Mayor's office only views, the MDRRMO can't open Tulong, and no role belongs to the senior citizens' office.
-    expect(whoDoesIt([release, APPROVE, REJECT], tulong('Educational AICS', 'Office of the Mayor'))).toBe(atMswdo);
-    expect(whoDoesIt([release, APPROVE, REJECT], tulong('Food AICS', 'Municipal Disaster Risk Reduction Management Office'))).toBe(atMswdo);
-    expect(whoDoesIt([release, APPROVE, REJECT], tulong('Social Pension', 'Office for Senior Citizens Affairs'))).toBe(atMswdo);
-    expect(whoDoesIt([release, APPROVE, REJECT], tulong('Burial AICS', 'Municipal Social Welfare and Development Office'))).toBe(atMswdo);
-    // PESO approves its own programs but can't release them; the PDAO does both for its registration.
-    expect(whoDoesIt([release, APPROVE], tulong('TUPAD', 'Public Employment Service Office'))).toBe(
+    expect(said('tulong', 'Educational AICS', 'Office of the Mayor', RELEASE, APPROVE, REJECT)).toBe(atMswdo);
+    expect(said('tulong', 'Food AICS', 'Municipal Disaster Risk Reduction Management Office', RELEASE, APPROVE, REJECT)).toBe(atMswdo);
+    expect(said('tulong', 'Social Pension', 'Office for Senior Citizens Affairs', RELEASE, APPROVE, REJECT)).toBe(atMswdo);
+    // The PESO approves its own programs but can't release them; the PDAO does both for its registration.
+    expect(said('tulong', 'TUPAD', 'Public Employment Service Office', RELEASE, APPROVE)).toBe(
       'Approving is done by an approver at the Public Employment Service Office. ' +
         'Releasing is done by staff at the Municipal Social Welfare and Development Office.',
     );
-    expect(whoDoesIt([release], tulong('PWD Registration', 'Persons with Disability Affairs Office'))).toBe(
+    expect(said('tulong', 'PWD Registration', 'Persons with Disability Affairs Office', RELEASE)).toBe(
       'Releasing is done by staff at the Persons with Disability Affairs Office.',
     );
-  });
-  it('names no office when none is known to take the step', () => {
-    const START = step('Start verification', 'Process');
-    const added = { tab: 'tulong', item: 'A program added later', office: 'Office of the Mayor', handledBy: 'lgu' };
-    expect(whoDoesIt([START, REJECT], added)).toBe('Rejecting and starting verification is done by someone whose access includes it.');
-    expect(whoDoesIt([APPROVE], { tab: 'dokyu', item: 'Pet Registration', office: "Municipal Agriculture's Office" })).toBe(
-      'Approving is done by someone whose access includes it.',
+    expect(said('dokyu', 'Pet Registration', "Municipal Agriculture's Office", RELEASE)).toBe(
+      'Releasing is done by staff at the Municipal Veterinary Office.',
     );
-    expect(whoDoesIt([APPROVE], {})).toBe('Approving is done by someone whose access includes it.');
+    // The municipal civil registry works on this barangay certification, whatever office is written on it.
+    expect(said('dokyu', 'Late Birth brgy cert', 'Barangay Hall', APPROVE)).toBe('Approving is done by the Municipal Civil Registrar.');
+    // No role covers a program added later: its own office stays.
+    expect(said('tulong', 'A program added later', 'Office of the Mayor', RELEASE)).toBe(
+      'Releasing is done by staff at the Office of the Mayor.',
+    );
   });
   it('says nothing when every step can be taken', () => {
     expect(whoDoesIt([FLAG, { ...REJECT, allowed: true }], { office: 'MSWDO' })).toBe('');
