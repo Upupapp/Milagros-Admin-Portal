@@ -1209,6 +1209,7 @@ describe('A4 (25 Dec 2026): a dropped line or a failed read never empties a fami
   beforeEach(() => sessionStorage.clear());
   afterEach(() => vi.restoreAllMocks());
   const network = () => new ApiError(0, 'NETWORK', 'server words');
+  const CHANGED = 'This family’s record changed in the meantime. What you typed is kept on the newer version. Check it, then save it.';
   /** The family open on the page, with one follow-up still to be done. */
   async function open(read?: ApiError) {
     const s = await setup('family', read),
@@ -1248,6 +1249,8 @@ describe('A4 (25 Dec 2026): a dropped line or a failed read never empties a fami
     expect(el.querySelector('.aidform fieldset')!.hasAttribute('disabled')).toBe(false);
     expect(el.textContent).not.toContain('You’re offline');
     expect(button('Try again')).toBeUndefined();
+    // The family had changed since: what was typed would save on that newer version, so the page says so.
+    expect(page.notice()).toBe(CHANGED);
     // It is still not saved, so leaving the family asks.
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     expect(page.typed.leave()).toBe(false);
@@ -1391,5 +1394,49 @@ describe('A4 (25 Dec 2026): a dropped line or a failed read never empties a fami
     await settle(() => page.record()?.aggregate.version === 3 && !page.busy());
     expect(page.preparationFields()).toMatchObject({ member_ids: ['member-a'], destination: 'Covered court' });
     expect(page.typed.dirty()).toBe(true);
+  });
+  /** A saved plan open on the page, its destination typed over and not saved. */
+  async function openPlan() {
+    const s = await setup('preparation'),
+      settle = (ready: () => boolean) => until(ready, () => s.fixture.detectChanges());
+    s.params.next(
+      new Map([
+        ['id', 'registry-a'],
+        ['draftId', 'draft-a'],
+      ]),
+    );
+    await settle(() => !!s.page.preparation() && !s.page.busy());
+    asTyped(s.fixture.nativeElement as HTMLElement, () => s.page.setPreparation('destination', 'Covered court'));
+    return { ...s, settle };
+  }
+  it('a plan someone else saved while the line was down: the page says so, and their other boxes are kept', async () => {
+    const { page, api, settle } = await openPlan();
+    window.dispatchEvent(new Event('offline'));
+    api.preparation.mockResolvedValue({ ...preparation(), version: 2, destination: 'School gym', follow_up: 'Bring water' });
+    window.dispatchEvent(new Event('online'));
+    await settle(() => page.preparation()?.version === 2 && !page.busy());
+    expect(page.preparationFields()).toMatchObject({ member_ids: ['member-a'], destination: 'Covered court', follow_up: 'Bring water' });
+    expect(page.notice()).toBe(CHANGED);
+    page.savePreparation();
+    await settle(() => api.editPreparation.mock.calls.length === 1 && !page.busy());
+    expect(api.editPreparation.mock.calls[0][2].expected_version).toBe(2);
+  });
+  it('a plan that couldn’t be read again stays as it was with what was typed, never an empty form', async () => {
+    const { page, api, settle } = await openPlan();
+    api.get.mockResolvedValue(family(2));
+    api.preparation.mockRejectedValueOnce(network());
+    page.refreshFamily();
+    await settle(() => !!page.error() && !page.busy());
+    expect(page.record()?.aggregate.version).toBe(1);
+    expect(page.preparationFields()).toMatchObject({
+      member_ids: ['member-a'],
+      destination: 'Covered court',
+      follow_up: 'Draft follow-up',
+    });
+    expect(page.notice()).toBe('This family couldn’t be refreshed. You see it as it was last read, and what you typed is kept.');
+    page.refreshFamily();
+    await settle(() => !page.error() && !page.busy());
+    expect(page.record()?.aggregate.version).toBe(2);
+    expect(page.preparationFields().destination).toBe('Covered court');
   });
 });

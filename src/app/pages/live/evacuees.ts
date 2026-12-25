@@ -882,6 +882,8 @@ export class LiveEvacuees {
    */
   private async readFamily(g: number) {
     const was = this.shown(),
+      plan = this.preparation(),
+      row = this.completing(),
       clash = this.conflict();
     this.unread.set(true);
     try {
@@ -890,19 +892,23 @@ export class LiveEvacuees {
       this.context.set(c);
       await this.loadFamily(g, true);
       if (g !== this.generation) return;
-      if (this.record() && this.view === 'preparation' && this.draftId) {
-        const d = await this.api.preparation(this.draftId, this.controller.signal);
-        if (g !== this.generation) return;
-        this.applyPreparation(d);
-      }
     } catch (e) {
       // `run()` says why; this says what is still on the screen.
       if (g === this.generation && was && this.shown() === was) this.notice.set(NOT_REFRESHED);
       throw e;
     }
     this.unread.set(false);
-    if (!this.record() || !this.typed.bringBack() || this.notice()) return;
+    const now = this.record();
+    if (!now || !this.typed.bringBack() || this.notice()) return;
+    // What was typed now saves on the newer version, so the page says when that is not the one it was typed on.
+    const changed =
+      !!was &&
+      (was.aggregate.version !== now.aggregate.version ||
+        (!!plan && plan.version !== this.preparation()?.version) ||
+        (!!row && !!this.completing() && row.version !== this.completing()?.version));
     if (clash) this.notice.set('What you typed is kept on the newer version. Check it, then save it.');
+    else if (changed)
+      this.notice.set('This family’s record changed in the meantime. What you typed is kept on the newer version. Check it, then save it.');
     else if (!was) this.notice.set('What you typed before is back. Check it, then save it.');
   }
   private applyPreparation(d: EvacPreparation) {
@@ -927,7 +933,8 @@ export class LiveEvacuees {
     this.typed.settled();
   }
   /**
-   * The family, its assistance and its requests from the server. `inPlace` keeps what is on screen until the new copy
+   * The family, its assistance, its requests and the plan being edited, all at once from the server: a plan that couldn't be
+   * read never leaves an empty form that saves over it (A4, 25 Dec 2026). `inPlace` keeps what is on screen until the new copy
    * arrives, so the family stays in view (test matrix D7.5, 24 Dec 2026: the page went blank under "Working…" and "Check
    * what was saved" until the next load). `saved`: read after a good save.
    */
@@ -952,9 +959,10 @@ export class LiveEvacuees {
     }
     if (g !== this.generation) return;
     this.missing.set(false);
-    const [a, r] = await Promise.all([
+    const [a, r, plan] = await Promise.all([
       this.api.assistance(id, undefined, this.controller.signal),
       this.api.requests(id, undefined, this.controller.signal),
+      this.view === 'preparation' && this.draftId ? this.api.preparation(this.draftId, this.controller.signal) : null,
     ]);
     if (g !== this.generation) return;
     this.record.set(c);
@@ -974,6 +982,7 @@ export class LiveEvacuees {
     this.readRequired.set(false);
     this.typed.keep();
     this.clearActions();
+    if (plan) this.applyPreparation(plan);
   }
   private async send(g: number, p: { ref: PendingRef; execute: () => Promise<unknown> }) {
     let result: unknown;
