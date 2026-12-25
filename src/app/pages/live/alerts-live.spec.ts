@@ -1474,6 +1474,22 @@ describe('End-to-end test fixes (10 Dec 2026)', () => {
     expect(page.error()).toBe('Choose the advisory that replaces this one first.');
   });
 
+  it('live run L1.7 (25 Dec 2026): a typed reason for withdrawing asks before the page is left, and the question names the advisory', () => {
+    const { page, fixture } = setup(),
+      el = fixture.nativeElement as HTMLElement,
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    el.dispatchEvent(new Event('click'));
+    expect(page.typed.leave()).toBe(true);
+    el.dispatchEvent(new Event('keydown'));
+    page.reason.set('Sample reason');
+    el.dispatchEvent(new Event('input'));
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('What you typed about this advisory isn’t saved. Leave this page and discard it?');
+    page.reason.set('');
+    expect(page.typed.leave()).toBe(true);
+    ask.mockRestore();
+  });
+
   it('bug 10: offers the advisories that can replace this one instead of a typed ID', async () => {
     const { page, current, fixture, api } = setup();
     current.set(actor(['View', 'Publish']));

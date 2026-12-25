@@ -9,6 +9,7 @@ import { qtyUnit } from '../../core/relief-qty';
 import { ReliefStockApi, exactDecimalValid, type InventoryContext, type StockLot } from '../../core/relief-stock-api';
 import { countAtoms } from '../../core/stock-correction-api';
 import { MOVE_ERRORS, MOVE_LABELS, StockMoveApi, type StockMoveOutcome } from '../../core/stock-move-api';
+import { typedWork } from '../../core/typed-work';
 import { warehouseInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
@@ -208,6 +209,11 @@ export class StockMovePage {
     return from ? ws.filter((w) => w.id !== from.id && w.office_id === from.office_id && warehouseInUse(w)) : [];
   });
   readonly problem = computed(() => moveProblem(this.lot(), this.draft()));
+  /** Live run L1.9 (25 Dec 2026): a filled form was lost to the side menu without a question. */
+  readonly typed = typedWork({
+    read: () => ({ lot: this.lotId(), ...this.draft() }),
+    ask: 'This stock isn’t moved yet. Leave this page and discard what you entered?',
+  });
   /** One request ID per exact request: an unclear answer is retried with the same ID, a changed request gets a new one. */
   private uuid: { key: string; id: string } | null = null;
   private epoch = 0;
@@ -319,6 +325,7 @@ export class StockMovePage {
   again() {
     this.done.set(null);
     this.draft.set(blank());
+    this.typed.settled();
     this.uuid = null;
     void this.pickWarehouse(this.warehouse(), this.lotId());
   }
@@ -349,7 +356,7 @@ export class StockMovePage {
               this.qty(fresh.balance.available, fresh) +
               ' free (it had ' +
               this.qty(l.balance.available, l) +
-              '). Nothing was moved. Check the amount, then press Move the stock again.',
+              ' free). Nothing was moved. Check the amount, then press Move the stock again.',
           );
           return;
         }
@@ -364,6 +371,7 @@ export class StockMovePage {
       });
       this.uuid = null;
       this.done.set({ outcome, quantity, lot: l, to: d.to });
+      this.typed.settled();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : '';
       const unclear = !(e instanceof ApiError) || e.status === 0 || e.status >= 500;

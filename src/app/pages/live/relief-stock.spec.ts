@@ -164,6 +164,21 @@ describe('normal stock command safety', () => {
     expect(api.receive).toHaveBeenCalledTimes(1);
   });
 
+  it('stock typed and not recorded asks before it is left; once recorded, nothing does (25 Dec 2026)', async () => {
+    const { page, fixture } = await setup(),
+      el = fixture.nativeElement as HTMLElement,
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    el.dispatchEvent(new Event('click', { bubbles: true }));
+    expect(page.typed.leave()).toBe(true);
+    el.dispatchEvent(new Event('keydown', { bubbles: true }));
+    enter(page);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This stock isn’t recorded yet. Leave this page and discard what you entered?');
+    page.outcome.set(outcome('00000000-0000-4000-8000-000000000001'));
+    expect(page.typed.leave()).toBe(true);
+  });
+
   it('opens the explicitly linked current batch without declaring or receiving stock', async () => {
     const { page, api } = await setup('lot');
     expect(api.balance).toHaveBeenCalledTimes(1);

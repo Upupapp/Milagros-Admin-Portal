@@ -5,7 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { until } from '../../testing/until';
 import { AccessService } from './access';
 import { authGuard, guestGuard, pageAsked } from './guards';
-import { TypedKeep, leaveTyped, typedWork } from './typed-work';
+import { TypedKeep, TypedParts, leaveTyped, typedPart, typedWork } from './typed-work';
 
 /** Sample data only. A small page with a text box, a field the page fills in itself, and a button that changes a choice. */
 @Component({
@@ -34,6 +34,32 @@ class FormPage {
 @Component({ template: 'Elsewhere' })
 class Elsewhere {}
 
+/** A page whose steps are components of their own; the page asks for all of them. */
+@Component({ selector: 'app-sample-step', template: `<input class="step" (input)="text.set($any($event.target).value)" />` })
+class SampleStep {
+  readonly text = signal('');
+  constructor() {
+    typedPart(() => this.text().trim() || null);
+  }
+}
+@Component({
+  imports: [SampleStep],
+  template: `
+    @if (step()) {
+      <app-sample-step />
+    }
+    <button type="button" (click)="step.set(!step())">Next step</button>
+  `,
+  providers: [TypedParts],
+})
+class StepsPage {
+  readonly step = signal(false);
+  private readonly parts = inject(TypedParts);
+  /** Sent: the page keeps showing what was typed. */
+  readonly sent = signal(false);
+  readonly typed = typedWork({ read: () => ({ steps: this.parts.read() }), saved: () => this.sent(), ask: 'Leave?' });
+}
+
 describe('One question before typed work is lost (edge cases N24, N25, N27 to N29, 25 Dec 2026)', () => {
   const signedIn = signal<{ id: string } | null>({ id: 'p1' });
   const current = signal({ id: 'p1' });
@@ -44,6 +70,7 @@ describe('One question before typed work is lost (edge cases N24, N25, N27 to N2
       providers: [
         provideRouter([
           { path: 'form/:id', component: FormPage, canDeactivate: [leaveTyped] },
+          { path: 'steps', component: StepsPage, canDeactivate: [leaveTyped] },
           { path: 'moved', redirectTo: 'elsewhere' },
           { path: 'gate', component: Elsewhere, canActivate: [() => inject(Router).createUrlTree(['/elsewhere'])] },
           { path: 'elsewhere', component: Elsewhere },
@@ -150,6 +177,31 @@ describe('One question before typed work is lost (edge cases N24, N25, N27 to N2
     await router.navigateByUrl('/gate');
     await until(() => router.url === '/elsewhere');
     expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('a page asks about what was typed on one of its steps, not about a step that only opened', async () => {
+    const h = await RouterTestingHarness.create();
+    const page = await h.navigateByUrl('/steps', StepsPage),
+      el = h.routeNativeElement as HTMLElement,
+      next = () => {
+        el.querySelector('button')!.click();
+        h.detectChanges();
+      };
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    next();
+    expect(page.typed.dirty()).toBe(false);
+    const box = el.querySelector<HTMLInputElement>('.step')!;
+    box.value = 'Sample source';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(page.typed.dirty()).toBe(true);
+    expect(await TestBed.inject(Router).navigateByUrl('/elsewhere')).toBe(false);
+    // Sent, and still on the screen: nothing can be lost.
+    page.sent.set(true);
+    expect(page.typed.dirty()).toBe(false);
+    page.sent.set(false);
+    // The step was put away with what was on it.
+    next();
+    expect(page.typed.dirty()).toBe(false);
   });
 
   it('holds back a reload or a closed tab only while something typed is not saved', async () => {

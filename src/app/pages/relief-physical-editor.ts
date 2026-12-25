@@ -18,6 +18,7 @@ import type * as T from '../core/relief-physical-extension';
 import { handOverBlockers, physicalBasis, physicalBasisChanges, physicalStockBasis } from '../core/relief-physical-model';
 import type { HandOverAt } from '../core/relief-physical-model';
 import { reasonText } from '../core/relief-reason-text';
+import { typedPart } from '../core/typed-work';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../core/ui';
 import { reliefAppWord, reliefStageTone } from './relief-steps';
@@ -240,8 +241,16 @@ export class ReliefPhysicalEditor {
       c.recipients.some((r) => r.member_id === this.recipient())
     );
   });
+  /** The person typed or chose something here; what the form opens with (times, amounts, the only member) is not theirs. */
+  private mine = false;
+  private entered(): unknown[] | null {
+    if (!this.mine) return null;
+    const at = [this.kind(), this.source(), this.reason(), this.citizenReason(), this.occurredAt(), this.recipient()];
+    return [...at, this.usable(), this.damaged(), this.missing(), this.handLot(), this.handRecipient()];
+  }
   // The stamp leaves out the time-bound binding and read times, so a renewal keeps the entries (F-3b).
   constructor() {
+    typedPart(() => this.entered());
     effect(() => {
       const c = this.context(),
         identity = JSON.stringify([c.actor, c.intake.id]),
@@ -279,6 +288,7 @@ export class ReliefPhysicalEditor {
     });
   }
   private clear() {
+    this.mine = false;
     this.kind.set('');
     this.source.set('');
     this.reason.set('');
@@ -388,6 +398,8 @@ export class ReliefPhysicalEditor {
     if (this.locked()) return;
     (field === 'lot' ? this.handLot : field === 'recipient' ? this.handRecipient : this.handSource).set(value);
     if (field === 'source') keepProof(this.context().actor.person_id, value);
+    // The proof is kept for this session (FI-13), so leaving doesn't lose it.
+    else this.mine = true;
     this.handSeen.set(false);
   }
   handOverNow() {
@@ -487,6 +499,7 @@ export class ReliefPhysicalEditor {
   update(field: 'source' | 'reason' | 'citizenReason' | 'occurredAt' | 'recipient' | 'usable' | 'damaged' | 'missing', value: string) {
     if (this.locked()) return;
     this[field].set(value);
+    this.mine = true;
     this.dirty.set(true);
     this.reviewed.set(false);
     this.physical.set(false);

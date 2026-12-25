@@ -61,6 +61,19 @@ describe('normal transfer actual staff and attestation controls', () => {
     page.save();
     expect(save).not.toHaveBeenCalled();
   });
+  it('how the family was checked, typed and not recorded, asks before the page is left (25 Dec 2026)', async () => {
+    const { page, fixture } = await setup(),
+      el = fixture.nativeElement as HTMLElement,
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    el.dispatchEvent(new Event('keydown'));
+    page.source('Seen at the gate');
+    el.dispatchEvent(new Event('input'));
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('What you typed about this transfer isn’t recorded. Leave this page and discard it?');
+    page.clearPhysical();
+    expect(page.typed.leave()).toBe(true);
+    ask.mockRestore();
+  });
   it('clears confirmation and final review when the observation changes', async () => {
     const { page } = await setup();
     page.model.confirmation.set({ token_id: actor.user_id, expires_at: new Date(Date.now() + 10000).toISOString() });

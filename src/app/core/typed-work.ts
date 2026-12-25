@@ -67,6 +67,8 @@ export interface TypedOptions<T extends object> {
   read: () => T;
   /** The question's words: what is lost. */
   ask: string | (() => string);
+  /** True while nothing on the form can be lost: it was sent, and the page shows or keeps what was saved. */
+  saved?: () => boolean;
   /** Puts what was typed back after the page had to clear itself. Without `write` and `key` nothing is kept. */
   write?: (all: T) => void;
   /** The form and its record ("preparedness:<id>"), so typed work never comes back on another one. */
@@ -112,7 +114,7 @@ export class TypedWork<T extends object = object> {
   /** The person changed something on this form that is not saved, and has not put it back. */
   dirty(): boolean {
     if (this.pending) this.check();
-    return this.touched && !this.agreed && this.now() !== this.baseline;
+    return this.touched && !this.agreed && !this.o.saved?.() && this.now() !== this.baseline;
   }
   /** Asks before it is lost. True when there is nothing to lose, or the person agrees. */
   leave(): boolean {
@@ -192,6 +194,28 @@ export class TypedWork<T extends object = object> {
 /** Use in a component's field or constructor (it listens inside the component's own element). */
 export function typedWork<T extends object>(o: TypedOptions<T>): TypedWork<T> {
   return new TypedWork(o);
+}
+
+/**
+ * A page whose steps are components of their own (a relief request's program, past relief, decision and hand-out): each
+ * step gives what the person entered on it, or null, to the page's one question. The page provides `TypedParts` and
+ * reads it in its own `typedWork`.
+ */
+@Injectable()
+export class TypedParts {
+  private readonly all = new Set<() => unknown>();
+  add(read: () => unknown): () => void {
+    this.all.add(read);
+    return () => void this.all.delete(read);
+  }
+  read(): unknown[] {
+    return [...this.all].map((r) => r()).filter((v) => v !== null);
+  }
+}
+/** Use in a step's constructor. Outside a page that asks (a sample page, a step on its own) it does nothing. */
+export function typedPart(read: () => unknown) {
+  const parts = inject(TypedParts, { optional: true });
+  if (parts) inject(DestroyRef).onDestroy(parts.add(read));
 }
 
 /** Nobody is signed in: the session ended or the person signed out. No question then; the page has already cleared. */

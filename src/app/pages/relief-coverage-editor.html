@@ -1,6 +1,6 @@
 @let c=context();
 @if(!embedded()){<h1>Has this family already received relief?</h1>}
-@if(error()){<p class="notice bad" role="alert">{{error()}}</p>}
+@if(error()){<p class="notice bad" role="alert" data-reveal>{{error()}}</p>}
 @if(busy()){<p role="status">Loading the relief lists…</p>}
 @if(!busy()&&uncertain();as uuid){<section class="card stack"><h2>We could not confirm your last save</h2><p>Saving is paused until you check whether it went through.</p><details><summary>Reference for support</summary><code>{{uuid}}</code></details><button type="button" class="btn" [disabled]="busy()" (click)="action.emit({kind:'recover'})">Check if it was saved</button></section>}
 @if(conflict()){<section class="card stack"><h2>The relief lists changed while you were working</h2><p>Load the latest lists and check them before saving again.</p><button type="button" class="btn" [disabled]="busy()||!!uncertain()" (click)="action.emit({kind:'compare'})">Load the latest lists</button></section>}

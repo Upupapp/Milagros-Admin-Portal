@@ -12,9 +12,11 @@ import { ReliefApi, ReliefItem, ReliefLot, ReliefWarehouse } from '../../core/re
 import { InventoryContext, ReliefStockApi, StockLot } from '../../core/relief-stock-api';
 import { CreateBatch, StockBatchApi } from '../../core/stock-batch-api';
 import { Toasts } from '../../core/toast';
+import { typedWork } from '../../core/typed-work';
 import { BackLink } from '../back-link';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
+import { revealRefusals } from '../reveal-alert';
 import { fmtDate, manilaDay, realDate } from '../../core/dates';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 
@@ -157,6 +159,15 @@ export class StockBatchCreatePage {
   /** The warehouse and item named in the lists while the current records are still being read. */
   readonly chosenWarehouse = computed(() => this.context()?.warehouses.find((w) => w.id === this.form().warehouse) ?? null);
   readonly chosenItem = computed(() => this.items().find((i) => i.id === this.form().item) ?? null);
+  /** Asked about before it is lost; the suggested batch code is the page's own. A batch sent is kept by its reference. */
+  readonly typed = typedWork({
+    read: () => {
+      const f = this.form();
+      return { ...f, code: f.code === this.suggestedCode() ? '' : f.code };
+    },
+    saved: () => !!this.pending() || !!this.current(),
+    ask: 'This batch isn’t made yet. Leave this page and discard what you entered?',
+  });
   /** What is still needed before the batch can be created, in the order of the form. */
   readonly missing = computed(() => {
     const f = this.form();
@@ -189,6 +200,7 @@ export class StockBatchCreatePage {
   private epoch = 0;
   private controller: AbortController | null = null;
   constructor() {
+    revealRefusals(() => this.error());
     effect(() => {
       this.actor();
       this.canView();
@@ -521,6 +533,7 @@ export class StockBatchCreatePage {
     this.review.set(false);
     this.notice.set('');
     this.error.set('');
+    this.typed.settled();
     const first = this.context()?.warehouses[0];
     if (first) void this.select(first.id, '');
   }

@@ -2,12 +2,14 @@ import { Component, computed, effect, inject, input, output, signal, untracked }
 import { RouterLink } from '@angular/router';
 import { AccessService } from '../core/access';
 import { Icon } from '../core/ui';
+import { revealRefusals } from './reveal-alert';
 import { ManilaPipe, daysAgo, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { exactDecimalEquivalent, exactDecimalValid } from '../core/relief-stock-api';
 import type { Unit } from '../core/relief-stock-api';
 import type { EligibilityResult, MapIntakeForAssessment } from '../core/relief-program-proposal';
 import { reasonText } from '../core/relief-reason-text';
+import { typedPart } from '../core/typed-work';
 import { qtyUnit } from '../core/relief-qty';
 
 /** A program's relief operations; without a list from the server, its own cycle and rule are the one choice. */
@@ -223,6 +225,8 @@ export class ReliefAssessmentEditor {
   });
   readonly editing = signal(false);
   constructor() {
+    revealRefusals(() => this.error());
+    typedPart(() => (this.dirty() ? [this.programKey(), this.cycleId(), this.itemId(), this.quantity()] : null));
     effect(() => {
       const stamp = JSON.stringify(this.context());
       untracked(() => {

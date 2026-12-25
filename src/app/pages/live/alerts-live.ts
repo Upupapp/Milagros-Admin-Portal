@@ -94,6 +94,14 @@ const FOLLOWUP_LABELS: FieldLabels = {
   '/due_on': 'Due date',
 };
 
+/** What can be typed beside an advisory: its own record doesn't hold it, so a newer version says nothing about it. */
+const TYPED_BESIDE: ('reason' | 'replacement' | 'outreach' | 'followup' | 'source')[] = [
+  'reason',
+  'replacement',
+  'outreach',
+  'followup',
+  'source',
+];
 /** Test matrix F2.14 (24 Dec 2026): the outreach form's labels, so a refusal names "Target community", never "Community id". */
 const OUTREACH_LABELS: FieldLabels = {
   '/community_id': 'Target community',
@@ -180,15 +188,33 @@ export class LiveAlertsPage {
   readonly bundle = signal<AlertBundle | null>(null);
   readonly draft = signal(emptyAlertContent());
   readonly reason = signal('');
-  /** N27: what was typed on Compose, asked about before it is lost, and kept when the page has to clear itself (N29). */
+  /**
+   * N27: what was typed, asked about before it is lost, and kept when the page has to clear itself (N29). On Compose the
+   * advisory; on its own page the reason for withdrawing or replacing it (live run L1.7, 25 Dec 2026: the side menu left
+   * at once with a reason typed); on Coverage the outreach and the follow-up being written.
+   */
   readonly typed = typedWork({
-    read: () => ({ draft: this.draft(), reason: this.reason() }),
+    read: () => ({
+      draft: this.draft(),
+      reason: this.reason(),
+      replacement: this.replacement(),
+      outreach: this.outreachDraft(),
+      followup: this.followupDraft(),
+      source: this.completionSource(),
+    }),
     write: (v) => {
       this.draft.set(v.draft);
       this.reason.set(v.reason);
+      this.replacement.set(v.replacement);
+      this.outreachDraft.set(v.outreach);
+      this.followupDraft.set(v.followup);
+      this.completionSource.set(v.source);
     },
-    key: () => 'advisory:' + (this.id() ?? ''),
-    ask: 'This advisory isn’t saved. Leave this page and discard what you typed?',
+    key: () => 'advisory:' + this.view + ':' + (this.id() ?? ''),
+    ask: () =>
+      this.view === 'compose'
+        ? 'This advisory isn’t saved. Leave this page and discard what you typed?'
+        : 'What you typed about this advisory isn’t saved. Leave this page and discard it?',
   });
   readonly checks = signal({ audience: false, action: false, equivalence: false });
   readonly reviewSource = signal('');
@@ -902,6 +928,8 @@ export class LiveAlertsPage {
         await this.supporting();
         if (epoch !== this.epoch) return;
         if (this.view === 'review') await this.readReplacing(false);
+        if (epoch !== this.epoch) return;
+        if (this.view !== 'compose' && this.typed.bringBack() && !this.error()) this.notice.set('What you typed before is back.');
       } else if (this.view === 'registry') await this.loadList();
       if (this.view === 'compose') {
         const kept = this.stash.take<AlertContent>('api:' + (this.id() ?? ''));
@@ -2187,7 +2215,7 @@ export class LiveAlertsPage {
         moved = !!known && (known.advisory.version !== b.advisory.version || known.audience.fingerprint !== b.audience.fingerprint);
       if (!known || (moved && this.view === 'compose' && sameBoxes(this.draft(), b.advisory.content))) {
         // Never read before, or saved just before the connection dropped: nothing typed differs, so nothing to compare.
-        const stillTyped = this.typed.carry(['reason']);
+        const stillTyped = this.typed.carry(TYPED_BESIDE);
         this.apply(b);
         stillTyped();
         this.error.set('');
@@ -2235,7 +2263,7 @@ export class LiveAlertsPage {
       was = this.bundle() ?? this.lastRead;
     if (!b || !was || !this.keepable(b) || this.busy() || this.writing()) return;
     const content = keepTyped(was.advisory.content, this.draft(), b.advisory.content),
-      stillTyped = this.typed.carry(['reason']);
+      stillTyped = this.typed.carry(TYPED_BESIDE);
     this.apply(b);
     this.draft.set(content);
     stillTyped();

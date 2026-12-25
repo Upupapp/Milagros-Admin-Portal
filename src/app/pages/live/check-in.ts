@@ -29,6 +29,7 @@ import { NormalArrivalModel } from '../../core/normal-arrival-model';
 import { plural } from '../../core/overview';
 import { load, save } from '../../core/persist';
 import { canAddResident } from '../../core/registry-api';
+import { typedWork } from '../../core/typed-work';
 import { ApiNeed, VulnerabilityApi, VulnerabilityBundle, vulnerabilityError } from '../../core/vulnerability-api';
 import { DialogKeys } from '../dialog';
 import { FamilyRecordCapture } from '../family-record-capture';
@@ -299,6 +300,19 @@ export class CheckInPage {
   readonly recording = signal(false);
   readonly problem = signal('');
   readonly done = signal<Done | null>(null);
+  private readonly addBox = viewChild(AddFamily);
+  /** What was ticked, chosen or typed for this family and isn't recorded yet: leaving the page asks first. */
+  readonly typed = typedWork({
+    read: () => ({
+      people: this.picked(),
+      room: this.roomChoice(),
+      check: this.source(),
+      here: this.inPerson(),
+      needs: [this.noneNeeds(), this.answers(), this.needsForm()],
+      adding: !!this.addBox()?.hasTyped(),
+    }),
+    ask: 'This check-in isn’t recorded yet. Leave this family and discard what you entered?',
+  });
   readonly pending = computed(() => this.model.pending());
   /**
    * Test matrix B3.3: a save is marked before it is sent, so "didn't finish clearly" shows only once nothing is being
@@ -820,7 +834,8 @@ export class CheckInPage {
       (f.people === 1 ? f.head + ' is saved' : 'The ' + f.last + ' family is saved, ' + plural(f.people, 'person', 'people')) +
         (f.residentNo ? ' (' + f.residentNo + ')' : '') +
         '. ' +
-        (f.family ? 'Check them in below.' : 'Find them below to check them in.'),
+        (f.family ? 'Check them in below.' : 'Find them below to check them in.') +
+        (f.noBirthDate?.length ? ' Still to add later, in Residents: the date of birth of ' + nameList(f.noBirthDate) + '.' : ''),
     );
     if (!f.family) {
       this.type(f.head);
@@ -883,6 +898,7 @@ export class CheckInPage {
     this.closeNeeds();
     this.problem.set('');
     this.done.set(null);
+    this.typed.settled();
   }
   chooseCheck(value: string) {
     this.check.set(value);
@@ -892,7 +908,7 @@ export class CheckInPage {
   }
   /** Back to the search for the next family. A family opened by its own address leaves that address. */
   async searchAgain() {
-    if (this.recording()) return;
+    if (this.recording() || !this.typed.leave()) return;
     if (this.params()?.get('id')) {
       const queryParams = this.centreId() ? { center: this.centreId() } : {};
       await this.router.navigate(['/sakuna/evacuee-monitoring/checkin'], { queryParams });
@@ -998,13 +1014,21 @@ export class CheckInPage {
       return a && a.status !== 'unknown' ? { status: a.status, help: a.help } : { status: 'none', help: '' };
     };
     this.needsProblem.set('');
-    this.needsForm.set({ medical: of('medical'), mobility: of('mobility'), assisted: of('assisted') });
+    const form = { medical: of('medical'), mobility: of('mobility'), assisted: of('assisted') };
+    this.needsAtOpen = JSON.stringify(form);
+    this.needsForm.set(form);
     this.needsFor.set(id);
   }
   setNeed(kind: NeedKind, change: Partial<NeedAnswer>) {
     this.needsForm.update((f) => f && { ...f, [kind]: { ...f[kind], ...change } });
   }
-  closeNeeds() {
+  /** Escape, Cancel or a press beside the box: what was typed or chosen in it is asked about first. */
+  dismissNeeds() {
+    if (JSON.stringify(this.needsForm()) !== this.needsAtOpen && !confirm('Close and discard what you entered about their needs?')) return;
+    this.closeNeeds();
+  }
+  private needsAtOpen = '';
+  private closeNeeds() {
     this.needsFor.set('');
     this.needsForm.set(null);
   }
@@ -1182,6 +1206,7 @@ export class CheckInPage {
       needsFamily: r.family_id,
       reference,
     });
+    this.typed.settled();
     this.focusOn('#ci-done');
   }
   /** "Check in Consolacion", or "Check in the other 2": the family members who are not here. */

@@ -6,7 +6,9 @@ import { ApiError, describeError } from '../../core/api-client';
 import { noAnswer } from '../../core/lost-answer';
 import { AUDIENCE_LABELS, ComposeStash, audienceSource, canManageAudiences } from '../../core/audiences';
 import { tabByKey } from '../../core/nav';
+import { typedWork } from '../../core/typed-work';
 import { Icon } from '../../core/ui';
+import { revealRefusals } from '../reveal-alert';
 import { PageFrame } from '../page-frame';
 import { ScopeNote } from '../scope-note';
 import { Pager, pageOf } from '../pager';
@@ -44,7 +46,7 @@ const endOfDay = (day: string) => new Date(day + 'T23:59:59+08:00').toISOString(
       <section class="card stack"><h2>Audiences are not in your access</h2><p class="muted">Setting up audiences needs {{ live ? 'Manage advisory targeting' : 'Publish' }} on Advisories & alerts.</p></section>
     } @else {
       @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
-      @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
+      @if (problem()) { <div class="notice bad" role="alert" data-reveal>{{ problem() }}</div> }
       <div class="split">
         <section class="card" aria-labelledby="aud-h">
           <h2 id="aud-h" class="sr-only">Audiences</h2>
@@ -330,6 +332,7 @@ export class AdvisoryAudiences {
   private readonly router = inject(Router);
   private readonly stash = inject(ComposeStash);
   constructor() {
+    revealRefusals(() => this.problem());
     inject(DestroyRef).onDestroy(() => {
       this.epoch++;
       this.controller?.abort();
@@ -500,6 +503,12 @@ export class AdvisoryAudiences {
     this.sentNew = null;
     void this.load();
   }
+  /** An audience typed and not saved isn't lost to a link or Back unasked. */
+  readonly typed = typedWork({
+    read: () => ({ name: this.name().trim(), barangay: this.barangay(), checked: this.checked().trim(), until: this.until() }),
+    saved: () => this.panel() !== 'form',
+    ask: 'This audience isn’t saved. Leave this page and discard what you typed?',
+  });
   protected startNew() {
     this.dropSent();
     this.editing.set(null);
@@ -510,6 +519,7 @@ export class AdvisoryAudiences {
     this.problem.set('');
     this.notice.set('');
     this.panel.set('form');
+    this.typed.settled();
   }
   protected startEdit(c: AlertCommunity) {
     this.dropSent();
@@ -520,6 +530,7 @@ export class AdvisoryAudiences {
     this.problem.set('');
     this.notice.set('');
     this.panel.set('form');
+    this.typed.settled();
   }
   protected closeForm() {
     this.dropSent();

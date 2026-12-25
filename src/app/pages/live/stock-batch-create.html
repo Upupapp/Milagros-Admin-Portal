@@ -7,7 +7,7 @@
   <span class="lead">An empty batch. Add goods to it with Receive stock.</span>
 </header>
 @if (error()) {
-  <p class="rnote bad" role="alert">{{ error() }}</p>
+  <p class="rnote bad" role="alert" data-reveal>{{ error() }}</p>
 }
 @if (notice()) {
   <p [appDidNote]="notice()" role="status">{{ notice() }}</p>

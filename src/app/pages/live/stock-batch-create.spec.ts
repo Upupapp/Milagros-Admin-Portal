@@ -164,6 +164,30 @@ describe('empty batch creation and current identity safety', () => {
     expect(text()).not.toContain('Choose the expiry date');
     expect(create().disabled).toBe(false);
   });
+  it('a batch typed and not made asks before it is left, and its refusal is brought into view (25 Dec 2026)', async () => {
+    const s = setup();
+    s.fixture.detectChanges();
+    await until(
+      () => !!s.page.context() && !s.page.busy(),
+      () => s.fixture.detectChanges(),
+    );
+    const el = s.fixture.nativeElement as HTMLElement,
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    el.click();
+    expect(s.page.typed.leave()).toBe(true);
+    const item = el.querySelector<HTMLSelectElement>('select[name="batch-expiry"]')!;
+    item.value = item.options[item.options.length - 1].value;
+    item.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(s.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This batch isn’t made yet. Leave this page and discard what you entered?');
+    const press = el.querySelector('button')!;
+    press.focus();
+    press.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    s.page.error.set('This batch could not be made. Nothing was saved.');
+    s.fixture.detectChanges();
+    expect(document.activeElement?.textContent).toContain('This batch could not be made.');
+    ask.mockRestore();
+  });
   it('does not offer "Not known yet" for expiry, and says why: such a batch could never take stock (bug seen 24 Dec 2026)', async () => {
     const s = setup();
     s.fixture.detectChanges();

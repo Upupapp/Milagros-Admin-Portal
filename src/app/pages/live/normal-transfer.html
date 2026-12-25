@@ -10,7 +10,7 @@
   @else if (!canView()) {<p class="notice" role="status">Sign in with your own staff account to see and manage transfers.</p>}
   @else {
     @if (starting()||model.busy()) {<p role="status" aria-live="polite">Checking current transfer records…</p>}
-    @if (model.error()) {<p class="error" role="alert">{{model.error()}}</p>}
+    @if (model.error()) {<p class="error" role="alert" data-reveal>{{model.error()}}</p>}
     @if (model.storageError()) {<p class="error" role="alert">The note of your last save couldn’t be checked. Keep this page and ask your coordinator before saving anything else.</p>}
     @if (model.pending(); as pending) {
       <section class="card warning"><h2>Check what was saved</h2><p>The last step didn’t finish clearly. Check what was saved before you do anything else.</p>

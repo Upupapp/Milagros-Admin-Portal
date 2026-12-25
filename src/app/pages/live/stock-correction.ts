@@ -21,8 +21,10 @@ import { CorrectStock, CorrectionOutcome, StockCorrectionApi, countAtoms, countT
 import { reliefLocalTime, reliefNowToMinute, reliefTimeFromPHT } from '../../core/relief-time';
 import { dateTime, fmtDate } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { typedWork } from '../../core/typed-work';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
+import { revealRefusals } from '../reveal-alert';
 import { qtyUnit, unitFor } from '../../core/relief-qty';
 import { BackLink } from '../back-link';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
@@ -136,6 +138,12 @@ export class StockCorrectionPage {
   /** The reason's choice and note, read from the reason line (so a reset or a restored entry shows them too). */
   readonly why = computed(() => readCountReason(this.input().reason));
   protected readonly reasons = COUNT_REASONS;
+  /** Asked about before it is lost; a count sent is kept by its reference. */
+  readonly typed = typedWork({
+    read: () => this.input(),
+    saved: () => !!this.pending() || !!this.outcome(),
+    ask: 'This count isn’t saved yet. Leave this page and discard what you entered?',
+  });
   readonly review = signal(false);
   readonly pending = signal<Pending | null>(null);
   readonly outcome = signal<CorrectionOutcome | null>(null);
@@ -218,6 +226,7 @@ export class StockCorrectionPage {
   private epoch = 0;
   private controller: AbortController | null = null;
   constructor() {
+    revealRefusals(() => this.error());
     effect(() => {
       this.actor();
       this.canView();
@@ -371,6 +380,7 @@ export class StockCorrectionPage {
     this.cursor.set(null);
     this.input.set(blank());
     this.review.set(false);
+    this.typed.settled();
     await this.inventory();
   }
   async inventory(more = false) {
@@ -395,6 +405,7 @@ export class StockCorrectionPage {
     this.review.set(false);
     this.error.set('');
     this.notice.set('');
+    this.typed.settled();
     if (!id) return;
     const epoch = this.epoch;
     this.busy.set(true);
@@ -408,6 +419,7 @@ export class StockCorrectionPage {
         // Who counted starts as this person; they add how, or change it.
         if (!this.input().source)
           this.input.update((d) => ({ ...d, source: 'Counted by ' + (this.access.signedIn()?.name || this.access.current().name) }));
+        this.typed.settled();
       }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);

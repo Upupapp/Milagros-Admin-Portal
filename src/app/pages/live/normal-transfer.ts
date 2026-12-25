@@ -13,7 +13,9 @@ import { counterText, physicalStageText, transferReasonText, transferStateText }
 import type { Phase, Kind, TransferState } from '../../core/normal-transfer-types';
 import { plainKey } from '../../core/plain-words';
 import { plural } from '../../core/overview';
+import { typedWork } from '../../core/typed-work';
 import { NotHere } from '../not-here';
+import { revealRefusals } from '../reveal-alert';
 import { AdmissionReference } from './admission-reference';
 
 @Component({
@@ -56,6 +58,11 @@ export class NormalTransferPage {
   readonly starting = signal(false);
   readonly physical = signal(false);
   readonly manualSource = signal('');
+  /** How the family was checked, typed and not recorded, isn't lost to a link or Back unasked. */
+  readonly typed = typedWork({
+    read: () => ({ checked: this.manualSource().trim() }),
+    ask: 'What you typed about this transfer isn’t recorded. Leave this page and discard it?',
+  });
   readonly finalReviewed = signal(false);
   readonly now = signal(Date.now());
   readonly actual = computed(
@@ -113,6 +120,7 @@ export class NormalTransferPage {
   private epoch = 0;
 
   constructor() {
+    revealRefusals(() => this.model.error());
     effect(() => {
       const binding = JSON.stringify([
         this.aggregateId(),

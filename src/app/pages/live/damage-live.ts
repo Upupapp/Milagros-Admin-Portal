@@ -61,6 +61,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { tabByKey } from '../../core/nav';
 import { dateTime, ManilaPipe, manilaDay, timeOfDay } from '../../core/dates';
 import { Toasts } from '../../core/toast';
+import { typedWork } from '../../core/typed-work';
 import { InfoTip } from '../info-tip';
 import { DAMAGE_STATUS } from '../../core/status';
 /** What was just done on this page, so the next step can be offered beside the message (FI-27). */
@@ -203,6 +204,22 @@ export class LiveDamagePage {
   readonly commandSource = signal('');
   readonly reason = signal('');
   readonly checks = signal([false, false, false]);
+  /**
+   * Asked about before it is lost (live run L1.7, 25 Dec 2026): a review's reason, and a new report before its first save.
+   * Typing on a saved report needs no question: it is kept, and is back when the report opens again (`damage-draft.ts`).
+   */
+  readonly typed = typedWork({
+    read: () =>
+      this.view === 'review'
+        ? { reason: this.reason(), source: this.commandSource() }
+        : this.bundle()
+          ? {}
+          : { event: this.eventId(), office: this.officeId(), barangay: this.barangayId(), draft: this.draft() },
+    ask: () =>
+      this.view === 'review'
+        ? 'Your decision on this damage report isn’t saved. Leave this page and discard what you typed?'
+        : 'This damage report isn’t saved yet. Leave this page and discard what you entered?',
+  });
   /** The choice open in the decision card. A validated report has none until Return for correction is pressed. */
   readonly choice = signal<'' | 'validate' | 'correction'>('');
   readonly canDecide = computed(() => this.municipal() && this.permission('Validate assessment') && !this.sentByMe());
@@ -601,6 +618,7 @@ export class LiveDamagePage {
     this.createKey = crypto.randomUUID();
     this.saveKey = crypto.randomUUID();
     this.rotateCommands();
+    this.typed.settled();
   }
   private denied(error: unknown) {
     if (error instanceof ApiError && [401, 403].includes(error.status)) {
@@ -649,6 +667,7 @@ export class LiveDamagePage {
     this.createKey = crypto.randomUUID();
     this.saveKey = crypto.randomUUID();
     this.rotateCommands();
+    this.typed.settled();
   }
   /** A failed read only hides the figures: the form does not need them. */
   private async loadFigures(event: string) {
@@ -1003,11 +1022,15 @@ export class LiveDamagePage {
     if (!saved && !forward && !this.conflict()) this.error.set('');
     return saved;
   };
+  /** Writes the address without opening a page. The page's place in the browser's history stays, so Back still counts right. */
+  private setAddress(link: string[]) {
+    this.location.replaceState(link.join('/'), '', this.location.getState());
+  }
   /** Starts another assessment while one made on this page is still open (the address already says "capture"). */
   startNew() {
     if (this.view !== 'capture' || this.id() || !this.bundle()) return;
     const keep = this.eventId();
-    this.location.replaceState(this.link('capture').join('/'));
+    this.setAddress(this.link('capture'));
     this.clear();
     this.eventId.set(keep);
     void this.load();
@@ -1073,7 +1096,7 @@ export class LiveDamagePage {
       this.apply(result);
       this.requiresReload.set(true);
       // The address names the new draft, so reloading the page opens it again instead of an empty form.
-      if (!b && !this.id()) this.location.replaceState(this.link('capture', result.assessment.id).join('/'));
+      if (!b && !this.id()) this.setAddress(this.link('capture', result.assessment.id));
       if (!quiet) this.toasts.success('Damage assessment saved.');
       const fresh = await this.refresh(result.assessment.id, epoch);
       if (epoch !== this.epoch) return false;

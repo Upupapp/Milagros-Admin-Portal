@@ -28,8 +28,10 @@ import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { REPORT_KINDS, comparedFigures, reportView } from '../../core/report-view';
 import { reportFigures, reportGaps, reportNotes } from '../../core/report-words';
 import { Toasts } from '../../core/toast';
+import { typedWork } from '../../core/typed-work';
 import { NO_STATES, eventChoice, openFirst, type EventStatus } from '../../core/disaster-states';
 import { Icon } from '../../core/ui';
+import { revealRefusals } from '../reveal-alert';
 import { PlainRecord } from '../plain-record';
 import { OfficeAssignmentHint } from './office-access';
 import { ActionMenu, REPORTS_LIBRARY, ReportPop, ReportsHead, Squares, Steps } from './report-kit';
@@ -387,6 +389,7 @@ export class LiveExecutivePage {
     return 'Seen ' + (manilaDay(at) === manilaDay() ? 'today, ' : '') + fmtDate(at);
   });
   constructor() {
+    revealRefusals(() => this.error());
     effect(() => {
       this.actor();
       untracked(() => {
@@ -398,6 +401,11 @@ export class LiveExecutivePage {
     effect(() => {
       this.query();
       untracked(() => this.follow());
+    });
+    // A box as it opens, or none: what the person types or chooses from there on is theirs.
+    effect(() => {
+      this.pop();
+      untracked(() => this.typed.settled());
     });
     inject(DestroyRef).onDestroy(() => {
       this.epoch++;
@@ -514,6 +522,21 @@ export class LiveExecutivePage {
       if (epoch === this.epoch) this.busy.set(false);
     }
   }
+  /** What the open box holds that isn't sent yet: closing it (Escape, Close, Cancel) or leaving the page asks first. */
+  readonly typed = typedWork({
+    read: () => {
+      const pop = this.pop();
+      if (pop === 'make') return { params: this.params(), several: this.several(), knows: this.knowledgeMode() };
+      if (pop === 'plan') return { plan: this.plan(), barangay: this.planBarangay() };
+      return pop === 'close' ? { proof: this.completionEvidence().trim(), checked: this.completionAttested() } : {};
+    },
+    ask: () =>
+      this.pop() === 'make'
+        ? 'This report isn’t made yet. Discard what you chose?'
+        : this.pop() === 'plan'
+          ? 'This improvement isn’t saved. Discard what you typed?'
+          : 'This improvement isn’t marked as done yet. Discard what you typed?',
+  });
   /** The address named a disaster that is not in the person's list. */
   private readonly unknownEvent = signal(false);
   /** N6: what in the address could not be used, said on the page or in the New report pop-up until it is chosen. */
@@ -586,6 +609,7 @@ export class LiveExecutivePage {
     this.pop.set('make');
   }
   closePop() {
+    if (!this.typed.leave()) return;
     const making = this.pop() === 'make';
     this.pop.set('');
     this.error.set('');
@@ -1041,6 +1065,7 @@ export class LiveExecutivePage {
         this.error.set('');
         this.seenOpen.set(false);
         this.pop.set(pop);
+        this.typed.settled();
         await this.loadHistory();
       }
     } catch (e) {
@@ -1079,6 +1104,7 @@ export class LiveExecutivePage {
           });
       if (epoch !== this.epoch) return;
       this.applyPlan(saved);
+      this.typed.settled();
       this.requiresReload.set(true);
       this.toasts.success('Improvement saved.');
       this.error.set('');
@@ -1118,6 +1144,7 @@ export class LiveExecutivePage {
       });
       if (epoch !== this.epoch) return;
       this.applyPlan(saved);
+      this.typed.settled();
       this.requiresReload.set(true);
       this.toasts.success('Improvement marked as done.');
       this.error.set('');

@@ -18,6 +18,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { keepInAddress } from '../../core/address-filters';
 import { keepSearch } from '../../core/list-search';
+import { searchWhenIdle } from '../../core/search-as-you-type';
 import { API_CONFIG } from '../../core/api-config';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { ReliefCoverageApi } from '../../core/relief-coverage-api';
@@ -42,6 +43,7 @@ import { ReliefRefused, ReliefStepRecord } from './relief-step-record';
 import type { RecordStep } from './relief-step-record';
 import { ReliefIntakeAssignmentApi } from '../../core/relief-intake-assignment-api';
 import { startReviewing } from '../../core/relief-review-start';
+import { TypedParts, typedWork } from '../../core/typed-work';
 import { ReliefOperationPage } from './relief-operation';
 import { ReliefCoveragePage } from './relief-coverage';
 import { ReliefDecisionPage } from './relief-decision';
@@ -237,6 +239,7 @@ export function requestSteps(detail: StaffDetail, decision: DecisionDetailR2 | n
   ],
   templateUrl: './relief-intakes.html',
   styleUrl: './relief-intakes.css',
+  providers: [TypedParts],
 })
 export class ReliefIntakesPage {
   readonly access = inject(AccessService);
@@ -245,6 +248,12 @@ export class ReliefIntakesPage {
   private readonly router = inject(Router);
   private readonly coverageApi = inject(ReliefCoverageApi);
   private readonly current = inject(CurrentRound);
+  private readonly parts = inject(TypedParts);
+  /** What was entered on the open step (what to give, past relief, the hand-out) isn't lost to a link or Back unasked. */
+  readonly typed = typedWork({
+    read: () => ({ steps: this.parts.read() }),
+    ask: 'What you entered on this request isn’t saved. Leave it and discard what you entered?',
+  });
   /** "1 pack", "2 packs" (core/relief-qty). */
   protected readonly qtyUnit = qtyUnit;
   protected readonly familyTitle = familyTitle;
@@ -618,10 +627,18 @@ export class ReliefIntakesPage {
     { key: 'closed', label: 'Declined' },
     { key: 'all', label: 'All' },
   ];
+  /** Live run X6 (25 Dec 2026): the list follows the name as it is typed, after a short pause; Enter is not needed. */
+  private readonly searchBox = searchWhenIdle(
+    () => this.list.busy(),
+    () => {
+      if (this.list.filtersChanged()) this.search();
+    },
+  );
   setFilter(key: keyof AssessmentFilter, value: string) {
-    if (this.list.busy()) return;
+    if (key !== 'query' && this.list.busy()) return;
     this.list.filter.update((filter) => ({ ...filter, [key]: value }));
-    if (key !== 'query') {
+    if (key === 'query') this.searchBox.typed(value);
+    else {
       this.syncUrl();
       void this.firstPage();
     }
@@ -673,6 +690,8 @@ export class ReliefIntakesPage {
   async moved() {
     if (!this.canView() || !this.enabled || !this.id()) return;
     const id = this.id();
+    // It was saved, so opening the next step has nothing to ask about.
+    this.typed.settled();
     // Matrix G G2.5 / G1.3: the steps wait for the fresh request and its decision, so a saved step never reads as still
     // to do (the old copy said "Your turn" for a few seconds after Keep the decline or Save what to give).
     this.decisionFor.set('');

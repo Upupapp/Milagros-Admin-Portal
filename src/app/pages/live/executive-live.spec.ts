@@ -825,6 +825,33 @@ describe('Reports: six cards, one place to make a report', () => {
     page.setOwner('role');
     expect(page.planOffice()).toBe('office');
   });
+  it('live run L1.2 (25 Dec 2026): closing New report asks when something was chosen, and nothing when it was only opened', async () => {
+    const { page, el, fixture } = await library([]);
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const escape = () => {
+      el.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+    };
+    page.startMake('situation');
+    fixture.detectChanges();
+    escape();
+    expect(page.pop()).toBe('');
+    expect(ask).not.toHaveBeenCalled();
+    page.startMake('situation');
+    fixture.detectChanges();
+    const kind = el.querySelector<HTMLSelectElement>('[role="dialog"] select[name="report-area"]')!;
+    kind.value = kind.options[kind.options.length - 1].value;
+    kind.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    escape();
+    expect(ask).toHaveBeenCalledWith('This report isn’t made yet. Discard what you chose?');
+    expect(page.pop()).toBe('make');
+    // The page itself asks too, before a link leads away from the open box.
+    expect(page.typed.leave()).toBe(false);
+    ask.mockReturnValue(true);
+    escape();
+    expect(page.pop()).toBe('');
+  });
   it('closes an improvement only with what shows it is done and the tick', async () => {
     const { page, api } = await library([saved('r', 'afteraction', 1)], { snapshot: 'r' }, [plan('p', 'open', '2026-12-01')]);
     await page.openPlan('p', 'close');

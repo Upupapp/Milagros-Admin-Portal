@@ -10,7 +10,9 @@ import type { CoverageContextR3 } from '../core/relief-coverage-read-types';
 import type { SystemRelief } from '../core/relief-operation-projections';
 import { distributionPhaseLabel, type DistributionPhase } from '../core/relief-distribution-view';
 import { reasonText } from '../core/relief-reason-text';
+import { typedPart } from '../core/typed-work';
 import { Icon } from '../core/ui';
+import { revealRefusals } from './reveal-alert';
 import { reliefStageTone } from './relief-steps';
 type CommandKeys = 'contract' | 'client_uuid' | 'attempt_id';
 export type CoverageEditorIntent =
@@ -280,7 +282,24 @@ export class ReliefCoverageEditor {
       c.capabilities,
     ]);
   }
+  /** What the person entered here, for the page's question before it is left; the note filled in for them isn't theirs. */
+  private entered(): unknown[] | null {
+    const note = this.reviewReference() === this.lastAutoNote ? '' : this.reviewReference(),
+      all = [
+        ...Object.values(this.form()),
+        this.correctionKind(),
+        this.correctionReason(),
+        this.voidSource(),
+        this.voidReference(),
+        this.voidEffectiveAt(),
+        this.reviewResult(),
+        note,
+      ];
+    return all.some(Boolean) ? all : null;
+  }
   constructor() {
+    revealRefusals(() => this.error());
+    typedPart(() => this.entered());
     // Owner (17 Dec 2026, "fill in what can be"): the note says what the chosen result means, ready to save; staff can change it.
     effect(() => {
       const note = this.autoNote();

@@ -113,6 +113,24 @@ describe('Move stock (relief stage B, 21 Dec 2026)', () => {
     expect(text).toContain('SAMPLE-1 now has 185 packs free in Sample warehouse A (synthetic).');
   });
 
+  it('live run L1.9 (25 Dec 2026): a filled form asks before it is left; the batch the page opened with does not', async () => {
+    const x = await setup();
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const box = x.el.querySelector<HTMLInputElement>('input[name=quantity]')!;
+    box.dispatchEvent(new Event('click', { bubbles: true }));
+    expect(x.page.typed.leave()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    box.value = '50';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(x.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This stock isn’t moved yet. Leave this page and discard what you entered?');
+    x.page.set('to', 'wb');
+    await x.page.save();
+    // Moved: nothing is left to lose.
+    expect(x.page.typed.leave()).toBe(true);
+    ask.mockRestore();
+  });
+
   it('reads the batch again before a new move, and sends nothing when it changed since the page read it (matrix G I35)', async () => {
     // Another tab moved one pack after this page read the batch.
     const x = await setup({ balance: () => Promise.resolve(lot({ on_hand: '199', available: '184' })) });
@@ -121,7 +139,7 @@ describe('Move stock (relief stage B, 21 Dec 2026)', () => {
     await x.page.save();
     expect(x.move.transfer).not.toHaveBeenCalled();
     expect(x.render()).toContain(
-      'This batch changed since you opened this page: it now has 184 packs free (it had 185 packs). Nothing was moved.',
+      'This batch changed since you opened this page: it now has 184 packs free (it had 185 packs free). Nothing was moved.',
     );
     // The page now holds the new figures: pressing again, after checking, moves it once.
     expect(x.page.lot()!.balance.available).toBe('184');

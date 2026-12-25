@@ -17,6 +17,7 @@ import { BarangayIds } from '../../core/incident-register-api';
 import { textHas } from '../../core/text-match';
 import { ApiError, FieldLabels, describeError, isStaleWrite, noSuchRecord } from '../../core/api-client';
 import { plural } from '../../core/overview';
+import { typedWork } from '../../core/typed-work';
 import { familyNeeds } from '../../core/family-needs';
 /**
  * E2E1-06: a refused form names its fields by their visible labels (the assistance form's fields body). Test matrix D7.1
@@ -559,6 +560,11 @@ export class LiveEvacuees {
   private controller = new AbortController();
   private pending: { ref: PendingRef; execute: () => Promise<unknown> } | null = null;
   private knownConflict = false;
+  /** Assistance, a follow-up or a plan typed and not saved isn't lost to a link or Back unasked. */
+  readonly typed = typedWork({
+    read: () => ({ aid: this.aidStarted() ? this.aid() : null, done: this.completionSource().trim(), plan: this.preparationFields() }),
+    ask: 'What you typed for this family isn’t saved. Leave this page and discard it?',
+  });
   /** The assistance form opens by itself while it holds typed input, so retained input is never hidden. */
   readonly aidStarted = computed(() => Object.entries(this.aid()).some(([k, v]) => k !== 'occurred_at' && !!String(v ?? '').trim()));
   /**
@@ -680,6 +686,7 @@ export class LiveEvacuees {
     this.completing.set(null);
     this.completionSource.set('');
     this.preparationFields.set(blankPreparation());
+    this.typed.settled();
   }
   private clearProtected() {
     this.context.set(null);
@@ -824,6 +831,7 @@ export class LiveEvacuees {
       destination: d.destination,
       follow_up: d.follow_up,
     });
+    this.typed.settled();
   }
   /**
    * The family, its assistance and its requests from the server. `inPlace` (after a good save) keeps what is on screen

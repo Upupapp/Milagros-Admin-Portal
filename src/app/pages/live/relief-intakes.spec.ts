@@ -16,6 +16,7 @@ import { reliefNeedsMatcher } from '../../core/relief-needs-route';
 import { CurrentRound } from '../../core/relief-current-round';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { NavHistory } from '../../core/nav-history';
+import { TypedParts, leaveTyped } from '../../core/typed-work';
 
 @Component({ template: '' })
 class Elsewhere {}
@@ -44,7 +45,7 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
-        { matcher: reliefNeedsMatcher, component: ReliefIntakesPage },
+        { matcher: reliefNeedsMatcher, component: ReliefIntakesPage, canDeactivate: [leaveTyped] },
         { path: 'elsewhere', component: Elsewhere },
       ]),
       { provide: AccessService, useValue: { current, signedIn, viewingAs, scopeFilter } },
@@ -131,7 +132,7 @@ describe('ReliefIntakesPage', () => {
     expect(start).toHaveBeenCalledOnce();
   });
 
-  it('updates the queue filter unless a read is running', async () => {
+  it('updates the queue filter unless a read is running; a name being typed is always kept', async () => {
     const x = await setup();
     const load = vi.spyOn(x.page.list, 'loadQueue').mockResolvedValue(undefined as never);
     x.page.setFilter('query', 'Sample');
@@ -140,8 +141,67 @@ describe('ReliefIntakesPage', () => {
     x.page.setFilter('stage', 'requested');
     expect(load).toHaveBeenCalledOnce();
     x.page.list.busy.set(true);
-    x.page.setFilter('query', 'Ignored');
-    expect(x.page.list.filter().query).toBe('Sample');
+    x.page.setFilter('stage', 'approved');
+    expect(x.page.list.filter().stage).toBe('requested');
+    x.page.setFilter('query', 'Sample two');
+    expect(x.page.list.filter().query).toBe('Sample two');
+  });
+
+  it('live run X6 (25 Dec 2026): the list follows a name as it is typed, once, with no Enter and no name in the address', async () => {
+    const x = await setup();
+    x.page.model.context.set({ capabilities: { view_queue: { allowed: true, reasons: [] } }, assignments: [] } as never);
+    x.page.list.context.set(x.page.model.context());
+    const asked: string[] = [];
+    vi.spyOn(x.page.list, 'loadQueue').mockImplementation(async () => {
+      asked.push(x.page.list.filter().query);
+      x.page.list.applied.set({ ...x.page.list.filter(), query: x.page.list.filter().query.trim() });
+    });
+    x.render();
+    const box = (x.harness.routeNativeElement as HTMLElement).querySelector<HTMLInputElement>('input[name="query"]')!;
+    const type = (words: string) => {
+      box.value = words;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      x.render();
+    };
+    for (const words of ['S', 'Sa', 'Sample']) type(words);
+    await until(
+      () => asked.length > 0,
+      () => x.render(),
+    );
+    expect(asked).toEqual(['Sample']);
+    // The box stays open while the list is read, and what is typed meanwhile is asked next.
+    x.page.list.busy.set(true);
+    x.render();
+    expect(box.disabled).toBe(false);
+    type('Sample two');
+    x.page.list.busy.set(false);
+    await until(
+      () => asked.length > 1,
+      () => x.render(),
+    );
+    expect(asked).toEqual(['Sample', 'Sample two']);
+    expect(TestBed.inject(Router).url).not.toContain('Sample');
+    expect(JSON.stringify([Object.entries(sessionStorage), Object.entries(localStorage)])).not.toContain('Sample');
+  });
+
+  it('what was entered on a request’s step asks before the request is left; a saved step does not (25 Dec 2026)', async () => {
+    const x = await setup({ url: '/sakuna/relief-and-logistics/needs/intake-3' }),
+      host = x.harness.routeNativeElement as HTMLElement,
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false),
+      router = TestBed.inject(Router);
+    let entered: unknown = null;
+    (x.page as unknown as { parts: TypedParts }).parts.add(() => entered);
+    host.dispatchEvent(new Event('keydown'));
+    entered = ['Sample source'];
+    host.dispatchEvent(new Event('input'));
+    // The list is the same page, and so is the next request: both ask.
+    expect(await router.navigateByUrl('/sakuna/relief-and-logistics/needs')).toBe(false);
+    expect(await router.navigateByUrl('/elsewhere')).toBe(false);
+    expect(ask).toHaveBeenCalledWith('What you entered on this request isn’t saved. Leave it and discard what you entered?');
+    ask.mockClear();
+    await x.page.moved();
+    expect(await router.navigateByUrl('/elsewhere')).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
   });
 
   it('Edge matrix O14 (25 Dec 2026): Next page applies a search typed without Enter, from its first page', async () => {

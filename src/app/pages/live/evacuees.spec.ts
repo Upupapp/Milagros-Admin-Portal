@@ -253,6 +253,21 @@ describe('S06-I connected staff workflow', () => {
     expect(page.pendingRef()).toBeNull();
     expect(page.receipt()?.version).toBe(1);
   });
+  it('assistance typed and not saved asks before the family is left; once saved, nothing does (25 Dec 2026)', async () => {
+    const { page, fixture } = await setup(),
+      el = fixture.nativeElement as HTMLElement,
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    el.dispatchEvent(new Event('keydown'));
+    page.setAid('kind', 'Sample food pack');
+    el.dispatchEvent(new Event('input'));
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('What you typed for this family isn’t saved. Leave this page and discard it?');
+    page.aid.set({ ...aidFields });
+    page.saveAssistance();
+    await waitIdle(page);
+    expect(page.typed.leave()).toBe(true);
+    ask.mockRestore();
+  });
   it('restores only a session-bound UUID/kind after reload and resolves receipt/current without another POST', async () => {
     const { page, api, fixture } = await setup();
     api.recordAssistance.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));

@@ -35,6 +35,7 @@ import type { CreateBatch } from '../../core/stock-batch-api';
 import type { ReliefLot } from '../../core/relief-api';
 import { nextBatchCode } from '../../core/relief-cycle-code';
 import { Toasts } from '../../core/toast';
+import { typedWork } from '../../core/typed-work';
 import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { load as loadSaved, save as keepSaved } from '../../core/persist';
 
@@ -209,6 +210,12 @@ export class ReliefStockPage {
   readonly latest = signal<StockLot | null>(null);
   readonly input = signal<Input>(blank());
   readonly mode = signal<'receive' | 'opening'>('receive');
+  /** Asked about before it is lost; an entry sent is kept by its reference. The page's own time and code don't count. */
+  readonly typed = typedWork({
+    read: () => ({ entry: this.input(), batch: this.batchChoice() === 'new' ? this.newBatch() : null }),
+    saved: () => !!this.pending() || !!this.outcome(),
+    ask: 'This stock isn’t recorded yet. Leave this page and discard what you entered?',
+  });
   readonly outcome = signal<StockOutcome | null>(null);
   readonly pending = signal<Pending | null>(null);
   readonly busy = signal(false);
@@ -423,6 +430,7 @@ export class ReliefStockPage {
     if (choice && choice !== 'new') await this.choose(choice);
     else {
       if (choice === 'new') this.startNewBatch();
+      this.typed.settled();
       this.selected.set(null);
       this.outcome.set(null);
       this.error.set('');
@@ -518,6 +526,7 @@ export class ReliefStockPage {
       if (epoch === this.epoch && l?.lot_id === made.id && l.opening.state === 'unknown' && this.context()?.capabilities.declare_opening) {
         this.changeMode('opening');
         this.input.set({ ...blank(), quantity: '0', reason: 'New batch, made empty just now', occurred_at: reliefNowToMinute() });
+        this.typed.settled();
       }
     } catch (e) {
       if (epoch !== this.epoch) return;
@@ -576,6 +585,7 @@ export class ReliefStockPage {
     this.batchChoice.set(id);
     // Owner (17 Dec 2026): the time it arrived starts at now; staff change it only for an earlier delivery.
     this.input.set({ ...blank(), occurred_at: reliefNowToMinute() });
+    this.typed.settled();
     this.error.set('');
     const epoch = this.epoch;
     this.busy.set(true);
@@ -628,6 +638,7 @@ export class ReliefStockPage {
     this.notice.set('');
     this.mode.set(mode);
     this.input.set(blank());
+    this.typed.settled();
     this.error.set('');
   }
   async compare() {

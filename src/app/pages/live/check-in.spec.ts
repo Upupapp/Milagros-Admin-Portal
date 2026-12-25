@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
@@ -697,6 +697,56 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(page.problem()).toBe('Full: these people would pass the person limit.');
     expect(page.source()).toBe('Barangay ID shown');
     expect(api.arrivals.draft).not.toHaveBeenCalled();
+  });
+
+  it('live run L2.18 (25 Dec 2026): what was ticked and chosen for a family is asked about before it is lost', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await openFamily();
+    await ready();
+    expect(page.typed.leave()).toBe(true);
+    // Opened and closed with nothing changed: the needs box asks nothing.
+    page.openNeeds('juan');
+    tick();
+    page.dismissNeeds();
+    expect(page.needsFor()).toBe('');
+    expect(ask).not.toHaveBeenCalled();
+    page.openNeeds('juan');
+    page.setNeed('medical', { status: 'required', help: 'Daily medicine' });
+    page.dismissNeeds();
+    expect(ask).toHaveBeenLastCalledWith('Close and discard what you entered about their needs?');
+    expect(page.needsFor()).toBe('juan');
+    ask.mockReturnValue(true);
+    page.dismissNeeds();
+    expect(page.needsFor()).toBe('');
+    ask.mockReturnValue(false);
+    const box = el().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    box.click();
+    tick();
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenLastCalledWith('This check-in isn’t recorded yet. Leave this family and discard what you entered?');
+    // Search again leaves the family too.
+    const went = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await page.searchAgain();
+    expect(went).not.toHaveBeenCalled();
+    ask.mockReturnValue(true);
+    await page.searchAgain();
+    expect(went).toHaveBeenCalledOnce();
+    ask.mockRestore();
+  });
+
+  it('item 8 (25 Dec 2026): a member added with no date of birth is said to be still to complete', async () => {
+    await open();
+    await until(() => page.officesRead(), tick);
+    page.adding.set(true);
+    void page.added({
+      family: 'family-1',
+      head: 'Juan Sample',
+      last: 'Sample',
+      people: 2,
+      residentNo: 'MM-RES-2026-0031',
+      noBirthDate: ['Ana Sample'],
+    });
+    await shows('Still to add later, in Residents: the date of birth of Ana Sample.');
   });
 
   it('test matrix D3.8: a need taken back in the dialog is saved at once, and the rooms follow it', async () => {

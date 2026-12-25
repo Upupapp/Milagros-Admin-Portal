@@ -180,6 +180,20 @@ describe('stock correction original/current and command protection', () => {
   });
   beforeEach(() => sessionStorage.clear());
   afterEach(() => sessionStorage.clear());
+  it('a count typed and not saved asks before it is left; a recorded one does not (25 Dec 2026)', async () => {
+    const s = setup();
+    await ready(s);
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false),
+      el = s.fixture.nativeElement as HTMLElement;
+    el.dispatchEvent(new Event('click', { bubbles: true }));
+    expect(s.page.typed.leave()).toBe(true);
+    el.dispatchEvent(new Event('keydown', { bubbles: true }));
+    s.page.set('count', '7.5');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(s.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This count isn’t saved yet. Leave this page and discard what you entered?');
+    ask.mockRestore();
+  });
   it('records exact count, protects held/quarantine and separates immutable original from later current', async () => {
     const s = setup();
     await ready(s);

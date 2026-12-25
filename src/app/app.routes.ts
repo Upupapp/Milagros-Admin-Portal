@@ -152,6 +152,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'reports-and-executive' },
         title: 'Reports · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/executive-live').then((m) => m.LiveExecutivePage),
       },
       // Owner (18 Dec 2026): two tabs. The older addresses lead to the same place in them: a kind opens the New report
@@ -207,6 +208,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'damage-and-needs', view },
         title: 'Damage and needs · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/damage-live').then((m) => m.LiveDamagePage),
       })),
       ...[
@@ -261,7 +263,7 @@ export const routes: Routes = [
           ...(view === 'compose' ? { item: 'Advisories & alerts', action: 'Edit advisory' } : {}),
         },
         title: title + ' · Milagros Admin',
-        ...(view === 'compose' ? { canDeactivate: [leaveTyped] } : {}),
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/alerts-live').then((m) => m.LiveAlertsPage),
       })),
       ...[
@@ -286,6 +288,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'advisories-and-alerts', item: 'Advisories & alerts', action: 'Manage advisory targeting' },
         title: 'Advisory audiences · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/advisory-audiences').then((m) => m.AdvisoryAudiences),
       },
       ...[
@@ -337,6 +340,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Program allowance · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/relief-program-rules').then((m) => m.ReliefProgramRulesPage),
       },
       {
@@ -356,6 +360,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Relief operations · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/relief-operations').then((m) => m.ReliefOperationsPage),
       },
       // Relief stage B (21 Dec 2026): move stock to another warehouse, or set it aside and release it.
@@ -366,6 +371,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Move stock · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/stock-move').then((m) => m.StockMovePage),
       },
       // Redesign brief (21 Dec 2026): one relief operation on a page of its own.
@@ -418,6 +424,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Relief requests · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/relief-intakes').then((m) => m.ReliefIntakesPage),
       },
       {
@@ -435,6 +442,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Create inventory batch · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/stock-batch-create').then((m) => m.StockBatchCreatePage),
       },
       {
@@ -444,6 +452,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics' },
         title: 'Physical stock correction · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/stock-correction').then((m) => m.StockCorrectionPage),
       },
       // Inventory as a plain stock tally (Ella, 22 Dec 2026): one row per item per warehouse; a batch keeps its own page
@@ -473,6 +482,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'relief-and-logistics', view: 'stock-receive' },
         title: 'Receive stock · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/relief-stock').then((m) => m.ReliefStockPage),
       },
       // All warehouses and All items (Ella's redesign, 21 Dec 2026), reached from the head of Inventory's table; and one
@@ -485,6 +495,7 @@ export const routes: Routes = [
           canActivate: [subGuard],
           data: { tab: 'sakuna', sub: 'relief-and-logistics', kind },
           title: (kind === 'warehouse' ? 'Warehouses' : 'Items') + ' · Milagros Admin',
+          canDeactivate: [leaveTyped],
           loadComponent: () => import('./pages/live/relief-catalogue-page').then((m) => m.ReliefCataloguePage),
         },
         {
@@ -572,6 +583,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuee-monitoring' },
         title: 'Family transfer · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/normal-transfer').then((m) => m.NormalTransferPage),
       },
       {
@@ -603,6 +615,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuee-monitoring' },
         title: 'Check in · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/check-in').then((m) => m.CheckInPage),
       },
       {
@@ -612,6 +625,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuee-monitoring' },
         title: 'Check in · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/check-in').then((m) => m.CheckInPage),
       },
       {
@@ -639,6 +653,7 @@ export const routes: Routes = [
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'evacuee-monitoring', view, board: true },
         title: 'Family registry · Milagros Admin',
+        canDeactivate: [leaveTyped],
         loadComponent: () => import('./pages/live/evacuees').then((m) => m.LiveEvacuees),
       })),
       { path: 'sakuna/synthetic-checkout', pathMatch: 'full', redirectTo: 'sakuna/synthetic-checkout/checkout' },

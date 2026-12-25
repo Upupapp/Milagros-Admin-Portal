@@ -8,6 +8,7 @@ import { ReliefOperationsApi } from '../../core/relief-operations-api';
 import { ReliefRuleModel } from '../../core/relief-rule-model';
 import { projectRules } from '../../core/relief-operation-projections';
 import { ruleDraftToForm } from '../../core/relief-rule-form';
+import { typedWork } from '../../core/typed-work';
 import { ReliefRuleEditor } from '../relief-rule-editor';
 import type { RuleEditorIntent } from '../relief-rule-editor';
 import { Icon } from '../../core/ui';
@@ -153,6 +154,12 @@ export class ReliefProgramRulesPage {
   }
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.program_key !== this.key());
   @ViewChild(ReliefRuleEditor) private editor?: ReliefRuleEditor;
+  /** Review of the leave questions (25 Dec 2026): a changed allowance, or a typed reason to stop it, isn't lost unasked. */
+  readonly typed = typedWork({
+    read: () => ({ draft: this.editor?.draft() ?? null, stop: this.editor?.revokeReason().trim() ?? '' }),
+    saved: () => !this.editor?.dirty() && !this.editor?.revokeReason().trim(),
+    ask: 'Your changes to this allowance aren’t saved. Leave this page and discard them?',
+  });
   constructor() {
     effect(() => {
       const allowed = this.canView(),

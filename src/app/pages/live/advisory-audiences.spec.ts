@@ -281,6 +281,27 @@ describe('Advisory audiences (FE-24), API build', () => {
     expect(el.querySelector('aside li .acts')).not.toBeNull();
   });
 
+  it('an audience typed and not saved asks before the page is left; one only opened, or closed, does not (25 Dec 2026)', async () => {
+    const { f, el, text, button } = setup();
+    await until(
+      () => text().includes('Tawad creekside households (sample)'),
+      () => f.detectChanges(),
+    );
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false),
+      page = f.componentInstance;
+    button('New audience').click();
+    f.detectChanges();
+    expect(page.typed.leave()).toBe(true);
+    const name = el.querySelector<HTMLInputElement>('aside label.field input')!;
+    name.value = 'Sample creekside';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This audience isn’t saved. Leave this page and discard what you typed?');
+    button('Cancel').click();
+    expect(page.typed.leave()).toBe(true);
+    ask.mockRestore();
+  });
+
   it('names the field a VALIDATION_FAILED points at', async () => {
     const { f, el, api, text, button } = setup();
     await until(

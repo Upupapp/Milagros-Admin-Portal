@@ -11,7 +11,7 @@
 </app-reports-head>
 
 <!-- What went wrong, or a note: on the page, or inside the pop-up while one is open. -->
-<ng-template #said>@if(linkNote()){<p class="say" role="status">{{linkNote()}}</p>}@if(error()){<p class="say bad" role="alert">{{error()}}</p>}@if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}</ng-template>
+<ng-template #said>@if(linkNote()){<p class="say" role="status">{{linkNote()}}</p>}@if(error()){<p class="say bad" role="alert" data-reveal>{{error()}}</p>}@if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}</ng-template>
 <ng-template #offices>@if((context()?.offices?.length??0)>1){<div class="field"><span>Offices</span><fieldset class="checks"><legend class="sr-only">Offices</legend>@for(o of context()!.offices;track o.id){<label class="check"><input type="checkbox" [ngModel]="params().office_ids.includes(o.id)" (ngModelChange)="toggleScope('office_ids',o.id,$event)" />{{o.name}}</label>}</fieldset></div>}</ng-template>
 
 @if(!canView()){<p class="say">This page needs Reports &amp; executive access. Ask an administrator for it.</p>}@else{

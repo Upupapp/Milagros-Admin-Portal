@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { until } from '../../../testing/until';
 import { signal } from '@angular/core';
@@ -379,6 +380,20 @@ describe('Review an assessment, as cards', () => {
     expect(button('Return for correction').disabled).toBe(true);
     page.setReason('Count again');
     await settle(() => !button('Return for correction').disabled);
+  });
+  it('live run L1.7 (25 Dec 2026): what was typed for a decision asks before the report is left', async () => {
+    const { page, el, button, settle } = await open((b) => (b.evidence = [file('one')]));
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    button('Return').click();
+    await settle(() => !!el.querySelector('textarea[name="reason"]'));
+    expect(page.typed.leave()).toBe(true);
+    const box = el.querySelector<HTMLTextAreaElement>('textarea[name="reason"]')!;
+    box.value = 'Count the houses again';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(page.reason()).toContain('Count the houses again');
+    expect(page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('Your decision on this damage report isn’t saved. Leave this page and discard what you typed?');
+    ask.mockRestore();
   });
   it('shows a message beside the button, not at the top of the page', async () => {
     const { page, el, card, settle } = await open();
@@ -949,6 +964,27 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     page.showStep('Check and send');
     await settle(() => !!el.querySelector('.note.warn .warns'));
     expect(el.querySelector('.note.warn b')!.textContent).toBe('Check these counts before you send');
+  });
+  it('live run L1.7 and L3.4 (25 Dec 2026): a new report asks until its first save, which keeps the page’s place in the browser’s history', async () => {
+    const x = fresh();
+    await x.settle(() => !!x.page.draft() && !x.page.busy());
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    x.el.dispatchEvent(new Event('click'));
+    expect(x.page.typed.leave()).toBe(true);
+    x.el.dispatchEvent(new Event('keydown'));
+    x.page.addDamage('housing');
+    x.el.dispatchEvent(new Event('input'));
+    expect(x.page.typed.leave()).toBe(false);
+    expect(ask).toHaveBeenCalledWith('This damage report isn’t saved yet. Leave this page and discard what you entered?');
+    const place = { navigationId: 7, ɵrouterPageId: 3 },
+      location = TestBed.inject(Location);
+    location.replaceState('/sakuna/damage-and-needs/capture', '', place);
+    expect(await x.page.save()).toBe(true);
+    expect(location.path()).toBe('/sakuna/damage-and-needs/capture/assessment-id');
+    expect(location.getState()).toEqual(place);
+    // Saved: it is kept, and opens again as it was.
+    expect(x.page.typed.leave()).toBe(true);
+    ask.mockRestore();
   });
   it('matrix G N26: what was typed on a saved report comes back after a reload, until it is saved', async () => {
     const kept = () => Object.keys(sessionStorage).some((k) => k.includes('damage-draft'));

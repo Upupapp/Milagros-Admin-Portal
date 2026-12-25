@@ -9,6 +9,7 @@ import type { DecisionDetailR2 } from '../core/relief-coverage-extension';
 import { MAKE_UP_REASONS, type Decide, type MakeUpReason } from '../core/relief-coverage-types';
 import { decisionBasis, decisionBasisChanges, decisionOpen, RELIEF_NOTE_MAX } from '../core/relief-decision-model';
 import { ENDED_OPERATION_LINE, reasonDetailTexts, reasonText } from '../core/relief-reason-text';
+import { typedPart } from '../core/typed-work';
 import { decisionDraftKey, dropDecisionDraft, readDecisionDraft, saveDecisionDraft } from '../core/relief-decision-draft';
 import { Icon } from '../core/ui';
 import { reliefStageTone } from './relief-steps';
@@ -302,6 +303,8 @@ export class ReliefDecisionEditor {
     return decisionOpen(c);
   }
   constructor() {
+    // The decision's own entries are kept (N25, below); the reason for refusing a make-up pack is not.
+    typedPart(() => (this.refusing() && this.refuseReason().trim() ? this.refuseReason() : null));
     effect(() => {
       if (!this.noteAllowed())
         untracked(() => {
