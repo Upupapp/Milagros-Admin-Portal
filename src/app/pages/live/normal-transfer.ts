@@ -260,7 +260,7 @@ export class NormalTransferPage {
     return (event.target as HTMLInputElement).checked;
   }
   memberName(id: string) {
-    return this.model.current()?.display.members.find((member) => member.member_id === id)?.name ?? 'Recorded member label unavailable';
+    return this.model.current()?.display.members.find((member) => member.member_id === id)?.name ?? 'Someone no longer in this family';
   }
   stateText = transferStateText;
   reasonText = transferReasonText;

@@ -380,6 +380,51 @@ describe('normal arrival frozen contract state', () => {
   });
 });
 
+/** FA-1 (25 Dec 2026): someone checked out of a center and then taken off the family closed the family to every desk. */
+describe('a family whose member left a center and was then taken off it', () => {
+  type Stay = NACurrent['aggregate']['state']['stays'][number]['state'];
+  type Move = NACurrent['aggregate']['state']['transfers'][number]['state'];
+  /** Records that still name "gone", who isn't among the family's members any more. */
+  const naming = (stay: Stay, move: Move): NACurrent => {
+    const c = current();
+    c.aggregate.state = {
+      stays: [{ member_id: 'gone', family_id: 'family', state: stay, placement: stay === 'present' ? selection.placement : null }],
+      transfers: [
+        {
+          id: 'move',
+          family_id: 'family',
+          member_ids: ['gone'],
+          source: { centre_id: 'other-centre', room_id: 'other-room' },
+          destination: selection.placement,
+          state: move,
+          receiver_user_id: null,
+        },
+      ],
+    };
+    return c;
+  };
+  it.each(['received', 'cancelled'] as const)('opens for the people who are in it now, past move %s', async (move) => {
+    const { model, api } = await setup();
+    api.current.mockImplementation(async () => naming('departed', move));
+    await model.refresh();
+    expect(model.error()).toBe('');
+    expect(model.context()?.members.map((m) => [m.id, m.eligible])).toEqual([['member', true]]);
+    await choose(model);
+    expect(model.canSave()).toBe(true);
+  });
+  it.each([
+    ['present', 'received'],
+    ['in_transit', 'received'],
+    ['departed', 'reserved'],
+    ['departed', 'in_transit'],
+  ] as const)('is still refused while that person is %s, or on a move that is %s', async (stay, move) => {
+    const { model, api } = await setup();
+    api.current.mockImplementation(async () => naming(stay, move));
+    await model.refresh();
+    expect(model.error()).not.toBe('');
+  });
+});
+
 /** E2E round 9 (11 Dec 2026): "Compare latest arrival records" said "The reviewed records changed" when nothing had. */
 describe('comparing the latest arrival records with the ones reviewed', () => {
   /** The same value with its keys in another order, as a later read may send them. */

@@ -407,10 +407,12 @@ export class NormalCheckoutModel {
         (m) => keys(m, 'member_id,name,is_head') && id(m.member_id) && text(m.name) && typeof m.is_head === 'boolean',
       ) ||
       new Set(a.state.stays.map((s) => s.member_id)).size !== a.state.stays.length ||
+      // Someone who left may be taken off the family since (FA-1, 25 Dec 2026): the family still opens. Anyone inside or on
+      // the way has to be in it.
       !a.state.stays.every(
         (s) =>
           keys(s, 'member_id,family_id,placement,state') &&
-          c.display.members.some((m) => m.member_id === s.member_id) &&
+          (s.state === 'departed' || c.display.members.some((m) => m.member_id === s.member_id)) &&
           s.family_id === a.family_id &&
           ['present', 'in_transit', 'departed'].includes(s.state) &&
           (s.state === 'present' ? id(s.placement?.centre_id) && id(s.placement?.room_id) : s.placement === null),
@@ -421,7 +423,7 @@ export class NormalCheckoutModel {
           id(t.id) &&
           t.family_id === a.family_id &&
           Array.isArray(t.member_ids) &&
-          t.member_ids.every((m) => c.display.members.some((v) => v.member_id === m)) &&
+          (['received', 'cancelled'].includes(t.state) || t.member_ids.every((m) => c.display.members.some((v) => v.member_id === m))) &&
           ['reserved', 'in_transit', 'received', 'cancelled'].includes(t.state),
       ) ||
       !Array.isArray(c.drafts) ||

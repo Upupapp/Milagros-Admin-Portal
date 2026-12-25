@@ -497,6 +497,45 @@ describe('checkout of a walk-in family', () => {
   });
 });
 
+/** FA-1 (25 Dec 2026): someone checked out and then taken off the family closed the family to every desk. */
+describe('checkout of a family whose member left and was then taken off it', () => {
+  const naming = (state: 'departed' | 'present') => {
+    const f = checkoutFixture(),
+      here = { centre_id: uuid(1), room_id: uuid(3) };
+    f.editCurrent((c) => {
+      c.aggregate.state.stays.push({ member_id: uuid(23), family_id: uuid(91), state, placement: state === 'present' ? here : null });
+      c.aggregate.state.transfers.push({
+        id: uuid(70),
+        family_id: uuid(91),
+        member_ids: [uuid(23)],
+        source: { centre_id: uuid(5), room_id: uuid(6) },
+        destination: here,
+        state: 'received',
+        receiver_user_id: null,
+      });
+    });
+    return f;
+  };
+  it('checks out the people who are still in it', async () => {
+    const m = await ready(naming('departed'));
+    expect(m.error()).toBe('');
+    await m.save();
+    await m.attest('GENERATED manual physical departure verification');
+    await m.checkout();
+    expect(m.error()).toBe('');
+    expect(m.receipt()?.kind).toBe('checkout');
+    m.destroy();
+  });
+  it('still refuses someone inside who is not in the family', async () => {
+    const f = naming('present'),
+      m = f.model();
+    await m.initialize(f.actor, f.aggregateId);
+    expect(m.current()).toBeNull();
+    expect(m.error()).not.toBe('');
+    m.destroy();
+  });
+});
+
 describe('Edge case N14 (25 Dec 2026): a checkout link that leads to no family', () => {
   it('an id that can’t be a family is missing, with no error line', async () => {
     const f = checkoutFixture(),

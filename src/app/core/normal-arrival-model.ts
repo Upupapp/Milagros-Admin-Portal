@@ -370,9 +370,11 @@ export class NormalArrivalModel {
       !c.display.members.every((m) => text(m.member_id) && text(m.name) && typeof m.is_head === 'boolean') ||
       !Array.isArray(c.aggregate?.state?.stays) ||
       new Set(c.aggregate.state.stays.map((s) => s.member_id)).size !== c.aggregate.state.stays.length ||
+      // Someone who left may be taken off the family since (FA-1, 25 Dec 2026): the family still opens. Anyone inside or on
+      // the way has to be in it.
       !c.aggregate.state.stays.every(
         (s) =>
-          c.display.members.some((m) => m.member_id === s.member_id) &&
+          (s.state === 'departed' || c.display.members.some((m) => m.member_id === s.member_id)) &&
           s.family_id === c.aggregate.family_id &&
           ['present', 'in_transit', 'departed'].includes(s.state) &&
           (s.state === 'present' ? text(s.placement?.centre_id) && text(s.placement?.room_id) : s.placement === null),
@@ -382,7 +384,7 @@ export class NormalArrivalModel {
         (t) =>
           text(t.id) &&
           Array.isArray(t.member_ids) &&
-          t.member_ids.every((id) => c.display.members.some((m) => m.member_id === id)) &&
+          (['received', 'cancelled'].includes(t.state) || t.member_ids.every((id) => c.display.members.some((m) => m.member_id === id))) &&
           ['reserved', 'in_transit', 'received', 'cancelled'].includes(t.state),
       ) ||
       !Array.isArray(c.drafts) ||

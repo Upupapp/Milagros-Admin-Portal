@@ -538,6 +538,8 @@ export class NormalTransferModel {
     )
       throw mismatch();
     const canonical = current.display.members.map((member) => member.member_id);
+    // Someone who left may be taken off the family since (FA-1, 25 Dec 2026): the family still opens. Anyone inside or on the
+    // way has to be in it.
     if (
       canonical.some((id) => !uuid(id)) ||
       new Set(canonical).size !== canonical.length ||
@@ -546,7 +548,7 @@ export class NormalTransferModel {
       current.transfers.length !== current.aggregate.state.transfers.length ||
       current.aggregate.state.stays.some(
         (stay) =>
-          !canonical.includes(stay.member_id) ||
+          (stay.state !== 'departed' && !canonical.includes(stay.member_id)) ||
           stay.family_id !== current.aggregate.family_id ||
           !['present', 'in_transit', 'departed'].includes(stay.state) ||
           (stay.state === 'present' ? !stay.placement : stay.placement !== null),
@@ -559,7 +561,7 @@ export class NormalTransferModel {
           !uuid(transfer.id) ||
           transfer.family_id !== current.aggregate.family_id ||
           !transfer.member_ids.length ||
-          transfer.member_ids.some((id) => !canonical.includes(id)) ||
+          (!['received', 'cancelled'].includes(transfer.state) && transfer.member_ids.some((id) => !canonical.includes(id))) ||
           transfer.source.centre_id === transfer.destination.centre_id ||
           !current.aggregate.state.transfers.some(
             (item) =>

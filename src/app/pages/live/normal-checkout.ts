@@ -586,7 +586,7 @@ export class NormalCheckoutPage {
     this.model.setNote(field, 'recorded', detail);
   }
   memberName(id: string) {
-    return this.model.current()?.display.members.find((m) => m.member_id === id)?.name ?? 'Member name not available';
+    return this.model.current()?.display.members.find((m) => m.member_id === id)?.name ?? 'Someone no longer in this family';
   }
   stay(id: string) {
     return this.model.current()?.aggregate.state.stays.find((s) => s.member_id === id);

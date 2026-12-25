@@ -329,6 +329,12 @@ describe('normal transfer conflict card and reasons', () => {
     expect(el.textContent).toContain('Compare with the latest records');
     expect(el.textContent).toContain('Compare current records');
   });
+  it('FA-1 (25 Dec 2026): a past move of someone taken off the family since says so', async () => {
+    const { fixture, page, el } = await render();
+    page.model.current.update((c) => ({ ...c!, transfers: [{ ...c!.transfers[0], state: 'received', member_ids: ['gone'] }] }));
+    fixture.detectChanges();
+    expect(el.querySelector('.transfer-record li')!.textContent).toBe('Someone no longer in this family');
+  });
   // Live test E2.26 (24 Dec 2026): the reference sat in a read-only box under "Original command result", at the page's foot.
   it('a destination receipt shows its admission reference with Copy, first on the page, and keeps it for the admission step', async () => {
     localStorage.clear();

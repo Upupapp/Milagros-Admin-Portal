@@ -57,6 +57,9 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   ARRIVAL_DRAFT_REQUIRED: 'This arrival draft is no longer open. Reload the page and start the arrival again.',
   ARRIVAL_HISTORY_SCOPE: "This arrival record is not linked to your family's account, so it can't be shown.",
   ARRIVAL_HISTORY_UNAVAILABLE: "This arrival history can't be shown because the records don't agree. Ask the Super Admin to check them.",
+  // FA-1 (25 Dec 2026): the server's own words send the desk to reload, which never helps.
+  ARRIVAL_IDENTITY_CHANGED:
+    'This family’s record no longer matches its earlier stay at a center, so they can’t be checked in here yet. Reloading won’t help. Write down who came, and ask the Super Admin to have the record corrected.',
   ARRIVAL_LEGACY_COMMAND: 'This was already sent as a different kind of record. Reload the page and start the arrival again.',
   ARRIVAL_NEEDS_CHANGED: "The family's needs changed. Reload the family and check them again.",
   ARRIVAL_OFFICE_SCOPE: 'No evacuation office is assigned to you for this. Ask the Super Admin to assign you one.',
