@@ -105,7 +105,7 @@ function ageShape(d: ServiceAnalytics): Shape {
           <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }} · {{ statusText(w.status) }}</span></span>
             <span class="amt"><span class="muted">Amount: not recorded</span><span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting) }}</span></span></li>
         }</ul>
-        @if (waitMore()) { <p class="muted">{{ waitMore() }} more on Payouts.</p> }
+        @if (waitMore()) { <p class="muted">{{ waitMore() }} more {{ waitMore() === 1 ? 'is' : 'are' }} waiting.</p> }
       </app-overview-block>
       } @else if (rows().applications[2].note) { <p class="muted rowfold">{{ rows().applications[2].note }}</p> }
       } @else if (part() === 'money') {

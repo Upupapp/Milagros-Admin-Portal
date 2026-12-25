@@ -253,6 +253,8 @@ describe('DB-22 Dokyu overview', () => {
   it('puts a chip only on a service with a published time; the other reads "Not entered"', async () => {
     const { block } = await render(DokyuOverview, DOKYU);
     const t = block('How each document service is doing');
+    // The heading said it twice: "Ready for pickup, waiting for pickup" (25 Dec 2026).
+    expect(block('Waiting for pickup')).toContain('4 documents, longest waiting first');
     expect(t).toContain('Sample clearance 10 2 working days 3 working days 88% within Within 1');
     expect(t).toContain('Sample cedula 8 Too few cases to measure Not entered Not measured 1');
     expect(t).toContain('Working days, Monday to Friday.');
@@ -757,7 +759,7 @@ describe('DB-23 Tulong overview', () => {
     // GF-08 (T-5), Kim-approved substitute 6: references, "Amount: not recorded" and the decided day pills (Q-68).
     expect(b).toContain('TUL-2026-0001 Barangay Clearance · Tawad · Approved Amount: not recorded 4 days');
     expect(b).toContain('TUL-2026-0002 Barangay Clearance · Tawad · Ready for pickup Amount: not recorded 2 days');
-    expect(b).toContain('1 more on Payouts.');
+    expect(b).toContain('1 more is waiting.');
     expect(b).toContain('amounts are fixed when the payout is recorded');
     expect(b).not.toContain('₱');
   });
