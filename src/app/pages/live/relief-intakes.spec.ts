@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Component, EnvironmentInjector, Type, createComponent, signal } from '@angular/core';
-import { Router, provideRouter } from '@angular/router';
+import { NavigationStart, Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -77,6 +77,7 @@ async function setup(opts: { who?: Person; viewingAs?: string | null; mode?: 'ap
       provideRouter([
         { matcher: reliefNeedsMatcher, component: ReliefIntakesPage, canDeactivate: [leaveTyped] },
         { path: 'elsewhere', component: Elsewhere },
+        { path: 'sakuna/relief-and-logistics/distribution-lookup', component: Elsewhere },
       ]),
       { provide: AccessService, useValue: { current, signedIn, viewingAs, scopeFilter } },
       {
@@ -536,6 +537,42 @@ describe('ReliefIntakesPage', () => {
       (a) => a.textContent!.trim() === 'Back to the request',
     )!;
     expect(back.getAttribute('href')).toBe('/sakuna/relief-and-logistics/needs/intake-3');
+  });
+
+  it('desk check (25 Dec 2026): All requests and Hand out go back to that page where it was left, not to its top', async () => {
+    const needs = '/sakuna/relief-and-logistics/needs',
+      handOut = '/sakuna/relief-and-logistics/distribution-lookup';
+    for (const [list, request, label] of [
+      [needs + '?stage=under_review', needs + '/i2?stage=under_review', 'All requests'],
+      [handOut, needs + '/i2?stage=approved&from=handout', 'Hand out'],
+    ]) {
+      const x = await setup(),
+        router = TestBed.inject(Router),
+        history = TestBed.inject(NavHistory);
+      await x.harness.navigateByUrl(list);
+      await x.harness.navigateByUrl(request);
+      const page = x.harness.routeDebugElement!.componentInstance as ReliefIntakesPage;
+      page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+      x.render();
+      const link = [...x.harness.routeNativeElement!.querySelectorAll<HTMLAnchorElement>('a.backall')].find(
+        (a) => a.textContent!.trim() === label,
+      )!;
+      expect(link.getAttribute('href')!.split('?')[0]).toBe(list.split('?')[0]);
+      // The shell opens a page the person goes back to where they left it, and any other page at its top (return-place.ts).
+      let returning = false;
+      router.events.subscribe((e) => {
+        if (e instanceof NavigationStart) returning = history.returning();
+      });
+      link.click();
+      await until(
+        () => router.url.split('?')[0] === list.split('?')[0],
+        () => x.render(),
+      );
+      expect(returning).toBe(true);
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      sessionStorage.clear();
+    }
   });
 
   it('FI-11: once approved or on the waiting list, the page says so and offers the next request', async () => {
