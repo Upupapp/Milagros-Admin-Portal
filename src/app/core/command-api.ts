@@ -402,7 +402,7 @@ export class CommandApi {
     return this.api.post<CommandBundle>(this.incident(id) + '/review', body, { retryUnauthorized: false });
   }
   history(id: string, cursor?: string, signal?: AbortSignal) {
-    return this.api.get<CommandPage<CommandHistory>>(this.incident(id) + '/history', { query: { limit: 25, cursor }, signal });
+    return this.api.get<CommandPage<CommandHistory>>(this.incident(id) + '/history', { query: { limit: 50, cursor }, signal });
   }
   assignments(id: string, cursor?: string, signal?: AbortSignal) {
     return this.api.get<CommandPage<CommandAssignment>>(this.incident(id) + '/assignments', { query: { limit: 25, cursor }, signal });

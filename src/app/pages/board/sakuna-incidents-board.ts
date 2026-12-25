@@ -1,6 +1,18 @@
-import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injectable,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { RegisterItem, residentStatus, reviewedNoTeam } from '../../core/incident-register-api';
 import { Icon } from '../../core/ui';
@@ -18,6 +30,7 @@ import { IncidentPanel, IncidentPanelView, incidentSeverity } from './incident-p
 import { IncidentProgress, StepProgress, statusStepStates } from '../step-progress';
 import { load, save } from '../../core/persist';
 import { mapPoint } from '../../core/centre-map';
+import { NavHistory } from '../../core/nav-history';
 import { phaseTone, residentView } from '../../core/status';
 import { RowOpen } from '../row-open';
 
@@ -31,6 +44,12 @@ const TYPE_ICON: Record<string, string> = {
   road: 'pin',
   other: 'dash',
 };
+
+/** The report the person left the list with, and whether its details stood open. In memory, and for that person only. */
+@Injectable({ providedIn: 'root' })
+class ReportLeft {
+  was: { person: string; key: string; opened: boolean } | null = null;
+}
 
 /**
  * FE-01 Sakuna › Incident reports board (API builds). The register's logic is the page it replaces
@@ -386,9 +405,27 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
   });
   protected readonly picked = computed(() => this.rows().find((r) => r.kind + r.id === this.pickedKey()) ?? null);
 
+  /** N3a2 (25 Dec 2026): after Back the details showed the first report, as if that one had been opened; until another is picked. */
+  private back = '';
+
   constructor() {
     super();
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.later));
+    const left = inject(ReportLeft),
+      router = inject(Router),
+      was = left.was;
+    left.was = null;
+    if (was && inject(NavHistory).returning() && was.person === untracked(this.who.current).id) {
+      this.back = was.key;
+      this.opened.set(was.opened);
+    }
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.later);
+      // The report being opened, also by the link in its row, which picks nothing.
+      const to = router.currentNavigation()?.extractedUrl.toString().split(/[/?#]/) ?? [],
+        x = this.rows().find((r) => to.includes(r.id)),
+        key = x ? x.kind + x.id : this.pickedKey();
+      left.was = key ? { person: this.who.current().id, key, opened: this.opened() } : null;
+    });
     effect(() => {
       const key = this.layoutKey();
       untracked(() => this.layout.set(load<string>(key, 'map') === 'list' ? 'list' : 'map'));
@@ -397,7 +434,9 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
     effect(() => {
       const rows = this.rows();
       untracked(() => {
-        if (!rows.some((r) => r.kind + r.id === this.pickedKey())) this.pickedKey.set(rows[0] ? rows[0].kind + rows[0].id : '');
+        if (rows.some((r) => r.kind + r.id === this.pickedKey())) return;
+        const first = rows.find((r) => r.kind + r.id === this.back) ?? rows[0];
+        this.pickedKey.set(first ? first.kind + first.id : '');
       });
     });
   }
@@ -408,6 +447,7 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
    * panel under a short list: that one comes into view once a double click (which opens the report) had its time.
    */
   protected pick(x: RegisterItem) {
+    this.back = '';
     this.pickedKey.set(x.kind + x.id);
     this.opened.set(true);
     const panel = this.panelEl(),

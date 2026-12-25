@@ -67,7 +67,7 @@ import { CommandOriginal } from './command-original';
 import { AdmissionDraft, CommandAdmissionPanel, admissionTyped, emptyAdmissionDraft } from './command-admission';
 import { ASSIGNMENT_REASONS, AdmissionCommand, AdmissionReviewState, reviewReasonWords } from '../../core/command-admission-api';
 import { OFFICE_ACCESS_PATH, OfficeAssignmentHint } from './office-access';
-import { typedWork } from '../../core/typed-work';
+import { TypedKeep, typedWork } from '../../core/typed-work';
 import { PageParts } from '../page-parts';
 import { CommandFieldsSummary, filesCount, outcomeWord, queuePeople, queueWaiting, urgencyWord } from './command-fields';
 import { revealAlert, revealPart, revealRefusals } from '../reveal-alert';
@@ -124,9 +124,14 @@ const CASE_VIEWS = ['incident', 'validate', 'dispatch', 'response', 'closure', '
 type ResponseDraft = Omit<Parameters<CommandApi['response']>[1], keyof CommandKey>;
 type ClosureDraft = Omit<CommandClosure, 'response_revision' | 'proposed_by_user_id' | 'proposed_at'>;
 type ResourceHistory = Awaited<ReturnType<CommandApi['resourceHistory']>>['items'][number];
-/** Pages of a team's history read at once (25 events each). */
+/** Pages of history read at once (50 events each on an incident, 25 on a team). */
 const HISTORY_PAGES = 8;
 type Receiving = Awaited<ReturnType<CommandApi['receiving']>>['items'][number];
+/** A new report or team that a check found saved: its number or name, and the record (null: not this person's to open). */
+interface FoundSaved {
+  name: string;
+  record: CommandBundle | CommandResource | null;
+}
 interface UploadJob {
   id: string;
   file: File;
@@ -1491,6 +1496,8 @@ export class LiveCommandPage {
   private retryTask: (() => Promise<void>) | null = null;
   /** The client_uuid the in-memory retry would resend, so Try again never resends a different record's action. */
   private readonly retryFor = signal<string | null>(null);
+  /** What the page does once the action it sent is saved, kept while the answer is missing: a check that finds it goes on the same way. */
+  private sent: { uuid: string; apply: (r: unknown) => void | Promise<void> } | null = null;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   readonly triageChecks = TRIAGE_CHECKS;
@@ -1533,7 +1540,19 @@ export class LiveCommandPage {
       this.retryTask = null;
       this.retryFor.set(null);
       this.retryAvailable.set(false);
+      this.sent = null;
     }
+  }
+  /** Takes an answered reference off its card; one that another tab has settled already is fine. False when the browser stores nothing. */
+  private settlePending(client_uuid: string): boolean {
+    this.readPending();
+    this.notSavedYet.set(false);
+    try {
+      if (this.pendingAll().some((p) => p.client_uuid === client_uuid)) this.dropPending(client_uuid);
+    } catch {
+      this.pendingStorageError.set(true);
+    }
+    return !this.pendingStorageError();
   }
   /** One frozen command; retries deliberately use the exact submitted body and key. */
   private async command<T>(
@@ -1642,9 +1661,7 @@ export class LiveCommandPage {
         this.pendingStorageError.set(true);
         this.retryTask = null;
         this.retryAvailable.set(false);
-        this.error.set(
-          'The action was saved, but this page could not clear its pending reference. Further actions stay blocked; reload the page.',
-        );
+        this.error.set('It was saved, but this browser could not clear its note of it. Reload the page before you do anything else here.');
       }
       try {
         await apply(result);
@@ -1656,6 +1673,7 @@ export class LiveCommandPage {
     };
     this.retryTask = run;
     this.retryFor.set(client_uuid);
+    this.sent = { uuid: client_uuid, apply: (r) => apply(r as T) };
     // QA (10 Dec 2026): the "could not confirm" card waits until the first send has an answer; while it is on its way
     // the page says Saving…, and a slow save is not shown as a lost one.
     this.firstSend.set(true);
@@ -1672,8 +1690,8 @@ export class LiveCommandPage {
   readonly checking = signal(false);
   /**
    * UI review FE-02 / backend BE-01: asks the server whether the unconfirmed action was saved, by its reference. Saved:
-   * the reference is cleared and the page reloads. Not saved yet: it stays, with Try again (same reference) and Discard.
-   * A failed check keeps it.
+   * the reference is cleared and the page reloads, or a new report opens (`openSaved`). Not saved yet: it stays, with Try
+   * again (same reference) and Discard. A failed check keeps it.
    */
   async checkPending() {
     const p = this.pending();
@@ -1688,17 +1706,18 @@ export class LiveCommandPage {
       if (epoch !== this.epoch) return;
       this.checking.set(false);
       if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-      else
-        this.error.set(
-          "Couldn't check whether it was saved. " + describeError(e) + ' Try again, or give the reference to an administrator.',
-        );
+      else this.error.set("Couldn't check whether it was saved. " + describeError(e));
       this.reveal();
       return;
     }
     if (epoch !== this.epoch) return;
+    if (reply?.found === true && p.target === null && reply.result_id) {
+      await this.openSaved(p, reply.result_id);
+      return;
+    }
     this.checking.set(false);
     if (reply?.found !== true && reply?.found !== false) {
-      this.error.set("Couldn't check whether it was saved. Try again, or give the reference to an administrator.");
+      this.error.set("Couldn't check whether it was saved. Try again in a moment.");
       this.reveal();
       return;
     }
@@ -1708,26 +1727,95 @@ export class LiveCommandPage {
       this.notSavedYet.set(true);
       return;
     }
+    const here = this.pendingHere()?.client_uuid === p.client_uuid;
+    if (!this.settlePending(p.client_uuid)) return;
+    this.toasts.success('Your ' + commandActionWords(p) + ' was saved.');
+    // Reading the page again would empty its form: not when the action was another record's and something is typed here.
+    if (here || !this.typed.dirty()) await this.load();
+  }
+  /**
+   * R2 (25 Dec 2026): the new report (or team) whose answer got lost was saved, so the page goes on as if the answer had
+   * come: that report opens, or it is named with a way to it where the person is busy with something else. It said only
+   * "was saved", and the same SOS was added a second time. Until it can be read the card stays and nothing new is sent.
+   */
+  private async openSaved(p: CommandPendingReference, id: string) {
+    const epoch = this.epoch;
+    let found: FoundSaved;
     try {
-      this.dropPending(p.client_uuid);
-    } catch {
-      this.pendingStorageError.set(true);
+      found = await this.savedRecord(p, id);
+    } catch (e) {
+      if (epoch !== this.epoch) return;
+      this.checking.set(false);
+      if (e instanceof ApiError && e.status === 401) this.handle(e);
+      else
+        this.error.set('Your ' + commandActionWords(p) + ' was saved, so don’t add it again. It can’t be opened yet. ' + describeError(e));
+      this.reveal();
       return;
     }
-    this.toasts.success('Your ' + commandActionWords(p) + ' was saved.');
-    await this.load();
+    if (epoch !== this.epoch) return;
+    this.checking.set(false);
+    const sent = this.sent?.uuid === p.client_uuid ? this.sent : null;
+    if (!this.settlePending(p.client_uuid)) return;
+    if (!found.record) {
+      if (sent) this.newIntake();
+      this.tellSaved(p, found.name, null);
+    } else if (sent) {
+      try {
+        await sent.apply(found.record);
+      } catch (e) {
+        this.handle(e);
+      }
+      await this.validateSaved();
+    } else if (this.intakeBlank() && 'incident' in found.record) this.reportSaved(found.record);
+    else {
+      this.tellSaved(p, found.name, id);
+      if (!this.typed.dirty()) await this.load();
+    }
+  }
+  /** The add-a-report form with nothing written on it, as after a reload. One with another report typed on it (a second tab) stays. */
+  private intakeBlank(): boolean {
+    const f = this.fields();
+    return this.view === 'intake' && !this.bundle() && !f.title?.trim() && !f.description?.trim() && !this.reporter().trim();
+  }
+  /** What a new report's or team's reference turned out to be. Throws while it can't be read. */
+  private async savedRecord(p: CommandPendingReference, id: string): Promise<FoundSaved> {
+    try {
+      if (p.action === 'resource-create') {
+        const { resource } = await this.api.getResource(id, this.controller?.signal);
+        return { name: resource.name, record: resource };
+      }
+      const b = await this.api.get(id, this.controller?.signal);
+      return { name: 'Report ' + b.incident.ref, record: b };
+    } catch (e) {
+      if (e instanceof ApiError && [403, 404].includes(e.status)) return { name: '', record: null };
+      throw e;
+    }
+  }
+  /** Says a new report or team was saved, by its number or name, with a way to it; the page keeps the words after the toast. */
+  private tellSaved(p: CommandPendingReference, name: string, id: string | null) {
+    const text =
+        (name || 'Your ' + commandActionWords(p)) +
+        ', sent ' +
+        this.time(p.started_at) +
+        ', was saved.' +
+        (id ? '' : ' It can’t be opened with your access.'),
+      view = p.action === 'resource-create' ? 'resource-edit' : 'incident';
+    this.toasts.success(
+      text,
+      id ? { label: 'Open it', run: () => void this.router.navigate(this.link(view, id)).catch(() => {}) } : undefined,
+    );
+    this.notice.set(text);
   }
   /** The server had no record of the action when asked (UI review FE-02 / BE-01). */
   readonly notSavedYet = signal(false);
   /** Clears an unconfirmed action the server said it has not saved, so other actions open again. */
   discardPending() {
     const p = this.pending();
-    if (!p || this.writing() || this.checking()) return;
-    try {
-      this.dropPending(p.client_uuid);
-    } catch {
-      this.pendingStorageError.set(true);
-      return;
+    if (!p || this.writing() || this.checking() || !this.settlePending(p.client_uuid)) return;
+    // The report's own boxes open again, with what was written meanwhile under what they said.
+    if (p.action === 'create' && this.meanwhile().trim()) {
+      this.fields.update((f) => ({ ...f, description: this.withMeanwhile(f.description) }));
+      this.meanwhile.set('');
     }
     this.toasts.info('Your ' + commandActionWords(p) + ' was discarded. You can do it again.');
   }
@@ -1738,10 +1826,22 @@ export class LiveCommandPage {
   /** What the card's action holds back, named by its record (QA flow 05: other records stay open). */
   pendingHold(p: CommandPendingReference) {
     if (p.ref) return 'Actions on ' + p.ref + ' wait until you check; other incidents stay open.';
-    if (p.target === null)
-      return p.action === 'resource-create' ? 'New resources wait until you check.' : 'New staff intakes wait until you check.';
+    if (p.target === null) return 'You can’t add another ' + (p.action === 'resource-create' ? 'one' : 'report') + ' until you check.';
     return 'Actions on that record wait until you check; other records stay open.';
   }
+  /**
+   * RG4h (25 Dec 2026): the caller is still on the line while a new report waits for its answer. Its boxes stay locked, so
+   * nothing typed there ends up in a second report; what else they say is written here, and opens with the report once it
+   * is saved (or goes back on the form when it was not).
+   */
+  readonly meanwhile = signal('');
+  writesOn(p: CommandPendingReference) {
+    return p.action === 'create' && this.view === 'intake' && (this.sent?.uuid === p.client_uuid || this.intakeBlank());
+  }
+  private withMeanwhile(description: string) {
+    return [(description ?? '').trim(), this.meanwhile().trim()].filter(Boolean).join('\n');
+  }
+  private readonly typedKeep = inject(TypedKeep);
   private sweeping = false;
   /**
    * QA flow 05 (10 Dec 2026): on page load, asks the server about actions an earlier visit left unconfirmed for more than
@@ -1757,11 +1857,15 @@ export class LiveCommandPage {
     this.sweeping = true;
     try {
       for (const p of old) {
-        let found: boolean;
+        let found: boolean,
+          made = null as ({ id: string } & FoundSaved) | null;
         try {
           const reply = await this.api.commandResult(p.client_uuid);
           if (reply?.found !== true && reply?.found !== false) continue;
           found = reply.found;
+          // R2: a new report or team is told by its number, with a way to it; not read yet, it stays on its card.
+          if (reply.found && p.target === null && reply.result_id)
+            made = { id: reply.result_id, ...(await this.savedRecord(p, reply.result_id)) };
         } catch {
           continue;
         }
@@ -1773,7 +1877,8 @@ export class LiveCommandPage {
         } catch {
           continue;
         }
-        if (found) this.toasts.success('Your ' + commandActionWords(p) + ' was saved.');
+        if (made) this.tellSaved(p, made.name, made.record ? made.id : null);
+        else if (found) this.toasts.success('Your ' + commandActionWords(p) + ' was saved.');
         else
           this.toasts.info(
             'Your ' +
@@ -1792,6 +1897,7 @@ export class LiveCommandPage {
     if (!p || !this.canRetry(p) || !this.retryTask || this.busy() || this.writing() || this.checking() || !this.canView()) return;
     this.notSavedYet.set(false);
     await this.retryTask();
+    await this.validateSaved();
   }
   readonly actor = computed(() =>
     JSON.stringify([
@@ -2111,7 +2217,8 @@ export class LiveCommandPage {
   private queueCycle = 0;
   /** The queue read in flight (the look's baseline or a refresh); only one runs at a time. */
   private queueRead: object | null = null;
-  private readonly refresher = new AutoRefresh(() => this.poll());
+  /** R1 (25 Dec 2026): the two pages that sound the alert also look while another tab is in front; an incident's pages pause. */
+  private readonly refresher = new AutoRefresh(() => this.poll(), AUTO_REFRESH, this.view === 'queue' || this.view === 'command');
   markSeen() {
     for (const c of this.arrivals()) this.seenCases.add(c.id);
     this.arrivals.set([]);
@@ -2862,6 +2969,7 @@ export class LiveCommandPage {
       // The center admission's own form sits on Response and Closure: what is on it is typed work too, once something is
       // the person's own (it picks the only transport by itself).
       admission: admissionTyped(this.admissionDraft()) ? this.admissionDraft() : emptyAdmissionDraft(),
+      meanwhile: this.meanwhile(),
       public_message: this.publicMessage(),
       review: { decision: this.reviewDecision(), reason: this.reviewReason() },
       // The queue and the teams' page narrow their lists with these same fields: only the forms count them.
@@ -2877,6 +2985,9 @@ export class LiveCommandPage {
       shift: this.shiftOpen() ? { source: this.shiftSource(), ticks: this.shiftTicks() } : null,
     }),
     write: (v) => {
+      // Its form opens with it: it is closed when the report opens.
+      if (this.view === 'incident' && (v.edit_reason || JSON.stringify(v.fields) !== JSON.stringify(this.fields())))
+        this.correcting.set(true);
       this.fields.set(v.fields);
       this.editReason.set(v.edit_reason);
       this.triage.set(v.triage);
@@ -2888,9 +2999,12 @@ export class LiveCommandPage {
       this.cancelReason.set(v.dispatch.cancel_reason);
       this.response.set(v.response);
       this.handoffDraft.set(v.handoff);
+      // 25 Dec 2026: with the office comes its staff list; without it "Who receives it" said the office has nobody set up.
+      if (v.handoff.destination_office_id) void this.loadReceivers(v.handoff.destination_office_id);
       this.acknowledgement.set(v.acknowledgement);
       this.closure.set(v.closure);
       this.admissionDraft.set(v.admission);
+      this.meanwhile.set(v.meanwhile);
       this.publicMessage.set(v.public_message);
       this.reviewDecision.set(v.review.decision);
       this.reviewReason.set(v.review.reason);
@@ -2903,7 +3017,9 @@ export class LiveCommandPage {
         this.intakeSource.set(v.intake.source);
       }
       if (v.resource) this.resourceFields.set(v.resource);
-      if (v.shift && this.canCheckShift()) {
+      // Its teams have to be on the list: it opens on one barangay, and the check can't be moved to another.
+      const listed = new Set(this.shiftRows().map((r) => r.resource.id));
+      if (v.shift && this.canCheckShift() && Object.keys(v.shift.ticks ?? {}).every((id) => listed.has(id))) {
         // Only what the person changed was kept, so it goes over the check as it opens now.
         const kept = v.shift;
         this.openShift();
@@ -2947,6 +3063,10 @@ export class LiveCommandPage {
     this.outsideReason.set('');
     this.retryTask = null;
     this.retryAvailable.set(false);
+    this.sent = null;
+    this.toValidate = null;
+    this.checking.set(false);
+    this.meanwhile.set('');
     this.readPending();
     this.epoch++;
     this.listSequence++;
@@ -3004,6 +3124,7 @@ export class LiveCommandPage {
     this.handoffAgain.set(false);
     this.handoffTried.set(false);
     this.receiverChoices.set([]);
+    this.receiversUnread.set('');
     // Names still being read stop here: a picker never stays on "Loading staff…".
     this.receiversLoading.set(false);
     this.staffLoading.set(false);
@@ -3039,6 +3160,8 @@ export class LiveCommandPage {
     this.latest.set(null);
     this.latestResource.set(null);
     this.relation.set(null);
+    this.reporterContact.set(null);
+    this.reporterNote.set('');
     this.conflict.set(false);
     this.requiresReload.set(false);
     this.resourceConflict.set(false);
@@ -3148,7 +3271,9 @@ export class LiveCommandPage {
     this.readPending();
     if (this.pendingHere() || this.pendingStorageError()) {
       this.error.set(
-        'An earlier command is unresolved. Use its exact retry if available; a reload or changed draft does not prove it was not recorded.',
+        this.pendingHere()
+          ? 'Your last action is still unconfirmed, so nothing new was sent. Check it at the top of this page first.'
+          : 'This browser doesn’t let the portal store anything, so nothing was sent. Allow this site to store data, then reload the page.',
       );
       return false;
     }
@@ -3571,23 +3696,35 @@ export class LiveCommandPage {
       ...Object.fromEntries([...this.closureMine].map((k) => [k, mine[k]])),
     });
   }
+  /**
+   * The incident's log. The server pages from the oldest, so it is read on to its last page, as a team's history is
+   * (25 Dec 2026: past 25 entries the send-back, the earlier answers, "So far" and who proposed the closure were old or
+   * missing). What the page fills in from the log waits for its newest entries.
+   */
   async loadHistory(more = false) {
     const id = this.bundle()?.incident.id,
       epoch = this.epoch,
       version = this.bundle()?.incident.version;
     if (!id) return;
     try {
-      const r = await this.api.history(id, more ? (this.historyCursor() ?? undefined) : undefined, this.controller?.signal);
-      if (epoch === this.epoch && this.bundle()?.incident.version === version) {
-        this.history.set(more ? [...this.history(), ...r.items] : r.items);
-        if (!more) this.suggestResponse();
-        if (!more) this.refillReturned();
-        this.historyCursor.set(r.next_cursor);
+      const rows = more ? [...this.history()] : [];
+      let cursor = more ? this.historyCursor() : null;
+      for (let i = 0; i < HISTORY_PAGES; i++) {
+        const r = await this.api.history(id, cursor ?? undefined, this.controller?.signal);
+        if (epoch !== this.epoch || this.bundle()?.incident.version !== version) return;
+        rows.push(...r.items);
+        cursor = r.next_cursor;
+        if (!cursor) break;
       }
+      this.history.set(rows);
+      this.historyCursor.set(cursor);
+      if (cursor) return;
+      this.suggestResponse();
+      this.refillReturned();
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        else this.supportingError.set('History unavailable: ' + describeError(e));
+        else this.supportingError.set('The timeline could not be read. ' + describeError(e));
       }
     }
   }
@@ -3605,7 +3742,7 @@ export class LiveCommandPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        else this.supportingError.set('Assignment history unavailable: ' + describeError(e));
+        else this.supportingError.set('The teams sent to this incident could not be read. ' + describeError(e));
       }
     }
   }
@@ -3631,7 +3768,7 @@ export class LiveCommandPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        else this.supportingError.set('Handoff unavailable: ' + describeError(e));
+        else this.supportingError.set('The handover could not be read. ' + describeError(e));
       }
     }
   }
@@ -3838,34 +3975,56 @@ export class LiveCommandPage {
       client_uuid = this.uuid('create', body),
       // FI-4 (24 Dec 2026): "I confirmed it on the call" validates the report as it is saved, then opens Dispatch.
       chain = this.callConfirmed() && this.permission('Verify');
-    let made = null as CommandBundle | null;
     await this.command(
       'create',
       null,
       client_uuid,
       () => this.api.create({ ...body, client_uuid }),
-      (r) => {
-        this.applyCase(r);
-        made = r;
-        this.toasts.success(
-          'Incident report ' + r.incident.ref + ' saved.' + (chain ? '' : ' Validate it next; nothing is dispatched yet.'),
-        );
-        this.error.set('');
-        if (chain) return;
-        // QA (10 Dec 2026): open the new report, so its next step is one click away. FI-4: that is Validate for someone
-        // who can validate (the toast said "Validate it next" but the read-only view opened).
-        const next = r.incident.phase === 'received' && this.permission('Verify') ? 'validate' : 'incident';
-        this.savedNotes.keep({
-          person: this.actor(),
-          incident: r.incident.id,
-          kind: 'create',
-          view: next,
-          text: 'Report ' + r.incident.ref + ' saved. Nothing is dispatched yet.',
-        });
-        void this.router.navigate(this.link(next, r.incident.id)).catch(() => {});
-      },
+      (r) => this.reportSaved(r, chain),
     );
-    if (chain && made) await this.validateFromCall(made);
+    await this.validateSaved();
+  }
+  /** A new report is saved, whether its answer came at once, on a second try or by a check: its number, and what is next. */
+  private reportSaved(r: CommandBundle, confirmed = false) {
+    const i = r.incident,
+      more = this.meanwhile().trim(),
+      // Found by a check later on, a colleague may have gone on with it already.
+      waiting = i.phase === 'received',
+      chain = confirmed && waiting && !more;
+    // RG4h: what else the caller said opens in the report's own form, to look over and save; it is not checked before that.
+    if (more)
+      this.typedKeep.put(this.access.current().id, 'command:incident:' + i.id, [
+        { path: ['fields', 'description'], value: this.withMeanwhile(i.assessment.description) },
+        { path: ['edit_reason'], value: 'The caller said more while the report was being saved.' },
+      ]);
+    this.meanwhile.set('');
+    this.applyCase(r);
+    this.toasts.success(
+      'Incident report ' + i.ref + ' saved.' + (chain || !waiting ? '' : ' Validate it next; nothing is dispatched yet.'),
+    );
+    this.error.set('');
+    if (chain) {
+      this.toValidate = r;
+      return;
+    }
+    // QA (10 Dec 2026): open the new report, so its next step is one click away. FI-4: that is Validate for someone
+    // who can validate (the toast said "Validate it next" but the read-only view opened).
+    const next = waiting && !more && this.permission('Verify') ? 'validate' : 'incident';
+    this.savedNotes.keep({
+      person: this.actor(),
+      incident: i.id,
+      kind: 'create',
+      view: next,
+      text: 'Report ' + i.ref + ' saved.' + (waiting ? ' Nothing is dispatched yet.' : ''),
+    });
+    void this.router.navigate(this.link(next, i.id)).catch(() => {});
+  }
+  /** FI-4: a report confirmed on the call is validated right after it is saved, also when that took a second try or a check. */
+  private toValidate: CommandBundle | null = null;
+  private async validateSaved() {
+    const r = this.toValidate;
+    this.toValidate = null;
+    if (r) await this.validateFromCall(r);
   }
   /** FI-4: the intake's "I confirmed it on the call" tick; only someone who can validate sees it. */
   readonly callConfirmed = signal(false);
@@ -3937,6 +4096,7 @@ export class LiveCommandPage {
     this.callConfirmed.set(false);
     this.callNeedsPicked.set(null);
     this.callFollowUp.set(null);
+    this.meanwhile.set('');
     this.history.set([]);
     this.assignments.set([]);
     this.handoff.set(null);
@@ -4171,7 +4331,7 @@ export class LiveCommandPage {
         (r) => this.resourceSelected(r.resource.id) && [r.resource.lead_person_id, ...r.resource.member_person_ids].includes(id),
       ),
       name = r ? this.people()[r.resource.office_id + '|' + id] : undefined;
-    return name ?? `Roster person ${index + 1} (name unavailable)`;
+    return name ?? `Team member ${index + 1} (name not found)`;
   }
   resourceQuantity(id: string, value: number) {
     this.selectedResources.update((rows) => rows.map((r) => (r.resource_id === id ? { ...r, quantity: value } : r)));
@@ -4775,11 +4935,14 @@ export class LiveCommandPage {
   /** Staff of the receiving office who can confirm a handover (the same list as a team's people). */
   readonly receiverChoices = signal<PersonChoice[]>([]);
   readonly receiversLoading = signal(false);
+  /** Why the names could not be read; '' while they are being read or once they are. Not the same as an office without staff. */
+  readonly receiversUnread = signal('');
   private receiverSequence = 0;
   async loadReceivers(office: string) {
     const sequence = ++this.receiverSequence,
       epoch = this.epoch;
     this.receiverChoices.set([]);
+    this.receiversUnread.set('');
     if (!office) return;
     this.receiversLoading.set(true);
     try {
@@ -4790,8 +4953,10 @@ export class LiveCommandPage {
         r.items.map((p) => ({ id: p.person_id, name: p.name, ...(p.person_id === me ? { note: 'You' } : p.role ? { note: p.role } : {}) })),
       );
       this.people.update((all) => ({ ...all, ...Object.fromEntries(r.items.map((p) => [office + '|' + p.person_id, p.name])) }));
-    } catch {
+    } catch (e) {
       // The picker still takes a typed staff ID.
+      if (epoch === this.epoch && sequence === this.receiverSequence)
+        this.receiversUnread.set('The names of this office’s staff could not be read. ' + describeError(e));
     } finally {
       if (epoch === this.epoch && sequence === this.receiverSequence) this.receiversLoading.set(false);
     }
@@ -4941,8 +5106,9 @@ export class LiveCommandPage {
     this.admissionReview.set(state);
     this.admissionAttested.set(false);
   }
+  /** RG9b: the card itself says why a check-in was refused; the closure being written stays while the report still opens. */
   admissionDenied(error: unknown) {
-    this.handle(error);
+    void this.reportStays(error);
   }
   setClosure<K extends keyof ClosureDraft>(key: K, value: ClosureDraft[K]) {
     this.closure.update((c) => ({ ...c, [key]: value }));
@@ -5412,19 +5578,59 @@ export class LiveCommandPage {
     scope_mismatch: 'The household or family on record is outside the barangays you can see.',
     resolved: 'The household or family is on record. Whether they need extra help isn’t confirmed yet.',
   };
+  /** The server checks a household only for someone who may open Residents › Households, which the MDRRMO's roles don't have. */
+  canCheckHousehold() {
+    const me = this.access.current();
+    return canOpenSub(me, 'residents', 'households') && can(me, 'residents', 'Households', 'View');
+  }
   async resolveRelation() {
     const b = this.bundle(),
       epoch = this.epoch;
-    if (!b || this.busy()) return;
+    if (!b || this.busy() || !this.canCheckHousehold()) return;
     this.busy.set(true);
+    this.relation.set(null);
+    this.reporterNote.set('');
     try {
       const r = await this.api.relation(b.incident.id, this.controller?.signal);
       if (epoch === this.epoch) this.relation.set(r);
     } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
+      if (epoch === this.epoch && (await this.reportStays(e))) this.reporterNote.set(this.relationProblem(e));
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /** Why the household could not be checked, for the line beside the button. */
+  private relationProblem(e: unknown) {
+    if (!(e instanceof ApiError) || e.status !== 403) return 'The household wasn’t checked. ' + describeError(e);
+    return e.code === 'OUT_OF_SCOPE'
+      ? this.relationWords.scope_mismatch
+      : 'Your access doesn’t include Households under Residents, so it can’t be checked here.';
+  }
+  /**
+   * Browser test RG9b (25 Dec 2026): "Check the household on record" emptied the whole report for the MDRRMO. A look-up
+   * beside the report (a household, one photo, a check-in) can be refused while the report itself is still this person's,
+   * so the report is read once more, as for a follow-up person the server refuses (`followerRefusal`). It still opens: only
+   * the look-up says no, and the page stays. It doesn't: the access is gone, and the page clears as always.
+   */
+  private async reportStays(e: unknown): Promise<boolean> {
+    const id = this.bundle()?.incident.id,
+      epoch = this.epoch,
+      lost = (x: unknown) => x instanceof ApiError && [401, 403].includes(x.status);
+    if ((e as Error)?.name === 'AbortError') return false;
+    if (!lost(e)) return true;
+    let why = e;
+    if (id && (e as ApiError).status === 403) {
+      try {
+        await this.api.get(id, this.controller?.signal);
+        return epoch === this.epoch;
+      } catch (own) {
+        // Without an answer about the report itself it stays too: its own next reading says if it is still theirs.
+        if (!lost(own)) return epoch === this.epoch;
+        why = own;
+      }
+    }
+    if (epoch === this.epoch) this.handle(why);
+    return false;
   }
   metadata(id: string) {
     return this.bundle()?.evidence.find((e) => e.id === id) ?? this.metadataCache()[id] ?? null;
@@ -5446,7 +5652,10 @@ export class LiveCommandPage {
     this.originalFailures.update((ids) => [...new Set([...ids, id])]);
     this.reviewAttested.set(false);
     this.resetChecks('review-');
-    this.handle(error);
+    // RG9b: one photo the server refuses doesn't empty the report; its own line says why.
+    if (error instanceof ApiError && error.status === 403)
+      void this.reportStays(error).then((stays) => stays && this.error.set(describeError(error)));
+    else this.handle(error);
   }
   /** E2E (11 Dec 2026): an upload's step and state in words ("Closure · Uploaded"), never "closure · uploaded". */
   uploadLine(job: UploadJob) {
@@ -5494,8 +5703,11 @@ export class LiveCommandPage {
     const bad = policy ? files.filter((f) => !policy.mimes.includes(f.type) || f.size > policy.per_file_bytes) : [];
     if (policy && bad.length) {
       this.error.set(
-        `Not added: ${bad.map((f) => f.name).join(', ')}. Proof can be a JPEG, PNG, WebP, MP4 or PDF file of up to ${Math.round(policy.per_file_bytes / 1048576)} MB.`,
+        `Not added: ${bad.map((f) => f.name).join(', ')}. Proof can be a JPEG, PNG, WebP, MP4 or PDF file of up to ${Math.round(policy.per_file_bytes / 1048576)} MB.` +
+          (bad.some((f) => /\.hei[cf]$/i.test(f.name)) ? ' For an iPhone photo (HEIC), add a screenshot of it instead.' : ''),
       );
+      // RG10b (25 Dec 2026): choosing a file presses no button, so nothing brought these words into view on a phone.
+      this.reveal();
       files = files.filter((f) => !bad.includes(f));
     }
     if (!files.length) return;
@@ -5503,7 +5715,11 @@ export class LiveCommandPage {
       ...rows,
       ...files.map((file) => ({ id: crypto.randomUUID(), file, stage, state: 'pending' as const, message: '' })),
     ]);
+    const epoch = this.epoch;
     await this.uploadPending();
+    // A photo that stayed behind looked as if it was on the report: its card, with the way to send it again, comes into view.
+    if (epoch === this.epoch && this.uploadsLeft().some((j) => files.includes(j.file)))
+      revealPart(this.host, this.injector, '#files-left');
   }
   async uploadPending() {
     const action = this.view === 'response' ? 'Respond' : this.view === 'closure' ? 'Respond' : 'Edit';
@@ -5515,18 +5731,18 @@ export class LiveCommandPage {
         try {
           const policy = this.context()!.media.staff,
             ids = this.stageIds(job.stage);
-          if (job.file.size > policy.per_file_bytes || ids.length >= policy.count || !policy.mimes.includes(job.file.type))
-            throw new Error('This file is not allowed: check the file type, the size limit and the number of files.');
+          if (job.file.size > policy.per_file_bytes || !policy.mimes.includes(job.file.type))
+            throw new Error('This kind of file, or its size, is not allowed.');
+          if (ids.length >= policy.count)
+            throw new Error('Only ' + policy.count + ' files can be added here. Remove one, then press Retry the uploads.');
           const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await job.file.arrayBuffer())))
             .map((b) => b.toString(16).padStart(2, '0'))
             .join('');
           const duplicate = ids.find((id) => this.metadata(id)?.sha256 === hash);
           if (duplicate) {
-            this.uploads.update((rows) =>
-              rows.map((j) =>
-                j.id === job.id ? { ...j, state: 'uploaded', message: 'Exact original already selected; no duplicate upload.' } : j,
-              ),
-            );
+            // The same photo picked again: it seemed to do nothing, as an uploaded file's words are not on the page.
+            this.uploads.update((rows) => rows.filter((j) => j.id !== job.id));
+            this.toasts.info(job.file.name + ' is already added here, so it was not added a second time.');
             continue;
           }
           const file = await this.api.upload(job.file);
@@ -6114,7 +6330,8 @@ export class LiveCommandPage {
       if (epoch === this.epoch) this.people.update((all) => ({ ...all, [key]: p.name, [office_id + '|' + p.person_id]: p.name }));
     } catch (e) {
       if (epoch === this.epoch) {
-        if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+        // RG9b: a name the server doesn't give is said beside that person; it never empties the page.
+        if (e instanceof ApiError && e.status === 401) this.handle(e);
         else this.notFound.update((all) => ({ ...all, [key]: 'Not found in this office: ' + describeError(e) }));
       }
     } finally {
@@ -6389,7 +6606,7 @@ export class LiveCommandPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-        else this.supportingError.set('Resource history unavailable: ' + describeError(e));
+        else this.supportingError.set('Its history could not be read. ' + describeError(e));
       }
     }
   }

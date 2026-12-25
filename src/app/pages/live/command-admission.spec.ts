@@ -195,16 +195,25 @@ describe('transport admission coded adapter boundary', () => {
     expect(p.reference()).toBe('');
     expect(p.selected()).toEqual([]);
   });
-  it('clears source preview and reports current denial without a local success path', async () => {
+  it('25 Dec 2026: a check-in the server refuses leaves the form as it was, with nothing to confirm, and tells the page', async () => {
     const { p, api } = await setup();
     await inspect(p, api);
-    let denied: unknown;
-    p.denied.subscribe((e) => (denied = e));
-    api.get.mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'revoked'));
+    p.setAssociation('Synthetic trip sheet');
+    const denied = vi.fn();
+    p.denied.subscribe(denied);
+    api.get.mockRejectedValue(new ApiError(403, 'OUT_OF_SCOPE', 'x'));
+    await p.load(true);
+    expect(p.preview()).toBeNull();
+    expect(p.canConfirm()).toBe(false);
+    expect(p.formOpen()).toBe(true);
+    expect(p.association()).toBe('Synthetic trip sheet');
+    expect(p.error()).not.toBe('');
+    expect(denied).toHaveBeenCalledTimes(1);
+    // A session that ended shows nothing more here; the page empties the form.
+    api.get.mockRejectedValue(new ApiError(401, 'SESSION_REVOKED', 'x'));
     await p.load(true);
     expect(p.context()).toBeNull();
-    expect(p.reference()).toBe('');
-    expect(denied).toBeInstanceOf(ApiError);
+    expect(denied).toHaveBeenCalledTimes(2);
   });
   it('requires a reason and a new attestation for append-only correction', async () => {
     const { p, api } = await setup();
