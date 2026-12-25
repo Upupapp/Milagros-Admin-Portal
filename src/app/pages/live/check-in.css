@@ -183,8 +183,6 @@ h2 .fine {
   align-items: center;
   gap: var(--s-3);
   cursor: pointer;
-  /* A name with nothing under it was 20 pixels high: too thin for a finger. */
-  min-height: var(--ctl-sm);
 }
 .who {
   flex: 1;
