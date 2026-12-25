@@ -126,6 +126,8 @@ async function setup(
     cycleFails?: ApiError;
     disasters?: boolean;
     superAdmin?: boolean;
+    /** Every relief program was read; false after a failed read. */
+    complete?: boolean;
   } = {},
 ) {
   const who = { ...person(opts.actions ?? ['View', 'Manage relief catalogue']), superAdmin: !!opts.superAdmin };
@@ -156,7 +158,12 @@ async function setup(
       cycle({ ...(opts.op ?? {}), version: b.expected_version + 1, archived_at: on ? '2026-12-22T01:00:00Z' : null }),
     ),
   };
-  const rows = signal<CurrentRoundRow[] | null>(opts.rows ?? [round('Sample food packs'), round('Other program', 'other-op')]);
+  const current = {
+    rows: signal<CurrentRoundRow[] | null>(opts.rows ?? [round('Sample food packs'), round('Other program', 'other-op')]),
+    summaries: signal(opts.summaries ?? []),
+    complete: signal(opts.complete ?? true),
+    load: vi.fn().mockResolvedValue(undefined),
+  };
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -166,10 +173,7 @@ async function setup(
       { provide: ReliefApi, useValue: api },
       { provide: ReliefIntakeApi, useValue: { queue } },
       { provide: DisastersApi, useValue: disasters },
-      {
-        provide: CurrentRound,
-        useValue: { rows, summaries: signal(opts.summaries ?? []), complete: signal(true), load: vi.fn().mockResolvedValue(undefined) },
-      },
+      { provide: CurrentRound, useValue: current },
     ],
   });
   const fixture = TestBed.createComponent(ReliefOperationDetailPage);
@@ -183,7 +187,7 @@ async function setup(
     () => render(),
   );
   render();
-  return { fixture, el, api, render, queue, disasters };
+  return { fixture, el, api, render, queue, disasters, current };
 }
 
 describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => {
@@ -226,6 +230,16 @@ describe('a relief operation’s own page (redesign brief, 21 Dec 2026)', () => 
     expect(figs).toEqual(['3', '2', '1']);
     // An older server names no request's operation: no Handed out, nothing asked.
     expect(x.queue).not.toHaveBeenCalled();
+  });
+
+  it('says when the relief programs could not be read, instead of None now, and reads them again (25 Dec 2026)', async () => {
+    const x = await setup({ rows: [], complete: false, superAdmin: true }),
+      gets = x.el.querySelector('section[aria-labelledby="op-programs"]')!;
+    expect(gets.textContent).toContain('The relief programs could not all be read, so this can’t show everything families get.');
+    expect(gets.textContent).not.toContain('No program gives relief in it yet');
+    x.current.load.mockClear();
+    [...gets.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Try again')!.click();
+    expect(x.current.load.mock.calls).toEqual([[true]]);
   });
 
   it('D2 (25 Dec 2026): says that no program gives relief in it only to the Super Admin, who is sent every program', async () => {

@@ -56,7 +56,9 @@ export class CurrentRound {
       same = who === this.owner;
     if (same && !force) {
       if (this.loading) return this.loading;
-      if (this.rows() && Date.now() - this.readAt < FRESH_MS) return Promise.resolve();
+      // A read that failed is no answer: the next page that opens asks again, not only after five minutes.
+      const answered = !!this.rows()?.length || this.complete();
+      if (answered && Date.now() - this.readAt < FRESH_MS) return Promise.resolve();
     }
     if (!same) {
       this.owner = who;

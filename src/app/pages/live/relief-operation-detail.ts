@@ -133,9 +133,12 @@ import { printSheet } from '../../core/print';
                     </li>
                   }
                 </ul>
-              } @else {
+              } @else if (!programsFailed()) {
                 <!-- D2 (25 Dec 2026): only the Super Admin is sent every program, so only they read that there is none. -->
                 <p class="rhint">{{ ownOnly() ? (open() ? 'No program you can see gives relief in it yet.' : 'None you can see.') : open() ? 'No program gives relief in it yet.' : 'None now.' }}</p>
+              }
+              @if (programsFailed()) {
+                <p class="rnote warn" role="status">The relief programs could not all be read, so this can’t show everything families get. <button type="button" class="rlink" (click)="readPrograms()">Try again</button></p>
               }
             } @else {
               <p class="rhint" role="status">Reading what families get…</p>
@@ -404,6 +407,11 @@ export class ReliefOperationDetailPage {
   readonly gets = computed(() =>
     this.current.rows() ? (getsByOperation(this.current.rows(), this.current.summaries()).get(this.id) ?? []) : null,
   );
+  /** The relief programs, or one of them, could not be read: an empty list doesn't mean that nothing is given here. */
+  readonly programsFailed = computed(() => !!this.current.rows() && !this.current.complete());
+  protected readPrograms() {
+    void this.current.load(true);
+  }
   /** A program can be given an allowance in an open, started operation (a draft takes none; a closed one takes no requests). */
   readonly addable = computed(() => {
     const c = this.op();

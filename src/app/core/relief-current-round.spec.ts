@@ -146,6 +146,16 @@ describe('D3 (25 Dec 2026): the answer belongs to the person it was read for, an
     expect(x.programs).toHaveBeenCalledTimes(3);
   });
 
+  it('asks again at once after a read that failed, so "Now giving" isn’t gone for five minutes', async () => {
+    const x = setup();
+    x.server.down = true;
+    await x.round.load();
+    expect([x.names(), x.round.complete()]).toEqual([[], false]);
+    x.server.down = false;
+    await x.round.load();
+    expect([x.names(), x.round.complete()]).toEqual([['Sample operation A'], true]);
+  });
+
   it('an older read that ends last never replaces the newer answer, and whoever waits for it gets the newer one', async () => {
     const x = setup(),
       answers: ((operation: string) => void)[] = [];

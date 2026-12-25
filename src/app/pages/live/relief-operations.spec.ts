@@ -111,9 +111,17 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       queue?: ReturnType<typeof given>;
       close?: string;
       superAdmin?: boolean;
+      /** Every relief program was read (as CurrentRound says it); false after a failed read. */
+      complete?: boolean;
     } = {},
   ) {
     const me = { ...who, superAdmin: !!opts.superAdmin };
+    const current = {
+      rows: signal<CurrentRoundRow[] | null>(opts.rows ?? []),
+      summaries: signal(opts.summaries ?? []),
+      complete: signal(opts.complete ?? true),
+      load: vi.fn().mockResolvedValue(undefined),
+    };
     const intakesQueue = opts.queue ?? given({});
     const api = {
       cycles: vi.fn().mockResolvedValue({ items, next_cursor: null }),
@@ -132,15 +140,7 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
         { provide: ReliefApi, useValue: api },
         { provide: ReliefIntakeApi, useValue: { queue: intakesQueue } },
         { provide: PinnedDisasters, useValue: { items: signal([{ id: 'ev-ben', name: 'Typhoon Ben' }]), refresh: vi.fn() } },
-        {
-          provide: CurrentRound,
-          useValue: {
-            rows: signal(opts.rows ?? []),
-            summaries: signal(opts.summaries ?? []),
-            complete: signal(true),
-            load: vi.fn().mockResolvedValue(undefined),
-          },
-        },
+        { provide: CurrentRound, useValue: current },
       ],
     });
     if (opts.close) await TestBed.inject(Router).navigateByUrl('/?close=' + opts.close);
@@ -158,7 +158,7 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     const button = (name: string) => [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === name);
     const chip = (start: string) =>
       [...el.querySelectorAll<HTMLButtonElement>('.segbar button')].find((b) => b.textContent?.trim().startsWith(start));
-    return { page: fixture.componentInstance, el, api, render, button, chip, queue: intakesQueue };
+    return { page: fixture.componentInstance, el, api, render, button, chip, queue: intakesQueue, current };
   }
   const closed = { closed_at: '2026-12-20T00:00:00Z', status: 'closed' as const };
 
@@ -553,6 +553,30 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     // Kind and dates are a muted second line under the name, not columns of their own.
     expect(first!.querySelector('td.name .sub')!.textContent).toContain('Regular');
     expect(second!.querySelector('td.gets')!.textContent!.trim()).toBe('None now');
+  });
+
+  it('says that the relief programs could not be read, never None now, and reads them again (25 Dec 2026)', async () => {
+    const x = await setup([op(1, { archived_at: null, status: 'open' })], { superAdmin: true, complete: false });
+    const cell = () => x.el.querySelector('td.gets')!.textContent!.trim();
+    expect(cell()).toBe('Could not be read');
+    expect(x.render()).toContain(
+      'The relief programs could not all be read, so this list can’t show everything families get. A new operation can’t be started yet.',
+    );
+    x.current.load.mockClear();
+    x.button('Try again')!.click();
+    expect(x.current.load.mock.calls).toEqual([[true]]);
+    x.current.rows.set(null);
+    x.render();
+    expect(cell()).toBe('Reading…');
+    x.current.rows.set([]);
+    x.current.complete.set(true);
+    expect(x.render()).not.toContain('could not all be read');
+    expect(cell()).toBe('None now');
+    TestBed.resetTestingModule();
+    // Nothing is listed, and who may start one isn't known: the Super Admin isn't told to ask the Super Admin.
+    const empty = await setup([], { superAdmin: true, complete: false });
+    expect(empty.render()).toContain('No operation is open.');
+    expect(empty.render()).not.toContain('Ask the Super Admin');
   });
 
   describe('D2 (25 Dec 2026): only the Super Admin is sent every office’s operations', () => {
