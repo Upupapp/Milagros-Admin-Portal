@@ -712,6 +712,12 @@ describe('DB-13 Sakuna overview', () => {
     expect(card('Damage & needs')).toContain('Not in your access');
   });
 
+  it('the Relief card counts "batches", the word of the stock card and the Inventory page (25 Dec 2026)', async () => {
+    const { el } = await render();
+    const cards = [...el.querySelectorAll('.card-s')].map((c) => words(c));
+    expect(cards.some((c) => c.includes('Requests pending · 1 batch low'))).toBe(true);
+  });
+
   it('marks the occupancy as sample only while a center’s own record is one: a real head count reads as real (25 Dec 2026)', async () => {
     for (const [samples, marked] of [
       [0, false],

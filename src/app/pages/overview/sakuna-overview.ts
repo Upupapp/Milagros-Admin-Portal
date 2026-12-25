@@ -1504,7 +1504,7 @@ export class SakunaOverview {
           say: r && typeof r.pending_review !== 'number' ? this.pendingReview(r) : '',
           sub: [
             r ? 'Requests pending' : '',
-            st && (st.low_stock_lots || !this.ownRelief()) ? plural(st.low_stock_lots, 'lot low', 'lots low') : '',
+            st && (st.low_stock_lots || !this.ownRelief()) ? plural(st.low_stock_lots, 'batch low', 'batches low') : '',
           ]
             .filter(Boolean)
             .join(' · '),
