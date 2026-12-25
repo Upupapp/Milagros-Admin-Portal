@@ -62,9 +62,9 @@
 } @if (notice()) {
 <p [appDidNote]="notice()" role="status">{{ notice() }}</p>
 } @if (conflict()) {
-<section class="card stack">
+<section class="card stack" data-reveal tabindex="-1">
   <h2>Someone saved a newer version</h2>
-  <p>What you typed is kept. Compare the two, then keep yours or use theirs.</p>
+  <p>Nothing was saved. What you typed is kept. Compare the two, then keep yours or use theirs.</p>
   <button class="btn" [disabled]="busy()" (click)="compare()">Compare with their version</button>
   @if (latest(); as current) { @if (draft(); as local) {
   <section class="stack" aria-label="Assessment conflict comparison">

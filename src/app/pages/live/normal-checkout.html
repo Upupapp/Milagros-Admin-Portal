@@ -8,8 +8,8 @@
 @if(changed();as note){<div class="changed" id="nc-changed" role="alert" tabindex="-1"><b>{{note.title}}</b><span>{{note.text}}</span>@if(note.retry){<button class="btn" type="button" [disabled]="model.busy()||!!model.pending()" (click)="loadNewest()">Try again</button>}</div>}
 @else if(model.error()){<p class="warning" role="alert" data-reveal>{{model.error()}}</p>}
 @if(!canManage()&&!blocked()){<p class="notice">Recording needs your own account with Manage evacuation.</p>}
-@if(model.storageError()){<p role="alert">This browser can’t keep a note of the save, so nothing can be sent. Don’t clear your browser data.</p>}
-@if(model.pending();as p){<section class="card stack"><h2>Check the earlier checkout command</h2><p>{{w(p.kind)}}</p><p>Outcome unresolved; a missing or denied lookup doesn't prove it failed. Nothing is resent.</p>@if(pendingElsewhere()){<a [routerLink]="pendingFamilyRoute()">Open the original family to check its command</a>}@else{<button class="btn" type="button" [disabled]="model.busy()" (click)="recover()">Check status</button>}</section>}
+@if(model.storageError()){<p role="alert">This browser can’t keep a note of the save, so nothing can be sent from here. Open the portal in another browser.</p>}
+@if(unsure()){<section class="card stack" aria-labelledby="nc-unsure"><h2 id="nc-unsure">We could not confirm your last save</h2>@if(pendingElsewhere()){<p>It was for another family. Check that one first.</p><a class="btn" [routerLink]="pendingFamilyRoute()">Open that family</a>}@else{<p>It may have been saved. Check before you record it again. Nothing is sent twice.</p><button class="btn" type="button" [disabled]="model.busy()" (click)="recover()">Check if it was saved</button>}</section>}
 @if(model.current();as c){
 @if(blocked()){
 <section class="card blocked" aria-labelledby="nc-blocked"><span class="bicon" aria-hidden="true"><app-icon name="lock" [size]="40" /></span>
@@ -46,7 +46,7 @@
 <section class="card stack" aria-labelledby="nc-notes"><h2 id="nc-notes"><span class="n">2</span> Notes <span class="fine">optional</span></h2>
 @if(formShown()){
 @if(model.options();as o){
-@if(o.source;as s){@if(s.label_source!=='current_lookup'||s.inventory_status!=='current'){<p class="fine">{{s.label_source==='recorded_snapshot'?'Room name as it was recorded':'Current room name'}}</p>}@if(s.inventory_status==='archived'){<p class="notice">This room is archived; no new room is allocated.</p>}}@else{<p class="notice">Recorded source unresolved; no room is made up.</p>}
+@if(o.source;as s){@if(s.label_source!=='current_lookup'||s.inventory_status!=='current'){<p class="fine">{{s.label_source==='recorded_snapshot'?'Room name as it was recorded':'Current room name'}}</p>}@if(s.inventory_status==='archived'){<p class="notice">This room is archived; no new room is allocated.</p>}}@else{<p class="notice">The room they were recorded in can’t be found.</p>}
 @if(o.authority.status!=='available'){<div class="warning"><ul>@for(r of o.authority.reasons;track $index){<li>{{r.detail}}</li>}</ul><p class="fine">Recording is paused until the counts are checked.</p></div>}
 @for(read of o.counter_reads;track read.centre_id){@if(read.status!=='current'||!read.result){<p class="fine">{{centreName(read.centre_id)}}: count not recorded yet</p>}}
 }

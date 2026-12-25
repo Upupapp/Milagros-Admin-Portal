@@ -9,6 +9,7 @@ import {
   RView,
   approvalEndsNote,
   isReadinessPhysicalExecution,
+  sentByThisPerson,
 } from './centre-readiness-api';
 
 function setup() {
@@ -118,6 +119,27 @@ describe('normal S05 readiness wire contract', () => {
     expect(client.post).toHaveBeenCalledTimes(1);
     expect(client.get).not.toHaveBeenCalled();
     expect(client.post.mock.calls[0][1]).toBe(submit);
+  });
+});
+
+describe('sentByThisPerson (final check D1, 25 Dec 2026)', () => {
+  const sent = (person: string | undefined, user: string | undefined) =>
+    ({
+      actor: { user_id: 'my-account', person_id: 'me', viewing_as: false },
+      declaration: { state: 'submitted', submission: { preparer_person_id: person, preparer_user_id: user } },
+    }) as unknown as RView;
+  it('knows one’s own submission by the staff person or by the account, as the newer server does', () => {
+    expect(sentByThisPerson(sent('me', 'my-account'))).toBe(true);
+    expect(sentByThisPerson(sent('me', 'other-account'))).toBe(true);
+    expect(sentByThisPerson(sent('someone-else', 'my-account'))).toBe(true);
+    expect(sentByThisPerson(sent('someone-else', 'other-account'))).toBe(false);
+  });
+  it('is nobody’s own when nothing was sent, or when the record does not say who looks at it', () => {
+    expect(sentByThisPerson(null)).toBe(false);
+    expect(sentByThisPerson({ ...sent('me', 'my-account'), declaration: null })).toBe(false);
+    expect(sentByThisPerson({ declaration: sent('me', 'my-account').declaration })).toBe(false);
+    const unnamed = sent(undefined, undefined);
+    expect(sentByThisPerson({ ...unnamed, actor: { ...unnamed.actor, user_id: '', person_id: '' } })).toBe(false);
   });
 });
 

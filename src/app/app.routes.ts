@@ -698,7 +698,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'sakuna', sub: 'centre-configuration' },
-        title: 'Original evidence · Milagros Admin',
+        title: 'Evidence files · Milagros Admin',
         loadComponent: () => import('./pages/live/centre-originals').then((m) => m.LiveCentreOriginals),
       },
       { path: 'sakuna/centre-configuration', pathMatch: 'full', redirectTo: 'sakuna/centre-configuration/overview' },

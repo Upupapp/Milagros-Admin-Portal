@@ -1,6 +1,7 @@
 import { plainKey } from '../../core/plain-words';
 import { DidNote } from '../../core/did-note';
 import {
+  ONLY_APPROVER_NOTE,
   OPENING_PLANS,
   hasOpening,
   openingPlanFor,
@@ -20,6 +21,7 @@ import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
 import {
   CentreReadinessApi,
   isReadinessPhysicalExecution,
+  sentByThisPerson,
   RPhysicalExecution,
   RView,
   RMaterial,
@@ -30,6 +32,7 @@ import {
   RDeclaration,
 } from '../../core/centre-readiness-api';
 import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
+import { noAnswer } from '../../core/lost-answer';
 import { plural } from '../../core/overview';
 import { typedWork } from '../../core/typed-work';
 import { Toasts } from '../../core/toast';
@@ -90,10 +93,10 @@ export function readinessNumber(s: string, label = 'This number'): number | null
     throw Error(label + ': enter a whole number, 0 or more, or leave it blank if it isn’t known.');
   return Number(s);
 }
-/** A typed applicability time, always Manila time whatever the browser's zone, as the ISO instant the API takes. */
+/** A typed Applies from or until time, always Manila time whatever the browser's zone, as the ISO instant the API takes. */
 export function localReadinessDate(s: string): string {
   const iso = fromManilaInput(s);
-  if (!iso) throw Error('Enter a valid source applicability date.');
+  if (!iso) throw Error('Enter a full date and time in Applies from, and in Applies until if you know it.');
   return iso;
 }
 /**
@@ -123,13 +126,13 @@ export function readinessDecisionLine(d: Pick<RDeclaration, 'material_version' |
   const what = readinessStateLabel(x.kind) + ' · ' + x.reason + ' · ' + dateTime(x.recorded_at);
   if (x.material_version === d.material_version) return 'Latest decision: ' + what;
   return x.kind === 'approved'
-    ? 'Earlier approval, cancelled when newer material was saved: ' + what
-    : 'Earlier request for changes, answered by newer material: ' + what;
+    ? 'Earlier approval, cancelled when newer details were saved: ' + what
+    : 'Earlier request for changes, answered by newer details: ' + what;
 }
 /** The notice after a recorded command: what was done and what comes next. */
 export function readinessDoneCopy(kind: RReceipt['kind'], state: RDeclaration['state'] | undefined): string {
-  if (kind === 'material') return 'Draft saved. Review sourced material again, then submit it to the MDRRMO.';
-  if (kind === 'submit') return 'Submitted to the MDRRMO for review.';
+  if (kind === 'material') return 'Draft saved. Press Check what will be sent again, then send it for approval.';
+  if (kind === 'submit') return 'Sent for approval to the MDRRMO.';
   if (kind === 'decision') return state === 'approved' ? 'Readiness approved.' : 'Changes requested.';
   return 'Recorded.';
 }
@@ -166,6 +169,8 @@ export function readinessSubmitBlockers(reasons: readonly string[]): string[] {
   return reasons.filter((r) => SUBMIT_BLOCKERS.has(r));
 }
 const localDate = (s: string | null) => (s ? manilaInput(s) : '');
+/** The server said no: nothing was saved. Its "too many records to check" is a 503, and just as sure. */
+const definiteNo = (e: unknown) => !noAnswer(e) || (e instanceof ApiError && e.code === 'READINESS_LOCAL_LIMIT');
 @Component({
   selector: 'app-live-centre-readiness',
   imports: [DidNote, BackLink, NotHere, FormsModule, RouterLink, Icon, TabKeys],
@@ -234,6 +239,7 @@ export class LiveCentreReadiness {
   readonly stateLabel = readinessStateLabel;
   readonly actionLabel = readinessActionLabel;
   readonly reasonLabel = readinessReasonLabel;
+  readonly onlyApprover = ONLY_APPROVER_NOTE;
   readonly plans = OPENING_PLANS;
   readonly planNote = openingPlanNote;
   readonly hasOpening = hasOpening;
@@ -263,12 +269,15 @@ export class LiveCentreReadiness {
       can(this.access.current(), 'sakuna', 'Centre readiness', 'Submit centre readiness') &&
       !!this.detail()?.capabilities.submit,
   );
+  /** Whoever sent the center for approval doesn't decide it: both servers say this person may, and only the newer one refuses. */
+  readonly ownSubmission = computed(() => sentByThisPerson(this.detail()));
   readonly canDecide = computed(
     () =>
       this.privateAllowed() &&
       this.actual() &&
       can(this.access.current(), 'sakuna', 'Centre readiness', 'Approve centre readiness') &&
-      !!this.detail()?.capabilities.approve,
+      !!this.detail()?.capabilities.approve &&
+      !this.ownSubmission(),
   );
   readonly currentSubmission = computed(() => {
     const d = this.detail();
@@ -287,9 +296,9 @@ export class LiveCentreReadiness {
   private readonly reviewMissing = computed(() => {
     const f = this.draft();
     const all: [string, string, boolean][] = [
-      ['source', 'Declaration source', !f.source.trim()],
-      ['source_revision', 'Source version', !f.source_revision.trim()],
-      ['effective', 'Applicable from', !f.effective],
+      ['source', 'Who confirmed this', !f.source.trim()],
+      ['source_revision', 'Version or date of the source', !f.source_revision.trim()],
+      ['effective', 'Applies from', !f.effective],
       ['evidence', 'Evidence', !f.evidence.length],
       ['opening_source', 'Source of the opening counts', !f.opening_source.trim()],
     ];
@@ -359,11 +368,10 @@ export class LiveCentreReadiness {
         )
           throw Error();
         this.pending.set(p);
-        this.notice.set('An earlier command is unresolved. Check its original status before another write.');
       }
     } catch {
       this.storageError.set(true);
-      this.error.set('Save-status protection cannot be read safely. Writes are paused.');
+      this.error.set('The note of your last save couldn’t be read.');
     }
     // Readiness B (owner, 8 Dec 2026): the assigned centers stay listed beside a chosen center.
     const id = this.params()?.get('id');
@@ -408,6 +416,8 @@ export class LiveCentreReadiness {
   }
   private fail(e: unknown) {
     this.error.set(this.errorMessage(e));
+    // It says who decides, not what this person may see: the center and what was typed stay.
+    if (e instanceof ApiError && e.code === 'READINESS_SELF_DECISION') return;
     if (e instanceof ApiError && [401, 403].includes(e.status)) {
       this.clearPrivate();
       this.rows.set([]);
@@ -463,7 +473,7 @@ export class LiveCentreReadiness {
         if (d.capabilities.view_private && this.typed.bringBack())
           this.notice.set('What you typed before is back. Check it, then review it again.');
         if (compare && !d.capabilities.view_private)
-          this.notice.set('Private access is unavailable. Prior source, member and unsaved material have been cleared.');
+          this.notice.set('You can’t see this center’s private details anymore, so they are no longer shown here.');
       }
     } catch (e) {
       if (epoch !== this.epoch) return;
@@ -619,20 +629,20 @@ export class LiveCentreReadiness {
     try {
       const f = this.draft();
       for (const [s, label] of [
-        [f.source, 'Declaration source'],
-        [f.source_revision, 'Source version'],
+        [f.source, 'Who confirmed this'],
+        [f.source_revision, 'Version or date of the source'],
         [f.opening_source, 'Source of the opening counts'],
       ])
         if (s.length > 2000) throw Error(label + ': use 2,000 characters or fewer.');
       const effective = localReadinessDate(f.effective),
         expires = f.expires ? localReadinessDate(f.expires) : null;
-      if (expires && Date.parse(expires) <= Date.parse(effective)) throw Error('A sourced end must be after the start.');
+      if (expires && Date.parse(expires) <= Date.parse(effective)) throw Error('Applies until has to be after Applies from.');
       const evidence = f.evidence.map((id) => {
         const e = d.basis!.evidence.find((e) => e.id === id);
-        if (!e) throw Error('Selected evidence changed. Compare and use the current details.');
+        if (!e) throw Error('The evidence you ticked changed. Press Compare latest center details, then check it again.');
         return { id: e.id, version: e.version };
       });
-      if (!evidence.length) throw Error('Select existing evidence from the current scoped list.');
+      if (!evidence.length) throw Error('Tick at least one piece of evidence.');
       const material: RMaterial = {
         source: f.source,
         source_revision: f.source_revision,
@@ -661,7 +671,7 @@ export class LiveCentreReadiness {
       this.diagnosticCode.set('');
       this.goStep('review');
     } catch (e) {
-      this.error.set(e instanceof Error ? e.message : 'Check the proposed material.');
+      this.error.set(e instanceof Error ? e.message : 'Check what you entered, then try again.');
     }
   }
   savedMatchesReview() {
@@ -672,22 +682,22 @@ export class LiveCentreReadiness {
     );
   }
   /**
-   * Why Submit to MDRRMO is greyed, or '' when it can be sent. Live test D1.19 (24 Dec 2026): it was offered while Why
+   * Why Send for approval is greyed, or '' when it can be sent. Live test D1.19 (24 Dec 2026): it was offered while Why
    * listed what the server then refused it for.
    */
   submitBlock(d: RView): string {
     const s = d.declaration?.state;
     if (!this.canSubmit()) return 'Your access doesn’t include sending readiness to the MDRRMO.';
-    if (!this.savedMatchesReview()) return 'Save, then review the returned draft before submitting.';
-    if (s === 'submitted') return 'This material is already with the MDRRMO.';
-    if (s === 'approved') return 'This material is already approved.';
-    if (s !== 'draft') return 'Change and save the material first: the same material can’t be sent again.';
+    if (!this.savedMatchesReview()) return 'Save the draft first. Then press Check what will be sent again, and send it.';
+    if (s === 'submitted') return 'This is already with the MDRRMO.';
+    if (s === 'approved') return 'This is already approved.';
+    if (s !== 'draft') return 'Change something and save it first: the same details can’t be sent again.';
     if (!d.basis || d.declaration?.material_basis?.basis_hash !== d.basis.basis_hash)
-      return 'The center’s details changed after this was saved. Save it again, then submit.';
+      return 'The center’s details changed after this was saved. Save it again, then send it.';
     const plan = openingPlanProblem(this.reviewed()?.material.opening.intent, d);
     if (plan) return plan;
     const blockers = readinessSubmitBlockers(d.applicability.reasons);
-    return blockers.length ? 'Submit opens once these are fixed: ' + blockers.map((r) => readinessReasonLabel(r, s)).join(' ') : '';
+    return blockers.length ? 'You can send it once these are fixed: ' + blockers.map((r) => readinessReasonLabel(r, s)).join(' ') : '';
   }
   /** Why Approve can't be used for what was sent (live test D3.0: the MDRRMO learned it only from a refusal). */
   approveBlock(d: RView): string {
@@ -792,12 +802,13 @@ export class LiveCentreReadiness {
     const d = this.detail();
     if (!d) return;
     const epoch = this.epoch,
+      key = this.storageKey(),
       p: Pending = { namespace: 'S05-READINESS-1', uuid: crypto.randomUUID(), centre: d.centre.id, kind, actor: this.actor() };
     try {
-      sessionStorage.setItem(this.storageKey(), JSON.stringify(p));
+      sessionStorage.setItem(key, JSON.stringify(p));
     } catch {
       this.storageError.set(true);
-      this.error.set('Save-status protection is unavailable. Nothing was sent.');
+      this.error.set('Nothing was sent.');
       return;
     }
     this.pending.set(p);
@@ -805,41 +816,28 @@ export class LiveCentreReadiness {
     this.error.set('');
     this.diagnosticCode.set('');
     this.notice.set('');
+    let answered = false;
     try {
       const outcome = await send(p);
+      answered = true;
       if (epoch !== this.epoch) return;
       this.accept(outcome, p);
     } catch (e) {
-      if (epoch !== this.epoch) return;
-      // This is the newly generated UUID's first dispatch only; recovery never clears an uncertain marker on rejection.
-      const rejected =
-        e instanceof ApiError &&
-        ([400, 422].includes(e.status) ||
-          (e.status === 403 &&
-            [
-              'MISSING_ACTION',
-              'NO_ACCESS',
-              'OUT_OF_SCOPE',
-              'READINESS_ASSIGNMENT_REQUIRED',
-              'READINESS_ACTUAL_ACTOR',
-              'STAFF_ONLY',
-            ].includes(e.code)) ||
-          (e.status === 409 &&
-            [
-              'VERSION_CONFLICT',
-              'READINESS_MATERIAL_CONFLICT',
-              'READINESS_BASIS_CHANGED',
-              'READINESS_SUBMISSION_CHANGED',
-              'READINESS_RESUBMISSION_REQUIRED',
-              'READINESS_PREPARER_CHANGED',
-              'READINESS_NOT_APPLICABLE',
-              'READINESS_OPENING_EXISTS',
-              'READINESS_OPENING_UNKNOWN',
-              'READINESS_RECONCILIATION_REQUIRED',
-              'READINESS_DECLARATION_REQUIRED',
-            ].includes(e.code)));
+      // Only the answer to this first sending counts; a later check of an unknown result never clears its mark. Whatever
+      // either server refused was not saved, so no mark stays to lock every center in this tab (final check, 25 Dec 2026:
+      // READINESS_SELF_DECISION was missing from a list of known refusals). A refusal that signs the person out, or that
+      // comes once they opened another center, takes its mark away too.
+      const rejected = !answered && definiteNo(e),
+        shown = rejected && this.dropMark(key, p);
+      if (epoch !== this.epoch) {
+        if (!shown) return;
+        // Another center is open by now, with this save marked as unknown: it says how that ended.
+        const centre = this.centreLabel(p.centre);
+        this.notice.set('');
+        this.error.set('Nothing was saved' + (centre ? ' for ' + centre : '') + ': your last save was refused. ' + this.errorMessage(e));
+        return;
+      }
       if (rejected) {
-        this.clearPending();
         if (e instanceof ApiError && e.status === 409) {
           this.conflict.set(true);
           this.error.set(this.errorMessage(e));
@@ -854,14 +852,15 @@ export class LiveCentreReadiness {
                   .map((r) => readinessReasonLabel(r, this.detail()?.declaration?.state))
                   .join(' '),
             );
-          this.notice.set('This was rejected. Your input is kept; compare the latest details and review before trying again.');
+          this.notice.set('Nothing was saved. What you entered is kept: compare the latest center details, then review it again.');
         } else {
           this.fail(e);
-          this.notice.set('This invocation was rejected before commit. Reopen and review after correcting the problem.');
+          this.notice.set('Nothing was saved.');
         }
       } else {
+        // The card of the unconfirmed save, right under this line, says what it means and what to do (C1, 25 Dec 2026).
         this.fail(e);
-        this.notice.set('Action status is unresolved. It will not be sent again automatically. Check the earlier action.');
+        this.error.set('No clear answer came back.');
       }
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
@@ -889,7 +888,7 @@ export class LiveCentreReadiness {
     );
     this.toasts.success(
       o.original.kind === 'submit'
-        ? 'Readiness submitted to the MDRRMO.'
+        ? 'Readiness sent for approval.'
         : o.original.kind === 'decision'
           ? 'Readiness decision recorded.'
           : 'Readiness draft saved.',
@@ -903,6 +902,18 @@ export class LiveCentreReadiness {
       this.storageError.set(true);
     }
   }
+  /** The mark of a refused save goes from the browser, under whoever sent it, and from the page. True when the page showed it. */
+  private dropMark(key: string, p: Pending): boolean {
+    const shown = this.pending()?.uuid === p.uuid;
+    try {
+      const kept = sessionStorage.getItem(key);
+      if (kept && (JSON.parse(kept) as Pending).uuid === p.uuid) sessionStorage.removeItem(key);
+      if (shown) this.pending.set(null);
+    } catch {
+      this.storageError.set(true);
+    }
+    return shown;
+  }
   async recover() {
     const p = this.pending(),
       epoch = this.epoch;
@@ -915,10 +926,11 @@ export class LiveCentreReadiness {
       if (epoch === this.epoch) this.accept(o, p);
     } catch (e) {
       if (epoch === this.epoch) {
+        const unsure = 'We still can’t tell if it was saved. Check again in a moment, and don’t record it again.';
         this.fail(e);
-        this.notice.set(
-          'The original command remains unresolved. Missing or denied lookup does not prove nonexecution; no write is repeated.',
-        );
+        // Someone whose access ended reads that first: it is why the page emptied.
+        if (e instanceof ApiError && [401, 403].includes(e.status)) this.notice.set(unsure);
+        else this.error.set(unsure);
       }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
@@ -952,7 +964,7 @@ export class LiveCentreReadiness {
       this.typed.touch();
     }
     this.notice.set(
-      'Current details loaded. Your input is kept; recheck the evidence, all members and reservations, and the current saved material before reviewing.',
+      'The latest details are loaded and what you entered is kept. Check the evidence and everyone present or expected again before you send it.',
     );
     this.step.set('opening');
   }

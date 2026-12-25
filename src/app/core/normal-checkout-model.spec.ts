@@ -163,7 +163,7 @@ describe('checkout uncertain command recovery', () => {
     expect(posts).toBe(0);
     expect(raw).toBe(JSON.stringify(pending));
     expect(model.pending()?.uuid).toBe(uuid(10));
-    expect(model.error()).toContain('unknown');
+    expect(model.error()).toBe('We still can’t tell if it was saved. Check again in a moment, and don’t record it again.');
     expect(Object.keys(JSON.parse(raw!)).sort()).toEqual([
       'actor',
       'aggregate_id',
@@ -475,7 +475,7 @@ describe('checkout of a walk-in family', () => {
       c.aggregate.owner_user_id = null;
     });
     const m = await ready(f);
-    expect(m.error()).not.toContain('could not be verified');
+    expect(m.error()).toBe('');
     expect(m.current()?.aggregate.owner_user_id).toBeNull();
     await m.save();
     await m.attest('GENERATED manual physical departure verification');
@@ -646,6 +646,7 @@ describe('checkout first-dispatch rejection proof', () => {
       });
     });
     await m.save();
+    expect(m.error()).toBe('Your departure was not recorded.');
     expect(m.pending()).toBeNull();
     expect(f.store.size).toBe(0);
     expect(m.conflict()).toBe(true);
@@ -952,6 +953,39 @@ describe('checkout validated recovery and fresh selection error lifecycle', () =
 function uuidForErrorTest() {
   return '00000000-0000-4000-8000-000000009999';
 }
+
+describe('C1 (25 Dec 2026): what staff read when something did not finish', () => {
+  it('a lost save, a check that can’t tell yet and a failed read each say what happened and what to do next', async () => {
+    const f = checkoutFixture(),
+      m = await ready(f);
+    f.loseResponse();
+    await m.save();
+    expect(m.error()).toBe('No clear answer came back.');
+    vi.spyOn(f.api, 'receipt').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    await m.recover();
+    expect(m.pending()).not.toBeNull();
+    expect(m.error()).toBe('We still can’t tell if it was saved. Check again in a moment, and don’t record it again.');
+    await m.recover();
+    expect(m.pending()).toBeNull();
+    expect(m.error()).toBe('');
+    // Nothing was being saved: only the newest records could not be read.
+    vi.spyOn(f.api, 'current').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    await m.reviewOptions();
+    expect(m.error()).toBe('The newest records couldn’t be read. Check your connection, then try again.');
+    m.destroy();
+  });
+  it('a family that never opened says so, and someone without access reads who to ask', async () => {
+    const f = checkoutFixture(),
+      m = f.model();
+    vi.spyOn(f.api, 'current').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    await m.initialize(f.actor, f.aggregateId);
+    expect(m.error()).toBe('This family’s records couldn’t be read. Check your connection, then reload this page.');
+    vi.spyOn(f.api, 'current').mockRejectedValueOnce(new ApiError(403, 'NO_ACCESS', 'server words'));
+    await m.initialize(f.actor, f.aggregateId);
+    expect(m.error()).toBe('You don’t have access to this family’s record now. Ask the Super Admin if you should.');
+    m.destroy();
+  });
+});
 
 describe('the newest records after a refused departure (Kim, 17 Dec 2026)', () => {
   it('drops people who already left, keeps the others chosen, and unlocks', async () => {

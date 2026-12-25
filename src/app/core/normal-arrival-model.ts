@@ -321,7 +321,7 @@ export class NormalArrivalModel {
       }
     } catch {
       this.storageError.set(true);
-      this.error.set('Saved command status cannot be read safely. New writes are paused.');
+      this.error.set('The note of your last save couldn’t be read.');
     }
     await this.refresh();
   }

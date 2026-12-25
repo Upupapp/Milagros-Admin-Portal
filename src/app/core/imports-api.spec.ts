@@ -134,6 +134,21 @@ describe('ImportsApi (historical imports)', () => {
       expect(canImportSakuna(person({ sakuna }))).toBe(false);
   });
 
+  it('D4 (25 Dec 2026): someone limited to some barangays never imports: an upload covers every barangay', () => {
+    const tabs: Person['tabs'] = {
+      residents: { subs: ['resident-registry'], items: { 'Resident registry': ['View', 'Import residents'] } },
+      tulong: { subs: ['applications'], items: { 'Medical AICS': ['View', 'Import past records'] } },
+      sakuna: { subs: ['reports-and-executive'], items: { 'Reports & executive': ['View', 'Import records'] } },
+    };
+    const may = (scope: Person['scope']) =>
+      [canImportResidents, canImportTulong, canImportSakuna].map((f) => f({ ...person(tabs), scope }));
+    expect(may('lgu')).toEqual([true, true, true]);
+    expect(may(['Tawad', 'Bacolod'])).toEqual([false, false, false]);
+    expect(may([])).toEqual([false, false, false]);
+    // Linking a record that is already in stays with its programme's action, as before.
+    expect(canLinkImported({ ...person(tabs), scope: ['Tawad'] }, 'Medical AICS')).toBe(true);
+  });
+
   it('adds the import actions to the catalog and gives them to the MSWDO head and the whole MDRRMO', () => {
     expect(tabByKey('residents')!.actions).toContain('Import residents');
     expect(tabByKey('tulong')!.actions).toContain('Import past records');

@@ -346,21 +346,34 @@ export class NormalCheckoutModel {
       }
     } catch {
       this.storageError.set(true);
-      this.error.set('Saved command status cannot be read safely. New writes are paused.');
+      this.error.set('The note of your last save couldn’t be read.');
     }
     await this.refresh();
   }
-  private fail(e: unknown) {
-    const detail = e instanceof ApiError ? (e.details as { reason?: { reasons?: unknown }; reasons?: unknown } | undefined) : undefined;
-    const actionable = detail?.reason?.reasons ?? detail?.reasons;
-    this.error.set(
-      e instanceof ApiError && e.status === 404
-        ? 'Original status remains unknown. Keep this command reference and check again; do not resend.'
-        : 'Checkout could not be verified. Review access, source and current records before proceeding.',
+  /**
+   * What staff read when something didn't finish (C1, 25 Dec 2026): records that couldn't be read, a save with no clear
+   * answer (its card on the page says what to do), or a check that can't tell yet.
+   */
+  private unfinished(doing: 'read' | 'save' | 'check', refused: boolean): string {
+    if (doing === 'check') return 'We still can’t tell if it was saved. Check again in a moment, and don’t record it again.';
+    if (doing === 'save' && this.pending()) return 'No clear answer came back.';
+    const why = refused ? 'You don’t have access to this family’s record now. Ask the Super Admin if you should.' : '';
+    if (doing === 'save') return why ? 'Your departure was not recorded. ' + why : 'Your departure was not recorded.';
+    return (
+      why ||
+      (this.current()
+        ? 'The newest records couldn’t be read. Check your connection, then try again.'
+        : 'This family’s records couldn’t be read. Check your connection, then reload this page.')
     );
+  }
+  private fail(e: unknown, doing: 'read' | 'save' | 'check' = 'read') {
+    const detail = e instanceof ApiError ? (e.details as { reason?: { reasons?: unknown }; reasons?: unknown } | undefined) : undefined;
+    const actionable = detail?.reason?.reasons ?? detail?.reasons,
+      refused = e instanceof ApiError && [401, 403].includes(e.status);
+    this.error.set(this.unfinished(doing, refused));
     if (reasons(actionable) && Array.isArray(actionable) && actionable.length)
       this.error.update((v) => v + ' ' + actionable.map((r) => r.detail).join(' '));
-    if (e instanceof ApiError && [401, 403].includes(e.status)) {
+    if (refused) {
       this.beforeClear();
       this.clear();
     }
@@ -759,7 +772,7 @@ export class NormalCheckoutModel {
     } catch (e) {
       if (epoch === this.epoch) {
         if (!dispatched) this.storageError.set(true);
-        this.fail(e);
+        this.fail(e, 'save');
       }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
@@ -886,7 +899,7 @@ export class NormalCheckoutModel {
       const o = await this.api.receipt(p.uuid, this.controller.signal);
       if (epoch === this.epoch) await this.accept(o, p);
     } catch (e) {
-      if (epoch === this.epoch) this.fail(e);
+      if (epoch === this.epoch) this.fail(e, 'check');
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }

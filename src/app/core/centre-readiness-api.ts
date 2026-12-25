@@ -214,6 +214,18 @@ export interface RView {
   };
   server_time: string;
 }
+/**
+ * Nobody approves their own work (owner): the person looking at this center is the one who sent it for approval, so
+ * another approver decides it (final check, 25 Dec 2026). The older server accepts their own decision and the newer one
+ * answers 403 READINESS_SELF_DECISION, so every page that offers the decision asks here first. Matched as the newer
+ * server does: by the staff person, or by the account that is signed in.
+ */
+export function sentByThisPerson(v: Partial<Pick<RView, 'actor' | 'declaration'>> | null | undefined): boolean {
+  const sent = v?.declaration?.submission,
+    me = v?.actor;
+  if (!sent || !me) return false;
+  return (!!me.person_id && sent.preparer_person_id === me.person_id) || (!!me.user_id && sent.preparer_user_id === me.user_id);
+}
 export interface ROutcome {
   original: RReceipt;
   current: RView;

@@ -605,6 +605,7 @@ describe('S05-A1 connected center screens', () => {
     page.save();
     await vi.waitFor(() => expect(page.busy()).toBe(false));
     expect(page.readRequired()).toBe(true);
+    expect(page.notice()).toBe('Saved, but the center couldn’t be read again. Press Read the saved center before you change anything else.');
     expect(page.receipt()?.version).toBe(2);
     page.save();
     expect(api.edit).toHaveBeenCalledTimes(1);
@@ -1037,6 +1038,8 @@ describe('center page: Readiness sends what Setup holds', () => {
       declaration: { ...sent.declaration, submission: { ...sent.declaration.submission, preparer_person_id: 'actor' } },
     });
     expect(p.ownSubmission()).toBe(true);
+    // The card says who decides and how to go on, never "Review it to approve" (D1, 25 Dec 2026).
+    expect(p.readySub()).toContain('You sent this, so another approver decides it. If you are its only approver, ask the center’s manager');
     // Data review (24 Dec 2026): the one who sent it neither approves nor asks for changes (403 READINESS_SELF_DECISION).
     decide.mockClear();
     p.openReview();
@@ -1418,6 +1421,19 @@ describe('Edge case N28 (25 Dec 2026): the profile box asks before typed changes
     expect(page.dialog()).toBe('');
     expect(page.draft().name).toBe('Sample center');
     expect(page.typed.dirty()).toBe(false);
+  });
+  it('A3 (25 Dec 2026): a save stopped by someone else’s takes the reader to its card, which says nothing was saved', async () => {
+    const { page, api, dlg, type, fixture } = await box();
+    api.edit.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
+    type('Sample center B');
+    button(dlg()!, 'Save privately').click();
+    await until(() => page.conflict() && !page.busy());
+    fixture.detectChanges();
+    const card = document.activeElement!;
+    expect(dlg()!.contains(card)).toBe(true);
+    expect(card.querySelector('h2')?.textContent).toBe('Someone saved a newer version');
+    expect(card.textContent).toContain('Nothing was saved.');
+    expect(page.draft().name).toBe('Sample center B');
   });
   it('leaving the page asks too, and a save leaves nothing to ask about', async () => {
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);

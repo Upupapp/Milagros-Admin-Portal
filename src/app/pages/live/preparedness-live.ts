@@ -827,6 +827,8 @@ export class LivePreparednessPage {
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         // The card says it, with both ways on; "Reload it and try again" above it would contradict that.
         this.conflict.set(true);
+        // A3 (25 Dec 2026): it is at the top of the page, above the step whose button was pressed.
+        revealAlert(this.host, this.injector);
         return;
       }
       this.refuse(kind, preparednessError(e, this.labels()));

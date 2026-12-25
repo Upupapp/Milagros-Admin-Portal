@@ -203,7 +203,7 @@ describe('connected originals recovery privacy and command boundaries', () => {
     f.detectChanges();
     expect(f.nativeElement.textContent).toContain('Synthetic unavailable correction');
     expect(f.nativeElement.textContent).not.toContain('actual-user');
-    expect(f.nativeElement.textContent).toContain('Unavailable now');
+    expect(f.nativeElement.textContent).toContain('can’t be opened now');
   });
   it('selects and hashes bytes locally without reserving', async () => {
     const f = await create(),
@@ -279,7 +279,7 @@ describe('connected originals recovery privacy and command boundaries', () => {
     await c.transfer();
     expect(c.uploaded()).toBeNull();
     expect(c.pending()?.uuid).toBe(uuid);
-    expect(c.notice()).toContain('do not replace it');
+    expect(c.notice()).toContain('We could not confirm the upload.');
   });
   it('committed upload stays recoverable until attach reference is safely retained', async () => {
     sessionStorage.setItem(key, JSON.stringify(minimal));
@@ -339,11 +339,11 @@ describe('connected originals recovery privacy and command boundaries', () => {
   it('successful current reads replace the cleared-cache status and preserve readonly behavior', async () => {
     const f = await create(),
       c = f.componentInstance;
-    expect(c.phase()).toBe('Current saved evidence rechecked');
+    expect(c.phase()).toBe('ready');
     await c.refresh();
-    expect(c.phase()).toBe('Current saved evidence rechecked');
+    expect(c.phase()).toBe('ready');
     f.detectChanges();
-    expect(f.nativeElement.querySelector('[role=status]').textContent).toContain('Current saved evidence rechecked');
+    expect(f.nativeElement.querySelector('[role=status]').textContent).toContain('This evidence is up to date on this page.');
     for (const k of ['reserve', 'cancel', 'transfer', 'link']) expect(api[k]).not.toHaveBeenCalled();
   });
   for (const raw of ['{broken', 'null', '{"uuid":"bad"}'])
@@ -357,7 +357,7 @@ describe('connected originals recovery privacy and command boundaries', () => {
       expect(api.reserve).not.toHaveBeenCalled();
       expect(sessionStorage.getItem(key)).toBe(raw);
       f.detectChanges();
-      expect(f.nativeElement.textContent).toContain('Recovery reference unavailable or corrupt');
+      expect(f.nativeElement.textContent).toContain('no new upload can be started here');
     });
   it('unreadable storage fails closed without deletion', async () => {
     const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
@@ -406,7 +406,7 @@ describe('connected originals recovery privacy and command boundaries', () => {
     await c.recover();
     expect(c.pending()).toBeNull();
     expect(sessionStorage.getItem(key)).toBeNull();
-    expect(c.notice()).toContain('does not mean physical bytes were erased');
+    expect(c.notice()).toBe('This upload was canceled, so the evidence has no file from it. You can start a new one.');
     expect(api.cancel).not.toHaveBeenCalled();
   });
   it('committed recovery keeps reference until distinct attach and clears private caches on offline', async () => {
@@ -445,7 +445,7 @@ describe('connected originals recovery privacy and command boundaries', () => {
     f.detectChanges();
     expect(c.bundle()?.private_fields).toBe('withheld');
     expect(c.writable()).toBe(false);
-    expect(f.nativeElement.textContent).toContain('uploader and event history are withheld');
+    expect(f.nativeElement.textContent).toContain('You can’t see this evidence’s files');
     expect(f.nativeElement.textContent).not.toContain('This is not a statement that no original exists');
   });
   it('late current reads cannot restore private state after context failure', async () => {
@@ -473,6 +473,44 @@ describe('connected originals recovery privacy and command boundaries', () => {
     expect(c.uploaded()).toBeNull();
     expect(c.reason).toBe('');
     expect(c.ctx()).toBeNull();
+  });
+  // C2 (25 Dec 2026): "Reserve target → single transfer…", and "Abort transport" that went grey while the file was checked.
+  it('C2: the steps read in plain words, and Stop works from the first byte until the file is checked', async () => {
+    let sent!: (loaded: number, total: number) => void, stopped!: AbortSignal;
+    api.transfer.mockImplementation(
+      (_t: unknown, _id: string, _file: File, progress: typeof sent, signal: AbortSignal) =>
+        new Promise((_done, no) => {
+          sent = progress;
+          stopped = signal;
+          signal.addEventListener('abort', () => no(new DOMException('Stopped', 'AbortError')));
+        }),
+    );
+    const f = await create(),
+      c = f.componentInstance,
+      el = f.nativeElement as HTMLElement;
+    const button = (name: string) => Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === name)!;
+    await select(c);
+    f.detectChanges();
+    button('Start the upload').click();
+    await vi.waitFor(() => expect(c.canTransfer()).toBe(true));
+    f.detectChanges();
+    expect(button('Stop').disabled).toBe(true);
+    button('Upload the file').click();
+    f.detectChanges();
+    expect(button('Stop').disabled).toBe(false);
+    sent(5, 5);
+    f.detectChanges();
+    expect(el.textContent).toContain('Uploaded. The file is being checked…');
+    expect(button('Stop').disabled).toBe(false);
+    button('Stop').click();
+    expect(stopped.aborted).toBe(true);
+    await vi.waitFor(() => expect(c.busy()).toBe(false));
+    f.detectChanges();
+    expect(el.textContent).toContain('We could not confirm the upload.');
+    expect(button('Check if it was uploaded').disabled).toBe(false);
+    expect(button('Cancel this upload').disabled).toBe(false);
+    for (const word of ['bytes', 'transfer', 'intent', 'serialized', 'reference', 'Original'])
+      expect(el.textContent!.toLowerCase()).not.toContain(word.toLowerCase());
   });
   it('refuses mismatched intent identity without clearing pending storage', async () => {
     sessionStorage.setItem(key, JSON.stringify(minimal));

@@ -50,6 +50,19 @@ describe('Sakuna FAQ content', () => {
     expect(FAQ_ITEMS.map(({ item }) => [item.q, ...item.a, item.where].join(' ')).filter((t) => /practice/i.test(t))).toEqual([]);
   });
 
+  it('C4 (25 Dec 2026): names no sample tool, and answers in everyday words', () => {
+    const texts = FAQ_ITEMS.map(({ item }) => [item.q, ...item.a, item.where].join(' '));
+    // The sample tools have no link anywhere, so an answer that points to one leads nowhere.
+    expect(texts.filter((t) => /\bsample\b|evacuation planning|planning fit/i.test(t))).toEqual([]);
+    const system = /deduplicated|event field|device fix|binding evidence|past cutoff|hidden scope|ledger group/i;
+    expect(texts.filter((t) => system.test(t))).toEqual([]);
+    const all = texts.join(' ');
+    expect(all).toContain('A check-in does not say which disaster it was for, so check that yourself.');
+    // The page for original files is called Evidence files.
+    expect(all).toContain('Evidence files');
+    expect(all).not.toContain('Original evidence');
+  });
+
   it('carries the notes the owner named', () => {
     const all = FAQ_ITEMS.map(({ item }) => item.a.join(' ')).join(' ');
     for (const note of [

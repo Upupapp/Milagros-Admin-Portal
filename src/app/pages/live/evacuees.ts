@@ -66,7 +66,7 @@ import { SAKUNA_BOARD_STYLES, groupChips } from '../board/sakuna-chips';
 import { OPS_BOARD_STYLES } from '../board/ops-board';
 import { dateTime, manilaInput, manilaOffset } from '../../core/dates';
 import { Toasts } from '../../core/toast';
-import { revealAlert, revealPart } from '../reveal-alert';
+import { revealAlert, revealPart, revealRefusals } from '../reveal-alert';
 type Kind = 'assistance' | 'complete' | 'preparation';
 interface PendingRef {
   uuid: string;
@@ -91,6 +91,14 @@ const blankPreparation = (): EvacPreparationFields => ({
   destination: '',
   follow_up: '',
 });
+/** A4 (25 Dec 2026): what the page says while the line is down, and after a read of the family that didn't finish. */
+const OFFLINE = {
+  family:
+    'You’re offline, so this family can’t be refreshed. You see it as it was last read, and what you typed is kept. Nothing can be saved until you’re back online.',
+  none: 'You’re offline, so the family can’t be shown yet. It comes up by itself once you’re back online.',
+  list: 'You’re offline, so the families are hidden. The list comes back by itself once you’re back online.',
+};
+const NOT_REFRESHED = 'This family couldn’t be refreshed. You see it as it was last read, and what you typed is kept.';
 /** 403 codes about a broken record, not about the person's access. */
 const DATA_PROBLEMS = ['EVAC_ACCOUNT_BLOCKED', 'EVAC_IDENTITY_INCONSISTENT'];
 /** A member's recorded stay as the server sends it in the family's state (S06: present at a center, in transit, departed). */
@@ -193,6 +201,18 @@ export function inStatus(c: EvacBundle, status: string): boolean {
     default:
       return true;
   }
+}
+
+/**
+ * D8 (25 Dec 2026): why the server could not read a listed family's household record; '' when it could. It lists the family
+ * with no members, which read as "Current members 0" and "Family head Not recorded".
+ */
+export function familyCheckText(c: EvacBundle): string {
+  const f = c.family_check;
+  if (!f) return '';
+  return f.code === 'EVAC_ACCOUNT_BLOCKED'
+    ? 'The resident account behind this family’s record is turned off or missing, so its members can’t be shown. Ask an administrator to check the household record.'
+    : describeError(new ApiError(409, f.code, f.message));
 }
 
 /** The members who can be checked in: at no center, and not on the way to one (the arrival's own rule). */
@@ -437,9 +457,10 @@ export class LiveEvacuees {
   stateText(c: EvacBundle) {
     return physicalStateLine(c.aggregate.state, c.display.members.length);
   }
+  readonly checkText = familyCheckText;
   /**
    * The selected family's buttons (Kim, 16 Dec 2026): the next step first, then Open family. Planning and a transfer are
-   * on the family's own page.
+   * on the family's own page. While its record needs fixing the server refuses the others (D8).
    */
   nextSteps(c: EvacBundle): { text: string; link: string[] }[] {
     const id = c.aggregate.id,
@@ -447,6 +468,7 @@ export class LiveEvacuees {
       out = this.canCheckout() && inside > 0 ? [{ text: 'Check out', link: ['/sakuna/evacuee-monitoring/checkout', id] }] : [],
       open = { text: 'Open family', link: ['/sakuna/evacuee-monitoring/family', id] },
       left = this.can('Manage evacuation') ? arrivable(c) : [];
+    if (c.family_check) return [open];
     if (!left.length) return [...out, open];
     const text = !inside
       ? 'Check in'
@@ -495,7 +517,7 @@ export class LiveEvacuees {
           ]
         : [];
     }
-    const c = this.record();
+    const c = this.shown();
     if (!c) return [];
     return [
       { label: 'Current members', value: String(c.display.members.length) },
@@ -534,9 +556,17 @@ export class LiveEvacuees {
    */
   readonly working = computed(() => this.busy() && !(this.view === 'registry' && this.listing()));
   readonly record = signal<EvacBundle | null>(null);
+  /**
+   * A4 (25 Dec 2026): the family that was on the screen when the line dropped. It stays in view until it is read again, but
+   * nothing can be saved on it: `record()` is only what the server has answered since.
+   */
+  private readonly held = signal<EvacBundle | null>(null);
+  readonly shown = computed(() => this.record() ?? this.held());
+  /** The last read of the family didn't finish: Try again is offered, whatever is still on the screen. */
+  readonly unread = signal(false);
   /** The family's recorded support needs in plain words (no ids or codes); null when there is nothing to show. */
   readonly needs = computed(() => {
-    const c = this.record();
+    const c = this.shown();
     return c ? familyNeeds(c.private_needs, c.display.members) : null;
   });
   readonly latest = signal<EvacBundle | null>(null);
@@ -566,10 +596,15 @@ export class LiveEvacuees {
   private generation = 0;
   private controller = new AbortController();
   private pending: { ref: PendingRef; execute: () => Promise<unknown> } | null = null;
-  private knownConflict = false;
-  /** Assistance, a follow-up or a plan typed and not saved isn't lost to a link or Back unasked. */
+  /** Assistance, a follow-up or a plan typed and not saved isn't lost to a link or Back unasked, nor to a new read (A4). */
   readonly typed = typedWork({
-    read: () => ({ aid: this.aidStarted() ? this.aid() : null, done: this.completionSource().trim(), plan: this.preparationFields() }),
+    read: () => ({
+      aid: this.aidStarted() ? this.aid() : null,
+      done: this.completionSource().trim() ? { row: this.completing(), source: this.completionSource() } : null,
+      plan: this.preparationFields(),
+    }),
+    write: (v) => this.putBack(v.aid, v.done?.row ?? null, v.done?.source ?? '', v.plan),
+    key: () => ['family', this.view, this.id, this.draftId].join(':'),
     ask: 'What you typed for this family isn’t saved. Leave this page and discard it?',
   });
   /** The assistance form opens by itself while it holds typed input, so retained input is never hidden. */
@@ -593,6 +628,9 @@ export class LiveEvacuees {
   /** What the assistance form says under its fields: what is missing, or why the server refused it (nothing was saved). */
   readonly aidProblem = signal('');
   constructor() {
+    // A4 (25 Dec 2026): a refused "Mark follow-up done" or plan, and a newer version, are said above the family, often off
+    // the screen of the button that was pressed.
+    revealRefusals(() => this.error() || (this.conflict() ? 'clash' : ''));
     // Edge matrix O10 (25 Dec 2026): Back from a family brings the name search back. A name never stays in the address:
     // an older link's search works once and is taken out of it.
     if (this.view === 'registry') {
@@ -628,29 +666,39 @@ export class LiveEvacuees {
       });
     });
     const offline = () => {
+      if (this.view === 'unavailable') return;
       this.generation++;
       this.controller.abort();
       this.controller = new AbortController();
       this.busy.set(false);
       this.recovered.set(null);
-      this.record.set(null);
       this.loaded.set([]);
       this.listed.set(false);
       this.latest.set(null);
-      this.assistance.set([]);
-      this.requests.set([]);
-      this.history.set([]);
-      this.assistanceHistory.set([]);
       this.context.set(null);
-      this.notice.set('You’re offline. Details are hidden until you reconnect and refresh. Your changes aren’t saved yet.');
+      // A4 (25 Dec 2026): the family, its lists and what was typed stay on the screen. Nothing can be saved on them.
+      this.held.set(this.shown());
+      this.record.set(null);
+      this.unread.set(true);
+      this.error.set('');
+      this.notice.set(this.view === 'registry' ? OFFLINE.list : this.shown() ? OFFLINE.family : OFFLINE.none);
+    };
+    // The line is back: what the page was showing is read again by itself, as Advisories does.
+    const online = () => {
+      if (Object.values(OFFLINE).includes(this.notice())) this.notice.set('');
+      if (this.view === 'registry') {
+        if (!this.listed() && !this.busy()) this.refreshRegistry();
+      } else if (this.view !== 'unavailable' && (this.unread() || !this.shown())) this.refreshFamily();
     };
     window.addEventListener('offline', offline);
+    window.addEventListener('online', online);
     this.destroy.onDestroy(() => {
       this.generation++;
       this.controller.abort();
       this.clearProtected();
       this.pending = null;
       window.removeEventListener('offline', offline);
+      window.removeEventListener('online', online);
     });
   }
   private storageKey() {
@@ -684,7 +732,6 @@ export class LiveEvacuees {
     if (key) sessionStorage.removeItem(key);
     this.pendingRef.set(null);
     this.pending = null;
-    this.knownConflict = false;
   }
   private clearActions() {
     this.aid.set(blankAid());
@@ -695,7 +742,23 @@ export class LiveEvacuees {
     this.preparationFields.set(blankPreparation());
     this.typed.settled();
   }
+  /** What was typed when a new copy came in or the page had to hide the family, back on the family as it is now (A4). */
+  private putBack(aid: EvacAssistanceFields | null, row: EvacAssistance | null, source: string, plan: EvacPreparationFields) {
+    if (aid) this.aid.set(aid);
+    // Someone who left the family since is no longer in the plan.
+    const here = new Set(this.record()?.display.members.map((m) => m.member_id));
+    this.preparationFields.set({ ...plan, member_ids: plan.member_ids.filter((id) => here.has(id)) });
+    if (!row) return;
+    const now = this.assistance().find((a) => a.id === row.id) ?? row;
+    if (now.state === 'follow_up_pending') {
+      this.completing.set(now);
+      this.completionSource.set(source);
+    } else this.notice.set('Someone already marked that follow-up done, so what you typed for it wasn’t needed.');
+  }
   private clearProtected() {
+    this.typed.keep();
+    this.held.set(null);
+    this.unread.set(false);
     this.context.set(null);
     this.loaded.set([]);
     this.next.set(null);
@@ -727,7 +790,6 @@ export class LiveEvacuees {
     this.controller = new AbortController();
     this.clearProtected();
     this.pending = null;
-    this.knownConflict = false;
     this.restoreRef();
     this.busy.set(false);
     this.error.set('');
@@ -758,7 +820,7 @@ export class LiveEvacuees {
           this.restoreRef();
           this.busy.set(false);
           this.notice.set(
-            'Your access or the server is not available right now, so the family details were hidden. Reload the page to try again.',
+            'Your access or the server is not available right now, so the family details were hidden. Try again in a moment.',
           );
         }
       }
@@ -774,6 +836,7 @@ export class LiveEvacuees {
       this.context()?.admission === 'unavailable' &&
       !this.access.viewingAs() &&
       this.can(action) &&
+      !this.held() &&
       !this.pendingRef() &&
       !this.conflict() &&
       !this.readRequired()
@@ -798,6 +861,7 @@ export class LiveEvacuees {
   private async initial() {
     if (this.view === 'unavailable') return;
     await this.run(async (g) => {
+      if (this.view !== 'registry' && this.id) return this.readFamily(g);
       const c = await this.api.context(this.controller.signal);
       if (g !== this.generation) return;
       this.context.set(c);
@@ -809,15 +873,43 @@ export class LiveEvacuees {
           this.listed.set(true);
           void this.readFilterNames(g);
         }
-      } else if (this.id) {
-        await this.loadFamily(g);
-        if (g === this.generation && this.view === 'preparation' && this.draftId) {
-          const d = await this.api.preparation(this.draftId, this.controller.signal);
-          if (g !== this.generation) return;
-          this.applyPreparation(d);
-        }
       }
     });
+  }
+  /**
+   * The family with its saved plan, on opening the page, Refresh, Try again and when the line comes back (A4, 25 Dec 2026).
+   * What is on the screen stays until the new copy is here, and what was typed goes back on it.
+   */
+  private async readFamily(g: number) {
+    const was = this.shown(),
+      plan = this.preparation(),
+      row = this.completing(),
+      clash = this.conflict();
+    this.unread.set(true);
+    try {
+      const c = await this.api.context(this.controller.signal);
+      if (g !== this.generation) return;
+      this.context.set(c);
+      await this.loadFamily(g, true);
+      if (g !== this.generation) return;
+    } catch (e) {
+      // `run()` says why; this says what is still on the screen.
+      if (g === this.generation && was && this.shown() === was) this.notice.set(NOT_REFRESHED);
+      throw e;
+    }
+    this.unread.set(false);
+    const now = this.record();
+    if (!now || !this.typed.bringBack() || this.notice()) return;
+    // What was typed now saves on the newer version, so the page says when that is not the one it was typed on.
+    const changed =
+      !!was &&
+      (was.aggregate.version !== now.aggregate.version ||
+        (!!plan && plan.version !== this.preparation()?.version) ||
+        (!!row && !!this.completing() && row.version !== this.completing()?.version));
+    if (clash) this.notice.set('What you typed is kept on the newer version. Check it, then save it.');
+    else if (changed)
+      this.notice.set('This family’s record changed in the meantime. What you typed is kept on the newer version. Check it, then save it.');
+    else if (!was) this.notice.set('What you typed before is back. Check it, then save it.');
   }
   private applyPreparation(d: EvacPreparation) {
     if (
@@ -841,11 +933,12 @@ export class LiveEvacuees {
     this.typed.settled();
   }
   /**
-   * The family, its assistance and its requests from the server. `inPlace` (after a good save) keeps what is on screen
-   * until the new copy arrives, so the family stays in view (test matrix D7.5, 24 Dec 2026: the page went blank under
-   * "Working…" and "Check what was saved" until the next load).
+   * The family, its assistance, its requests and the plan being edited, all at once from the server: a plan that couldn't be
+   * read never leaves an empty form that saves over it (A4, 25 Dec 2026). `inPlace` keeps what is on screen until the new copy
+   * arrives, so the family stays in view (test matrix D7.5, 24 Dec 2026: the page went blank under "Working…" and "Check
+   * what was saved" until the next load). `saved`: read after a good save.
    */
-  private async loadFamily(g: number, inPlace = false) {
+  private async loadFamily(g: number, inPlace = false, saved = false) {
     const id = this.id;
     if (!id) return;
     if (!inPlace) {
@@ -857,18 +950,24 @@ export class LiveEvacuees {
     try {
       c = await this.api.get(id, this.controller.signal);
     } catch (e) {
-      if (this.record() || !noSuchRecord(e)) throw e;
-      if (g === this.generation) this.missing.set(true);
+      if (saved || !noSuchRecord(e)) throw e;
+      if (g !== this.generation) return;
+      this.record.set(null);
+      this.held.set(null);
+      this.missing.set(true);
       return;
     }
     if (g !== this.generation) return;
     this.missing.set(false);
-    const [a, r] = await Promise.all([
+    const [a, r, plan] = await Promise.all([
       this.api.assistance(id, undefined, this.controller.signal),
       this.api.requests(id, undefined, this.controller.signal),
+      this.view === 'preparation' && this.draftId ? this.api.preparation(this.draftId, this.controller.signal) : null,
     ]);
     if (g !== this.generation) return;
     this.record.set(c);
+    this.held.set(null);
+    if (this.notice() === NOT_REFRESHED) this.notice.set('');
     this.assistance.set(a.items);
     this.assistanceNext.set(a.next_cursor);
     this.requests.set(r.items);
@@ -881,7 +980,9 @@ export class LiveEvacuees {
     this.assistanceHistoryId.set('');
     this.conflict.set(false);
     this.readRequired.set(false);
+    this.typed.keep();
     this.clearActions();
+    if (plan) this.applyPreparation(plan);
   }
   private async send(g: number, p: { ref: PendingRef; execute: () => Promise<unknown> }) {
     let result: unknown;
@@ -890,10 +991,14 @@ export class LiveEvacuees {
     } catch (e) {
       if (g === this.generation && e instanceof ApiError) {
         // A newer version on the server (VERSION_CONFLICT, EVAC_SOURCE_CHANGED): compare, then keep or discard the input.
+        // Nothing was saved, so nothing waits to be checked either (A4, 25 Dec 2026: the reference it left behind locked
+        // every form of the page after a Refresh or a reload).
         if (isStaleWrite(e)) {
+          this.clearPending();
           this.conflict.set(true);
-          this.knownConflict = true;
-        } else if (refused(e)) {
+          return;
+        }
+        if (refused(e)) {
           // Test matrix D7.1/D7.2 (24 Dec 2026): the server said no, so nothing is waiting to be checked. A refusal never
           // reads as an unclear save and never locks the form: what was typed stays, and the form says what to fix.
           // Only an unknown outcome (no answer, a time-out, a server failure) keeps the save reference.
@@ -928,7 +1033,9 @@ export class LiveEvacuees {
     const a = result as EvacAssistance;
     this.receipt.set({ uuid: p.ref.uuid, id: a.id, version: a.version, kind });
     this.readRequired.set(true);
-    await this.loadFamily(g, true);
+    this.unread.set(true);
+    await this.loadFamily(g, true, true);
+    if (g === this.generation) this.unread.set(false);
   }
   private write(kind: Kind, execute: (key: EvacKey) => Promise<unknown>, expected_version: number) {
     if (this.pendingRef() || this.conflict() || this.readRequired()) return Promise.resolve();
@@ -946,6 +1053,7 @@ export class LiveEvacuees {
     if (!c || !c.identity_current || !this.canWrite('Record evacuee assistance')) return;
     const miss = this.aidMissing();
     if (miss.length) {
+      this.error.set('');
       this.aidTried.set(true);
       this.aidProblem.set('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.');
       revealAlert(this.host, this.injector);
@@ -1049,12 +1157,9 @@ export class LiveEvacuees {
       if (g === this.generation) this.latest.set(c);
     });
   }
-  knownConflictForAdoption() {
-    return !this.pendingRef() || this.knownConflict;
-  }
   adoptLatest() {
     const c = this.latest();
-    if (!c || (this.pendingRef() && !this.knownConflict)) return;
+    if (!c || this.pendingRef()) return;
     this.clearPending();
     this.clearActions();
     this.record.set(c);
@@ -1064,22 +1169,9 @@ export class LiveEvacuees {
     this.refreshFamily();
   }
   refreshFamily() {
-    if (this.busy()) return;
-    this.record.set(null);
-    this.assistance.set([]);
-    this.requests.set([]);
-    this.history.set([]);
-    this.assistanceHistory.set([]);
-    void this.run(async (g) => {
-      const c = await this.api.context(this.controller.signal);
-      if (g !== this.generation) return;
-      this.context.set(c);
-      await this.loadFamily(g);
-      if (g === this.generation && this.view === 'preparation' && this.draftId) {
-        const d = await this.api.preparation(this.draftId, this.controller.signal);
-        if (g === this.generation) this.applyPreparation(d);
-      }
-    });
+    if (this.busy() || !this.id) return;
+    this.notice.set('');
+    void this.run((g) => this.readFamily(g));
   }
   refreshRegistry(more = false) {
     this.loaded.set(more ? this.loaded() : []);

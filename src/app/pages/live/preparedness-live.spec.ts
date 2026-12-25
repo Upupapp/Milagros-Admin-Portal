@@ -168,6 +168,24 @@ describe('S02 versioned workflow boundaries', () => {
     expect(page.dirtyChecks()).toBe(false);
     expect(page.typed.dirty()).toBe(true);
   });
+  it('A3 (25 Dec 2026): a save stopped by someone else’s takes the reader to its card, which says nothing was saved', async () => {
+    const api = {
+      get: vi.fn().mockResolvedValue(bundle()),
+      history: noHistory(),
+      identity: signedInAs(null),
+      save: vi.fn().mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'changed')),
+    };
+    const { h, page } = await setup(api);
+    page.draft.update((d) => ({ ...d!, gaps: 'No boat at the hall' }));
+    page.typed.touch();
+    await page.save('evidence');
+    h.detectChanges();
+    expect(page.conflict()).toBe(true);
+    const card = document.activeElement!;
+    expect(card.querySelector('h2')?.textContent).toBe('Someone saved a newer version');
+    expect(card.textContent).toContain('Nothing was saved.');
+    expect(page.draft()!.gaps).toBe('No boat at the hall');
+  });
   it('does not silently discard the other edited form while saving evidence', async () => {
     const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null), save: vi.fn() };
     const { page } = await setup(api);
@@ -317,6 +335,25 @@ describe('plain staff wording (flow 04, 10 Dec 2026)', () => {
     expect(text).toContain('Assessed 1 Dec 2026 · review by 10 Jun 2027.');
     expect(text).not.toContain('Asia/Manila');
     expect(text).not.toContain('not supplied');
+  });
+
+  it('C8 (25 Dec 2026): a long answer in the recorded evidence is shown whole, never cut after two lines', async () => {
+    const b = bundle();
+    b.assessment.hazard = 'Storm surge along the shore, river flooding after two days of rain, and landslides above the school road';
+    const api = { get: vi.fn().mockResolvedValue(b), history: noHistory(), identity: signedInAs(null) };
+    const { h, current } = await setup(api);
+    // Someone who only views reads the evidence in the tiles, where there is no form that shows the rest.
+    current.set({ ...actor, tabs: { sakuna: { subs: ['barangay-preparedness'], items: { 'Barangay preparedness': ['View'] } } } });
+    const answers = () => Array.from((h.routeNativeElement as HTMLElement).querySelectorAll('.tiles dd')).map((d) => d.textContent);
+    await until(
+      () => answers().length > 0,
+      () => h.detectChanges(),
+    );
+    expect(answers()).toContain(b.assessment.hazard);
+    const css = ((LivePreparednessPage as unknown as { ɵcmp: { styles: string[] } }).ɵcmp.styles ?? []).join('\n');
+    const rule = /\.tiles\[[^\]]+\]\s+dd\[[^\]]+\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toContain('overflow-wrap');
+    expect(rule).not.toMatch(/line-clamp|overflow:\s*hidden/);
   });
 });
 describe('E2E 10 Dec 2026 bug 3: a refused validation keeps the page and the step', () => {
