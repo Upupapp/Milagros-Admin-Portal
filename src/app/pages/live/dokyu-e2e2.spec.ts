@@ -171,6 +171,30 @@ describe('E2E2-14 claim-code reissue asks first', () => {
   });
 });
 
+describe('Claiming and a new claim code need Process (review, 25 Dec 2026)', () => {
+  const paid = { required: true, fee: '₱50', needs_fee: false, paid: true, method: 'Onsite', reference: 'PAY-2026-0001' };
+  const ready = { status: 'Mark to Release', payment: paid } as Partial<RequestDetail>;
+  // Today's server answers can_work: true to anyone at the request's level, also to someone who can only view.
+  it('offers neither to someone who can only view, who still reads whether anyone is working on it', async () => {
+    const viewer = who('mayor', 'lgu', { 'Barangay Clearance': ['View'] });
+    const t = page(viewer, { request: vi.fn().mockResolvedValue(detail()) });
+    await until(() => t.text().includes('Nobody is working on this yet.'), t.tick);
+    expect(t.button('Claim it')).toBeUndefined();
+    TestBed.resetTestingModule();
+    const later = page(viewer, { request: vi.fn().mockResolvedValue(detail(ready)) });
+    await until(() => later.text().includes('Nobody is working on this yet.'), later.tick);
+    expect(later.button('Claim it')).toBeUndefined();
+    expect(later.button('Send the resident a new claim code')).toBeUndefined();
+  });
+  it('offers both to someone with Process', async () => {
+    const t = page(who('barangay-secretary', ['Tawad'], { 'Barangay Clearance': ['View', 'Process'] }), {
+      request: vi.fn().mockResolvedValue(detail(ready)),
+    });
+    await until(() => !!t.button('Claim it'), t.tick);
+    expect(t.button('Send the resident a new claim code')).toBeTruthy();
+  });
+});
+
 describe("E2E2-15 another office's request reads as an access boundary", () => {
   it('names the item and who handles it, with no "Try again"', async () => {
     const t = page(who('civil-registrar-staff', 'lgu', { 'Live Birth (copy)': ['View', 'Process'] }), {
