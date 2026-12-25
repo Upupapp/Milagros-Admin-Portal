@@ -11,8 +11,8 @@ import {
   auditLinkOpens,
   auditRecord,
   auditSentence,
+  foldRepeats,
   isView,
-  withoutRepeats,
 } from '../../core/audit-labels';
 import { dateTime } from '../../core/dates';
 import { tabByKey } from '../../core/nav';
@@ -229,7 +229,7 @@ export class LiveAuditLog {
         cursor = r.next_cursor;
         reads++;
       } while (cursor && found.length < WANT && reads < MAX_READS);
-      this.rows.set(withoutRepeats(found));
+      this.rows.set(foldRepeats(found).map((line) => line.e));
       this.next.set(cursor);
     } catch (e) {
       if (!current() || abort.signal.aborted) return;

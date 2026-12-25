@@ -14,8 +14,8 @@ import {
   auditRecord,
   auditSentence,
   canReadContactHistory,
+  foldRepeats,
   isView,
-  withoutRepeats,
 } from '../../core/audit-labels';
 import { until } from '../../../testing/until';
 import { LiveAuditLog } from './audit-log';
@@ -65,9 +65,9 @@ function setup(get: ReturnType<typeof vi.fn>, person: Person = me) {
 describe('Audit log labels', () => {
   it('names actions in plain words, with a fallback for keys made at run time', () => {
     expect(actionLabel('staff_user.grants.update', 'staff_user')).toBe('Changed what a staff member can open and do');
-    expect(actionLabel('alert.publish', 'alert_advisory')).toBe('Published an alert');
+    expect(actionLabel('alert.publish', 'alert_advisory')).toBe('Published an advisory');
     expect(actionLabel('resident.read', 'resident')).toBe('Opened a resident');
-    expect(actionLabel('request_chat.list', 'request_chat')).toBe('Viewed the request chat list');
+    expect(actionLabel('request_chat.list', 'request_chat')).toBe('Looked at the request chats');
     expect(actionLabel('mystery.thing_done', 'mystery_box')).toBe('Mystery thing done');
     expect(isView('evacuation.identity_lookup')).toBe(true);
     expect(isView('relief_rules.publish')).toBe(false);
@@ -105,9 +105,9 @@ describe('Audit log sentences (Flow 4)', () => {
     const area = entry('s', 'coordination.scope_assign', 'coordination_access', { after: { person_id: 'editor1' } });
     expect(auditSentence(area, names)).toBe('Set which emergency contacts Content Editor 1 can see');
     const edit = entry('e', 'coordination.edit', 'coordination_contact', { entity_id: 'c-1' });
-    expect(auditSentence(edit, names)).toBe('Edited the emergency contact Tawad evacuation desk');
+    expect(auditSentence(edit, names)).toBe('Changed the emergency contact Tawad evacuation desk');
     expect(auditRecord(edit, names).link).toBe('/access/audit-log/operational');
-    expect(auditSentence(edit)).toBe('Edited an emergency contact');
+    expect(auditSentence(edit)).toBe('Changed an emergency contact');
   });
   it('says the new comment reply, privacy and password entries in words (B14, S1, W11)', () => {
     const said = (action: string, entity: string) => auditSentence(entry('x', action, entity));
@@ -169,15 +169,15 @@ describe('Audit log sentences (Flow 4)', () => {
       after: { disabled_at: null },
     });
     const b = { ...a, id: 'b', at: '2026-12-12T01:00:00Z', after: { disabled_at: '2026-12-12T01:00:00Z' } };
-    expect(withoutRepeats([a, b]).map((x) => x.id)).toEqual(['a', 'b']);
+    expect(foldRepeats([a, b]).map((x) => x.e.id)).toEqual(['a', 'b']);
   });
   it('names the account made or deleted, the sample reset and whose relief reviews changed (access audit parity)', () => {
     const made = entry('m', 'staff_user.create', 'staff_user', { entity_id: 'editor1', before: null, after: { name: 'Content Editor 1' } });
-    expect(auditSentence(made, names)).toBe('Made a portal account for Content Editor 1');
+    expect(auditSentence(made, names)).toBe('Made a staff account for Content Editor 1');
     expect(auditRecord(made, names).link).toBe('/access/admin-users');
     // A deleted account has no page: no link, the name it had stays.
     const gone = entry('x', 'staff_user.remove', 'staff_user', { entity_id: 'gone1', before: { name: 'MSWDO Staff 9' }, after: null });
-    expect(auditSentence(gone, names)).toBe("Deleted MSWDO Staff 9's portal account");
+    expect(auditSentence(gone, names)).toBe("Deleted MSWDO Staff 9's staff account");
     expect(auditRecord(gone, names)).toEqual({ text: 'MSWDO Staff 9', link: null, query: null });
     const reset = entry('z', 'access.reset', 'staff_user', { entity_id: null, after: { reset: ['editor1'] } });
     expect(auditSentence(reset, names)).toBe('Put the sample staff back to their starting access');
@@ -187,7 +187,7 @@ describe('Audit log sentences (Flow 4)', () => {
     expect(auditRecord(give, names)).toEqual({ text: 'Content Editor 1', link: '/access/admin-users', query: { person: 'editor1' } });
     const take = entry('t', 'relief_intake.revoke', 'relief_intake_assignment', { after: { kind: 'revoke', target_person_id: 'editor1' } });
     expect(auditSentence(take, names)).toBe('Stopped Content Editor 1 reviewing relief requests');
-    expect(auditSentence(take)).toBe('Took back a relief review assignment');
+    expect(auditSentence(take)).toBe('Stopped a staff member reviewing relief requests');
     // Roles are a record type of their own in the Record filter.
     expect(AUDIT_RECORDS['role']).toBe('Role');
     // SUP-14: the directory, office hours and the FAQ can be filtered too.
@@ -200,13 +200,13 @@ describe('Audit log sentences (Flow 4)', () => {
     expect(say('app_content.banner.publish', 'app_content', { live: { alt: 'Park Naton' } })).toBe(
       'Published the home banner “Park Naton”',
     );
-    expect(say('app_content.welcome.edit', 'app_content', { name: 'Welcome screen 2' })).toBe('Edited welcome screen 2');
+    expect(say('app_content.welcome.edit', 'app_content', { name: 'Welcome screen 2' })).toBe('Changed welcome screen 2');
     expect(say('app_content.banner.hide', 'app_content')).toBe('Hid a home banner');
-    expect(say('post.archive', 'post', { title: 'Coastal cleanup' })).toBe('Archived the news post “Coastal cleanup”');
+    expect(say('post.archive', 'post', { title: 'Coastal cleanup' })).toBe('Archived the Balita post “Coastal cleanup”');
     expect(say('event.archive', 'event')).toBe('Archived an event');
     expect(say('comment.hide', 'post_comment', { post_title: 'Coastal cleanup' })).toBe('Hid a comment on “Coastal cleanup”');
     expect(say('office_hours.update', 'office_hours')).toBe('Changed the office hours');
-    expect(say('faq.update', 'faq', { question: 'What is Dokyu?' })).toBe('Updated the FAQ question “What is Dokyu?”');
+    expect(say('faq.update', 'faq', { question: 'What is Dokyu?' })).toBe('Changed the FAQ question “What is Dokyu?”');
     expect(say('privacy_request.verify', 'privacy_request')).toBe('Checked the identity for a privacy request');
   });
   it("links to a staff member's page only while they still have an account, once every account is known", () => {
@@ -290,11 +290,14 @@ describe('Audit log sentences (Flow 4)', () => {
     expect(auditRecord(account(), names).link).toBe('/access/admin-users');
     expect(auditRecord(account(undefined, 'staff_user.remove'), names).link).toBeNull();
   });
-  it('shows a repeat of the same entry once', () => {
+  it('shows the same look again within two minutes as one line', () => {
     const a = entry('a', 'view_as.start', 'staff_user', { actor_user_id: 'u', entity_id: 'editor1', at: '2026-12-12T01:00:03Z' });
     const b = { ...a, id: 'b', at: '2026-12-12T01:00:00Z' };
     const c = { ...a, id: 'c', at: '2026-12-12T00:50:00Z' };
-    expect(withoutRepeats([a, b, c]).map((x) => x.id)).toEqual(['a', 'c']);
+    expect(foldRepeats([a, b, c]).map((x) => [x.e.id, x.times])).toEqual([
+      ['a', 2],
+      ['c', 1],
+    ]);
   });
 });
 
@@ -304,15 +307,15 @@ describe('Audit log page', () => {
     const get = vi
       .fn()
       .mockResolvedValueOnce({ items: [entry('a', 'relief_rules.publish', 'relief_rule'), ...views], next_cursor: 'c1' })
-      .mockResolvedValueOnce({ items: [entry('b', 'view_as.start', 'staff_user')], next_cursor: null });
+      .mockResolvedValueOnce({ items: [entry('b', 'staff_user.create', 'staff_user')], next_cursor: null });
     const s = setup(get);
     await s.settle(() => s.rows().length === 2);
-    expect(s.rows()[0]).toContain('Published a relief rule');
-    expect(s.rows()[0]).toContain('Relief rule');
-    expect(s.rows()[1]).toContain('Looked at the portal as another staff member');
+    expect(s.rows()[0]).toContain('Published a relief allowance');
+    expect(s.rows()[0]).toContain('Relief allowance');
+    expect(s.rows()[1]).toContain('Made a staff account for a new staff member');
     expect(get).toHaveBeenCalledTimes(2);
     expect(get.mock.calls[1][1].query.cursor).toBe('c1');
-    expect(s.el.textContent).not.toContain('Viewed the request chat list');
+    expect(s.el.textContent).not.toContain('Looked at the request chats');
   });
 
   it('shows views too when asked, and narrows by record type on the server', async () => {
