@@ -63,6 +63,7 @@
             <label class="field">How you know they belong to this incident<span class="req-mark" aria-hidden="true">*</span><textarea maxlength="1000" aria-required="true" [ngModel]="association()" (ngModelChange)="setAssociation($event)"></textarea></label>
             @if(c.link_revision){<label class="field">Reason for correcting the previous confirmation<span class="req-mark" aria-hidden="true">*</span><textarea maxlength="1000" aria-required="true" [ngModel]="correction()" (ngModelChange)="setCorrection($event)"></textarea></label><p>A correction is saved as a new version. It doesn’t change the original record or move passengers from another trip.</p>}
             <label class="check"><input type="checkbox" [ngModel]="attested()" (ngModelChange)="attested.set($event)" />I recorded this admission and checked the people, the transport and the incident shown above.</label>
+            @if(missing().length){<p class="muted">Still needed: {{missing().join(', ')}}.</p>}
             <button class="btn primary" type="button" [disabled]="!canConfirm()" (click)="confirm()">Confirm this passenger list matches my admission</button>
             <p>This is checked again when you save. Nobody is checked in again.</p>
           </article>

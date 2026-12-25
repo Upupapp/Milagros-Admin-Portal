@@ -217,6 +217,16 @@ export class CommandAdmissionPanel {
       !!this.association().trim() &&
       (!this.context()?.link_revision || !!this.correction().trim()),
   );
+  /** What the grey button still waits for (26 Dec 2026). The number ticked and the times have their own lines above it. */
+  readonly missing = computed(() => {
+    const c = this.context();
+    if (!c?.authority.can_confirm || !this.preview() || !this.countMatches() || !this.timeMatches()) return [];
+    const need: string[] = [];
+    if (!this.association().trim()) need.push('how you know they belong to this incident');
+    if (c.link_revision && !this.correction().trim()) need.push('the reason for correcting the previous confirmation');
+    if (!this.attested()) need.push('the tick above (a change to the form takes it away)');
+    return need;
+  });
   constructor() {
     revealRefusals(() => this.error());
     effect(() => {

@@ -228,6 +228,24 @@ describe('transport admission coded adapter boundary', () => {
     p.attested.set(true);
     expect(p.canConfirm()).toBe(true);
   });
+  it('26 Dec 2026: the grey button says what it still waits for, also when a change took the tick away', async () => {
+    const { p, api } = await setup();
+    await inspect(p, api);
+    // The number ticked has its own line, so nothing more is asked yet.
+    expect(p.countMatches()).toBe(false);
+    expect(p.missing()).toEqual([]);
+    p.chooseMember('one', true);
+    expect(p.missing()).toEqual(['how you know they belong to this incident', 'the tick above (a change to the form takes it away)']);
+    p.attested.set(true);
+    p.setAssociation('Synthetic trip sheet');
+    expect(p.canConfirm()).toBe(false);
+    expect(p.missing()).toEqual(['the tick above (a change to the form takes it away)']);
+    p.attested.set(true);
+    expect(p.canConfirm()).toBe(true);
+    expect(p.missing()).toEqual([]);
+    p.context.update((c) => ({ ...c!, link_revision: 2 }));
+    expect(p.missing()).toEqual(['the reason for correcting the previous confirmation']);
+  });
   it('does not mark a confirmed historical link ready when its explicit event association changed', async () => {
     const { p, api } = await setup();
     const c = context(),
