@@ -56,7 +56,7 @@ export class ReliefPhysicalPage {
   /** Redesign A (16 Dec 2026): the request page shows the hand-out inside its own card, for this request. */
   readonly intake = input('');
   readonly embedded = input(false);
-  /** A saved hand-out step: the request page reloads its status. */
+  /** A saved hand-out step: the request page reads itself again, and opens this step anew. */
   readonly changed = output<void>();
   readonly distributionReference = input<DistributionReference | null>(null);
   readonly lookupRecipient = input<ReliefQrResolution['recipient']>(null);
@@ -134,11 +134,11 @@ export class ReliefPhysicalPage {
         at = { ...at, reference: { ...reference } };
       }
       const r = await this.model.handOver(intent.reserve, at);
-      if (r.saved.length) {
-        this.editor?.acknowledgeRecorded();
-        this.changed.emit();
-      }
+      if (r.saved.length) this.editor?.acknowledgeRecorded();
+      // Stopped half way (25 Dec 2026): what was saved, what was not and why stay on this step, which the page around would
+      // open anew without them. The next saved step brings that page up to date.
       if (r.stopped) revealAlert(this.host, this.injector);
+      else this.changed.emit();
       return;
     }
     if ('fields' in intent) {
@@ -198,9 +198,13 @@ export class ReliefPhysicalPage {
       case 'history':
         await this.model.loadHistory();
         break;
-      case 'recover':
+      case 'recover': {
+        const asked = this.model.pending();
         await this.model.recover();
+        // It was saved, and it was the last one: no later step brings the page around up to date.
+        if (asked && !this.model.pending() && this.model.context()?.receipt) this.changed.emit();
         break;
+      }
     }
   }
 }

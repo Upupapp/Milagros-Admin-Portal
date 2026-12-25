@@ -10,6 +10,7 @@ import { EvacuationApi } from '../../core/evacuation-api';
 import { IncidentRegisterApi, recordRoute, statusLabel } from '../../core/incident-register-api';
 import type { RegisterItem } from '../../core/incident-register-api';
 import { NOT_IN_ACCESS, failedState } from '../../core/refused-read';
+import { seesAllRelief } from '../../core/relief-catalogue-access';
 import { ReliefDistributionApi } from '../../core/relief-distribution-api';
 import { DAMAGE_STATUS } from '../../core/status';
 
@@ -174,7 +175,8 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
                     @if (r.releases) {
                       Handed out {{ r.releases }} {{ r.releases === 1 ? 'time' : 'times' }}
                     } @else {
-                      No relief handed out in this barangay for this disaster yet.
+                      <!-- D2 (25 Dec 2026): hand-outs are counted from the person's own warehouses; another office's may have given. -->
+                      {{ ownRelief() ? 'No relief handed out from your warehouses in this barangay for this disaster yet.' : 'No relief handed out in this barangay for this disaster yet.' }}
                     }
                   </p>
                   @if (r.releases && reliefLink(); as l) {
@@ -241,6 +243,7 @@ export class DamageBarangayRecords {
 
   protected readonly place = computed(() => bareBarangay(this.barangay()));
   private readonly me = computed(() => this.access.current());
+  protected readonly ownRelief = computed(() => !seesAllRelief(this.access));
   readonly canIncidentList = computed(() => canOpenSub(this.me(), 'sakuna', 'incident-reports'));
   readonly canCommand = computed(() => canOpenSub(this.me(), 'sakuna', 'command-and-response'));
   readonly canIncidents = computed(() => this.canIncidentList() || this.canCommand());

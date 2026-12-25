@@ -121,7 +121,7 @@ export function changedSince(was: StockLot, now: StockLot): boolean {
           <label class="rfield"
               >Move to<span class="req-mark" aria-hidden="true">*</span
               ><select name="to" [ngModel]="draft().to" (ngModelChange)="set('to', $event)" [disabled]="sending()">
-                <option value="">{{ targets().length ? 'Choose the warehouse' : 'No other warehouse of this office' }}</option>
+                <option value="">{{ targets().length ? 'Choose the warehouse' : 'No other warehouse you can move it to' }}</option>
                 @for (w of targets(); track w.id) {
                   <option [value]="w.id">{{ w.name }}</option>
                 }

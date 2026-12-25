@@ -1,7 +1,9 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { AccessService } from './access';
 import { API_CONFIG } from './api-config';
 import { ReliefOperationsApi } from './relief-operations-api';
 import { readProgramRules, type ProgramRuleSummary } from './relief-program-summary';
+import { SuperAdminRelief } from './super-admin-relief';
 
 /** One relief program's current round: the round its published rule names. */
 export interface CurrentRoundRow {
@@ -16,28 +18,65 @@ export interface CurrentRoundRow {
   canMove: boolean;
 }
 
+/** How long an answer stands before a relief page that opens reads it again. */
+const FRESH_MS = 5 * 60_000;
+
 /**
  * Owner (17 Dec 2026, "polish that flow, for even a beginner"): every relief page says which round new requests go into.
- * A relief program's current round is the round its published rule names, so it is read from the rules, once per page
- * session, and again after Start the next round.
+ * A relief program's current round is the round its published rule names, so it is read from the rules, once for the
+ * relief pages opened within five minutes, and again after Start the next round.
+ *
+ * D3 (25 Dec 2026): the municipality's computers are shared, and signing out or View as changes the person in the same
+ * browser tab. The next person got the last one's answer ("None giving now"), and a tab open since morning still named an
+ * operation closed on another computer. So the answer belongs to the person it was read for, and it is read again once
+ * it is old.
  */
 @Injectable({ providedIn: 'root' })
 export class CurrentRound {
   private readonly operations = inject(ReliefOperationsApi);
   private readonly config = inject(API_CONFIG);
+  private readonly access = inject(AccessService);
+  private readonly superAdmin = inject(SuperAdminRelief);
   readonly rows = signal<CurrentRoundRow[] | null>(null);
   readonly summaries = signal<ProgramRuleSummary[]>([]);
   /** Every program and its rule were read: an empty list then really means no program gives relief yet. */
   readonly complete = signal(false);
   private loading: Promise<void> | null = null;
+  /** Whose answer `rows` is, when it came, and the newest read's number. */
+  private owner = '';
+  private readAt = 0;
+  private latest = 0;
+  /** The person signed in, the person whose view is open, and what the portal opened to the Super Admin since. */
+  private who(): string {
+    return [this.access.signedIn?.()?.id ?? '', this.access.current().id, this.superAdmin.opened()].join('|');
+  }
   load(force = false): Promise<void> {
     if (this.config.mode !== 'api' || !this.config.baseUrl) return Promise.resolve();
-    if (this.loading && !force) return this.loading;
-    if (this.rows() && !force) return Promise.resolve();
-    this.loading = this.read().finally(() => (this.loading = null));
-    return this.loading;
+    const who = this.who(),
+      same = who === this.owner;
+    if (same && !force) {
+      if (this.loading) return this.loading;
+      if (this.rows() && Date.now() - this.readAt < FRESH_MS) return Promise.resolve();
+    }
+    if (!same) {
+      this.owner = who;
+      if (this.rows()) {
+        this.rows.set(null);
+        this.summaries.set([]);
+        this.complete.set(false);
+      }
+    }
+    const run = ++this.latest,
+      done = this.read(run, same && !force && this.complete()).then(async () => {
+        if (run === this.latest) this.loading = null;
+        // A newer read overtook this one: whoever waits for this one waits for that answer.
+        else await this.loading;
+      });
+    this.loading = done;
+    return done;
   }
-  private async read() {
+  /** `keep`: a full answer is on screen, and reading it again because it is old never replaces it with a failed read. */
+  private async read(run: number, keep: boolean) {
     try {
       const programs: { key: string; label: string }[] = [];
       let cursor: string | undefined;
@@ -47,9 +86,14 @@ export class CurrentRound {
         if (!page.next_cursor) break;
         cursor = page.next_cursor;
       }
-      const list = await readProgramRules(this.operations, programs);
+      const list = await readProgramRules(this.operations, programs),
+        complete = !list.some((p) => p.state === 'unknown');
+      // An older answer that comes last never replaces the newer one.
+      if (run !== this.latest) return;
+      this.readAt = Date.now();
+      if (keep && !complete) return;
       this.summaries.set(list);
-      this.complete.set(!list.some((p) => p.state === 'unknown'));
+      this.complete.set(complete);
       this.rows.set(
         list
           .filter((p) => p.state === 'published' && p.cycleId && p.cycle)
@@ -65,6 +109,9 @@ export class CurrentRound {
           })),
       );
     } catch {
+      if (run !== this.latest) return;
+      this.readAt = Date.now();
+      if (keep) return;
       this.complete.set(false);
       this.rows.set([]);
     }
@@ -101,9 +148,11 @@ export function getsByOperation(rows: CurrentRoundRow[] | null, summaries: Progr
  * someone who can add operations (Manage relief catalogue, on their own account) and may save and publish the rule of
  * every program it moves. With no relief program yet (a new system) there is nothing to move, so the catalogue right is
  * enough: the first operation is made before any program can be given an allowance (19 Dec 2026). Null: still reading.
+ * `sees` (25 Dec 2026): someone who can open no relief program at all is not on a new system, only not assigned to one:
+ * no program would join the operation they start, so it would get no requests.
  */
-export function canStartRound(catalogue: boolean, rows: CurrentRoundRow[] | null, complete = true): boolean {
+export function canStartRound(catalogue: boolean, rows: CurrentRoundRow[] | null, complete = true, sees = true): boolean {
   // An empty list counts as a new system only when every program was read: a failed read must not offer the first
   // operation to a system that has relief programs.
-  return catalogue && Array.isArray(rows) && (rows.length ? rows.every((r) => r.canMove) : complete);
+  return catalogue && Array.isArray(rows) && (rows.length ? rows.every((r) => r.canMove) : complete && sees);
 }

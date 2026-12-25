@@ -13,7 +13,7 @@ import {
   type ReliefCycle,
   type ReliefPlanRead,
 } from '../../core/relief-api';
-import { reliefCatalogueShown } from '../../core/relief-catalogue-access';
+import { reliefCatalogueShown, seesAllRelief } from '../../core/relief-catalogue-access';
 import { CurrentRound, canStartRound, getsByOperation } from '../../core/relief-current-round';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
 import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
@@ -134,7 +134,8 @@ import { printSheet } from '../../core/print';
                   }
                 </ul>
               } @else {
-                <p class="rhint">{{ open() ? 'No program gives relief in it yet.' : 'None now.' }}</p>
+                <!-- D2 (25 Dec 2026): only the Super Admin is sent every program, so only they read that there is none. -->
+                <p class="rhint">{{ ownOnly() ? (open() ? 'No program you can see gives relief in it yet.' : 'None you can see.') : open() ? 'No program gives relief in it yet.' : 'None now.' }}</p>
               }
             } @else {
               <p class="rhint" role="status">Reading what families get…</p>
@@ -206,6 +207,8 @@ import { printSheet } from '../../core/print';
               <div><dt>Approved, not collected</dt><dd>{{ r.approved }}</dd></div>
               <div><dt>Under review or waiting</dt><dd>{{ r.pending }}</dd></div>
             </dl>
+            <!-- D2 (25 Dec 2026): that count comes from the requests this person may open; the others are the operation's own. -->
+            @if (ownOnly()) { <p class="rhint">Families handed out to are counted only in the relief programs and barangays you can open.</p> }
             @if (r.rows.length) {
               <div class="scroll-x">
                 <table class="ptable as-cards wide">
@@ -326,6 +329,7 @@ export class ReliefOperationDetailPage {
       canOpenSub(this.access.current(), 'sakuna', 'relief-and-logistics'),
   );
   readonly catalogue = computed(() => reliefCatalogueShown(this.access, this.config));
+  protected readonly ownOnly = computed(() => !seesAllRelief(this.access));
   readonly op = signal<ReliefCycle | null>(null);
   /** What Archive or Bring back just did, in words. */
   readonly archiveDone = signal('');
@@ -334,7 +338,9 @@ export class ReliefOperationDetailPage {
   /** Barangay names by ID, read only when the operation names its barangays. */
   readonly barangayNames = signal(new Map<string, string>());
   /** Relief stage C: New operation opens for someone who can start one (the same check as Operations' New operation). */
-  readonly mayStart = computed(() => canStartRound(this.catalogue(), this.current.rows(), this.current.complete()));
+  readonly mayStart = computed(() =>
+    canStartRound(this.catalogue(), this.current.rows(), this.current.complete(), !this.ownOnly() || this.current.summaries().length > 0),
+  );
   readonly plan = signal<ReliefPlanRead | null>(null);
   readonly planError = signal('');
   readonly stockNames = signal<ReliefContextInventory | null>(null);
@@ -442,6 +448,7 @@ export class ReliefOperationDetailPage {
       dates: operationDates(c),
       reason: c.close_reason ?? null,
       families: h === 'reading' ? 'reading' : h && h !== 'failed' ? h : null,
+      ownOnly: this.ownOnly(),
       open: n ? { approved: n.approved, under_review: n.under_review, waiting: n.waiting } : null,
       sites: (this.plan()?.sites ?? []).map((s) => ({
         barangay: names.get(s.barangay_id) ?? 'A barangay',

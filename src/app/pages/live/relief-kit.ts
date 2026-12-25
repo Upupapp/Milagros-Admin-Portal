@@ -1,10 +1,11 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../../core/ui';
 import { tabByKey } from '../../core/nav';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
+import { Clock } from '../../core/clock';
 import { CurrentRound } from '../../core/relief-current-round';
 import { pendingRuleProgram } from '../../core/relief-rule-model';
 import { ScopeMode, ScopeNote } from '../scope-note';
@@ -143,8 +144,15 @@ export class ReliefTabs {
   private readonly config = inject(API_CONFIG);
   private readonly access = inject(AccessService);
   private readonly current = inject(CurrentRound);
+  private readonly clock = inject(Clock);
   constructor() {
     if (this.config.mode === 'api' && this.access.signedIn()) void this.current.load();
+    // D3 (25 Dec 2026): the hand-out desk stays on this one page all day, so its "Now giving" line follows an operation
+    // closed or started on another computer. `load` reads again only once its answer is five minutes old.
+    effect(() => {
+      this.clock.now();
+      if (this.tab() === 'handoff' && this.access.signedIn()) untracked(() => void this.current.load());
+    });
   }
   /**
    * Each relief program that gives relief now: its operation and its allowance in words (plan 5.1). Not on Inventory's

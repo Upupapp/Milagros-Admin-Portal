@@ -657,6 +657,30 @@ describe('ReliefReferencesPanel', () => {
     ask.mockRestore();
   });
 
+  it('A8 (25 Dec 2026): Edit on another row asks before what was typed on the open form is lost', async () => {
+    const x = await setup(),
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false),
+      other = '00000000-0000-4000-8000-0000000000f9';
+    x.api.item.mockResolvedValueOnce(item()).mockResolvedValue(item({ id: other, name: 'Second sample item (synthetic)' }));
+    await x.panel.edit('item', itemId);
+    x.render();
+    await x.fixture.whenStable();
+    const name = x.el().querySelector<HTMLInputElement>('form input[name="ref-name"]')!;
+    name.value = 'Sample item renamed (synthetic)';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    await x.panel.edit('item', other);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(x.api.item).toHaveBeenCalledTimes(1);
+    expect(x.panel.draft().name).toBe('Sample item renamed (synthetic)');
+    ask.mockReturnValue(true);
+    await x.panel.edit('item', other);
+    expect(x.panel.draft().name).toBe('Second sample item (synthetic)');
+    // Nothing was typed on this one yet: the next Edit asks nothing.
+    await x.panel.edit('item', other);
+    expect(ask).toHaveBeenCalledTimes(2);
+    ask.mockRestore();
+  });
+
   it('confirms an unanswered edit that did apply by reading the record', async () => {
     const x = await setup();
     x.api.item.mockResolvedValue(item());

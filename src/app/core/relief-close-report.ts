@@ -23,6 +23,11 @@ export interface CloseReportInput {
   reason: string | null;
   /** Families handed out to in the whole operation: a count (more: past what could be read), 'reading', or null. */
   families: { n: number; more: boolean } | 'reading' | null;
+  /**
+   * D2 (25 Dec 2026): the families are counted from the requests this person may open, which leave out other programs and
+   * barangays (everyone but the Super Admin), so the report says so instead of passing the count off as the whole one.
+   */
+  ownOnly?: boolean;
   open: { approved: number; under_review: number; waiting: number } | null;
   sites: CloseReportSite[];
 }
@@ -70,6 +75,9 @@ export function closeReportSheet(i: CloseReportInput, by: string): PrintSheet {
       i.code + ' · ' + i.dates,
       ...(i.reason ? ['Why it closed: ' + i.reason] : []),
       'Families handed out to: ' + r.families,
+      ...(i.ownOnly && i.families
+        ? ['Only families in the relief programs and barangays open to the person who printed this page are counted']
+        : []),
       'Handed out: ' + r.given,
       'Approved, not collected when it closed: ' + r.approved,
       'Under review or waiting when it closed: ' + r.pending,

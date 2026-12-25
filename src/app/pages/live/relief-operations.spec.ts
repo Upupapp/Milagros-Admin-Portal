@@ -105,8 +105,15 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     });
   async function setup(
     items: ReliefCycle[],
-    opts: { rows?: CurrentRoundRow[]; summaries?: ProgramRuleSummary[]; queue?: ReturnType<typeof given>; close?: string } = {},
+    opts: {
+      rows?: CurrentRoundRow[];
+      summaries?: ProgramRuleSummary[];
+      queue?: ReturnType<typeof given>;
+      close?: string;
+      superAdmin?: boolean;
+    } = {},
   ) {
+    const me = { ...who, superAdmin: !!opts.superAdmin };
     const intakesQueue = opts.queue ?? given({});
     const api = {
       cycles: vi.fn().mockResolvedValue({ items, next_cursor: null }),
@@ -120,7 +127,7 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
-        { provide: AccessService, useValue: { current: signal(who), signedIn: signal({ id: who.id }), viewingAs: signal(null) } },
+        { provide: AccessService, useValue: { current: signal(me), signedIn: signal({ id: me.id }), viewingAs: signal(null) } },
         { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'https://api.test/api/v1' } },
         { provide: ReliefApi, useValue: api },
         { provide: ReliefIntakeApi, useValue: { queue: intakesQueue } },
@@ -194,7 +201,7 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
   });
 
   it("Connected modules (23 Dec 2026): from a disaster's Relief tab, only its operations, with Show all", async () => {
-    const x = await setup([op(1, { event_id: 'ev-ben', kind: 'disaster', name: 'Typhoon Ben relief' }), op(2)]);
+    const x = await setup([op(1, { event_id: 'ev-ben', kind: 'disaster', name: 'Typhoon Ben relief' }), op(2)], { superAdmin: true });
     x.page.eventId.set('ev-ben');
     let text = x.render();
     expect(text).toContain('Operations for Typhoon Ben.');
@@ -530,7 +537,11 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
         cycleId: op(1).id,
       },
     ];
-    const x = await setup([op(1, { archived_at: null, status: 'open' }), op(2, { ...closed, archived_at: null })], { rows, summaries });
+    const x = await setup([op(1, { archived_at: null, status: 'open' }), op(2, { ...closed, archived_at: null })], {
+      rows,
+      summaries,
+      superAdmin: true,
+    });
     const head = [...x.el.querySelectorAll('thead th')].map((th) => th.textContent!.trim());
     expect(head).toEqual(['Operation', 'What families get', 'Handed out', 'Status', 'Actions']);
     expect(head).not.toContain('Programs');
@@ -542,6 +553,57 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     // Kind and dates are a muted second line under the name, not columns of their own.
     expect(first!.querySelector('td.name .sub')!.textContent).toContain('Regular');
     expect(second!.querySelector('td.gets')!.textContent!.trim()).toBe('None now');
+  });
+
+  describe('D2 (25 Dec 2026): only the Super Admin is sent every office’s operations', () => {
+    const food = (cycleId: string | null): ProgramRuleSummary => ({
+      key: 'tulong_food',
+      label: 'Food / Relief Assistance',
+      state: cycleId ? 'published' : 'none',
+      summary: '',
+      cycleId,
+      hasRule: true,
+    });
+
+    it('the disaster office, with no operation and no program of its own, is never told that none is open, or to start one', async () => {
+      const x = await setup([]);
+      // No program of theirs could join it, so New operation isn't offered either.
+      expect(x.page.mayStart()).toBe(false);
+      expect(x.el.querySelector('a[href*="/next-round"]')).toBeNull();
+      expect(x.render()).toContain(
+        'No operation of your relief office is open. Another office may have one. If not, ask the Super Admin to start one.',
+      );
+      expect(x.render()).not.toContain('No operation is open');
+      expect(x.render()).not.toContain('Start one to accept requests');
+      x.page.eventId.set('ev-ben');
+      expect(x.render()).toContain('No operation of your relief office is linked to Typhoon Ben yet. Another office may have one.');
+      expect(x.render()).not.toContain('No relief operation is linked');
+    });
+
+    it('someone with a relief program is asked to start one only while theirs gives relief in no other office’s operation', async () => {
+      const x = await setup([], { summaries: [food(null)] });
+      expect(x.render()).toContain('No operation of your relief office is open. Start one to accept requests.');
+      TestBed.resetTestingModule();
+      // The program gives relief in an operation this list leaves out: another office's.
+      const other = await setup([], { rows: [row('tulong_food', next)], summaries: [food(next)] });
+      expect(other.page.mayStart()).toBe(true);
+      expect(other.render()).toContain('No operation of your relief office is open. Another office may have one.');
+      expect(other.render()).not.toContain('Start one to accept requests');
+    });
+
+    it('a list of theirs says whose it is under Archived and What families get', async () => {
+      const x = await setup([op(1, { archived_at: null, status: 'open' })]);
+      expect(x.el.querySelector('td.gets')!.textContent!.trim()).toBe('None you can see');
+      x.chip('Archived ·')!.click();
+      expect(x.render()).toContain('No archived operation of your relief office.');
+      expect(x.render()).not.toContain('No archived operations.');
+    });
+
+    it('the Super Admin still reads that none is open, with the next step', async () => {
+      const x = await setup([], { superAdmin: true });
+      expect(x.render()).toContain('No operation is open. Start one to accept requests.');
+      expect(x.render()).not.toContain('Another office may have one');
+    });
   });
 
   it('counts the families handed out to in each operation shown, and says when it cannot', async () => {

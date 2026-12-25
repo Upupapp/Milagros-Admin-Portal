@@ -86,6 +86,7 @@ import { DISASTER_STATE_LABEL, DISASTER_STATE_TONE } from '../../core/status';
 import { printSheet } from '../../core/print';
 import { ReliefApi, type ReliefCycle } from '../../core/relief-api';
 import { ReliefIntakeApi } from '../../core/relief-intake-api';
+import { seesAllRelief } from '../../core/relief-catalogue-access';
 import { textHas } from '../../core/text-match';
 import { countHandedOut } from './relief-operations';
 import { outdatedSignal, reliefOpen, situationSheet } from './disaster-situation';
@@ -396,6 +397,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                         }</ul>
                         <p class="bnote">They stay open after the disaster is completed: close them on their own pages.</p>
                       } @else { <p class="bnote">Nothing you can see is still open.</p> }
+                      @if (!checking() && ownRelief()) { <p class="bnote">Relief operations of other offices aren’t listed here.</p> }
                       <!-- Matrix S S2.82: the final reports and their due dates are said while deciding, not only after. -->
                       <!-- L3 (25 Dec 2026): the day it ended can be given; an earlier end date is filled in again. -->
                       <label class="field">Ended on<span class="req-mark" aria-hidden="true">*</span><input id="dz-ended" type="date" aria-required="true" [min]="it.disaster.started_on" [max]="today()" [disabled]="saving()" [value]="endDraft()" [attr.aria-invalid]="!!endError() || null" [attr.aria-describedby]="endError() ? 'dz-ended-err' : null" (input)="setEnd($any($event.target).value)" /></label>
@@ -570,6 +572,8 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
       .srs > * { grid-column: 1; } .srs > .bhead, .srs > .note { grid-column: 1 / -1; }
       .srs > .timeline, .srs > .bempty { grid-area: 2 / 2 / span 2 / auto; align-content: start; }
       .srs:not(:has(> .due)) > .timeline, .srs:not(:has(> .due)) > .bempty { grid-row: 2; }
+      /* A completed disaster has neither: its SitReps take the whole width, not the right half beside nothing. */
+      .srs:not(:has(> .due)):not(:has(> .bnote)) > .timeline, .srs:not(:has(> .due)):not(:has(> .bnote)) > .bempty { grid-column: 1 / -1; }
     }
     .sched { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3); }
     .sched .field { flex: 1 1 12rem; align-self: flex-start; }
@@ -1341,6 +1345,8 @@ export class Disasters {
   private readonly reliefApi = inject(ReliefApi);
   private readonly intakeApi = inject(ReliefIntakeApi);
   protected readonly canRelief = computed(() => this.opens('relief-and-logistics'));
+  /** D2 (25 Dec 2026): only the Super Admin is sent every office's relief operations; anyone else reads whose these are. */
+  protected readonly ownRelief = computed(() => this.canRelief() && !seesAllRelief(this.access));
   /** Today's center figures are read for those the Evacuation tab is for. */
   private readonly canCentres = computed(() => EVACUATION_SUBS.some((x) => this.opens(x)));
   /** This disaster's relief operations (null until read, or when they can't be). */
@@ -1516,6 +1522,7 @@ export class Disasters {
             centresSay: this.canCentres() ? this.evacSay() : '',
             relief,
             reliefSay: this.reliefSay(),
+            ownRelief: this.ownRelief(),
             advisories:
               this.advState() === 'ok'
                 ? this.advList().map((a) => ({ title: a.title, level: a.level, area: a.area_label, published_at: a.published_at }))

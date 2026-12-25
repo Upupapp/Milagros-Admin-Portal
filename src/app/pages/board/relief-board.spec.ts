@@ -7,6 +7,7 @@ import { ReliefStockApi } from '../../core/relief-stock-api';
 import { Disaster, PinnedDisasters } from '../../core/disasters-api';
 import { SakunaOverviewApi } from '../../core/sakuna-analytics-api';
 import { BarangayIds } from '../../core/incident-register-api';
+import { CurrentRound } from '../../core/relief-current-round';
 import { until } from '../../../testing/until';
 import { manilaDay } from '../../core/dates';
 import { ReliefBoard } from './relief-board';
@@ -58,7 +59,7 @@ async function render(
   open: Disaster[] = [],
   lots: object[] = [],
   warehouses?: { id: string; name: string }[],
-  opts: { person?: Person; scope?: string } = {},
+  opts: { person?: Person; scope?: string; stock?: object } = {},
 ) {
   const api = { summary: vi.fn((q: Record<string, string>) => Promise.resolve(summary(q))) };
   const me = opts.person ?? who;
@@ -94,7 +95,10 @@ async function render(
                 }),
               ),
             }
-          : { context: vi.fn().mockResolvedValue(null), inventory: vi.fn() },
+          : {
+              context: vi.fn().mockResolvedValue(opts.stock ?? null),
+              inventory: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+            },
       },
       { provide: ReliefIntakeApi, useValue: intake },
     ],
@@ -362,6 +366,80 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
     const low = [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes('No stock yet'));
     expect(low).toBeTruthy();
     expect(el.textContent).not.toContain('None below its low-stock level');
+  });
+
+  describe('D2 (25 Dec 2026): the figures of someone sent only their own warehouses', () => {
+    /** What both servers send the disaster office while the MSWDO hands out: an ordinary answer full of zeros. */
+    const ZEROS = {
+      ...SUMMARY,
+      stock: ok({ authority: 'test_only', lots: 0, low_stock_lots: 0, unknown_lots: 0, items_low: [] }),
+      relief: ok({ ...SUMMARY.relief.data, releases_in_range: 0, relief_by_barangay: [], relief_by_item: [] }),
+    };
+    const stockOf = (more: object = {}) => ({ capabilities: { view_inventory: true }, warehouses: [], items: [], ...more });
+    const kpi = (el: HTMLElement, label: string) =>
+      [...el.querySelectorAll('app-kpi-card')].find((c) => c.textContent!.includes(label))!.textContent!.replace(/\s+/g, ' ');
+
+    it('with no warehouse assigned, the cards say so instead of a zero, and nothing says there is no stock', async () => {
+      const { el, card, f } = await render(() => ZEROS, [], [], undefined, { stock: stockOf({ unassigned: true }) });
+      await until(
+        () => card('rs-h').textContent!.includes('You aren’t assigned to a warehouse yet'),
+        () => f.detectChanges(),
+      );
+      expect(card('rs-h').textContent).toContain('Ask your office head or the Super Admin.');
+      expect(kpi(el, 'Batches low')).toMatch(/Batches low ?– ?You aren’t assigned to a warehouse yet/);
+      expect(kpi(el, 'Handed out this week')).toMatch(/Handed out this week ?– ?You aren’t assigned to a warehouse yet/);
+      for (const id of ['rb-h', 'ri-h'])
+        expect(card(id).textContent).toContain('Hand-outs are counted from your own warehouses, and you aren’t assigned to one yet.');
+      const text = el.textContent!;
+      expect(text).not.toContain('No stock yet');
+      expect(text).not.toContain('No relief was handed out');
+      expect(text).not.toContain('0 batches');
+    });
+
+    it('with their own warehouses empty, the words say whose, and never that the town has none', async () => {
+      const { el, card, f } = await render(() => ZEROS, [], [], undefined, {
+        stock: stockOf({ warehouses: [{ id: 'w1', name: 'Sample warehouse' }] }),
+      });
+      await until(
+        () => card('rs-h').textContent!.includes('No stock yet in your warehouses. Receive stock to start.'),
+        () => f.detectChanges(),
+      );
+      expect(kpi(el, 'Batches low')).toContain('No stock yet in your warehouses');
+      expect(card('rb-h').textContent).toContain('No relief was handed out from your warehouses this week.');
+      expect(card('ri-h').textContent).toContain('Nothing was handed out from your warehouses this week.');
+      expect(kpi(el, 'Handed out this week')).toContain('Times relief was given, from your warehouses');
+      expect(el.querySelector('.path')!.textContent).toContain('None in your warehouses');
+    });
+
+    it('the Super Admin, who is sent every warehouse, still reads that there is none', async () => {
+      const { card, f } = await render(() => ZEROS, [], [], undefined, { person: { ...who, superAdmin: true }, stock: stockOf() });
+      await until(
+        () => card('rs-h').textContent!.includes('No stock yet. Receive stock to start.'),
+        () => f.detectChanges(),
+      );
+      expect(card('rb-h').textContent).toContain('No relief was handed out this week.');
+      expect(card('ri-h').textContent).toContain('Nothing was handed out this week.');
+    });
+
+    it('How relief works says that no operation gives relief only to the Super Admin, and nothing while the programs are unread', async () => {
+      const step = (el: HTMLElement) => el.querySelectorAll('.path li')[1].querySelector('small')!.textContent;
+      for (const [superAdmin, words] of [
+        [false, 'None you can see'],
+        [true, 'None giving now'],
+      ] as const) {
+        const { el, f } = await render(undefined, [], [], undefined, { person: { ...who, superAdmin } });
+        const round = TestBed.inject(CurrentRound);
+        expect(step(el)).toBe('Operations');
+        round.rows.set([]);
+        f.detectChanges();
+        // A program that couldn't be read: nothing is known yet.
+        expect(step(el)).toBe('Operations');
+        round.complete.set(true);
+        f.detectChanges();
+        expect(step(el)).toBe(words);
+        TestBed.resetTestingModule();
+      }
+    });
   });
 
   it('Needs you now lists the stock problems by kind, each with a button to Inventory on that status (redesign brief, 21 Dec 2026)', async () => {

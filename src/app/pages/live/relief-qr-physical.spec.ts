@@ -7,6 +7,7 @@ import { API_CONFIG } from '../../core/api-config';
 import { ReliefPhysicalApi } from '../../core/relief-physical-api';
 import { physicalFixture, physicalFixtureActor, physicalId } from '../../core/relief-physical-fixtures';
 import type { PhysicalFields } from '../../core/relief-physical-api';
+import type { PhysicalEditorIntent } from '../relief-physical-editor';
 import { ReliefPhysicalPage } from './relief-physical';
 const ref = { reference: 'MLG-RD1.00000000-0000-4000-8000-000000000099', reference_version: 1 };
 function setup() {
@@ -82,6 +83,43 @@ describe('QR path around existing physical commands', () => {
     expect(told).toBe(1);
     x.command.mockResolvedValue(false);
     await x.page.dispatch({ kind: 'release', fields: {} as PhysicalFields<'release'> });
+    expect(told).toBe(1);
+  });
+  it('A6 (25 Dec 2026): a hand-over that stopped half way tells nobody, so its message stays; a finished one does', async () => {
+    const x = setup();
+    let told = 0;
+    x.page.changed.subscribe(() => told++);
+    const handOver = vi.spyOn(x.page.model, 'handOver').mockResolvedValue({ saved: ['reserve'], stopped: 'release' }),
+      press = {
+        kind: 'handover',
+        reserve: {},
+        at: { source: 'SYNTHETIC desk', recipient: x.context.recipients[0] },
+      } as unknown as PhysicalEditorIntent;
+    await x.page.dispatch(press);
+    expect(handOver).toHaveBeenCalledOnce();
+    expect(told).toBe(0);
+    handOver.mockResolvedValue({ saved: ['reserve', 'release', 'receive'], stopped: null });
+    await x.page.dispatch(press);
+    expect(told).toBe(1);
+  });
+  it('A6: once Check if it was saved finds the last step saved, the page around is told', async () => {
+    const x = setup();
+    let told = 0;
+    x.page.changed.subscribe(() => told++);
+    const pending = { intake_id: x.context.intake.id, uuid: physicalId(77) } as never,
+      recover = vi.spyOn(x.page.model, 'recover').mockResolvedValue(undefined);
+    // Still not known.
+    x.page.model.pending.set(pending);
+    await x.page.dispatch({ kind: 'recover' });
+    expect(told).toBe(0);
+    // The release was saved: the receipt comes next, and it tells the page around as usual.
+    recover.mockImplementation(async () => x.page.model.pending.set(null));
+    await x.page.dispatch({ kind: 'recover' });
+    expect(told).toBe(0);
+    // The receipt was saved: nothing comes after it.
+    x.page.model.pending.set(pending);
+    x.page.model.context.set({ ...physicalFixture('received'), intake: x.context.intake });
+    await x.page.dispatch({ kind: 'recover' });
     expect(told).toBe(1);
   });
   it('FI-13: reads the batches for the record on screen without reading the record again', async () => {

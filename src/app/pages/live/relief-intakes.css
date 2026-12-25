@@ -762,8 +762,9 @@ form > .btn {
   text-decoration: underline;
 }
 /* Beginner-clear pass (22 Dec 2026): at a laptop's width an open request fills the page; the list no longer repeats
-   under it (it made the page three scrolls long). "All requests" leads back. */
-@media (max-width: 64rem) {
+   under it (it made the page three scrolls long). "All requests" leads back. 25 Dec 2026: up to 75rem, so a laptop
+   whose screen is set to 125% (about 1093 wide, the menu beside the page) gets it too. */
+@media (max-width: 75rem) {
   .split.picked {
     grid-template-columns: minmax(0, 1fr);
   }

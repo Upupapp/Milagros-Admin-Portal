@@ -14,6 +14,8 @@ import { exactDecimalEquivalent, exactDecimalValid } from './relief-stock-api';
 import { stockChoiceReservable } from './relief-stock-selection';
 import { reliefReferenceValid } from './relief-qr';
 import { reliefQrReason } from './relief-qr-copy';
+import { reasonDetailTexts } from './relief-reason-text';
+import { manilaDay } from './dates';
 import type * as T from './relief-physical-extension';
 
 type Transport = Pick<ReliefPhysicalApi, 'actor' | 'context' | 'stock' | 'history' | 'command' | 'original'>;
@@ -25,6 +27,17 @@ const eqQuantity = (a: string, b: string, u: T.B2Context['approved']['unit']) =>
 const eqInstant = (a: string | undefined, b: unknown) => operationDate(a) && operationDate(b) && Date.parse(a!) === Date.parse(b as string);
 
 /**
+ * A1 (25 Dec 2026): several desks hand out from one batch all day. A hold's batch is read live, so every family served at
+ * another desk moves its version and its counts. Those alone never stop a step: it is sent with the number just read,
+ * and the server checks that number exactly. What was taken off Free to give still counts while the held stock is in the
+ * warehouse: no hold or release changes it, so it moves only when someone puts stock of this batch aside.
+ */
+const holdBasis = (r: T.B2Context['reservation']) =>
+  r && {
+    ...r,
+    lot: { ...r.lot, lot_version: null, balance: r.state === 'active' ? (r.lot.balance?.quarantined ?? null) : null },
+  };
+/**
  * The parts of the physical basis a staff member reads, named as the page names them. Left out: the binding, its
  * validity window and the read time. The server renews those about once a minute, and a renewal alone changes nothing
  * the person saw (Final-QA F-3b).
@@ -35,7 +48,7 @@ const PHYSICAL_BASIS: [string, (c: T.B2Context) => unknown][] = [
   ['your assignment', (c) => [c.actor, c.applicable_assignment]],
   ['the approved decision', (c) => [c.manual_decision, c.approved]],
   ['the coverage claim', (c) => c.current_claim],
-  ['the physical records', (c) => [c.physical, c.reservation, c.release, c.delivery, c.receipt, c.variance, c.cancellation]],
+  ['the physical records', (c) => [c.physical, holdBasis(c.reservation), c.release, c.delivery, c.receipt, c.variance, c.cancellation]],
   ['the recipients', (c) => c.recipients],
   ['what you may record', (c) => c.capabilities],
 ];
@@ -48,8 +61,37 @@ export function physicalBasis(c: T.B2Context) {
   return canonicalAssessmentJSON(PHYSICAL_BASIS.map(([, part]) => part(c)));
 }
 type StockRow = T.B2StockOptions['items'][number];
-/** A stock choice without its time-bound selection binding. */
-const stockRowBasis = (r: StockRow | undefined) => (r ? { ...r, selection_binding: null } : null);
+/**
+ * A stock choice without its time-bound selection binding, and without what other desks move all day (A1): the batch's
+ * version and its free amount. A batch that ran out, expired or can't be used is told by `physical_operation`.
+ */
+const stockRowBasis = (r: StockRow | undefined) =>
+  r ? { ...r, selection_binding: null, lot_version: null, recorded_available: null } : null;
+/** Why the chosen batch can't be held any more, in plain words; '' while it can (A1). */
+function batchGone(row: StockRow | undefined): string {
+  if (row?.physical_operation.allowed) return '';
+  const why = row
+    ? [...new Set(row.physical_operation.reasons.flatMap((r) => reasonDetailTexts(r)))].join(' ') || "This batch can't be used right now."
+    : 'The batch you chose is no longer in the list.';
+  return why + ' Choose another batch to go on.';
+}
+/**
+ * Why the batch held for the family can't be released as it was reviewed, in plain words (A1); '' when the batch is not the
+ * reason, or not the only one, so everything that changed is named.
+ */
+function heldBatchGone(before: T.B2Context, now: T.B2Context, changes: string[]): string {
+  const was = before.reservation?.lot,
+    lot = now.reservation?.lot;
+  if (!was || !lot || now.reservation?.state !== 'active') return '';
+  if (changes.some((part) => part !== 'the physical records' && part !== 'what you may record')) return '';
+  if (!now.capabilities.release.allowed && lot.expires_on && lot.expires_on < manilaDay(now.server_time))
+    return "The batch held for this family has expired, so it can't be released.";
+  // Stock put back to Free is named with the rest: nothing was taken off then.
+  const aside = (l: T.B2Lot) => (l.balance ? physicalAtoms(l.balance.quarantined, l.unit.precision) : 0n);
+  if (aside(lot) > aside(was))
+    return 'Some of the batch held for this family was taken off Free to give. Check the batch before you release it.';
+  return '';
+}
 /** A stamp that is equal for two reads of the same stock choices. */
 export function physicalStockBasis(p: T.B2StockOptions) {
   return canonicalAssessmentJSON([p.items.map(stockRowBasis), p.next_cursor !== null]);
@@ -116,6 +158,8 @@ export class ReliefPhysicalModel {
   readonly storageError = signal(false);
   readonly blockingEarlier = signal(false);
   readonly error = signal('');
+  /** Why the last step was not sent, without the words around it, for "Hand over now" to say in its own sentence. */
+  private notSent = '';
   /** True while "Hand over now" is between its three steps, so nothing else starts in the gaps. */
   readonly handingOver = signal(false);
   readonly locked = computed(
@@ -449,10 +493,12 @@ export class ReliefPhysicalModel {
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');
+    this.notSent = '';
     // F-3b: the physical binding (and a stock choice's selection binding) renews about once a minute, so a form filled at a
-    // human pace outlives it. Read the basis again just before sending; if only the bindings renewed, send with the current
-    // ones. If anything the person saw changed, send nothing, keep the entries and name what changed. The server still
-    // rechecks everything atomically, and a retry needs its proof that nothing was recorded.
+    // human pace outlives it. Read the basis again just before sending; if only the bindings renewed, or another desk moved
+    // the batch's version and free amount (A1), send with the current ones. If anything else the person saw changed, send
+    // nothing, keep the entries and name what changed. The server still rechecks everything atomically, and a retry needs
+    // its proof that nothing was recorded.
     try {
       this.earlier();
       requireOperation(!this.blockingEarlier());
@@ -464,6 +510,7 @@ export class ReliefPhysicalModel {
         requireOperation(sameOperationValue(fresh.actor, this.actor));
         const changes = physicalBasisChanges(c, fresh);
         let stock: T.B2StockOptions | null = null,
+          batch = kind === 'release' ? heldBatchGone(c, fresh, changes) : '',
           next = fields;
         if (kind === 'reserve' && !changes.length) {
           const f = fields as PhysicalFields<'reserve'>,
@@ -471,16 +518,24 @@ export class ReliefPhysicalModel {
           stock = await this.findStock(fresh, f.lot_id, epoch);
           if (epoch !== this.epoch) return false;
           const row = stock?.items.find(same);
+          batch = batchGone(row);
           if (!stock || !row || !sameOperationValue(stockRowBasis(row), stockRowBasis(reviewedStock?.items.find(same))))
             changes.push('the selected stock batch');
-          else next = { ...f, selection_binding: row.selection_binding } as unknown as PhysicalFields<K>;
-        }
+          else
+            next = {
+              ...f,
+              expected_lot_version: row.lot_version,
+              selection_binding: row.selection_binding,
+            } as unknown as PhysicalFields<K>;
+        } else if (kind === 'release' || kind === 'cancel' || kind === 'expire')
+          next = { ...next, expected_lot_version: fresh.reservation?.lot.lot_version ?? null };
         this.context.set(fresh);
         this.earlier();
         if (changes.length) {
           if (stock) this.options.set(stock);
+          this.notSent = batch || `Changed since you reviewed it: ${changes.join(', ')}.`;
           this.error.set(
-            `Nothing was sent. Changed since you reviewed it: ${changes.join(', ')}. Your entries are kept; review the current records, then record again.`,
+            `Nothing was sent. ${this.notSent} Your entries are kept${batch ? '' : '; review the current records, then record again'}.`,
           );
           return false;
         }
@@ -508,14 +563,16 @@ export class ReliefPhysicalModel {
     at: HandOverAt,
   ): Promise<{ saved: ('reserve' | 'release' | 'receive')[]; stopped: 'reserve' | 'release' | 'receive' | null }> {
     const saved: ('reserve' | 'release' | 'receive')[] = [],
-      first = this.context();
+      first = this.context(),
+      epoch = this.epoch;
     if (this.locked() || !first || handOverBlockers(first).length) return { saved, stopped: 'reserve' };
     const stop = (kind: 'reserve' | 'release' | 'receive') => {
-      if (saved.length) {
-        const done = saved.map((k) => handOverWords[k]).join(' and ');
-        const why = this.error() ? ' ' + this.error() : '';
+      // Staff went on to another request meanwhile: nothing of this family is said on that one.
+      if (saved.length && epoch === this.epoch) {
+        const done = saved.map((k) => handOverWords[k]).join(' and '),
+          why = this.notSent || this.error();
         this.error.set(
-          `Hand over stopped. Saved: ${done}. Not saved: ${handOverWords[kind]}.${why} Carry on with the steps below; what is saved stays saved.`,
+          `Hand over stopped. Saved: ${done}. Not saved: ${handOverWords[kind]}.${why ? ' ' + why : ''} Carry on with the steps below; what is saved stays saved.`,
         );
       }
       return { saved, stopped: kind };
@@ -604,7 +661,10 @@ export class ReliefPhysicalModel {
     }
     return page;
   }
-  /** One dispatch. `'renew'` means the server proved it recorded nothing because the binding renewed while this was in flight. */
+  /**
+   * One dispatch. `'renew'` means the server proved it recorded nothing because the binding renewed, or another desk moved
+   * or used up the batch (A1), while this was in flight: the records are read again, once, before anything else is sent.
+   */
   private async send<K extends T.B2Kind>(
     kind: K,
     fields: PhysicalFields<K>,
@@ -657,7 +717,8 @@ export class ReliefPhysicalModel {
             this.fail(storageError);
             return false;
           }
-          if (mayRenew && error instanceof ApiError && error.code === 'PHYSICAL_CHANGED') return 'renew';
+          const moved = error instanceof ApiError ? error.code : '';
+          if (mayRenew && (moved === 'PHYSICAL_CHANGED' || (kind === 'reserve' && moved === 'PHYSICAL_STOCK_UNAVAILABLE'))) return 'renew';
         } else if (p && !dispatched) this.storageError.set(true);
         this.fail(error);
       }

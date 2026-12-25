@@ -152,6 +152,13 @@ describe('a warehouse’s and an item’s own page (master table, Ella, 22 Dec 2
     expect(x.link('Edit')).toBeUndefined();
   });
 
+  it('D2 (25 Dec 2026): an item the person’s warehouses don’t hold is not said to be nowhere', async () => {
+    const x = await render('item', 'i2', ['View'], {}, { warehouses: [annex] });
+    expect(x.el.textContent).toContain('No stock of this item in your warehouses yet.');
+    expect(x.el.textContent).not.toContain('No stock of this item yet.');
+    expect(x.facts()).toContain('Kept in: None of your warehouses');
+  });
+
   it('says the place is not here when the person does not work with it', async () => {
     const x = await render('warehouse', 'w9', ['View']);
     expect(x.el.querySelector('app-not-here')).not.toBeNull();

@@ -26,6 +26,7 @@ import { ReliefPhysicalPage } from './relief-physical';
 import { handOutPrograms, readProgramRules } from '../../core/relief-program-summary';
 import { qtyUnit } from '../../core/relief-qty';
 import { ReliefOperationsApi } from '../../core/relief-operations-api';
+import { seesAllRelief } from '../../core/relief-catalogue-access';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { ReliefHandoutWaiting } from './relief-handout-waiting';
@@ -98,7 +99,7 @@ const LIST_PAGES = 5;
             } @else if (waiting() === 'listed') {
               <!-- Someone with no relief program assigned sees only that (the list below says it), not this. -->
               <div class="rnote warn racts" role="status">
-                <span>No program is giving relief now. Open an operation first.</span><span class="sp"></span>
+                <span>{{ ownOnly() ? 'No program you can see is giving relief now.' : 'No program is giving relief now.' }} Open an operation first.</span><span class="sp"></span>
                 <a class="btn small" routerLink="/sakuna/relief-and-logistics/operations">Operations</a>
               </div>
             }
@@ -204,6 +205,8 @@ export class ReliefQrLookupPage {
   /** The hand-out steps under the result, once a family is found: their records name the family and what to hand over. */
   private readonly physical = viewChild(ReliefPhysicalPage);
   private readonly access = inject(AccessService);
+  /** D2 (25 Dec 2026): only the Super Admin is sent every relief program. */
+  protected readonly ownOnly = computed(() => !seesAllRelief(this.access));
   private readonly config = inject(API_CONFIG);
   private readonly query = toSignal(inject(ActivatedRoute).queryParamMap);
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
