@@ -1359,6 +1359,29 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
     fixture.detectChanges();
     expect(text(el.querySelector('#rv-history .hlist summary .hn'))).toBe('PublishedSample reason');
   });
+
+  it('look check (25 Dec 2026): the history says in plain words what was done, the latest on top, and one press shows the rest', async () => {
+    const { el, fixture, page } = await render();
+    const done = [
+      ['create', 'Advisory draft saved'],
+      ['followup', 'Some households have no app.'],
+      ['review', 'review'],
+      ['approve', 'approve'],
+      ['publish', 'publish'],
+      ['withdraw', 'The rain has eased.'],
+      ['complete_followup', 'Sourced task completion is not provider delivery: The kagawad went house to house.'],
+    ];
+    page.history.update(([h]) => done.map(([action, reason], i) => ({ ...h, id: 'e' + i, action, reason })));
+    fixture.detectChanges();
+    const lines = () => Array.from(el.querySelectorAll('#rv-history .hlist summary .hn')).map((x) => text(x));
+    const newest = ['Follow-up doneThe kagawad went house to house.', 'WithdrawnThe rain has eased.', 'Published'];
+    expect(lines()).toEqual(newest);
+    const all = Array.from(el.querySelectorAll<HTMLButtonElement>('#rv-history button')).find((b) => text(b) === 'Show all 7 entries')!;
+    all.click();
+    fixture.detectChanges();
+    expect(lines()).toEqual([...newest, 'Approved', 'Reviewed', 'Follow-up addedSome households have no app.', 'Draft written']);
+    expect(text(el.querySelector('#rv-history'))).not.toContain('Show all');
+  });
 });
 
 describe('Review & publication, flow 04 (10 Dec 2026)', () => {

@@ -251,6 +251,10 @@ input.auto {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* When it runs is read to its last word, on a second line where the box is narrow (look check, 25 Dec 2026). */
+.pick.when .pv {
+  white-space: normal;
+}
 .pick .pv.ph {
   color: var(--muted);
 }
@@ -896,15 +900,18 @@ input.auto {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   gap: var(--s-3);
   padding: var(--s-3);
   border-radius: var(--r-md);
   background: var(--slate-50);
 }
+/* Its words keep the width: where the button does not fit beside them it goes under them (look check, 25 Dec 2026: a
+   strip of 70 px and 18 lines on a phone). */
 .ended > span:nth-child(2) {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 1 14rem;
   min-width: 0;
 }
 .ended b {
@@ -1195,6 +1202,31 @@ input.switch:disabled {
   flex-direction: column;
   gap: var(--s-3);
 }
+/* Look check (25 Dec 2026): on a tablet the narrow column beside the phone ran 400 px past it. There the delivery log
+   and the history go under both, over the whole width. */
+@media (min-width: 740px) and (max-width: 1100px) {
+  .rvgrid {
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  }
+  .rvmain {
+    display: contents;
+  }
+  .rvmain > .rvmsg {
+    grid-area: 1 / 1;
+  }
+  .rvmain > .rvreach {
+    grid-area: 2 / 1;
+  }
+  .rvmain > .rvside {
+    grid-area: 3 / 1;
+  }
+  .rvmain > .rvfolds {
+    grid-area: 4 / 1 / auto / -1;
+  }
+  .rvgrid > .rvright {
+    grid-area: 1 / 2 / span 3;
+  }
+}
 .rvmsg {
   display: flex;
   flex-direction: column;
@@ -1330,11 +1362,6 @@ input.switch:disabled {
 }
 .rvfbody .note {
   margin: 0;
-}
-/* A long history shows three entries and the top of the next, and scrolls inside its card; an opened entry has all its room. */
-.rvfbody .hlist.many:not(:has(details[open])) {
-  max-height: calc(3.5 * (var(--ctl-sm) + 2 * var(--s-3)));
-  overflow-y: auto;
 }
 .rvfbody .chans > .note {
   margin-top: var(--s-2);

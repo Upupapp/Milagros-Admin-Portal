@@ -94,6 +94,21 @@ const NEXT_STEP: Record<string, string> = {
   followup: 'Follow-up created.',
 };
 
+/** Look check (25 Dec 2026): what each line of the history says was done ("Publish publish", "Followup" before). */
+const HISTORY_WORDS: Record<string, string> = {
+  create: 'Draft written',
+  edit: 'Changed',
+  adopt: 'Older advisory brought in',
+  review: 'Reviewed',
+  approve: 'Approved',
+  publish: 'Published',
+  withdraw: 'Withdrawn',
+  supersede: 'Replaced',
+  outreach: 'Outreach recorded',
+  followup: 'Follow-up added',
+  complete_followup: 'Follow-up done',
+};
+
 /** Final run (11 Dec 2026): the follow-up form's visible labels, so a server refusal names its fields, never their keys. */
 const FOLLOWUP_LABELS: FieldLabels = {
   '/community_id': 'Follow-up community',
@@ -771,6 +786,22 @@ export class LiveAlertsPage {
       ' Nobody is texted twice.'
     );
   }
+  /** The history with its latest entry on top (the server lists the oldest first). */
+  readonly historyRows = computed(() => [...this.history()].reverse());
+  /** The review page opens with the latest three; one press shows the rest. While older pages are still to load, all that is read shows. */
+  readonly allHistory = signal(false);
+  readonly historyShown = computed(() => {
+    const rows = this.historyRows();
+    return this.allHistory() || this.historyCursor() || rows.length <= 4 ? rows : rows.slice(0, 3);
+  });
+  historyWord(action: string) {
+    return HISTORY_WORDS[action.toLowerCase()] ?? plainKey(action);
+  }
+  /** What was typed with it. The server puts its own words where nothing was typed: those say nothing more. */
+  historyWhy(h: AlertHistory) {
+    const why = (h.reason || '').replace(/^Sourced task completion is not provider delivery:\s*/, '').trim();
+    return why === 'Advisory draft saved' || why.toLowerCase() === h.action.toLowerCase() ? '' : why;
+  }
   /** Board AHist-A: an icon and a tone for each recorded action, by its key. */
   historyIcon(action: string) {
     const k = action.toLowerCase();
@@ -882,6 +913,7 @@ export class LiveAlertsPage {
     this.replacements.set([]);
     this.older.set([]);
     this.allUp.set(false);
+    this.allHistory.set(false);
     this.given.set({});
     this.replacementError.set('');
     this.completionSource.set('');
