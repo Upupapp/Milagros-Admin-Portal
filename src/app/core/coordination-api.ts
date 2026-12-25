@@ -268,7 +268,8 @@ export interface PublicCoordinationPage extends CoordinationPage<PublicCoordinat
 export const emptyCoordinationData = (): CoordinationData => ({
   name: '',
   organization: '',
-  group: 'MDRRMO',
+  // No service yet: the person chooses it. Filled in as MDRRMO, any new contact became a number the app's Call MDRRMO button rings.
+  group: '' as CoordinationGroup,
   office_id: '',
   barangay_ids: [],
   event_ids: [],

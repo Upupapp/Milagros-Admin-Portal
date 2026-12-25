@@ -121,7 +121,7 @@
           </div>
           <div class="field">
             <span class="flabel" id="svc-l">Service<span class="req-mark" aria-hidden="true">*</span></span>
-            <div class="chips" role="radiogroup" aria-labelledby="svc-l">
+            <div class="chips" role="radiogroup" aria-labelledby="svc-l" aria-required="true" [attr.aria-invalid]="bad().has('group')||null">
               @for(g of groups;track g){<button
                 type="button"
                 class="chipb"
@@ -133,6 +133,9 @@
                 @if(draft().group===g){<app-icon [name]="groupIcons[g]" [size]="14" />}{{g}}</button
               >}
             </div>
+            @if(bad().has('group')){<span class="ferr">Choose the service this number belongs to.</span>}@else if(draft().group==='MDRRMO'){<span class="phint"
+              >Once public, the app’s “Call MDRRMO” button rings this number. With more than one, it rings the first on the Hotlines page.</span
+            >}
           </div>
           <div class="g2">
             <div class="field">

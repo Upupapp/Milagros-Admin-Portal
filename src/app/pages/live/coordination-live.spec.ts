@@ -18,7 +18,14 @@ const contact = (version = 1) => ({
   version,
   // A saved contact has its required boxes filled; Save with any of them empty is refused on the page (test matrix A10).
   state: {
-    data: { ...emptyCoordinationData(), name: 'Sample hall desk', phone: '09170000000', office_id: 'o1', organization: 'Sample office' },
+    data: {
+      ...emptyCoordinationData(),
+      name: 'Sample hall desk',
+      phone: '09170000000',
+      office_id: 'o1',
+      organization: 'Sample office',
+      group: 'Agency' as const,
+    },
     content_revision: 1,
     availability: { value: 'unknown' },
   },
@@ -574,6 +581,45 @@ describe('Test matrix A (23 Dec 2026): Save with empty boxes', () => {
     expect([...page.bad()]).toEqual(['name', 'phone', 'organization']);
     page.setField('website', 'milagrosmasbate.gov.ph');
     expect([...page.bad()]).toEqual(['name', 'organization']);
+  });
+  it('asks for a new contact’s service: filed as MDRRMO by itself, the app’s Call MDRRMO button could ring it (25 Dec 2026)', async () => {
+    const create = vi
+      .fn()
+      .mockResolvedValue({ entity_id: 'contact', version: 1, command_uuid: 'r', recorded_at: 'now', content_revision: 1 });
+    const { page, params, fixture } = await setup('verify', { api: { create } });
+    params.next(new Map([['id', 'new']]));
+    await until(
+      () => page.id === 'new' && !page.busy() && !!page.draft().fallback,
+      () => fixture.detectChanges(),
+    );
+    const el = fixture.nativeElement as HTMLElement;
+    const services = () => Array.from(el.querySelectorAll<HTMLButtonElement>('[aria-labelledby="svc-l"] [role=radio]'));
+    const chosen = () => services().filter((b) => b.getAttribute('aria-checked') === 'true');
+    expect(services().length).toBe(6);
+    expect(chosen()).toEqual([]);
+    page.setField('name', 'Sample hospital desk');
+    page.setField('phone', '09170000000');
+    page.setField('office_id', 'o1');
+    page.setField('organization', 'Sample hospital');
+    await page.save();
+    fixture.detectChanges();
+    expect(create).not.toHaveBeenCalled();
+    expect(page.error()).toBe('Fill in the boxes in red: Service. Nothing was saved.');
+    expect(el.textContent).toContain('Choose the service this number belongs to.');
+    // Only MDRRMO says what it does in the app.
+    page.setChoice('group', 'MDRRMO');
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('Choose the service this number belongs to.');
+    expect(el.textContent).toContain('the app’s “Call MDRRMO” button rings this number');
+    services()
+      .find((b) => b.textContent!.trim() === 'Hospital')!
+      .click();
+    fixture.detectChanges();
+    expect(chosen().map((b) => b.textContent!.trim())).toEqual(['Hospital']);
+    expect(el.textContent).not.toContain('Call MDRRMO');
+    void page.save();
+    await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0][0].data.group).toBe('Hospital');
   });
 });
 

@@ -1438,6 +1438,7 @@ export class LiveCoordinationPage {
       ['phone', 'Phone (or a website)', !d.phone?.trim() && !d.website?.trim()],
       ['office', 'Office in charge', !d.office_id],
       ['organization', 'Organization', !d.organization?.trim()],
+      ['group', 'Service', !d.group],
     ];
     return all.filter((m) => m[2]);
   });
