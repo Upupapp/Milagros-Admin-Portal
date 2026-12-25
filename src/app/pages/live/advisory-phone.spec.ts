@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { AdvisoryPhone, AdvisoryPhoneView, smsTexts } from './advisory-phone';
+import { AdvisoryPhone, AdvisoryPhoneView, smsTexts, smsWideMarks } from './advisory-phone';
 
 /**
  * Section 4 of "Phone previews in the portal vs the app" (Kim approved, 19 Dec 2026). The words are copied from the app
@@ -107,5 +107,9 @@ describe('edge matrix J17 (24 Dec 2026): how many texts an SMS takes', () => {
     expect(smsTexts('⚠️ ' + 'a'.repeat(60))).toBe(1);
     expect(smsTexts('⚠️ ' + 'a'.repeat(97))).toBe(2);
     expect(smsTexts('’'.repeat(135))).toBe(3);
+  });
+  it('names the characters that make it longer, once each, and none that can’t be seen (25 Dec 2026)', () => {
+    expect(smsWideMarks('Don’t cross — it’s “deep” ⚠️ at\u00a0Purok 2')).toEqual(['’', '—', '“', '”', '⚠']);
+    expect(smsWideMarks('Sto. Niño, Purok 2 [school] ~ 5 m')).toEqual([]);
   });
 });

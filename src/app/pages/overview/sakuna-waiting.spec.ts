@@ -8,6 +8,7 @@ import { ApiError } from '../../core/api-client';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { CommandApi } from '../../core/command-api';
+import { CoordinationApi } from '../../core/coordination-api';
 import { DamageApi } from '../../core/damage-api';
 import { PinnedDisasters } from '../../core/disasters-api';
 import { BarangayIds } from '../../core/incident-register-api';
@@ -83,6 +84,14 @@ function apis() {
             updated_at: ago(20),
           },
           {
+            id: 'a4',
+            state: 'In_review',
+            content: { title: 'Sample advisory I wrote', audience: 'communities' },
+            review: { acting_person_id: 'p-other', recorded_at: ago(15) },
+            approval: null,
+            updated_at: ago(15),
+          },
+          {
             id: 'a3',
             state: 'Published',
             content: { title: 'Sample published advisory', audience: 'communities' },
@@ -93,6 +102,16 @@ function apis() {
         ],
         next_cursor: null,
       })),
+      // Who wrote one is on the advisory itself, not in the list.
+      get: vi.fn(async (id: string): Promise<{ written_by_me?: boolean }> => ({ written_by_me: id === 'a4' })),
+      history: vi.fn(async (_id: string, _cursor?: string): Promise<{ items: unknown[]; next_cursor: string | null }> => ({
+        items: [],
+        next_cursor: null,
+      })),
+    },
+    // No contact waits unless a test says so.
+    coordination: {
+      list: vi.fn(async (): Promise<{ items: unknown[]; next_cursor: string | null }> => ({ items: [], next_cursor: null })),
     },
     readiness: {
       centres: vi.fn(async () => ({
@@ -208,6 +227,7 @@ function providers(a: Apis, person: Person, viewingAs = false) {
     { provide: BarangayIds, useValue: a.ids },
     { provide: CommandApi, useValue: a.command },
     { provide: AlertsApi, useValue: a.alerts },
+    { provide: CoordinationApi, useValue: a.coordination },
     { provide: CentreReadinessApi, useValue: a.readiness },
     { provide: CentreProfilesApi, useValue: a.profiles },
     { provide: PreparednessApi, useValue: a.preparedness },
@@ -251,6 +271,7 @@ describe('FI-29 Waiting for me', () => {
       'Barangay Bara', // preparedness recorded by someone else, 70 h
       'IR-2026-0101 · Flooding', // closure proposed by someone else, 50 h
       'Sample flood advisory', // a draft to review, 30 h
+      'Sample advisory I reviewed', // still to approve: only its writer may not, 20 h
       'Sample Center A', // readiness sent for approval, 10 h
       'Barangay Tawad · Sample Typhoon', // damage submitted, 8 h
       'Sample Reyes family', // make-up pack asked by someone else, 6 h
@@ -261,6 +282,7 @@ describe('FI-29 Waiting for me', () => {
       '/sakuna/barangay-preparedness/edit/b-bara?step=3',
       '/sakuna/command-and-response/closure-review/k1',
       '/sakuna/advisories-and-alerts/review/a1',
+      '/sakuna/advisories-and-alerts/review/a2',
       '/sakuna/centre-readiness/c1',
       '/sakuna/damage-and-needs/review/d-a1',
       '/sakuna/relief-and-logistics/needs/i1',
@@ -269,13 +291,13 @@ describe('FI-29 Waiting for me', () => {
     ]);
     const text = el.textContent ?? '';
     expect(text).toContain('Receive 2 people on the way');
-    // Left out: my own closure, preparedness and make-up pack; the advisory I reviewed; a published one; an approved
+    // Left out: my own closure, preparedness and make-up pack; the advisory I wrote; a published one; an approved
     // center; a validated report; a confirmed handover; a request under review.
     for (const gone of [
       'IR-2026-0102',
       'Barangay Tawad',
       'Sample Santos family',
-      'Sample advisory I reviewed',
+      'Sample advisory I wrote',
       'Sample published advisory',
     ])
       expect(items()).not.toContain(gone);
@@ -339,10 +361,90 @@ describe('FI-29 Waiting for me', () => {
     expect(r.el.textContent).not.toContain('only the most recent ones were read');
   });
 
+  it('WA3 (25 Dec 2026): the advisory a dropped line left in review stays with whoever reviewed it; on an older server its history says who wrote one', async () => {
+    const a = apis();
+    // An older server says nothing about the writer on the advisory; the history does, here on its second page.
+    a.alerts.get.mockImplementation(async () => ({}));
+    a.alerts.history.mockImplementation(async (id: string, cursor?: string) => {
+      const by = (acting_person_id: string, action = 'create') => ({ action, acting_person_id, snapshot: { content_revision: 1 } });
+      if (id !== 'a4') return { items: [by('p-other'), by('p', 'review')], next_cursor: null };
+      return cursor ? { items: [by('p')], next_cursor: null } : { items: [], next_cursor: 'later' };
+    });
+    const r = await renderList(ADMIN, a);
+    expect(r.items()).toContain('Sample advisory I reviewed');
+    expect(r.items()).not.toContain('Sample advisory I wrote');
+    const row = r.f.componentInstance.reader.rows().find((x) => x.key === 'advisories:a2')!;
+    expect(row.what).toBe('Advisory to approve · you reviewed it already');
+  });
+
+  it('WA3 (25 Dec 2026): who wrote one can’t be read: it stays listed, and its own page says the rest; one past its end time is not waiting', async () => {
+    const a = apis();
+    a.alerts.get.mockImplementation(async () => {
+      throw new ApiError(0, 'NETWORK', 'offline');
+    });
+    const lists = await a.alerts.list();
+    a.alerts.list.mockImplementation(async () => ({
+      ...lists,
+      items: [
+        ...lists.items,
+        {
+          ...lists.items[0],
+          id: 'a5',
+          content: { ...lists.items[0].content, title: 'Sample expired draft', expires_at: ago(1) },
+        } as (typeof lists.items)[number],
+      ],
+    }));
+    const r = await renderList(ADMIN, a);
+    expect(r.items()).toContain('Sample advisory I wrote');
+    expect(r.items()).toContain('Sample flood advisory');
+    expect(r.items()).not.toContain('Sample expired draft');
+  });
+
+  it('WA1 (25 Dec 2026): a checked hotline that is out of the residents’ app waits for whoever can put it in', async () => {
+    const contact = (id: string, name: string, over: object = {}, data: object = {}) => ({
+      id,
+      updated_at: ago(12),
+      verification_current: true,
+      publication_current: false,
+      ...over,
+      state: {
+        data: { name, visibility: 'public', barangay_ids: [], ...data },
+        verification: { recorded_at: ago(12), expires_at: ago(-900) },
+        availability: { value: 'unknown', checked_at: null, expires_at: null },
+        revoked_at: null,
+      },
+    });
+    const a = apis();
+    a.coordination.list.mockImplementation(async () => ({
+      items: [
+        // Staff changed the number and verified it again: it is out of the app until someone puts it back.
+        contact('g1', 'Sample hospital', {}, { barangay_ids: ['b-tawad'] }),
+        contact('g2', 'Sample hotline in the app', { publication_current: true }),
+        contact('g3', 'Sample staff-only number', {}, { visibility: 'internal' }),
+        contact('g4', 'Sample number not checked', { verification_current: false }),
+        // The last thing done to it was not its check: someone took it out on purpose.
+        contact('g5', 'Sample number taken out', { updated_at: ago(2) }),
+      ],
+      next_cursor: null,
+    }));
+    const who = (...actions: string[]): Person => ({
+      ...ADMIN,
+      superAdmin: false,
+      tabs: { sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View', ...actions] } } },
+    });
+    const r = await renderList(who('Publish coordination contacts'), a);
+    expect(r.items()).toEqual(['Sample hospital']);
+    expect(r.hrefs()).toEqual(['/sakuna/hotlines/verify/g1']);
+    expect(r.f.componentInstance.reader.rows()[0].what).toBe('Verified, to put in the app · residents don’t see it now');
+    expect(r.f.componentInstance.reader.rows()[0].where).toBe('Brgy. Tawad');
+    // Staff who change and check contacts can't put one in the app, so it isn't their work that waits.
+    expect(waitingAccess(who('Edit coordination contacts', 'Verify coordination contacts'), 'api').contacts).toBe(false);
+  });
+
   it('Show narrows the list to one kind or what has waited over a day, and the choice stays in the address', async () => {
     const r = await renderList();
     const options = Array.from(r.el.querySelectorAll('select option')).map((o) => o.textContent?.trim());
-    expect(options.slice(0, 2)).toEqual(['Everything (8)', 'Waiting over a day (3)']);
+    expect(options.slice(0, 2)).toEqual(['Everything (9)', 'Waiting over a day (3)']);
     expect(options).toContain('Handovers sent to you (1)');
     const select = r.el.querySelector('select') as HTMLSelectElement;
     select.value = 'old';
@@ -467,16 +569,16 @@ describe('FI-29 the overview’s Waiting for me part', () => {
       .find((b) => b.textContent?.trim() === 'Waiting for me')!
       .click();
     await until(
-      () => el.querySelectorAll('app-sakuna-waiting tbody tr').length === 8,
+      () => el.querySelectorAll('app-sakuna-waiting tbody tr').length === 9,
       () => f.detectChanges(),
     );
     const labels = Array.from(el.querySelectorAll('.tile .lab')).map((l) => l.textContent?.trim());
     expect(labels).toEqual(['Waiting for me', 'Waiting over a day', 'Incidents', 'Approvals']);
     const tile = (label: string) =>
       Array.from(el.querySelectorAll('.tile')).find((t) => t.querySelector('.lab')?.textContent?.trim() === label)!;
-    expect(tile('Waiting for me').textContent).toContain('8');
+    expect(tile('Waiting for me').textContent).toContain('9');
     expect(tile('Incidents').textContent).toContain('2');
-    expect(tile('Approvals').textContent).toContain('5');
+    expect(tile('Approvals').textContent).toContain('6');
     const href = tile('Approvals').querySelector('a')?.getAttribute('href') ?? '';
     expect(href).toContain('part=mine');
     expect(href).toContain('show=approvals');

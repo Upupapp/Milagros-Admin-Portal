@@ -1559,3 +1559,31 @@ input.switch:disabled {
   min-height: var(--ctl);
   color: var(--muted);
 }
+/* R5 (25 Dec 2026): who an advisory goes to stands out in the question before it is published. */
+app-confirm-dialog b {
+  font-weight: 500;
+  color: var(--ink);
+}
+/* WA2 (25 Dec 2026): the older advisories still in effect beside a published one, each with the way to end it. */
+.olds {
+  display: grid;
+  gap: var(--s-2);
+  margin: var(--s-2) 0;
+  padding: 0;
+  list-style: none;
+}
+.olds li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.olds li > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.olds small {
+  display: block;
+  font-size: var(--fs-xs);
+}

@@ -746,6 +746,58 @@ describe('FE-01 Sakuna boards (API mode)', () => {
     expect(t.hrefs()).toContain('/sakuna/advisories-and-alerts/coverage/w1?step=Follow-up');
   });
 
+  it('WA3 (25 Dec 2026): To approve lists the advisory I reviewed and leaves out only the ones I wrote', async () => {
+    const now = Date.now(),
+      me = STAFF_ME.sa.person.id;
+    const row = (id: string, title: string, reviewer: string) => ({
+      id,
+      version: 2,
+      advisory_id: id,
+      state: 'In_review',
+      office_id: 'o1',
+      content_revision: 1,
+      published_at: null,
+      review: { content_revision: 1, acting_person_id: reviewer, recorded_at: iso(now - HOUR) },
+      approval: null,
+      content: {
+        office_id: 'o1',
+        title,
+        authority: 'MDRRMO',
+        level: 'warning',
+        audience: 'municipality_public',
+        community_ids: [],
+        body: 'Synthetic.',
+        issued_at: iso(now - 2 * HOUR),
+        expires_at: iso(now + 5 * HOUR),
+      },
+    });
+    const items = [
+      row('r1', 'TEST advisory I reviewed', me),
+      row('r2', 'TEST advisory I wrote', 'someone-else'),
+      row('r3', 'TEST advisory I wrote, by its history', 'someone-else'),
+    ];
+    const t = await open('/sakuna/advisories-and-alerts?view=approvals&step=approve', (c) => {
+      if (c.path === '/staff/alert-advisories') return { status: 200, body: { items, next_cursor: null } };
+      const of = /^\/staff\/alert-advisories\/(r\d)(\/history)?$/.exec(c.path),
+        advisory = items.find((x) => x.id === of?.[1]);
+      if (!of || !advisory) return undefined;
+      // r3 stands for an older server: the advisory doesn't say who wrote it, its history does.
+      if (!of[2]) return { status: 200, body: { advisory, ...(advisory.id === 'r3' ? {} : { written_by_me: advisory.id === 'r2' }) } };
+      return {
+        status: 200,
+        body: {
+          items: [{ id: 'h1', action: 'create', acting_person_id: me, reason: '', recorded_at: iso(now - 2 * HOUR), snapshot: advisory }],
+          next_cursor: null,
+          withheld_scopes: false,
+        },
+      };
+    });
+    await t.settle(() => t.text().includes('2 you wrote are left out: someone else approves them.'));
+    expect(Array.from(t.body.querySelectorAll('.alist tbody .at')).map((x) => x.textContent!.trim())).toEqual(['TEST advisory I reviewed']);
+    const chips = Array.from(t.body.querySelectorAll('.steps .stepchip')).map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
+    expect(chips).toEqual(['All 3', 'To review 0', 'To approve 1', 'To publish 0']);
+  });
+
   it('Edge matrix Q8 (25 Dec 2026): a draft past its end time says to change its dates and is not counted as waiting', async () => {
     const now = Date.now();
     const row = (id: string, state: string, title: string, expires: number) => ({

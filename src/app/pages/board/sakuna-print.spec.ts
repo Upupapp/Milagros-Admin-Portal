@@ -264,7 +264,7 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
       audience: 'municipality_public',
       community_ids: [],
       body: 'Synthetic body.',
-      protective_action: 'x',
+      protective_action: 'Stay indoors.' as string | null,
       assistance: 'Call the hotline.',
       assistance_source: 'x',
       source_url: null,
@@ -291,13 +291,15 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
       superseded_by: null,
       legacy_origin: null,
     });
+    const info = adv('a1', 'Published', 'TEST info', 'info');
+    info.content.protective_action = null;
     const t = await open('/sakuna/advisories-and-alerts', (c) => {
       if (c.path === '/staff/alert-advisories')
         return {
           status: 200,
           body: {
             items: [
-              adv('a1', 'Published', 'TEST info', 'info'),
+              info,
               adv('a2', 'Published', 'TEST danger', 'danger'),
               adv('a3', 'In_review', 'TEST draft', 'warning'),
               adv('a4', 'Published', 'TEST ended', 'danger', now - HOUR),
@@ -314,6 +316,8 @@ describe('FE-27 printing the Sakuna boards (API mode)', () => {
       ['Danger', 'TEST danger', 'Whole municipality'],
       ['Information', 'TEST info', 'Whole municipality'],
     ]);
+    // WA6 (25 Dec 2026): what residents should do goes on the paper too, and only when the advisory has it.
+    expect(cells().map((r) => r[1])).toEqual(['TEST danger\nSynthetic body.\nWhat to do: Stay indoors.', 'TEST info\nSynthetic body.']);
   });
 
   it('a person without the page has no print button: the board itself does not open', async () => {

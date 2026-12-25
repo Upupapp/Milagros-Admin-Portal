@@ -4,7 +4,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advisory-scope';
 import { ScopeNote } from '../scope-note';
 import { ApiError, describeError } from '../../core/api-client';
-import { AlertsApi, AlertTask, CanonicalAlert, everyAdvisory } from '../../core/alerts-api';
+import { AlertsApi, AlertTask, CanonicalAlert, everyAdvisory, writtenBy } from '../../core/alerts-api';
 import { textHas } from '../../core/text-match';
 import { tabByKey } from '../../core/nav';
 import { dateTime, manilaDay } from '../../core/dates';
@@ -60,7 +60,7 @@ const pageIn = (v: string | null | undefined) => (/^[1-9]\d{0,4}$/.test(v ?? '')
         }
       </nav>
       @if (pastEnds()) { <p class="bnote">{{ pastEnds() === 1 ? '1 ended before it was published, so it isn’t counted as waiting. Open it to change its dates.' : pastEnds() + ' ended before they were published, so they aren’t counted as waiting. Open each one to change its dates.' }}</p> }
-      @if (step() === 'approve' && mineLeftOut()) { <p class="bnote">{{ mineLeftOut() }} you reviewed {{ mineLeftOut() === 1 ? 'is' : 'are' }} left out: someone else approves {{ mineLeftOut() === 1 ? 'it' : 'them' }}.</p> }
+      @if (step() === 'approve' && mineLeftOut()) { <p class="bnote">{{ mineLeftOut() }} you wrote {{ mineLeftOut() === 1 ? 'is' : 'are' }} left out: someone else approves {{ mineLeftOut() === 1 ? 'it' : 'them' }}.</p> }
     }
     @if (view() === 'live' && levelPick() && canView() && !noOffice() && !loading() && !quiet()) {
       <p class="bnote" role="status">Showing {{ levelWord() }} advisories only. <button type="button" class="btn small" (click)="levelPick.set('')">Show all live advisories</button></p>
@@ -281,10 +281,13 @@ export class SakunaAdvisoriesBoard {
   private stepFor(a: CanonicalAlert): Step {
     return a.state === 'Draft' ? 'review' : a.state === 'In_review' ? 'approve' : 'publish';
   }
-  /** A reviewed advisory waits for a second person to approve it: the one who reviewed it is not asked. */
+  /**
+   * WA3 (25 Dec 2026): whoever wrote an advisory is not asked to approve it; whoever reviewed it is. Reviewing and
+   * approving are two sends, so a line that dropped between them left it "In review", listed for nobody.
+   */
+  private readonly wrote = signal<ReadonlySet<string>>(new Set());
   private mine(a: CanonicalAlert) {
-    const me = this.access.signedIn()?.id;
-    return !!me && a.state === 'In_review' && a.review?.acting_person_id === me;
+    return a.state === 'In_review' && this.wrote().has(a.id);
   }
   protected readonly mineLeftOut = computed(() => this.waiting().filter((a) => this.mine(a)).length);
   protected readonly stepChips = computed(() => {
@@ -513,6 +516,7 @@ export class SakunaAdvisoriesBoard {
     this.endedAt.set(new Map());
     this.endedAsked.clear();
     this.followupDues.set(new Map());
+    this.wrote.set(new Set());
     if (!this.canView()) {
       this.loading.set(false);
       return;
@@ -534,6 +538,7 @@ export class SakunaAdvisoriesBoard {
       this.rows.set(out);
       this.now.set(Date.now());
       if (out.some((a) => a.content.audience === 'communities')) void this.loadNames(epoch, abort.signal);
+      if (this.may('Approve advisory')) void this.loadWrote(out, epoch, abort.signal);
       void this.loadFollowups(out, epoch, abort.signal);
     } catch (e) {
       if (epoch !== this.epoch || abort.signal.aborted) return;
@@ -557,6 +562,13 @@ export class SakunaAdvisoriesBoard {
     } catch {
       /* names stay unknown; the advisory's page lists them */
     }
+  }
+
+  /** Which of the advisories waiting for approval the signed-in person wrote. */
+  private async loadWrote(rows: CanonicalAlert[], epoch: number, signal: AbortSignal) {
+    const waiting = rows.filter((a) => a.state === 'In_review'),
+      mine = await writtenBy(this.api, waiting, this.access.signedIn()?.id, signal);
+    if (epoch === this.epoch) this.wrote.set(mine);
   }
 
   /** F1.3: the open follow-ups of the 30 most recently changed advisories, six reads at a time; one that fails is left out. */
@@ -639,7 +651,10 @@ export class SakunaAdvisoriesBoard {
       heads: ['Level', 'Advisory', 'Where', 'Issued', 'Ends', 'Getting help'],
       rows: live.map((a) => [
         this.level(a),
-        a.content.title + '\n' + a.content.body,
+        // WA6 (25 Dec 2026): what to do is what the barangay reads out; the paper left it out.
+        [a.content.title, a.content.body, a.content.protective_action?.trim() ? 'What to do: ' + a.content.protective_action.trim() : '']
+          .filter(Boolean)
+          .join('\n'),
         area(a),
         dateTime(a.content.issued_at),
         dateTime(a.content.expires_at),

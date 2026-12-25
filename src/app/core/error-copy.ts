@@ -29,7 +29,8 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
     "This advisory can't be sent this way: the channel is off, the contact is missing, or the resident turned these messages off.",
   ADVISORY_CONTENT_LOCKED: "An advisory that was ever published, withdrawn or replaced can't be changed. Write a replacement advisory.",
   ADVISORY_OFFICE_IMMUTABLE: "An advisory's issuing office can't be changed. Make a new advisory for the other office.",
-  ADVISORY_PROVIDER_TEXT_LIMIT: 'The SMS text is too long to send. Shorten the SMS text.',
+  ADVISORY_PROVIDER_TEXT_LIMIT:
+    "The SMS text is too long to send, so nothing was sent. A published advisory can't be changed: write its replacement with a shorter SMS text.",
   ADVISORY_PROVIDER_UNAVAILABLE: "Advisories can't be sent out from this server right now. Try again later, or ask the Super Admin.",
   ADVISORY_RETRY_UNSAFE: "Only sends that clearly failed can be sent again. Reload the advisory to see each send's status.",
   ADVISORY_SEND_DEPENDENCY_CHANGED: 'This advisory or its audience changed just before sending. Reload it and send it again.',

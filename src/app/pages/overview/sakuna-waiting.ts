@@ -3,12 +3,13 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AccessService, Person, can, canOpenSub } from '../../core/access';
-import { AlertsApi, CanonicalAlert, everyAdvisory } from '../../core/alerts-api';
+import { AlertsApi, CanonicalAlert, everyAdvisory, writtenBy } from '../../core/alerts-api';
 import { ApiError, describeError } from '../../core/api-client';
 import { bareBarangay, barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { CommandApi } from '../../core/command-api';
+import { CoordinationApi, CoordinationContact, waitsForApp } from '../../core/coordination-api';
 import { DamageApi, DamageAssessment, allDamageAssessments } from '../../core/damage-api';
 import { ago, instant } from '../../core/dates';
 import { PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
@@ -23,17 +24,17 @@ import { Pager, pageOf } from '../pager';
 import { OverviewBlock } from './overview-block';
 
 /**
- * FI-29 (24 Dec 2026): the Sakuna overview's "Waiting for me" part. Work that needs a second person sits on eight pages
- * (closures in the queue, advisories under Approvals, readiness on each center, handovers in the Receiving inbox,
- * preparedness behind a filter, damage per disaster, make-up packs under All, transfers in the receiving inbox). This
- * reads each list the person may act on, leaves out what they made themselves where the list says who did, and lists
- * the rest, oldest first, each row opening the page where it is done.
+ * FI-29 (24 Dec 2026): the Sakuna overview's "Waiting for me" part. Work that needs a second person sits on nine pages
+ * (closures in the queue, advisories under Approvals, contacts in the directory, readiness on each center, handovers in
+ * the Receiving inbox, preparedness behind a filter, damage per disaster, make-up packs under All, transfers in the
+ * receiving inbox). This reads each list the person may act on, leaves out what they made themselves where the list says
+ * who did, and lists the rest, oldest first, each row opening the page where it is done.
  *
  * DMG-4 (25 Dec 2026): damage reports returned for correction wait here too, for the staff who edit them: until one is fixed and
  * validated again its families are in no total. They are their own kind and group, so the Approvals figure still counts its own list.
  */
 export type WaitingKind =
-  'closures' | 'handovers' | 'advisories' | 'readiness' | 'preparedness' | 'damage' | 'corrections' | 'makeup' | 'transfers';
+  'closures' | 'handovers' | 'advisories' | 'contacts' | 'readiness' | 'preparedness' | 'damage' | 'corrections' | 'makeup' | 'transfers';
 
 /** Each list's name (the Show filter and the notes), and the short word a row carries. */
 export const WAITING_KINDS: {
@@ -45,6 +46,7 @@ export const WAITING_KINDS: {
   { key: 'closures', label: 'Incident closures to review', word: 'Closure review', group: 'incidents' },
   { key: 'handovers', label: 'Handovers sent to you', word: 'Handover', group: 'incidents' },
   { key: 'advisories', label: 'Advisories to review, approve or publish', word: 'Advisory', group: 'approvals' },
+  { key: 'contacts', label: 'Contacts to put in the app', word: 'Contact', group: 'approvals' },
   { key: 'readiness', label: 'Center readiness to approve', word: 'Center readiness', group: 'approvals' },
   { key: 'preparedness', label: 'Preparedness to validate', word: 'Preparedness', group: 'approvals' },
   { key: 'damage', label: 'Damage reports to validate', word: 'Damage report', group: 'approvals' },
@@ -125,6 +127,7 @@ export function waitingAccess(me: Person, mode: 'api' | 'local'): Record<Waiting
     closures: sub('command-and-response') && may('Command & response', 'Close'),
     handovers: sub('command-and-response') && may('Command & response', 'Respond'),
     advisories: sub('advisories-and-alerts') && may('Advisories & alerts', 'Review advisory', 'Approve advisory', 'Publish'),
+    contacts: sub('coordination-directory') && may('Coordination directory', 'Publish coordination contacts'),
     readiness: sub('centre-readiness') && may('Centre readiness', 'Approve centre readiness'),
     preparedness:
       sub('barangay-preparedness') && may('Barangay preparedness', 'Publish') && can(me, 'sakuna', 'Barangay preparedness', 'Edit'),
@@ -149,6 +152,7 @@ export class WaitingReader {
   private readonly ids = inject(BarangayIds);
   private readonly command = inject(CommandApi);
   private readonly alerts = inject(AlertsApi);
+  private readonly coordination = inject(CoordinationApi);
   private readonly readinessApi = inject(CentreReadinessApi);
   private readonly profiles = inject(CentreProfilesApi);
   private readonly preparedness = inject(PreparednessApi);
@@ -232,6 +236,7 @@ export class WaitingReader {
     run('closures', () => this.readClosures(s, user));
     run('handovers', () => this.readHandovers(s));
     run('advisories', () => this.readAdvisories(s, me));
+    run('contacts', () => this.readContacts(s, names));
     run('readiness', () => this.readReadiness(s, names, me));
     run('preparedness', () => this.readPreparedness(s, user));
     const reports = on('damage') || on('corrections') ? this.readDamage(s) : null;
@@ -302,23 +307,16 @@ export class WaitingReader {
   }
 
   /**
-   * Advisories at a step this person holds (as the board's To review, To approve and To publish split them, FI-37). The
-   * reviewer of one does not approve it too.
+   * Advisories at a step this person holds (as the board's To review, To approve and To publish split them, FI-37).
+   * WA3 (25 Dec 2026): whoever wrote one does not approve it; whoever reviewed it may. One left "In review" because the
+   * line dropped before the approval was listed for nobody. One past its end time waits for new dates, not for a step.
    */
   private async readAdvisories(s: AbortSignal, me: Person) {
     const signed = this.access.signedIn()?.id ?? me.id,
       may = (action: string) => can(me, 'sakuna', 'Advisories & alerts', action),
       review = may('Review advisory'),
       approve = may('Approve advisory'),
-      publish = may('Publish'),
-      step = (a: CanonicalAlert) =>
-        a.state === 'Draft' && review
-          ? 'Advisory to review'
-          : a.state === 'In_review' && approve && a.review?.acting_person_id !== signed
-            ? 'Advisory to approve'
-            : a.state === 'Approved' && publish
-              ? 'Approved, to publish'
-              : '';
+      publish = may('Publish');
     // Only the steps this person holds, each read whole: a list of every advisory starts with the oldest.
     const steps = [
       ...(review ? ['Draft' as const] : []),
@@ -328,6 +326,15 @@ export class WaitingReader {
     const lists = await Promise.all(steps.map((state) => everyAdvisory(this.alerts, { state }, s)));
     // One that moved a step between two reads is in both; it is listed once, at the later step.
     const all = new Map(lists.flat().map((a) => [a.id, a]));
+    const reviewed = [...all.values()].filter((a) => a.state === 'In_review');
+    const mine = await writtenBy(this.alerts, reviewed, signed, s);
+    const step = (a: CanonicalAlert) => {
+      if (Date.parse(a.content.expires_at) <= this.now()) return '';
+      if (a.state === 'Draft' && review) return 'Advisory to review';
+      if (a.state === 'Approved' && publish) return 'Approved, to publish';
+      if (a.state !== 'In_review' || !approve || mine.has(a.id)) return '';
+      return a.review?.acting_person_id === signed ? 'Advisory to approve · you reviewed it already' : 'Advisory to approve';
+    };
     const rows: WaitingRow[] = [...all.values()]
       .filter((a) => !!step(a))
       .map((a) => ({
@@ -341,6 +348,42 @@ export class WaitingReader {
         link: ['/sakuna/advisories-and-alerts', 'review', a.id],
       }));
     return { rows };
+  }
+
+  /**
+   * WA1 (25 Dec 2026): emergency contacts that are checked and meant for residents, and not in their app. Saving a change
+   * or checking a number again takes a contact out; staff may do that, and only the head may put it back, and nothing told
+   * the head. One taken out on purpose is not listed (waitsForApp).
+   */
+  private async readContacts(s: AbortSignal, names: Promise<Map<string, string>>) {
+    const all: CoordinationContact[] = [];
+    let cursor: string | undefined,
+      more = false;
+    for (let page = 0; page < 6; page++) {
+      const p = await this.coordination.list({ limit: 50, cursor }, s);
+      all.push(...p.items);
+      if (!p.next_cursor) break;
+      cursor = p.next_cursor;
+      more = page === 5;
+    }
+    const byId = await names;
+    const rows = all
+      .filter((c) => waitsForApp(c, this.now()))
+      .map((c): WaitingRow => {
+        const places = c.state.data.barangay_ids.map((id) => byId.get(id) ?? '').filter(Boolean);
+        return {
+          key: 'contacts:' + c.id,
+          kind: 'contacts',
+          item: c.state.data.name,
+          what: 'Verified, to put in the app · residents don’t see it now',
+          where:
+            places.length === 1 ? barangayShort(places[0]) : places.length ? plural(places.length, 'barangay', 'barangays') : 'Whole LGU',
+          barangays: places,
+          since: c.state.verification?.recorded_at ?? c.updated_at,
+          link: ['/sakuna/hotlines/verify', c.id],
+        };
+      });
+    return { rows, note: more ? 'Contacts to put in the app: only the first ' + all.length + ' contacts were read.' : '' };
   }
 
   /** Centers sent for approval that this person may approve (the server's answer per center), not prepared by them. */

@@ -47,6 +47,7 @@ import {
   disasterChoices,
   disasterCounts,
   notMarkedForDisaster,
+  waitsForApp,
 } from '../../core/coordination-api';
 
 import { DialogKeys } from '../dialog';
@@ -92,6 +93,8 @@ const DIRECTORY_READS = 20;
 /** Codes that mean the contact is outside what this person may open (403s from the directory's scope checks). */
 const OUTSIDE = ['DIRECTORY_OBJECT_SCOPE', 'DIRECTORY_OFFICE_SCOPE'];
 const CHECKED_LATER = 'Checked on can’t be later than today. Choose the day the number was checked.';
+/** WA1 (25 Dec 2026): who puts a contact in the app when this person may not. */
+const PUTS_IN = 'the MDRRMO head, or someone else who can put contacts in the app,';
 /** The box a refusal is about (X1, I18, 25 Dec 2026): it turns red and stays open, so the value can be corrected and saved. */
 const REFUSED_BOX: Partial<Record<string, keyof CoordinationData>> = {
   DIRECTORY_CHANNEL_CONFLICT: 'phone',
@@ -728,7 +731,8 @@ export class LiveCoordinationPage {
   async putBack(e: { changes: FieldChange[] }) {
     const ac = this.auditContact();
     if (!ac) return;
-    let done = '';
+    let done = '',
+      gone = '';
     await this.run(async (g) => {
       const c = await this.api.get(ac.id, this.controller?.signal);
       const data = structuredClone(c.state.data) as unknown as Record<string, unknown>;
@@ -738,6 +742,15 @@ export class LiveCoordinationPage {
         this.notice.set('Nothing was put back: these details were changed again since.');
         return;
       }
+      // WA1 (25 Dec 2026): putting a value back is an edit, so a contact residents see leaves their app. Said first.
+      if (
+        c.publication_current &&
+        !confirm(
+          'Residents see this contact now. Putting the old value back takes it out of their app until it is verified and ' +
+            'put in the app again. Put it back?',
+        )
+      )
+        return;
       for (const ch of back) data[ch.key] = structuredClone(ch.from ?? null);
       await this.api.edit(c.id, {
         client_uuid: crypto.randomUUID(),
@@ -745,11 +758,18 @@ export class LiveCoordinationPage {
         data: data as unknown as CoordinationData,
       });
       done = back.map((ch) => ch.label.replace(/ · staff only$/, '') + ' is “' + ch.before + '” again').join('. ') + '.';
+      const now: CoordinationContact = {
+        ...c,
+        verification_current: false,
+        publication_current: false,
+        state: { ...c.state, data: data as unknown as CoordinationData },
+      };
+      if (c.publication_current) gone = ' It is out of the residents’ app now. ' + this.nextToApp(now);
     });
     if (done && this.auditContact()?.id === ac.id) {
       this.openAudit({ id: ac.id, state: { data: { name: ac.name } } });
-      this.notice.set(done);
-      this.toasts.success('Old value put back.');
+      this.notice.set(gone ? 'Saved. ' + (done + gone).trim() : done);
+      this.toasts.success('Old value put back.' + (gone ? ' Out of the app until it is verified again.' : ''));
     }
   }
   closeAudit() {
@@ -1041,6 +1061,50 @@ export class LiveCoordinationPage {
     const c = this.contact();
     return !!c && c.verification_current && !c.publication_current && c.state.data.visibility === 'public' && this.allowed('Publish');
   });
+  /**
+   * WA1 (25 Dec 2026): any change to a contact, and checking its number again, takes it out of the residents' app at once,
+   * and nothing said so: on a typhoon night the hospital's number was tidied up and stayed out until morning. Said beside
+   * the button before it is pressed, while residents see the contact.
+   */
+  readonly saveWarning = computed(() => {
+    const c = this.contact();
+    if (!c?.publication_current || !this.allowed('Edit') || !this.dirty()) return '';
+    if (this.draft().visibility === 'internal') return 'Residents see this contact now. Once this is saved, only staff see it.';
+    const verify = this.allowed('Verify'),
+      publish = this.allowed('Publish');
+    const then =
+      verify && publish
+        ? 'You can do both here once it is saved.'
+        : verify
+          ? 'You can verify it here. Then ' + PUTS_IN + ' puts it back.'
+          : 'Someone who can verify contacts checks it first. Then ' + (publish ? 'you can put it back here.' : PUTS_IN + ' puts it back.');
+    return 'Residents see this contact now. Saving takes it out of their app until it is verified and put in the app again. ' + then;
+  });
+  readonly verifyWarning = computed(() => {
+    if (!this.contact()?.publication_current || !this.allowed('Verify') || this.dirty()) return '';
+    return (
+      'Residents see this contact now. Verifying it again takes it out of their app until ' +
+      (this.allowed('Publish') ? 'you press Put in the app.' : PUTS_IN + ' puts it back.')
+    );
+  });
+  /** What is left to do before residents see a contact, and who does it; empty when nothing is, or it is for staff only. */
+  private nextToApp(c: CoordinationContact): string {
+    if (c.publication_current || c.state.revoked_at || c.state.data.visibility === 'internal') return '';
+    const publish = this.allowed('Publish'),
+      putIn = publish ? 'press Put in the app.' : PUTS_IN + ' puts it in the app.';
+    if (!c.verification_current) {
+      const check = this.allowed('Verify') ? 'check the number and press Verify.' : 'someone who can verify contacts checks it.';
+      return 'Next: ' + check + ' Then ' + putIn;
+    }
+    // Not every one is in that list: waitsForApp leaves out a line reported not working.
+    const listed = !publish && waitsForApp(c) ? ' It is in their “Waiting for me” list on the Sakuna overview.' : '';
+    return 'Next: ' + putIn + listed;
+  }
+  /** Checked, and waiting for someone else to put it in the app: the page says who, also after a reload. */
+  readonly waitsForOther = computed(() => {
+    const c = this.contact();
+    return c && !this.dirty() && !this.allowed('Publish') && waitsForApp(c) ? this.nextToApp(c) : '';
+  });
   /** Line status: Working or Not working while the test call's 3 days last, else Not checked. */
   lineOf(c: Pick<CoordinationContact, 'state'>): CoordinationAvailability['value'] {
     const a = c.state.availability;
@@ -1325,17 +1389,34 @@ export class LiveCoordinationPage {
   ): Promise<void> {
     if (this.conflict()) return Promise.resolve();
     const key = this.key(action, body);
+    // WA1 (25 Dec 2026): whether this takes the contact away from residents, read before it is sent.
+    const wasIn = !!this.contact()?.publication_current,
+      leaves = wasIn && (action === 'verify' || (action === 'save' && this.dirty())),
+      staffOnly = this.draft().visibility === 'internal';
     return this.run(async (g) => {
       const receipt = await request(key);
       if (g !== this.generation) return;
       this.receipt.set(receipt);
       this.notice.set('Saved. Reading the contact again…');
-      this.toasts.success(this.doneWords[action] ?? 'Contact saved.');
+      const out = !leaves
+        ? ''
+        : action === 'verify'
+          ? ' Out of the app until it is put back.'
+          : staffOnly
+            ? ' Only staff see it now.'
+            : ' Out of the app until it is verified and put back.';
+      this.toasts.success((this.doneWords[action] ?? 'Contact saved.') + out);
       try {
         const current = await this.api.get(receipt.entity_id, this.controller?.signal);
         if (g === this.generation) {
           this.apply(current);
-          this.notice.set('Saved. This is the contact as it is now.');
+          const next = action === 'save' || action === 'verify' ? this.nextToApp(current) : '';
+          this.notice.set(
+            (action === 'verify' ? 'Saved as verified.' : 'Saved.') +
+              (wasIn && !current.publication_current ? ' It is out of the residents’ app now.' : '') +
+              ' ' +
+              (next || 'This is the contact as it is now.'),
+          );
         }
       } catch (e) {
         if (g === this.generation) {

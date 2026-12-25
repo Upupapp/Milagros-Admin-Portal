@@ -181,9 +181,25 @@ export function disasterChoices(
   const more = [...new Set(extra)].filter((id) => !list.some((o) => o.id === id)).map((id) => ({ id, name: names.get(id) ?? '' }));
   return [...list, ...more].sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
 }
-/** A list narrowed to a disaster no listed contact is marked for: how to mark one. */
+/** A list narrowed to a disaster no listed contact is marked for: how to mark one, and what that does (WA1, 25 Dec 2026). */
 export const notMarkedForDisaster = (name: string) =>
-  `No contact here is marked for ${name}. To mark one, choose All disasters, open the contact and tick ${name} under “Also for a disaster”.`;
+  `No contact here is marked for ${name}. To mark one, choose All disasters, open the contact and tick ${name} under “Also for a disaster”. ` +
+  'Saving that takes the contact out of the residents’ app until it is verified and put in again.';
+/**
+ * WA1 (25 Dec 2026): a checked contact meant for residents that is not in their app, so whoever can put contacts in the app
+ * is asked to. Saving a change or checking a number again takes it out, and nobody was told: a hotline stayed out of the app
+ * for the rest of the typhoon. Not one that was taken out on purpose: then the last thing done to it is not its check (or a
+ * test call after it), and no list asks for it again. Nor one whose line was reported not working.
+ */
+export function waitsForApp(c: CoordinationContact, at = Date.now()): boolean {
+  const { verification: v, availability: line, data, revoked_at } = c.state;
+  if (!v || !c.verification_current || c.publication_current || revoked_at || data.visibility !== 'public') return false;
+  if (line?.value === 'reported_unavailable' && Date.parse(line.expires_at ?? '') > at) return false;
+  const last = Date.parse(c.updated_at),
+    near = (when: string | null | undefined, ms: number) => Math.abs(last - Date.parse(when ?? '')) <= ms;
+  // The server stamps the check and the record in one go; a test call is dated a minute back by the page that sends it.
+  return near(v.recorded_at, 10_000) || near(line?.checked_at, 5 * 60_000);
+}
 export interface CoordinationQuery {
   limit?: number;
   cursor?: string;

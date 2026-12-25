@@ -17,6 +17,7 @@ import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { auditActor, auditVerb, contactValue, editChanges } from '../../core/coordination-words';
 import { OfficeAccessApi } from '../../core/office-access-api';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 
 /**
@@ -551,6 +552,130 @@ describe('Section 33: the contact on one page', () => {
     expect(el.querySelectorAll('h1').length).toBe(1);
     expect(el.querySelector('header.chead .pill')).toBeNull();
     expect(el.querySelector('header.chead .vr')).toBeNull();
+  });
+
+  /** WA1 (25 Dec 2026): any change, and a new check, takes a contact out of the residents' app, and nothing said so. */
+  describe('a change takes a contact out of the residents’ app: said before, and what brings it back after', () => {
+    /** MDRRMO staff change and check contacts; putting one in the app is the head's. */
+    const STAFF = ALL.filter((a) => !a.startsWith('Publish') && !a.startsWith('Revoke'));
+    const AFTER = { entity_id: 'contact', version: 2, command_uuid: 'r', recorded_at: 'now', content_revision: 2 };
+    const HEAD = 'the MDRRMO head, or someone else who can put contacts in the app,';
+    const words = (el: HTMLElement, id: string) => el.querySelector('#' + id)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const notice = (el: HTMLElement) => el.querySelector('p[role=status]:not([id])')?.textContent?.trim() ?? '';
+    const lives = (over: Partial<CoordinationData> = {}) => live('contact', { source_expires_at: '2099-06-08T03:59:00.000Z', ...over });
+    /** The contact as the server leaves it: a change takes the check and the app away, a check the app only. */
+    const changed = (over: Partial<CoordinationData> = {}) => {
+      const c = lives(over);
+      return { ...c, version: 2, state: { ...c.state, verification: null }, verification_current: false, publication_current: false };
+    };
+    const checked = () => ({ ...lives(), version: 2, updated_at: '2026-12-08T04:00:00.000Z', publication_current: false });
+    async function open(actions: string[]) {
+      let saved: CoordinationContact = lives();
+      const x = await setup('verify', { actions, get: () => Promise.resolve(saved) });
+      x.api.edit.mockImplementation(async (_id: string, body: { data: CoordinationData }) => {
+        saved = changed(body.data) as CoordinationContact;
+        return AFTER;
+      });
+      x.api.verify.mockImplementation(async () => {
+        saved = checked() as CoordinationContact;
+        return AFTER;
+      });
+      const toast = vi.spyOn(TestBed.inject(Toasts), 'success');
+      await x.settle(() => control<HTMLInputElement>(x.el, 'Name')?.value === 'Sample Rescue Desk');
+      const type = async (label: string, value: string) => {
+        const box = control<HTMLInputElement>(x.el, label)!;
+        box.value = value;
+        box.dispatchEvent(new Event('input'));
+        await x.settle(() => x.page.dirty());
+      };
+      return { ...x, toast, type };
+    }
+
+    it('beside Save, once something is changed: what residents lose, and who puts it back', async () => {
+      const { el, api, page, button, type, settle, toast } = await open(STAFF);
+      // Nothing is changed yet, so there is nothing to warn about.
+      expect(words(el, 'save-leaves')).toBe('');
+      await type('Phone', '09170000001');
+      expect(words(el, 'save-leaves')).toBe(
+        `Residents see this contact now. Saving takes it out of their app until it is verified and put in the app again. You can verify it here. Then ${HEAD} puts it back.`,
+      );
+      expect(button('Save changes')!.getAttribute('aria-describedby')).toBe('save-leaves');
+      expect(api.edit).not.toHaveBeenCalled();
+      void page.save();
+      await settle(() => notice(el).startsWith('Saved. It is'));
+      expect(notice(el)).toBe(
+        `Saved. It is out of the residents’ app now. Next: check the number and press Verify. Then ${HEAD} puts it in the app.`,
+      );
+      expect(toast).toHaveBeenCalledWith('Contact saved. Out of the app until it is verified and put back.');
+      expect(words(el, 'save-leaves')).toBe('');
+    });
+
+    it('beside Verify again, before it is pressed; afterwards the page names who puts it in the app', async () => {
+      const { el, button, settle, toast } = await open(STAFF);
+      expect(words(el, 'verify-leaves')).toBe(
+        `Residents see this contact now. Verifying it again takes it out of their app until ${HEAD} puts it back.`,
+      );
+      expect(button('Verify again')!.getAttribute('aria-describedby')).toBe('verify-leaves');
+      el.querySelector<HTMLInputElement>('input[name=checked-today]')!.click();
+      await settle(() => !(button('Verify again') as HTMLButtonElement).disabled);
+      button('Verify again')!.click();
+      await settle(() => notice(el).startsWith('Saved as verified.'));
+      const next = `Next: ${HEAD} puts it in the app. It is in their “Waiting for me” list on the Sakuna overview.`;
+      expect(notice(el)).toBe('Saved as verified. It is out of the residents’ app now. ' + next);
+      expect(toast).toHaveBeenCalledWith('Verified. Out of the app until it is put back.');
+      // The line stays on the page for whoever opens the contact next.
+      expect(words(el, 'verify-leaves')).toBe('');
+      expect(words(el, 'who-next')).toBe(next);
+    });
+
+    it('whoever can do both is told so, and a contact made staff only is not said to come back', async () => {
+      const { el, page, button, type, settle } = await open(ALL);
+      expect(words(el, 'verify-leaves')).toMatch(/until you press Put in the app\.$/);
+      await type('Name', 'Sample Rescue Desk 2');
+      expect(words(el, 'save-leaves')).toMatch(/put in the app again\. You can do both here once it is saved\.$/);
+      page.setChoice('visibility', 'internal');
+      await settle(() => words(el, 'save-leaves') === 'Residents see this contact now. Once this is saved, only staff see it.');
+      void page.save();
+      await settle(() => notice(el).startsWith('Saved. It is'));
+      expect(notice(el)).toBe('Saved. It is out of the residents’ app now. This is the contact as it is now.');
+      expect(button('Put in the app')).toBeUndefined();
+    });
+
+    it('says nothing of it about a contact residents don’t see', async () => {
+      const { el, settle, page } = await setup('verify', { actions: STAFF });
+      await settle(() => control<HTMLInputElement>(el, 'Name')?.value === 'Sample Rescue Desk');
+      expect(words(el, 'verify-leaves')).toBe('');
+      page.setField('name', 'Sample Rescue Desk 2');
+      await settle(() => page.dirty());
+      expect(words(el, 'save-leaves')).toBe('');
+      expect(words(el, 'who-next')).toBe('');
+    });
+
+    it('Put back in the history asks first, as it is a change too', async () => {
+      const { page, api, settle } = await setup('audit', {
+        actions: STAFF,
+        get: () => Promise.resolve(lives()),
+        list: () => Promise.resolve({ items: [lives()], next_cursor: null }),
+      });
+      api.edit.mockResolvedValue(AFTER);
+      page.openAudit(lives());
+      await settle(() => !page.busy() && !!page.auditContact());
+      const was = '09170000009',
+        is = '09170000000';
+      const old: Parameters<typeof page.putBack>[0] = {
+        changes: [{ key: 'phone', label: 'Phone', before: was, after: is, from: was, to: is }],
+      };
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      await page.putBack(old);
+      expect(ask.mock.calls[0][0]).toContain('takes it out of their app until it is verified and put in the app again');
+      expect(api.edit).not.toHaveBeenCalled();
+      ask.mockReturnValue(true);
+      await page.putBack(old);
+      expect(api.edit).toHaveBeenCalledTimes(1);
+      expect(page.notice()).toBe(
+        `Saved. Phone is “09170000009” again. It is out of the residents’ app now. Next: check the number and press Verify. Then ${HEAD} puts it in the app.`,
+      );
+    });
   });
 });
 

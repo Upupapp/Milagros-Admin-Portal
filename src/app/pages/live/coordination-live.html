@@ -392,6 +392,7 @@
         >}@if(allowed('Verify')){<button
           class="btn"
           [class.primary]="!canPublish()"
+          [attr.aria-describedby]="verifyWarning()?'verify-leaves':null"
           [disabled]="busy()||conflict()||dirty()||!attested()"
           (click)="verify()"
         >
@@ -400,6 +401,11 @@
       </div>
       } @if(dirty()){
       <p class="phint">Save changes first: verifying and the line status act on the saved contact.</p>
+      }@else if(verifyWarning()){
+      <!-- WA1 (25 Dec 2026): verifying again takes a contact out of the residents' app; said before the press, louder once ticked. -->
+      <p id="verify-leaves" role="status" [class]="attested()?'note warn':'phint'">{{verifyWarning()}}</p>
+      }@else if(waitsForOther()){
+      <p id="who-next" class="phint">{{waitsForOther()}}</p>
       }
       <div class="ls">
         <span class="flabel" id="ls-l">Line status</span>
@@ -473,9 +479,18 @@
       <p class="muted">Your access does not include this contact's history.</p>
       }}
     </section>
-    } @if(allowed('Edit')){
+    } @if(allowed('Edit')){ @if(saveWarning()){
+    <p id="save-leaves" class="note warn" role="status">{{saveWarning()}}</p>
+    }
     <div class="savebar2">
-      <button type="submit" form="contact-form" class="btn primary" [disabled]="busy()||conflict()">Save changes</button>
+      <button
+        type="submit"
+        form="contact-form"
+        class="btn primary"
+        [attr.aria-describedby]="saveWarning()?'save-leaves':null"
+        [disabled]="busy()||conflict()"
+        >Save changes</button
+      >
     </div>
     }
   </div>

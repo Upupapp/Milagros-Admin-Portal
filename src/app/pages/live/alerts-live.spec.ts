@@ -357,7 +357,8 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     name,
     active: true,
     member_count,
-    provenance: { expires_at: '2026-12-11T01:20:00Z' },
+    // Still good: one whose check ran out is not ticked by "All communities".
+    provenance: { expires_at: '2099-12-11T01:20:00Z' },
   });
   async function render(actions = ['View', 'Edit advisory', 'Manage advisory targeting'], id: string | null = null) {
     const current = signal(actor(actions));
@@ -654,6 +655,30 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     click(el, 'Done');
     fixture.detectChanges();
     expect(el.querySelector('#cf-aud')).toBeNull();
+  });
+  it('25 Dec 2026: "All communities" leaves out the ones no advisory can be approved with, and a ticked one is said at once', async () => {
+    const { el, page, fixture } = await render();
+    const off = [
+      { ...community('c3', 'Sample old list', 4), active: false },
+      { ...community('c4', 'Sample coast', 2), provenance: { expires_at: '2020-01-01T00:00:00Z' } },
+    ];
+    page.communities.update((list) => [...list, ...(off as unknown as typeof list)]);
+    page.toggleAudience();
+    page.chooseAll(true);
+    fixture.detectChanges();
+    expect(page.draft().community_ids).toEqual(['c1', 'c2']);
+    const all = el.querySelector('#cf-communities .pall')!;
+    expect(all.querySelector('input')!.checked).toBe(true);
+    expect(all.textContent).toContain('Leaves out 2 that can’t be used now');
+    // Two of four are ticked, so the field doesn't say "All".
+    expect(el.querySelector('.pick.aud')!.textContent!.trim()).toMatch(/^2 communities · up to 4 residents/);
+    expect(el.querySelector('#cf-off')).toBeNull();
+    page.chooseCommunity('c3', true);
+    page.chooseCommunity('c4', true);
+    fixture.detectChanges();
+    expect(el.querySelector('#cf-off')!.textContent).toBe(
+      'The advisory can’t be approved with Sample old list (switched off), Sample coast (check ran out). Untick them, or put them right under Audiences first.',
+    );
   });
   it('owner, 14 Dec 2026: the issue and expiry are one field whose card picks the range, its times and a quick length', async () => {
     const { el, page, fixture } = await render();
@@ -1122,7 +1147,32 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
       expect(page.signOffReason()).toBe('');
     });
 
-    it('back after a dropped connection, Approve waits for the history; one that can’t be read never leaves the advisory stuck', async () => {
+    it('an approver who only changed it last reads why someone else approves it, and when they can again (WA3, 25 Dec 2026)', async () => {
+      const last =
+        'You changed this advisory last, so someone else approves it. You can approve it again after its writer saves another change.';
+      const { el, page, fixture, api } = await render({ content_revision: 2 });
+      const read = async (items: unknown[], state = 'Draft') => {
+        const seen = state === 'In_review' ? { ...review(Date.now()), content_revision: 2 } : null;
+        api.history.mockResolvedValue({ items, next_cursor: null, withheld_scopes: false });
+        page.bundle.update((b) => ({ ...b!, advisory: { ...b!.advisory, state, review: seen } as never }));
+        await page.supporting();
+        fixture.detectChanges();
+      };
+      await read([entry('create', 'other'), entry('edit', 'staff', 2)]);
+      expect(text(button(el))).toBe('Mark reviewed');
+      expect(text(el.querySelector('#signoff-mine'))).toBe(last + ' You can still review it now: Mark reviewed.');
+      await read([entry('create', 'other'), entry('edit', 'staff', 2)], 'In_review');
+      expect(text(el.querySelector('#signoff-reason'))).toBe('Reviewed. ' + last);
+      // Who created it never approves it, so nothing is promised.
+      await read([entry('create', 'staff'), entry('edit', 'staff', 2)]);
+      expect(text(el.querySelector('#signoff-mine'))).toContain('Someone else approves what you wrote.');
+      // The writer saved another change: this person can approve it again.
+      page.bundle.update((b) => ({ ...b!, advisory: { ...b!.advisory, content_revision: 3 } }));
+      await read([entry('create', 'other'), entry('edit', 'staff', 2), entry('edit', 'other', 3)]);
+      expect(text(button(el))).toBe('Approve');
+    });
+
+    it('back after a dropped connection, Approve waits for the history; one the server can’t give never leaves the advisory stuck', async () => {
       const { el, page, fixture, api } = await render();
       page.confirm(true);
       let answer!: (r: unknown) => void, refuse!: (e: unknown) => void;
@@ -1149,8 +1199,28 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
         () => fixture.detectChanges(),
       );
       expect(text(button(el))).toBe('Mark reviewed');
+      // Round 3 check of D5 (25 Dec 2026): this server takes the writer's own approval, so one dropped request keeps
+      // Approve closed, and Try again beside the reason reads the history once more.
       await drop();
-      refuse(new ApiError(0, 'NETWORK', 'offline'));
+      for (const e of [new ApiError(0, 'NETWORK', 'offline'), new ApiError(503, 'HTTP_503', ''), new TypeError('network error')]) {
+        refuse(e);
+        await until(
+          () => page.writerUnread(),
+          () => fixture.detectChanges(),
+        );
+        fixture.detectChanges();
+        expect(text(el.querySelector('#signoff-reason'))).toBe(
+          'Who wrote this advisory could not be checked just now, and nobody approves their own. Try again',
+        );
+        expect(button(el).disabled).toBe(true);
+        await page.signOff();
+        expect(sent).not.toHaveBeenCalled();
+        el.querySelector<HTMLButtonElement>('#signoff-reason button')!.click();
+        fixture.detectChanges();
+        expect(text(el.querySelector('#signoff-reason'))).toBe('Checking who wrote this advisory…');
+      }
+      // The server answered that it can't give the history: the advisory is never stuck.
+      refuse(new ApiError(500, 'INTERNAL', 'x'));
       await until(
         () => !page.signOffReason(),
         () => fixture.detectChanges(),
@@ -1653,16 +1723,25 @@ describe('End-to-end test fixes (10 Dec 2026)', () => {
     current.set(actor(['View', 'Publish']));
     fixture.detectChanges();
     const now = Date.now(),
-      row = (id: string, from: number, to: number) => ({
+      row = (id: string, from: number, to: number, published = from) => ({
         id,
+        published_at: new Date(now + published).toISOString(),
         content: { title: 'Sample ' + id, issued_at: new Date(now + from).toISOString(), expires_at: new Date(now + to).toISOString() },
       });
     const list = vi.fn().mockResolvedValue({
-      items: [row('a', -1000, 60_000), row('in-effect', -1000, 60_000), row('ended', -60_000, -1000), row('later', 60_000, 120_000)],
+      items: [
+        row('a', -1000, 60_000),
+        // WA2 (25 Dec 2026): the older one was offered too, and choosing it ended the new advisory.
+        row('older', -90_000, 60_000),
+        row('in-effect', -1000, 60_000),
+        row('ended', -60_000, -1000),
+        row('later', 60_000, 120_000),
+      ],
       next_cursor: null,
     });
     Object.assign(api, { list });
-    page.bundle.set({ ...bundle(), advisory: { ...bundle().advisory, office_id: 'o1' } } as AlertBundle);
+    const published_at = new Date(now - 30_000).toISOString();
+    page.bundle.set({ ...bundle(), advisory: { ...bundle().advisory, office_id: 'o1', published_at } } as AlertBundle);
     page.now.set(now);
     await page.loadReplacements();
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ state: 'Published', office_id: 'o1' }), expect.anything());
@@ -1763,25 +1842,36 @@ describe('section 4 (Kim, 19 Dec 2026): the advisory page phone follows what the
   });
 });
 describe('Sakuna review (23 Dec 2026): Draft advisory from a barangay', () => {
-  async function compose(params: Record<string, string>) {
-    const current = signal(actor(['View', 'Edit advisory']));
+  const compose = async (params: Record<string, string>) => (await openCompose(params)).page;
+  /** `scope`: the barangays the person covers; the server lists only their audiences to them. */
+  async function openCompose(params: Record<string, string>, scope: Person['scope'] = 'lgu') {
+    const current = signal<Person>({ ...actor(['View', 'Edit advisory']), scope });
+    const mine = <T extends { name: string }>(rows: T[], barangay: (x: T) => string) =>
+        rows.filter((x) => scope === 'lgu' || scope.includes(barangay(x))),
+      provenance = { expires_at: '2099-12-11T01:20:00Z' };
     const api = {
       context: vi.fn().mockResolvedValue({
         offices: [{ id: 'o1', name: 'MDRRMO' }],
-        barangays: [
-          { id: 'b1', name: 'Bacolod' },
-          { id: 'b2', name: 'Tawad' },
-        ],
+        barangays: mine(
+          [
+            { id: 'b1', name: 'Bacolod' },
+            { id: 'b2', name: 'Tawad' },
+          ],
+          (x) => x.name,
+        ),
         provider: 'unavailable',
         server_time: new Date().toISOString(),
         notice: '',
       }),
       communities: vi.fn().mockResolvedValue({
-        items: [
-          { id: 'c1', version: 1, office_id: 'o1', barangay_id: 'b1', name: 'Bacolod residents', active: true },
-          { id: 'c2', version: 1, office_id: 'o1', barangay_id: 'b2', name: 'Tawad residents', active: true },
-          { id: 'c3', version: 1, office_id: 'o1', barangay_id: 'b1', name: 'Old list', active: false },
-        ],
+        items: mine(
+          [
+            { id: 'c1', version: 1, office_id: 'o1', barangay_id: 'b1', name: 'Bacolod residents', active: true, provenance },
+            { id: 'c2', version: 1, office_id: 'o1', barangay_id: 'b2', name: 'Tawad residents', active: true, provenance },
+            { id: 'c3', version: 1, office_id: 'o1', barangay_id: 'b1', name: 'Old list', active: false, provenance },
+          ],
+          (x) => (x.barangay_id === 'b1' ? 'Bacolod' : 'Tawad'),
+        ),
         next_cursor: null,
       }),
       members: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
@@ -1807,7 +1897,8 @@ describe('Sakuna review (23 Dec 2026): Draft advisory from a barangay', () => {
       () => api.communities.mock.calls.length > 0 && !page.busy(),
       () => fixture.detectChanges(),
     );
-    return page;
+    fixture.detectChanges();
+    return { page, fixture, el: fixture.nativeElement as HTMLElement };
   }
   it('opens Compose with the hazard and barangay in the title and that barangay’s audience ticked', async () => {
     const page = await compose({ barangay: 'b1', hazard: 'Flooding' });
@@ -1823,6 +1914,42 @@ describe('Sakuna review (23 Dec 2026): Draft advisory from a barangay', () => {
   it("Connected modules (23 Dec 2026): Publish an advisory on a disaster's page names the disaster in the title", async () => {
     const page = await compose({ disaster: 'Typhoon Ben' });
     expect(page.draft().title).toBe('Typhoon Ben advisory');
+  });
+
+  describe('browser run (25 Dec 2026): the audiences offered are the ones the server lets this person write to', () => {
+    const openAudience = (el: HTMLElement, fixture: { detectChanges(): void }) => {
+      el.querySelector<HTMLButtonElement>('.pick.aud')!.click();
+      fixture.detectChanges();
+      return el.querySelector('#cf-aud')!;
+    };
+    it('staff of one barangay are not offered the whole municipality, and start on their own barangay', async () => {
+      const { page, el, fixture } = await openCompose({}, ['Bacolod']);
+      // The list switched off is not ticked.
+      expect(page.draft()).toMatchObject({ audience: 'communities', community_ids: ['c1'] });
+      const card = openAudience(el, fixture);
+      expect(card.querySelector('[role=radiogroup]')).toBeNull();
+      expect(Array.from(card.querySelectorAll('b')).map((b) => b.textContent)).not.toContain('Whole municipality');
+      expect(card.textContent).toContain('Your advisories go to Barangay Bacolod only. For one to the whole municipality, ask the MDRRMO.');
+      // One kept from before for the whole municipality comes back to their own barangay: the server would refuse it.
+      page.setAudience('municipality_public');
+      await page.load();
+      expect(page.draft()).toMatchObject({ audience: 'communities', community_ids: ['c1'] });
+    });
+    it('staff of more than one barangay choose which; the whole municipality is not offered to them either', async () => {
+      const { page, el, fixture } = await openCompose({}, ['Bacolod', 'Tawad']);
+      expect(page.draft().community_ids).toEqual([]);
+      expect(openAudience(el, fixture).textContent).toContain('Your advisories go to Barangays Bacolod and Tawad only.');
+    });
+    it('staff who cover the whole municipality are offered both, with nothing ticked for them', async () => {
+      const { page, el, fixture } = await openCompose({});
+      expect(page.draft().community_ids).toEqual([]);
+      const card = openAudience(el, fixture);
+      expect(Array.from(card.querySelectorAll('.popopt b')).map((b) => b.textContent)).toEqual([
+        'Whole municipality',
+        'Selected communities',
+      ]);
+      expect(card.textContent).not.toContain('Your advisories go to');
+    });
   });
 });
 
@@ -1990,6 +2117,78 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     return { page, api, el, fixture, task };
   }
   const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  describe('WA3 (25 Dec 2026): who may approve, said before an approver writes', () => {
+    const note = (el: Element) => text(el.querySelector('#approver-note'));
+    const others = { action: 'create', acting_person_id: 'other', snapshot: { content_revision: 1 } };
+
+    it('editing someone else’s draft warns an approver; a new one says who approves it; other staff read neither', async () => {
+      const said = 'If you change this, someone else must approve it. To approve it yourself, ask the writer to make the change.';
+      const theirs = await open('compose', live('Draft', { written_by_me: false }), undefined, { id: 'a' });
+      expect(note(theirs.el)).toBe(said);
+      expect(theirs.el.querySelector('#approver-note')!.classList.contains('warn')).toBe(true);
+      TestBed.resetTestingModule();
+      const own = await open('compose', live('Draft', { written_by_me: true }), undefined, { id: 'a' });
+      expect(own.el.querySelector('.cform')).not.toBeNull();
+      expect(own.el.querySelector('#approver-note')).toBeNull();
+      TestBed.resetTestingModule();
+      const fresh = await open('compose', live('Draft'));
+      expect(note(fresh.el)).toBe(
+        'Someone else approves what you write. If you are the only one here who can approve, let another person write it.',
+      );
+      TestBed.resetTestingModule();
+      const staff = ['View', 'Edit advisory', 'Review advisory'];
+      const writer = await open('compose', live('Draft', { written_by_me: false }), staff, { id: 'a' });
+      expect(writer.el.querySelector('.cform')).not.toBeNull();
+      expect(writer.el.querySelector('#approver-note')).toBeNull();
+    });
+
+    it('on an older server the history says who wrote it, and a dropped reading still warns', async () => {
+      const said = 'If you change this, someone else must approve it.';
+      const history = vi.fn().mockResolvedValue({ items: [others], next_cursor: null, withheld_scopes: false });
+      const theirs = await open('compose', live('Draft'), undefined, { id: 'a' }, { history });
+      await until(
+        () => note(theirs.el).startsWith(said),
+        () => theirs.fixture.detectChanges(),
+      );
+      TestBed.resetTestingModule();
+      const edit = { ...others, action: 'edit', acting_person_id: 'staff' };
+      const mine = vi.fn().mockResolvedValue({ items: [others, edit], next_cursor: null, withheld_scopes: false });
+      const changed = await open('compose', live('Draft'), undefined, { id: 'a' }, { history: mine });
+      await until(
+        () => note(changed.el).startsWith('You changed this advisory last, so someone else approves it.'),
+        () => changed.fixture.detectChanges(),
+      );
+      TestBed.resetTestingModule();
+      const dropped = vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', 'offline'));
+      const unread = await open('compose', live('Draft'), undefined, { id: 'a' }, { history: dropped });
+      await until(
+        () => note(unread.el).startsWith(said),
+        () => unread.fixture.detectChanges(),
+      );
+    });
+
+    it('an expired draft tells an approver to ask its writer for new times, and its writer to edit it', async () => {
+      const late = (written_by_me: boolean) => {
+        const b = live('Draft', { written_by_me });
+        b.advisory.content.expires_at = new Date(Date.now() - HOUR / 2).toISOString();
+        return b;
+      };
+      const words = (el: Element) => text(el.querySelector('.rvact .note.warn'));
+      const approver = await open('review', late(false));
+      expect(words(approver.el)).toBe(
+        "This advisory has expired, so it can't be approved. Ask its writer to give it new times. If you change them yourself, someone else must approve it.",
+      );
+      TestBed.resetTestingModule();
+      const writer = await open('review', late(true));
+      expect(words(writer.el)).toBe("This advisory has expired, so it can't be approved. Edit the draft to give it new times.");
+      TestBed.resetTestingModule();
+      const reviewer = await open('review', late(false), ['View', 'Review advisory', 'Approve advisory']);
+      expect(words(reviewer.el)).toBe(
+        "This advisory has expired, so it can't be approved. Someone who can edit it gives it new times first.",
+      );
+    });
+  });
 
   describe('texting against the day’s limit (25 Dec 2026)', () => {
     // 25 Dec 2026, 10:00 AM in Milagros, by the server's clock.
@@ -2168,6 +2367,67 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
       page.chooseChannel('sms', true);
       await page.send();
       expect(page.notice()).toBe('Sending was requested for 3. Not sent: no mobile number (1). Each attempt is in the Delivery log.');
+    });
+    describe('an SMS text that takes more than three texts, which the server never sends', () => {
+      const connected = () => ({
+        context: vi.fn().mockResolvedValue({
+          offices: [{ id: 'o1', name: 'Sample office' }],
+          barangays: [{ id: 'b1', name: 'Tawad' }],
+          provider: 'semaphore',
+          server_time: new Date().toISOString(),
+          notice: '',
+        }),
+      });
+      const long = (state: string) => {
+        const b = live(state, { provider: { state: 'semaphore', delivery_proven: false } });
+        b.advisory.content = { ...b.advisory.content, sms_text: 'a'.repeat(700) };
+        return b;
+      };
+
+      it('is said while the message is written, also while the SMS text is folded away', async () => {
+        const { page, el, fixture } = await open('compose', live('Draft'), undefined, {}, connected());
+        const said = (body: string) => {
+          page.setField('body', body);
+          fixture.detectChanges();
+          return text(el.querySelector('#cf-sms-long'));
+        };
+        // The SMS text is "Sample notice: " and the message.
+        page.setField('title', 'Sample notice');
+        expect(said('a'.repeat(444))).toBe('');
+        expect(said('a'.repeat(445))).toBe('The SMS text takes 4 texts, and one that takes more than 3 is not sent. Shorten it.');
+        expect(el.querySelector('.cpush')).not.toBeNull();
+        expect(said('Don’t cross. ' + 'a'.repeat(300))).toContain(
+          'Shorten it, or take out ’: with such a character each text holds less than half.',
+        );
+        TestBed.resetTestingModule();
+        const none = await open('compose', live('Draft'));
+        none.page.setField('body', 'a'.repeat(900));
+        none.fixture.detectChanges();
+        expect(none.el.querySelector('#cf-sms-long')).toBeNull();
+      });
+      it('is said beside Publish, while its words can still be changed', async () => {
+        const { el } = await open('review', long('Approved'));
+        const note = el.querySelector('#sms-long')!;
+        expect(text(note)).toContain('The SMS text takes 5 texts, and one that takes more than 3 is not sent.');
+        expect(text(note)).toContain('Residents would get this in the app but not as a text message');
+        expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose/a');
+        // The app inbox still gets it, so publishing stays possible.
+        expect(el.querySelector<HTMLButtonElement>('.rvside .rvbtn')!.disabled).toBe(false);
+        TestBed.resetTestingModule();
+        const reader = await open('review', long('Approved'), ['View', 'Publish']);
+        expect(reader.el.querySelector('#sms-long')).not.toBeNull();
+        expect(reader.el.querySelector('#sms-long a')).toBeNull();
+      });
+      it('once published, sending it by text isn’t offered as the next step, and the way on is a replacement', async () => {
+        const audience = vi.fn().mockResolvedValue({});
+        const { page, el } = await open('review', long('Published'), ['View', 'Publish', 'Send advisory'], {}, { audience });
+        page.justPublished.set(true);
+        expect(page.canSendNow()).toBe(false);
+        expect(text(el.querySelector('#sms-needs'))).toBe(
+          'The SMS text takes 5 texts, and one that takes more than 3 is not sent. To text residents, write its replacement with a shorter one.',
+        );
+        expect(el.querySelector('#sms-long')).toBeNull();
+      });
     });
     it('is not asked for someone who can’t send, or with no text service connected', async () => {
       const audience = vi.fn();
@@ -2366,7 +2626,12 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     const fresh = live('Published');
     fresh.advisory.content = { ...fresh.advisory.content, title: 'Signal no. 3: Sample creek warning' };
     const old = live('Published');
-    old.advisory = { ...old.advisory, id: 'old1', content: { ...old.advisory.content, title: 'Signal no. 2: Sample creek warning' } };
+    old.advisory = {
+      ...old.advisory,
+      id: 'old1',
+      published_at: new Date(Date.now() - HOUR).toISOString(),
+      content: { ...old.advisory.content, title: 'Signal no. 2: Sample creek warning' },
+    };
     const { el, api, page, fixture } = await open('review', fresh, undefined, { replaces: 'old1' });
     // The old advisory is read for its title.
     api.get.mockImplementation(async (id: string) => (id === 'old1' ? old : fresh));
@@ -2400,6 +2665,211 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     const note = writer.el.querySelector('#replace-old')!;
     expect(text(note)).toContain('Someone who can publish ends it from its page.');
     expect(note.querySelector('a')!.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/review/old1');
+  });
+
+  describe('WA2 (25 Dec 2026): the older advisories still in effect beside a published one', () => {
+    /** This advisory names Signal No. 3, published just now, opened from the board: no link says what it replaces. */
+    const signal3 = () => {
+      const b = live('Published');
+      b.advisory.content = { ...b.advisory.content, title: 'Typhoon Ben, Signal No. 3 over Milagros: evacuate now' };
+      return b;
+    };
+    const older = (id: string, title: string, hoursAgo: number, over: object = {}) => {
+      const a = live('Published').advisory;
+      return { ...a, id, published_at: new Date(Date.now() - hoursAgo * HOUR).toISOString(), content: { ...a.content, title, ...over } };
+    };
+    /** The office's published advisories, as the server lists them. */
+    const published = (...items: object[]) => ({
+      list: vi.fn().mockResolvedValue({ items: [signal3().advisory, ...items], next_cursor: null }),
+    });
+    const rows = (el: HTMLElement) => Array.from(el.querySelectorAll('#still-up li > span')).map((s) => text(s.firstChild as Element));
+
+    it('are listed for whoever can end them, another signal first, each with the link that ends it', async () => {
+      const all = published(
+        older('old2', 'Typhoon Ben, Signal No. 2 over Milagros: prepare to evacuate', 9),
+        older('water', 'Boil water before drinking', 3),
+        older('over', 'Sample road closed', 5, { expires_at: new Date(Date.now() - 1000).toISOString() }),
+      );
+      const { el, page } = await open('review', signal3(), undefined, {}, all);
+      expect(rows(el)).toEqual(['“Typhoon Ben, Signal No. 2 over Milagros: prepare to evacuate”', '“Boil water before drinking”']);
+      const box = el.querySelector('#still-up')!;
+      expect(box.classList.contains('warn')).toBe(true);
+      expect(text(box)).toContain('2 older advisories are still in effect beside this one. End each one this takes the place of.');
+      expect(text(box.querySelector('li')!)).toContain('names another signal');
+      const end = box.querySelector<HTMLAnchorElement>('li a')!;
+      expect(end.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/review/old2?replacement=a');
+      // Neither may replace this one: they are older.
+      expect(page.replacements()).toEqual([]);
+      // What publishing says, once the advisory is out.
+      expect(page.nextStep('publish', page.bundle()!)).toBe(
+        'Published in the app. Residents in its audience have it in their inbox. 2 older advisories are still in effect beside it: end below each one this takes the place of.',
+      );
+    });
+
+    it('are not shown to someone who can’t end one, nor beside an advisory that has not started', async () => {
+      const both = published(older('old2', 'Typhoon Ben, Signal No. 2 over Milagros: prepare to evacuate', 9));
+      const writer = await open('review', signal3(), ['View', 'Edit advisory'], {}, both);
+      expect(writer.el.querySelector('#still-up')).toBeNull();
+      expect(writer.page.nextStep('publish', writer.page.bundle()!)).not.toContain('older');
+      TestBed.resetTestingModule();
+      const later = signal3();
+      later.advisory.content = { ...later.advisory.content, issued_at: new Date(Date.now() + HOUR / 2).toISOString() };
+      const waiting = await open('review', later, undefined, {}, both);
+      // The server takes no advisory that has not started as a replacement: the old one stays until then.
+      expect(waiting.el.querySelector('#still-up')).toBeNull();
+    });
+
+    it('a long list shows three and the rest on request, and the one it was written to replace is said once', async () => {
+      const many = ['b1', 'b2', 'b3', 'b4'].map((id, i) => older(id, 'Sample notice ' + id, i + 2));
+      const listed = published(...many, older('old1', 'Sample creek warning', 8));
+      const { el, fixture } = await open('review', signal3(), undefined, { replaces: 'old1' }, listed);
+      expect(rows(el)).toEqual(['“Sample notice b1”', '“Sample notice b2”', '“Sample notice b3”']);
+      expect(el.querySelector('#still-up')!.classList.contains('warn')).toBe(false);
+      const all = Array.from(el.querySelectorAll<HTMLButtonElement>('#still-up button')).find((b) => text(b) === 'Show all 4')!;
+      all.click();
+      fixture.detectChanges();
+      expect(rows(el).length).toBe(4);
+      expect(el.querySelector('#replace-old')).not.toBeNull();
+    });
+  });
+
+  describe('the questions before publishing and withdrawing say what is true for this advisory (25 Dec 2026)', () => {
+    const asked = async (b: AlertBundle, kind: 'publish' | 'withdraw', more: Record<string, unknown> = {}) => {
+      const o = await open('review', b, undefined, {}, more);
+      o.page.reason.set('Sample reason');
+      o.page.askDecision(kind);
+      o.fixture.detectChanges();
+      return { ...o, words: text(o.el.querySelector('app-confirm-dialog')) };
+    };
+    const to = (content: object, residents: number) => {
+      const b = live('Approved');
+      b.advisory.content = { ...b.advisory.content, ...content };
+      b.audience = { ...b.audience, known_registered_eligible: residents };
+      return b;
+    };
+    const community = (id: string, barangay_id = 'b1') => ({ id, name: 'Sample ' + id, barangay_id, active: true });
+
+    it('R5: Publish says in words who it goes to, before the number, for every kind of audience', async () => {
+      const whole = await asked(to({ audience: 'municipality_public', community_ids: [] }, 1234), 'publish');
+      expect(whole.words).toContain('This goes to the whole municipality.');
+      expect(whole.words).toContain(
+        '“Sample creek warning” goes to the app inbox of 1,234 residents now, and anyone can read it in the app without an account.',
+      );
+      TestBed.resetTestingModule();
+      const one = await asked(to({}, 1), 'publish');
+      expect(one.words).toContain('This goes to Sample creekside, in Barangay Tawad.');
+      expect(one.words).toContain('goes to the app inbox of 1 resident now. Once it is published, its words can’t be changed');
+      TestBed.resetTestingModule();
+      const rows = [community('c1'), community('c2', 'b2'), community('c3'), community('c4')];
+      const more = {
+        context: vi.fn().mockResolvedValue({
+          offices: [{ id: 'o1', name: 'Sample office' }],
+          barangays: [
+            { id: 'b1', name: 'Tawad' },
+            { id: 'b2', name: 'Bacolod' },
+          ],
+          provider: 'unavailable',
+          server_time: new Date().toISOString(),
+          notice: '',
+        }),
+        communities: vi.fn().mockResolvedValue({ items: rows, next_cursor: null }),
+      };
+      const { page } = await asked(to({ community_ids: ['c1', 'c2'] }, 0), 'publish', more);
+      expect(page.publishTo(page.bundle()!)).toBe('Sample c1 and Sample c2, in Barangays Tawad and Bacolod');
+      expect(page.publishReach(page.bundle()!)).toBe('reaches no resident’s app inbox yet');
+      expect(page.publishTo(to({ community_ids: ['c1', 'c2', 'c3', 'c4'] }, 9))).toBe('4 communities, in Barangays Tawad and Bacolod');
+      // One the page hasn't read: only their number is certain, and no id is shown.
+      expect(page.publishTo(to({ community_ids: ['c1', 'not-read'] }, 9))).toBe('2 communities');
+    });
+
+    it('N4: Withdraw says what changes for residents: a published one is marked, one never published reached nobody', async () => {
+      const out = await asked(live('Published'), 'withdraw');
+      expect(out.words).toContain('The app marks “Sample creek warning” as withdrawn at once and stops showing its message.');
+      expect(text(out.el.querySelector('#rv-more summary'))).toContain('Ends it early');
+      TestBed.resetTestingModule();
+      const approved = await asked(live('Approved'), 'withdraw');
+      expect(approved.words).toContain(
+        '“Sample creek warning” was approved but never published, so no resident has seen it and nothing changes in the app.',
+      );
+      TestBed.resetTestingModule();
+      const draft = await asked(live('Draft'), 'withdraw');
+      expect(draft.words).toContain('“Sample creek warning” was never published, so no resident has seen it');
+      expect(draft.words).not.toMatch(/Residents stop|marks/);
+      expect(text(draft.el.querySelector('#rv-more summary'))).toContain('So it never goes out');
+      const gone = live('Withdrawn');
+      expect(draft.page.nextStep('withdraw', gone)).toBe('Withdrawn. It was never published, so no resident saw it.');
+      gone.advisory.published_at = new Date().toISOString();
+      expect(draft.page.nextStep('withdraw', gone)).toBe('Withdrawn. Residents no longer see it as current.');
+    });
+
+    it('a withdrawn advisory offers Write a corrected one, which starts as a copy and says why the old one was withdrawn', async () => {
+      const gone = live('Withdrawn');
+      gone.advisory = { ...gone.advisory, published_at: new Date().toISOString(), withdrawal_reason: 'Wrong barangay.' };
+      const { el } = await open('review', gone, undefined, { event: 'd1', disaster: 'Sample typhoon' });
+      const again = el.querySelector<HTMLAnchorElement>('.rvside .ended a')!;
+      expect(text(again)).toBe('Write a corrected one');
+      expect(again.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose?event=d1&disaster=Sample%20typhoon&replaces=a');
+      TestBed.resetTestingModule();
+      const reader = await open('review', gone, ['View', 'Publish']);
+      expect(reader.el.querySelector('.rvside .ended a')).toBeNull();
+      expect(text(reader.el.querySelector('.rvside .ended'))).toContain(
+        'Residents no longer see it as current. If it is still needed, someone who writes advisories can write a corrected one.',
+      );
+      TestBed.resetTestingModule();
+      const form = await open('compose', gone, undefined, { replaces: 'old1' });
+      expect(text(form.el.querySelector('#replacing-note'))).toBe(
+        '“Sample creek warning” was withdrawn (Wrong barangay). This one starts as a copy of it: put right what was wrong, then save it and send it for review.',
+      );
+      expect(form.page.draft().title).toBe('Sample creek warning');
+      expect(form.page.replacing()?.ended).toBe(true);
+    });
+  });
+
+  it('WA2 and S2.7 (25 Dec 2026): from a disaster’s page the ready-made drafts are open and their title starts with its name', async () => {
+    const { el, page, fixture } = await open('compose', live('Draft'), undefined, { disaster: 'Typhoon Ben', event: 'ev1' });
+    expect(page.draft().title).toBe('Typhoon Ben advisory');
+    const pick = el.querySelector<HTMLSelectElement>('.starter select')!;
+    expect(pick.disabled).toBe(false);
+    const choose = (key: string) => {
+      pick.value = key;
+      pick.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    choose('typhoon-2');
+    expect(page.draft().title).toBe('Typhoon Ben, Signal No. 2 over Milagros: prepare to evacuate');
+    expect(page.draft().sms_text).toBe(page.draft().title + ': ' + page.draft().body);
+    // The wrong level at 2 AM: another is one choice away while nothing was typed.
+    choose('typhoon-3');
+    expect(page.draft().title).toBe('Typhoon Ben, Signal No. 3 over Milagros: evacuate now if you are told to');
+    expect(page.draft().level).toBe('danger');
+    choose('surge');
+    expect(page.draft().title).toBe('Typhoon Ben, storm surge warning: move away from the shore');
+    // Something typed stays: the drafts close.
+    page.setField('body', page.draft().body + ' Sample line.');
+    fixture.detectChanges();
+    expect(pick.disabled).toBe(true);
+    page.useStarter('typhoon-3');
+    expect(page.draft().title).toBe('Typhoon Ben, storm surge warning: move away from the shore');
+  });
+
+  it('WA2: a replacement for a new signal starts from the ready-made draft, with the typhoon’s name and its audience kept', async () => {
+    const old = live('Published');
+    old.advisory.content = {
+      ...old.advisory.content,
+      title: 'Typhoon Ben, Signal No. 2 over Milagros: prepare to evacuate',
+      body: 'Sample body for Signal No. 2.',
+      push_text: 'Sample push for Signal No. 2.',
+      sms_text: 'Sample text for Signal No. 2.',
+    };
+    const { page } = await open('compose', old, undefined, { replaces: 'old1' });
+    expect(page.starterBlocked()).toBe(false);
+    page.useStarter('typhoon-3');
+    const d = page.draft();
+    expect(d.title).toBe('Typhoon Ben, Signal No. 3 over Milagros: evacuate now if you are told to');
+    expect(d.community_ids).toEqual(['c1']);
+    // The push and the text of the copy named the old signal.
+    expect([d.push_text, d.sms_text].join(' ')).not.toContain('Signal No. 2');
+    expect(d.push_text).toBe(d.body);
   });
 });
 

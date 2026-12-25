@@ -390,6 +390,34 @@ describe('the notification bell', () => {
     expect(askedQueue()).toBe(false);
   });
 
+  it('an empty list sends whoever acts on Sakuna records to their own list, and says "nothing" to nobody else (25 Dec 2026)', async () => {
+    const sakuna = (actions: string[]): Person => ({
+      ...person,
+      tabs: { ...person.tabs, sakuna: { subs: ['advisories-and-alerts'], items: { 'Advisories & alerts': actions } } },
+    });
+    const empty = async (who: Person) => {
+      const { f, el } = await render(server([]), who);
+      openPanel(f, el);
+      const note = el.querySelector('#bell-panel p.note.muted')!;
+      return { f, el, note, words: text(note), link: note.querySelector('a')?.getAttribute('href') ?? null };
+    };
+    // My work queue holds no advisories: one waits for this person all the same.
+    const head = await empty(sakuna(['View', 'Approve advisory']));
+    expect(head.words).toBe(
+      'Nothing in My work queue is waiting for you. Advisories to approve and other Sakuna work have their own list. See Waiting for me in Sakuna',
+    );
+    expect(head.link).toBe('/sakuna/overview?part=mine');
+    // A filter that matches nothing says only that.
+    pickView(head.f, head.el, 'System');
+    expect(text(head.el.querySelector('#bell-panel p.note.muted'))).toBe('No system notices.');
+    for (const who of [person, sakuna(['View'])]) {
+      TestBed.resetTestingModule();
+      const other = await empty(who);
+      expect(other.words).toBe('Nothing is waiting for you.');
+      expect(other.link).toBeNull();
+    }
+  });
+
   it('keeps working on an older server with no notices feed', async () => {
     const { f, el } = await render(server([work({})], 'missing'));
     expect(text(el.querySelector('.count'))).toBe('1');

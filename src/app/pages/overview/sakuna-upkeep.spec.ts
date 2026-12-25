@@ -287,6 +287,28 @@ describe('FI-49 upkeep list', () => {
       expect(text).not.toContain(gone);
   });
 
+  it('WA1 (25 Dec 2026): a contact changed since its check says so, and that residents don’t see it now', async () => {
+    const a = apis();
+    const [k1] = (await a.coordination.list()).items;
+    const out = (id: string, name: string, content_revision: number, visibility = 'public') =>
+      ({
+        ...k1,
+        id,
+        verification_current: false,
+        publication_current: false,
+        state: { ...k1.state, content_revision, data: { ...k1.state.data, name, visibility }, verification: null },
+      }) as unknown as typeof k1;
+    a.coordination.list.mockImplementation(async () => ({
+      items: [out('k4', 'Sample hospital', 3), out('k5', 'Sample new line', 1), out('k6', 'Sample staff number', 2, 'internal')],
+      next_cursor: null,
+    }));
+    const { f } = await renderList(ADMIN, a);
+    const what = (id: string) => f.componentInstance.reader.rows().find((r) => r.key === 'contacts:' + id)?.what;
+    expect(what('k4')).toBe('Not checked since it was last changed · residents don’t see it');
+    expect(what('k5')).toBe('Never checked · residents don’t see it');
+    expect(what('k6')).toBe('Not checked since it was last changed');
+  });
+
   it('keeps one barangay (and the whole-LGU rows) when the overview is filtered', async () => {
     const r = await renderList();
     r.f.componentInstance.barangay.set('Bacolod');

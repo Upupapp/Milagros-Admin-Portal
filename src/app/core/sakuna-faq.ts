@@ -545,6 +545,15 @@ const FAQ_GROUPS: FaqGroup[] = [
         where: 'Advisories & alerts',
       },
       {
+        id: 'approve-own',
+        q: 'Why can’t I approve this advisory?',
+        a: [
+          'Nobody approves what they wrote, and changing a word or a time counts as writing it. Another person with approval access approves it.',
+          'If you only changed it, you can approve it again after its writer saves another change. So if you are the only one on duty who can approve, ask the writer to make the correction.',
+        ],
+        where: 'Advisories & alerts',
+      },
+      {
         id: 'delivery',
         q: 'An advisory is published or sent. Did residents get it?',
         a: [
@@ -552,6 +561,25 @@ const FAQ_GROUPS: FaqGroup[] = [
           "Queued means waiting to be processed; sent means handed to a provider; delivered needs the provider's receipt. Failed and unknown stay separate. A queued message, prepared text, an inbox notice from an older advisory, or no provider attempts is not proof of delivery, and a community focal person's confirmation never turns a provider status into delivered. While the message provider is not connected, nothing proves that a phone got the message.",
         ],
         where: 'Advisories & alerts, Command overview',
+      },
+      {
+        // WA2 (25 Dec 2026): publishing ends no older advisory, and residents read "prepare to evacuate" beside "evacuate now".
+        id: 'signal-changed',
+        q: 'The signal changed. What do I do with the advisory for the old one?',
+        a: [
+          'Open it on [[Advisories & alerts]] and press Write its replacement. The new one starts as a copy: choose the ready-made draft for the new signal, or change what is different, then save it and send it for review as usual.',
+          'Publishing the new one does not end the old one. Residents have both until someone who can publish ends it: the new advisory’s page lists the older ones still in effect, each with Replace it with this one. An advisory about something else, such as drinking water or a closed road, can stay.',
+        ],
+        where: 'Advisories & alerts',
+      },
+      {
+        id: 'withdraw-wrong',
+        q: 'An advisory went out with a mistake. How do I take it back?',
+        a: [
+          'The words of a published advisory can’t be changed, so it is withdrawn and written again. Someone who can publish opens it on [[Advisories & alerts]], opens Withdraw or replace, writes the reason and presses Withdraw advisory. The app marks it as withdrawn at once and stops showing its message.',
+          'Then press Write a corrected one on the same page. It starts as a copy, so change only what was wrong, save it and send it for review as usual.',
+        ],
+        where: 'Advisories & alerts',
       },
       {
         id: 'targeting',
@@ -611,6 +639,17 @@ const FAQ_GROUPS: FaqGroup[] = [
           'Only what was reported. Availability, its source and its expiry are kept apart from verification, and availability expires on its own. Unknown availability does not confirm that the service can respond, and finding no matching contacts does not mean emergency services are unavailable.',
         ],
         where: 'Coordination directory',
+      },
+      {
+        // WA1 (25 Dec 2026): a hotline left the app without a word when somebody corrected its spelling.
+        id: 'contact-gone',
+        q: "Why did a hotline disappear from the residents' app?",
+        a: [
+          'Saving any change to a contact, even its spelling, and pressing Verify again both take it out of the app at once, so residents never get a number nobody has checked since. It also leaves the app when its check runs out.',
+          'To put it back, open it in the [[Coordination directory]], check the number against its source, press Verify, then Put in the app. The last step is for the MDRRMO head, or someone else who can put contacts in the app: it shows in their “Waiting for me” list on the Sakuna overview.',
+          'On a disaster day, change a contact only when its number is wrong, and make sure someone who can put it back is on duty.',
+        ],
+        where: 'Hotlines, Coordination directory',
       },
     ],
   },

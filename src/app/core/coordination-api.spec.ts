@@ -3,10 +3,12 @@ import { API_CONFIG } from './api-config';
 import { ApiClient } from './api-client';
 import {
   CoordinationApi,
+  CoordinationContact,
   coordinationLeaseRemaining,
   directoryScopeLine,
   emptyCoordinationData,
   emptyCoordinationScope,
+  waitsForApp,
 } from './coordination-api';
 function setup() {
   TestBed.configureTestingModule({ providers: [{ provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.test/api/v1' } }] });
@@ -100,6 +102,45 @@ describe('S10 server-relative public lease', () => {
     expect(coordinationLeaseRemaining({ ...dto, verification_expires_at: dto.server_time }, 0, 1)).toBe(0);
     expect(coordinationLeaseRemaining(dto, 10, 9)).toBe(0);
     expect(coordinationLeaseRemaining({ ...dto, server_time: '' }, 0, 1)).toBe(0);
+  });
+});
+
+describe('WA1 (25 Dec 2026): a checked contact that residents are meant to see and don’t', () => {
+  const AT = Date.parse('2026-12-25T12:00:00Z');
+  const minutes = (n: number) => new Date(AT + n * 60_000).toISOString();
+  const contact = (over: Partial<CoordinationContact> = {}, state: Partial<CoordinationContact['state']> = {}) =>
+    ({
+      id: 'c',
+      updated_at: minutes(-30),
+      verification_current: true,
+      publication_current: false,
+      ...over,
+      state: {
+        data: { ...emptyCoordinationData(), visibility: 'public' },
+        verification: { recorded_at: minutes(-30) },
+        availability: { value: 'unknown', source_evidence: '', checked_at: null, expires_at: null },
+        revoked_at: null,
+        ...state,
+      },
+    }) as unknown as CoordinationContact;
+  const line = (value: string, checked_at: string) =>
+    ({ value, source_evidence: 'x', checked_at, expires_at: minutes(3 * 24 * 60) }) as CoordinationContact['state']['availability'];
+  it('waits for whoever can put it in the app once it is checked', () => {
+    expect(waitsForApp(contact(), AT)).toBe(true);
+  });
+  it('does not wait when it is in the app, for staff only, not checked, or no longer verified', () => {
+    expect(waitsForApp(contact({ publication_current: true }), AT)).toBe(false);
+    expect(waitsForApp(contact({}, { data: { ...emptyCoordinationData(), visibility: 'internal' } }), AT)).toBe(false);
+    expect(waitsForApp(contact({ verification_current: false }, { verification: null }), AT)).toBe(false);
+    expect(waitsForApp(contact({}, { revoked_at: minutes(-1) }), AT)).toBe(false);
+  });
+  it('does not ask again for one somebody took out on purpose: its check is not the last thing done to it', () => {
+    expect(waitsForApp(contact({ updated_at: minutes(-5) }), AT)).toBe(false);
+  });
+  it('a test call after the check keeps it waiting when the line answered, not when it did not', () => {
+    const tested = (value: string) => contact({ updated_at: minutes(-9) }, { availability: line(value, minutes(-10)) });
+    expect(waitsForApp(tested('reported_available'), AT)).toBe(true);
+    expect(waitsForApp(tested('reported_unavailable'), AT)).toBe(false);
   });
 });
 
