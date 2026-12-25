@@ -91,7 +91,7 @@ export function countsText(i: Import): string {
         @if (i.finish_note) { <p class="did-note">{{ i.finish_note }}</p> }
         @if (i.status === 'undone' && i.undone_reason) { <p class="muted">Reason: {{ i.undone_reason }}</p> }
         @if (i.undo_kept.length) {
-          <div class="note warn"><b>Kept, because they changed after the import:</b>
+          <div class="note warn"><b>These rows were kept:</b>
             <ul>@for (k of i.undo_kept; track k.row_no) { <li>Row {{ k.row_no }}: {{ k.reason }}</li> }</ul></div>
         }
         @if (removed(); as r) {
