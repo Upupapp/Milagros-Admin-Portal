@@ -106,7 +106,7 @@ const legacyRecord = (over: Record<string, unknown> = {}) => ({
 
 describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
-  let register: (c: Call) => { status: number; body: unknown };
+  let register: (c: Call) => { status: number; body: unknown; after?: Promise<unknown> };
   let legacy = legacyRecord();
   let counts: (c: Call) => { status: number; body: unknown } = () => envelope(404, 'NOT_FOUND') as { status: number; body: unknown };
   let analytics: (c: Call) => { status: number; body: unknown } = () => envelope(404, 'NOT_FOUND') as { status: number; body: unknown };
@@ -117,6 +117,7 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     api = fakeBackend();
     legacy = legacyRecord();
     counts = () => envelope(404, 'NOT_FOUND') as { status: number; body: unknown };
+    analytics = () => envelope(404, 'NOT_FOUND') as { status: number; body: unknown };
     register = () => ({
       status: 200,
       body: { items: [APP, STAFF, LEGACY], next_cursor: null, sources: { command: ok(2), legacy: ok(1) } } satisfies RegisterPage,
@@ -742,6 +743,124 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     expect(t.body.querySelectorAll('p[role="status"]').length).toBeGreaterThan(0);
   });
 
+  describe('P3-7 (26 Dec 2026): Refresh', () => {
+    const list = (...items: RegisterItem[]) => ({
+      status: 200,
+      body: { items, next_cursor: null, sources: { command: ok(items.length), legacy: ok(0) } } satisfies RegisterPage,
+    });
+    const figures = (total: number) => {
+      const blk = (data: unknown) => ({ status: 'available', reasons: [], complete: true, checked_at: T0, data });
+      const none = { by_type: {}, by_barangay: [], trend: { bucket: 'day', points: [] }, timings: {} };
+      return {
+        status: 200,
+        body: {
+          contract: 'x',
+          range: { from: '2026-08-12', to: '2026-11-09' },
+          command: blk({ total, by_phase: { received: total }, by_source: { resident_app: total }, ...none }),
+          legacy: blk({ total: 0, by_status: {}, ...none }),
+          not_available: [],
+        },
+      };
+    };
+    const down = () => envelope(500, 'INTERNAL', 'boom') as { status: number; body: unknown };
+    const parts = (t: Awaited<ReturnType<typeof open>>) => ({
+      refs: () => Array.from(t.body.querySelectorAll('.blist tbody .t')).map((x) => x.textContent!.trim()),
+      figs: () => Array.from(t.body.querySelectorAll('.bfigs .bfig dd')).map((x) => x.textContent!.trim()),
+      again: () => t.body.querySelector<HTMLButtonElement>('app-as-of button'),
+      tries: () => Array.from(t.body.querySelectorAll('button')).filter((b) => b.textContent!.trim() === 'Try again'),
+    });
+
+    it('a new report comes in; when it fails the reports and the figures stay, with the time they are from and one Try again', async () => {
+      register = () => list(APP);
+      analytics = () => figures(1);
+      const t = await open('sa', '/sakuna/incident-reports'),
+        { refs, figs, again, tries } = parts(t);
+      await t.settle(() => refs().length === 1 && figs()[0] === '1' && again()?.disabled === false);
+      expect(again()!.getAttribute('aria-label')).toBe('Refresh the reports');
+      expect(t.text()).toMatch(/As of \d{1,2}:\d\d [AP]M/);
+      // The hotline takes a call while the page stays open.
+      register = () => list(STAFF, APP);
+      analytics = () => figures(2);
+      again()!.click();
+      await t.settle(() => refs().length === 2 && figs()[0] === '2' && again()?.disabled === false);
+      expect(refs()).toEqual(['IR-2026-0003', 'IR-2026-0002']);
+      register = analytics = down;
+      again()!.click();
+      await t.settle(() => tries().length > 0 && again()?.disabled === false);
+      expect(refs()).toEqual(['IR-2026-0003', 'IR-2026-0002']);
+      expect(figs()[0]).toBe('2');
+      expect(t.body.querySelector('.state.bad')!.textContent).toMatch(/What you see is from .+ [AP]M\./);
+      // Both reads failed: one message, one button, and it reads both.
+      expect(tries()).toHaveLength(1);
+      expect(t.text()).not.toContain('The figures could not be loaded');
+      register = () => list(STAFF);
+      analytics = () => figures(3);
+      tries()[0].click();
+      await t.settle(() => refs().length === 1 && figs()[0] === '3');
+      expect(tries()).toHaveLength(0);
+    });
+
+    it('another filter takes the reports of the old one away at once, and shows none of them when it can’t be read', async () => {
+      register = () => list(STAFF, APP);
+      analytics = () => figures(2);
+      const t = await open('sa', '/sakuna/incident-reports'),
+        { refs, figs, tries } = parts(t);
+      await t.settle(() => refs().length === 2 && figs()[0] === '2');
+      let answer!: () => void;
+      const after = new Promise<void>((done) => (answer = done));
+      register = () => ({ ...down(), after });
+      const phase = t.body.querySelector<HTMLSelectElement>('.toolbar select')!;
+      phase.value = 'phase:closed';
+      phase.dispatchEvent(new Event('change'));
+      await t.settle(() => t.text().includes('Loading incident reports'));
+      expect(refs()).toEqual([]);
+      // The figures don't follow the phase, so they stay.
+      expect(figs()[0]).toBe('2');
+      answer();
+      await t.settle(() => tries().length === 1);
+      expect(refs()).toEqual([]);
+      expect(t.text()).not.toMatch(/What you see is from|No reports match/);
+    });
+
+    it('only the figures fail: the line says so with its own Try again, and the Summary keeps its charts', async () => {
+      register = () => list(APP);
+      analytics = () => figures(1);
+      const t = await open('sa', '/sakuna/incident-reports'),
+        { refs, figs, again, tries } = parts(t);
+      await t.settle(() => refs().length === 1 && figs()[0] === '1' && again()?.disabled === false);
+      analytics = down;
+      again()!.click();
+      await t.settle(() => tries().length === 1);
+      expect(t.text()).toMatch(/The figures could not be loaded\..+What you see is from .+ [AP]M\./);
+      expect([refs().length, figs()[0]]).toEqual([1, '1']);
+      t.button('Summary')!.click();
+      await t.settle(() => t.text().includes('By status'));
+      expect(again()!.getAttribute('aria-label')).toBe('Refresh the summary');
+      expect(t.body.querySelector('.state.bad')!.textContent).toMatch(/What you see is from .+ [AP]M\./);
+      analytics = () => figures(4);
+      tries()[0].click();
+      await t.settle(() => figs()[0] === '4' && !t.body.querySelector('.state.bad'));
+    });
+
+    it('the next page that doesn’t come leaves the page shown, and the pager on it', async () => {
+      const two = (c: Call) =>
+        new URLSearchParams(c.search).get('cursor')
+          ? down()
+          : { status: 200, body: { items: [APP], next_cursor: 'c2', sources: { command: ok(12), legacy: ok(0) } } };
+      register = two;
+      analytics = () => figures(12);
+      const t = await open('sa', '/sakuna/incident-reports'),
+        { refs, tries } = parts(t);
+      await t.settle(() => refs().length === 1);
+      t.button('Next')!.click();
+      await t.settle(() => t.body.querySelector('.state.bad') !== null);
+      expect(refs()).toEqual(['IR-2026-0002']);
+      expect(tries()).toHaveLength(1);
+      expect(t.body.querySelector('app-cursor-pager .range')!.textContent).toContain('1–10 of 12');
+      expect(t.button('Next')!.disabled).toBe(false);
+    });
+  });
+
   it('pages with the server cursor, forwards and back', async () => {
     register = (c) => {
       const cur = new URLSearchParams(c.search).get('cursor');
@@ -1055,7 +1174,8 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       select.value = 'none';
       select.dispatchEvent(new Event('change'));
       await t.settle(() => t.calls('/staff/incident-register').some((c) => new URLSearchParams(c.search).get('event_id') === 'none'));
-      await t.settle(() => !t.text().includes('IR-2026-0002'));
+      await t.settle(() => t.body.querySelectorAll('tbody td.disaster').length === 2);
+      expect(t.text()).not.toContain('IR-2026-0002');
       expect(Array.from(t.body.querySelectorAll('tbody td.disaster')).map((d) => d.textContent!.trim())).toEqual([
         'Not linked',
         'Not linked',

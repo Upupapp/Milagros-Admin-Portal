@@ -26,14 +26,14 @@ import {
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { PageFrame } from '../page-frame';
-import { CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
+import { AsOf, CursorPager, LIST_STYLES, ListState, noAccessText } from './live-bits';
 import { IncidentAnalytics, SakunaAnalyticsApi, blockState, last90, usable } from '../../core/sakuna-analytics-api';
 import { IncidentSummary } from './incident-summary';
 import { ExportButtons } from './export-buttons';
 import { keepInAddress, recallPages, rememberPages } from '../../core/address-filters';
 import { ListSearches, keepSearch } from '../../core/list-search';
 import { readOverviewQuery } from '../../core/list-filters';
-import { fmtDate, realDate } from '../../core/dates';
+import { fmtDate, realDate, shownFrom } from '../../core/dates';
 import { importedIncidentRange } from './import-kinds';
 import { LEGACY_STATUSES, PHASE_LABELS } from '../../core/status';
 
@@ -71,13 +71,13 @@ export interface DisasterName {
  */
 @Component({
   selector: 'app-live-incident-register',
-  imports: [PageFrame, ListState, CursorPager, Icon, RouterLink, IncidentSummary, ExportButtons],
+  imports: [PageFrame, AsOf, ListState, CursorPager, Icon, RouterLink, IncidentSummary, ExportButtons],
   template: `
     <app-page-frame [tab]="tab" active="incident-reports" title="Incident reports" [live]="true" [stats]="figures()"
       desc="Reports from residents and staff, newest first." />
 
     @if (figuresIgnore() && view() === 'list') { <p class="muted" role="status">{{ figuresIgnore() }}</p> }
-    @if (aError() && view() === 'list') { <p class="muted" role="status">{{ aError() }}</p> }
+    @if (figuresNote(); as why) { <p class="muted wrap" role="status">{{ why }}@if (aError()) { <button type="button" class="btn small" [disabled]="aLoading()" (click)="loadAnalytics()">Try again</button> }</p> }
     <div class="toolbar rise" role="group" aria-label="Filter reports">
       <div class="wrap" style="gap: var(--s-1)" role="group" aria-label="Filter by source">
         @for (s of sources; track s[0]) {
@@ -126,9 +126,11 @@ export interface DisasterName {
 
     @if (view() === 'summary') {
       <section class="card stack rise" style="gap: var(--s-3)" aria-labelledby="ir-sum" [attr.aria-busy]="aLoading()">
-        <h2 id="ir-sum">Summary</h2>
+        <div class="wrap" style="justify-content: space-between"><h2 id="ir-sum">Summary</h2><app-as-of [at]="figuresAt()" [busy]="reading()" label="Refresh the summary" (again)="refresh()" /></div>
         @if (listOnly()) { <p class="muted">The status, disaster and search filters apply to the list only; the summary uses the dates, source, type and barangay.</p> }
-        <app-incident-summary [data]="analytics()" [loading]="aLoading()" [error]="aError()" />
+        @if (aDenied()) { <p class="note warn" role="status">{{ aDenied() }}</p> }
+        @if (aFailure()) { <app-list-state [error]="aFailure()" [count]="1" (retry)="loadAnalytics()" /> }
+        <app-incident-summary [data]="analytics()" [loading]="aLoading()" />
         @if (analytics()) { <app-export-buttons dataset="incident-analytics" [query]="analyticsQuery()" label="Export this summary" /> }
       </section>
     } @else {
@@ -140,6 +142,7 @@ export interface DisasterName {
       <div class="wrap" style="justify-content: space-between; align-items: center; gap: var(--s-2)">
         <h2 id="ir-h">Reports</h2>
         @if (!paged()) { <span class="muted">{{ countText() }}</span> }
+        <app-as-of [at]="readAt()" [busy]="reading()" label="Refresh the reports" (again)="refresh()" />
         <app-cursor-pager [page]="page()" [hasNext]="!!next()" [total]="matched()" [size]="pageSize" [busy]="loading()" label="Pages of incident reports" (prev)="prev()" (next)="more()" />
       </div>
       @if (rangeText()) { <p class="muted" role="status">{{ rangeText() }}</p> }
@@ -150,7 +153,7 @@ export interface DisasterName {
       @if (denied()) {
         <p class="note warn" role="status">{{ denied() }}</p>
       } @else {
-        <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports" [empty]="emptyText()" (retry)="load()" />
+        <app-list-state [loading]="loading()" [error]="failure()" [count]="rows().length" what="incident reports" [empty]="emptyText()" (retry)="refresh()" />
       }
       @if (rows().length) {
         <div class="scroll-x"><table style="min-width: 860px"><caption class="sr-only">Reports</caption>
@@ -208,7 +211,20 @@ export class LiveIncidentRegister {
     return can(me, 'sakuna', 'Incident reports', 'Export reports') || can(me, 'sakuna', 'Command & response', 'Export reports');
   });
   readonly aLoading = signal(false);
+  /** Why the figures could not be read; Try again reads them. */
   readonly aError = signal('');
+  /** The figures aren't in the person's access: there is nothing to try again. */
+  readonly aDenied = signal('');
+  /** When the figures on the screen were read; '' while none were. */
+  readonly figuresAt = signal('');
+  /** Whose figures these are, for which dates, source, type and barangay. */
+  private figuresFor = '';
+  /** P3-7 (26 Dec 2026): the figures read before stay when a refresh fails, and the reason says from when they are. */
+  readonly aFailure = computed(() => (this.aError() ? this.aError() + shownFrom(this.figuresAt()) : ''));
+  /** Above the list: only the figures could not be read. When the list could not either, its own message covers both. */
+  readonly figuresNote = computed(() =>
+    this.view() === 'list' && !this.loading() && !this.error() && !this.denied() ? this.aDenied() || this.aFailure() : '',
+  );
   /**
    * The four figures above the list, from the analytics over the same dates, source, type and barangay. A store the
    * person cannot read shows a dash and says so: never a zero.
@@ -370,6 +386,12 @@ export class LiveIncidentRegister {
   readonly error = signal('');
   readonly denied = signal('');
   readonly result = signal<RegisterPage | null>(null);
+  /** P3-7 (26 Dec 2026): the list the reports on the screen belong to, the page of it they are, and when they were read. */
+  private readonly shown = signal<{ list: string; trail: (string | null)[]; cursor: string | null; at: string } | null>(null);
+  readonly readAt = computed(() => this.shown()?.at ?? '');
+  /** Why the reports could not be read, and from when those still shown are. */
+  readonly failure = computed(() => (this.error() ? this.error() + shownFrom(this.readAt()) : ''));
+  readonly reading = computed(() => this.loading() || this.aLoading());
   readonly rows = computed(() => this.result()?.items ?? []);
   readonly next = computed(() => this.result()?.next_cursor ?? null);
   /** Cursors of the pages before this one (page 0 has none). */
@@ -395,6 +417,21 @@ export class LiveIncidentRegister {
   private firstPage() {
     this.trail.set([]);
     this.cursor = null;
+  }
+  /** Takes the reports off the screen: another list was asked for, or the person may not see them. */
+  private clearList() {
+    this.result.set(null);
+    this.shown.set(null);
+    this.receivedNote.set('');
+  }
+  /**
+   * P3-7 (26 Dec 2026): the reports, the figures and the disasters' names are read again. A new report came in only after
+   * the whole page was loaded again. What is shown stays until the answer is there, and when there is none.
+   */
+  refresh() {
+    void this.load();
+    void this.loadAnalytics();
+    void this.loadDisasters();
   }
 
   readonly filtered = computed(() => {
@@ -521,12 +558,17 @@ export class LiveIncidentRegister {
     await this.load();
   }
   private dEpoch = 0;
+  private namesFor = '';
   async loadDisasters() {
-    const epoch = ++this.dEpoch;
+    const epoch = ++this.dEpoch,
+      who = this.access.current().id + '|' + (this.access.signedIn()?.id ?? '');
     if (!this.access.signedIn() || !canOpenSub(this.access.current(), 'sakuna', 'command-and-response')) {
       this.disasters.set([]);
       return;
     }
+    // Another person's names go at once; the same person's stay until the new ones are there.
+    if (who !== this.namesFor) this.disasters.set([]);
+    this.namesFor = who;
     const out: DisasterName[] = [];
     try {
       let cursor: string | undefined;
@@ -538,7 +580,9 @@ export class LiveIncidentRegister {
         cursor = page.next_cursor;
       }
     } catch {
-      if (epoch !== this.dEpoch) return; // keep what was read; the others read "Linked"
+      if (epoch !== this.dEpoch) return;
+      // Keep what was read, now or before; the others read "Linked".
+      out.push(...this.disasters().filter((d) => !out.some((x) => x.id === d.id)));
     }
     this.disasters.set(out.sort((a, b) => b.started_on.localeCompare(a.started_on) || a.name.localeCompare(b.name)));
   }
@@ -727,19 +771,31 @@ export class LiveIncidentRegister {
 
   private aEpoch = 0;
   private aAbort: AbortController | null = null;
+  private clearFigures() {
+    this.analytics.set(null);
+    this.figuresAt.set('');
+  }
   /** The analytics for the same filters. With no dates chosen, the register's own 90 days, so the figures match the list. */
   async loadAnalytics() {
     this.aEpoch++;
     this.aAbort?.abort();
     this.aError.set('');
+    this.aDenied.set('');
     if (!this.allowed()) {
-      this.analytics.set(null);
+      this.clearFigures();
       this.aLoading.set(false);
       return;
     }
     const epoch = this.aEpoch,
       owner = this.access.current(),
-      scope = this.access.scopeFilter();
+      scope = this.access.scopeFilter(),
+      by = this.filters();
+    // Figures of other dates, another source, type, barangay or person aren't the ones asked for: they go at once.
+    const asked = JSON.stringify(
+      [owner.id, this.access.signedIn()?.id ?? '', scope, by.from, by.to, by.source, by.type].map((v) => v || ''),
+    );
+    if (asked !== this.figuresFor) this.clearFigures();
+    this.figuresFor = asked;
     const abort = (this.aAbort = new AbortController());
     const current = () => epoch === this.aEpoch && owner === this.access.current() && scope === this.access.scopeFilter();
     this.aLoading.set(true);
@@ -757,17 +813,14 @@ export class LiveIncidentRegister {
       if (current()) {
         this.analytics.set(a);
         this.analyticsQuery.set(query);
+        this.figuresAt.set(new Date().toISOString());
       }
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
-      this.analytics.set(null);
-      this.aError.set(
-        e instanceof ApiError && e.code === 'OUT_OF_SCOPE'
-          ? noAccessText(scope, 'figures')
-          : e instanceof ApiError && e.status === 403
-            ? 'Your access does not include these figures.'
-            : 'The figures could not be loaded. ' + describeError(e),
-      );
+      if (e instanceof ApiError && (e.code === 'OUT_OF_SCOPE' || e.status === 403)) {
+        this.clearFigures();
+        this.aDenied.set(e.code === 'OUT_OF_SCOPE' ? noAccessText(scope, 'figures') : 'Your access does not include these figures.');
+      } else this.aError.set('The figures could not be loaded. ' + describeError(e));
     } finally {
       if (epoch === this.aEpoch) this.aLoading.set(false);
     }
@@ -778,9 +831,12 @@ export class LiveIncidentRegister {
     this.abort?.abort();
     this.error.set('');
     this.denied.set('');
+    // Reports of other filters, another barangay or person don't belong to the list asked for now: they go at once.
+    const list = this.listKey();
+    if (this.shown() && this.shown()!.list !== list) this.clearList();
     if (this.filters().phase !== 'received') this.receivedNote.set('');
     if (!this.allowed()) {
-      this.result.set(null);
+      this.clearList();
       this.loading.set(false);
       this.denied.set('Your access does not include incident reports.');
       return;
@@ -801,7 +857,9 @@ export class LiveIncidentRegister {
         filters.barangay_id = id;
       }
       this.scopeId.set(filters.barangay_id);
-      const page = await this.api.list(filters, this.cursor, REGISTER_PAGE, abort.signal);
+      const trail = this.trail(),
+        cursor = this.cursor;
+      const page = await this.api.list(filters, cursor, REGISTER_PAGE, abort.signal);
       // The reports of a later page have left this list since: its first page, not an empty one.
       if (current() && !page.items.length && this.page()) {
         this.firstPage();
@@ -809,16 +867,26 @@ export class LiveIncidentRegister {
       }
       if (current()) {
         this.result.set(page);
+        this.shown.set({ list, trail, cursor, at: new Date().toISOString() });
         void this.readReceived(filters, page, epoch, abort.signal);
       }
     } catch (e) {
       if (!current() || abort.signal.aborted) return;
-      this.result.set(null);
-      this.receivedNote.set('');
-      if (e instanceof ApiError && e.code === 'OUT_OF_SCOPE') this.denied.set(noAccessText(scope, 'incident reports'));
-      else if (e instanceof ApiError && e.status === 403)
-        this.denied.set('Your access does not include incident reports. No records are shown.');
-      else if (e instanceof ApiError && e.code === 'REGISTER_LOCAL_LIMIT')
+      // P3-7: the reports read before stay, with their time. When it was the next page that didn't come, the pager goes
+      // back to the page still shown.
+      const was = this.shown();
+      if (was) {
+        this.trail.set(was.trail);
+        this.cursor = was.cursor;
+      }
+      if (e instanceof ApiError && (e.code === 'OUT_OF_SCOPE' || e.status === 403)) {
+        this.clearList();
+        this.denied.set(
+          e.code === 'OUT_OF_SCOPE'
+            ? noAccessText(scope, 'incident reports')
+            : 'Your access does not include incident reports. No records are shown.',
+        );
+      } else if (e instanceof ApiError && e.code === 'REGISTER_LOCAL_LIMIT')
         this.error.set('Too many reports match. Choose a shorter date range.');
       else this.error.set(describeError(e));
     } finally {
