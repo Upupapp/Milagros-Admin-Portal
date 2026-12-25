@@ -24,23 +24,25 @@
 @if(view==='queue'){@let queued=queueRows();@if(arrivalsBeyond().length){<div class="member stack arrivals"><h3>New since you looked</h3><p>These arrived after the list below was opened.</p>@for(c of arrivalsBeyond();track c.id){<article class="member stack"><h3>{{c.ref}} · {{c.assessment.title}} <span class="pill tone-gold">New since you looked</span></h3><p>{{c.barangay}} · {{c.phase}} · reported urgency {{u(c.assessment.reported_urgency)}} / triage {{w(c.triage?.severity)||'Not reviewed'}}</p><a class="btn" [routerLink]="link('incident',c.id)">Open incident {{c.ref}}</a></article>}</div>}
 <div class="bsplit" [class.few]="queued.length<5">
   <section class="bcard" aria-labelledby="cq-h" [attr.aria-busy]="busy()">
-    <div class="bhead"><h2 id="cq-h">Incident queue for your offices <span class="bnote">{{filteredCases().length-closedShown()}} open@if(closedShown()){ · {{closedShown()}} closed}</span></h2></div>
+    <div class="bhead"><h2 id="cq-h">Incident queue for your offices <span class="bnote">{{queueNumbers()}}</span></h2></div>
     <div class="liverow"><app-live-updates [fresh]="freshText()" [checkedAt]="liveCheckedAt()" [failing]="liveFailing()" (seen)="markSeen()" /><label class="chk"><input type="checkbox" name="arrival-sound" [checked]="sound()" (change)="setSound($any($event.target).checked)" />Sound for new reports</label></div>
-    @if(tailTooLong()){<p class="note warn">This list is too long to watch for new incidents. Choose a phase, for example received, to keep watching it.</p>}
-    @if(filteredCases().length){<div class="scroll-x"><table class="blist"><caption class="sr-only">Incident queue for your offices</caption>
-      <thead><tr><th>Incident</th><th>Step</th><th class="r">Urgency</th></tr></thead>
-      <tbody>@for(c of queued;track c.id;let first=$first){@if(c.id===firstClosedId()&&!first){<ng-container [ngTemplateOutlet]="closedLine" />}
+    <!-- CMD-2 (25 Dec 2026): what a list too long to read whole leaves out, and the one next step. -->
+    @if(tailTooLong()){<p class="note warn" role="status">@if(!phase()){The newest reports are not on this list. <button type="button" class="btn small" [disabled]="busy()||writing()" (click)="setPhase('received')">Show reports waiting for validation</button>}@else if(phase()==='closed'){The newest closed reports are not on this list. <a class="btn small" routerLink="/sakuna/incident-reports" [queryParams]="{phase:'closed',event:eventId()}">See them in Incident reports</a>}@else{The newest reports are not on this list yet. Press “Load more incidents” under it to add them.}</p>}
+    @if(!queued.length&&!busy()&&!firstPart()){<p>{{queueEmpty()}}</p><app-office-assignment-hint domain="command" />}
+    @if(queued.length||closedLineLast()){<div class="scroll-x"><table class="blist"><caption class="sr-only">Incident queue for your offices</caption>
+      @if(queued.length){<thead><tr><th>Incident</th><th>Step</th><th class="r">Urgency</th></tr></thead>}
+      <tbody>@for(c of queued;track c.id;let first=$first){@if(c.id===firstClosedId()&&(!first||closedApart())){<ng-container [ngTemplateOutlet]="closedLine" />}
         <tr [class.on]="picked()?.id===c.id" [class.fresh]="arrivalIds().has(c.id)" (click)="pickedId.set(c.id)" [appRowOpen]="link('incident',c.id)">
           <td><button type="button" class="rowpick" [attr.aria-pressed]="picked()?.id===c.id" (click)="pickedId.set(c.id);$event.stopPropagation()"><span class="t">{{c.assessment.title}}</span></button>
             <span class="s"><a class="ref" [routerLink]="link('incident',c.id)" (click)="$event.stopPropagation()">{{c.ref}}</a> · {{c.barangay}}@if(peopleOf(c);as p){ · {{p}}}@if(waitingOf(c);as wt){ · <span class="wait" [class.late]="wt.minutes>=30">{{wt.text}}</span>}@if(arrivalIds().has(c.id)){ · New since you looked}</span></td>
           <td class="stp"><app-incident-progress compact [phase]="c.phase" [decision]="c.triage?.decision" [app]="c.intake_source==='citizen'?residentSees(c)?.status:undefined" /></td>
           <td class="r"><span [class]="'tag tone-'+sevTone(c.assessment.reported_urgency)">{{c.intake_source==='citizen'?'Resident says':'Reported as'}} {{u(c.assessment.reported_urgency)}}</span><span class="s">Staff rating: {{w(c.triage?.severity)||'Not reviewed'}}</span></td>
-        </tr>}@if(closedShown()&&!closedOpen()){<ng-container [ngTemplateOutlet]="closedLine" />}</tbody>
+        </tr>}@if(closedLineLast()){<ng-container [ngTemplateOutlet]="closedLine" />}</tbody>
     </table></div>
-    <ng-template #closedLine><tr class="qsep"><th colspan="3" scope="colgroup">Closed reports · {{closedShown()}} @if(closedFold()){<button type="button" class="btn small" [attr.aria-expanded]="closedOpen()>0" (click)="showClosed(!closedOpen())">{{closedOpen()?'Hide':'Show'}}</button>}</th></tr></ng-template>}@else{<p>No matching incidents in the offices and barangays you can see.</p><app-office-assignment-hint domain="command" />}
+    <ng-template #closedLine><tr class="qsep"><th colspan="3" scope="colgroup">Closed reports@if(closedCount()!==null){ · {{closedCount()}}} @switch(closedOffer()){@case('fold'){<button type="button" class="btn small" [attr.aria-expanded]="closedOpen()>0" (click)="showClosed(!closedOpen())">{{closedOpen()?'Hide':'Show'}}</button>}@case('reading'){<span role="status">Reading them…</span>}@case('failed'){<span role="status">They could not be read@if(search().trim()){, so this search left them out}.</span> <button type="button" class="btn small" (click)="readClosed()">Try again</button>}@case('many'){@if(search().trim()){<span role="status">This search didn’t look in them.</span> }<a class="btn small" routerLink="/sakuna/incident-reports" [queryParams]="{phase:'closed',event:eventId()}">See them in Incident reports</a>}}</th></tr></ng-template>}
     <div class="bfoot">@if(closedOpen()&&closedOpen()<closedShown()){<button type="button" class="btn" (click)="showClosed(true)">Show more closed reports</button>}@if(caseCursor()){<button class="btn" [disabled]="busy()||writing()" (click)="loadCases(true)">Load more incidents</button>}<button class="btn" [disabled]="busy()||writing()" (click)="loadCases()">Reload queue</button></div>
   </section>
-  @if(filteredCases().length||busy()){<aside class="bcard bpanel" aria-label="Selected incident">
+  @if(queued.length||busy()){<aside class="bcard bpanel" aria-label="Selected incident">
     @if(panel();as v){
       <!-- One incident panel everywhere (owner, 16 Dec 2026): the same one Incident reports shows. -->
       <app-incident-panel [view]="v" />

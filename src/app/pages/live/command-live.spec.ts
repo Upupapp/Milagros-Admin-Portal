@@ -56,6 +56,17 @@ function setup(view = 'intake') {
   fixture.detectChanges();
   return { page: fixture.componentInstance, fixture, current, api };
 }
+/**
+ * A server with these reports, oldest first, a page at a time. An older one doesn't know `open_only` and sends the closed
+ * ones too.
+ */
+const queueServer = (all: CommandCase[], older = false) =>
+  vi.fn().mockImplementation(async (q: { phase?: string; open_only?: string; cursor?: string; limit?: number }) => {
+    const rows = all.filter((x) => (q.phase ? x.phase === q.phase : older || !q.open_only || x.phase !== 'closed')),
+      from = Number(q.cursor ?? 0),
+      to = from + (q.limit ?? 25);
+    return { items: rows.slice(from, to), next_cursor: to < rows.length ? String(to) : null };
+  });
 describe('S03 protected command state', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => {
@@ -431,9 +442,9 @@ describe('P1-PRE-05 command queue and overview auto-refresh', () => {
     page.liveCheckedAt.set('2000-01-01T00:00:00Z');
     return page.poll();
   };
-  async function open(view: string, list: ReturnType<typeof vi.fn>) {
+  async function open(view: string, list: ReturnType<typeof vi.fn>, more: object = {}) {
     const s = setup(view);
-    Object.assign(s.api, { list });
+    Object.assign(s.api, { list, ...more });
     s.api.context.mockResolvedValue({ offices: [{ id: 'office', name: 'Sample office' }], barangays: [] });
     s.current.set(person(['View']));
     s.fixture.detectChanges();
@@ -453,7 +464,7 @@ describe('P1-PRE-05 command queue and overview auto-refresh', () => {
     page.search.set('synthetic');
     list.mockResolvedValueOnce({ items: [c('a'), c('b', 'validated'), c('n')], next_cursor: null });
     expect(await tick(page)).toBe(true);
-    expect(list.mock.calls.at(-1)![0]).toEqual({ phase: undefined, event_id: undefined, cursor: undefined });
+    expect(list.mock.calls.at(-1)![0]).toEqual({ open_only: 'true' });
     expect(ids(page.cases())).toEqual(['a', 'b', 'n']);
     expect(page.cases()[1].phase).toBe('validated');
     expect(page.arrivalIds().has('n')).toBe(true);
@@ -545,17 +556,95 @@ describe('P1-PRE-05 command queue and overview auto-refresh', () => {
     expect(page.cases()).toHaveLength(80);
     expect(page.freshText()).toBe('');
   });
-  it('S2.33: a queue past the page cap lists what it read and keeps Load more for the rest', async () => {
-    const list = vi.fn().mockImplementation(async ({ cursor }: { cursor?: string }) => {
-      const n = cursor ? Number(cursor) : 0;
-      return { items: [c('x' + n)], next_cursor: String(n + 1) };
-    });
+  it('S2.33: a phase’s queue past the page cap lists what it read and keeps Load more for the rest', async () => {
+    const all = rows(300),
+      list = queueServer(all);
     const { page } = await open('queue', list);
+    page.setPhase('received');
     await vi.waitFor(() => expect(page.tailTooLong()).toBe(true));
     // The first page and the ten pages the look walked, with no row twice; Load more goes on from the next page.
-    expect(page.cases()).toHaveLength(11);
-    expect(new Set(ids(page.cases())).size).toBe(11);
-    expect(page.caseCursor()).toBe('11');
+    expect(new Set(ids(page.cases())).size).toBe(275);
+    expect(page.cases()).toHaveLength(275);
+    expect(page.caseCursor()).toBe('275');
+    // Not watched while its newest reports are missing...
+    const calls = list.mock.calls.length;
+    await tick(page);
+    expect(list.mock.calls.length).toBe(calls);
+    // ...and watched again once it is loaded to its end (CMD-2, 25 Dec 2026).
+    await page.loadCases(true);
+    expect(page.caseCursor()).toBeNull();
+    all.push(c('sos'));
+    for (let i = 0; i < 3; i++) await tick(page);
+    expect(ids(page.arrivals())).toEqual(['sos']);
+    expect(page.tailTooLong()).toBe(false);
+  });
+  const closed = (n: number) => Array.from({ length: n }, (_, i) => c('k' + i, 'closed'));
+  it('CMD-2: behind 300 closed reports a new SOS is on the list and counts as new; only open reports are asked for', async () => {
+    const all = [...closed(300), ...rows(3)],
+      list = queueServer(all),
+      overview = vi.fn().mockResolvedValue({ phases: { received: 3, closed: 300 } });
+    const { page } = await open('queue', list, { overview });
+    await vi.waitFor(() => expect(page.queueNumbers()).toBe('3 open · 300 closed'));
+    expect(list.mock.calls[0][0]).toEqual({ open_only: 'true' });
+    expect(ids(page.cases())).toEqual(['r0', 'r1', 'r2']);
+    all.push(c('sos'));
+    await tick(page);
+    expect(ids(page.arrivals())).toEqual(['sos']);
+    expect(page.queueNumbers()).toBe('4 open · 300 closed');
+    expect(page.tailTooLong()).toBe(false);
+    // The totals in the banner and the Phase box are read again when the list changed.
+    await vi.waitFor(() => expect(overview).toHaveBeenCalledTimes(2));
+  });
+  it('CMD-2: on an older server, which sends the closed ones first, the open reports are read one phase at a time', async () => {
+    const all = [...closed(300), ...rows(2), c('v', 'validated')],
+      list = queueServer(all, true);
+    const { page } = await open('queue', list);
+    await vi.waitFor(() => expect(page.queueNumbers()).toBe('3 open'));
+    expect(ids(page.cases())).toEqual(['r0', 'r1', 'v']);
+    expect(page.tailTooLong()).toBe(false);
+    // The first read is a look: nothing is new.
+    expect(page.arrivals()).toEqual([]);
+    all.push(c('sos'));
+    await tick(page);
+    expect(ids(page.arrivals())).toEqual(['sos']);
+    expect(page.queueNumbers()).toBe('4 open');
+  });
+  it('CMD-2: read phase by phase, a report sent back a step between two reads stays listed and doesn’t ring again', async () => {
+    const back = c('r1', 'responding'),
+      all = [...closed(300), c('r0'), back],
+      list = queueServer(all, true);
+    const { page } = await open('queue', list);
+    await vi.waitFor(() => expect(page.queueNumbers()).toBe('2 open'));
+    all.pop();
+    await tick(page);
+    expect(ids(page.cases())).toEqual(['r0', 'r1']);
+    all.push(back);
+    await tick(page);
+    expect(page.arrivals()).toEqual([]);
+    // Closed for good, it goes with the second read it is missing from.
+    all.pop();
+    await tick(page);
+    await tick(page);
+    expect(ids(page.cases())).toEqual(['r0']);
+  });
+  it('CMD-2: when the rest of a long list can’t be read at first, no number is said, and the next refresh finishes the look', async () => {
+    const first = rows(25),
+      at = (id: string, created_at: string) => ({ ...c(id), created_at }) as CommandCase;
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ items: first, next_cursor: 'p2' })
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    const { page } = await open('queue', list);
+    await vi.waitFor(() => expect(page.liveFailing()).toBe(true));
+    expect(page.queueNumbers()).toBe('Reading the list…');
+    list.mockResolvedValueOnce({ items: first, next_cursor: 'p2' }).mockResolvedValueOnce({
+      items: [at('old', '2000-01-01T00:00:00Z'), at('new', '2999-01-01T00:00:00Z')],
+      next_cursor: null,
+    });
+    await tick(page);
+    expect(page.queueNumbers()).toBe('27 open');
+    // Only the one reported after the look is new.
+    expect(ids(page.arrivals())).toEqual(['new']);
   });
   it('runs one queue read at a time and does not read again straight after a look (QA item 2)', async () => {
     let release!: (v: unknown) => void;
@@ -576,9 +665,12 @@ describe('P1-PRE-05 command queue and overview auto-refresh', () => {
     expect(list).toHaveBeenCalledTimes(4);
   });
   it('stops watching a queue longer than the page cap and says so', async () => {
-    const list = vi.fn().mockResolvedValue({ items: [c('x')], next_cursor: 'more' });
+    // More reports wait for validation than ten pages of 50 hold.
+    const list = queueServer(rows(600));
     const { page } = await open('queue', list);
-    expect(page.tailTooLong()).toBe(true);
+    await vi.waitFor(() => expect(page.tailTooLong()).toBe(true));
+    expect(page.cases()).toHaveLength(500);
+    expect(page.firstPart()).toBe(false);
     const calls = list.mock.calls.length;
     await tick(page);
     expect(list.mock.calls.length).toBe(calls);
@@ -695,7 +787,7 @@ describe('AC 1.3 office assignment hint on the incident queue', () => {
       () =>
         api.list.mock.calls.length > 0 &&
         !fixture.componentInstance.busy() &&
-        text().includes(items.length ? 'IR-2026-0010' : 'No matching incidents'),
+        text().includes(items.length ? 'IR-2026-0010' : 'No open reports'),
       () => fixture.detectChanges(),
     );
     if (!items.length) await settleHint(fixture, hint.asked);
@@ -1789,6 +1881,80 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     page.search.set('IR-2026-0050');
     fixture.detectChanges();
     expect(shown()).toBe(1);
+  });
+  describe('CMD-2 (25 Dec 2026): a newer server leaves the closed reports out of the queue', () => {
+    const c = (n: number, phase: string) => ({ ...caseAt(phase, null), id: 'q' + n, ref: 'IR-2026-00' + n }) as unknown as CommandCase;
+    const twelve = Array.from({ length: 12 }, (_, i) => c(50 + i, 'closed'));
+    const open = async (list: ReturnType<typeof vi.fn>, phases: Record<string, number>) => {
+      const overview = vi.fn().mockResolvedValue({ phases });
+      const s = await render(['View'], caseAt('received', null), 'queue', '.blist', { list, overview });
+      const card = () => s.el.querySelector('section[aria-labelledby="cq-h"]')!;
+      return {
+        ...s,
+        card,
+        shown: () => s.el.querySelectorAll('.blist tbody button.rowpick').length,
+        line: () => s.el.querySelector('.blist tr.qsep th')?.textContent ?? '',
+        press: (label: string) =>
+          Array.from(card().querySelectorAll<HTMLButtonElement>('button'))
+            .find((b) => b.textContent!.trim() === label)!
+            .click(),
+        when: (ready: () => boolean) => until(ready, () => s.fixture.detectChanges()),
+      };
+    };
+    it('the closed line counts them, and Show reads them', async () => {
+      const list = queueServer([...twelve, c(10, 'received'), c(11, 'validated')]);
+      const { page, el, shown, line, press, when } = await open(list, { received: 1, validated: 1, closed: 12 });
+      await when(() => line().includes('Closed reports · 12'));
+      expect(shown()).toBe(2);
+      expect(el.querySelector('#cq-h .bnote')!.textContent).toBe('2 open · 12 closed');
+      expect(list.mock.calls.some(([q]) => q.phase === 'closed')).toBe(false);
+      press('Show');
+      await when(() => shown() === 12);
+      press('Show more closed reports');
+      await when(() => shown() === 14);
+      press('Hide');
+      await when(() => shown() === 2);
+      page.search.set('IR-2026-0050');
+      await when(() => shown() === 1);
+    });
+    it('a search looks in them too, and says when it could not', async () => {
+      const server = queueServer([...twelve, c(10, 'received')]);
+      let down = true;
+      const list = vi.fn().mockImplementation(async (q: { phase?: string }) => {
+        if (down && q.phase === 'closed') throw new ApiError(0, 'NETWORK', 'offline');
+        return server(q);
+      });
+      const { page, card, shown, line, press, when } = await open(list, { received: 1, closed: 12 });
+      page.search.set('IR-2026-0050');
+      await when(() => line().includes('They could not be read, so this search left them out.'));
+      expect(card().textContent).toContain('No open report matches.');
+      down = false;
+      press('Try again');
+      await when(() => shown() === 1);
+      expect(card().textContent).not.toContain('No open report matches.');
+    });
+    it('with no open report the queue says so; more closed ones than are read here open in Incident reports', async () => {
+      const list = queueServer([]);
+      const { page, el, card, line, when } = await open(list, { closed: 620 });
+      const link = () => el.querySelector('.blist tr.qsep a');
+      await when(() => !!link());
+      expect(card().textContent).toContain('No open reports in the offices and barangays you can see.');
+      expect(line()).toContain('Closed reports · 620');
+      expect(link()!.getAttribute('href')).toBe('/sakuna/incident-reports?phase=closed');
+      page.search.set('IR-2026-0050');
+      await when(() => line().includes('This search didn’t look in them.'));
+      expect(list.mock.calls.some(([q]) => q.phase === 'closed')).toBe(false);
+    });
+    it('a list too long to read whole says the newest are missing and offers the ones waiting for validation', async () => {
+      const { page, card, press, when } = await open(queueServer([c(10, 'received'), c(11, 'validated')]), { received: 1, validated: 1 });
+      const note = () => card().querySelector('.note.warn')?.textContent ?? '';
+      page.tailTooLong.set(true);
+      await when(() => note().includes('The newest reports are not on this list.'));
+      press('Show reports waiting for validation');
+      await when(() => page.phase() === 'received' && !page.busy());
+      expect(page.cases().map((x) => x.phase)).toEqual(['received']);
+      expect(note()).toBe('');
+    });
   });
   it('H1.10 (25 Dec 2026): a team in use links the incident that holds it, and See its history goes to the history, newest first', async () => {
     const event = (id: string, action: string, incident?: [string, string]) => ({

@@ -422,6 +422,10 @@ const resourceDraft = (): CommandResourceFields => ({
 });
 /** Rows per queue page (CommandApi.list asks for 25). */
 const QUEUE_PAGE = 25;
+/** The most a page can hold: for the closed reports, and for a long queue read phase by phase. */
+const LONG_PAGE = 50;
+/** The phases a report is open in, in order. */
+const OPEN_PHASES: CommandPhase[] = ['received', 'validated', 'dispatched', 'responding', 'closure_review'];
 /** FI-17: one team in the shift check: ticked to be checked, and its three ticks. */
 export interface ShiftTick {
   on: boolean;
@@ -1812,11 +1816,23 @@ export class LiveCommandPage {
    * is not left at the end of the list. FI-5 (24 Dec 2026): a caller's "Critical" counts before anyone rates it, and
    * inside each group the one waiting longest comes first (arrival-alert.ts).
    */
-  readonly filteredCases = computed(() =>
-    this.cases()
+  readonly filteredCases = computed(() => {
+    const listed = new Set(this.cases().map((c) => c.id));
+    return [...this.cases(), ...this.closedCases().filter((c) => !listed.has(c.id))]
       .filter((c) => textHas(`${c.ref} ${c.assessment.title} ${c.barangay}`, this.search()))
-      .sort(queueOrder),
-  );
+      .sort(queueOrder);
+  });
+  /**
+   * CMD-2 (25 Dec 2026): after about 250 reports, most of them closed, a new SOS was past the end of what the queue read:
+   * not listed, not heard. With no phase chosen the queue now holds open reports only. The closed ones are read on their
+   * own, once their line is opened or a search is typed; an older server still sends them in the list itself.
+   */
+  private readonly closedCases = signal<CommandCase[]>([]);
+  readonly closedRead = signal<'' | 'reading' | 'read' | 'many' | 'failed'>('');
+  /** The latest read of the closed reports; an older one in flight is dropped. */
+  private closedSeq = 0;
+  /** No closed report is in the list itself. */
+  readonly closedApart = computed(() => !this.phase() && !this.cases().some((c) => queueGroup(c) === 4));
   /** S2.33: the closed reports come last, under their own line, so the open work above them reads as the list. */
   readonly firstClosedId = computed(() => this.filteredCases().find((c) => queueGroup(c) === 4)?.id ?? null);
   readonly closedShown = computed(() => this.filteredCases().filter((c) => queueGroup(c) === 4).length);
@@ -1824,7 +1840,7 @@ export class LiveCommandPage {
    * Live run H1.6 (25 Dec 2026): the queue was over two screens, most of it finished. Every open report is always listed;
    * the closed ones are folded under their line, ten at a time. A search, or a list of closed reports only, shows them.
    */
-  readonly closedFold = computed(() => this.closedShown() < this.filteredCases().length && !this.search().trim());
+  readonly closedFold = computed(() => (this.closedApart() || this.closedShown() < this.filteredCases().length) && !this.search().trim());
   private readonly closedMore = signal(0);
   readonly closedOpen = computed(() => Math.min(this.closedShown(), (this.closedFold() ? 0 : 10) + this.closedMore()));
   readonly queueRows = computed(() => {
@@ -1834,6 +1850,77 @@ export class LiveCommandPage {
   showClosed(on: boolean) {
     this.closedMore.set(on ? this.closedMore() + 10 : 0);
   }
+  /**
+   * The number on the closed line; null while it isn't known (only the first part of a long list is in, a disaster is
+   * chosen, or a search has not looked in them yet).
+   */
+  readonly closedCount = computed<number | null>(() => {
+    if (this.firstPart()) return null;
+    if (!this.closedApart() || this.closedRead() === 'read') return this.closedShown();
+    const all = this.phaseCount('closed');
+    return all && this.search().trim() ? null : all;
+  });
+  /** What the closed line offers: Show and Hide, how the read stands, or Incident reports when there are too many to read here. */
+  readonly closedOffer = computed<'' | 'fold' | 'reading' | 'failed' | 'many'>(() => {
+    const read = this.closedRead();
+    if (!this.closedApart() || read === 'read') return this.closedFold() && this.closedShown() ? 'fold' : '';
+    if (read === 'many' || (this.phaseCount('closed') ?? 0) > AUTO_REFRESH.maxPages * LONG_PAGE) return 'many';
+    return read || (this.closedFold() ? 'fold' : '');
+  });
+  /** The closed line ends the list: the reports under it are folded, not read yet, or there are none. */
+  readonly closedLineLast = computed(() => {
+    if (this.unread()) return false;
+    if (this.closedApart() && this.closedRead() !== 'read') return this.closedCount() !== 0;
+    return !this.closedOpen() && (this.closedShown() > 0 || (this.closedApart() && this.closedMore() > 0));
+  });
+  /** The opened closed line, or a search, needs the closed reports and they are not read yet. */
+  private readonly closedWanted = computed(
+    () =>
+      !!this.context() &&
+      !this.busy() &&
+      !this.firstPart() &&
+      this.closedApart() &&
+      !this.closedRead() &&
+      this.closedOffer() !== 'many' &&
+      this.closedCount() !== 0 &&
+      (this.closedMore() > 0 || !!this.search().trim()),
+  );
+  /** Reads the closed reports. `quiet` keeps the ones on screen meanwhile. */
+  async readClosed(quiet = false) {
+    const epoch = this.epoch,
+      seq = ++this.closedSeq,
+      live = () => epoch === this.epoch && seq === this.closedSeq;
+    if (!quiet) this.closedRead.set('reading');
+    try {
+      const w = await this.walk(undefined, live, 'closed', LONG_PAGE);
+      if (!w) return;
+      this.closedCases.set(w.complete ? w.rows : []);
+      this.closedRead.set(w.complete ? 'read' : 'many');
+    } catch (e) {
+      if (!live()) return;
+      if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+      else if (!quiet) this.closedRead.set('failed');
+    }
+  }
+  private forgetClosed() {
+    this.closedSeq++;
+    this.closedCases.set([]);
+    this.closedRead.set('');
+  }
+  /** The queue's first page is still on its way. */
+  private readonly unread = computed(() => this.busy() && !this.cases().length);
+  /** The queue's heading; no number is said while only the first part of a long list is in. */
+  readonly queueNumbers = computed(() => {
+    if (this.firstPart() || this.unread()) return 'Reading the list…';
+    const closed = this.closedCount();
+    return this.filteredCases().length - this.closedShown() + ' open' + (closed ? ' · ' + closed + ' closed' : '');
+  });
+  /** What an empty queue says; beside the closed line, a search says only that no open report matches. */
+  readonly queueEmpty = computed(() => {
+    const found = this.search().trim();
+    if (found && this.closedLineLast()) return 'No open report matches.';
+    return (found || this.phase() ? 'No matching incidents' : 'No open reports') + ' in the offices and barangays you can see.';
+  });
   /** UI review FE-06: times as the rest of the portal writes them ("3 Dec 2026, 4:15 PM"), without the time zone. */
   readonly time = dateTime;
   /** Sakuna v2 §2: the reported intake as a readable summary; the exact stored intake stays one click away. */
@@ -2101,10 +2188,27 @@ export class LiveCommandPage {
   }
   readonly liveCheckedAt = signal<string | null>(null);
   readonly liveFailing = signal(false);
-  /** The cursor that reads the queue's last page (`undefined`: the first page is the last); null while unknown. */
-  private tail: { cursor: string | undefined } | null = null;
+  /**
+   * The cursor that reads the queue's last page (`undefined`: the first page is the last); null while unknown. A list read
+   * phase by phase has its new reports at the end of `received`.
+   */
+  private tail: { cursor: string | undefined; phase?: CommandPhase } | null = null;
   /** The queue is longer than AUTO_REFRESH.maxPages pages, so it is not watched. */
   readonly tailTooLong = signal(false);
+  /** Only the first part of a longer queue is in; the rest is being read, or is read again with the next refresh. */
+  readonly firstPart = signal(false);
+  /**
+   * CMD-2: with no phase chosen the list did not end within AUTO_REFRESH.maxPages pages (an older server counts the closed
+   * reports in it, oldest first), so its open reports are read one phase at a time.
+   */
+  private byPhase = false;
+  private phased() {
+    return this.byPhase && !this.phase();
+  }
+  /** Reports missing from the last read phase by phase. */
+  private missedOnce = new Set<string>();
+  /** When the person last looked at a fresh list, less a minute for a clock that is off. */
+  private lookedAt = 0;
   /** Rows in the queue (current filters) at the last complete read; null while unknown. */
   private queueSize: number | null = null;
   /** Refresh cycles since the last full re-read of a longer queue. */
@@ -2193,24 +2297,47 @@ export class LiveCommandPage {
       return this.liveFailed(e, epoch);
     }
   }
+  /** What a page of the queue is asked with. With no phase chosen: open reports only (an older server sends all of them). */
+  private queueQuery(cursor: string | undefined, phase: CommandPhase | '' = this.phase()) {
+    return {
+      phase: phase || undefined,
+      open_only: phase ? undefined : ('true' as const),
+      event_id: this.eventId() || undefined,
+      cursor,
+    };
+  }
   /** Reads the queue (current filters) from `cursor` to its end, at most AUTO_REFRESH.maxPages pages; null when overtaken. */
   private async walk(
     cursor: string | undefined,
     live: () => boolean,
+    phase: CommandPhase | '' = this.phase(),
+    limit?: number,
   ): Promise<{ rows: CommandCase[]; last: string | undefined; complete: boolean } | null> {
     const rows: CommandCase[] = [];
     let at = cursor;
     for (let page = 0; page < AUTO_REFRESH.maxPages; page++) {
-      const r = await this.api.list(
-        { phase: this.phase() || undefined, event_id: this.eventId() || undefined, cursor: at },
-        this.controller?.signal,
-      );
+      const r = await this.api.list({ ...this.queueQuery(at, phase), limit }, this.controller?.signal);
       if (!live()) return null;
       rows.push(...r.items);
       if (!r.next_cursor) return { rows, last: at, complete: true };
       at = r.next_cursor;
     }
     return { rows, last: at, complete: false };
+  }
+  /** The open reports one phase at a time (`byPhase`), each phase as `walk` reads it; `last` ends the received ones. */
+  private async walkPhases(live: () => boolean) {
+    const found = new Map<string, CommandCase>();
+    let last: string | undefined,
+      complete = true;
+    for (const phase of OPEN_PHASES) {
+      const w = await this.walk(undefined, live, phase, LONG_PAGE);
+      if (!w) return null;
+      // A report that moved on between two reads is in both: its later phase counts.
+      for (const c of w.rows) found.set(c.id, c);
+      if (phase === 'received') last = w.last;
+      if (!w.complete) complete = false;
+    }
+    return { rows: [...found.values()], last, complete };
   }
   /**
    * After a look that did not reach the end: the rest of the queue then is not new; find where it ends. Supersedes any
@@ -2223,20 +2350,37 @@ export class LiveCommandPage {
       seq = this.listSequence,
       from = this.caseCursor();
     if (!from) return;
-    const token = {};
+    const token = {},
+      live = () => epoch === this.epoch && seq === this.listSequence;
     this.queueRead = token;
     try {
-      const w = await this.walk(from, () => epoch === this.epoch && seq === this.listSequence);
-      if (!w) return;
-      for (const c of w.rows) this.seenCases.add(c.id);
-      const loaded = new Set(this.cases().map((c) => c.id));
-      this.cases.update((list) => [...list, ...w.rows.filter((c) => !loaded.has(c.id))]);
-      this.caseCursor.set(w.complete ? null : (w.last ?? null));
-      this.tail = w.complete ? { cursor: w.last } : null;
-      this.tailTooLong.set(!w.complete);
-      this.queueSize = w.complete ? this.cases().length : null;
+      const phased = this.phased(),
+        w = phased ? null : await this.walk(from, live);
+      if (!phased && !w) return;
+      if (w && (w.complete || this.phase())) {
+        for (const c of w.rows) this.seenCases.add(c.id);
+        const loaded = new Set(this.cases().map((c) => c.id));
+        this.cases.update((list) => [...list, ...w.rows.filter((c) => !loaded.has(c.id))]);
+        this.caseCursor.set(w.complete ? null : (w.last ?? null));
+        this.tail = w.complete ? { cursor: w.last } : null;
+        this.tailTooLong.set(!w.complete);
+        this.queueSize = w.complete ? this.cases().length : null;
+      } else {
+        this.byPhase = true;
+        const open = await this.walkPhases(live);
+        if (!open) return;
+        for (const c of open.rows) this.seenCases.add(c.id);
+        this.cases.set(open.rows);
+        this.caseCursor.set(null);
+        this.tail = open.complete ? { cursor: open.last, phase: 'received' } : null;
+        this.tailTooLong.set(!open.complete);
+        this.queueSize = open.complete ? open.rows.length : null;
+      }
+      this.firstPart.set(false);
     } catch (e) {
-      if (epoch === this.epoch && e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+      if (!live()) return;
+      if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+      else this.liveFailing.set(true);
     } finally {
       if (this.queueRead === token) this.queueRead = null;
     }
@@ -2246,6 +2390,8 @@ export class LiveCommandPage {
    * moves back into a filtered phase (returned for information, edited, dispatch cancelled, reopened) keeps its place
    * mid-list. So a short queue (AUTO_REFRESH.fullReadPages pages) is re-read whole every cycle; a longer one has its
    * last page read every cycle and is re-read whole every AUTO_REFRESH.fullReadEvery cycles. One read at a time.
+   * CMD-2 (25 Dec 2026): a phase's list loaded to its end by hand, past what one full read reaches, keeps its last page
+   * read, so a new report still shows; with no phase chosen such a list is read phase by phase.
    */
   private async pollQueue() {
     if (this.queueRead || this.tailTooLong()) return true;
@@ -2253,29 +2399,43 @@ export class LiveCommandPage {
     this.queueRead = token;
     const epoch = this.epoch,
       seq = this.listSequence,
-      live = () => epoch === this.epoch && seq === this.listSequence && !this.busy();
+      live = () => epoch === this.epoch && seq === this.listSequence && !this.busy(),
+      before = this.queueKey();
     try {
-      const small = this.queueSize !== null && this.queueSize <= AUTO_REFRESH.fullReadPages * QUEUE_PAGE;
+      const small = this.queueSize !== null && this.queueSize <= AUTO_REFRESH.fullReadPages * QUEUE_PAGE,
+        tailOnly = !!this.phase() && (this.queueSize ?? 0) > AUTO_REFRESH.maxPages * QUEUE_PAGE;
       this.queueCycle++;
-      if (!this.tail || small || this.queueCycle >= AUTO_REFRESH.fullReadEvery) {
-        const w = await this.walk(undefined, live);
+      if (!this.tail || small || (this.queueCycle >= AUTO_REFRESH.fullReadEvery && !tailOnly)) {
+        let w = this.phased() ? await this.walkPhases(live) : await this.walk(undefined, live);
+        if (w && !w.complete && !this.phase() && !this.byPhase) {
+          this.byPhase = true;
+          w = await this.walkPhases(live);
+        }
         if (!w) return true;
         this.queueCycle = 0;
         if (!w.complete) {
           this.tail = null;
           this.queueSize = null;
           this.tailTooLong.set(true);
+          this.firstPart.set(false);
           return this.liveOk();
         }
-        this.tail = { cursor: w.last };
+        // Read to its end, so all of it is on screen. When the look's own read of the rest had failed, this one finishes
+        // the look: a report from before it is not new, one from after it is.
+        if (this.phased() || this.firstPart()) this.caseCursor.set(null);
+        if (this.firstPart()) for (const c of w.rows) if (!(Date.parse(c.created_at) > this.lookedAt)) this.seenCases.add(c.id);
+        this.firstPart.set(false);
+        this.tail = { cursor: w.last, phase: this.phased() ? 'received' : undefined };
         this.queueSize = w.rows.length;
         this.applyFullRead(w.rows);
       } else {
-        const w = await this.walk(this.tail.cursor, live);
+        const tail = this.tail,
+          w = await this.walk(tail.cursor, live, tail.phase);
         if (!w) return true;
-        this.tail = w.complete ? { cursor: w.last } : null;
+        this.tail = w.complete ? { ...tail, cursor: w.last } : null;
         this.applyTailRead(w.rows);
       }
+      if (this.queueKey() !== before) this.queueChanged();
       return this.liveOk();
     } catch (e) {
       return this.liveFailed(e, epoch);
@@ -2283,12 +2443,29 @@ export class LiveCommandPage {
       if (this.queueRead === token) this.queueRead = null;
     }
   }
+  private queueKey() {
+    return this.cases()
+      .map((c) => c.id + c.phase)
+      .join();
+  }
+  /** A re-read changed the queue: the totals in the banner and the Phase box, and the closed reports once read, follow. */
+  private queueChanged() {
+    void this.phaseTotals();
+    if (this.closedRead() === 'read') void this.readClosed(true);
+  }
   /**
    * The whole queue, freshly read. A case that left the list and is in it again counts as new. The loaded part keeps
    * the server's order and current rows (phase changes show; cases that left the filter go), up to the last loaded case
    * still in the list, or all of it when the list was loaded to the end; new cases past that show in their own block.
    */
   private applyFullRead(rows: CommandCase[]) {
+    if (this.phased()) {
+      // Sent back a step between two of its reads, a report is in neither: it stays until it is missing twice in a row.
+      const found = new Set(rows.map((c) => c.id)),
+        missed = this.cases().filter((c) => !found.has(c.id) && !this.missedOnce.has(c.id) && queueGroup(c) !== 4);
+      this.missedOnce = new Set(missed.map((c) => c.id));
+      rows = [...rows, ...missed];
+    }
     const present = new Set(rows.map((c) => c.id));
     for (const id of [...this.seenCases]) if (!present.has(id)) this.seenCases.delete(id);
     this.arrivals.set(rows.filter((c) => !this.seenCases.has(c.id)));
@@ -2367,6 +2544,10 @@ export class LiveCommandPage {
           this.savedNotes.clear();
         });
     });
+    if (this.view === 'queue')
+      effect(() => {
+        if (this.closedWanted()) untracked(() => void this.readClosed());
+      });
     if (this.view === 'queue' || this.view === 'command' || this.watchesCase) {
       const focus = () => this.refresher.nudge();
       window.addEventListener('focus', focus);
@@ -2933,6 +3114,11 @@ export class LiveCommandPage {
     this.seenPhases.set(null);
     this.tail = null;
     this.tailTooLong.set(false);
+    this.firstPart.set(false);
+    this.byPhase = false;
+    this.missedOnce = new Set();
+    this.forgetClosed();
+    this.closedMore.set(0);
     this.liveCheckedAt.set(null);
     this.liveFailing.set(false);
     this.admissionReview.set(null);
@@ -3390,10 +3576,7 @@ export class LiveCommandPage {
     const cursor = more ? (this.caseCursor() ?? undefined) : undefined;
     let look = false;
     try {
-      const r = await this.api.list(
-        { phase: this.phase() || undefined, event_id: this.eventId() || undefined, cursor },
-        this.controller?.signal,
-      );
+      const r = await this.api.list(this.queueQuery(cursor), this.controller?.signal);
       if (epoch === this.epoch && sequence === this.listSequence) {
         this.cases.set(more ? [...this.cases(), ...r.items] : r.items);
         this.caseCursor.set(r.next_cursor);
@@ -3405,12 +3588,18 @@ export class LiveCommandPage {
           this.tailTooLong.set(false);
           this.queueCycle = 0;
           this.queueSize = r.next_cursor ? null : r.items.length;
+          this.missedOnce = new Set();
+          this.lookedAt = Date.now() - 60_000;
+          this.forgetClosed();
           this.liveOk();
           look = !!r.next_cursor;
+          this.firstPart.set(look);
+          if (!look) this.byPhase = false;
         } else for (const c of r.items) if (!this.arrivalIds().has(c.id)) this.seenCases.add(c.id);
         if (!r.next_cursor) {
           this.tail = { cursor };
           this.tailTooLong.set(false);
+          this.firstPart.set(false);
           this.queueSize = this.cases().length;
         }
       }
