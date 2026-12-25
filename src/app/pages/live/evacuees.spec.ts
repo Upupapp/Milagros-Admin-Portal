@@ -969,7 +969,7 @@ describe('Edge matrix M5 (24 Dec 2026): the families list keeps to the person’
     );
     expect(page.rows().map((r) => r.aggregate.id)).toEqual(['f1']);
     expect(text()).not.toContain('Sample Matanglad family');
-    expect(page.figures().find((f) => f.label === 'Registered identities')?.value).toBe('1');
+    expect(page.figures().find((f) => f.label === 'Registered families')?.value).toBe('1');
     // Whole LGU: both.
     scope.set(null);
     await until(
@@ -1174,7 +1174,7 @@ describe('FI-51 (24 Dec 2026): the families list narrows by center, barangay, gr
     expect(page.groupOptions().map((g) => g.key)).toEqual(['senior', 'pwd', 'infant']);
     // Each figure opens the list on the families it counts.
     const fig = (label: string) => page.figures().find((f) => f.label === label)!;
-    expect([fig('Checked in now').value, fig('In transit').value, fig('Identity changed').value]).toEqual(['2', '1', '1']);
+    expect([fig('Checked in now').value, fig('In transit').value, fig('Family details changed').value]).toEqual(['2', '1', '1']);
     expect(fig('Checked in now').query).toEqual({ status: 'inside' });
     // A choice is written to the address (replacing it), merged with the others.
     const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);

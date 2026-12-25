@@ -294,11 +294,11 @@ describe('FE-06 Evacuee monitoring board (API builds)', () => {
     );
     expect(el.querySelector('aside.bpanel h2')?.textContent).toBe('Synthetic family one');
     expect(Array.from(el.querySelectorAll('.bfig')).map((f) => f.textContent!.trim())).toEqual([
-      'Registered identities2+',
+      'Registered families2+',
       // FI-19/FI-51 (24 Dec 2026): status figures that open the list narrowed to that status.
       'Checked in now0+',
       'In transit0+',
-      'Identity changed1',
+      'Family details changed1',
     ]);
     expect(Array.from(el.querySelectorAll('aside.bpanel .bfoot a')).map((a) => a.getAttribute('href'))).toEqual([
       '/sakuna/evacuee-monitoring/r1/arrival',

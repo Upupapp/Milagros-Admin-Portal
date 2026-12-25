@@ -559,10 +559,10 @@ export class LiveEvacuees {
         to = (status: string) => ({ link: '/sakuna/evacuee-monitoring', query: { status } });
       return this.context() && this.listed()
         ? [
-            { label: 'Registered identities', value: more(this.rows().length, this.next()) },
+            { label: 'Registered families', value: more(this.rows().length, this.next()) },
             { label: 'Checked in now', value: more(count('inside'), this.next()), ...to('inside') },
             { label: 'In transit', value: more(count('transit'), this.next()), ...to('transit') },
-            { label: 'Identity changed', value: String(changed), tone: changed ? 'warning' : undefined, ...to('changed') },
+            { label: 'Family details changed', value: String(changed), tone: changed ? 'warning' : undefined, ...to('changed') },
           ]
         : [];
     }
