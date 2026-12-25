@@ -1,13 +1,16 @@
 import { Component, computed, input } from '@angular/core';
 import type { TabGrant } from '../../core/access';
 import { contactActionWords, contactActions } from '../../core/contacts-access';
+import { moneyWords, opensSections, plainNote } from '../../core/role-rules';
 import type { RoleContacts, RoleOffices } from '../../core/roles-api';
-import { tabByKey } from '../../core/nav';
 import { roleOfficesText } from './role-parts';
 
 /** The parts of a role that giving it sets on a person. */
 export interface RoleGivesRole {
+  key?: string;
   title?: string;
+  /** Who the role is for, in the town's own words (Roles › a role › Details). */
+  note?: string | null;
   office?: string;
   scope?: 'lgu' | 'barangay';
   grant?: Record<string, TabGrant>;
@@ -17,8 +20,11 @@ export interface RoleGivesRole {
 
 /** "Dashboard, Sakuna, Notifications": the sections a role opens, by name. */
 export function roleSectionsText(grant: Record<string, TabGrant> | undefined): string {
-  const tabs = Object.keys(grant ?? {});
-  return tabs.length ? tabs.map((t) => tabByKey(t)?.label ?? t).join(', ') : 'Nothing yet (set it in Roles)';
+  return (
+    opensSections(grant)
+      .map((s) => s.label)
+      .join(', ') || 'Nothing yet (set it in Roles)'
+  );
 }
 
 /**
@@ -48,12 +54,14 @@ export function roleContactsText(r: RoleGivesRole, names: ReadonlyMap<string, st
 
 /**
  * Owner, 19 Dec 2026 ("make sure all is centralized and aligns to each other"): what a role gives, shown the same way
- * wherever a role is about to be given (Create staff account, a person's Change role): what they can do, their offices
- * and their emergency contacts, as one row of equal cards.
+ * wherever a role is about to be given (Create staff account, a person's Change role, a role's own People): what they can
+ * do, their offices and their emergency contacts, as one row of equal cards. Above it who the role is for, and under it what
+ * a tick can't show: a role made from the Treasurer's can't take money (R6, R25, 26 Dec 2026).
  */
 @Component({
   selector: 'app-role-gives',
   template: `
+    @if (forWhom()) { <p class="for">{{ forWhom() }}</p> }
     <dl class="gives" aria-label="What this role gives">
       <div>
         <dt>What they can do</dt>
@@ -68,9 +76,12 @@ export function roleContactsText(r: RoleGivesRole, names: ReadonlyMap<string, st
         <dd>{{ contacts() }}</dd>
       </div>
     </dl>
+    @if (money()) { <p class="for warn">{{ money() }}</p> }
   `,
   styles: `
-    :host { display: block; min-width: 0; }
+    :host { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+    .for { margin: 0; font-size: var(--fs-sm); color: var(--slate); overflow-wrap: anywhere; }
+    .for.warn { color: var(--gold-800); }
     .gives { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--s-2); }
     .gives div { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-wash); min-width: 0; }
     .gives dt { font-size: var(--fs-xs); color: var(--muted); }
@@ -83,10 +94,24 @@ export class RoleGives {
   readonly names = input<ReadonlyMap<string, string>>(new Map());
   /** The contacts area the person keeps when the role sets none ('' when they have none or it is replaced). */
   readonly keep = input('');
+  /** The office list, when the page has it: an office that isn't in it is then told as what it gives, nothing (R8). */
+  readonly officeList = input<readonly { id: string; name: string }[]>([]);
+  /** The roles there are, to name the ones that can take money. */
+  readonly roles = input<readonly { key: string; title: string }[]>([]);
+  protected readonly forWhom = computed(() =>
+    [plainNote(this.role().note), this.role().scope === 'barangay' ? 'They see only their own barangays.' : ''].filter(Boolean).join(' '),
+  );
+  protected readonly money = computed(() => (this.role().key ? moneyWords(this.role(), this.roles()) : ''));
   protected readonly sections = computed(() => roleSectionsText(this.role().grant));
   protected readonly offices = computed(() => {
     const r = this.role();
-    return roleOfficesText(r.offices ?? null, r.grant ?? {}, r.office ?? '', (id) => this.names().get(id) ?? 'an office');
+    return roleOfficesText(
+      r.offices ?? null,
+      r.grant ?? {},
+      r.office ?? '',
+      (id) => this.names().get(id) ?? 'an office',
+      this.officeList(),
+    );
   });
   protected readonly contacts = computed(() => roleContactsText(this.role(), this.names(), this.keep()));
 }
