@@ -68,7 +68,9 @@ export class SignIn implements OnInit {
   /** Shows the password as text while on. */
   protected readonly showPw = signal(false);
   protected readonly error = signal('');
-  /** Why the last session ended (expired, server unreachable), shown once above the form. */
+  /** W11: they changed their password and this sign-in ended with it (change-password.ts). */
+  private readonly passwordChanged = this.router.currentNavigation()?.extras.state?.['passwordChanged'] === true;
+  /** Why the last session ended (expired, server unreachable, password changed), shown once above the form. */
   protected readonly notice = signal(this.endedNotice());
   /** Mock-auth staff emails, listed only when the server offers its dev account list. */
   protected readonly demo = signal<string[]>([]);
@@ -123,6 +125,7 @@ export class SignIn implements OnInit {
   }
 
   private endedNotice() {
+    if (this.passwordChanged) return 'Your password is changed. Sign in again with the new one.';
     const code = this.access.endedReason();
     return code ? describeError(new ApiError(code === 'NETWORK' ? 0 : 401, code, '')) : '';
   }

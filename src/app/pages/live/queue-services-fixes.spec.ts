@@ -269,11 +269,23 @@ describe('Service page', () => {
   it('mentions no sample portal, and says why Description is empty (T33)', async () => {
     const t = mount(LiveServicePage, sa, { service: vi.fn().mockResolvedValue(service()) }, { params: { key: 'birth' } });
     await until(() => !!t.button('Edit as a new draft'), t.tick);
+    // T30: the page says so instead of leaving the line out.
+    expect(t.text()).toContain('No description.');
     t.press('Edit as a new draft');
     expect(t.text()).not.toContain('sample portal');
-    expect(t.text()).toContain('No description is saved here.');
+    expect(t.text()).toContain('There is no description. Residents see none in the app until you publish one.');
     t.type(t.el.querySelector('textarea') as unknown as HTMLInputElement, 'A certified copy.');
-    expect(t.text()).not.toContain('No description is saved here.');
+    expect(t.text()).not.toContain('There is no description.');
+  });
+  it('shows the live description and fills the box with it (T30)', async () => {
+    const live = { ...def, description: 'A certified copy.' };
+    const t = mount(LiveServicePage, sa, { service: vi.fn().mockResolvedValue(service({ live })) }, { params: { key: 'birth' } });
+    await until(() => !!t.button('Edit as a new draft'), t.tick);
+    expect(t.text()).toContain('A certified copy.');
+    expect(t.text()).not.toContain('No description.');
+    t.press('Edit as a new draft');
+    expect(t.el.querySelector('textarea')!.value).toBe('A certified copy.');
+    expect(t.text()).not.toContain('There is no description.');
   });
 });
 

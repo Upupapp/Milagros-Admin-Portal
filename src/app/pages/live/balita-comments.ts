@@ -4,26 +4,28 @@ import { AccessService, can } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
 import { ContentApi } from '../../core/content-api';
 import { Icon } from '../../core/ui';
+import { CommentReply } from './comment-reply';
 import { ConfirmDialog } from './live-bits';
 import type { StaffComment } from './post-comments';
-import { age } from './balita-data';
+import { LGU_SOURCE, age } from './balita-data';
 import { BackLink } from '../back-link';
 
 const PAGE = 20;
 
 /**
  * Balita › All comments (`/balita/balita-posts/comments`, BALITA-SPEC §3.2, BL-11): every resident comment, newest
- * first, with Hide (a reason of at least 5 characters) and Restore for Balita posts Publish holders. No Reply in this
- * build (Q-72). No new sidebar item: it is reached from the posts page.
+ * first, with Hide (a reason of at least 5 characters) and Restore, and one reply as the LGU, for Balita posts Publish
+ * holders. No new sidebar item: it is reached from the posts page.
  */
 @Component({
   selector: 'app-balita-comments',
-  imports: [BackLink, RouterLink, Icon, ConfirmDialog],
+  imports: [BackLink, RouterLink, Icon, CommentReply, ConfirmDialog],
   template: `
     <a class="back" appBackLink="/balita/balita-posts" #bk="back"><app-icon name="back" [size]="16" />{{ bk.label('Balita posts') }}</a>
     <section class="card wrapc" aria-labelledby="ac-h">
       <h1 id="ac-h">All comments</h1>
-      <p class="muted">Residents' comments on Balita posts, newest first. Hidden ones leave the app; residents see “Hidden by the LGU”.</p>
+      @if (canPublish()) { <p class="muted">Residents' comments on Balita posts, newest first. You can reply as the LGU or hide a comment.</p> }
+      @else { <p class="muted">Residents' comments on Balita posts, newest first. Hidden ones leave the app; residents see “Hidden by the LGU”.</p> }
       <div class="frow">
         <div class="tabs segbar" role="group" aria-label="Filter by visibility">
           @for (s of states; track s) { <button type="button" class="tab" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="pickStatus(s)">{{ s }}</button> }
@@ -46,9 +48,9 @@ const PAGE = 20;
                   <span class="who"><span><b>{{ c.author }}</b> on <a class="plink" [routerLink]="['/balita/balita-posts', c.post_id]">{{ c.post_title }}</a></span><span class="age" [attr.title]="ageOf(c).words"><span aria-hidden="true">{{ ageOf(c).short }}</span><span class="sr-only">{{ ageOf(c).words }}</span></span></span>
                   <span class="body">{{ c.body }}</span>
                   @if (c.status === 'Hidden') { <span class="hmeta"><span class="pill tone-slate">Hidden</span> Hidden by {{ c.moderated_by || 'staff' }}@if (c.moderation_reason) { · {{ c.moderation_reason }} }</span> }
-                  @if (canPublish()) {
+                  <app-comment-reply [comment]="c" [canPublish]="canPublish()" [source]="sources().get(c.post_id) ?? ''" (changed)="put($event)">
                     <button type="button" class="btn small" [disabled]="busy()" (click)="c.status === 'Hidden' ? restore(c) : ask(c)">{{ c.status === 'Hidden' ? 'Restore' : 'Hide' }}<span class="sr-only"> the comment by {{ c.author }}</span></button>
-                  }
+                  </app-comment-reply>
                 </li>
               }
             </ul>
@@ -104,6 +106,8 @@ export class BalitaComments {
   protected readonly moreBusy = signal(false);
   protected readonly moreError = signal('');
   protected readonly posts = signal<{ id: string; title: string }[]>([]);
+  /** Each post's name as its replies carry it (the server's rule), for the reply box. */
+  protected readonly sources = signal(new Map<string, string>());
   protected readonly state = signal<'loading' | 'ok' | 'error' | 'denied'>('loading');
   protected readonly error = signal('');
   protected readonly busy = signal(false);
@@ -175,6 +179,7 @@ export class BalitaComments {
   private async readPosts() {
     try {
       const r = await this.api.list('/staff/posts', { sort: 'created' });
+      this.sources.set(new Map(r.items.map((p) => [p.id, String(p['official'] ?? '').trim() || LGU_SOURCE])));
       this.posts.set(
         r.items.map((p) => ({ id: p.id, title: String(p['title'] ?? '') || 'Untitled' })).sort((a, b) => a.title.localeCompare(b.title)),
       );
@@ -192,6 +197,11 @@ export class BalitaComments {
   }
   protected ageOf(c: StaffComment) {
     return age(c.created_at);
+  }
+
+  /** The server's copy of one comment, put in place. */
+  protected put(saved: StaffComment) {
+    this.items.update((all) => all.map((x) => (x.id === saved.id ? { ...x, ...saved } : x)));
   }
 
   protected ask(c: StaffComment) {
@@ -212,7 +222,7 @@ export class BalitaComments {
     try {
       const saved = (await this.api.act('/staff/comments', c.id, 'moderate', body)) as unknown as StaffComment;
       // It stays in place on this page (it no longer matches a Visible or Hidden filter after the next read).
-      this.items.update((all) => all.map((x) => (x.id === c.id ? { ...x, ...saved } : x)));
+      this.put(saved);
     } catch (e) {
       this.problem.set('That did not save: ' + describeError(e));
     } finally {

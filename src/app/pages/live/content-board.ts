@@ -1,4 +1,4 @@
-import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -15,8 +15,10 @@ import { Pager, pageOf } from '../pager';
 import { A5_AREAS, setRoleHolderNames } from './admin-areas';
 import { AREAS, Action, Area, Column, Field, appStatus, plural } from './content-areas';
 import { ConfirmDialog, LIST_STYLES, ListState } from './live-bits';
+import { LGU_SOURCE } from './balita-data';
 import { ContentThumb } from './content-thumb';
 import { PostComments } from './post-comments';
+import { PrivacyTools } from './privacy-tools';
 import { TemplateHelp } from './template-help';
 import { Toasts } from '../../core/toast';
 import { dateTime, fmtDate } from '../../core/dates';
@@ -37,7 +39,19 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
 
 @Component({
   selector: 'app-live-content-board',
-  imports: [PageFrame, ListState, ConfirmDialog, Icon, ContentThumb, PostComments, TemplateHelp, NgTemplateOutlet, RouterLink, Pager],
+  imports: [
+    PageFrame,
+    ListState,
+    ConfirmDialog,
+    Icon,
+    ContentThumb,
+    PostComments,
+    PrivacyTools,
+    TemplateHelp,
+    NgTemplateOutlet,
+    RouterLink,
+    Pager,
+  ],
   template: `
     @if (area.master; as m) {
     <!-- Owner (17 Dec 2026, "tidy up this UI"): Roles has the same green banner as every other page, its New role
@@ -108,7 +122,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
       </div>
     </div>
     } @else {
-    <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [pillAfter]="!!area.bannerPill" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()">
+    <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [pillAfter]="!!area.bannerPill" [action]="canCreate() ? 'New ' + area.noun : privacyTools()?.canRecord() ? 'Record a request' : ''" (act)="canCreate() ? startNew() : privacyTools()?.start()">
       @if (area.bannerPill) { <span inBanner class="pill plain on-brand">{{ area.bannerPill }}</span> }
       <!-- Owner (11 Dec 2026): with no tabs or search, the count goes in the banner instead of a row of its own. -->
       @if (!area.statuses && !area.search) { <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span> }
@@ -116,6 +130,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
     @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
     @if (conflict()) { <p class="note warn" role="status">{{ conflict() }}</p> }
+    @if (area.key === 'privacy') { <app-privacy-tools (opened)="showRecorded($event)" /> }
 
     <div class="wrap rise d2" style="gap: var(--s-3); align-items: stretch">
       <section class="card stack" style="flex: 999 1 520px; min-width: 0; gap: var(--s-2)" aria-labelledby="cb-h" [attr.aria-busy]="loading()">
@@ -192,7 +207,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
             <ol class="hist">@for (h of history(x); track $index) { <li><span>{{ h.what }}</span><span class="muted">{{ h.by }} · {{ date(h.at) }}</span></li> }</ol>
           }
           @if (area.key === 'templates') { <app-template-help [template]="x" [title]="$any(x)['title']" [body]="$any(x)['body']" [status]="statusOf(x)" /> }
-          @if (area.key === 'posts') { <app-post-comments [postId]="x.id" [canModerate]="mayPublish()" /> }
+          @if (area.key === 'posts') { <app-post-comments [postId]="x.id" [canModerate]="mayPublish()" [source]="sourceOf(x)" /> }
           <div class="stack" style="gap: var(--s-2)">
             @if (canEdit(x)) { <button type="button" class="btn" [disabled]="busy()" (click)="startEdit(x)">Edit</button> }
             @else if (editLocked(x); as need) { <button type="button" class="btn off" disabled [attr.title]="'Your access does not include ' + need"><app-icon name="lock" [size]="14" />Edit</button> <p class="muted">Residents already see this {{ area.noun }}, so changing it needs {{ need }}.</p> }
@@ -399,6 +414,8 @@ export class LiveContentBoard {
   /** After a conflict: which record, and which of its fields changed. */
   private readonly updated = signal<{ id: string; keys: Set<string> } | null>(null);
 
+  /** Privacy requests only: the officer's card and the form, whose button sits in the banner. */
+  protected readonly privacyTools = viewChild(PrivacyTools);
   private readonly images = inject(ContentImages);
   private readonly cropper = inject(ImageCropper);
   /** Balita categories for the Category select (`GET /staff/categories`). */
@@ -598,6 +615,11 @@ export class LiveContentBoard {
 
   private goneText() {
     return `This ${this.area.noun} can't be opened. It may have been removed, or it is outside your access.`;
+  }
+  /** Privacy requests: the list is read again and the request just recorded (or already open) opens. */
+  protected async showRecorded(id: string) {
+    await this.load();
+    await this.openRecord(id);
   }
   /** Opens one record by its id, from the loaded rows or the server. */
   private async openRecord(id: string) {
@@ -846,6 +868,10 @@ export class LiveContentBoard {
   }
   protected mayOpen(tab: string, sub: string) {
     return canOpenSub(this.me(), tab, sub);
+  }
+  /** A post's name as its replies carry it (the server's rule), for the reply box under its comments. */
+  protected sourceOf(x: ContentItem) {
+    return String(x['official'] ?? '').trim() || LGU_SOURCE;
   }
   protected canEdit(x: ContentItem) {
     return this.mayEdit(x) && !this.editLocked(x);

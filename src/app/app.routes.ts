@@ -102,6 +102,13 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [authGuard],
     children: [
+      // W11: every signed-in staff member may change their own password; it needs no access, only the server.
+      {
+        path: 'account/password',
+        canMatch: [apiMode],
+        title: 'Change password · Milagros Admin',
+        loadComponent: () => import('./pages/live/change-password').then((m) => m.ChangePasswordPage),
+      },
       // Dashboard redesign DB-03: each section's Overview, before every `:tab/:sub` pattern (overview-routes.ts).
       ...OVERVIEW_ROUTES,
       ...[

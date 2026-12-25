@@ -109,6 +109,18 @@ describe('Audit log sentences (Flow 4)', () => {
     expect(auditRecord(edit, names).link).toBe('/access/audit-log/operational');
     expect(auditSentence(edit)).toBe('Edited an emergency contact');
   });
+  it('says the new comment reply, privacy and password entries in words (B14, S1, W11)', () => {
+    const said = (action: string, entity: string) => auditSentence(entry('x', action, entity));
+    expect(said('comment.reply', 'post_comment')).toBe('Replied to a comment');
+    expect(said('comment.reply_update', 'post_comment')).toBe('Changed a reply to a comment');
+    expect(said('comment.reply_remove', 'post_comment')).toBe('Removed a reply to a comment');
+    expect(said('privacy_request.record', 'privacy_request')).toBe('Recorded a privacy request');
+    expect(said('resident.privacy_search', 'resident')).toBe('Searched residents for a privacy request');
+    expect(said('privacy_settings.update', 'privacy_settings')).toBe('Changed the privacy request settings');
+    expect(said('staff_user.password_change', 'staff_user')).toBe('Changed their own password');
+    expect(said('service.fill_description', 'service')).toBe('Description filled in from the app');
+    expect(auditRecord(entry('x', 'privacy_settings.update', 'privacy_settings')).text).toBe('Privacy request settings');
+  });
   it('names the role and says when what it can do changed (roles carry access, 18 Dec 2026)', () => {
     const g = { support: { subs: ['help-faq'], items: {} } };
     const grant = entry('g', 'role.update', 'role', {

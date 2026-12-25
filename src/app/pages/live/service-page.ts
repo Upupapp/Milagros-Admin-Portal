@@ -88,7 +88,7 @@ const AVAILABLE: Record<string, Move[]> = {
             <h2 id="ed-h">Edit the draft</h2>
             <p class="muted">Residents keep the live version until you publish the draft.</p>
             <label class="field">Description<textarea rows="3" [value]="f.description()" (input)="f.description.set($any($event.target).value)" [attr.aria-describedby]="f.description().trim() ? null : 'desc-h'"></textarea></label>
-            @if (!f.description().trim()) { <p class="muted" id="desc-h">No description is saved here. Until you publish one, the app shows its own short description if it has one.</p> }
+            @if (!f.description().trim()) { <p class="muted" id="desc-h">There is no description. Residents see none in the app until you publish one.</p> }
             @if (d.kind === 'dokyu') {
               <label class="field">Fee shown to residents<input type="text" [value]="f.fee()" (input)="f.fee.set($any($event.target).value)" placeholder="₱50.00" [attr.aria-invalid]="fee() === null ? 'true' : null" aria-describedby="fee-h" /></label>
               @if (fee() === null) { <p class="note bad" id="fee-h" role="alert">{{ FEE_HELP }}</p> }
@@ -104,7 +104,7 @@ const AVAILABLE: Record<string, Move[]> = {
         } @else {
           <section class="card stack" style="flex: 999 1 480px; min-width: 0; gap: var(--s-3)" aria-labelledby="sv-h">
             <h2 id="sv-h">{{ d.draft && !d.live ? 'The draft' : 'What residents see' }}</h2>
-            @if (def.description) { <p>{{ def.description }}</p> }
+            @if (def.description?.trim()) { <p>{{ def.description }}</p> } @else { <p class="muted">No description.</p> }
             <dl class="facts">
               <div><dt>Fee</dt><dd>{{ asSample(def.fee) }}</dd></div>
               <div><dt>Processing time</dt><dd>{{ asSample(def.days) }}</dd></div>

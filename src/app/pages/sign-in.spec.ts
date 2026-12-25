@@ -224,7 +224,7 @@ describe('signing in (API build)', () => {
 
   it('says who to ask about a forgotten password (dash-21)', async () => {
     const { root } = await mount();
-    expect(root.textContent).toContain('Forgot your password? Ask the Super Admin to reset it.');
+    expect(root.textContent).toContain('Forgot your password? Ask the Super Admin for help.');
   });
 
   it('is busy while the API answers, then opens the portal', async () => {

@@ -763,6 +763,15 @@ export const A5_AREAS: Record<string, Area> = {
       { label: 'Type', keys: ['type'], value: (x) => s(x['type_label'] || x['type']) },
       { label: 'Details', keys: ['details'], value: (x) => orNot(x['details']) },
       { label: 'Due', keys: ['due_at'], value: (x) => fmtDate(s(x['due_at'])) + (x['overdue'] ? ' (overdue)' : '') },
+      {
+        label: 'Received',
+        keys: ['received_via', 'recorded_by'],
+        value: (x) =>
+          (x['received_via'] === 'email' ? 'By e-mail' : x['received_via'] === 'counter' ? 'At the counter' : 'In the app') +
+          (x['recorded_by'] ? ', recorded by ' + s(x['recorded_by']) : ''),
+        // An older server does not say how a request came in.
+        showWhen: (x) => !!x['received_via'],
+      },
       { label: 'Handled by', keys: ['handled_by'], value: (x) => orNot(x['handled_by']) },
       {
         label: 'Account',
