@@ -481,9 +481,15 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
     pickRow(t.body, 'IR-2026-0014');
     await t.settle(() => panel()?.querySelector('.ref')?.textContent === 'IR-2026-0014');
     expect(t.body.querySelector('.mapside app-incident-map')).not.toBeNull();
+    // N3r (25 Dec 2026): with the map under them the details are taller than a laptop's window; a report further down the
+    // list opened with its number above it.
+    const shown = vi.fn();
+    Object.assign(panel()!, { scrollIntoView: shown, getBoundingClientRect: () => ({ top: -173, bottom: 406 }) });
     // A report with a place is marked on the map as before; its details are in the panel, not twice.
     pickRow(t.body, 'IR-2026-0012');
     await t.settle(() => panel()?.querySelector('.ref')?.textContent === 'IR-2026-0012');
+    await t.settle(() => shown.mock.calls.length > 0);
+    expect(shown).toHaveBeenLastCalledWith({ block: 'start' });
     expect(t.body.querySelector('app-incident-map .pin.on')?.getAttribute('aria-label')).toContain('IR-2026-0012');
     expect(t.body.querySelector('app-incident-map .card')).toBeNull();
     panel()!.querySelector<HTMLButtonElement>('button.px')!.click();
@@ -1138,6 +1144,48 @@ describe('Sakuna v2 §2: the Incident reports register (API mode)', () => {
       t.button(label)!.click();
       await t.settle(() => t.text().includes('1 report linked to Sample typhoon (test).'));
       expect(linked).toEqual([NEW]);
+    });
+
+    it('R4 (25 Dec 2026): ticks stay after looking into a report and coming back, and on a report that could not be linked', async () => {
+      const LATER = { ...STAFF, id: '11111111-2222-4333-8444-666666666666', ref: 'IR-2026-0004' };
+      const linked: string[] = [];
+      register = () => ({
+        status: 200,
+        body: {
+          items: [STAFF, LATER, LEGACY].filter((x) => !linked.includes(x.id)),
+          next_cursor: null,
+          sources: { command: ok(2), legacy: ok(1) },
+        } satisfies RegisterPage,
+      });
+      api.on((c) => {
+        if (c.method !== 'POST' || !c.path.endsWith('/disaster')) return undefined;
+        if (c.path.includes(LATER.id))
+          return envelope(409, 'STALE', 'Someone else changed this report') as { status: number; body: unknown };
+        linked.push(STAFF.id);
+        return { status: 200, body: {} };
+      }, true);
+      const t = await open('sa', '/sakuna/incident-reports?event=none&link_to=' + NEW);
+      const label = 'Link the ticked reports to Sample typhoon (test)';
+      const boxes = () => Array.from(t.body.querySelectorAll<HTMLInputElement>('td.tk input[type=checkbox]'));
+      const ticked = () =>
+        boxes()
+          .filter((b) => b.checked)
+          .map((b) => b.getAttribute('aria-label'));
+      await t.settle(() => !!t.button(label) && boxes().length === 2);
+      for (const b of boxes()) b.click();
+      await t.settle(() => t.text().includes('2 ticked'));
+      // One report is looked into before they are linked.
+      await t.harness.navigateByUrl('/sakuna/incident-reports/i1');
+      await t.settle(() => t.text().includes('Synthetic: water rising'));
+      expect(TestBed.inject(NavHistory).back()).toBe(true);
+      await t.settle(() => !!t.button(label) && boxes().length === 2);
+      expect(ticked()).toEqual(['Tick IR-2026-0003', 'Tick IR-2026-0004']);
+      // One is linked; the other was changed by someone else, and stays ticked to press again.
+      t.button(label)!.click();
+      await t.settle(() => boxes().length === 1 && !!t.button(label));
+      expect(t.text()).toContain('1 report linked to Sample typhoon (test). Not linked: IR-2026-0004: ');
+      expect(ticked()).toEqual(['Tick IR-2026-0004']);
+      expect(t.button(label)!.disabled).toBe(false);
     });
   });
 

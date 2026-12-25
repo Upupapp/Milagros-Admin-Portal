@@ -147,12 +147,14 @@ function incidentParts(s: Situation, now: number): PrintSection[] {
     .sort((a, b) => a.received_at.localeCompare(b.received_at))
     .slice(0, 5)
     .map((x) => [x.ref, typeLabel(x.type), x.barangay || 'Not recorded', phaseLabel(phaseKey(x)), dayTime(x.received_at, now)]);
+  // 25 Dec 2026: only the newest 100 linked reports are read, so an open one older than those was missing without a word.
+  const newest = rows && s.incMore && (!inc || inc.open > open.length) ? 'the newest ' + num(all.length) + ' linked reports' : '';
   return [
     {
       title: 'Incidents by phase',
       lines: [
         inc ? num(inc.open) + ' open of ' + num(inc.total) + ' linked to this disaster' + (was ? ', as read on ' + was : '') : '',
-        s.incMore ? 'Phases counted from the newest ' + num(all.length) + ' linked reports' : '',
+        rows && s.incMore ? 'Phases counted from the newest ' + num(all.length) + ' linked reports' : '',
       ],
       heads: ['Phase', 'Reports'],
       rows: phases,
@@ -160,9 +162,10 @@ function incidentParts(s: Situation, now: number): PrintSection[] {
     },
     {
       title: 'Oldest open incidents',
+      lines: newest ? ['Only among ' + newest + '; older ones may still be open'] : [],
       heads: ['Reference', 'Type', 'Barangay', 'Phase', 'Received'],
       rows: oldest,
-      empty: rows ? 'No incident is open.' : 'The reports could not be read.',
+      empty: !rows ? 'The reports could not be read.' : newest ? 'None of ' + newest + ' is open.' : 'No incident is open.',
     },
   ];
 }

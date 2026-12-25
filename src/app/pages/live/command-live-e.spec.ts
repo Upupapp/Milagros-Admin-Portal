@@ -716,6 +716,28 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       s.page.bundle.set(bundle({ ...out.incident, phase: 'responding', response_revision: 1 }));
       expect(s.page.secondTeamBlock()).toBe('started');
     });
+    it('N1 (25 Dec 2026): the timeline says why a team was sent outside its usual barangays', async () => {
+      const s = await loaded(setup('response'));
+      s.page.bundle.set(out);
+      s.page.assignments.set([
+        {
+          id: 'as1',
+          state: 'active',
+          created_at: '2026-12-24T02:00:00Z',
+          resources: [{ resource_id: 'a', snapshot: { name: 'Sample Team A' } }],
+        },
+      ] as never);
+      const sent = (source: string) => {
+        s.page.history.set([
+          { id: 'h1', action: 'dispatch', occurred_at: '2026-12-24T02:00:00Z', source, snapshot: out.incident },
+        ] as never);
+        return s.page.timelineEvents().find((e) => e.title === 'Team sent')?.detail;
+      };
+      expect(sent('Sent outside its usual barangays: Sample: nearest boat')).toBe(
+        'Sample Team A · Sent outside its usual barangays: Sample: nearest boat',
+      );
+      expect(sent('dispatch')).toBe('Sample Team A');
+    });
     it('Cancel with no reason names its box; nothing is sent', async () => {
       const s = await loaded(setup('dispatch'));
       s.page.bundle.set(out);
@@ -991,7 +1013,20 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       expect(s.page.handoverBlocks()).toBe(false);
       s.page['applyCase'](bundle({ phase: 'responding', receiving_status: 'pending' }));
       expect(s.page.handoverBlocks()).toBe(true);
-      expect(s.page.handoverLine()).toContain('once they confirm it in their Receiving inbox');
+      expect(s.page.handoverLine()).toBe(
+        'Handed over to the receiving office. Closure can be proposed once they confirm it in their Receiving inbox.',
+      );
+      // R6 (25 Dec 2026): once the handover is read, the wait names the one person who can confirm it, and since when.
+      s.page.people.set({ 'o2|p9': 'MSWDO Staff 1' });
+      s.page.handoff.set({
+        handoff: { destination_office_id: 'o2', receiver_person_id: 'p9', created_at: '2026-12-24T02:00:00Z' },
+        current: true,
+      } as never);
+      expect(s.page.handoverLine()).toBe(
+        'Handed over to MSWDO Staff 1, Municipal Social Welfare and Development Office on ' +
+          s.page.time('2026-12-24T02:00:00Z') +
+          '. Closure can be proposed once they confirm it in their Receiving inbox.',
+      );
       s.page['applyCase'](bundle({ phase: 'responding' }));
       expect(s.page.closure().handoff_required).toBe(false);
     });

@@ -45,10 +45,13 @@ const TYPE_ICON: Record<string, string> = {
   other: 'dash',
 };
 
-/** The report the person left the list with, and whether its details stood open. In memory, and for that person only. */
+/**
+ * The report the person left the list with, whether its details stood open, and the reports ticked for a disaster (`link`).
+ * In memory, and for that person only.
+ */
 @Injectable({ providedIn: 'root' })
 class ReportLeft {
-  was: { person: string; key: string; opened: boolean } | null = null;
+  was: { person: string; key: string; opened: boolean; link: string; ticked: ReadonlySet<string> } | null = null;
 }
 
 /**
@@ -272,7 +275,7 @@ class ReportLeft {
     <!-- FI-39 (24 Dec 2026): from a disaster's "Link an incident", tick reports and link them all to it at once. -->
     <ng-template #linkbar>
       @if (canBulkLink()) {
-        <div class="linkbar"><span class="bnote">{{ tickedRows().length }} ticked</span><button type="button" class="btn primary small" [disabled]="!tickedRows().length || linking()" (click)="linkTicked()">{{ linking() ? 'Linking…' : 'Link the ticked reports to ' + linkName() }}</button></div>
+        <div class="linkbar"><span class="bnote">{{ tickedRows().length }} ticked{{ ticked().size > tickedRows().length ? ' on this page' : '' }}</span><button type="button" class="btn primary small" [disabled]="!tickedRows().length || linking()" (click)="linkTicked()">{{ linking() ? 'Linking…' : 'Link the ticked reports to ' + linkName() }}</button></div>
       }
       @if (linkNote()) { <p class="bnote" role="status">{{ linkNote() }}</p> }
     </ng-template>
@@ -417,6 +420,8 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
     if (was && inject(NavHistory).returning() && was.person === untracked(this.who.current).id) {
       this.back = was.key;
       this.opened.set(was.opened);
+      // R4 (25 Dec 2026): looking into one of the ticked reports and coming back took every tick away.
+      if (was.link === this.linkTarget) this.ticked.set(was.ticked);
     }
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.later);
@@ -424,7 +429,7 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
       const to = router.currentNavigation()?.extractedUrl.toString().split(/[/?#]/) ?? [],
         x = this.rows().find((r) => to.includes(r.id)),
         key = x ? x.kind + x.id : this.pickedKey();
-      left.was = key ? { person: this.who.current().id, key, opened: this.opened() } : null;
+      left.was = key ? { person: this.who.current().id, key, opened: this.opened(), link: this.linkTarget, ticked: this.ticked() } : null;
     });
     effect(() => {
       const key = this.layoutKey();
@@ -444,18 +449,20 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
   /**
    * Edge case T2 (25 Dec 2026): under 1100px the panel sits below the whole list (under 1300px over the map, above it), so a tap on a
    * report brings the panel into view; before, the tap seemed to do nothing. On a wide screen the page stays put, but for a
-   * panel under a short list: that one comes into view once a double click (which opens the report) had its time.
+   * panel under a short list or with the map (N3r: together they are taller than a laptop's window, so the report's number or
+   * "Open report" was outside it): that one comes into view once a double click (which opens the report) had its time.
    */
   protected pick(x: RegisterItem) {
     this.back = '';
     this.pickedKey.set(x.kind + x.id);
     this.opened.set(true);
     const panel = this.panelEl(),
-      below = this.layout() === 'map' && this.mapped() ? 1300 : 1100;
+      map = this.layout() === 'map' && this.mapped(),
+      below = map ? 1300 : 1100;
     if (panel) showPanel(panel, below);
     else afterNextRender({ read: () => showPanel(this.panelEl(), below) }, { injector: this.injector });
     clearTimeout(this.later);
-    if (this.few()) this.later = setTimeout(() => this.reveal(), 300);
+    if (this.few() || map) this.later = setTimeout(() => this.reveal(), 300);
   }
   /** × over the map: the button goes away with the details, so the keyboard goes back to the report they were of. */
   protected backToMap() {
@@ -473,7 +480,7 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
   private reveal() {
     const panel = this.panelEl(),
       r = panel?.getBoundingClientRect();
-    if (r && r.bottom > window.innerHeight && r.top > 0) panel!.scrollIntoView?.({ block: 'nearest' });
+    if (r && (r.top < 0 || r.bottom > window.innerHeight)) panel!.scrollIntoView?.({ block: r.top < 0 ? 'start' : 'nearest' });
   }
   protected isPicked(x: RegisterItem) {
     return this.pickedKey() === x.kind + x.id;

@@ -815,7 +815,8 @@ describe('DB-13 Sakuna overview', () => {
     expect(block('Relief releases by barangay')).toContain('4 releases in range');
     expect(block('Relief releases by barangay')).toMatch(/Tawad 3 5 families.*Bacolod 1 2 families/);
     expect(Array.from(el.querySelectorAll('.reps a')).map((a) => a.getAttribute('href'))).toEqual([
-      '/sakuna/reports-and-executive/situation',
+      // 25 Dec 2026: a SitRep is made on its disaster's page; the old address opened a new Incidents report.
+      '/sakuna/disasters',
       '/sakuna/reports-and-executive/evacuation',
       '/sakuna/reports-and-executive/damage',
       '/sakuna/reports-and-executive/relief',
@@ -1135,6 +1136,25 @@ describe('Sakuna review (23 Dec 2026): the open disasters lead the overview', ()
     const links = Array.from(el.querySelectorAll('.opendis a'));
     expect(links.map((a) => words(a))).toEqual(['Active Typhoon Ben Signal no. 2', 'Monitoring Typhoon Ada No signal']);
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/sakuna/disasters/d1', '/sakuna/disasters/d2']);
+  });
+  it('the SitRep row opens the SitReps of the one open disaster, and the list of disasters when there are more', async () => {
+    const ben = disaster('d1', 'Typhoon Ben', 'active', 'signal_2', '2026-12-22'),
+      row = async (open: unknown[]) => {
+        const { el } = await render(
+          {},
+          {},
+          [{ provide: PinnedDisasters, useValue: { ...none(true), ordered: signal(open) } }],
+          'evacuation',
+        );
+        const li = el.querySelector('.reps li')!;
+        return [words(li), li.querySelector('a')!.getAttribute('href')];
+      };
+    expect(await row([ben])).toEqual(['SitRep On the page of Typhoon Ben View', '/sakuna/disasters/d1?tab=sitreps']);
+    TestBed.resetTestingModule();
+    expect(await row([ben, disaster('d2', 'Typhoon Ada', 'monitoring', 'none', '2026-12-17')])).toEqual([
+      'SitRep On each disaster’s own page View',
+      '/sakuna/disasters',
+    ]);
   });
   it('shows no line when no disaster is open', async () => {
     const { el } = await render({}, {}, [{ provide: PinnedDisasters, useValue: none(true) }]);

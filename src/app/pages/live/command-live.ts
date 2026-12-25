@@ -1384,7 +1384,8 @@ export class LiveCommandPage {
           case 'dispatch': {
             const a = near(h.occurred_at);
             title = 'Team sent';
-            detail = a ? teams(a) : '';
+            // N1 (25 Dec 2026): the reason for sending a team outside its usual barangays was kept and shown nowhere.
+            detail = [a ? teams(a) : '', h.source?.startsWith('Sent outside') ? h.source : ''].filter(Boolean).join(' · ');
             break;
           }
           case 'cancel':
@@ -2936,7 +2937,9 @@ export class LiveCommandPage {
       return `Handed over to ${office}. They confirmed${h?.acknowledged_at ? ' ' + this.time(h.acknowledged_at) : ''}, so you can propose closure.`;
     if (i.receiving_status === 'review_needed')
       return `${office} confirmed an earlier handover, but updates were posted after it. Hand it over again under Response, then wait for them to confirm.`;
-    return `Handed over to ${office}. Closure can be proposed once they confirm it in their Receiving inbox.`;
+    // R6 (25 Dec 2026): only the person it was sent to can confirm it, so the wait names them and says since when.
+    const who = h ? this.receiverName(h.receiver_person_id, h.destination_office_id) : '';
+    return `Handed over to ${who ? who + ', ' : ''}${office}${h?.created_at ? ' on ' + this.time(h.created_at) : ''}. Closure can be proposed once they confirm it in their Receiving inbox.`;
   }
   /** A handover was asked for and is not confirmed for the current response: the server refuses closure until it is. */
   handoverBlocks() {
