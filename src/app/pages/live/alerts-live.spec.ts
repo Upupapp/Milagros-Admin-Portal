@@ -2672,6 +2672,98 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
     });
   });
 
+  describe('the questions before publishing and withdrawing say what is true for this advisory (25 Dec 2026)', () => {
+    const asked = async (b: AlertBundle, kind: 'publish' | 'withdraw', more: Record<string, unknown> = {}) => {
+      const o = await open('review', b, undefined, {}, more);
+      o.page.reason.set('Sample reason');
+      o.page.askDecision(kind);
+      o.fixture.detectChanges();
+      return { ...o, words: text(o.el.querySelector('app-confirm-dialog')) };
+    };
+    const to = (content: object, residents: number) => {
+      const b = live('Approved');
+      b.advisory.content = { ...b.advisory.content, ...content };
+      b.audience = { ...b.audience, known_registered_eligible: residents };
+      return b;
+    };
+    const community = (id: string, barangay_id = 'b1') => ({ id, name: 'Sample ' + id, barangay_id, active: true });
+
+    it('R5: Publish says in words who it goes to, before the number, for every kind of audience', async () => {
+      const whole = await asked(to({ audience: 'municipality_public', community_ids: [] }, 1234), 'publish');
+      expect(whole.words).toContain('This goes to the whole municipality.');
+      expect(whole.words).toContain(
+        '“Sample creek warning” goes to the app inbox of 1,234 residents now, and anyone can read it in the app without an account.',
+      );
+      TestBed.resetTestingModule();
+      const one = await asked(to({}, 1), 'publish');
+      expect(one.words).toContain('This goes to Sample creekside, in Barangay Tawad.');
+      expect(one.words).toContain('goes to the app inbox of 1 resident now. Once it is published, its words can’t be changed');
+      TestBed.resetTestingModule();
+      const rows = [community('c1'), community('c2', 'b2'), community('c3'), community('c4')];
+      const more = {
+        context: vi.fn().mockResolvedValue({
+          offices: [{ id: 'o1', name: 'Sample office' }],
+          barangays: [
+            { id: 'b1', name: 'Tawad' },
+            { id: 'b2', name: 'Bacolod' },
+          ],
+          provider: 'unavailable',
+          server_time: new Date().toISOString(),
+          notice: '',
+        }),
+        communities: vi.fn().mockResolvedValue({ items: rows, next_cursor: null }),
+      };
+      const { page } = await asked(to({ community_ids: ['c1', 'c2'] }, 0), 'publish', more);
+      expect(page.publishTo(page.bundle()!)).toBe('Sample c1 and Sample c2, in Barangays Tawad and Bacolod');
+      expect(page.publishReach(page.bundle()!)).toBe('reaches no resident’s app inbox yet');
+      expect(page.publishTo(to({ community_ids: ['c1', 'c2', 'c3', 'c4'] }, 9))).toBe('4 communities, in Barangays Tawad and Bacolod');
+      // One the page hasn't read: only their number is certain, and no id is shown.
+      expect(page.publishTo(to({ community_ids: ['c1', 'not-read'] }, 9))).toBe('2 communities');
+    });
+
+    it('N4: Withdraw says what changes for residents: a published one is marked, one never published reached nobody', async () => {
+      const out = await asked(live('Published'), 'withdraw');
+      expect(out.words).toContain('The app marks “Sample creek warning” as withdrawn at once and stops showing its message.');
+      expect(text(out.el.querySelector('#rv-more summary'))).toContain('Ends it early');
+      TestBed.resetTestingModule();
+      const approved = await asked(live('Approved'), 'withdraw');
+      expect(approved.words).toContain(
+        '“Sample creek warning” was approved but never published, so no resident has seen it and nothing changes in the app.',
+      );
+      TestBed.resetTestingModule();
+      const draft = await asked(live('Draft'), 'withdraw');
+      expect(draft.words).toContain('“Sample creek warning” was never published, so no resident has seen it');
+      expect(draft.words).not.toMatch(/Residents stop|marks/);
+      expect(text(draft.el.querySelector('#rv-more summary'))).toContain('So it never goes out');
+      const gone = live('Withdrawn');
+      expect(draft.page.nextStep('withdraw', gone)).toBe('Withdrawn. It was never published, so no resident saw it.');
+      gone.advisory.published_at = new Date().toISOString();
+      expect(draft.page.nextStep('withdraw', gone)).toBe('Withdrawn. Residents no longer see it as current.');
+    });
+
+    it('a withdrawn advisory offers Write a corrected one, which starts as a copy and says why the old one was withdrawn', async () => {
+      const gone = live('Withdrawn');
+      gone.advisory = { ...gone.advisory, published_at: new Date().toISOString(), withdrawal_reason: 'Wrong barangay.' };
+      const { el } = await open('review', gone, undefined, { event: 'd1', disaster: 'Sample typhoon' });
+      const again = el.querySelector<HTMLAnchorElement>('.rvside .ended a')!;
+      expect(text(again)).toBe('Write a corrected one');
+      expect(again.getAttribute('href')).toBe('/sakuna/advisories-and-alerts/compose?event=d1&disaster=Sample%20typhoon&replaces=a');
+      TestBed.resetTestingModule();
+      const reader = await open('review', gone, ['View', 'Publish']);
+      expect(reader.el.querySelector('.rvside .ended a')).toBeNull();
+      expect(text(reader.el.querySelector('.rvside .ended'))).toContain(
+        'Residents no longer see it as current. If it is still needed, someone who writes advisories can write a corrected one.',
+      );
+      TestBed.resetTestingModule();
+      const form = await open('compose', gone, undefined, { replaces: 'old1' });
+      expect(text(form.el.querySelector('#replacing-note'))).toBe(
+        '“Sample creek warning” was withdrawn (Wrong barangay). This one starts as a copy of it: put right what was wrong, then save it and send it for review.',
+      );
+      expect(form.page.draft().title).toBe('Sample creek warning');
+      expect(form.page.replacing()?.ended).toBe(true);
+    });
+  });
+
   it('WA2 and S2.7 (25 Dec 2026): from a disaster’s page the ready-made drafts are open and their title starts with its name', async () => {
     const { el, page, fixture } = await open('compose', live('Draft'), undefined, { disaster: 'Typhoon Ben', event: 'ev1' });
     expect(page.draft().title).toBe('Typhoon Ben advisory');

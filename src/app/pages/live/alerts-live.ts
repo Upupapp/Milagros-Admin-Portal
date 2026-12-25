@@ -71,6 +71,8 @@ import { textHas } from '../../core/text-match';
 
 /** "1 resident", "1,204 residents". */
 const people = (k: number) => num(k) + (k === 1 ? ' resident' : ' residents');
+/** "a", "a and b", "a, b and c". */
+const listed = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs.at(-1));
 
 /** WA3 (25 Dec 2026): an approver who changed someone else's advisory last: why they can't approve it now, and when they can. */
 const CHANGED_LAST =
@@ -418,6 +420,28 @@ export class LiveAlertsPage {
     if (!this.validNow()) return 'not in effect: outside its issue and expiry times';
     if (!b.audience.current) return "on hold: an audience's source list has expired";
     return 'out of date: approve again after an up-to-date review';
+  }
+  /** Residents had it at some time: published here, or already up when the older list was brought over. */
+  wasOut(a: CanonicalAlert) {
+    return !!a.published_at || a.state === 'Published' || a.legacy_origin === 'Published';
+  }
+  /**
+   * N4 (25 Dec 2026): withdrawing a draft said "Residents stop seeing it", which sent staff looking for who had read it. What
+   * withdrawing changes: a published one is marked in the app and its message hidden; one never published reached nobody.
+   */
+  withdrawWords(a: CanonicalAlert) {
+    const title = `“${a.content.title}”`;
+    return this.wasOut(a)
+      ? `The app marks ${title} as withdrawn at once and stops showing its message. It can’t be published again; write a corrected one if it is still needed.`
+      : `${title} was ${a.state === 'Approved' ? 'approved but ' : ''}never published, so no resident has seen it and nothing changes in the app. It can’t be published after this; write a corrected one if it is still needed.`;
+  }
+  /** What an ended advisory means for residents, and who writes the next one when this person can't. */
+  endedNote(a: CanonicalAlert) {
+    if (a.state === 'Superseded') return 'Replaced by the newer advisory.';
+    return (
+      (this.wasOut(a) ? 'Residents no longer see it as current.' : 'It was never published, so no resident saw it.') +
+      (this.permission('Edit advisory') ? '' : ' If it is still needed, someone who writes advisories can write a corrected one.')
+    );
   }
   /** "withdrawn" or "replaced", for the sentences about an ended advisory. */
   endedHow() {
@@ -1672,6 +1696,7 @@ export class LiveAlertsPage {
     if ((kind === 'approve' || kind === 'review') && approved && missing.length)
       return `Approved. Before publishing, add a follow-up for residents it can't reach in ${missing.join(', ')} (Coverage & outreach › Follow-up).`;
     if (kind === 'review' && approved) return NEXT_STEP['approve'];
+    if (kind === 'withdraw' && !this.wasOut(r.advisory)) return 'Withdrawn. It was never published, so no resident saw it.';
     if (kind === 'approve' && open && !approved)
       return 'Review recorded, but it is not approved yet. ' + (this.actionReason('approve') || 'Approve it again.');
     if (kind === 'publish' && (r.advisory.publication?.recipient_count ?? r.audience.known_registered_eligible) === 0)
@@ -1721,10 +1746,20 @@ export class LiveAlertsPage {
    * Compose filled in from it (`?replaces=<id>`). The server keeps no link between the two, so the link travels in the
    * address to the new advisory's page, which offers the old one's Replace once the new one is published.
    */
-  readonly replacing = signal<{ id: string; title: string; ended: boolean } | null>(null);
+  readonly replacing = signal<{ id: string; title: string; ended: boolean; how?: string } | null>(null);
   readonly replacingError = signal('');
   private replacesParam() {
     return (this.route.snapshot.queryParamMap?.get('replaces') ?? '').trim();
+  }
+  /** The query from an advisory to Compose for its replacement or a corrected one: the disaster it came from goes along. */
+  replaceQuery(id: string) {
+    return { ...this.disasterQuery(), replaces: id };
+  }
+  /** How an advisory ended, for the copy that starts from it: "was withdrawn (wrong barangay)". */
+  private howEnded(a: CanonicalAlert) {
+    if (a.state === 'Superseded') return 'was already replaced by a newer advisory';
+    const why = (a.withdrawal_reason ?? '').trim().replace(/[.\s]+$/, '');
+    return 'was withdrawn' + (why ? ` (${why})` : '');
   }
   /** The query from Compose to the advisory's page: the disaster it came from and the advisory it replaces. */
   reviewQuery() {
@@ -1741,7 +1776,8 @@ export class LiveAlertsPage {
       const old = await this.api.get(id, this.controller?.signal);
       if (epoch !== this.epoch) return;
       const c = old.advisory.content;
-      this.replacing.set({ id, title: c.title, ended: this.isEnded(old.advisory.state) });
+      const ended = this.isEnded(old.advisory.state);
+      this.replacing.set({ id, title: c.title, ended, ...(ended ? { how: this.howEnded(old.advisory) } : {}) });
       // The issue and expiry times are new; the staff-only sources older advisories carry are no longer asked.
       if (fill)
         this.draft.update((d) => ({
@@ -2014,6 +2050,30 @@ export class LiveAlertsPage {
       return;
     }
     this.ask.set(kind);
+  }
+  /**
+   * R5 (25 Dec 2026): "goes to the inbox of 214 residents" reads the same for one coast and for the whole town. The places
+   * are said in words before the number, for every kind of audience.
+   */
+  publishTo(b: AlertBundle) {
+    const c = b.advisory.content,
+      ids = c.community_ids;
+    if (c.audience === 'municipality_public') return 'the whole municipality';
+    // One the page hasn't read has no name to say: then only their number is certain.
+    const known = ids.every((id) => this.communities().some((x) => x.id === id)),
+      where = known ? this.barangaysOf(ids) : '';
+    return (
+      (known && ids.length <= 3 ? listed(ids.map((id) => this.communityName(id))) : `${num(ids.length)} communities`) +
+      (where ? `, in ${where}` : '')
+    );
+  }
+  /** The inboxes it reaches, after the places. An advisory for the whole municipality is also read without an account. */
+  publishReach(b: AlertBundle) {
+    const n = b.audience.known_registered_eligible;
+    return (
+      (n ? `goes to the app inbox of ${people(n)} now` : 'reaches no resident’s app inbox yet') +
+      (b.advisory.content.audience === 'municipality_public' ? ', and anyone can read it in the app without an account' : '')
+    );
   }
   /** The confirmed action; the dialog closes when it is sent. */
   confirmDecision() {
@@ -2642,9 +2702,13 @@ export class LiveAlertsPage {
     const barangay = this.communities().find((c) => c.id === id)?.barangay_id;
     return barangaysText((this.context()?.barangays ?? []).filter((x) => x.id === barangay).map((x) => x.name)) || 'its barangay';
   }
+  /** The barangays these communities are in, in words; '' when none is known. */
+  private barangaysOf(communityIds: string[]) {
+    const ids = new Set(communityIds.map((id) => this.communities().find((c) => c.id === id)?.barangay_id));
+    return barangaysText((this.context()?.barangays ?? []).filter((x) => ids.has(x.id)).map((x) => x.name));
+  }
   private audienceBarangays(b: AlertBundle) {
-    const ids = new Set(b.advisory.content.community_ids.map((id) => this.communities().find((c) => c.id === id)?.barangay_id));
-    return barangaysText((this.context()?.barangays ?? []).filter((x) => ids.has(x.id)).map((x) => x.name)) || 'the same barangays';
+    return this.barangaysOf(b.advisory.content.community_ids) || 'the same barangays';
   }
   communityName(id: string) {
     return this.communities().find((c) => c.id === id)?.name ?? 'Community ' + id + ' (load more to see the name)';

@@ -573,6 +573,15 @@ const FAQ_GROUPS: FaqGroup[] = [
         where: 'Advisories & alerts',
       },
       {
+        id: 'withdraw-wrong',
+        q: 'An advisory went out with a mistake. How do I take it back?',
+        a: [
+          'The words of a published advisory can’t be changed, so it is withdrawn and written again. Someone who can publish opens it on [[Advisories & alerts]], opens Withdraw or replace, writes the reason and presses Withdraw advisory. The app marks it as withdrawn at once and stops showing its message.',
+          'Then press Write a corrected one on the same page. It starts as a copy, so change only what was wrong, save it and send it for review as usual.',
+        ],
+        where: 'Advisories & alerts',
+      },
+      {
         id: 'targeting',
         q: 'How do I read community targeting?',
         a: [
