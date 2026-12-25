@@ -477,8 +477,10 @@ export class ReliefOperationDetailPage {
       this.op.set(c);
       if (!this.mayPlan()) {
         this.planDone.set('This operation was closed or changed meanwhile, so its plan can’t be changed any more.');
-        // Its closing report counts what was handed out: everything is read again, not only that it closed.
+        // Its closing report counts what was handed out: everything is read again, and until then nothing older stands in it.
         this.plan.set(null);
+        this.handed.set(null);
+        this.impact.set(null);
         void this.load();
         return;
       }
@@ -600,7 +602,9 @@ export class ReliefOperationDetailPage {
         families: s.handed_out,
         quantity: s.handed_out_quantity ?? null,
       })),
-      ...(c.sites?.length && !this.plan() ? { unread: this.planError() ? ('failed' as const) : ('reading' as const) } : {}),
+      ...(c.sites?.length && !this.plan()
+        ? { unread: this.busy() || this.planReading() ? ('reading' as const) : ('failed' as const) }
+        : {}),
     };
   }
   /** DR-48: a closed operation's closing report (none while it is open or a draft). */
@@ -732,6 +736,8 @@ export class ReliefOperationDetailPage {
     } catch (e) {
       // Edge matrix N22 (24 Dec 2026): a wrong or removed operation link says so, with a way back, not Try again.
       if (epoch === this.epoch && !controller.signal.aborted) {
+        // This reading cut off the count of an earlier one, which would say "Counting" for good.
+        this.handed.update((h) => (h === 'reading' ? 'failed' : h));
         if (e instanceof ApiError && (e.status === 404 || e.status === 400))
           this.missing.set('It may have been removed, or the link may be wrong.');
         else this.error.set(describeError(e));

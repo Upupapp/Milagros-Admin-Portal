@@ -97,7 +97,7 @@ export class ReliefPlanChange implements OnInit {
       if (kept > 0n) {
         held.set(siteKey(s), kept);
         // Packs of an item taken out of use can't be handed out any more: locked in, that row would stop every change.
-        if (items.some((i) => i.id === s.item_id)) holds.set(s.id, kept);
+        if (!items.length || items.some((i) => i.id === s.item_id)) holds.set(s.id, kept);
       }
     }
     return { out, held, holds };

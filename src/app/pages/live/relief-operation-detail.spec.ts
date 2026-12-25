@@ -878,6 +878,25 @@ describe('R6 (25 Dec 2026): the plan of an operation that is already running', (
     expect(y.api.closeImpact).toHaveBeenCalledTimes(2);
   });
 
+  it('26 Dec 2026: closed meanwhile, and then no signal: its closing report says what isn’t read, never the older figures', async () => {
+    const x = await setup({ op: { ...planned(), archived_at: null }, plan: early(), stock: stock('200') });
+    await until(
+      () => !!button(x.el, 'Change the plan'),
+      () => x.render(),
+    );
+    x.api.cycle.mockResolvedValueOnce({ ...planned(), version: 2, closed_at: '2026-12-25T01:00:00Z', status: 'closed' });
+    x.api.cycle.mockRejectedValue(new ApiError(0, 'NETWORK', 'x'));
+    press(x, 'Change the plan');
+    const figures = () => x.el.querySelector('#op-report .figs')?.textContent ?? '';
+    await until(
+      () => figures().includes('Could not be read'),
+      () => x.render(),
+    );
+    expect(figures()).toContain('Not counted');
+    // "0 families" stood there from the morning.
+    expect(figures()).not.toContain(' families');
+  });
+
   it('26 Dec 2026: an operation without a plan that was closed meanwhile says so; a reading that failed can be tried again', async () => {
     const x = await setup({ op: running(), stock: stock('200') });
     x.api.cycle.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x'));
