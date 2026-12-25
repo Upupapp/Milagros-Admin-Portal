@@ -46,6 +46,10 @@ describe('Sakuna FAQ content', () => {
     }
   });
 
+  it('names no practice screen: none is linked (live test, 25 Dec 2026)', () => {
+    expect(FAQ_ITEMS.map(({ item }) => [item.q, ...item.a, item.where].join(' ')).filter((t) => /practice/i.test(t))).toEqual([]);
+  });
+
   it('carries the notes the owner named', () => {
     const all = FAQ_ITEMS.map(({ item }) => item.a.join(' ')).join(' ');
     for (const note of [

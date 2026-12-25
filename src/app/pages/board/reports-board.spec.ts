@@ -134,7 +134,8 @@ describe('Reports & executive: Overview (API mode)', () => {
     await t.settle(() => !!t.main().querySelector('app-report-pop'));
     const details = words(t.main().querySelector('app-report-pop'));
     expect(details).toContain('Not in these figures: 1 release has no barangay recorded.');
-    expect(details).toContain('Relief stock is test data until the LGU confirms the stock records.');
+    expect(details).toContain('Stock counts are not final until the LGU confirms the stock records.');
+    expect(details).not.toContain('test data');
     // The last 90 days, every barangay in the person's access.
     expect(asked[0]).toMatch(/^\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d$/);
     // The Super Admin holds Export reports: Excel and PDF are offered, beside Print.
