@@ -1,4 +1,6 @@
-import { NavigationError } from '@angular/router';
+import { Location } from '@angular/common';
+import { inject } from '@angular/core';
+import { NavigationError, Router } from '@angular/router';
 
 /**
  * After a deploy, a tab opened on the previous build still asks for that build's page files, which no longer exist.
@@ -37,9 +39,29 @@ export function reloadForNewBuild(
   return true;
 }
 
-/** The router's error handler: a stale page file reloads the target address; anything else is left to the router. */
-export function handleStaleBuild(e: NavigationError): void {
-  if (isStaleBuildError(e.error)) reloadForNewBuild(e.url);
+/**
+ * The browser's Back or Forward to such a page: the browser already shows its address, and right after this the router goes
+ * back to the page that stays open (app.config.ts, "computed"), which would stop the load. For that moment the address
+ * carries no page number, so the router moves nothing; then the number is back and the page loads where it is, and Back and
+ * Forward still count right.
+ */
+function loadInPlace(at: Location, load: () => void) {
+  const url = at.path(true),
+    place = at.getState() as Record<string, unknown> | null;
+  at.replaceState(url, '', { ...place, ɵrouterPageId: undefined });
+  queueMicrotask(() => {
+    at.replaceState(url, '', place);
+    load();
+  });
+}
+
+/** The router's error handler: a stale page file loads the address asked for afresh; anything else is left to the router. */
+export function handleStaleBuild(e: NavigationError, deps: Parameters<typeof reloadForNewBuild>[1] & { reload?: () => void } = {}): void {
+  if (!isStaleBuildError(e.error)) return;
+  const at = inject(Location),
+    { reload = () => location.reload(), ...rest } = deps;
+  const byBrowser = inject(Router).currentNavigation()?.trigger === 'popstate';
+  reloadForNewBuild(e.url, byBrowser ? { ...rest, assign: () => loadInPlace(at, reload) } : rest);
 }
 
 function safeSession(): Storage | null {
