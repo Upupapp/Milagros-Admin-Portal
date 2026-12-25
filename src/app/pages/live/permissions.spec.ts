@@ -5,6 +5,8 @@ import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
 import { AdminPermissionsApi, PermissionCatalog, PermissionUserDetail, SavePermissionGrants } from '../../core/admin-permissions-api';
+import { accessSection } from '../../core/page-actions';
+import { setAction } from '../../core/permission-draft';
 import { LivePermissionsPage } from './permissions';
 
 const admin = (actions = ['View', 'Grant', 'Revoke']): Person => ({
@@ -91,8 +93,9 @@ async function setup(grant = true, revoke = true) {
   expect(page.target()?.id).toBe('target-user');
   return { fixture, page, api, current, signedIn, viewingAs, update, value };
 }
+/** As the tick list does it (its own rules are in grant-editor.spec.ts). */
 function addOpening(page: LivePermissionsPage) {
-  page.toggleAction(page.catalog()!.tabs[0]!, 'Relief & logistics', 'Declare opening stock');
+  page.draft.update((d) => setAction(d, accessSection(page.catalog()!.tabs[0]!), 'Relief & logistics', 'Declare opening stock', true));
 }
 function saved(body: SavePermissionGrants, version = 5): PermissionUserDetail {
   const user = target('target-user', 'target-person', version);
@@ -105,43 +108,6 @@ function saved(body: SavePermissionGrants, version = 5): PermissionUserDetail {
 describe('normal persisted permissions editor', () => {
   beforeEach(() => sessionStorage.clear());
   afterEach(() => sessionStorage.clear());
-
-  it('reviews other catalog functions without changing the loaded target, version or unsaved grants', async () => {
-    const { page, fixture, api } = await setup();
-    addOpening(page);
-    page.catalog.update((c) => ({
-      ...c!,
-      tabs: [
-        ...c!.tabs,
-        {
-          key: 'access',
-          label: 'Access control',
-          cluster: 'Administration',
-          lgu_only: true,
-          subs: [{ slug: 'permissions', label: 'Permissions' }],
-          actions: ['View', 'Grant', 'Revoke'],
-          item_groups: [],
-        },
-      ],
-    }));
-    const loaded = structuredClone(page.target()),
-      draft = structuredClone(page.draft());
-    page.reviewTab('access');
-    fixture.detectChanges();
-    expect(page.selectedTab()).toBe('access');
-    expect(page.target()).toEqual(loaded);
-    expect(page.draft()).toEqual(draft);
-    page.reviewTab('sakuna');
-    fixture.detectChanges();
-    expect(page.selectedTab()).toBe('sakuna');
-    expect(page.target()?.version).toBe(4);
-    expect(page.dirty()).toBe(true);
-    page.reviewTab('unregistered');
-    fixture.detectChanges();
-    expect(page.selectedTab()).toBe('sakuna');
-    expect(page.draft()).toEqual(draft);
-    expect(api.save).not.toHaveBeenCalled();
-  });
 
   it('edits only a separate draft until an explicit full-tree, scoped and versioned save', async () => {
     const { page, api, update } = await setup();
@@ -265,9 +231,6 @@ describe('normal persisted permissions editor', () => {
     const { page, api } = await setup(true, false);
     addOpening(page);
     expect(page.saveAllowed()).toBe(true);
-    const widened = structuredClone(page.draft());
-    page.toggleAction(page.catalog()!.tabs[0]!, 'Relief & logistics', 'View');
-    expect(page.draft()).toEqual(widened);
     page.draft.update((d) => ({ ...d, scope: [] }));
     expect(page.saveAllowed()).toBe(false);
     await page.save();
@@ -281,9 +244,6 @@ describe('normal persisted permissions editor', () => {
     page.toggleBarangay('a-id', 'A');
     expect(page.draft().scope).toEqual([]);
     expect(page.saveAllowed()).toBe(true);
-    const narrowed = structuredClone(page.draft());
-    addOpening(page);
-    expect(page.draft()).toEqual(narrowed);
     page.draft.update((d) => ({
       ...d,
       tabs: { sakuna: { subs: ['relief-and-logistics'], items: { 'Relief & logistics': ['View', 'Declare opening stock'] } } },

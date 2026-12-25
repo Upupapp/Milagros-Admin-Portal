@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DidNote } from '../../core/did-note';
 import { displayLabel } from '../../core/display-text';
 import { FormsModule } from '@angular/forms';
@@ -10,22 +10,12 @@ import { ApiError, describeError } from '../../core/api-client';
 import {
   AdminPermissionsApi,
   PermissionCatalog,
-  PermissionCatalogTab,
   PermissionUser,
   PermissionUserDetail,
   SavePermissionGrants,
 } from '../../core/admin-permissions-api';
-import {
-  GrantDraft,
-  permissionDiff,
-  catalogueUnknowns,
-  withoutUnknowns,
-  changePermissionAction,
-  changePermissionSub,
-  changePermissionTab,
-} from '../../core/permission-draft';
+import { GrantDraft, permissionDiff, catalogueUnknowns, withoutUnknowns } from '../../core/permission-draft';
 import { plainKey } from '../../core/plain-words';
-import { sidebarPlace } from '../../core/resident-groups';
 import { dateTime } from '../../core/dates';
 import { Toasts } from '../../core/toast';
 import { tabByKey } from '../../core/nav';
@@ -84,8 +74,6 @@ export class LivePermissionsPage {
   readonly access = inject(AccessService);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute);
-  private host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private injector = inject(Injector);
   readonly catalog = signal<PermissionCatalog | null>(null);
   readonly users = signal<PermissionUser[]>([]);
   readonly cursor = signal<string | null>(null);
@@ -120,7 +108,6 @@ export class LivePermissionsPage {
   readonly editable = computed(() =>
     this.users().filter((u) => !u.super_admin && u.person_id !== this.access.signedIn()?.id && u.person_id !== this.access.current().id),
   );
-  readonly tab = computed(() => this.catalog()?.tabs.find((t) => t.key === this.selectedTab()) ?? null);
   readonly changes = computed(() => {
     const t = this.target();
     return t ? permissionDiff({ scope: t.scope, tabs: t.person.tabs }, this.draft()) : { added: [], removed: [] };
@@ -242,8 +229,6 @@ export class LivePermissionsPage {
     this.latest.set(null);
     this.conflict.set(false);
     this.requiresReadback.set(false);
-    if (!this.catalog()?.tabs.some((t) => t.key === this.selectedTab()))
-      this.selectedTab.set(this.catalog()?.tabs.find((t) => !!user.person.tabs[t.key])?.key ?? this.catalog()?.tabs[0]?.key ?? '');
   }
   async load() {
     if (this.busy() || this.writing()) return;
@@ -348,41 +333,11 @@ export class LivePermissionsPage {
       can(this.access.current(), 'access', 'Permissions', on ? 'Revoke' : 'Grant')
     );
   }
-  tabCount(user: PermissionUserDetail) {
-    return Object.keys(user.person.tabs).length;
-  }
-  reviewTab(key: string) {
-    if (!this.catalog()?.tabs.some((t) => t.key === key)) return;
-    this.selectedTab.set(key);
-    afterNextRender(
-      () => {
-        const section = this.host.nativeElement.querySelector<HTMLElement>('#permission-functions');
-        section?.focus({ preventScroll: true });
-        section?.scrollIntoView({ behavior: 'auto', block: 'start' });
-      },
-      { injector: this.injector },
-    );
-  }
-  toggleTab(tab: PermissionCatalogTab) {
-    if (this.canToggle(!!this.draft().tabs[tab.key])) this.edit((d) => changePermissionTab(d, tab));
-    this.selectedTab.set(tab.key);
-  }
-  toggleSub(tab: PermissionCatalogTab, slug: string) {
-    if (this.canToggle(this.draft().tabs[tab.key]?.subs.includes(slug) ?? false)) this.edit((d) => changePermissionSub(d, tab, slug));
-  }
-  toggleAction(tab: PermissionCatalogTab, item: string, action: string) {
-    if (this.canToggle(this.hasAction(tab.key, item, action))) this.edit((d) => changePermissionAction(d, tab, item, action));
-  }
-  hasAction(tab: string, item: string, action: string) {
-    return this.draft().tabs[tab]?.items[item]?.includes(action) ?? false;
-  }
-  /** Where a sub function sits in the sidebar when that differs from its name (Residents, owner 23 Nov 2026); grants still name the sub function. */
-  place(tab: string, slug: string) {
-    return sidebarPlace(tab, slug);
-  }
-  groups(tab: PermissionCatalogTab) {
-    return tab.item_groups.length ? tab.item_groups : [{ group: 'Functions', items: tab.subs.map((s) => s.label) }];
-  }
+  /** The access as it is saved now, for the tick list. */
+  protected readonly savedAccess = computed<GrantDraft | null>(() => {
+    const t = this.target();
+    return t ? { scope: t.scope, tabs: t.person.tabs } : null;
+  });
   scopeLGU(whole: boolean) {
     if (this.canToggle(this.draft().scope === 'lgu')) this.edit((d) => ({ ...structuredClone(d), scope: whole ? 'lgu' : [] }));
   }
@@ -399,20 +354,6 @@ export class LivePermissionsPage {
         return next;
       });
   }
-  describe(atom: string) {
-    const known = this.knownAtom(atom);
-    if (!known) return this.goneText(atom) + ' (no longer in the portal)';
-    const parts = atom.split(':'),
-      kind = parts.shift(),
-      key = parts.shift() ?? '',
-      tab = this.catalog()?.tabs.find((t) => t.key === key);
-    if (kind === 'scope') return key === 'lgu' ? 'Scope: whole LGU' : 'Scope: ' + key;
-    const tabLabel = displayLabel(tab?.label ?? key);
-    if (kind === 'tab') return tabLabel;
-    if (kind === 'sub') return tabLabel + ' · ' + displayLabel(tab?.subs.find((s) => s.slug === parts.join(':'))?.label ?? parts.join(':'));
-    const action = parts.pop();
-    return tabLabel + ' · ' + displayLabel(parts.join(':')) + ' · ' + displayLabel(action ?? '');
-  }
   /** Whether an access line names a section, page and action the portal still lists. */
   protected knownAtom(atom: string) {
     const [kind, key = '', ...rest] = atom.split(':'),
@@ -424,13 +365,6 @@ export class LivePermissionsPage {
     const items = tab.item_groups.length ? tab.item_groups.flatMap((g) => g.items) : tab.subs.map((s) => s.label);
     rest.pop();
     return items.includes(rest.join(':'));
-  }
-  private goneText(atom: string) {
-    const [kind, key = '', ...rest] = atom.split(':'),
-      tabLabel = displayLabel(this.catalog()?.tabs.find((t) => t.key === key)?.label ?? key);
-    if (kind === 'tab') return tabLabel;
-    if (kind === 'act') rest.pop();
-    return tabLabel + ' › ' + displayLabel(rest.join(':'));
   }
   /** Saved access the list no longer has, in words: "Tulong › SYNTHETIC Relief Rehearsal 20261103 R2", never its key. */
   unknownText(atom: string) {
@@ -445,13 +379,6 @@ export class LivePermissionsPage {
       return tabLabel + ' › ' + displayLabel(rest.join(':')) + ' › ' + displayLabel(action);
     }
     return atom;
-  }
-  /** Staff chose to remove what the list no longer has; it shows under "Take access away" and is saved only with Save. */
-  dropUnknowns() {
-    const c = this.catalog();
-    if (!c || !this.unknowns().length) return;
-    this.edit((d) => withoutUnknowns(d, c));
-    this.notice.set('Removed from the draft. Review step 4, then save.');
   }
   discard() {
     const user = this.target();

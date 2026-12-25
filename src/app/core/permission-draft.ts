@@ -1,5 +1,6 @@
 import type { Scope, TabGrant } from './access';
 import type { PermissionCatalog, PermissionCatalogTab } from './admin-permissions-api';
+import { AccessSection, hasPage } from './page-actions';
 
 export interface GrantDraft {
   scope: Scope;
@@ -86,48 +87,107 @@ export function withoutUnknowns(draft: GrantDraft, catalog: PermissionCatalog): 
   return next;
 }
 
-export function changePermissionAction(draft: GrantDraft, tab: PermissionCatalogTab, item: string, action: string): GrantDraft {
-  const next = structuredClone(draft),
-    grant = next.tabs[tab.key];
-  if (!grant || !itemsOf(tab).includes(item) || !tab.actions.includes(action)) return next;
-  const old = grant.items[item] ?? [];
-  const actions = old.includes(action)
-    ? action === 'View'
-      ? []
-      : old.filter((value) => value !== action)
-    : [...new Set([...old, action, 'View'])];
-  if (actions.length) grant.items[item] = actions;
-  else delete grant.items[item];
-  if (tab.item_groups.length === 0) {
-    const slug = tab.subs.find((sub) => sub.label === item)?.slug;
-    if (slug && actions.length && !grant.subs.includes(slug)) grant.subs.push(slug);
-    if (slug && !actions.length) grant.subs = grant.subs.filter((value) => value !== slug);
-  }
-  if (grant.subs.length === 0) delete next.tabs[tab.key];
-  return next;
+/**
+ * The rules of the tick list (owner's polish of Administration, 26 Dec 2026), one place for people and for roles. A
+ * section is what `core/page-actions.ts` offers of it; `saved` is what a tick brings back, as a rule the access as it is
+ * saved now. What someone has and the list doesn't offer (a page that isn't in the portal yet) is never touched by a tick
+ * beside it.
+ */
+type Saved = Pick<GrantDraft, 'tabs'> | null;
+const unique = (...lists: readonly string[][]) => [...new Set(lists.flat())];
+const hasAnyPage = (section: AccessSection, tabs: Record<string, TabGrant>) => section.pages.some((p) => hasPage(section, p, tabs));
+const needsOf = (section: AccessSection, item: string, action: string): readonly string[] =>
+  (section.pages.find((p) => p.item === item)?.actions ?? section.rowActions).find((a) => a.key === action)?.needs ?? [];
+
+/** A section given anew keeps what it already had saved outside the ticks shown; with `rows`, its documents too. */
+function fresh(section: AccessSection, saved: Saved, rows: boolean): TabGrant {
+  const was = saved?.tabs[section.key];
+  if (!was) return { subs: [], items: {} };
+  const row = (item: string) => section.rows.some((g) => g.items.some((i) => i.key === item));
+  return {
+    subs: was.subs.filter((s) => !section.pages.some((p) => p.slug === s)),
+    items: Object.fromEntries(
+      Object.entries(was.items)
+        .filter(([item]) => !section.pages.some((p) => p.item === item) && (rows || !row(item)))
+        .map(([item, actions]) => [item, [...actions]]),
+    ),
+  };
 }
 
-export function changePermissionSub(draft: GrantDraft, tab: PermissionCatalogTab, slug: string): GrantDraft {
+/**
+ * Ticks or unticks a page. Ticked again, it has the actions it was saved with. Without its last page a section is gone
+ * with everything in it; where only pages were saved that aren't in the portal yet, it goes back to those.
+ */
+export function setPage(draft: GrantDraft, section: AccessSection, slug: string, on: boolean, saved: Saved = null): GrantDraft {
   const next = structuredClone(draft),
-    grant = next.tabs[tab.key],
-    sub = tab.subs.find((sub) => sub.slug === slug);
-  if (!grant || !sub) return next;
-  const on = grant.subs.includes(slug);
-  grant.subs = on ? grant.subs.filter((value) => value !== slug) : [...grant.subs, slug];
-  if (tab.item_groups.length === 0) {
-    if (on) delete grant.items[sub.label];
-    else if (!grant.items[sub.label]?.length) grant.items[sub.label] = ['View'];
+    page = section.pages.find((p) => p.slug === slug),
+    was = saved?.tabs[section.key];
+  if (!page) return next;
+  if (on) {
+    const grant = (next.tabs[section.key] ??= fresh(section, saved, true));
+    if (!grant.subs.includes(slug)) grant.subs.push(slug);
+    if (page.item)
+      grant.items[page.item] = unique(['View'], grant.items[page.item] ?? [], was?.subs.includes(slug) ? (was.items[page.item] ?? []) : []);
+    return next;
   }
-  if (grant.subs.length === 0) delete next.tabs[tab.key];
-  return next;
+  const grant = next.tabs[section.key];
+  if (!grant) return next;
+  grant.subs = grant.subs.filter((s) => s !== slug);
+  if (page.item) delete grant.items[page.item];
+  return hasAnyPage(section, next.tabs) ? next : setSection(next, section, null, saved);
 }
 
-export function changePermissionTab(draft: GrantDraft, tab: PermissionCatalogTab): GrantDraft {
+/**
+ * Ticks or unticks one action of a page or of a document. Doing anything lets them open it, so View and the page are
+ * ticked with it, and what the action only works with; unticking one of those takes the action off too.
+ */
+export function setAction(
+  draft: GrantDraft,
+  section: AccessSection,
+  item: string,
+  action: string,
+  on: boolean,
+  saved: Saved = null,
+): GrantDraft {
+  const page = section.pages.find((p) => p.item === item),
+    row = section.rows.some((g) => g.items.some((i) => i.key === item)),
+    offered = page ? page.actions : section.rowActions;
+  if (page && action === 'View') return setPage(draft, section, page.slug, on, saved);
   const next = structuredClone(draft);
-  if (next.tabs[tab.key]) delete next.tabs[tab.key];
-  else if (tab.subs.length) {
-    const first = tab.subs[0]!;
-    next.tabs[tab.key] = { subs: [first.slug], items: tab.item_groups.length ? {} : { [first.label]: ['View'] } };
+  if ((!page && !row) || !offered.some((a) => a.key === action)) return next;
+  if (on) {
+    const grant = (next.tabs[section.key] ??= fresh(section, saved, false));
+    if (page && !grant.subs.includes(page.slug)) grant.subs.push(page.slug);
+    // A document is opened from a page: the first one lists them all.
+    const first = section.pages[0];
+    if (row && first && !hasAnyPage(section, next.tabs)) grant.subs.push(first.slug);
+    grant.items[item] = unique(['View'], grant.items[item] ?? [], [...needsOf(section, item, action)], [action]);
+    return next;
   }
+  const grant = next.tabs[section.key],
+    had = grant?.items[item];
+  if (!grant || !had) return next;
+  if (action === 'View') delete grant.items[item];
+  else grant.items[item] = had.filter((a) => a !== action && !needsOf(section, item, a).includes(action));
+  return next;
+}
+
+/** The same action for several documents at once. */
+export const setActions = (
+  draft: GrantDraft,
+  section: AccessSection,
+  items: readonly string[],
+  action: string,
+  on: boolean,
+  saved: Saved = null,
+): GrantDraft => items.reduce((d, item) => setAction(d, section, item, action, on, saved), draft);
+
+/** Takes a whole section away (null), down to the pages saved that aren't in the portal yet, or puts it back as `grant` says. */
+export function setSection(draft: GrantDraft, section: AccessSection, grant: TabGrant | null, saved: Saved = null): GrantDraft {
+  const next = structuredClone(draft),
+    was = saved?.tabs[section.key];
+  if (grant) next.tabs[section.key] = structuredClone(grant);
+  else if (was && !hasAnyPage(section, saved.tabs)) next.tabs[section.key] = structuredClone(was);
+  else delete next.tabs[section.key];
   return next;
 }
