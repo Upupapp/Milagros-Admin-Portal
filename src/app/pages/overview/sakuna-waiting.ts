@@ -431,16 +431,20 @@ export class WaitingReader extends ListReader<WaitingKind, WaitingRow> {
   private async readDamage(s: AbortSignal): Promise<DamageRead> {
     const open = await this.damageDisasters();
     const reports: DamageRead['reports'] = [];
-    let unread = 0;
+    let unread = 0,
+      why: unknown;
     for (const d of open.slice(0, 5)) {
       try {
         // A completed disaster takes no corrected report any more, so only the ones to validate are listed for it.
         for (const a of await allDamageAssessments(this.damageApi, d.id, s))
           if (d.state !== 'completed' || a.status === 'submitted') reports.push({ a, disaster: d.name });
-      } catch {
+      } catch (e) {
         unread++;
+        why = e;
       }
     }
+    // None could be read: the lists didn't answer. As an empty answer it took away the reports already on the screen.
+    if (unread && unread === Math.min(open.length, 5)) throw why;
     const note = [
       open.length > 5 ? 'only the first 5 disasters were read' : '',
       unread ? plural(unread, 'disaster’s reports', 'disasters’ reports') + ' could not be read' : '',

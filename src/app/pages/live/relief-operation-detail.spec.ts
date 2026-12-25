@@ -135,6 +135,8 @@ async function setup(
     edit?: (id: string, body: { expected_version: number; client_uuid: string; data: ReliefCycle }) => Promise<ReliefCycle>;
     /** The address's query (`?plan=1`). */
     query?: Record<string, string>;
+    /** The warehouses assigned to this person; left out for the Super Admin's "all of them". */
+    assigned?: string[];
   } = {},
 ) {
   const who = { ...person(opts.actions ?? ['View', 'Manage relief catalogue']), superAdmin: !!opts.superAdmin };
@@ -156,6 +158,7 @@ async function setup(
     closeImpact: opts.impactFails ? vi.fn().mockRejectedValue(new ApiError(500, 'INTERNAL', 'x')) : vi.fn().mockResolvedValue(impact),
     cyclePlan: vi.fn().mockResolvedValue(opts.plan ?? planRead('200')),
     context: vi.fn().mockResolvedValue({
+      warehouse_ids: opts.assigned ?? null,
       inventory: {
         warehouses: [{ id: W_A, version: 1, office_id: 'office', name: 'Sample warehouse A', barangay_id: TAWAD }],
         items: [{ id: ITEM, version: 1, office_id: 'office', name: 'Family food pack', unit_code: 'pack', precision: 0, active: true }],
@@ -742,6 +745,51 @@ describe('R6 (25 Dec 2026): the plan of an operation that is already running', (
     );
     expect(x.el.textContent).toContain('has only 50');
     expect(x.el.textContent).not.toContain('Packs already handed out count in it too');
+  });
+
+  it('25 Dec 2026: Refresh while the plan is open doesn’t let it be saved over a colleague’s rows', async () => {
+    const x = await setup({
+      op: planned(),
+      plan: served(),
+      stock: stock('50'),
+      edit: async (_id, b) => {
+        if (b.expected_version !== 2) throw new ApiError(409, 'VERSION_CONFLICT', 'x');
+        return cycle({ ...b.data, version: 3 });
+      },
+      query: { plan: '1' },
+    });
+    await opened(x);
+    type(x, 'Hand out from, row 2', '2026-12-28');
+    x.api.cycle.mockResolvedValue({ ...planned(), version: 2 });
+    x.el.querySelector<HTMLButtonElement>('[aria-label="Refresh"]')!.click();
+    await until(
+      () => x.api.cycle.mock.calls.length === 2 && !x.fixture.componentInstance.busy(),
+      () => x.render(),
+    );
+    press(x, 'Save the plan');
+    await until(
+      () => x.render().includes('Someone else changed this operation while you worked'),
+      () => x.render(),
+    );
+    expect(x.api.editCycle.mock.calls[0]![1].expected_version).toBe(1);
+  });
+
+  it('25 Dec 2026: someone with no warehouse of their own reads whom to ask, not a plan they can’t save', async () => {
+    const none = (x: Awaited<ReturnType<typeof setup>>) =>
+      until(
+        () => x.render().includes('Ask the Super Admin.'),
+        () => x.render(),
+      );
+    for (const op of [planned(), running()]) {
+      const x = await setup({ op, plan: served(), stock: stock('50'), assigned: [] });
+      await none(x);
+      expect(x.el.textContent).toContain(
+        'You aren’t assigned to a warehouse yet, so you can’t ' + (op.sites?.length ? 'change' : 'plan') + ' this',
+      );
+      expect(button(x.el, 'Change the plan')).toBeUndefined();
+      expect(button(x.el, 'Plan by barangay')).toBeUndefined();
+      TestBed.resetTestingModule();
+    }
   });
 
   it('says that nothing was saved and why, and sends a save whose answer was lost again as it was', async () => {

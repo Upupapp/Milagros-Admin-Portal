@@ -607,6 +607,18 @@ describe('FI-29 Waiting for me', () => {
       ]);
       expect(r.hrefs()).toContain('/sakuna/damage-and-needs/review/r-d0');
     });
+    it('a line that drops later leaves the damage reports of the last read, and says since when', async () => {
+      const a = apis(),
+        r = await renderList(ADMIN, a),
+        before = r.items();
+      expect(before).toContain('Barangay Tawad · Sample Typhoon');
+      a.damage.list.mockRejectedValue(new ApiError(0, 'NETWORK', 'x'));
+      expect(await r.f.componentInstance.reader.again()).toBe(false);
+      r.f.detectChanges();
+      expect(r.items()).toEqual(before);
+      expect(r.el.textContent).toContain('Could not update since ');
+      expect(Array.from(r.el.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Try again')).toBe(true);
+    });
     it('open disasters that could not be read are a list that could not be read, not a town without reports', async () => {
       const a = apis();
       a.pinned.open.mockRejectedValue(new ApiError(0, 'NETWORK', 'x'));

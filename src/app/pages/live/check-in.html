@@ -122,7 +122,7 @@
             <div class="sec two">
               @if (centreId()) {
                 <label class="field">Room<span class="req-mark" aria-hidden="true">*</span><select name="ci-room" aria-required="true" [disabled]="recording() || !rooms().length" [ngModel]="room()?.id ?? ''" (ngModelChange)="chooseRoom($event)">
-                  @if (!room()) { <option value="">{{ !picked().length ? 'Tick who is here first' : reading() ? 'Reading the rooms…' : roomsUnread() ? 'The rooms couldn’t be read' : 'No room can take them' }}</option> }
+                  @if (!room()) { <option value="">{{ !picked().length ? 'Tick who is here first' : reading() ? 'Reading the rooms…' : roomsUnread() ? (pending() ? 'Check what was saved first' : 'The rooms couldn’t be read') : 'No room can take them' }}</option> }
                   @for (r of rooms(); track r.id) { <option [value]="r.id" [disabled]="r.off">{{ roomLabel(r) }}</option> }
                 </select></label>
               } @else {
@@ -141,7 +141,7 @@
             <!-- Test matrix S6.10 (25 Dec 2026): a room that lacks help someone needs, or places for everyone ticked, can't be picked (the server refuses it); the room chosen earlier was, so say which room is used instead. -->
             @if (roomWarning(); as warn) { <p class="note warn" role="status">{{ warn }}</p> }
             <!-- 25 Dec 2026: the reason is in the line at the end of the form. -->
-            @if (roomsUnread()) { <div class="row"><button type="button" class="btn small" (click)="checkRooms()">Check again</button></div> }
+            @if (roomsUnread() && !pending()) { <div class="row"><button type="button" class="btn small" (click)="checkRooms()">Check again</button></div> }
             @if (noRoom(); as why) { <p class="note bad" role="status">{{ why }}</p>
               <!-- FA-2 (25 Dec 2026): while a relative's center is not in order no center takes the rest, so none is offered: the ways out are shown instead. -->
               <div class="row">

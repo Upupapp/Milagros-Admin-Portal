@@ -1929,6 +1929,20 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
         ['Open the after-action report', '/sakuna/reports-and-executive/library?snapshot=ocd'],
       ]);
     });
+    it('one that may not be the final one can be opened and made anew', async () => {
+      const s = await finals({ ended_on: '2026-09-28' });
+      s.reports.list.mockResolvedValue({
+        items: [{ id: 'dswd', created_at: '2026-09-29T02:00:00Z', manifest: { kind: 'evacuation' } }],
+        next_cursor: null,
+      });
+      await (s.page as unknown as { loadSaved: () => Promise<void> }).loadSaved();
+      const row = Array.from(s.card().querySelectorAll('li'))[1]!;
+      expect(row.textContent).toContain('If not, make a new one.');
+      expect(Array.from(row.querySelectorAll('a')).map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
+        ['Open the evacuation & relief report', '/sakuna/reports-and-executive/library?snapshot=dswd'],
+        ['Make the evacuation & relief report', '/sakuna/reports-and-executive/library?make=evacuation&event=d1'],
+      ]);
+    });
     it('says so when it can’t know: after a failed read with Try again, and with one barangay’s access', async () => {
       const s = await finals();
       s.reports.list.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));

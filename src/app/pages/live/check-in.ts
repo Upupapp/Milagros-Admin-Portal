@@ -1073,6 +1073,8 @@ export class CheckInPage {
   }
   /** An approval may be back, or a place free, since the rooms were read. */
   checkRooms() {
+    // The family changed and couldn't be read again: no room is read until it is, so the family is read first.
+    if (this.model.conflict()) return void this.readAgain([...this.picked()]);
     this.inPerson.set(false);
     this.problem.set('');
     this.readRooms(0);

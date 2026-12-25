@@ -132,6 +132,20 @@ describe('relief plan (stage C, 21 Dec 2026)', () => {
     );
   });
 
+  it('25 Dec 2026: a saved row from a warehouse not assigned to this person is left as it is; a removed one is chosen again', () => {
+    const free = new Map([[planKey(W_A, ITEM), 200n]]),
+      theirs = row({ warehouse_id: '00000000-0000-4000-8000-0000000000f8', planned_quantity: '900' }),
+      gone = row({ warehouse_id: '00000000-0000-4000-8000-0000000000f9' }),
+      mine = row({ barangay_id: BARA }),
+      known = { ...look, known: new Set([W_A, W_B, gone.warehouse_id]) };
+    expect(planProblem([theirs, mine], free, known)).toBe('');
+    expect(planProblem([theirs, mine], free, { ...known, items: [] })).toContain('Bara: choose what is handed out.');
+    expect(planProblem([gone], free, known)).toBe('Tawad: choose the warehouse the goods come from.');
+    // The server takes a barangay's item once, whichever warehouse gives it.
+    expect(planProblem([theirs, row()], free, known)).toBe('Tawad has Family food pack twice. Keep one row for it.');
+    expect(planProblem([theirs], free, { ...known, known: undefined })).toContain('choose the warehouse');
+  });
+
   it('sends hand-out days as Manila day bounds and reads them back as the same days', () => {
     const [site] = toSites([row({ planned_quantity: ' 20 ', from: '2026-12-22', to: '2026-12-23' })]);
     expect(site).toMatchObject({ planned_quantity: '20', starts_at: '2026-12-21T16:00:00.000Z', ends_at: '2026-12-23T15:59:00.000Z' });

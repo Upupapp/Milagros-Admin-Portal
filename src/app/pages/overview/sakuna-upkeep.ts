@@ -250,11 +250,13 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
     const all = await Promise.all(
       open.slice(0, 5).map((d) =>
         this.disasters.teams(d.id, s).then(
-          (t) => ({ d, t }),
-          () => ({ d, t: null }),
+          (t) => ({ d, t, why: null as unknown }),
+          (why: unknown) => ({ d, t: null, why }),
         ),
       ),
     );
+    // None could be read: the list didn't answer. As an empty answer it took away the centers already on the screen.
+    if (all.length && all.every((x) => !x.t)) throw all.at(-1)!.why;
     const rows: UpkeepRow[] = [];
     for (const { d, t } of all)
       for (const c of t?.centres ?? []) {

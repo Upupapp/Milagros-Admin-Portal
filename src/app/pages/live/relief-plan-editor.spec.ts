@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { until } from '../../../testing/until';
 import { PlanStock, type PlanRow } from '../../core/relief-plan';
 import type { ReliefApi } from '../../core/relief-api';
 import type { ReliefStockApi, StockLot } from '../../core/relief-stock-api';
@@ -152,6 +153,37 @@ describe('Free to give now, at the top of the distribution plan (Ella, 22 Dec 20
     expect(useKit().disabled).toBe(true);
     editor.use(W_A, KIT);
     expect(editor.rows()).toHaveLength(3);
+  });
+
+  it('25 Dec 2026: a row from a warehouse not assigned to this person stays as it is, and Use and Add leave it alone', async () => {
+    const theirs = row({ warehouse_id: '00000000-0000-4000-8000-0000000000f8', planned_quantity: '900' }),
+      { editor, el, fixture } = await setup([theirs]);
+    const box = (label: string) => el.querySelector<HTMLSelectElement>(`[aria-label="${label}, row 1"]`)!;
+    for (const label of ['Barangay', 'Warehouse', 'Item', 'Quantity', 'Hand out from', 'Hand out to'])
+      expect(box(label).disabled, label).toBe(true);
+    await until(
+      () => box('Warehouse').selectedOptions[0]?.text === 'A warehouse not assigned to you',
+      () => fixture.detectChanges(),
+    );
+    expect(el.querySelector('[aria-label="Remove row 1"]')).toBeNull();
+    expect(el.textContent).toContain('This row stays as it is. The Super Admin can change it.');
+    expect(el.querySelector('.prow .num')!.textContent).toBe('–');
+    editor.use(W_A, KIT);
+    expect(editor.rows()).toHaveLength(2);
+    expect(editor.rows()[0]).toEqual(theirs);
+    editor.rows.set([theirs]);
+    editor.add();
+    expect(editor.rows()[1]).toMatchObject({ warehouse_id: '', item_id: '' });
+  });
+
+  it('25 Dec 2026: Use leaves a row that already gave out packs, whose warehouse was removed since', async () => {
+    const served = row({ warehouse_id: W_GONE }),
+      { editor, fixture } = await setup([served]);
+    fixture.componentRef.setInput('out', new Map([[served.id, 20n]]));
+    fixture.detectChanges();
+    editor.use(W_A, KIT);
+    expect(editor.rows()).toHaveLength(2);
+    expect(editor.rows()[0]).toEqual(served);
   });
 
   it('Use also fills a row that still names a removed warehouse', async () => {

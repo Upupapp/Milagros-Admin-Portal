@@ -2283,7 +2283,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       const { fixture, el, page } = await render(['View', 'Respond'], team(long), 'response', '#cl-people');
       const asks = () => el.querySelector('.sofar .note.warn')?.textContent ?? '';
       expect(asks()).toBe('The team asks for more help, 12 min ago: ' + long);
-      expect(page.stepLine('response')).toMatch(/^The team asks for more help: “Sample: 2 more boats.*…”\. Post an Update once help/);
+      // What the team asks for stands once in the card.
+      expect(page.stepLine('response')).toBe('Post an Update once help is arranged.');
       expect(el.textContent).not.toContain('Call the command desk too.');
       Array.from(el.querySelectorAll<HTMLButtonElement>('button[role="radio"]'))
         .find((b) => b.textContent!.trim() === 'Escalate')!

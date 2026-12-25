@@ -247,12 +247,16 @@ import { printSheet } from '../../core/print';
                 <span class="rhint">{{ c.sites!.length }} {{ c.sites!.length === 1 ? 'barangay row' : 'barangay rows' }}</span>
               }
               <!-- R6 (25 Dec 2026): needs that come in once it runs go into its plan, not into a second operation. -->
-              @if (mayPlan() && planReady() && !planning()) {
+              @if (mayPlan() && planReady() && !planning() && !unassigned()) {
                 <button type="button" class="btn small" (click)="openPlan()">{{ c.sites?.length ? 'Change the plan' : 'Plan by barangay' }}</button>
               }
             </div>
             @if (planDone()) {
               <p class="rnote" role="status">{{ planDone() }}</p>
+            }
+            <!-- 25 Dec 2026: someone with no warehouse of their own got empty boxes and a plan they could never save. -->
+            @if (mayPlan() && unassigned() && !planning()) {
+              <p class="rnote" role="status">You aren’t assigned to a warehouse yet, so you can’t {{ c.sites?.length ? 'change this plan' : 'plan this by barangay' }}. Ask the Super Admin.</p>
             }
             @if (planning() && mayPlan()) {
               <app-relief-plan-change [op]="c" [plan]="plan()" (saved)="planSaved($event)" (cancelled)="closePlan()" (again)="planAgain()" />
@@ -406,7 +410,7 @@ export class ReliefOperationDetailPage {
         id: s.id,
         barangay: names.get(s.barangay_id) ?? 'A barangay',
         days: days.get(s.id) ?? '',
-        warehouse: inv?.warehouses.find((w) => w.id === s.warehouse_id)?.name ?? 'A warehouse',
+        warehouse: inv?.warehouses.find((w) => w.id === s.warehouse_id)?.name ?? 'A warehouse not assigned to you',
         warehouseId: s.warehouse_id,
         item: inv?.items.find((i) => i.id === s.item_id)?.name ?? 'An item',
         // Beginner-clear pass (22 Dec 2026): "100 packs", and each figure says what it counts (families, packs).
@@ -432,6 +436,8 @@ export class ReliefOperationDetailPage {
   });
   /** The plan was read, so the rows whose packs already left the warehouse are known. */
   protected readonly planReady = computed(() => !this.op()?.sites?.length || !!this.plan());
+  /** This person has no warehouse assigned (the Super Admin's list is null: all of them). */
+  protected readonly unassigned = signal(false);
   readonly planning = signal(false);
   /** What Save the plan just did, in words. */
   readonly planDone = signal('');
@@ -580,7 +586,8 @@ export class ReliefOperationDetailPage {
       if (!this.planAsked() || !this.mayPlan() || !this.planReady()) return;
       untracked(() => {
         this.planAsked.set(false);
-        this.openPlan();
+        if (this.unassigned()) revealPart(this.host, this.injector, '#op-plan');
+        else this.openPlan();
       });
     });
     let shown = false;
@@ -602,6 +609,7 @@ export class ReliefOperationDetailPage {
       const [plan, ctx] = await Promise.all([this.api.cyclePlan(this.id, signal), this.api.context(signal)]);
       if (epoch !== this.epoch) return;
       this.stockNames.set(ctx.inventory ?? null);
+      this.unassigned.set(ctx.warehouse_ids?.length === 0);
       this.plan.set(plan);
     } catch (e) {
       if (epoch === this.epoch && !signal.aborted)
@@ -660,6 +668,11 @@ export class ReliefOperationDetailPage {
           () => undefined,
         );
       if (c.sites?.length) void this.readPlan(epoch, controller.signal);
+      else if (this.mayPlan())
+        void this.api.context(controller.signal).then(
+          (x) => epoch === this.epoch && this.unassigned.set(x.warehouse_ids?.length === 0),
+          () => undefined,
+        );
       if (c.archived_at !== undefined) void this.countHanded(c, epoch, controller.signal);
       if (c.barangay_ids?.length || c.sites?.length)
         void this.api.barangays(controller.signal).then(

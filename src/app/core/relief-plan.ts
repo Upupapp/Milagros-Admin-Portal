@@ -64,7 +64,15 @@ export interface PlanLook {
   barangays: readonly ReliefBarangayOption[];
   warehouses: readonly WarehouseSummary[];
   items: readonly ItemSummary[];
+  /** Every warehouse the server shows this person, removed ones too; not given while it isn't read. */
+  known?: ReadonlySet<string>;
 }
+/**
+ * A saved row from a warehouse that isn't assigned to this person (25 Dec 2026): the server doesn't name it to them, so the
+ * row can't be checked or changed here and goes back as it is. A removed warehouse is named, so it is told apart.
+ */
+export const notAssigned = (r: Pick<PlanRow, 'warehouse_id'>, known: ReadonlySet<string> | undefined): boolean =>
+  !!r.warehouse_id && !!known && !known.has(r.warehouse_id);
 const named = (list: readonly { id: string; name: string }[], id: unknown, fallback: string) =>
   list.find((x) => x.id === id)?.name ?? fallback;
 
@@ -90,10 +98,17 @@ export function planProblem(
   for (const [i, r] of rows.entries()) {
     if (!r.barangay_id) return `Row ${i + 1}: choose the barangay.`;
     const b = named(look.barangays, r.barangay_id, 'A barangay');
+    const item = look.items.find((x) => x.id === r.item_id);
+    if (notAssigned(r, look.known)) {
+      // Not theirs to check, but the server takes a barangay's item once, whichever warehouse gives it.
+      const own = r.barangay_id + '|' + r.item_id;
+      if (seen.has(own)) return `${b} has ${item?.name ?? 'an item'} twice. Keep one row for it.`;
+      seen.add(own);
+      continue;
+    }
     // Remove warehouse (22 Dec 2026): a row still naming a removed warehouse (one the list no longer has) is chosen again.
     if (!r.warehouse_id || (look.warehouses.length && !look.warehouses.some((w) => w.id === r.warehouse_id)))
       return `${b}: choose the warehouse the goods come from.`;
-    const item = look.items.find((x) => x.id === r.item_id);
     if (!item) return `${b}: choose what is handed out.`;
     const q = r.planned_quantity.trim();
     if (!exactDecimalValid(q, item.precision))
@@ -197,13 +212,16 @@ export class PlanStock {
   readonly giveable = signal<Map<string, bigint> | null>(null);
   readonly error = signal('');
   readonly loading = signal(false);
+  /** This person has no warehouse assigned, so none can be planned from. */
+  readonly unassigned = signal(false);
+  private readonly known = signal<ReadonlySet<string> | undefined>(undefined);
   private office = '';
   constructor(
     private readonly stock: ReliefStockApi,
     private readonly relief: ReliefApi,
   ) {}
   look(): PlanLook {
-    return { barangays: this.barangays(), warehouses: this.warehouses(), items: this.items() };
+    return { barangays: this.barangays(), warehouses: this.warehouses(), items: this.items(), known: this.known() };
   }
   async load(office: string, force = false) {
     if (!office || (!force && office === this.office && (this.loading() || this.giveable()))) return;
@@ -224,6 +242,8 @@ export class PlanStock {
       this.barangays.set([...barangays].sort((a, b) => a.name.localeCompare(b.name)));
       this.warehouses.set(warehouses);
       this.items.set(items);
+      this.known.set(new Set(ctx.warehouses.map((w) => w.id)));
+      this.unassigned.set(!!ctx.unassigned);
       const free = new Map<string, bigint>();
       for (const w of warehouses) {
         for (const l of await readAllLots(this.stock, w.id)) {

@@ -755,6 +755,9 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     });
     await page.record();
     await shows('An earlier check-in didn’t finish clearly');
+    // One thing to press: no room is read before it is known what was saved, so there is no second Check again.
+    expect(el().querySelector<HTMLOptionElement>('select[name=ci-room] option')!.text).toBe('Check what was saved first');
+    expect(button('Check again')).toBeUndefined();
     await page.record();
     expect(api.arrivals.arrive).toHaveBeenCalledTimes(1);
     button('Check what was saved')!.click();
@@ -1276,6 +1279,29 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
       expect(page.picked()).toEqual(['juan']);
       expect(text()).not.toContain('turned off');
       expect(button('Check again')).toBeUndefined();
+    });
+    it('the center changed and the family can’t be read again: Check again reads the family first, then the rooms', async () => {
+      fault = null;
+      await openFamily();
+      page.tick('juan', true);
+      await ready();
+      page.noneNeeds.set(true);
+      page.chooseCheck('Barangay ID shown');
+      page.inPerson.set(true);
+      // Another desk checks someone in at this center in the same moment, and the line drops right after.
+      api.arrivals.arrive.mockImplementationOnce(async () => {
+        api.arrivals.current.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+        throw new ApiError(409, 'ARRIVAL_SELECTION_CHANGED', 'x');
+      });
+      await page.record();
+      await until(() => page.roomsUnread() && !!button('Check again'), tick);
+      button('Check again')!.click();
+      await ready();
+      expect(page.picked()).toEqual(['juan']);
+      expect(page.room()?.name).toBe('Main room');
+      page.inPerson.set(true);
+      await page.record();
+      await shows('Sample checked in');
     });
     it('a weak signal: Record arrival reads them again, instead of saying for good that they are being read', async () => {
       fault = new ApiError(0, 'NETWORK', 'Network error');

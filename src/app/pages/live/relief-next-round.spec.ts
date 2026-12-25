@@ -136,6 +136,8 @@ async function setup(
     cycles?: object[];
     /** What reading the draft does instead of returning it. */
     draftFails?: Error;
+    /** What reading the operations does instead of listing them. */
+    cyclesFail?: Error;
     /**
      * Each program this person can open, as CurrentRound read it (matrix S S7.11: a move left unfinished). Left out, with
      * no program giving relief: one that gives nothing yet, as on a new system.
@@ -175,6 +177,7 @@ async function setup(
       ...b.data,
     })),
   };
+  if (opts.cyclesFail) api.cycles.mockRejectedValue(opts.cyclesFail);
   api.officeChoices.mockImplementation(() => ReliefApi.prototype.officeChoices.call(api as never));
   const intakes = {
     queue: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
@@ -547,6 +550,32 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
       await vi.waitFor(() => expect(page.disaster()).toBe(ben.id));
       expect(page.looking()).toBe(false);
       expect(go).not.toHaveBeenCalled();
+    } finally {
+      go.mockRestore();
+    }
+  });
+
+  it('25 Dec 2026: when the running operations can’t be read, no second operation is offered until they are', async () => {
+    const ben = damageEvent('00000000-0000-4000-8000-0000000000e4', 'Typhoon Ben', '2026-11-20'),
+      go = vi.spyOn(Router.prototype, 'navigate').mockResolvedValue(true);
+    try {
+      const { page, el, render, api } = await setup({
+        who: recorder(),
+        events: [ben],
+        query: { kind: 'disaster', event: ben.id, plan: '1' },
+        cyclesFail: new ApiError(0, 'NETWORK', 'x'),
+      });
+      await vi.waitFor(() => expect(page.lookFailed()).not.toBe(''));
+      expect(render()).toContain('The relief operations already running couldn’t be read, so we can’t tell if this disaster has one.');
+      expect(el.querySelector('.nr')).toBeNull();
+      const running = { id: 'ben-1', event_id: ben.id, code: 'X', name: 'Typhoon Ben Relief', active: true, closed_at: null };
+      api.cycles.mockResolvedValue({
+        items: [{ ...running, draft: false, status: 'open', opens_at: '2026-11-21T00:00:00Z' }],
+        next_cursor: null,
+      });
+      [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Try again')!.click();
+      await vi.waitFor(() => expect(go).toHaveBeenCalled());
+      expect(go.mock.calls[0]![0]).toEqual(['/sakuna/relief-and-logistics/operations', 'ben-1']);
     } finally {
       go.mockRestore();
     }

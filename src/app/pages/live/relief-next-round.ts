@@ -189,7 +189,12 @@ export function disasterRoundName(event: string, current: string, opens = Date.n
         </div>
       </div>
     } @else {
-      @if (current.rows() === null || looking()) {
+      @if (lookFailed()) {
+        <div class="rnote bad" role="alert">
+          <p>The relief operations already running couldn’t be read, so we can’t tell if this disaster has one. {{ lookFailed() }}</p>
+          <div class="racts"><button type="button" class="btn small" (click)="lookAgain()">Try again</button></div>
+        </div>
+      } @else if (current.rows() === null || looking()) {
         <p class="rhint" role="status">Reading the current relief operation…</p>
       } @else {
         <!-- Relief stage C (21 Dec 2026): with the server's distribution plan, New operation is three steps: Details,
@@ -703,12 +708,21 @@ export class ReliefNextRoundPage {
   private gone = false;
   /** Looking for an operation already running for the disaster the address names. */
   readonly looking = signal(false);
+  /** Why it couldn't be read: a new operation is not offered then, for it would take the programs out of the one running. */
+  readonly lookFailed = signal('');
+  /** The disaster whose running operation is looked for (`wantEvent` is let go once the disasters are read). */
+  private lookFor = '';
+  protected lookAgain() {
+    void this.toRunning(this.lookFor);
+  }
   /**
    * R6 (25 Dec 2026): "Plan relief for these needs" (`?event=…&plan=1`) opens the plan of the operation already running
    * for the disaster; a second operation would take the programs out of it. With none, a new operation is started.
    */
   private async toRunning(event: string) {
+    this.lookFor = event;
     this.looking.set(true);
+    this.lookFailed.set('');
     let running: ReliefCycle | undefined;
     try {
       let cursor: string | undefined;
@@ -720,8 +734,10 @@ export class ReliefNextRoundPage {
         if (!cursor) break;
       }
       running = all.filter((c) => c.event_id === event && takesPlan(c)).sort((a, b) => b.opens_at.localeCompare(a.opens_at))[0];
-    } catch {
-      // Can't be read now: a new operation is offered, as before.
+    } catch (e) {
+      if (this.gone) return;
+      this.looking.set(false);
+      return this.lookFailed.set(describeError(e));
     }
     // Left while it was looking: stay where the person went.
     if (this.gone) return;

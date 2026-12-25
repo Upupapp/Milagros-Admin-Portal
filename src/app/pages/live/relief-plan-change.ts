@@ -27,7 +27,7 @@ interface PlanSave {
   selector: 'app-relief-plan-change',
   imports: [ReliefPlanEditor],
   template: `
-    <app-relief-plan-editor [stock]="stock" [office]="op().office_id" [(rows)]="rows" [out]="out()" [disabled]="busy()" />
+    <app-relief-plan-editor [stock]="stock" [office]="op().office_id" [(rows)]="rows" [out]="out()" [running]="true" [disabled]="busy()" />
     @if (error()) {
       <div class="rnote bad" role="alert" data-reveal>
         <p>{{ error() }}</p>
@@ -90,6 +90,11 @@ export class ReliefPlanChange implements OnInit {
         : planProblem(this.rows(), this.stock.giveable(), this.stock.look(), this.out()),
   );
   protected readonly note = computed(() => (this.tried() || this.changed() ? this.missing() : ''));
+  /**
+   * The operation these rows were taken from (25 Dec 2026). The page's Refresh may bring a newer one with a colleague's rows:
+   * saved over that one, theirs were gone without a word. Over this one, the server refuses and the person looks first.
+   */
+  private from!: ReliefCycle;
   /** The page was left while the save was on its way. */
   private gone = false;
 
@@ -98,7 +103,8 @@ export class ReliefPlanChange implements OnInit {
     inject(DestroyRef).onDestroy(() => (this.gone = true));
   }
   ngOnInit() {
-    this.rows.set(fromSites(this.op().sites));
+    this.from = this.op();
+    this.rows.set(fromSites(this.from.sites));
     this.start.set(JSON.stringify(this.rows()));
     void this.stock.load(this.op().office_id);
   }
@@ -113,7 +119,7 @@ export class ReliefPlanChange implements OnInit {
     try {
       const rows = JSON.stringify(this.rows()),
         lost = this.sent();
-      let at = this.op(),
+      let at = this.from,
         done: ReliefCycle | null = null;
       if (lost) {
         at = await this.send(lost);

@@ -430,6 +430,18 @@ describe('FI-49 upkeep list', () => {
     expect(r.el.textContent).not.toContain('could not be read');
   });
 
+  it('25 Dec 2026: a line that drops later leaves the centers with no team on the screen, and says since when', async () => {
+    const a = apis(),
+      r = await renderList(ADMIN, a),
+      before = r.items();
+    expect(before).toContain('Sample Center A');
+    a.disasters.teams.mockRejectedValue(new ApiError(0, 'NETWORK', 'x'));
+    expect(await r.f.componentInstance.reader.again()).toBe(false);
+    r.f.detectChanges();
+    expect(r.items()).toEqual(before);
+    expect(r.el.textContent).toContain('Could not update since ');
+  });
+
   it('C9 (25 Dec 2026): a center whose approval ends within a day is listed before check-in stops there, with the time', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:00:00Z') }); // 2:00 PM in Milagros
     try {

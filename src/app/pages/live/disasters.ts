@@ -140,6 +140,8 @@ export function disasterViews(
     v.push({ label: 'Reports', link: '/sakuna/reports-and-executive', ...(id ? { query: { event: id } } : {}) });
   return v;
 }
+/** A button under a final report: open the one made, or make it. */
+type FinalLink = { link: unknown[] | string; query: Record<string, string>; label: string };
 /** One press of Generate SitRep: the disaster and the request sent, kept until the server answers it. */
 type SitrepTry = { disaster: string; body: { client_uuid: string; last_number?: number } };
 /** The server's no to an end date, said under its box; null for any other refusal (server rules of 25 Dec 2026). */
@@ -420,7 +422,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
                     <li>
                       <div class="fh"><b>{{ f.title }}</b>@if (f.made) { <span class="tag tone-green">Made: {{ f.made }}</span> } @else if (f.check) { <span class="tag tone-gold">Check {{ f.check }}</span> } @else { <span [class]="'tag ' + (f.due && f.due < today() && saved()?.state === 'read' ? 'tone-rose' : 'tone-gold')">{{ f.due ? (f.due < today() ? 'Was due ' : 'Due ') + day(f.due) : 'Make it now' }}</span> }</div>
                       <span class="bnote">To {{ f.to }}{{ f.made && f.due ? ', by ' + day(f.due) : '' }}. {{ f.basis }}</span>
-                      @if (finalLink(f, it); as l) { <a class="btn small" [routerLink]="l.link" [queryParams]="l.query">{{ l.label }}</a> }
+                      @if (finalLinks(f, it); as ls) { @if (ls.length) { <div class="fa">@for (l of ls; track l.label) { <a class="btn small" [routerLink]="l.link" [queryParams]="l.query">{{ l.label }}</a> }</div> } }
                     </li>
                   }</ul>
                   @if (savedSay(); as s) { <p class="bnote" role="status">{{ s }}@if (saved()?.state === 'failed') { <button type="button" class="btn small" (click)="loadSaved()">Try again</button> }</p> }
@@ -545,7 +547,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
     .flist { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--s-3); }
     .flist li { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); }
     .flist .fh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-2); }
-    .flist .btn { margin-top: auto; align-self: flex-start; }
+    .flist .fa { margin-top: auto; display: flex; flex-wrap: wrap; gap: var(--s-2); }
     .finals > .bnote { margin-top: var(--s-2); }
     .state > h2, .state > .tags, .state > .bnote { grid-column: 1; } .state > .kl, .state > .acts, .state > .note { grid-column: 2; }
     .state > .kl { grid-row: 1 / 3; align-self: end; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-2); } .state > .acts { grid-row: 3; } .state > .kept { grid-column: 2; grid-row: 1 / 3; align-self: end; }
@@ -986,17 +988,22 @@ export class Disasters {
     );
   }
   private readonly injector = inject(Injector);
-  /** DR-74: where each final report is made, only for someone who can make it there. */
-  protected finalLink(
-    { key, id }: FinalReport,
-    it: DisasterItem,
-  ): { link: unknown[] | string; query: Record<string, string>; label: string } | null {
-    if (id)
-      return {
-        link: '/sakuna/reports-and-executive/library',
-        query: { snapshot: id },
-        label: key === 'dromic' ? 'Open the evacuation & relief report' : 'Open the after-action report',
-      };
+  /**
+   * DR-74: where each final report is made, only for someone who can make it there. One already made is opened; when it may
+   * not be the final one ("If not, make a new one"), it can be made here too.
+   */
+  protected finalLinks(f: FinalReport, it: DisasterItem): FinalLink[] {
+    const open: FinalLink | null = f.id
+        ? {
+            link: '/sakuna/reports-and-executive/library',
+            query: { snapshot: f.id },
+            label: f.key === 'dromic' ? 'Open the evacuation & relief report' : 'Open the after-action report',
+          }
+        : null,
+      make = open && f.made ? null : this.makeLink(f.key, it);
+    return [open, make].filter((l): l is FinalLink => !!l);
+  }
+  private makeLink(key: FinalReport['key'], it: DisasterItem): FinalLink | null {
     if (key === 'sitrep') return it.sitrep ? { link: [BASE, it.disaster.id], query: { tab: 'sitreps' }, label: 'Open SitReps' } : null;
     if (!this.canGenerate()) return null;
     return key === 'dromic'

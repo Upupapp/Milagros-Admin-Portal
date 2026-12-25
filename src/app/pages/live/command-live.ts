@@ -997,9 +997,9 @@ export class LiveCommandPage {
   /** CMD-6 (25 Dec 2026): where the team is, from what was posted since it was sent; it read "on site" after En route already. */
   private teamStands(i: CommandCase): string {
     const posted = sinceDispatch(i),
-      then = 'Post what it does; when the work is done, go to Close the incident below.',
-      help = this.helpOf(i);
-    if (help) return 'The team asks for more help' + (help.note ? ': “' + help.note + '”' : '') + '. Post an Update once help is arranged.';
+      then = 'Post what it does; when the work is done, go to Close the incident below.';
+    // What the team asks for is in the note under "So far", in the same card.
+    if (this.helpOf(i)) return 'Post an Update once help is arranged.';
     if (['arrived', 'assistance_started', 'evacuees_transported'].some((k) => posted.includes(k))) return 'The team is on site. ' + then;
     return posted.includes('en_route') ? 'The team is on its way. Post Arrived when it gets there.' : 'The team is out. ' + then;
   }
