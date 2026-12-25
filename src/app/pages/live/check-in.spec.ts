@@ -472,7 +472,18 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     page.type('Nobody');
     await shows('No family found for “Nobody”');
     expect(button('Add family')).toBeUndefined();
-    expect(text()).toContain('ask an administrator to add them.');
+    // Only the Super Admin can add a family (core/roles.ts), so the page names them, and what to do meanwhile.
+    expect(text()).toContain('ask the Super Admin to add them. Until then, write their names on the center’s paper list.');
+  });
+
+  it('a scanned QR that is another of the family’s QRs is named (25 Dec 2026)', async () => {
+    await open();
+    page.scanned('MLG-RD1.0a1b2c3d-0000-4000-8000-000000000001');
+    expect(page.searchError()).toBe('This is the family’s relief QR, not their QR for check-in. Type a name instead.');
+    page.scanned('eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJzYW1wbGUifQ.c2FtcGxl');
+    expect(page.searchError()).toBe('This is a Resident ID, not the family’s QR for check-in. Type a name instead.');
+    page.scanned('Sample poster');
+    expect(page.searchError()).toBe('This QR code isn’t a family’s code. Type a name instead.');
   });
 
   it('CI-7 (25 Dec 2026): offices that couldn’t be read are read again by a search or Try again, and the reason stays', async () => {

@@ -30,6 +30,7 @@ import { NormalArrivalModel } from '../../core/normal-arrival-model';
 import { plural } from '../../core/overview';
 import { load, save } from '../../core/persist';
 import { canAddResident } from '../../core/registry-api';
+import { reliefReferenceFromTyped, reliefReferenceValid } from '../../core/relief-qr';
 import { holdsAll, markWords, queryWords, textHas } from '../../core/text-match';
 import { typedWork } from '../../core/typed-work';
 import { ApiNeed, VulnerabilityApi, VulnerabilityBundle, vulnerabilityError } from '../../core/vulnerability-api';
@@ -899,8 +900,17 @@ export class CheckInPage {
   scanned(value: string) {
     const code = parseFamilyRecordLocator(value, 'scan');
     this.type(code.ok ? code.readable : '');
-    if (code.ok) void this.search();
-    else this.searchError.set('This QR code isn’t a family’s code. Type a name instead.');
+    if (code.ok) {
+      void this.search();
+      return;
+    }
+    // 25 Dec 2026: a family's other QRs read well too; say which one this is, as the relief scanner does.
+    const other = reliefReferenceValid(reliefReferenceFromTyped(value))
+      ? 'This is the family’s relief QR, not their QR for check-in.'
+      : /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(value)
+        ? 'This is a Resident ID, not the family’s QR for check-in.'
+        : 'This QR code isn’t a family’s code.';
+    this.searchError.set(other + ' Type a name instead.');
   }
   private clearSearch() {
     this.type('');

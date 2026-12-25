@@ -136,6 +136,7 @@ const senior = (born: string) => (ageFrom(born) ?? 0) >= 60;
     .g4 { display: grid; gap: var(--s-2); align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(8.5rem, 10rem) minmax(6.5rem, 7.5rem) minmax(7rem, 9rem) auto; }
     .nk { grid-column: 1 / -1; display: flex; align-items: center; min-height: var(--ctl-sm); gap: var(--s-2); font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
     .nk input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--brand); }
+    @media (pointer: coarse) { .nk { min-height: var(--ctl-sm); } }
     fieldset .btn, .goon { align-self: flex-start; }
     .x { flex: none; width: var(--ctl); height: var(--ctl); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--white); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
     .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s-2); }

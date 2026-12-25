@@ -329,6 +329,26 @@ describe('normal transfer conflict card and reasons', () => {
     expect(el.textContent).toContain('Compare with the latest records');
     expect(el.textContent).toContain('Compare current records');
   });
+  it('an in-person check that ran out is not called valid as well (25 Dec 2026)', async () => {
+    const { fixture, page, el } = await render();
+    expect(el.textContent).toContain('To change rooms in the same center, check the family out');
+    page.model.phase.set('depart');
+    page.model.selection.set({
+      source: { centre_label: 'Sample center A (test only)', room_label: 'Room A' },
+      destination: { centre_label: 'Sample center B (test only)', room_label: 'Room B' },
+      member_ids: [],
+    } as never);
+    fixture.detectChanges();
+    const says = (expires_at: string) => {
+      page.model.confirmation.set({ token_id: actor.user_id, expires_at });
+      fixture.detectChanges();
+      return el.textContent!;
+    };
+    expect(says(new Date(Date.now() + 600_000).toISOString())).toContain('In-person check valid until');
+    const late = says('2000-01-01T00:00:00Z');
+    expect(late).toContain('The in-person check has expired.');
+    expect(late).not.toContain('In-person check valid until');
+  });
   it('CI-1 (25 Dec 2026): a step the server never got says so, until the person goes on', async () => {
     const { fixture, page, el } = await render();
     page.model.pending.set({ kind: 'reserve', aggregate_id: page.aggregateId() } as never);

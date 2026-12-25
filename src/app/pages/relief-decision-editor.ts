@@ -64,6 +64,8 @@ export class ReliefDecisionEditor {
   readonly error = input('');
   /** The support reference of a decision saved in this visit (designer, 15 Dec 2026). */
   readonly savedRef = input<string | null>(null);
+  /** N6 (25 Dec 2026): the day a waiting request comes back (YYYY-MM-DD). The server sends no allowance while it waits. */
+  readonly waitsUntil = input<string | null | undefined>(null);
   /** FI-30: the signed-in person has Approve make-up packs (the server still refuses the one who asked). */
   readonly makeUpApprover = input(false);
   /** N25: the reviewer's entries came back from this tab's draft after a reload or a new sign-in. */

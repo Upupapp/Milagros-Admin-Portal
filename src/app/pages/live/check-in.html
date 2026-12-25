@@ -57,7 +57,7 @@
               }</ul>
               @if (searched() && canAddFamily()) { <p class="fine">Not them? <button type="button" class="linkish" (click)="adding.set(true)">Add family</button></p> }
             } @else if (searching()) { <p class="fine">Searching…</p> } @else {
-              <div class="row"><div class="t grow"><b>No family found for “{{ searched() }}”</b><span>{{ partly() ? 'Looked at part of the list. Type more of the name.' : 'Looked at every member’s name. Try another name, or ' + (canAddFamily() ? 'add them now.' : 'ask an administrator to add them.') }}</span></div>
+              <div class="row"><div class="t grow"><b>No family found for “{{ searched() }}”</b><span>{{ partly() ? 'Looked at part of the list. Type more of the name.' : 'Looked at every member’s name. Try another name, or ' + (canAddFamily() ? 'add them now.' : 'ask the Super Admin to add them. Until then, write their names on the center’s paper list.') }}</span></div>
               @if (canAddFamily()) { <button type="button" class="btn primary" (click)="adding.set(true)">Add family</button> }</div>
             }
             @if (leftOut()) { <p class="fine">{{ plural(leftOut(), 'family', 'families') }} with {{ byPart() ? 'part of this name' : 'this name' }} can’t be checked in: the household record needs correcting first.</p> }

@@ -294,6 +294,10 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     expect(text).toContain('No approved family is still waiting to collect.');
     expect(text).toContain('No request is under review or waiting.');
     expect(text).not.toContain('0 approved');
+    // N2 (25 Dec 2026): the grey Close operation says which box it waits for.
+    expect(text).toContain('Fill in why you are closing it.');
+    x.page.reason.set('The hand-out is done.');
+    expect(x.render()).not.toContain('Fill in why you are closing it.');
     x.page.impact.set({ ...impact, approved: 2, under_review: 1, waiting: 0 });
     text = x.render();
     expect(text).toContain('2 approved, not collected yet');

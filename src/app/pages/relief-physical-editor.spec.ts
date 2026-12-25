@@ -78,6 +78,20 @@ describe('normal physical action presentation boundaries', () => {
       }
     });
   }
+  it('N2 (25 Dec 2026): names the box the grey button still waits for, in the form’s order', async () => {
+    const { fixture, page } = await setup();
+    page.choose('cancel');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Not ready to save: Write the staff reason for cancelling.');
+    page.update('reason', 'SYNTHETIC reviewed cancellation');
+    expect(page.stepBlocker()).toBe('Write the reason the resident will see.');
+    page.update('citizenReason', 'SYNTHETIC safe cancellation reason');
+    expect(page.stepBlocker()).toBe('Tick the box to say you checked the records.');
+    page.reviewed.set(true);
+    fixture.detectChanges();
+    expect(page.canSubmit()).toBe(true);
+    expect(fixture.nativeElement.textContent).not.toContain('Not ready to save');
+  });
   it('cancels the whole entitlement explicitly without manufacturing a stock return or new approval', async () => {
     const { page } = await setup(),
       emit = vi.spyOn(page.action, 'emit');

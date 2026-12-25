@@ -249,6 +249,20 @@ export class ReliefPhysicalEditor {
       c.recipients.some((r) => r.member_id === this.recipient())
     );
   });
+  /** N2 (25 Dec 2026): what the grey button still waits for, in the form's order. A wrong time or amount says so at its box. */
+  readonly stepBlocker = computed(() => {
+    const k = this.kind();
+    if (!k || this.locked() || !this.context().capabilities[k].allowed || this.canSubmit()) return '';
+    if (k === 'cancel' && !this.reason().trim()) return 'Write the staff reason for cancelling.';
+    if (this.physicalEvent() && !this.occurredAt()) return 'Fill in when it happened.';
+    if (this.timeProblem() || (k === 'release' && this.heldExpired())) return '';
+    if (k === 'receive' && !this.recipient()) return 'Choose the family member who received it.';
+    if (k === 'receive' && this.receiptProblem()) return '';
+    if (k !== 'cancel' && !this.source().trim()) return 'Write the proof, such as a logbook page or form.';
+    if (k === 'cancel' && !this.citizenReason().trim()) return 'Write the reason the resident will see.';
+    if (this.physicalEvent() && !this.physical()) return 'Tick the box to say you saw it happen.';
+    return this.reviewed() ? '' : 'Tick the box to say you checked the records.';
+  });
   /** The person typed or chose something here; what the form opens with (times, amounts, the only member) is not theirs. */
   private mine = false;
   private entered(): unknown[] | null {

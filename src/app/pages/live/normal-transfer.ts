@@ -318,7 +318,7 @@ export class NormalTransferPage {
   receiptName(kind: Kind) {
     return {
       reserve: 'Reservation recorded',
-      draft: 'Physical-stage draft saved',
+      draft: 'Draft saved',
       confirm: 'In-person check recorded',
       depart: 'Departure recorded',
       receive: 'Destination receipt recorded',

@@ -202,6 +202,13 @@ h2 .fine {
   margin: 0;
   accent-color: var(--brand);
 }
+/* 25 Dec 2026: the line around a tick box is as tall as a button on a tablet, so a finger finds it. */
+@media (pointer: coarse) {
+  .who,
+  .here {
+    min-height: var(--ctl-sm);
+  }
+}
 .sec {
   padding-top: var(--s-4);
   border-top: 1px solid var(--line);

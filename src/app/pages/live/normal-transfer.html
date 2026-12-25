@@ -57,7 +57,7 @@
       </section>}
 
       @if(model.phase()==='reserve') {
-        <section class="card"><h2>1. Choose people from one recorded room</h2><p>Those you don’t tick stay where they are. Someone already on a transfer can’t be ticked again.</p>
+        <section class="card"><h2>1. Choose people from one recorded room</h2><p>Those you don’t tick stay where they are. Someone already on a transfer can’t be ticked again. A transfer goes to another center. To change rooms in the same center, check the family out, then check them in again to the new room.</p>
           <fieldset [disabled]="model.locked()||!current.capabilities.reserve.allowed"><legend>Family members</legend>
             @for(member of model.members();track member.id){<label class="choice"><input type="checkbox" [checked]="member.selected" [disabled]="!member.eligible&&!member.selected" (change)="chooseMember(member.id,checked($event))"/><span><strong>{{member.name}}</strong>@if(member.isHead){<span> · family head</span>}<small>{{member.state==='unrecorded'?'No recorded stay':member.state==='in_transit'?'Recorded in transit':member.state==='departed'?'Recorded departed':'Recorded present'}}</small>@if(member.reason){<small>{{member.reason}}</small>}</span></label>}
           </fieldset>
@@ -92,7 +92,7 @@
             <label class="choice"><input type="checkbox" [checked]="physical()" [disabled]="!model.canAttest()" (change)="physicalChanged(checked($event))"/><span>I checked these people in person for {{model.phase()==='depart'?'departure from the recorded source':'receipt at this destination'}}.</span></label>
             <button type="button" [disabled]="!canAttest()" (click)="attest()">Record the in-person check</button>
             @if(attestWhy();as why){<p class="hint" role="note">{{why}}</p>}
-            @if(model.confirmation();as confirmation){<p class="hint">In-person check valid until {{confirmation.expires_at|manila:'time'}}. Review again if the people, places or current records change.</p>}
+            @if(confirmationLive()?model.confirmation():null;as confirmation){<p class="hint">In-person check valid until {{confirmation.expires_at|manila:'time'}}. Review again if the people, places or current records change.</p>}
             @if(model.confirmation()&&!confirmationLive()){<p class="notice" role="status">The in-person check has expired. Check the group again before recording that they left or arrived.</p>}
           }
           <label class="choice review"><input type="checkbox" [checked]="finalReviewed()" [disabled]="model.locked()||!model.reviewed()" (change)="finalReviewed.set(checked($event))"/><span>I reviewed the exact selected people, source, destination and current action above.</span></label>
