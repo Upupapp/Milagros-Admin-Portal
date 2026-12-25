@@ -150,13 +150,15 @@ export class ReliefDecisionEditor {
     );
   });
   /**
-   * 26 Dec 2026: the request's program was archived meanwhile, as a newer server says. Nothing can be approved from it: the
-   * request is matched to another program in step 2, or declined.
+   * 26 Dec 2026: the request's program was archived or paused meanwhile, as a newer server says. Nothing can be approved from
+   * an archived one: the request is matched to another program in step 2, or declined. A paused one is waited for.
    */
-  readonly programArchived = computed(() => {
-    const c = this.context();
-    return decisionOpen(c) && !this.operationEnded() && !!c.evaluation?.reasons.some((r) => r.code === 'RELIEF_PROGRAM_ARCHIVED');
+  readonly programStop = computed<'' | 'archived' | 'paused'>(() => {
+    const c = this.context(),
+      codes = decisionOpen(c) && !this.operationEnded() ? (c.evaluation?.reasons ?? []).map((r) => r.code) : [];
+    return codes.includes('RELIEF_PROGRAM_ARCHIVED') ? 'archived' : codes.includes('RELIEF_PROGRAM_PAUSED') ? 'paused' : '';
   });
+  readonly programArchived = computed(() => this.programStop() === 'archived');
   /** Live test G2.8: the words for an appeal (or decline) of an ended operation, where the decline is still taken. */
   protected readonly endedLine = ENDED_OPERATION_LINE;
   /** G2.9: an appeal whose past-relief check went stale since the decline is approved only after it is checked again. */
@@ -186,6 +188,7 @@ export class ReliefDecisionEditor {
   /** Why Decline is not open, in the same way (never the approve line: matrix G G2.8). */
   protected declineNotes(): string[] {
     if (this.operationEnded()) return [];
+    if (this.programStop() === 'paused' && !this.mayDecline()) return ['To decline: it opens again once the program is resumed.'];
     const notes = this.context().capabilities.decline.reasons.flatMap((r) => {
       const texts = r.code === 'MANUAL_DECISION_UNAVAILABLE' ? reasonDetailTexts(r) : [this.text(r.code)];
       return texts.map((t) =>

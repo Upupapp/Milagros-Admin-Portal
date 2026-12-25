@@ -888,6 +888,16 @@ describe('live test G2.8 (24 Dec 2026): the server says the relief operation has
     fixture.detectChanges();
     expect(words()).toContain('Or keep the decline below.');
     expect(page.recheckCoverage()).toBe(false);
+    // Paused: it is waited for, and whoever paused it is asked.
+    const paused = archived(context());
+    paused.evaluation!.reasons = [{ code: 'RELIEF_PROGRAM_PAUSED', detail: 'SYNTHETIC' }];
+    paused.capabilities.decline = closed;
+    fixture.componentRef.setInput('context', paused);
+    fixture.detectChanges();
+    expect(words()).toContain('Program paused · checked');
+    expect(words()).toContain('nothing can be approved from it until it is resumed');
+    expect(words()).toContain('To decline: it opens again once the program is resumed.');
+    expect(words()).not.toContain('Its program was archived');
   });
   it('the server’s word wins over the older signs; without it, the older signs are read as before', async () => {
     const { fixture, page } = await setup();
