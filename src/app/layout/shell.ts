@@ -239,9 +239,11 @@ import { Toasts } from '../core/toast';
     /* Live test (25 Dec 2026): the menu folded only under 760 px, but the page needed 560 px beside its 264, so from 761 to
        about 840 px the whole menu stood above every page and its title began 1,364 px down. It folds under 1000 px now, so a
        page beside it never has less than about 700 px, and opens over the page (it used to push the page, and the Menu
-       button with it, one screen down). The bell and the chats keep their counts in the top bar at every width. */
+       button with it, one screen down). It keeps the window's height from the rule above: left to its own it grew as tall
+       as all its links, and the last ones could not be reached. The bell and the chats keep their counts in the top bar at
+       every width. */
     @media (max-width: 1000px) {
-      .side { display: none; position: fixed; inset: 0 auto 0 0; z-index: 70; width: min(20rem, calc(100% - var(--s-8))); max-width: none; height: auto; border-right: 0; box-shadow: var(--shadow-lift); }
+      .side { display: none; position: fixed; inset: 0 auto 0 0; z-index: 70; width: min(20rem, calc(100% - var(--s-8))); max-width: none; border-right: 0; box-shadow: var(--shadow-lift); }
       .side.open { display: flex; }
       .sidelist { overscroll-behavior: contain; }
       .shutmenu { display: inline-flex; }

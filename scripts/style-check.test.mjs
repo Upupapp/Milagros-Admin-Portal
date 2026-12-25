@@ -145,6 +145,11 @@ test('the side menu never makes a page longer, and is not printed', () => {
   const side = shell.match(/^ {4}\.side \{([^}]*)\}/m)[1];
   assert.match(side, /position: sticky; top: 0; align-self: flex-start;/);
   assert.match(side, /height: 100dvh/);
+  // Folded, it opens over the page and keeps that height: with a height of its own it was as tall as all its links, nothing
+  // scrolled, and the last 9 to 12 could not be reached.
+  const folded = shell.match(/@media \(max-width: 1000px\) \{\s*\.side \{([^}]*)\}/)[1];
+  assert.match(folded, /position: fixed; inset: 0 auto 0 0;/);
+  assert.doesNotMatch(folded, /height/);
   const list = shell.match(/^ {4}\.sidelist \{([^}]*)\}/m)[1];
   // Positioned, or the hidden words for screen readers hang below the menu and lengthen the page all the same.
   assert.match(list, /position: relative/);
