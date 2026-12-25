@@ -34,7 +34,8 @@ import type {
 } from '../../core/relief-api';
 import { Toasts } from '../../core/toast';
 import { typedWork } from '../../core/typed-work';
-import { dateTime } from '../../core/dates';
+import { dateTime, shownFrom } from '../../core/dates';
+import { isRefused } from '../../core/refused-read';
 import { Icon } from '../../core/ui';
 import { ServerClock } from '../../core/server-clock';
 import { revealAlert, revealPart } from '../reveal-alert';
@@ -481,6 +482,22 @@ export class ReliefReferencesPanel {
   readonly shownWarehouses = computed(() => (this.warehouseView() === 'removed' ? this.removedWarehouses() : this.inUseWarehouses()));
   /** Whether each warehouse in use still holds stock, once read; one not read yet is not offered for removal. */
   readonly holding = signal<ReadonlyMap<string, boolean>>(new Map());
+  /** When the lists, and the stock behind Remove, were last read (ISO; '' before that), and why not again since. */
+  private readonly listsAt = signal('');
+  private readonly listsError = signal('');
+  private readonly holdingAt = signal('');
+  private readonly holdingError = signal('');
+  /**
+   * P3-7 (26 Dec 2026): Refresh lists said nothing when it failed, so old rows passed for new ones; the same after a save.
+   * One message for both readings.
+   */
+  readonly listsNote = computed(() => {
+    if (this.listsError()) return 'The list could not be read again. ' + this.listsError() + shownFrom(this.listsAt());
+    if (!this.holdingError()) return '';
+    return this.holdingAt()
+      ? 'Which warehouses still hold stock could not be read again. ' + this.holdingError() + shownFrom(this.holdingAt())
+      : 'Which warehouses still hold stock could not be read, so none can be removed yet. ' + this.holdingError();
+  });
   readonly removing = signal<WarehouseRow | null>(null);
   protected readonly removeText = REMOVE_WAREHOUSE_TEXT;
   /** Move stock, the way to empty a warehouse, for someone who can move stock. */
@@ -620,6 +637,10 @@ export class ReliefReferencesPanel {
     this.list.set(this.only() ?? 'warehouse');
     this.view.set('in-use');
     this.holding.set(new Map());
+    this.listsAt.set('');
+    this.listsError.set('');
+    this.holdingAt.set('');
+    this.holdingError.set('');
     this.removing.set(null);
     this.asking.set(null);
     this.formOpen.set(false);
@@ -639,9 +660,10 @@ export class ReliefReferencesPanel {
       const [context, barangays] = await Promise.all([this.api.context(signal), this.api.barangays(signal)]);
       if (epoch !== this.epoch) return;
       this.context.set(context);
+      this.listsAt.set(new Date().toISOString());
       this.barangayList.set(barangays);
       this.error.set('');
-      void this.readHolding();
+      void this.readHolding(this.newRead());
       // Older servers send no office names: fall back to the canonical office list, and to IDs if that is refused.
       if (!context.offices) {
         try {
@@ -663,28 +685,53 @@ export class ReliefReferencesPanel {
       else await this.edit(this.only() ?? 'warehouse', o.id);
     }
   }
+  private listRead = 0;
+  /** Says whether a reading of the lists is still the last one: after a save they are read again, and only that answer counts. */
+  private newRead(): () => boolean {
+    const epoch = this.epoch,
+      n = ++this.listRead;
+    return () => epoch === this.epoch && n === this.listRead;
+  }
   private async readContext() {
-    const epoch = this.epoch;
+    const last = this.newRead();
+    this.listsError.set('');
+    this.holdingError.set('');
     try {
       const c = await this.api.context(this.controller?.signal);
-      if (epoch === this.epoch) this.context.set(c);
-    } catch {
-      /* The lists stay as they were; Refresh lists reads again. */
+      if (!last()) return;
+      this.context.set(c);
+      this.listsAt.set(new Date().toISOString());
+    } catch (e) {
+      if (!last()) return;
+      // Refused: the lists aren't this person's to see any more. Anything else leaves them as they were, and says so.
+      if (isRefused(e)) {
+        this.context.set(null);
+        return this.fail(describeError(e));
+      }
+      this.listsError.set(describeError(e));
     }
-    await this.readHolding();
+    await this.readHolding(last);
   }
-  /** Which warehouses in use still hold stock (not on the Items page). Unread or unreadable: none is offered for removal. */
-  private async readHolding() {
-    const epoch = this.epoch,
-      inv = this.context()?.inventory;
+  /**
+   * Which warehouses in use still hold stock (not on the Items page). Never read: none is offered for removal. What was
+   * read before stays when it can't be read again: Remove reads the warehouse's stock once more before it removes anything.
+   */
+  private async readHolding(last: () => boolean) {
+    const inv = this.context()?.inventory;
     if (this.only() === 'item' || !inv?.capabilities?.['view_inventory']) return this.holding.set(new Map());
     try {
       const ids = inv.warehouses.filter(warehouseInUse).map((w) => w.id),
         lots = await Promise.all(ids.map((id) => readAllLots(this.stock, id, undefined, this.controller?.signal)));
-      if (epoch === this.epoch) this.holding.set(new Map(ids.map((id, i) => [id, lots[i]!.some(lotHoldsStock)])));
-    } catch {
-      // Not known: no Remove is offered until Refresh lists reads it.
-      if (epoch === this.epoch) this.holding.set(new Map());
+      if (!last()) return;
+      this.holding.set(new Map(ids.map((id, i) => [id, lots[i]!.some(lotHoldsStock)])));
+      this.holdingAt.set(new Date().toISOString());
+    } catch (e) {
+      if (!last()) return;
+      if (isRefused(e)) {
+        this.holding.set(new Map());
+        this.holdingAt.set('');
+      }
+      this.holdingError.set(describeError(e));
     }
   }
   /**

@@ -5,6 +5,7 @@
  }@else if(canManage()){
   @if(error()&&!besideSave()){<p id="ref-error" class="rnote bad" role="alert" data-reveal>{{error()}}</p>}@if(notice()){<p [appDidNote]="notice()" role="status">{{notice()}}</p>}
   <!-- 17 Dec 2026: the reading line shows only until the lists first arrive; it stayed on screen beside them. -->@if((busy()&&!context())||writing()){<p role="status" aria-live="polite" class="rhint">{{writing()?'Saving the record…':'Reading current records…'}}</p>}
+  @if(listsNote();as note){<div class="rnote bad racts" role="alert"><span>{{note}}</span><span class="sp"></span><button type="button" class="btn small" [disabled]="busy()||writing()" (click)="refreshLists()">Try again</button></div>}
   @if(!context()&&!busy()){<p>Your relief access could not be read.</p><button type="button" class="btn small" (click)="load()">Try again</button>}
   @if(context()){
    @if(!only()){<div class="seg segbar fill" role="group" aria-label="Record lists">@for(k of kinds;track k){<button type="button" [attr.aria-pressed]="list()===k" (click)="list.set(k)">{{listLabel[k]}} · {{count(k)}}</button>}</div>}
