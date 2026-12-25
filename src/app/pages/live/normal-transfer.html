@@ -13,11 +13,12 @@
     @if (model.error()) {<p class="error" role="alert" data-reveal>{{model.error()}}</p>}
     @if (model.storageError()) {<p class="error" role="alert">The note of your last save couldn’t be checked. Keep this page and ask your coordinator before saving anything else.</p>}
     @if (model.pending(); as pending) {
-      <section class="card warning"><h2>Check what was saved</h2><p>The last step didn’t finish clearly. Check what was saved before you do anything else.</p>
+      <section class="card warning"><h2>The last step didn’t finish clearly</h2><p>Check what was saved before you do anything else. Nothing is sent twice.</p>
         @if (pendingElsewhere()) {<a [routerLink]="['/sakuna/evacuee-monitoring/transfer',pending.aggregate_id]">Open the family</a>}
-        @else {<button type="button" [disabled]="model.busy()" (click)="model.recover()">Check original result</button>}
+        @else {<button type="button" [disabled]="model.busy()" (click)="recover()">Check what was saved</button>}
       </section>
     }
+    @if (notSaved()) {<p class="notice" role="status">It was not saved. You can do it again: choose the people or the transfer below.</p>}
     @if (model.current(); as current) {
       <section class="card summary"><div><h2>{{current.display.family_name}}</h2><p>Last checked {{current.server_time|manila}}</p></div>
         <button type="button" [disabled]="model.busy()||!!model.pending()" (click)="refresh()">Refresh current records</button>

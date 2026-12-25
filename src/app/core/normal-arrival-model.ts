@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
+import { neverArrived } from './lost-answer';
 import {
   NORMAL_ARRIVAL_CONTRACT,
   NormalArrivalApi,
@@ -873,18 +874,38 @@ export class NormalArrivalModel {
     }
     this.conflict.set(false);
   }
+  /**
+   * An earlier save whose answer never came: asks the server what it saved; nothing is sent again. CI-1 (25 Dec 2026): a save
+   * that never arrived kept its mark for good, and the desk could take no other family. When the server has nothing under its
+   * number the family is read again, and only once that worked the mark goes; any other answer keeps it.
+   */
   async recover() {
     const p = this.pending();
     if (!p || this.busy()) return;
     const epoch = this.epoch;
+    let lost = false;
     this.busy.set(true);
     try {
       const o = await this.api.receipt(p.uuid, this.controller.signal);
       if (epoch === this.epoch) this.accept(o, p);
     } catch (e) {
-      if (epoch === this.epoch) this.fail(e);
+      if (epoch !== this.epoch) return;
+      lost = p.aggregate_id === this.aggregate && neverArrived(e, 'ARRIVAL_COMMAND_UNRESOLVED');
+      if (!lost) this.fail(e);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+    if (lost) await this.letGo(p);
+  }
+  private async letGo(p: NAPending) {
+    const epoch = this.epoch,
+      was = this.current();
+    await this.refresh();
+    if (epoch !== this.epoch || !this.current() || this.current() === was) return;
+    if (this.storage.getItem(this.key()) !== JSON.stringify(p)) return;
+    this.storage.removeItem(this.key());
+    this.pending.set(null);
+    this.receipt.set(null);
+    this.error.set('');
   }
 }

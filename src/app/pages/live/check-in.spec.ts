@@ -245,7 +245,7 @@ function server() {
     }),
     receipt: vi.fn(async (uuid: string) => {
       const o = s.receipts.get(uuid);
-      if (!o) throw new ApiError(404, 'NOT_FOUND', 'none');
+      if (!o) throw new ApiError(404, 'ARRIVAL_COMMAND_UNRESOLVED', 'none');
       return o;
     }),
   };
@@ -684,6 +684,58 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     button('Check what was saved')!.click();
     await shows('Sample checked in');
     expect(api.arrivals.arrive).toHaveBeenCalledTimes(1);
+  });
+
+  describe('CI-1 (25 Dec 2026): a press that never reached the server', () => {
+    async function lost() {
+      await openFamily();
+      page.tick('juan', true);
+      await ready();
+      page.noneNeeds.set(true);
+      page.chooseCheck('Barangay ID shown');
+      page.inPerson.set(true);
+      api.arrivals.arrive.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+      await page.record();
+      await shows('An earlier check-in didn’t finish clearly');
+    }
+    it('frees the desk once it is checked: the same people stay ticked, and it can be done again', async () => {
+      await lost();
+      // Still no signal: nothing is known yet, and nothing is sent again.
+      api.arrivals.receipt.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+      button('Check what was saved')!.click();
+      await shows('We still can’t tell what was saved. Check again in a moment. Nothing is sent twice.');
+      button('Check what was saved')!.click();
+      await shows('It was not saved. They are not checked in yet. Fill in the rest, then press Record arrival again.');
+      expect(text()).not.toContain('didn’t finish clearly');
+      expect(page.picked()).toEqual(['juan']);
+      expect(page.source()).toBe('Barangay ID shown');
+      expect(api.arrivals.arrive).toHaveBeenCalledTimes(1);
+      await ready();
+      page.inPerson.set(true);
+      await page.record();
+      await shows('Sample checked in');
+      expect(api.s.inside).toEqual(['juan']);
+    });
+    it('also after the page was opened again, with nobody ticked', async () => {
+      await lost();
+      f.destroy();
+      TestBed.resetTestingModule();
+      await openFamily();
+      await shows('An earlier check-in didn’t finish clearly');
+      button('Check what was saved')!.click();
+      await shows('It was not saved. They are not checked in yet. Tick who is here, then press Record arrival again.');
+      expect(page.pending()).toBeNull();
+      page.tick('ana', true);
+      expect(page.picked()).toEqual(['ana']);
+    });
+    it('says they are in already when another desk checked them in meanwhile', async () => {
+      await lost();
+      api.s.inside.push('juan', 'ana');
+      api.s.version++;
+      button('Check what was saved')!.click();
+      await shows('They are checked in already, so nothing was recorded twice.');
+      expect(text()).not.toContain('It was not saved');
+    });
   });
 
   it('says why no room can take them, and keeps what was typed after a refusal', async () => {

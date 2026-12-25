@@ -1039,6 +1039,58 @@ describe('C1 (25 Dec 2026): what staff read when something did not finish', () =
   });
 });
 
+describe('CI-1 (25 Dec 2026): a save the server never got', () => {
+  const unresolved = () => new ApiError(404, 'CHECKOUT_COMMAND_UNRESOLVED', 'server words');
+  /** The request is lost on its way: the server has nothing of it. */
+  async function lostOnTheWay() {
+    const f = checkoutFixture(),
+      m = await ready(f);
+    f.setFault(async () => {
+      throw new ApiError(0, 'NETWORK', 'lost');
+    });
+    await m.save();
+    expect(m.pending()?.kind).toBe('draft');
+    f.setFault(null);
+    vi.spyOn(f.api, 'receipt').mockRejectedValue(unresolved());
+    return { f, m };
+  }
+  it('is let go once the family was read again: who was chosen and the notes stay, and it can be done again', async () => {
+    const { f, m } = await lostOnTheWay();
+    // The family can't be read yet: nothing changes, and the page says why.
+    vi.spyOn(f.api, 'current').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    await m.recover();
+    expect(m.pending()).not.toBeNull();
+    expect(f.store.size).toBe(1);
+    expect(m.error()).toBe('The newest records couldn’t be read. Check your connection, then try again.');
+    await m.recover();
+    expect(m.pending()).toBeNull();
+    expect(f.store.size).toBe(0);
+    expect(m.error()).toBe('');
+    expect(m.locked()).toBe(false);
+    expect(m.selected()).toEqual(f.members.slice(0, 1));
+    expect(m.departure().reported_destination.detail).toBe('GENERATED stated destination');
+    expect(f.calls.save).toHaveLength(1);
+    await m.save();
+    expect(f.calls.save).toHaveLength(2);
+    expect(m.receipt()?.kind).toBe('draft');
+    m.destroy();
+  });
+  it('is let go on a page that could not read the family before', async () => {
+    const { f, m } = await lostOnTheWay();
+    m.destroy();
+    const next = f.model();
+    vi.spyOn(f.api, 'context').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    await next.initialize(f.actor, f.aggregateId);
+    expect(next.current()).toBeNull();
+    await next.recover();
+    expect(next.pending()).toBeNull();
+    expect(next.current()?.aggregate.id).toBe(f.aggregateId);
+    expect(next.context()).not.toBeNull();
+    expect(f.store.size).toBe(0);
+    next.destroy();
+  });
+});
+
 describe('the newest records after a refused departure (Kim, 17 Dec 2026)', () => {
   it('drops people who already left, keeps the others chosen, and unlocks', async () => {
     const f = checkoutFixture(),

@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError, noSuchRecord } from './api-client';
+import { neverArrived } from './lost-answer';
 import { canonicalCheckoutJSON as canonicalJSON, checkoutRequestHash as requestHash } from './normal-checkout-model';
 import { NormalTransferApi } from './normal-transfer-api';
 import { NORMAL_TRANSFER_CONTRACT as C } from './normal-transfer-types';
@@ -858,18 +859,46 @@ export class NormalTransferModel {
     }
   }
 
+  /**
+   * An earlier step whose answer never came: asks the server what it saved; nothing is sent again. CI-1 (25 Dec 2026): a step
+   * that never arrived kept its mark for good, and no other family could be moved. When the server has nothing under its number
+   * the family is read again, and only once that worked the mark goes; any other answer keeps it.
+   */
   async recover() {
     const pending = this.pending();
     if (this.busy() || !pending || pending.aggregate_id !== this.aggregate) return;
     const epoch = this.epoch;
+    let lost = false;
     this.busy.set(true);
     try {
       const outcome = await this.api.receipt(pending.uuid, this.controller.signal);
       if (epoch === this.epoch) this.accept(outcome, pending);
     } catch (error) {
+      if (epoch !== this.epoch) return;
+      lost = neverArrived(error, 'TRANSFER_COMMAND_UNRESOLVED');
+      if (!lost) this.fail(error);
+    } finally {
+      if (epoch === this.epoch) this.busy.set(false);
+    }
+    if (lost) await this.letGo(pending);
+  }
+  private async letGo(pending: TransferPending) {
+    const epoch = this.epoch;
+    this.busy.set(true);
+    try {
+      const current = await this.api.current(this.aggregate, this.controller.signal);
+      if (epoch !== this.epoch) return;
+      this.checkCurrent(current);
+      if (this.storage.getItem(this.key()) !== JSON.stringify(pending)) return;
+      this.storage.removeItem(this.key());
+      this.pending.set(null);
+      this.comparison.set(current);
+    } catch (error) {
       if (epoch === this.epoch) this.fail(error);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+    // The choosing starts again on the records just read.
+    if (epoch === this.epoch) this.adopt();
   }
 }

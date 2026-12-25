@@ -268,23 +268,55 @@ describe('normal arrival frozen contract state', () => {
     expect(model.conflict()).toBe(true);
     expect(api.draft).toHaveBeenCalledTimes(1);
   });
-  it('keeps a network-lost invocation through denied and not-found recovery, never rePOSTing', async () => {
-    const { model, api, storage } = await setup();
+  it('CI-1 (25 Dec 2026): a lost save is let go only once the server has nothing of it and the family was read again', async () => {
+    const { model, api, storage, data } = await setup();
     await choose(model);
-    api.draft.mockRejectedValue(new ApiError(0, 'NETWORK', 'Lost'));
+    api.draft.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Lost'));
     await model.save();
     const p = model.pending();
     const next = new NormalArrivalModel(api as unknown as NormalArrivalApi, storage, 'env');
     await next.connect(actor, 'aggregate');
-    api.receipt
-      .mockRejectedValueOnce(new ApiError(403, 'MISSING_ACTION', 'Denied'))
-      .mockRejectedValueOnce(new ApiError(404, 'ARRIVAL_COMMAND_UNRESOLVED', 'Unknown'));
-    await next.recover();
+    // No signal, another answer, a refusal: none of them says what was saved.
+    for (const e of [
+      new ApiError(0, 'NETWORK', 'Offline'),
+      new ApiError(404, 'NOT_FOUND', 'Unknown'),
+      new ApiError(403, 'MISSING_ACTION', 'Denied'),
+    ]) {
+      api.receipt.mockRejectedValueOnce(e);
+      await next.recover();
+      expect(next.pending()).toEqual(p);
+      expect(data.size).toBe(1);
+    }
     expect(next.context()).toBeNull();
+    // The server has nothing of it, but the family can't be read yet.
+    api.receipt.mockRejectedValue(new ApiError(404, 'ARRIVAL_COMMAND_UNRESOLVED', 'Unknown'));
+    api.current.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Offline'));
     await next.recover();
     expect(next.pending()).toEqual(p);
-    await next.save();
+    expect(data.size).toBe(1);
+    await next.recover();
+    expect(next.pending()).toBeNull();
+    expect(data.size).toBe(0);
+    expect(next.error()).toBe('');
+    expect(next.locked()).toBe(false);
+    // Nothing goes out by itself, and the desk can do it again.
     expect(api.draft).toHaveBeenCalledTimes(1);
+    await choose(next);
+    await next.save();
+    expect(api.draft).toHaveBeenCalledTimes(2);
+    expect(next.receipt()?.kind).toBe('draft');
+  });
+  it('CI-1: the check of another family’s lost save never lets it go', async () => {
+    const { model, api, storage, data } = await setup();
+    await choose(model);
+    api.draft.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Lost'));
+    await model.save();
+    const next = new NormalArrivalModel(api as unknown as NormalArrivalApi, storage, 'env');
+    await next.connect(actor, 'another-family');
+    api.receipt.mockRejectedValue(new ApiError(404, 'ARRIVAL_COMMAND_UNRESOLVED', 'Unknown'));
+    await next.recover();
+    expect(next.pending()?.aggregate_id).toBe('aggregate');
+    expect(data.size).toBe(1);
   });
   it('mismatched hash or attempt rejection proof cannot release pending', async () => {
     const { model, api } = await setup();

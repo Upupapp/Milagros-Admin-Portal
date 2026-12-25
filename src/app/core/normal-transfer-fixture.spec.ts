@@ -642,6 +642,42 @@ describe('normal transfer bounded workflow', () => {
     expect(f.model.locked()).toBe(true);
     expect(f.posts).toBe(1);
   });
+  it('CI-1 (25 Dec 2026): a step the server never got is let go once the family was read again', async () => {
+    const f = fixture();
+    await f.init();
+    await f.reviewReserve();
+    const api = f.api as unknown as Record<'reserve' | 'receipt' | 'current', () => Promise<unknown>>,
+      { reserve, current } = api;
+    api.reserve = async () => {
+      throw new ApiError(0, 'NETWORK', 'Lost');
+    };
+    await f.model.reserve();
+    expect(f.model.pending()?.kind).toBe('reserve');
+    api.receipt = async () => {
+      throw new ApiError(404, 'TRANSFER_COMMAND_UNRESOLVED', 'Unknown');
+    };
+    // The family can't be read yet: the mark stays.
+    api.current = async () => {
+      throw new ApiError(0, 'NETWORK', 'Offline');
+    };
+    await f.model.recover();
+    expect(f.model.pending()?.kind).toBe('reserve');
+    expect(f.store.size).toBe(1);
+    api.current = current;
+    await f.model.recover();
+    expect(f.model.pending()).toBeNull();
+    expect(f.store.size).toBe(0);
+    expect(f.model.error()).toBe('');
+    expect(f.model.locked()).toBe(false);
+    expect(f.model.selected()).toEqual([]);
+    expect(f.posts).toBe(0);
+    // Done again, once.
+    api.reserve = reserve;
+    await f.reviewReserve();
+    await f.model.reserve();
+    expect(f.model.receipt()?.kind).toBe('reserve');
+    expect(f.posts).toBe(1);
+  });
   it('blocks dispatch when recovery storage cannot be written', async () => {
     const f = fixture();
     const model = new NormalTransferModel(

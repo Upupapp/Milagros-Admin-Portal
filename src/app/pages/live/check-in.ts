@@ -108,6 +108,7 @@ const ID_CHECKS = [
   OTHER_CHECK,
 ];
 const ROOMS_READING = 'The rooms are still being read. Try again in a moment.';
+const CHANGED = 'This family or the center changed just now. Check who is here, then press Record arrival again.';
 /** Another desk was first, or an earlier press was saved after all: there is no one left in this family to check in. */
 const ALL_IN = 'They are checked in already, so nothing was recorded twice. You can go on with the next family.';
 /** An error this page worded itself, shown as it is. */
@@ -1168,8 +1169,7 @@ export class CheckInPage {
     }
   }
   private stopOnError() {
-    if (this.model.conflict())
-      throw Error('This family or the center changed just now. Check who is here, then press Record arrival again.');
+    if (this.model.conflict()) throw Error(CHANGED);
     if (this.model.error()) throw Error(this.model.error());
   }
   /** After a refusal the family is read again: what was typed stays, and the in-person tick is asked again. */
@@ -1230,13 +1230,31 @@ export class CheckInPage {
   checkInRest() {
     return this.openRegistration(this.aggregateId());
   }
-  /** An earlier press whose answer never came: asks the server what it saved. Nothing is sent again. */
+  /**
+   * An earlier press whose answer never came: asks the server what it saved. Nothing is sent again. CI-1 (25 Dec 2026): one
+   * the server never got stopped every other family at the desk for good; now the desk is free again, the same people ticked.
+   */
   async recover() {
+    const epoch = this.epoch,
+      id = this.aggregateId(),
+      ticked = [...this.picked()];
     this.problem.set('');
     await this.model.recover();
+    if (epoch !== this.epoch || id !== this.aggregateId()) return;
     if (this.pending()) return this.problem.set('We still can’t tell what was saved. Check again in a moment. Nothing is sent twice.');
-    if (this.model.receipt()?.kind === 'arrive') return this.finish();
-    await this.readAgain([...this.model.selected()]);
-    this.problem.set('They are not checked in yet. Fill in the rest, then press Record arrival again.');
+    const saved = this.model.receipt(),
+      people = saved ? [...this.model.selected()] : ticked;
+    if (saved?.kind === 'arrive') return this.finish();
+    await this.readAgain(people);
+    this.problem.set(
+      this.allIn()
+        ? ALL_IN
+        : people.some((p) => !this.picked().includes(p))
+          ? CHANGED
+          : (saved ? '' : 'It was not saved. ') +
+            'They are not checked in yet. ' +
+            (people.length ? 'Fill in the rest' : 'Tick who is here') +
+            ', then press Record arrival again.',
+    );
   }
 }
