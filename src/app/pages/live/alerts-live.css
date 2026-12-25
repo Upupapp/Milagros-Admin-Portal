@@ -79,7 +79,20 @@ pre {
 .cprev {
   align-self: stretch;
 }
+/* Down to a tablet the phone stays beside the form (alone under it, it had 240 px of nothing at each side). */
 @media (max-width: 1100px) {
+  .cpanes {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+  }
+  .cform .g2,
+  .cform .gaud {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gmsg.gmsg > * {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 739px) {
   .cpanes {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1171,7 +1184,7 @@ input.switch:disabled {
     grid-template-columns: minmax(0, 1fr) 21rem;
   }
 }
-@media (max-width: 1100px) {
+@media (max-width: 739px) {
   .rvgrid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1341,7 +1354,8 @@ input.switch:disabled {
   flex-direction: column;
   gap: var(--s-3);
 }
-/* Beside a long message the phone stays in view while the page scrolls. */
+/* Beside a long message or form the phone stays in view while the page scrolls. */
+.cprev > app-advisory-phone,
 .rvphone > app-advisory-phone {
   position: sticky;
   top: var(--s-4);
