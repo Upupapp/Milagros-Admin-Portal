@@ -40,16 +40,18 @@ type Pending = {
   binding: { item: string; warehouse: string; unit: string; precision: number; before: string; held: string; quarantined: string };
 };
 const blank = (): Input => ({ count: '', occurred: '', source: '', reason: '' });
-/** Why a count made earlier can't be reviewed yet: the batch moved after it, or that could not be checked. */
+/** What is asked before a count made earlier is reviewed: the batch moved after it, or that could not be checked. */
 interface Since {
   text: string;
   /** The count and the time it is about, as typed. */
   count: string;
   at: string;
-  /** What should be there now, as the count box takes it; '' when only a new count can tell. */
+  /** What should be there now, as the count box takes it; '' when it can't be worked out. */
   now: string;
   /** Where `now` comes from, in words, for the review and the record. */
   worked: string;
+  /** The same for the count kept as typed; '' when it can't be kept, as the batch has a newer count. */
+  kept: string;
   /** Reading again may help. */
   again: boolean;
 }
@@ -165,12 +167,13 @@ export class StockCorrectionPage {
   readonly review = signal(false);
   /**
    * A count typed in later (25 Dec 2026): 200 packs counted at 9:00 and typed at 10:00 put back the 15 handed out in
-   * between. Review count waits while this is shown, and it goes once the count or the time is changed.
+   * between. Two answers: the number for now, or the count as typed (those 15 were given on paper before the count and only
+   * typed in after it). It goes once it is answered, or the count or the time is changed.
    */
   readonly since = signal<Since | null>(null);
   /** The last one shown, kept while the count is typed over: the number it gave is for now, not for the time in the box. */
   private told: Since | null = null;
-  /** "200 packs counted 25 Dec 2026, 9:00 AM; 15 packs went out after that", when the count was worked out that way. */
+  /** Where the number comes from, once {@link since} is answered: "200 packs counted 9:00 AM; 15 packs went out after that". */
   readonly worked = signal('');
   /** The batch's history is being read for {@link since}. */
   readonly checking = signal(false);
@@ -222,7 +225,7 @@ export class StockCorrectionPage {
     if (!this.preview()) return '';
     if (this.tooMany()) return 'Check the number';
     const s = this.since();
-    if (s) return (s.now ? 'Use ' + s.now + ', or count' : s.again ? 'Try again, or count' : 'Count') + ' again first';
+    if (s) return s.kept ? 'Choose an answer above' : 'Count again first';
     if (!d.occurred) return 'Enter when you counted';
     if (!Number.isFinite(Date.parse(d.occurred))) return 'Check when you counted';
     if (Date.parse(d.occurred) > Date.now()) return 'When you counted can’t be later than now';
@@ -507,7 +510,7 @@ export class StockCorrectionPage {
       d = this.input(),
       told = this.told;
     if (!l || !this.valid() || !this.canAdjust() || !l.adjust?.allowed || this.locked()) return;
-    if (Date.parse(d.occurred) >= Date.parse(this.soundFrom)) return this.review.set(true);
+    if (this.worked() || Date.parse(d.occurred) >= Date.parse(this.soundFrom)) return this.review.set(true);
     // "185 should be there now", typed over the 200 with the time left as it was: taken as that number.
     if (told?.now && told.at === d.occurred && exactDecimalEquivalent(d.count, told.now, l.unit.precision)) return this.useSince(told);
     await this.checkSince(l, d);
@@ -519,14 +522,33 @@ export class StockCorrectionPage {
   private async checkSince(l: StockLot, d: Input) {
     const epoch = this.epoch,
       signal = this.controller?.signal,
-      after = 'after ' + clockOf(d.occurred),
-      cannot = 'What went out or came in ' + after + ' can’t be checked for this batch. Count it again now.';
+      p = l.unit.precision,
+      counted = countAtoms(d.count, p)!,
+      typed = plainQty(d.count),
+      amount = (n: bigint) => qtyUnit(countText(n, p), l.unit.unit_code),
+      paper = amount(counted) + ' counted ' + dateTime(d.occurred),
+      after = 'after ' + clockOf(d.occurred);
     const say = (text: string, more: Partial<Since> = {}) => {
-      this.told = { text: text + ' Nothing is saved yet.', count: d.count, at: d.occurred, now: '', worked: '', again: false, ...more };
+      this.told = {
+        text: text + ' Nothing is saved yet.',
+        count: d.count,
+        at: d.occurred,
+        now: '',
+        worked: '',
+        kept: '',
+        again: false,
+        ...more,
+      };
       this.since.set(this.told);
       revealAlert(this.host, this.injector);
     };
-    if (!this.context()?.capabilities.view_ledger) return say(cannot);
+    const unread = (why: string, again = false) =>
+      say('What went out or came in ' + after + ' ' + why, {
+        again,
+        kept: paper + '; anything handed out or received after that isn’t in this count',
+      });
+    const cannot = () => unread('can’t be checked for this batch. If anything did, count it again now.');
+    if (!this.context()?.capabilities.view_ledger) return cannot();
     this.busy.set(true);
     this.checking.set(true);
     this.since.set(null);
@@ -538,30 +560,31 @@ export class StockCorrectionPage {
       if (now.lot_id !== l.lot_id) throw new ApiError(409, 'TARGET_MISMATCH', 'Returned batch differs');
       this.selected.set(now);
       this.soundFrom = reliefNowToMinute();
-      const p = now.unit.precision,
-        counted = countAtoms(d.count, p),
-        m = movedSince(entries, now, d.occurred),
-        amount = (n: bigint) => qtyUnit(countText(n, p), now.unit.unit_code);
-      if (counted === null || !m) return say(cannot);
+      const m = movedSince(entries, now, d.occurred);
+      if (!m) return cannot();
       if (m.counted) return say('This batch has a newer count, from ' + clockOf(m.counted) + '. Count it again now.');
       const total = counted + m.came - m.out,
-        moved = [m.out ? amount(m.out) + ' went out' : '', m.came ? amount(m.came) + ' came in' : ''].filter(Boolean).join(' and ');
+        moved = [m.out ? amount(m.out) + ' went out' : '', m.came ? amount(m.came) + ' came in' : ''].filter(Boolean).join(' and '),
+        before = m.came ? (m.out ? 'had already happened' : 'was already there') : 'had already left',
+        keep = ' If that ' + before + ' when you counted, keep ' + typed + '.',
+        kept = paper + ', after ' + moved;
       if (!moved) this.soundFrom = d.occurred;
       if (total === counted) this.review.set(this.valid());
       else if (total < 0n)
-        say(moved + ' ' + after + ', so a count of ' + plainQty(d.count) + ' can’t be right. Check the number and time, or count again.');
+        say(moved + ' ' + after + '. That is more than the ' + typed + ' you counted.' + keep + ' If not, count again.', { kept });
       else {
         const there = plainQty(countText(total, p));
-        say(moved + ' ' + after + ', so ' + there + ' should be there now, not ' + plainQty(d.count) + '.', {
+        say(moved + ' ' + after + ', so ' + there + ' should be there now, not ' + typed + '.' + keep, {
           now: there,
-          worked: amount(counted) + ' counted ' + dateTime(d.occurred) + '; ' + moved + ' after that',
+          worked: paper + '; ' + moved + ' after that',
+          kept,
         });
       }
     } catch (e) {
       if (epoch !== this.epoch) return;
       if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-      else if (e instanceof LedgerTooLong) say(cannot);
-      else say('What went out or came in ' + after + ' couldn’t be read. ' + describeError(e), { again: true });
+      else if (e instanceof LedgerTooLong) cannot();
+      else unread('couldn’t be read. ' + describeError(e), true);
     } finally {
       if (epoch === this.epoch) {
         this.busy.set(false);
@@ -578,6 +601,15 @@ export class StockCorrectionPage {
     this.error.set('');
     if (this.valid()) this.review.set(true);
   }
+  /** Keeps the count and its time as typed: what is on record after it had happened before it. */
+  keepCount() {
+    const s = this.since();
+    if (!s?.kept || this.locked()) return;
+    this.since.set(null);
+    this.worked.set(s.kept);
+    this.error.set('');
+    if (this.valid()) this.review.set(true);
+  }
   /** A new count, made now: the count box, empty, with the time of now. */
   countAgain() {
     if (this.locked()) return;
@@ -590,7 +622,7 @@ export class StockCorrectionPage {
     this.told = null;
     this.worked.set('');
   }
-  /** Who counted, as it is recorded: a count worked out from an earlier one says so. */
+  /** Who counted, as it is recorded: a count typed in later says where its number comes from. */
   private countedBy() {
     const by = this.input().source.trim(),
       whole = this.worked() ? by + ' · ' + this.worked() : by;
@@ -842,7 +874,7 @@ export class StockCorrectionPage {
     this.entries.set([]);
     this.conflict.set(false);
     this.review.set(false);
-    // A count worked out from an earlier one goes back to that count and its time: Review count works it out again.
+    // A count typed in later goes back to the number and time as typed: Review count looks again at what moved since.
     const paper = this.worked() ? this.told : null;
     this.forgetSince();
     this.soundFrom = reliefNowToMinute();

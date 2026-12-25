@@ -323,10 +323,12 @@ describe('Inventory as a plain stock tally: reading the stock record', () => {
     ];
     expect(movedSince(morning, now('285'), nine)).toEqual({ out: 15n, came: 100n, counted: '' });
     expect(movedSince(morning, now('285'), '2026-12-25T09:45:00Z')).toEqual({ out: 0n, came: 0n, counted: '' });
+    // A count's time is a whole minute: what left within that minute is taken as before it.
+    expect(movedSince(morning, now('285'), '2026-12-25T09:11:00Z')).toEqual({ out: 10n, came: 100n, counted: '' });
     // Read a moment later, the batch holds 283: two more left while its history was being read.
     expect(movedSince(morning, now('283'), nine)).toEqual({ out: 17n, came: 100n, counted: '' });
     expect(movedSince([...morning].reverse(), now('283'), nine)).toEqual({ out: 17n, came: 100n, counted: '' });
-    // The same count, typed wrong and corrected, is not a newer one; a count made at 9:50 is.
+    // The same count typed wrong, and corrected, is not a newer one; a count made at 9:50 is.
     const slip = entry('stock_adjustment', 'a', '285', '20', on('09:00', '09:45'));
     expect(movedSince([...morning, slip], now('20'), nine)).toEqual({ out: 15n, came: 100n, counted: '' });
     const newer = entry('stock_adjustment', 'a', '20', '283', on('09:50'));

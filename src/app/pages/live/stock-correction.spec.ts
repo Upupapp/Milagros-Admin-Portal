@@ -578,10 +578,12 @@ describe('a count typed in later (25 Dec 2026)', () => {
   it('says what went out after the count and gives the number for now, and the record says where it comes from', async () => {
     const s = await counted(morning(15), '185');
     expect(s.page.review()).toBe(false);
-    expect(s.note()).toBe('15 packs went out after 9:00 AM, so 185 should be there now, not 200. Nothing is saved yet.');
-    expect(s.buttons()).toEqual(['Use 185 packs', 'Count again']);
+    expect(s.note()).toBe(
+      '15 packs went out after 9:00 AM, so 185 should be there now, not 200. If that had already left when you counted, keep 200. Nothing is saved yet.',
+    );
+    expect(s.buttons()).toEqual(['Use 185 packs', 'Keep 200 packs']);
     expect(s.review().disabled).toBe(true);
-    expect(s.all()).toContain('Use 185, or count again first');
+    expect(s.all()).toContain('Choose an answer above');
     s.press('Use 185 packs');
     expect(s.page.step()).toBe(3);
     expect(s.all()).toContain('185 → 185 packs');
@@ -592,6 +594,28 @@ describe('a count typed in later (25 Dec 2026)', () => {
       counted_on_hand: '185',
       occurred_at: '2026-12-25T02:00:00.000Z',
       source: 'Counted by MDRRMO Staff 2 · 200 packs counted 25 Dec 2026, 9:00 AM; 15 packs went out after that',
+      reason: 'Counting error',
+    });
+  });
+
+  it('keeps the 200 when those packs had left before the count and were only typed in after it', async () => {
+    const s = await counted(morning(15), '185'),
+      reads = s.stock.ledger.mock.calls.length;
+    s.press('Keep 200 packs');
+    expect(s.page.step()).toBe(3);
+    expect(s.all()).toContain('185 → 200 packs');
+    expect(s.all()).toContain('200 packs counted 25 Dec 2026, 9:00 AM, after 15 packs went out');
+    // Back and Review count again: it was answered, so it isn't asked again.
+    s.press('Back');
+    expect(s.note()).toBe('');
+    await s.page.prepareReview();
+    expect(s.page.review()).toBe(true);
+    expect(s.stock.ledger.mock.calls.length).toBe(reads);
+    await s.page.submit();
+    expect(s.api.correct.mock.calls[0]![1].fields).toEqual({
+      counted_on_hand: '200',
+      occurred_at: '2026-12-25T01:00:00.000Z',
+      source: 'Counted by MDRRMO Staff 2 · 200 packs counted 25 Dec 2026, 9:00 AM, after 15 packs went out',
       reason: 'Counting error',
     });
   });
@@ -608,17 +632,17 @@ describe('a count typed in later (25 Dec 2026)', () => {
     expect(s.stock.ledger.mock.calls.length).toBe(reads);
   });
 
-  it('counts what came in too, and refuses a count smaller than what went out', async () => {
+  it('counts what came in too, and gives no number for now when more went out than was counted', async () => {
     const more = await counted([...morning(15), entry('stock_receive', '185', '285', '09:50')], '285');
     expect(more.note()).toBe(
-      '15 packs went out and 100 packs came in after 9:00 AM, so 285 should be there now, not 200. Nothing is saved yet.',
+      '15 packs went out and 100 packs came in after 9:00 AM, so 285 should be there now, not 200. If that had already happened when you counted, keep 200. Nothing is saved yet.',
     );
     TestBed.resetTestingModule();
     const less = await counted(morning(15), '185', '10');
     expect(less.note()).toBe(
-      '15 packs went out after 9:00 AM, so a count of 10 can’t be right. Check the number and time, or count again. Nothing is saved yet.',
+      '15 packs went out after 9:00 AM. That is more than the 10 you counted. If that had already left when you counted, keep 10. If not, count again. Nothing is saved yet.',
     );
-    expect(less.buttons()).toEqual(['Count again']);
+    expect(less.buttons()).toEqual(['Count again', 'Keep 10 packs']);
   });
 
   it('a newer count of the batch can only be answered by counting again', async () => {
@@ -644,7 +668,7 @@ describe('a count typed in later (25 Dec 2026)', () => {
     expect(s.stock.ledger).not.toHaveBeenCalled();
   });
 
-  it('a history that can’t be read or is too long never lets the old number through', async () => {
+  it('a history that can’t be read or is too long is said before the count is kept, and the record says so', async () => {
     const s = await counted(morning(15), '185');
     s.stock.ledger.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Lost'));
     s.page.set('count', '201');
@@ -652,7 +676,7 @@ describe('a count typed in later (25 Dec 2026)', () => {
     s.fixture.detectChanges();
     expect(s.page.review()).toBe(false);
     expect(s.note()).toContain('What went out or came in after 9:00 AM couldn’t be read. The server can');
-    expect(s.buttons()).toEqual(['Try again', 'Count again']);
+    expect(s.buttons()).toEqual(['Try again', 'Keep 201 packs']);
     s.press('Try again');
     await until(
       () => s.note().startsWith('15 packs went out after 9:00 AM, so 186 should be there now, not 201.'),
@@ -663,9 +687,12 @@ describe('a count typed in later (25 Dec 2026)', () => {
     await s.page.prepareReview();
     s.fixture.detectChanges();
     expect(s.note()).toBe(
-      'What went out or came in after 9:00 AM can’t be checked for this batch. Count it again now. Nothing is saved yet.',
+      'What went out or came in after 9:00 AM can’t be checked for this batch. If anything did, count it again now. Nothing is saved yet.',
     );
-    expect(s.buttons()).toEqual(['Count again']);
+    expect(s.buttons()).toEqual(['Count again', 'Keep 200 packs']);
+    s.press('Keep 200 packs');
+    expect(s.page.step()).toBe(3);
+    expect(s.all()).toContain('200 packs counted 25 Dec 2026, 9:00 AM; anything handed out or received after that isn’t in this count');
   });
 
   it('on a busy day a refused save brings the first count back, and the number for now is worked out again', async () => {
@@ -683,7 +710,8 @@ describe('a count typed in later (25 Dec 2026)', () => {
     expect(s.page.input()).toMatchObject({ count: '200', occurred: '2026-12-25T01:00:00.000Z' });
     await s.page.prepareReview();
     s.fixture.detectChanges();
-    expect(s.note()).toBe('16 packs went out after 9:00 AM, so 184 should be there now, not 200. Nothing is saved yet.');
+    expect(s.note()).toContain('16 packs went out after 9:00 AM, so 184 should be there now, not 200.');
+    expect(s.buttons()).toEqual(['Use 184 packs', 'Keep 200 packs']);
   });
 });
 

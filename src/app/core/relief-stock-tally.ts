@@ -276,13 +276,14 @@ export interface MovedSince {
 /**
  * What left and came into one batch after it was counted, for a count that is typed in later (25 Dec 2026: 200 packs
  * counted at 9:00 and typed at 10:00 put back the 15 handed out in between). It goes by when each thing happened, not when
- * it was saved: a hand-out typed late was already missing from the shelf. Holds change nothing on hand. A correction of the
- * same count (same time) is not a newer count. `now` is the batch read after its history: what left while the history was
- * being read is in it, and is counted too. Null when an entry can't be read exactly.
+ * it was saved: a hand-out typed late was already missing from the shelf. The count's time is a whole minute, and what
+ * happened in that minute is taken as before it (so a correction of the same count is not a newer count). Holds change
+ * nothing on hand. `now` is the batch read after its history: what left while the history was being read is in it, and is
+ * counted too. Null when an entry can't be read exactly.
  */
 export function movedSince(entries: readonly LedgerEntry[], now: StockLot, at: string): MovedSince | null {
   const p = now.unit.precision,
-    from = Date.parse(at),
+    from = Date.parse(at) + 60_000,
     moved: MovedSince = { out: 0n, came: 0n, counted: '' },
     seen = new Set<string>(),
     add = (d: bigint) => {
@@ -299,7 +300,7 @@ export function movedSince(entries: readonly LedgerEntry[], now: StockLot, at: s
       after = atoms(e.after.on_hand, p);
     if (before === null || after === null || !Number.isFinite(when)) return null;
     if (e.kind === 'stock_adjustment' || e.kind === 'stock_opening') {
-      if (when > from && (!moved.counted || when > Date.parse(moved.counted))) moved.counted = e.occurred_at;
+      if (when >= from && (!moved.counted || when > Date.parse(moved.counted))) moved.counted = e.occurred_at;
     } else if (when >= from) add(after - before);
   }
   const held = atoms(now.balance.on_hand, p),
