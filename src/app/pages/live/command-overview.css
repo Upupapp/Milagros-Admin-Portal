@@ -485,3 +485,53 @@ summary {
 .sfoot .lot {
   padding-block: var(--s-1);
 }
+/* Several stocks made one card tall and left the three beside it mostly empty: that card takes a row of its own, its stocks
+   side by side, and the other three share the row above it. */
+.src.many {
+  grid-column: 1 / -1;
+  order: 1;
+}
+.overview-grid:has(> .many) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* Its state stands at the end of its heading's line, and a stock's three figures in one row. */
+.overview-grid > .src.many {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.many > * {
+  grid-column: 1 / -1;
+}
+.many > header {
+  grid-column: 1;
+}
+.many > .smeta {
+  grid-column: 2;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-1) var(--s-3);
+}
+.many .metrics.stock3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.many .metrics.stock3 > div:first-child {
+  grid-column: auto;
+}
+.many .groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--s-2);
+}
+.many .groups > .group {
+  margin: 0;
+  padding: var(--s-3);
+  border-top: 0;
+  border-radius: var(--r-md);
+  background: var(--brand-wash);
+}
+@media (max-width: 760px) {
+  .overview-grid:has(> .many) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
