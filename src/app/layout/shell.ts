@@ -630,7 +630,7 @@ export class Shell {
     this.menuOpen.set(false);
     const outlet = this.outlet();
     if (!outlet || !(await openAfresh(outlet, this.outlets, this.router)) || this.gone) return;
-    // A tab inside the page went away with it. A link of the side menu keeps the focus.
+    // A tab inside the page went away with it. A menu link pressed with Enter keeps the focus.
     if (document.activeElement === document.body) this.focusPage();
     if (canScroll()) window.scrollTo({ top: 0, left: 0 });
   }
