@@ -332,6 +332,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
     `.scroll-x{position:relative}
     .ops th,.ops td{text-align:left;padding:var(--s-2);border-top:1px solid var(--line);font-size:var(--fs-sm);vertical-align:top}
     .ops th:first-child,.ops td:first-child{padding-left:0}.ops th:last-child,.ops td:last-child{padding-right:0}
+    @container fit (max-width: 680px){.ops th,.ops td{padding-inline:var(--s-1)}}
     .ops th{border-top:0;color:var(--muted);font-weight:500;font-size:var(--fs-xs);vertical-align:bottom;white-space:nowrap}
     .ops b{font-weight:500;color:var(--ink)}.ops .oplink{font-weight:500;color:var(--ink);text-decoration:none}.ops .oplink:hover{color:var(--brand-700);text-decoration:underline}.ops tr.sel td{background:var(--brand-wash)}
     .ops td.act{text-align:right;white-space:nowrap;vertical-align:middle}

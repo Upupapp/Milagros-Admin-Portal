@@ -979,8 +979,7 @@ tr.open th {
     scrollbar-width: none;
   }
   .steps .stp {
-    flex: none;
-    padding-inline: var(--s-1);
+    flex: 1 1 0;
   }
   .fgrid,
   .cedit,
