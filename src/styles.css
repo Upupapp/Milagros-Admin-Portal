@@ -1816,6 +1816,14 @@ app-overview-block .body:has(> app-donut-chart) {
     align-items: center;
     min-height: var(--ctl-sm);
   }
+  /* The way back and the other text links (25 Dec 2026): they were one line of small text. A link inside a sentence stays
+     in its line, and a page that hides one keeps it hidden (its own rule is the stronger). */
+  main :is(a.back, .backall, .rlink, .linkbtn, .textlink):not(p *, dd *),
+  main .timeline a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--ctl-sm);
+  }
 }
 @media (pointer: coarse) {
   main td a {
