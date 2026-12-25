@@ -370,8 +370,15 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
       fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
-      const el = fixture.nativeElement as HTMLElement;
-      return { page: fixture.componentInstance, words: el.textContent!.replace(/\s+/g, ' ') };
+      const now = () => (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+      // `read` gives the words again after something was chosen.
+      const read = async () => {
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        return now();
+      };
+      return { page: fixture.componentInstance, words: now(), read };
     }
     const ended = { ended_on: '2026-10-10T12:00:00+08:00' };
 
@@ -390,7 +397,9 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
     it('its own operation is the only one and has ended: it isn’t offered as the way on', async () => {
       const { page, words } = await show('ended', [program(operation('first flood', ended))]);
       expect(words).toContain('This relief operation ended on 10 Oct 2026, so nothing can be approved from it.');
-      expect(words).toContain('ask whoever manages relief operations to start a new one, or decline the request in step 4.');
+      expect(words).toContain(
+        'To give relief, ask whoever manages relief operations to start a new one. Or decline the request in step 4.',
+      );
       expect(words).not.toContain('Choose the one now running');
       expect(words).not.toContain('so the request goes into it');
       expect(page.saveBlocker()).toBe('That relief operation has ended. Choose another one, or decline the request in step 4.');
@@ -402,9 +411,9 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
       expect(more.words).toContain('its program has no running one. Choose another program, or decline the request in step 4.');
       TestBed.resetTestingModule();
       const none = await show('ended', []);
-      expect(none.words).toContain('its program has no running one. Decline the request in step 4.');
-      // 26 Dec 2026: no second, wrong cause above it, and no empty Quantity box with a grey Save under it.
-      expect(none.words).not.toContain('No program can be chosen now');
+      expect(none.words).toContain('its program has no running one. To decline the request, go to step 4.');
+      // What makes one show, for staff who can't see the running one; and no empty Quantity box with a grey Save under it.
+      expect(none.words).toContain('No program can be chosen now. One shows here while its relief operation is running');
       expect(none.words).not.toContain('Quantity');
       expect(none.words).not.toContain('Save what to give');
     });
@@ -412,7 +421,7 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
     it('with no program at all, it says what makes one show, and nothing to fill in', async () => {
       const { words } = await show('archived', []);
       expect(words).toContain('No program can be chosen now. One shows here while its relief operation is running');
-      expect(words).toContain('That program was archived. With no other one to choose now, the request can only be declined, in step 4.');
+      expect(words).toContain('That program was archived. To decline the request, go to step 4.');
       expect(words).not.toContain('Choose another one');
       expect(words).not.toContain('Quantity');
     });
@@ -420,7 +429,7 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
     it('an older server takes nothing into an ended operation: it says what the request waits for', async () => {
       const { page, words } = await show('', [program(operation('first flood', { ...ended, shut: true }))], null);
       expect(words).toContain('Nothing can be saved into it either, so the request waits until a new relief operation is started');
-      expect(words).not.toContain('Save it only to decline');
+      expect(words).not.toContain('only to decline');
       expect(page.saveBlocker()).toBe('That relief operation has ended.');
     });
 
@@ -443,13 +452,45 @@ describe('Flow 3 walk (17 Dec 2026): a single choice is chosen already', () => {
       TestBed.resetTestingModule();
       const alone = await show('', [program(next)], null);
       expect(alone.page.cycleId()).toBe('second flood');
-      expect(alone.words).toContain('opens on 19 Oct 2026, 6:00 PM. The request can be approved from then, not before.');
+      expect(alone.words).toContain('opens on 19 Oct 2026, 6:00 PM. The request can be approved or declined from then, not before.');
       expect(alone.words).not.toContain('so the request goes into it');
+    });
+
+    it('its operation has ended and the next one opens tomorrow: a decline goes first, not after saving here', async () => {
+      const next = operation('second flood', { opens_at: '2026-10-19T18:00:00+08:00' });
+      const { page, words, read } = await show('ended', [program(next, operation('first flood', { ...ended, latest: false }))]);
+      expect(page.cycleId()).toBe('second flood');
+      expect(words).toContain('The next one is not open yet: to decline the request now, do it in step 4 instead of saving here.');
+      expect(words).not.toContain('Choose the one now running');
+      page.chooseOperation('first flood');
+      expect(await read()).toContain('To give relief, choose the one that opens next. Or decline the request in step 4.');
+    });
+
+    it('the family’s own program has ended while another one gives relief: that one is named first, then the decline', async () => {
+      const own = program(operation('first flood', ended)),
+        other = { ...program(operation('storm relief')), key: 'storms', label: 'SYNTHETIC storms' };
+      for (const [shut, line] of [
+        [
+          false,
+          'To give relief, choose a program or an operation that is running now. Save this one only to decline the request in step 4.',
+        ],
+        [true, 'Nothing can be saved into it either. To give relief, choose a program or an operation that is running now.'],
+      ] as const) {
+        const { page, read } = await show('', [shut ? program(operation('first flood', { ...ended, shut })) : own, other], null);
+        page.chooseProgram('floods');
+        const words = await read();
+        expect(words).toContain(line);
+        expect(words).not.toContain('has to be started first');
+        expect(words).not.toContain('the request waits until');
+        TestBed.resetTestingModule();
+      }
     });
 
     it('a request with nothing chosen can still go into an ended operation: only then can it be declined', async () => {
       const { page, words } = await show('', [program(operation('first flood', ended))], null);
-      expect(words).toContain('Save it only to decline the request in step 4.');
+      expect(words).toContain(
+        'To give relief, a new relief operation has to be started first. Save this one only to decline the request in step 4.',
+      );
       expect(page.saveBlocker()).toBe('');
     });
   });

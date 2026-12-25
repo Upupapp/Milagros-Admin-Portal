@@ -39,7 +39,6 @@ import {
   programStopped,
   reasonText,
   reliefOperationEnded,
-  savedToDecline,
 } from '../../core/relief-reason-text';
 import { needsProgram } from '../../core/relief-needs-program';
 import { ChipRow, Icon } from '../../core/ui';
@@ -228,9 +227,7 @@ export function requestSteps(
                           : 'The family appealed the decline. Look at the request again, then approve or decline it.'
               : // Matrix G G1.5n: one instruction. The next pack date alone stops the pack: the waiting list, not "not eligible".
                 ended
-                ? savedToDecline(mapping)
-                  ? 'Its relief operation has ended. Decline the request, with a reason for the family.'
-                  : 'Its relief operation has ended. Choose one that is running now in step 2, or decline the request if there is none.'
+                ? 'Its relief operation has ended. Choose one that is running now in step 2, or decline the request if there is none.'
                 : stopped === 'archived'
                   ? 'Its program was archived. Choose another program in step 2, or decline the request.'
                   : stopped === 'paused'

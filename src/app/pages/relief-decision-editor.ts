@@ -187,7 +187,7 @@ export class ReliefDecisionEditor {
     const c = this.context();
     return c.mapping && decisionOpen(c) && giveLapsed(c) === 'early' ? openingTime(c.mapping.cycle.opens_at) : '';
   });
-  /** What to give was saved into it only to decline the request: no large button leads back to step 2, which has nothing else. */
+  /** What to give was saved into it to decline the request: the decline comes first, and the button back to step 2 is a small one. */
   protected readonly onlyToDecline = computed(() => this.mayDecline() && savedToDecline(this.context().mapping));
   /** Live test G2.8: the words for an appeal (or decline) of an ended operation, where the decline is still taken. */
   protected readonly endedLine = ENDED_OPERATION_LINE;

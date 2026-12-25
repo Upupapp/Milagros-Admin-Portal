@@ -727,7 +727,7 @@ describe('live test G2.8 (24 Dec 2026): the server says the relief operation has
     // Its own reasons ask for a program and for past relief: nothing of that helps once the operation has ended.
     expect(el.textContent).not.toContain('Program allowance not set up yet');
   });
-  it('26 Dec 2026: saved into an operation that had already ended, it can only be declined, with no large button back to step 2', async () => {
+  it('26 Dec 2026: saved into an operation that had already ended, the decline comes first, and the way back is a small button', async () => {
     const { fixture, page } = await setup();
     const c = context(),
       closes = '2026-10-17T10:00:00Z',
@@ -743,9 +743,12 @@ describe('live test G2.8 (24 Dec 2026): the server says the relief operation has
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement,
       words = el.textContent!.replace(/\s+/g, ' ');
-    expect(words).toContain('Its relief operation has ended, so the request can only be declined: choose Decline below, with a reason.');
+    expect(words).toContain(
+      'Decline the request below, with a reason. To give relief instead, choose a program or an operation that is running now',
+    );
     expect(words).toContain('Its relief operation has ended · checked');
-    expect(words).not.toContain('Choose another operation');
+    const back = [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Choose another operation')!;
+    expect(back.classList.contains('primary')).toBe(false);
     expect(words).not.toContain('Program allowance not set up yet');
     expect(words).not.toContain('Past relief is not checked yet');
     page.update('decision', 'decline');

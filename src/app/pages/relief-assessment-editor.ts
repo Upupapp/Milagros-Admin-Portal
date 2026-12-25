@@ -165,6 +165,32 @@ export class ReliefAssessmentEditor {
   });
   /** The request is in this ended operation already: saving it once more would only lead back here. */
   readonly sameEnded = computed(() => !!this.endedOn() && this.context().mapped?.cycle_id === this.cycleId());
+  /**
+   * What can still be done with an ended operation chosen: first where relief can be given now (another program may be running
+   * while the family's own has ended), then the decline. An older server takes nothing into an ended one.
+   */
+  protected readonly endedText = computed(() => {
+    const day = this.endedOn(),
+      c = this.context();
+    if (!day) return '';
+    const left = c.programs.flatMap((p) => operationsOf(p)).filter((o) => !o.ended_on),
+      give = left.some((o) => !this.notOpenYet(o))
+        ? 'choose a program or an operation that is running now'
+        : left.length
+          ? 'choose the one that opens next'
+          : '',
+      start = `This relief operation ended on ${day}, so nothing can be approved from it.`;
+    if (this.sameEnded())
+      return `${start} To give relief, ${give || 'ask whoever manages relief operations to start a new one'}. Or decline the request in step 4.`;
+    if (this.operation()!.shut)
+      return give
+        ? `${start} Nothing can be saved into it either. To give relief, ${give}.`
+        : `${start} Nothing can be saved into it either, so the request waits until a new relief operation is started: ask whoever manages relief operations.`;
+    return `${start} To give relief, ${give || 'a new relief operation has to be started first'}. Save this one only to decline the request in step 4.`;
+  });
+  private notOpenYet(o: { opens_at?: string | null }) {
+    return Date.parse(o.opens_at ?? '') > Date.parse(this.context().server_time);
+  }
   /** The chosen operation opens on a later day, said here, before the request is matched to it ('' when open). */
   readonly opensOn = computed(() => {
     const at = this.operation()?.opens_at;
@@ -292,14 +318,22 @@ export class ReliefAssessmentEditor {
     if (!was || !why) return '';
     const before = `Chosen before: ${was.program}, ${c.mapped?.item_label ?? was.item ?? 'its item'}: ${was.quantity}.`,
       now = c.programs.find((p) => p.key === c.mapped?.program_key);
-    const other = c.programs.length ? ' Choose another one.' : '';
-    if (why === 'archived')
-      return `${before} That program was archived.${other || ' With no other one to choose now, the request can only be declined, in step 4.'}`;
+    const other = c.programs.length ? ' Choose another one.' : '',
+      decline = ' To decline the request, go to step 4.';
+    if (why === 'archived') return `${before} That program was archived.${other || decline}`;
     // Closed by hand, its program has nothing left to choose here; with none of them running, the line below says what to do.
-    if (why === 'ended')
-      return !now
-        ? `${before} That relief operation has ended, and its program has no running one.${c.programs.length ? ' Choose another program, or decline' : ' Decline'} the request in step 4.`
-        : `${before} That relief operation has ended.${operationsOf(now).some((o) => !o.ended_on) ? ' Choose the one now running.' : ''}`;
+    if (why === 'ended') {
+      if (!now)
+        return `${before} That relief operation has ended, and its program has no running one.${c.programs.length ? ' Choose another program, or decline the request in step 4.' : decline}`;
+      // Saved into one that opens later, the request can't be declined before that day either.
+      const left = operationsOf(now).filter((o) => !o.ended_on),
+        next = left.some((o) => !this.notOpenYet(o))
+          ? ' Choose the one now running.'
+          : left.length
+            ? ' The next one is not open yet: to decline the request now, do it in step 4 instead of saving here.'
+            : '';
+      return `${before} That relief operation has ended.${next}`;
+    }
     if (!now) return `${before} That program gives no relief now.${other}`;
     if (operationsOf(now).every((o) => o.renew)) return before;
     return `${before} The family’s record, the program or its item changed since. Check it below and save it again.`;
