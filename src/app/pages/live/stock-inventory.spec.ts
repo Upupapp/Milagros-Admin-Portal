@@ -99,7 +99,7 @@ async function render(
         : byWarehouse(w)
             .filter((l) => l.item.id === item && l.balance.on_hand !== null)
             .map((l) => move('stock_opening', l, null, l.balance.on_hand!)),
-    next_cursor: null,
+    next_cursor: null as string | null,
     server_time: '',
   }));
   const stock = {
@@ -262,6 +262,20 @@ describe('Inventory as a plain stock tally (Ella, 22 Dec 2026)', () => {
     const reads = x.stock.context.mock.calls.length;
     x.el.querySelector<HTMLButtonElement>('app-stock-tally-list .tlink')!.click();
     await until(() => x.stock.context.mock.calls.length > reads);
+  });
+
+  it('says Too many entries, with no Try again, when the stock record is too long to add up (25 Dec 2026)', async () => {
+    const x = await render(['View']);
+    await x.counted();
+    x.page.tally.clear();
+    x.stock.ledger.mockResolvedValue({ items: [], next_cursor: 'more', server_time: '' });
+    x.page.setQuery({ q: 'rice' });
+    await until(
+      () => x.rows()[0]![2] === 'Too many entries to add up here',
+      () => x.fixture.detectChanges(),
+    );
+    expect(x.el.querySelector('app-stock-tally-list .tlink')).toBeNull();
+    expect(x.rows()[0]![3]).toBe('150 15 held for hand-out');
   });
 
   it('leaves out Received and Handed out for someone whose access does not include the stock record', async () => {

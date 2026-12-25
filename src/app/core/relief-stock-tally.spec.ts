@@ -392,4 +392,11 @@ describe('Inventory as a plain stock tally: reading the stock record', () => {
     book.retry(r);
     await until(() => book.states().get('r1')?.state === 'done');
   });
+
+  it('tells a record too long to count apart from one that could not be read (25 Dec 2026)', async () => {
+    const book = new TallyBook({ ledger: vi.fn(async () => ({ items: [], next_cursor: 'more', server_time: '' })) });
+    book.want([row('r1', 10n)]);
+    await until(() => book.states().get('r1')?.state !== 'reading');
+    expect(book.states().get('r1')).toEqual({ state: 'long' });
+  });
 });

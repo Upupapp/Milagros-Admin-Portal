@@ -344,7 +344,8 @@ export async function countRow(api: Pick<ReliefStockApi, 'ledger'>, row: ItemRow
   return 'changed';
 }
 
-export type TallyState = { state: 'reading' } | { state: 'done'; tally: Tally } | { state: 'failed'; changed: boolean };
+/** `long`: more entries than one reading takes ({@link LedgerTooLong}), so counting it again can't help; `failed`: it may. */
+export type TallyState = { state: 'reading' } | { state: 'done'; tally: Tally } | { state: 'failed'; changed: boolean } | { state: 'long' };
 
 /**
  * The tallies a page has counted, by row key, kept until the page reads its stock again (`clear`). Rows are counted
@@ -397,7 +398,10 @@ export class TallyBook {
         .then(
           (t) =>
             run === this.run && this.mark([[row.key, t === 'changed' ? { state: 'failed', changed: true } : { state: 'done', tally: t }]]),
-          () => run === this.run && this.mark([[row.key, { state: 'failed', changed: false }]]),
+          (e) => {
+            if (run !== this.run) return;
+            this.mark([[row.key, e instanceof LedgerTooLong ? { state: 'long' } : { state: 'failed', changed: false }]]);
+          },
         )
         .finally(() => {
           if (run !== this.run) return;
