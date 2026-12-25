@@ -102,16 +102,17 @@ function validCorrectionPending(value: unknown, actor: string): value is Pending
   styles: [
     RELIEF_STYLES,
     `p,code{overflow-wrap:anywhere}
-    .cogrid{display:grid;grid-template-columns:minmax(16rem,19rem) minmax(0,1fr);gap:var(--s-3);align-items:stretch}
-    @media (max-width:1000px){.cogrid{grid-template-columns:minmax(0,1fr)}}
-    .cogrid.solo{grid-template-columns:minmax(0,1fr)}
-    .cogrid>.rcard:nth-child(n+3){grid-column:2}@media (max-width:1000px){.cogrid>.rcard:nth-child(n+3){grid-column:auto}}
+    /* The batch across the top, its name beside its three figures; the step under it at full width (25 Dec 2026). As a
+       narrow card beside the step its figures were stretched to the step's height. */
+    .cogrid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s-3)}
     .who{display:flex;flex-direction:column;gap:var(--s-0)}.who b{font-size:var(--fs-md);font-weight:500;color:var(--ink)}
     .lockline{align-items:center}.lockline app-icon{margin-top:0}
     .count{display:flex;flex-direction:column;gap:var(--s-3);flex:1 1 auto}
     .steps .rrows>div{grid-template-columns:10rem minmax(0,1fr)}
     .reasons{margin:0;padding-left:var(--s-5);font-size:var(--fs-sm);color:var(--gold-800)}
     .rkv.three>div:last-child{grid-column:1/-1}
+    @media (min-width:641px){.batch{display:grid;grid-template-columns:minmax(12rem,1fr) minmax(0,2fr);align-content:start}.batch>*{grid-column:1/-1}.batch>.who{grid-column:1;align-self:center}.batch>.rkv{grid-column:2}
+      .rkv.three{grid-template-columns:repeat(3,minmax(0,1fr))}.rkv.three>div:last-child{grid-column:auto}}
     .move{padding:var(--s-3) 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:var(--s-1)}.move p{margin:0}`,
   ],
 })

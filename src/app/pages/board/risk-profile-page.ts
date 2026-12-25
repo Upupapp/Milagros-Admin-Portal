@@ -242,7 +242,14 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
     .ptiles small { font-size: var(--fs-xs); color: var(--muted); }
     @media (max-width: 900px) { .ptiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .span2 { grid-column: span 2; }
-    @media (max-width: 1100px) { .rgrid { grid-template-columns: minmax(0, 1fr); } .span2 { grid-column: auto; } }
+    @media (max-width: 1100px) {
+      .rgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      /* Across the page: the ring beside its checks; the last card takes the whole row. */
+      .rgrid > :first-child, .rgrid > :last-child { grid-column: 1 / -1; }
+      .rgrid > :first-child { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; }
+      .rgrid > :first-child > * { grid-column: 1 / -1; } .rgrid > :first-child > .ring { grid-column: 1; } .rgrid > :first-child > .checks { grid-column: 2; }
+    }
+    @media (max-width: 700px) { .rgrid { grid-template-columns: minmax(0, 1fr); } .rgrid > * { grid-column: 1 !important; } .rgrid > :first-child { display: flex; align-items: stretch; } }
     .lnk { margin-top: auto; align-self: flex-start; font-size: var(--fs-sm); font-weight: 500; color: var(--brand-700); text-decoration: underline; text-underline-offset: 3px; }
     .grow { flex: 1 1 auto; }
     .muted { color: var(--muted); }

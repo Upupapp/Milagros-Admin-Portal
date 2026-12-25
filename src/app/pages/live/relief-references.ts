@@ -360,6 +360,8 @@ export function lockMessage(kind: ReliefReferenceKind, lock: ReferenceLock) {
     .toggle input{appearance:none;width:2.25rem;height:1.25rem;border-radius:var(--r-pill);background:var(--brand-200);position:relative;cursor:pointer;margin:0;border:0}
     .toggle input::after{content:'';position:absolute;top:2px;left:2px;width:1rem;height:1rem;border-radius:50%;background:var(--white);transition:left .15s ease}
     .toggle input:checked{background:var(--brand)}.toggle input:checked::after{left:calc(100% - 1rem - 2px)}
+    /* The unit's note stands beside the decimal places, not on a row of its own that left half of two rows empty. */
+    .rgrid2>.beside{align-self:center;margin:0}
     .rgrid2 .rfield textarea{min-height:var(--ctl-sm)}.sub .rfield input,.sub .rfield select{min-height:var(--ctl-sm);font-size:var(--fs-sm);padding:0 var(--s-2)}.sub .rfield textarea{font-size:var(--fs-sm);padding:var(--s-1) var(--s-2)}.sub .rfield{font-size:var(--fs-xs)}`,
   ],
 })
