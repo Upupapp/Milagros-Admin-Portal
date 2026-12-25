@@ -802,9 +802,11 @@ describe('Edge matrix O6 (25 Dec 2026): the directory’s tiles count every cont
     // The table stays short: 25 at a time.
     expect(el.querySelectorAll('.dtable tbody tr.rowlink').length).toBe(25);
     expect(el.querySelector('.dfoot')!.textContent).toContain('1–25 of 32');
-    // Look check (25 Dec 2026): a website breaks after a slash in a narrow column, never inside a word.
+    // Look check (25 and 26 Dec 2026): a website breaks after a slash or before a dot in a narrow column, never inside a word.
     const web = { state: { data: { phone: null, website: 'https://example.gov.ph/department-offices/' } } };
-    expect(page.phoneParts(web as never)).toEqual(['https://', 'example.gov.ph/', 'department-offices/']);
+    expect(page.phoneParts(web as never)).toEqual(['https://', 'example', '.gov', '.ph/', 'department-offices/']);
+    const call = { state: { data: { phone: null, website: 'www.example.ph//a..b/' } } };
+    expect(page.phoneParts(call as never).join('')).toBe('www.example.ph//a..b/');
   });
   it('says so when the rest can’t be read: "30+", and what the numbers count', async () => {
     const list = vi.fn(async (q: { cursor?: string }) => {

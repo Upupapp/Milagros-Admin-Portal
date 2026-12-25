@@ -173,14 +173,14 @@ type View = 'grid' | 'list' | 'map';
         @if (brgyOptions().length > 1) { <app-barangay-filter [options]="brgyOptions()" [shown]="shown().length" /> }
         <label class="vfield"><span>Status</span>
           <select aria-label="Filter by status" (change)="setStatus($any($event.target).value)">
-            <option value="" [selected]="filter() === ''">All ({{ inBrgy().length }})</option>
+            <option value="" [selected]="filter() === ''">All{{ listed() ? ' (' + inBrgy().length + ')' : '' }}</option>
             <optgroup label="Status">
-              @for (s of statuses; track s) { <option [value]="s" [selected]="filter() === s">{{ s }} ({{ countOf(s) }})</option> }
+              @for (s of statuses; track s) { <option [value]="s" [selected]="filter() === s">{{ s }}{{ listed() ? ' (' + countOf(s) + ')' : '' }}</option> }
             </optgroup>
             <!-- FI-50: which centers can take people now, from each center's readiness (only for people who can read it). -->
             @if (canCount()) {
               <optgroup label="Taking people">
-                @for (f of readyFilters; track f[0]) { <option [value]="f[0]" [selected]="filter() === f[0]">{{ f[1] }}{{ counting() ? '' : ' (' + countOf(f[0]) + ')' }}</option> }
+                @for (f of readyFilters; track f[0]) { <option [value]="f[0]" [selected]="filter() === f[0]">{{ f[1] }}{{ listed() && !counting() ? ' (' + countOf(f[0]) + ')' : '' }}</option> }
               </optgroup>
             }
           </select>
@@ -349,6 +349,8 @@ export class SakunaCentresBoard {
   protected readonly countsFailed = signal(false);
   /** The people inside are still being read: printing waits for them. */
   protected readonly counting = signal(false);
+  /** The centers were read. Until then, and after a read that failed, "All (0)" would only be a guess. */
+  protected readonly listed = computed(() => !this.error() && (!this.loading() || this.cards().length > 0));
   protected readonly status = signal('');
   protected readonly sort = signal<'full' | 'name'>('full');
   private epoch = 0;

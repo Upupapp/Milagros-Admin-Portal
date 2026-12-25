@@ -82,8 +82,16 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     sessionStorage.clear();
   });
 
-  /** `over` replaces a center's readiness record; null refuses it, as when a family inside is outside the reader's access. */
-  async function open(url: string, barangays = [{ id: 'b-tawad', name: 'Tawad' }], over: Record<string, unknown> = {}) {
+  /**
+   * `over` replaces a center's readiness record; null refuses it, as when a family inside is outside the reader's access.
+   * `list` holds the centers themselves back until it resolves.
+   */
+  async function open(
+    url: string,
+    barangays = [{ id: 'b-tawad', name: 'Tawad' }],
+    over: Record<string, unknown> = {},
+    list?: Promise<void>,
+  ) {
     const served: Record<string, unknown> = { ...records, ...over },
       /** A center's record that is held back until the promise resolves. */
       held: Record<string, Promise<void>> = {};
@@ -91,6 +99,7 @@ describe('FI-50 Centers board: which centers can take people now', () => {
       if (c.path === '/staff/centre-profiles')
         return {
           status: 200,
+          after: list,
           body: {
             items: [
               profile('c1', 'TEST Center One', 'Open', 100),
@@ -343,6 +352,18 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     expect(t.body.querySelector('main')!.textContent).not.toContain('No center in the chosen barangays');
     arrives();
     await t.settle(() => t.names().join() === 'TEST Center One' && taking()[0] === 'Can take people now (1)');
+  });
+
+  it('before the centers are read, the Status list has no numbers: “All (0)” would be a guess', async () => {
+    let arrives!: () => void;
+    const t = await open('/sakuna/evacuation-centres', undefined, {}, new Promise((r) => (arrives = r)));
+    const texts = () => Array.from(t.select().options).map((o) => o.textContent!.trim());
+    await t.settle(() => !!t.select() && texts().includes('Can take people now'));
+    expect(texts().slice(0, 2)).toEqual(['All', 'Open']);
+    expect(texts().filter((x) => x.includes('('))).toEqual([]);
+    arrives();
+    await t.settle(() => texts()[0] === 'All (4)' && texts().includes('Can take people now (1)'));
+    expect(texts()).toContain('Open (3)');
   });
 
   it('EC-2 (25 Dec 2026): people inside are counted from the saved count when the list can’t be read; an unread record says so', async () => {
