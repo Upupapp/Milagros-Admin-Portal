@@ -961,6 +961,33 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(api.needs.save).toHaveBeenCalledTimes(1);
   });
 
+  it('a need someone else saved meanwhile is never put back; the same need changed by both is shown before anything goes over it (25 Dec 2026)', async () => {
+    const carried = { status: 'required', help: 'Carry down the stairs' },
+      changed = () => api.needs.save.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
+    await openFamily();
+    page.tick('juan', true);
+    await until(() => !!page.needsRecord() && !page.reading(), tick);
+    // Another office saved that Juan has to be carried, after this desk read his needs. Here only his medicine is added.
+    api.s.needs.set('juan', { medical: unknown, mobility: none, assisted: carried });
+    changed();
+    page.openNeeds('juan');
+    page.setNeed('medical', { status: 'required', help: 'Daily medicine' });
+    page.saveNeeds();
+    await until(() => api.needs.save.mock.calls.length === 2 && !page.reading(), tick);
+    const daily = { status: 'required', help: 'Daily medicine' };
+    expect(api.needs.save.mock.calls[1][1].members).toEqual([{ individual_id: 'juan', medical: daily, mobility: none, assisted: carried }]);
+    // Both changed his medicine: theirs is shown, and this desk's isn't sent over it.
+    api.s.needs.set('juan', { medical: { status: 'required', help: 'Insulin' }, mobility: none, assisted: carried });
+    changed();
+    page.openNeeds('juan');
+    page.setNeed('medical', { help: 'Inhaler' });
+    page.saveNeeds();
+    await shows('Someone else just changed what help Juan needs: Medical support: Insulin; Help to evacuate: Carry down the stairs.');
+    expect(text()).toContain('Yours wasn’t saved.');
+    expect(api.needs.save).toHaveBeenCalledTimes(3);
+    expect(api.s.needs.get('juan')!['medical'].help).toBe('Insulin');
+  });
+
   it('FI-6: a room that lacks a need names who and what, and other centers that can take them are one click away', async () => {
     api.s.needs.set('juan', { medical: { status: 'required', help: 'Daily medicine' }, mobility: none, assisted: none });
     const real = api.arrivals.options.getMockImplementation()!;

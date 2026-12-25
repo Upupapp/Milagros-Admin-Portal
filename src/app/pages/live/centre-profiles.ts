@@ -2186,6 +2186,12 @@ export class LiveCentreProfiles {
     if (reasons.length)
       this.sendReasons.set([...new Set(reasons.map((x) => SEND_REASONS[x] ?? 'Something in the setup isn’t ready yet.'))]);
     else this.sendError.set(describeError(e));
+    // 25 Dec 2026: the tick was for the older one. It stayed on, so one more press approved or sent what nobody had checked.
+    if (isStaleWrite(e)) {
+      this.sendChecked.set(false);
+      this.reviewChecked.set(false);
+      this.sendError.update((said) => said + ' The tick was taken off: tick it again once you have checked.');
+    }
     void this.reloadOps();
   }
   // Services card

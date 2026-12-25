@@ -861,7 +861,18 @@ export class LiveCentreConfiguration {
       after = now.policy ? this.policyFields(now.policy) : null;
     this.inventory = this.keepInventory(was.inventory, this.inventory, now.inventory);
     if (before && after) this.policyBack(before, this, after);
-    if (this.editing) this.editing = now.evidence.find((e) => e.id === this.editing!.id) ?? null;
+    if (this.editing) {
+      const from = this.editing,
+        saved = now.evidence.find((e) => e.id === from.id) ?? null;
+      // 25 Dec 2026: every box of the evidence being changed went over what the other person saved in it.
+      if (from.private && saved?.private) {
+        const first = readChecklist(from.private.finding),
+          left = checklistText(this.ticks, this.note) === checklistText(first.ticks, first.note);
+        this.fields = keepTyped(this.evidenceFields(from), this.fields, this.evidenceFields(saved));
+        if (from.kind === 'assessment' && left) ({ ticks: this.ticks, note: this.note } = readChecklist(saved.private.finding));
+      }
+      this.editing = saved;
+    }
     this.record.set(now);
     this.latest.set(null);
     this.conflict.set(false);

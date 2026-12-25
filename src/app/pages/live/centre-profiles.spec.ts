@@ -1416,6 +1416,20 @@ describe('center page: Readiness sends what Setup holds', () => {
     );
     expect(button('Approve', box)!.disabled).toBe(false);
   });
+  it('an approval refused because something changed takes the tick off, so one more press can’t approve it unread (25 Dec 2026)', async () => {
+    const { page: p } = await reviewing(sentFor(basis.basis_hash, { capabilities: approver }));
+    const decide = vi
+      .spyOn(TestBed.inject((await import('../../core/centre-readiness-api')).CentreReadinessApi), 'decide')
+      .mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
+    await p.decide('approved');
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(p.reviewChecked()).toBe(false);
+    expect(p.sendError()).toContain('The tick was taken off: tick it again once you have checked.');
+    // The reason typed stays.
+    expect(p.reviewReason()).toBe('Two families left since.');
+    await p.decide('approved');
+    expect(decide).toHaveBeenCalledTimes(1);
+  });
   it('EC-4: a need of someone inside reads as check-in stopped for now, and a send the server would refuse isn’t sent', async () => {
     const rosa = { member_id: 'm1', room_id: 'r2', label: 'Rosa Sample', mobility: 'none', medical: 'required', assisted: 'none' };
     const {

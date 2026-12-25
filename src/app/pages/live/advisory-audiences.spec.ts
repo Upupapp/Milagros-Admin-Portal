@@ -451,6 +451,41 @@ describe('Advisory audiences (FE-24), API build', () => {
     expect(api.editCommunity.mock.calls[1][1].expected_version).toBe(2);
   });
 
+  it('after someone else saved first, the boxes left alone take what they saved, so Save again never undoes it (25 Dec 2026)', async () => {
+    const { f, api, text, button } = setup();
+    await until(
+      () => text().includes('Tawad creekside households (sample)'),
+      () => f.detectChanges(),
+    );
+    const page = f.componentInstance as unknown as {
+      startEdit: (c: AlertCommunity) => void;
+      editing: () => AlertCommunity | null;
+      checked: { set: (v: string) => void };
+    };
+    page.startEdit(community());
+    page.checked.set('Sample list of 25 December');
+    f.detectChanges();
+    api.editCommunity.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'stale'));
+    api.communities.mockResolvedValue({ items: [community({ version: 2, name: 'Renamed in another tab (sample)' })], next_cursor: null });
+    button('Save changes').click();
+    await until(
+      () => page.editing()?.version === 2 && !button('Save changes').disabled,
+      () => f.detectChanges(),
+    );
+    f.detectChanges();
+    expect(text()).toContain('Someone else saved this audience first, so yours isn’t saved yet.');
+    api.editCommunity.mockResolvedValueOnce(community({ version: 3 }));
+    button('Save changes').click();
+    await until(
+      () => api.editCommunity.mock.calls.length === 2,
+      () => f.detectChanges(),
+    );
+    expect(api.editCommunity.mock.calls[1][1]).toMatchObject({
+      expected_version: 2,
+      data: { name: 'Renamed in another tab (sample)', provenance: { source: 'Sample list of 25 December' } },
+    });
+  });
+
   it('says so, and loads nothing, without Manage advisory targeting', async () => {
     const { f, api, text } = setup(['View', 'Edit advisory']);
     f.detectChanges();
