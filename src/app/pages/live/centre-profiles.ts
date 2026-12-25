@@ -1056,7 +1056,7 @@ export class LiveCentreProfiles {
       if (g !== this.generation || actor !== this.actorKey()) return;
       this.receipt.set(receipt);
       this.readRequired.set(true);
-      this.notice.set('Command recorded. Reading the current saved profile.');
+      this.notice.set('Saved. Reading the center again…');
       const kind = action === 'share' || action === 'withdraw' ? action : 'save';
       try {
         const c = await this.api.get(receipt.entity_id, this.controller?.signal);
@@ -1077,7 +1077,7 @@ export class LiveCentreProfiles {
           this.toasts.success(centreCommandCopy(kind, receipt, null, wasShared, this.canShare()).toast);
           this.record.set(null);
           this.typed.settled();
-          this.notice.set('Command recorded; current profile could not be loaded. Read the saved result before another action.');
+          this.notice.set('Saved, but the center couldn’t be read again. Press Read the saved center before you change anything else.');
         }
         throw e;
       }

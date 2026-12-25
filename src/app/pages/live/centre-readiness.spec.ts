@@ -588,6 +588,9 @@ describe('normal center readiness boundaries', () => {
     await page.save();
     const p = page.pending();
     expect(p).not.toBeNull();
+    // The card of the unconfirmed save says what to do; no second line of it above (C1, 25 Dec 2026).
+    expect(page.error()).toBe('No clear answer came back.');
+    expect(page.notice()).toBe('');
     expect(Object.keys(p!).sort()).toEqual(['actor', 'centre', 'kind', 'namespace', 'uuid']);
     const key = Object.keys(sessionStorage).find((k) => k.startsWith('milagros.readiness.pending.v1:'))!,
       bytes = sessionStorage.getItem(key);
@@ -602,7 +605,12 @@ describe('normal center readiness boundaries', () => {
       expect(page.pending()?.uuid).toBe(p!.uuid);
       expect(sessionStorage.getItem(key)).toBe(bytes);
       expect(api.save).toHaveBeenCalledTimes(1);
+      expect(page.error() + ' ' + page.notice()).toContain(
+        'We still can’t tell if it was saved. Check again in a moment, and don’t record it again.',
+      );
     }
+    // Someone whose access ended also reads that, as it is why the page emptied.
+    expect(page.error()).not.toContain('We still can’t tell');
   });
   it('clears a newly rejected marker and private input on an initial documented 403', async () => {
     await mount();
@@ -614,7 +622,7 @@ describe('normal center readiness boundaries', () => {
     expect(page.detail()).toBeNull();
     expect(page.draft().source).toBe('');
     expect(page.reviewed()).toBeNull();
-    expect(page.notice()).toContain('rejected before commit');
+    expect(page.notice()).toBe('Nothing was saved.');
     expect(api.save).toHaveBeenCalledTimes(1);
   });
   it('retains the draft after a stale 409 and requires compare/adopt/review before another command', async () => {
@@ -627,6 +635,7 @@ describe('normal center readiness boundaries', () => {
     expect(page.conflict()).toBe(true);
     expect(page.draft().source).toBe('Private generated source');
     expect(page.error()).toContain('The family records changed');
+    expect(page.notice()).toBe('Nothing was saved. What you entered is kept: compare the latest center details, then review it again.');
     await page.save();
     expect(api.save).toHaveBeenCalledTimes(1);
     const latest = view();
@@ -845,6 +854,33 @@ describe('center readiness summary and tabs', () => {
     return aside;
   }
   afterEach(() => sessionStorage.clear());
+  it('C1 (25 Dec 2026): a save with no clear answer is said in plain words, with one button to check it', async () => {
+    const { fixture, page, el } = await render(saved());
+    const card = () => el.querySelector('#rd-unsure')?.closest('section') ?? null;
+    page.pending.set({ namespace: 'S05-READINESS-1', uuid: id, centre: id, kind: 'decision', actor: page.actor() });
+    // One still on its way is not in doubt yet.
+    page.writing.set(true);
+    fixture.detectChanges();
+    expect(card()).toBeNull();
+    page.writing.set(false);
+    fixture.detectChanges();
+    expect(card()!.textContent).toContain('We could not confirm your last save');
+    expect(card()!.textContent).toContain('MDRRMO decision · Generated center');
+    expect(card()!.textContent).toContain('It may have been saved. Check before you record it again. Nothing is sent twice.');
+    const check = card()!.querySelector('button')!;
+    expect(check.textContent).toBe('Check if it was saved');
+    check.click();
+    await until(
+      () => !!page.error() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    fixture.detectChanges();
+    expect(el.querySelector('[role="alert"]')!.textContent).toBe(
+      'We still can’t tell if it was saved. Check again in a moment, and don’t record it again.',
+    );
+    expect(card()).not.toBeNull();
+    for (const word of ['Earlier command', 'nonexecution', 'unresolved', 'Check status']) expect(el.textContent).not.toContain(word);
+  });
   it('S7 (25 Dec 2026): the arrow keys move between the tabs, and Next and Back take the focus to the step they open', async () => {
     const { fixture, page, el } = await render(saved());
     const key = (name: string, init: KeyboardEventInit) => {

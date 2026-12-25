@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { BehaviorSubject } from 'rxjs';
 import { until } from '../../../testing/until';
 import { AccessService, Person } from '../../core/access';
+import { ApiError } from '../../core/api-client';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { API_CONFIG } from '../../core/api-config';
 import { NormalCheckoutApi, NCContext, NCCurrent, NCOriginal, NCOutcome } from '../../core/normal-checkout-api';
@@ -743,7 +744,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
       return sent;
     }
     async function ready() {
-      await setup(true, false, true);
+      const api = await setup(true, false, true);
       const c = presentCurrent();
       page.model.error.set('');
       page.model.context.set(context);
@@ -763,6 +764,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
       fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
+      return api;
     }
     it('needs how it was checked and the tick, says how many left, then records all three steps in order', async () => {
       await ready();
@@ -808,6 +810,66 @@ describe('normal checkout page deliberate staff boundaries', () => {
       // A new try needs a new tick; what was written stays.
       expect(page.physicalDeparture()).toBe(false);
       expect(page.manualSource()).toBe('Saw them leave');
+    });
+    /** C1 (25 Dec 2026): "Outcome unresolved; a missing or denied lookup doesn't prove it failed" told staff nothing. */
+    const unsure = () => (fixture.nativeElement as HTMLElement).querySelector('#nc-unsure')?.closest('section') ?? null;
+    const lost = (kind: NCPending['kind'], family = '62000000-0000-4000-8000-000000000010'): NCPending => ({
+      namespace: 'S06-CHECKOUT-1',
+      environment: 'https://generated.test/api/v1',
+      actor,
+      aggregate_id: family,
+      kind,
+      uuid: '62000000-0000-4000-8000-000000000020',
+      attempt_id: '62000000-0000-4000-8000-000000000021',
+    });
+    it('C1: a save with no clear answer is one plain card, and a check that can’t tell yet says so', async () => {
+      const api = await ready(),
+        el = fixture.nativeElement as HTMLElement;
+      api.receipt.mockRejectedValue(new ApiError(404, 'CHECKOUT_COMMAND_UNRESOLVED', 'No known own typed receipt'));
+      // While the button is still running its steps there is nothing to check yet.
+      page.recording.set(true);
+      page.model.pending.set(lost('checkout'));
+      fixture.detectChanges();
+      expect(unsure()).toBeNull();
+      page.recording.set(false);
+      fixture.detectChanges();
+      expect(unsure()!.textContent).toContain('We could not confirm your last save');
+      expect(unsure()!.textContent).toContain('It may have been saved. Check before you record it again. Nothing is sent twice.');
+      const check = unsure()!.querySelector('button')!;
+      expect(check.textContent).toBe('Check if it was saved');
+      check.click();
+      await until(
+        () => !!el.querySelector('.warning'),
+        () => fixture.detectChanges(),
+      );
+      expect(el.querySelector('.warning')!.textContent).toBe(
+        'We still can’t tell if it was saved. Check again in a moment, and don’t record it again.',
+      );
+      expect(page.model.pending()).not.toBeNull();
+      expect(api.receipt).toHaveBeenCalledTimes(1);
+      for (const word of ['command', 'unresolved', 'Outcome', 'lookup']) expect(el.textContent).not.toContain(word);
+      // Another family's: that one is opened first.
+      page.model.pending.set(lost('checkout', '62000000-0000-4000-8000-000000000099'));
+      fixture.detectChanges();
+      expect(unsure()!.textContent).toContain('It was for another family. Check that one first.');
+      expect(unsure()!.querySelector('button')).toBeNull();
+      expect(unsure()!.querySelector('a')!.getAttribute('href')).toBe(
+        '/sakuna/evacuee-monitoring/checkout/62000000-0000-4000-8000-000000000099',
+      );
+    });
+    it('C1: a check that finds only the notes says they are not checked out yet, and what to do', async () => {
+      await ready();
+      page.model.pending.set(lost('draft'));
+      vi.spyOn(page.model, 'recover').mockImplementation(async () => {
+        page.model.pending.set(null);
+        page.model.outcomes.set([{ original: { kind: 'draft', draft_id: 'draft', selection } }] as unknown as NCOutcome[]);
+      });
+      await page.recover();
+      fixture.detectChanges();
+      expect(unsure()).toBeNull();
+      expect(note()!.textContent).toBe(
+        'They are not checked out yetThe last step didn’t finish. Check who is leaving, then confirm again.',
+      );
     });
     it.each([
       ['the whole family', ['a', 'b'], '2 people from the Generated family checked out.'],

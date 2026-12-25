@@ -368,11 +368,10 @@ export class LiveCentreReadiness {
         )
           throw Error();
         this.pending.set(p);
-        this.notice.set('An earlier command is unresolved. Check its original status before another write.');
       }
     } catch {
       this.storageError.set(true);
-      this.error.set('Save-status protection cannot be read safely. Writes are paused.');
+      this.error.set('The note of your last save couldn’t be read.');
     }
     // Readiness B (owner, 8 Dec 2026): the assigned centers stay listed beside a chosen center.
     const id = this.params()?.get('id');
@@ -809,7 +808,7 @@ export class LiveCentreReadiness {
       sessionStorage.setItem(key, JSON.stringify(p));
     } catch {
       this.storageError.set(true);
-      this.error.set('Save-status protection is unavailable. Nothing was sent.');
+      this.error.set('Nothing was sent.');
       return;
     }
     this.pending.set(p);
@@ -853,14 +852,15 @@ export class LiveCentreReadiness {
                   .map((r) => readinessReasonLabel(r, this.detail()?.declaration?.state))
                   .join(' '),
             );
-          this.notice.set('This was rejected. Your input is kept; compare the latest details and review before trying again.');
+          this.notice.set('Nothing was saved. What you entered is kept: compare the latest center details, then review it again.');
         } else {
           this.fail(e);
-          this.notice.set('This invocation was rejected before commit. Reopen and review after correcting the problem.');
+          this.notice.set('Nothing was saved.');
         }
       } else {
+        // The card of the unconfirmed save, right under this line, says what it means and what to do (C1, 25 Dec 2026).
         this.fail(e);
-        this.notice.set('Action status is unresolved. It will not be sent again automatically. Check the earlier action.');
+        this.error.set('No clear answer came back.');
       }
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
@@ -926,10 +926,11 @@ export class LiveCentreReadiness {
       if (epoch === this.epoch) this.accept(o, p);
     } catch (e) {
       if (epoch === this.epoch) {
+        const unsure = 'We still can’t tell if it was saved. Check again in a moment, and don’t record it again.';
         this.fail(e);
-        this.notice.set(
-          'The original command remains unresolved. Missing or denied lookup does not prove nonexecution; no write is repeated.',
-        );
+        // Someone whose access ended reads that first: it is why the page emptied.
+        if (e instanceof ApiError && [401, 403].includes(e.status)) this.notice.set(unsure);
+        else this.error.set(unsure);
       }
     } finally {
       if (epoch === this.epoch) this.busy.set(false);

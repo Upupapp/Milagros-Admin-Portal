@@ -605,6 +605,7 @@ describe('S05-A1 connected center screens', () => {
     page.save();
     await vi.waitFor(() => expect(page.busy()).toBe(false));
     expect(page.readRequired()).toBe(true);
+    expect(page.notice()).toBe('Saved, but the center couldn’t be read again. Press Read the saved center before you change anything else.');
     expect(page.receipt()?.version).toBe(2);
     page.save();
     expect(api.edit).toHaveBeenCalledTimes(1);

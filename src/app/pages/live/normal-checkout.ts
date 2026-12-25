@@ -8,7 +8,6 @@ import { describeError } from '../../core/api-client';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { NormalCheckoutApi } from '../../core/normal-checkout-api';
 import { NormalCheckoutModel } from '../../core/normal-checkout-model';
-import { plainKey } from '../../core/plain-words';
 import { dateTime, timeLeft, timeOfDay } from '../../core/dates';
 import { plural } from '../../core/overview';
 import { typedWork } from '../../core/typed-work';
@@ -29,7 +28,6 @@ const OTHER_WAY = 'Others';
   styleUrl: './normal-checkout.css',
 })
 export class NormalCheckoutPage {
-  readonly w = plainKey;
   readonly when = dateTime;
   readonly time = timeOfDay;
   readonly access = inject(AccessService);
@@ -90,6 +88,8 @@ export class NormalCheckoutPage {
   /** N14: the address leads to no family (and no unfinished save waits to be checked): `app-not-here` in place of the page. */
   readonly gone = computed(() => this.model.missing() && !this.model.pending());
   readonly pendingElsewhere = computed(() => !!this.model.pending() && this.model.pending()!.aggregate_id !== this.aggregateId());
+  /** A save whose answer never came. While the button is still running its steps there is nothing to check yet. */
+  readonly unsure = computed(() => !this.recording() && !!this.model.pending());
   readonly pendingFamilyRoute = computed(() => ['/sakuna/evacuee-monitoring/checkout', this.model.pending()?.aggregate_id ?? '']);
   readonly selectedSource = computed(() => this.model.options()?.source ?? this.model.draft()?.selection.source ?? null);
   /** Names in the checkout summary: who leaves and who stays, in family order. */
@@ -742,12 +742,19 @@ export class NormalCheckoutPage {
   async checkout() {
     if (this.canCommit()) await this.model.checkout();
   }
+  /** An earlier press whose answer never came: asks the server what it saved. Nothing is sent again (C1, 25 Dec 2026). */
   async recover() {
     if (this.pendingElsewhere()) return;
-    const before = this.model.receipt();
+    const before = this.model.receipt(),
+      epoch = this.epoch;
+    this.model.error.set('');
     await this.model.recover();
     const r = this.model.receipt();
-    if (r !== before && r?.kind === 'checkout') this.leave();
+    if (epoch !== this.epoch || !r || r === before) return;
+    if (r.kind === 'checkout') return this.leave();
+    // Only the notes or the in-person check were saved: the departure itself was never sent.
+    this.say('They are not checked out yet', 'The last step didn’t finish. ' + this.nextText());
+    this.readRoomSoon();
   }
   /** The departure is recorded (Kim, 17 Dec 2026): back to the center, with a message that says so and who is still here. */
   private leave() {
