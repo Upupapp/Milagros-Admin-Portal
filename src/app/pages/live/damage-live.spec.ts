@@ -1214,6 +1214,25 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     await settle(said);
   });
 
+  it('DMG-6 (25 Dec 2026): Next fixes the disaster and the barangay: said before, and after it what to do when one is wrong', async () => {
+    const { api, page, el, settle, step, next } = fresh();
+    const note = () => el.querySelector('select[name=barangay] ~ .endnote'),
+      said = () => note()?.textContent?.replace(/\s+/g, ' ').trim();
+    await settle(() => !!page.draft() && !page.busy() && step() === 'Where and counts');
+    expect(said()).toBe('Check the disaster and the barangay: Next saves the report, and then they can’t be changed.');
+    next();
+    await settle(() => step() === 'Damage and needs' && !page.writing());
+    expect(said()).toBe('These can’t be changed now. Wrong one? Empty the counts, press Save draft, then start a new report.');
+    expect(note()!.querySelector('a')!.getAttribute('href')).toBe('/sakuna/damage-and-needs/capture?event=event-id');
+    // A report that was sent can't be changed at all, and says so at its top.
+    page.set('observed_at', '2020-01-02T00:00:00.000Z');
+    page.set('method', 'Site visit');
+    page.set('evidence_ids', ['synthetic-file']);
+    await page.command('submit');
+    expect(api.command).toHaveBeenCalledOnce();
+    await settle(() => page.locked() && !note());
+  });
+
   describe('DMG-3 (25 Dec 2026): a chosen family that moved to another barangay', () => {
     const family = (id: string, name: string, people: Record<string, string> = {}) => ({
       id,
