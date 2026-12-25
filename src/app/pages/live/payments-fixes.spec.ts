@@ -1,6 +1,6 @@
 import { Type, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
@@ -644,5 +644,20 @@ describe('Transactions opened from the search', () => {
     asked.next(convertToParamMap({ q: 'PAY-2026-0002' }));
     await until(() => payments.mock.lastCall![0].q === 'PAY-2026-0002', t.tick);
     expect(payments.mock.lastCall![0].status).toBeUndefined();
+    // Clearing the search takes the payment out of the address, so the same one can be opened again from the bell.
+    const go = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const box = t.el.querySelector<HTMLInputElement>('.search input')!;
+    box.value = '';
+    box.dispatchEvent(new Event('change'));
+    await until(() => go.mock.calls.length > 0, t.tick);
+    expect(go).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: {}, replaceUrl: true }));
+    asked.next(convertToParamMap({}));
+    await until(() => payments.mock.lastCall![0].q === undefined, t.tick);
+    asked.next(convertToParamMap({ q: 'PAY-2026-0002' }));
+    await until(() => payments.mock.lastCall![0].q === 'PAY-2026-0002', t.tick);
+    // The same after another status button, which would hide the payment.
+    go.mockClear();
+    [...t.el.querySelectorAll<HTMLButtonElement>('.segbar button')].find((x) => /paid/i.test(x.textContent!))!.click();
+    await until(() => go.mock.calls.length > 0, t.tick);
   });
 });

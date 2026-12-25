@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { readOverviewQuery, undatedNote } from '../../core/list-filters';
 import { AccessService, can, canOpenRequest, canRecordPayment } from '../../core/access';
 import { ApiError, describeError } from '../../core/api-client';
@@ -212,19 +212,25 @@ export class LivePayments {
     return c ? peso(c) : '';
   });
 
+  /** The filters a link opened this page with (`?q=`, for one payment), until staff change them. */
+  private asked: string | null = null;
+  private readonly filters = computed(() => JSON.stringify([this.q(), this.status(), this.method()]));
+
   constructor() {
     // A payment found with the search at the top opens here already searched (`?q=PAY-…`, dash-07).
-    inject(ActivatedRoute)
-      .queryParamMap?.pipe(takeUntilDestroyed())
-      .subscribe((m) => {
-        const q = m.get('q');
-        if (q === null) return;
-        this.q.set(q.trim());
-        // Also when this page is already open with other filters on: they must not hide the payment asked for.
-        const asked = (all: string[], v: string | null) => (v && all.includes(v) ? v : 'All');
-        this.status.set(asked(this.statuses, m.get('status')));
-        this.method.set(asked(this.methods, m.get('method')));
-      });
+    const route = inject(ActivatedRoute),
+      router = inject(Router);
+    route.queryParamMap?.pipe(takeUntilDestroyed()).subscribe((m) => {
+      const q = m.get('q');
+      this.asked = null;
+      if (q === null) return;
+      this.q.set(q.trim());
+      // Also when this page is already open with other filters on: they must not hide the payment asked for.
+      const asked = (all: string[], v: string | null) => (v && all.includes(v) ? v : 'All');
+      this.status.set(asked(this.statuses, m.get('status')));
+      this.method.set(asked(this.methods, m.get('method')));
+      this.asked = this.filters();
+    });
     // The row carries the item; the catalogue names it as residents see it. Without the catalogue the item stays.
     Promise.resolve()
       .then(() => this.api.catalogue())
@@ -232,6 +238,13 @@ export class LivePayments {
         (c) => this.names.set(new Map([...c.dokyu, ...c.tulong].map((x) => [x.item, x.name]))),
         () => undefined,
       );
+    // Once staff change a filter, the address stops naming that payment, so opening it again works.
+    effect(() => {
+      const now = this.filters();
+      if (this.asked === null || now === this.asked) return;
+      this.asked = null;
+      void router.navigate([], { relativeTo: route, queryParams: {}, replaceUrl: true });
+    });
     effect(() => {
       this.status();
       this.method();

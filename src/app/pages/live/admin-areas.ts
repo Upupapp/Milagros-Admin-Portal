@@ -23,6 +23,13 @@ import { contactActionWords, contactActions } from '../../core/contacts-access';
  * `services/api/directory_api.dart`, `_electedHead`): a name typed on the office never reaches residents (desk-X01).
  */
 const ELECTED_HEAD = new Set(['mayors-office', 'vice-mayor']);
+const ELECTED_KEPT = {
+  when: (x: ContentItem) => ELECTED_HEAD.has(s(x['key'])),
+  text: 'Change it in',
+  label: 'Elected officials',
+  tab: 'directory',
+  sub: 'elected-officials',
+};
 const yesNo = (v: unknown) => (v ? 'Yes' : 'No');
 const shownPill = (x: ContentItem) => toneOf(shownText(x));
 const shownText = (x: ContentItem) => (x['shown'] === false ? 'Hidden' : 'Shown');
@@ -339,21 +346,15 @@ export const A5_AREAS: Record<string, Area> = {
     ],
     fields: [
       { key: 'name', label: 'Office name', type: 'text', required: true, min: 2, max: 120 },
-      { key: 'subtitle', label: 'Subtitle', type: 'text', max: 160 },
+      { key: 'subtitle', label: 'Subtitle', type: 'text', max: 160, keptIn: ELECTED_KEPT },
       {
         key: 'head_name',
         label: 'Head',
         type: 'text',
         max: 120,
-        keptIn: {
-          when: (x) => ELECTED_HEAD.has(s(x['key'])),
-          text: 'Change the name in',
-          label: 'Elected officials',
-          tab: 'directory',
-          sub: 'elected-officials',
-        },
+        keptIn: { ...ELECTED_KEPT, text: 'Change the name in' },
       },
-      { key: 'head_title', label: 'Head title', type: 'text', max: 120 },
+      { key: 'head_title', label: 'Head title', type: 'text', max: 120, keptIn: ELECTED_KEPT },
       { key: 'location', label: 'Location', type: 'text', max: 200 },
       { key: 'phone', label: 'Phone', type: 'text', max: 40 },
       { key: 'email', label: 'Email', type: 'text', max: 120 },

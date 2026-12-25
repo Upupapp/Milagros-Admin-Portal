@@ -210,6 +210,15 @@ describe('A5 admin lists from the server (API mode)', () => {
     expect(head().querySelector('input')!.disabled).toBe(true);
     expect(head().textContent!.replace(/\s+/g, ' ')).toContain('Change the name in Elected officials.');
     expect(head().querySelector('a')!.getAttribute('href')).toBe('/directory/elected-officials');
+    const locked = [...body.querySelectorAll('label')].filter((l) => l.querySelector<HTMLInputElement>('input')?.disabled);
+    expect(
+      locked.map((l) =>
+        l
+          .textContent!.trim()
+          .split(/\s{2,}|Change/)[0]
+          .trim(),
+      ),
+    ).toEqual(['Subtitle', 'Head', 'Head title']);
     click('Cancel');
     click('Treasury Office');
     click('Edit');
