@@ -2889,6 +2889,8 @@ export class LiveCommandPage {
       this.cancelReason.set(v.dispatch.cancel_reason);
       this.response.set(v.response);
       this.handoffDraft.set(v.handoff);
+      // 25 Dec 2026: with the office comes its staff list; without it "Who receives it" said the office has nobody set up.
+      if (v.handoff.destination_office_id) void this.loadReceivers(v.handoff.destination_office_id);
       this.acknowledgement.set(v.acknowledgement);
       this.closure.set(v.closure);
       this.admissionDraft.set(v.admission);

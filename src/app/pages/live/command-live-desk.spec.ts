@@ -113,6 +113,8 @@ interface Options {
   id?: string;
   start?: CommandCase;
   residents?: boolean;
+  /** Without the page's template, where only its reads matter. */
+  bare?: boolean;
   api?: Record<string, unknown>;
   before?: () => void;
 }
@@ -152,6 +154,7 @@ async function render(view: string, o: Options = {}) {
       },
     ],
   });
+  if (o.bare) TestBed.overrideComponent(LiveCommandPage, { set: { template: '', imports: [] } });
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   o.before?.();
   const fixture = TestBed.createComponent(LiveCommandPage),
@@ -209,7 +212,7 @@ describe('R1: new reports are looked for while the officer has another tab in fr
   });
   it('so does the command overview; an incident’s own page waits until the person is back', async () => {
     const overview = vi.fn().mockResolvedValue(totals({ received: 1 }));
-    const o = await render('command', { id: '', api: { overview } });
+    const o = await render('command', { id: '', bare: true, api: { overview } });
     const chime = vi.fn();
     o.page.chime = chime;
     behind(true);
@@ -219,7 +222,7 @@ describe('R1: new reports are looked for while the officer has another tab in fr
     expect(o.page.freshText()).toBe('1 new incident since you looked');
     TestBed.resetTestingModule();
     behind(false);
-    const one = await render('incident');
+    const one = await render('incident', { bare: true });
     behind(true);
     const reads = one.api.get.mock.calls.length;
     await vi.advanceTimersByTimeAsync(3 * AUTO_REFRESH.hiddenIntervalMs);
@@ -372,5 +375,54 @@ describe('Review of the joined work: a long incident’s log is read to its newe
     expect(page.closure().people).toBeNull();
     await page.loadHistory();
     expect(page.closure().people).toBe(4);
+  });
+});
+
+describe('Review of the joined work: a hand-over that comes back, and the shift check', () => {
+  it('after signing in again the chosen office’s staff are there with their names, not "no staff"', async () => {
+    const responders = vi.fn().mockResolvedValue({ items: [{ person_id: 'p-7', name: 'MSWDO Staff 2', role: 'MSWDO staff' }] });
+    const { page } = await render('response', { start: report({ phase: 'responding' }), api: { responders } });
+    page.setHandoff('destination_office_id', 'o2');
+    await until(() => page.receiverChoices().length === 1);
+    page.setHandoff('receiver_person_id', 'p-7');
+    page.typed.touch();
+    // The session ends, which empties the page; the same person signs in again.
+    page['clear']();
+    expect(page.receiverChoices()).toEqual([]);
+    await page.load();
+    expect(page.notice()).toBe('What you typed before is back. Check it, then save it.');
+    expect(page.handoffDraft()).toMatchObject({ destination_office_id: 'o2', receiver_person_id: 'p-7' });
+    await until(() => page.receiverChoices().length === 1);
+    expect(page.receiverName('p-7')).toBe('MSWDO Staff 2');
+  });
+  it('the barangay can’t be changed over a shift check that isn’t saved; Close frees it', async () => {
+    const team = {
+      id: 't1',
+      version: 1,
+      updated_at: '2026-12-24T00:00:00Z',
+      name: 'Sample rescue team',
+      kind: 'team',
+      office_id: 'o1',
+      barangay_ids: ['b1'],
+      lead_person_id: 'p1',
+      member_person_ids: ['p1'],
+      quantity: 1,
+      reserved_quantity: 0,
+      capabilities: [],
+      notes: '',
+      readiness: null,
+    };
+    const resources = vi.fn().mockResolvedValue({
+      items: [{ resource: team, readiness_current: false, reason: 'readiness_missing_or_expired', available_quantity: 1 }],
+      next_cursor: null,
+    });
+    const { el, page, tick } = await render('resources', { id: '', api: { resources } });
+    const served = () => el.querySelector<HTMLSelectElement>('[aria-label="Barangay the teams serve"]')!;
+    await until(() => !!served() && !served().disabled, tick);
+    button(el, 'Check teams for this shift')!.click();
+    await until(() => page.shiftOpen() && served().disabled, tick);
+    expect(el.querySelector('.shift')!.textContent).toContain('To check another barangay’s teams, save these first or press Close.');
+    button(el.querySelector('.shift')!, 'Close')!.click();
+    await until(() => !page.shiftOpen() && !served().disabled, tick);
   });
 });
