@@ -678,14 +678,44 @@ describe('Improvements (14 Dec 2026): Hand over now at the counter', () => {
 
   it('is offered only for a family at the counter, before any step, where the program allows it', () => {
     expect(handOverBlockers(counter())).toEqual([]);
-    expect(handOverBlockers(physicalFixture())).toEqual(['This program needs a different staff member to record the receipt.']);
+    expect(handOverBlockers(physicalFixture())).toEqual([
+      'This program needs a different staff member to record the receipt, so use the steps below.',
+    ]);
     expect(handOverBlockers(counter('reserved'))).toContain('A hand-out step is already saved.');
     const delivery = counter();
     delivery.approved.policy.delivery.distinct_record_required = true;
-    expect(handOverBlockers(delivery)).toEqual(['This program needs a separate delivery record.']);
+    expect(handOverBlockers(delivery)).toEqual(['This program needs a separate delivery record, so use the steps below.']);
     const closed = counter();
     closed.capabilities.reserve.allowed = false;
     expect(handOverBlockers(closed)).toEqual(['Holding stock is not open to you for this request.']);
+  });
+
+  it('stops before anything is held when this person can’t release it too, and says who can (25 Dec 2026)', async () => {
+    const mine = counter();
+    mine.manual_decision.actor = clone(mine.actor);
+    expect(handOverBlockers(mine)).toEqual([
+      'You approved this relief, and this program needs a different person to hand it out. Ask another staff member to open this request and press Hand over now.',
+    ]);
+    const { m } = fixture(mine);
+    await m.initialize(actor.person_id, mine.intake.id);
+    expect(m.error()).toBe('');
+    const command = vi.spyOn(m, 'command');
+    expect(await m.handOver(fields(mine), at(mine))).toEqual({ saved: [], stopped: 'reserve' });
+    expect(command).not.toHaveBeenCalled();
+    // A program that lets the approver hand it out stops nobody.
+    mine.approved.policy.actors.separate_approver_issuer = false;
+    expect(handOverBlockers(mine)).toEqual([]);
+    // Someone who may approve relief, but not give it out.
+    const office = counter(),
+      closed = { allowed: false, reasons: [{ code: 'MISSING_ACTION', detail: 'SYNTHETIC' }] };
+    office.capabilities.release = closed;
+    expect(handOverBlockers(office)).toEqual([
+      'Handing out needs the Release relief permission. Ask a colleague who has it, or the Super Admin.',
+    ]);
+    office.capabilities.receive = closed;
+    expect(handOverBlockers(office)).toEqual([
+      'Handing out needs the Release relief and Receive relief permissions. Ask a colleague who has them, or the Super Admin.',
+    ]);
   });
 
   it('saves reserve, release and the full receipt in order, each from the record the step before it saved', async () => {

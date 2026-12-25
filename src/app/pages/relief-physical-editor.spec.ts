@@ -139,8 +139,8 @@ describe('normal physical action presentation boundaries', () => {
     // An older server would still take the release at 6:30 in the morning; the page doesn't offer it.
     expect(c.capabilities.release.allowed).toBe(true);
     expect(release().disabled).toBe(true);
-    expect(host.querySelector('#handout-stock')?.textContent).toContain(
-      "This batch has expired, so it can't be released. Cancel the approved relief to free the stock; the family then needs a new request.",
+    expect(host.querySelector('#handout-progress')?.textContent).toContain(
+      "The batch held for this family has expired, so it can't be released. Cancel the approved relief to free the stock; the family then needs a new request.",
     );
     // On its last day it can still be given out.
     fixture.componentRef.setInput('context', { ...c, server_time: '2026-12-25T15:59:00.000Z' });
@@ -148,7 +148,48 @@ describe('normal physical action presentation boundaries', () => {
     await fixture.whenStable();
     expect(page.heldExpired()).toBe(false);
     expect(release().disabled).toBe(false);
-    expect(host.textContent).not.toContain('This batch has expired');
+    expect(host.textContent).not.toContain('has expired');
+  });
+  it('names the next step’s reason under its grey button, inside the request page too (25 Dec 2026)', async () => {
+    const mine = physicalFixture('reserved');
+    mine.manual_decision.actor = physicalClone(mine.actor);
+    // Both servers close the release to the approver with their one general reason.
+    mine.capabilities.release = { allowed: false, reasons: [{ code: 'PHYSICAL_RELEASE_UNAVAILABLE', detail: 'SYNTHETIC' }] };
+    const { fixture, page } = await setup(mine),
+      host = fixture.nativeElement as HTMLElement,
+      show = async (c: typeof mine) => {
+        fixture.componentRef.setInput('embedded', true);
+        fixture.componentRef.setInput('context', c);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        return host.querySelector('#handout-progress')!.textContent!;
+      };
+    expect(await show(mine)).toContain(
+      'You approved this relief, and this program needs a different person to release it. Ask another staff member to open this request and record the release.',
+    );
+    // Someone else, without the permission.
+    const other = physicalFixture('reserved');
+    other.capabilities.release = { allowed: false, reasons: [{ code: 'MISSING_ACTION', detail: 'SYNTHETIC' }] };
+    expect(await show(other)).toContain('You need the Release relief permission for this step. Ask the Super Admin.');
+    // The person who released it, where someone else records the receipt.
+    const issued = physicalFixture('released');
+    issued.release!.actor = physicalClone(issued.actor);
+    issued.capabilities.receive = { allowed: false, reasons: [{ code: 'PHYSICAL_RECEIVE_UNAVAILABLE', detail: 'SYNTHETIC' }] };
+    expect(await show(issued)).toContain('You released this relief, and this program needs a different person to record the receipt.');
+    expect(await show(physicalFixture('due'))).toContain('This hold has ended. Free the stock, or cancel the relief.');
+    // Nothing to explain while the next step is open.
+    await show(physicalFixture('reserved'));
+    expect(page.nextWhy()).toBe('');
+  });
+  it('offers to hold stock again once an ended hold was freed', async () => {
+    const c = physicalFixture();
+    c.reservation = { ...physicalFixture('reserved').reservation!, state: 'expired' };
+    const { fixture, page } = await setup(c),
+      step = (fixture.nativeElement as HTMLElement).querySelector('#handout-progress li')!;
+    expect(page.nextKind()).toBe('reserve');
+    expect(step.classList.contains('ok')).toBe(false);
+    expect(step.textContent).toContain('The hold ended and the stock was freed');
+    expect(step.querySelector('button')?.textContent?.trim()).toBe('Hold stock');
   });
   it('does not infer a due hold from browser time when the server has not reported it', async () => {
     const c = physicalFixture('reserved');
@@ -550,9 +591,21 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
     );
   });
 
-  it('is not offered where the program needs a different staff member to record the receipt', async () => {
-    const { fixture } = await setup(physicalFixture());
-    expect(fixture.nativeElement.querySelector('section.handover')).toBeNull();
+  it('is not offered where the program needs a different staff member to record the receipt, and the page says so', async () => {
+    const { fixture } = await setup(physicalFixture()),
+      host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('section.handover')).toBeNull();
+    expect(host.textContent).toContain('This program needs a different staff member to record the receipt, so use the steps below.');
+  });
+
+  it('tells the approver, before the hold, that another person must hand it out (25 Dec 2026)', async () => {
+    const c = physicalFixture();
+    c.approved.policy.actors.separate_issuer_receiver = false;
+    c.manual_decision.actor = physicalClone(c.actor);
+    const { fixture } = await setup(c),
+      host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('section.handover')).toBeNull();
+    expect(host.textContent).toContain('You approved this relief, and this program needs a different person to hand it out.');
   });
 });
 

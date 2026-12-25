@@ -98,19 +98,57 @@ export function physicalStockBasis(p: T.B2StockOptions) {
 /** How many stock pages a reservation re-reads to find its chosen batch again. */
 const STOCK_PAGES = 10;
 
+/** The staff permission each hand-out step needs, by its name on Permissions. */
+export const physicalPermissions: Record<T.B2Kind, string> = {
+  reserve: 'Approve relief',
+  cancel: 'Approve relief',
+  expire: 'Approve relief',
+  release: 'Release relief',
+  deliver: 'Distribute relief',
+  receive: 'Receive relief',
+  resolve_variance: 'Approve relief',
+};
+/** The same person, as the server compares two staff members: the same account or the same staff record. */
+const samePerson = (a: T.B2Context['actor'] | undefined, b: T.B2Context['actor']) =>
+  !!a && (a.user_id === b.user_id || a.person_id === b.person_id);
+/**
+ * Why someone else must take this step, where the program keeps two steps apart (25 Dec 2026); '' when this person may. The
+ * server only says that the step is closed.
+ */
+export function anotherPersonFor(c: T.B2Context, kind: T.B2Kind): string {
+  const { separate_approver_issuer, separate_issuer_receiver } = c.approved.policy.actors;
+  if (kind === 'release' && separate_approver_issuer && samePerson(c.manual_decision.actor, c.actor))
+    return 'You approved this relief, and this program needs a different person to release it. Ask another staff member to open this request and record the release.';
+  if (kind === 'receive' && separate_issuer_receiver && samePerson(c.release?.actor, c.actor))
+    return 'You released this relief, and this program needs a different person to record the receipt. Ask another staff member to open this request and record it.';
+  return '';
+}
 /**
  * Improvements (14 Dec 2026): why "Hand over now" (reserve, release and the family's full receipt in one confirmation) is
  * not offered for this record, in plain words; empty when it is. It is for a family at the counter only: nothing may be
- * saved yet, and the program must need no separate delivery record and let the issuer record the receipt. Anything else
- * keeps the separate steps.
+ * saved yet, the program must need no separate delivery record and let the issuer record the receipt, and this person must
+ * be able to take all three steps (25 Dec 2026: the stock was held first, and only then the release was refused). Anything
+ * else keeps the separate steps.
  */
 export function handOverBlockers(c: T.B2Context): string[] {
-  const out: string[] = [];
+  const out: string[] = [],
+    lacks = (['release', 'receive'] as const).filter((k) => c.capabilities[k].reasons.some((r) => r.code === 'MISSING_ACTION'));
   if (c.reservation || c.release || c.delivery || c.receipt || c.cancellation) out.push('A hand-out step is already saved.');
   if (!c.capabilities.reserve.allowed) out.push('Holding stock is not open to you for this request.');
-  if (c.approved.policy.delivery.distinct_record_required) out.push('This program needs a separate delivery record.');
-  if (c.approved.policy.actors.separate_issuer_receiver) out.push('This program needs a different staff member to record the receipt.');
-  if (!c.recipients.length) out.push('No verified family member is listed to receive it.');
+  if (anotherPersonFor(c, 'release'))
+    out.push(
+      'You approved this relief, and this program needs a different person to hand it out. Ask another staff member to open this request and press Hand over now.',
+    );
+  if (lacks.length)
+    out.push(
+      `Handing out needs the ${lacks.map((k) => physicalPermissions[k]).join(' and ')} permission${lacks.length > 1 ? 's' : ''}. Ask a colleague who has ${lacks.length > 1 ? 'them' : 'it'}, or the Super Admin.`,
+    );
+  if (c.approved.policy.delivery.distinct_record_required)
+    out.push('This program needs a separate delivery record, so use the steps below.');
+  if (c.approved.policy.actors.separate_issuer_receiver)
+    out.push('This program needs a different staff member to record the receipt, so use the steps below.');
+  if (!c.recipients.length)
+    out.push('No family member is listed to receive this relief. Ask the barangay to correct the family record first.');
   return out;
 }
 /**
