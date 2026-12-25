@@ -68,8 +68,9 @@ import { DAMAGE_STATUS } from '../../core/status';
 /** What was just done on this page, so the next step can be offered beside the message (FI-27). */
 type Done = '' | 'submit' | 'validate' | 'correction';
 type DamageKind = keyof typeof DAMAGE_LABELS;
+const CALL = 'Phone or radio call';
 /** How checked: the ticked answers are saved together as text ("Site visit; Others text"), as a typed answer always was. */
-export const WAYS = ['House-to-house visit', 'Site visit', 'Phone or radio call', 'Barangay report', 'Photos or video'];
+export const WAYS = ['House-to-house visit', 'Site visit', CALL, 'Barangay report', 'Photos or video'];
 const JOIN = '; ';
 const MOMENTS: Record<string, string> = {
   create: 'Started',
@@ -533,6 +534,13 @@ export class LiveDamagePage {
       !d.source.trim() && 'Reported by',
       !d.evidence_ids.length && 'Files attached',
     ].filter((v): v is string => !!v);
+  });
+  /** DMG-5 (25 Dec 2026): what a barangay gives by phone or radio, and a report of no damage, often has no photo to attach. */
+  readonly noPhoto = computed(() => {
+    const d = this.draft();
+    if (!d || !this.editable() || d.evidence_ids.length) return false;
+    // A blank count is unknown, not 0.
+    return this.ways().includes(CALL) || [d.families, d.people, d.houses_total, d.houses_partial].every((n) => n === 0);
   });
   /** Ticked, and typed when Others is ticked. */
   howChecked() {

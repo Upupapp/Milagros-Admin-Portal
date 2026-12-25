@@ -1195,6 +1195,25 @@ describe('Damage assessment: one set of steps that saves as you go', () => {
     await settle(() => !!unit() && !unit()!.disabled && !el.querySelector('.hand'));
   });
 
+  it('DMG-5 (25 Dec 2026): a report by phone or radio, or one of no damage, says what to attach when there is no photo', async () => {
+    const { fixture, page, el, settle } = fresh({ id: true });
+    const said = () => el.textContent!.includes('No photo? Take a picture of the radio log or of your call notes.');
+    await settle(() => !!page.bundle() && !page.busy());
+    expect(said()).toBe(false);
+    page.setWay('Phone or radio call', true);
+    await settle(said);
+    page.set('evidence_ids', ['synthetic-file']);
+    await settle(() => !said());
+    page.set('evidence_ids', []);
+    page.setWay('Phone or radio call', false);
+    // All four counts at 0 is a report of no damage; a blank one is unknown.
+    for (const key of ['families', 'people', 'houses_total'] as const) page.set(key, 0);
+    fixture.detectChanges();
+    expect(said()).toBe(false);
+    page.set('houses_partial', 0);
+    await settle(said);
+  });
+
   describe('DMG-3 (25 Dec 2026): a chosen family that moved to another barangay', () => {
     const family = (id: string, name: string, people: Record<string, string> = {}) => ({
       id,
