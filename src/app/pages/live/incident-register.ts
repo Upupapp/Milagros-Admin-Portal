@@ -507,12 +507,13 @@ export class LiveIncidentRegister {
       try {
         await this.commandApi.linkDisaster(x.id, { client_uuid: crypto.randomUUID(), expected_version: x.version, event_id: target });
         done++;
+        // R4 (25 Dec 2026): only a linked report loses its tick; one that could not be linked keeps it, to press again.
+        this.tick(x, false);
       } catch (e) {
         failed.push(x.ref + ': ' + describeError(e));
       }
     }
     this.linking.set(false);
-    this.ticked.set(new Set());
     this.linkNote.set(
       (done ? done + (done === 1 ? ' report linked to ' : ' reports linked to ') + name + '. ' : '') +
         (failed.length ? 'Not linked: ' + failed.join('; ') : ''),
