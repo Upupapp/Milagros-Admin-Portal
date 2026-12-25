@@ -95,13 +95,16 @@ const FOLLOWUP_LABELS: FieldLabels = {
 };
 
 /** What can be typed beside an advisory: its own record doesn't hold it, so a newer version says nothing about it. */
-const TYPED_BESIDE: ('reason' | 'replacement' | 'outreach' | 'followup' | 'source')[] = [
-  'reason',
-  'replacement',
-  'outreach',
-  'followup',
-  'source',
-];
+type TypedBeside = 'reason' | 'replacement' | 'outreach' | 'followup' | 'source';
+const TYPED_BESIDE: TypedBeside[] = ['reason', 'replacement', 'outreach', 'followup', 'source'];
+/** Which of them an action sends: once it is saved, that one is no longer waiting. */
+const SENT_WITH: Record<string, TypedBeside[]> = {
+  save: ['reason'],
+  withdraw: ['reason', 'replacement'],
+  supersede: ['reason', 'replacement'],
+  outreach: ['outreach'],
+  followup: ['followup'],
+};
 /** Test matrix F2.14 (24 Dec 2026): the outreach form's labels, so a refusal names "Target community", never "Community id". */
 const OUTREACH_LABELS: FieldLabels = {
   '/community_id': 'Target community',
@@ -888,8 +891,10 @@ export class LiveAlertsPage {
     }
     return true;
   }
-  private apply(b: AlertBundle) {
-    const before = this.bundle();
+  /** The advisory as it is saved now. What is being typed beside it stays unsaved, but for what was just `sent`. */
+  private apply(b: AlertBundle, sent: TypedBeside[] = []) {
+    const before = this.bundle(),
+      stillTyped = this.typed.carry(TYPED_BESIDE.filter((k) => !sent.includes(k)));
     this.lastRead = null;
     this.currentId.set(b.advisory.id);
     this.bundle.set(structuredClone(b));
@@ -907,6 +912,7 @@ export class LiveAlertsPage {
     this.selectedDeliveries.set([]);
     this.ownerError.set('');
     this.typed.settled();
+    stillTyped();
   }
   async load(at = '') {
     const epoch = this.epoch,
@@ -1518,7 +1524,7 @@ export class LiveAlertsPage {
     try {
       const r = await task(key, guard);
       if (epoch !== this.epoch || actor !== this.actor()) return;
-      this.apply(r);
+      this.apply(r, SENT_WITH[kind]);
       this.notice.set(this.nextStep(kind, r));
       if (kind === 'save' && this.view === 'compose') this.savedDraft.set(r.advisory.id);
       if (kind === 'followup') this.madeFollowup.set(true);
@@ -2215,9 +2221,7 @@ export class LiveAlertsPage {
         moved = !!known && (known.advisory.version !== b.advisory.version || known.audience.fingerprint !== b.audience.fingerprint);
       if (!known || (moved && this.view === 'compose' && sameBoxes(this.draft(), b.advisory.content))) {
         // Never read before, or saved just before the connection dropped: nothing typed differs, so nothing to compare.
-        const stillTyped = this.typed.carry(TYPED_BESIDE);
         this.apply(b);
-        stillTyped();
         this.error.set('');
         if (moved) this.notice.set('This is the advisory as it is saved now.');
         void this.supporting();

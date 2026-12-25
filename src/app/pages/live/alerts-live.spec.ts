@@ -1489,6 +1489,36 @@ describe('End-to-end test fixes (10 Dec 2026)', () => {
     ask.mockRestore();
   });
 
+  it('saving one form keeps the question for another half-written one, also after the page reads the advisory again (25 Dec 2026)', async () => {
+    const { page, fixture, current, api } = setup(),
+      el = fixture.nativeElement as HTMLElement,
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false),
+      none = vi.fn(async () => ({ items: [], next_cursor: null }));
+    Object.assign(api, { history: none, tasks: none, deliveries: none });
+    api.get.mockImplementation(async () => bundle());
+    current.set(actor(['View', 'Record outreach', 'Manage advisory followup']));
+    fixture.detectChanges();
+    await until(() => !page.busy());
+    page.bundle.set(bundle());
+    asTyped(el, () => page.followupDraft.update((d) => ({ ...d, finding: 'Sample finding' })));
+    asTyped(el, () => page.outreachDraft.set({ community_id: 'c1', source: 'Sample caller', occurred_at: '' }));
+    await page.run('outreach', 'Record outreach', {}, async () => bundle());
+    expect(page.error()).toBe('');
+    expect(api.get).toHaveBeenCalled();
+    // The follow-up is still being written; the outreach was sent.
+    expect(page.followupDraft().finding).toBe('Sample finding');
+    expect(page.typed.leave()).toBe(false);
+    page.followupDraft.update((d) => ({ ...d, finding: '' }));
+    expect(page.typed.leave()).toBe(true);
+    // Pressing Reload is not a save either.
+    asTyped(el, () => page.followupDraft.update((d) => ({ ...d, finding: 'Sample finding' })));
+    expect(await page.reload()).toBe(true);
+    expect(page.typed.leave()).toBe(false);
+    await page.run('followup', 'Manage advisory followup', {}, async () => bundle());
+    expect(page.typed.leave()).toBe(true);
+    ask.mockRestore();
+  });
+
   it('bug 10: offers the advisories that can replace this one instead of a typed ID', async () => {
     const { page, current, fixture, api } = setup();
     current.set(actor(['View', 'Publish']));
