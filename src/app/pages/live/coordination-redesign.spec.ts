@@ -196,11 +196,13 @@ describe('Section 33: the directory as tiles, service chips and rows', () => {
       s.remove();
       return out;
     };
+    // 26 Dec 2026: with the time the list was read, because a list that can't be read again stays.
+    const count = (words: string) => expect.stringMatching(new RegExp('^' + words + ', as of \\d+ \\w+, \\d+:\\d\\d [AP]M$'));
     page.search.set('typed, not searched');
-    expect(sheet()).toEqual({ lines: ['All contacts', '2 contacts'], names: ['Sample Rescue Desk', 'Sample Health Desk'] });
+    expect(sheet()).toEqual({ lines: ['All contacts', count('2 contacts')], names: ['Sample Rescue Desk', 'Sample Health Desk'] });
     page.filter.set('staff');
     page.service.set('MDRRMO');
-    expect(sheet()).toEqual({ lines: ['Staff only · Service: MDRRMO', '1 contact'], names: ['Sample Rescue Desk'] });
+    expect(sheet()).toEqual({ lines: ['Staff only · Service: MDRRMO', count('1 contact')], names: ['Sample Rescue Desk'] });
     page.filter.set('app');
     expect(sheet().names).toEqual(['No contacts match these filters.']);
     document.body.classList.remove('printing');
