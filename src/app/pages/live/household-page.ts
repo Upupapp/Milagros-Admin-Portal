@@ -95,11 +95,12 @@ import { BackLink } from '../back-link';
     .fam { display: flex; flex-direction: column; gap: var(--s-2); } .fam h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; }
     .dot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); margin-right: var(--s-2); border-radius: var(--r-pill); background: var(--paper); color: var(--slate); font-size: var(--fs-3xs); font-weight: 600; vertical-align: middle; }
     .dot.head { background: var(--brand); color: var(--white); }
-    .mem table { min-width: 520px; } .mem td.act { text-align: right; white-space: nowrap; }
-    /* Live check (26 Dec 2026): at 414 it slid sideways, and the buttons were out of sight. Below 800 it no longer slides,
-       and in a narrow box each member is the shared phone card (styles.css): the name first, then each value with its label,
-       the buttons last. */
-    @media (max-width: 799px) { .mem { container: fit / inline-size; } .mem table { min-width: 0; } .mem td.act { white-space: normal; } }
+    .mem td.act { text-align: right; }
+    /* Live check (26 Dec 2026): it slid sideways, with the buttons out of sight, on a phone and also beside the side cards of
+       a small laptop. It goes by the width of its own box: in a narrow one each member is the shared phone card (styles.css),
+       the name first, then each value with its label, the buttons last. */
+    .mem { container: fit / inline-size; }
+    @container fit (min-width: 640px) { .mem td.act { white-space: nowrap; } }
     @container fit (max-width: 520px) { .mem td:first-child { display: block; } .mem td.act { flex-wrap: wrap; } .mem td.act:empty { display: none; } }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; }
     .mform { padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); } .mform h3 { font-size: var(--fs-md); font-weight: 600; }

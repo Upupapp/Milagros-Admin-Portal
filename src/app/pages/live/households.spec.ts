@@ -124,7 +124,7 @@ describe('Households as a split page', () => {
     await s.settle(() => s.panelText().includes('Villanueva household'));
     const table = s.el.querySelector('.panel .mem table')!;
     expect(table.classList.contains('as-cards')).toBe(true);
-    // Its own width is for 800 and wider; written on the table itself it could not be taken off on a phone.
+    // No width on the table itself: it would slide sideways in a narrow box.
     expect(table.getAttribute('style')).toBeNull();
     const rows = Array.from(table.querySelectorAll('tbody tr'));
     expect(rows.length).toBeGreaterThan(0);
