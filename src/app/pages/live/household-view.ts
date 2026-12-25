@@ -4,6 +4,7 @@ import { MONTHS, fmtDate, manilaDay } from '../../core/dates';
 import { EDUCATION, HOUSEHOLD_OPTIONS, HouseholdApplication, HouseholdMember, ageFrom } from '../../core/residents-api';
 import type { AgeCard, AgeTotal } from '../age-cards';
 import type { LegendItem, Part, Segment } from '../overview/charts';
+import { statusText } from '../../core/status';
 import { optionLabel } from '../../core/display-text';
 
 /**
@@ -226,7 +227,7 @@ export function statusParts(counts: { dokyu: Record<string, number> | null; tulo
   const order = (s: string) => (STATUS_ORDER.indexOf(s) + 1 || STATUS_ORDER.length + 1) * 1000;
   return [...all.entries()]
     .sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0]))
-    .map(([s, n]) => ({ key: s, label: s, value: n, tone: statusFill(s) }));
+    .map(([s, n]) => ({ key: s, label: statusText(s), value: n, tone: statusFill(s) }));
 }
 
 /** "Dokyu requests" / "Tulong applications", for the sentences about a withheld kind. */
@@ -246,7 +247,7 @@ export const kindWords = (w: string[]) => w.map((k) => (k === 'dokyu' ? 'Dokyu r
           <li>
             <span [class]="'k ' + a.kind" [style.border-color]="fill(a.status)" [style.background]="a.kind === 'tulong' ? fill(a.status) : null" aria-hidden="true"></span>
             <a class="link" [routerLink]="['/requests', a.kind, a.id]">{{ a.kind === 'dokyu' ? 'Dokyu' : 'Tulong' }} · {{ a.service }}</a>
-            <span class="muted">{{ a.status }} · {{ day(a.submitted_at) }} · {{ a.member.name }}</span>
+            <span class="muted">{{ statusText(a.status) }} · {{ day(a.submitted_at) }} · {{ a.member.name }}</span>
           </li>
         }
       </ul>
@@ -263,7 +264,7 @@ export const kindWords = (w: string[]) => w.map((k) => (k === 'dokyu' ? 'Dokyu r
         <thead><tr><th scope="col">Filed</th><th scope="col">Kind</th><th scope="col">Service</th><th scope="col">Status</th><th scope="col">Member</th></tr></thead>
         <tbody>
           @for (m of marks(); track m.a.id) {
-            <tr><th scope="row">{{ day(m.a.submitted_at) }}</th><td>{{ m.a.kind === 'dokyu' ? 'Dokyu' : 'Tulong' }}</td><td>{{ m.a.service }}</td><td>{{ m.a.status }}</td><td>{{ m.a.member.name }}</td></tr>
+            <tr><th scope="row">{{ day(m.a.submitted_at) }}</th><td>{{ m.a.kind === 'dokyu' ? 'Dokyu' : 'Tulong' }}</td><td>{{ m.a.service }}</td><td>{{ statusText(m.a.status) }}</td><td>{{ m.a.member.name }}</td></tr>
           } @empty { <tr><td colspan="5">None</td></tr> }
         </tbody>
       </table></div>
@@ -285,6 +286,7 @@ export const kindWords = (w: string[]) => w.map((k) => (k === 'dokyu' ? 'Dokyu r
   `,
 })
 export class HouseholdTimeline {
+  protected readonly statusText = statusText;
   readonly items = input<HouseholdApplication[]>([]);
   /** The first day counted (YYYY-MM-DD, the 1st of the first month). */
   readonly from = input('');
@@ -320,7 +322,7 @@ export class HouseholdTimeline {
         x: +x.toFixed(2),
         low: lane === 1,
         label: labelled && lane !== undefined ? a.service : '',
-        title: kind + ' · ' + a.service + ' · ' + a.status + ' · ' + fmtDate(a.submitted_at) + ' · ' + a.member.name,
+        title: kind + ' · ' + a.service + ' · ' + statusText(a.status) + ' · ' + fmtDate(a.submitted_at) + ' · ' + a.member.name,
       };
     });
   });

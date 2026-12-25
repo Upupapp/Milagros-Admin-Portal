@@ -3,7 +3,7 @@ import { PHASE_LABELS } from './status';
 import { textHas } from './text-match';
 
 /**
- * My notifications › Waiting for action, and the bell (owner, 27 Nov 2026): one shape for a record waiting for an
+ * My work queue › Waiting for action, and the bell (owner, 27 Nov 2026): one shape for a record waiting for an
  * action, whether the server sent it (`GET /staff/work-queue`, API builds) or the sample queues hold it (local mode),
  * and the filters both views share.
  */

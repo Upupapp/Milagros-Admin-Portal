@@ -2,6 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { medianDays } from '../../core/overview';
 import { Icon } from '../../core/ui';
+import { statusText } from '../../core/status';
 import { StageRow, waitDays } from '../../core/service-analytics-api';
 
 /**
@@ -38,7 +39,7 @@ const MIN_N = 5;
     <ol class="strip" [attr.aria-label]="label()">
       @for (s of rows(); track s.status; let i = $index) {
         <li [class.big]="s.status === largest()" [class.slow]="s.status === slowest() && s.status !== largest()">
-          <span class="st"><span class="nm">{{ i + 1 }} · {{ s.status }}</span>@if (s.status === largest()) { <span class="pill plain tone-brand-soft">Largest</span> }@if (s.status === slowest()) { <span class="pill plain tone-gold">Slowest</span> }</span>
+          <span class="st"><span class="nm">{{ i + 1 }} · {{ statusText(s.status) }}</span>@if (s.status === largest()) { <span class="pill plain tone-brand-soft">Largest</span> }@if (s.status === slowest()) { <span class="pill plain tone-gold">Slowest</span> }</span>
           @if (s.open) {
             <b class="n">{{ s.open }}</b>
             @if (median(s); as m) { <span class="md" [class.slow]="s.status === slowest()">{{ m }}</span> }
@@ -50,7 +51,7 @@ const MIN_N = 5;
       }
       @if (done(); as x) {
         <li class="done">
-          <span class="st"><span class="nm"><app-icon name="check" [size]="14" /> {{ x.status }}</span></span>
+          <span class="st"><span class="nm"><app-icon name="check" [size]="14" /> {{ statusText(x.status) }}</span></span>
           @if (x.count) { <b class="n">{{ x.count }}</b> } @else { <span class="none">None</span> }
           <span class="md">{{ x.caption }}</span>
           @if (x.link; as l) { <a class="link" [routerLink]="l.path" [queryParams]="l.query ?? {}">{{ l.label }}</a> }
@@ -76,6 +77,7 @@ const MIN_N = 5;
   `,
 })
 export class StageStrip {
+  protected readonly statusText = statusText;
   readonly stages = input<StageRow[]>([]);
   readonly label = input('Open requests by stage');
   readonly done = input<StageDone | null>(null);

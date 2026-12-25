@@ -9,7 +9,7 @@ import { RequestRow, ServicesApi } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
 import { LIST_STYLES, ListState } from './live-bits';
 import { fmtDate } from '../../core/dates';
-import { toneOf } from '../../core/status';
+import { statusText, toneOf } from '../../core/status';
 
 /** Rows read per list for the request part (the server filters by appeal since v1.1.2). */
 const SCAN = 200;
@@ -53,7 +53,7 @@ type Lane = 'requests' | 'rejected' | 'info';
             <ul [attr.aria-label]="requestsTitle()">
               @for (r of shown('requests', rows()); track r.id) {
                 <li class="row">
-                  <div class="r1"><span class="who">{{ r.applicant_name }}</span><span [class]="'pill tone-' + tone(r.status)">{{ r.status }}</span></div>
+                  <div class="r1"><span class="who">{{ r.applicant_name }}</span><span [class]="'pill tone-' + tone(r.status)">{{ statusText(r.status) }}</span></div>
                   <span class="what">{{ r.reference_no }} · {{ r.type_name }} · Brgy. {{ r.barangay }}@if (r.appeal_state && r.appeal_state !== 'open') { · {{ appealLabel(r.appeal_state) }} }</span>
                   <div class="r3">
                     <span class="muted">Submitted {{ date(r.submitted_at) }}</span>
@@ -150,6 +150,7 @@ type Lane = 'requests' | 'rejected' | 'info';
   ],
 })
 export class LiveAppeals {
+  protected readonly statusText = statusText;
   private readonly access = inject(AccessService);
   private readonly api = inject(ServicesApi);
   private readonly residents = inject(ResidentsApi);

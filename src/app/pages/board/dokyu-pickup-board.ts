@@ -11,6 +11,7 @@ import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTab, BoardTabs, waited } from './board-kit';
 import { fmtDate } from '../../core/dates';
 import { RowOpen } from '../row-open';
+import { statusText } from '../../core/status';
 import { searchAsYouType } from '../../core/search-as-you-type';
 
 type Status = 'waiting' | 'released' | 'all';
@@ -70,7 +71,7 @@ const PAGE = 10;
             <div><dt>Payment</dt><dd>{{ payment() }}</dd></div>
             <div><dt>{{ x.status === 'Released' ? 'Released on' : 'Ready since' }}</dt><dd>{{ date(x.since) || 'Not recorded' }}</dd></div>
             <div><dt>Claim at</dt><dd>{{ x.pickup || 'Not recorded' }}</dd></div>
-            <div><dt>Status</dt><dd>{{ x.status }}</dd></div>
+            <div><dt>Status</dt><dd>{{ statusText(x.status) }}</dd></div>
             @if (x.released_to) { <div><dt>Claimed by</dt><dd>{{ x.released_to }}</dd></div> }
             @if (x.released_by) { <div><dt>Recorded by</dt><dd>{{ x.released_by }}</dd></div> }
           </dl>
@@ -97,6 +98,7 @@ const PAGE = 10;
   `,
 })
 export class DokyuPickupBoard {
+  protected readonly statusText = statusText;
   private readonly api = inject(ApiClient);
   private readonly services = inject(ServicesApi);
   private readonly access = inject(AccessService);

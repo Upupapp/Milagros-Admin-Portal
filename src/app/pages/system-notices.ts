@@ -22,7 +22,7 @@ const TONE = { info: 'tone-blue', success: 'tone-green', warning: 'tone-rose' } 
 type Range = '7d' | 'today' | '30d' | 'all';
 
 /**
- * My notifications › System notices (owner, 27 Nov 2026): one filter row (search, Category, Date, Unread only, Mark
+ * My work queue › System notices (owner, 27 Nov 2026): one filter row (search, Category, Date, Unread only, Mark
  * all as read), the notices grouped by day, each with its link when the person can open it, and Load more.
  */
 @Component({

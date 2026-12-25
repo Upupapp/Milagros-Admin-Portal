@@ -43,9 +43,11 @@ const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 describe('every sub function page', () => {
   for (const tab of TABS) {
     for (const sub of tab.subs) {
+      // Dokyu › Fees opens Services for anyone who can open it (Kim, 25 Dec 2026).
+      const at = sub.slug === 'fees' ? 'services-catalogue' : sub.slug;
       it(`opens for the Super Admin with a heading and content: ${tab.label} › ${sub.label}`, async () => {
         const { body } = await open('/' + tab.key + '/' + sub.slug);
-        expect(TestBed.inject(Router).url, sub.label).toBe('/' + tab.key + '/' + sub.slug);
+        expect(TestBed.inject(Router).url, sub.label).toBe('/' + tab.key + '/' + at);
         expect(body.querySelector('main h1'), sub.label).not.toBeNull();
         expect(body.querySelectorAll('main section, main article').length, sub.label).toBeGreaterThan(1);
       });

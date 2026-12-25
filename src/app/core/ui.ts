@@ -50,7 +50,7 @@ export function revealActiveChip(row: HTMLElement) {
 
 /** Filter chips above a list: one is on at a time. */
 /**
- * One filter row above a list (My notifications, the bell; owner, 27 Nov 2026): a search pill, labelled dropdowns and
+ * One filter row above a list (My work queue, the bell; owner, 27 Nov 2026): a search pill, labelled dropdowns and
  * checkboxes on one line that wraps on a narrow screen. A dropdown is as wide as its chosen option (`field-sizing`), or
  * as its widest one where a browser cannot do that, so no option is ever cut off.
  */

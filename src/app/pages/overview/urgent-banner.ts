@@ -239,7 +239,7 @@ export function urgentView(
       const n = figs?.mark_to_release ?? u.candidates.filter((c) => c.category === 'pickup' && c.kind === top.kind).length;
       headline =
         plural(n, kind === 'dokyu' ? 'document is' : 'application is', kind === 'dokyu' ? 'documents are' : 'applications are') +
-        ' marked to release';
+        ' ready for pickup';
       detail = 'Longest waiting ' + waitDays(top.days_waiting);
       main =
         kind === 'dokyu'

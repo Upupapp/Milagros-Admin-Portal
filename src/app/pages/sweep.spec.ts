@@ -997,7 +997,7 @@ describe('remaining sweep items (G11, G30, G37, S14, S24, S26, S31)', () => {
     );
     t.access.signIn('tawad1'); // a Barangay Secretary
     await t.go('/requests/dokyu/' + rec.id);
-    expect(t.button('Start verification').disabled).toBe(true);
+    expect(t.q('[aria-labelledby="n-h"] button')).toHaveLength(0);
     expect(text(t.q('[aria-labelledby="n-h"]')[0])).toContain('The municipal office handles this service');
     t.services.remove(key);
   });

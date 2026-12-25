@@ -21,7 +21,7 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
   selector: 'app-live-work-queue',
   imports: [PageFrame, LiveUpdates, NoticeTabs, WorkBoard, SystemNotices, Icon, NgTemplateOutlet],
   template: `
-    <app-page-frame [tab]="tab" active="my-work-queue" title="My notifications" [live]="true"
+    <app-page-frame [tab]="tab" active="my-work-queue" title="My work queue" [live]="true"
       desc="Records waiting for an action from you." />
     <app-notice-tabs [(tab)]="view" [waiting]="result()?.total ?? null" [unread]="notices.summary()?.unread ?? 0">
       @if (view() === 'work') {

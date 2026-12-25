@@ -9,6 +9,8 @@ import { tabByKey } from '../../core/nav';
 import { dateTime, fmtDate } from '../../core/dates';
 import { humanDates } from '../../core/residents-api';
 import {
+  OR_HINT,
+  OR_NUMBER,
   RELEASE_ID_TYPES,
   REQUEST_COPY,
   RequestDetail,
@@ -17,12 +19,15 @@ import {
   Transition,
   hasSampleNote,
   isConflict,
+  orNumberOk,
   sampleOnce,
+  typedCentavos,
   withoutSampleNote,
 } from '../../core/services-api';
 import { Icon } from '../../core/ui';
 import { NotHere } from '../not-here';
 import { RequestHead, stepDone } from '../request-head';
+import { releaseNeeds, whoDoesIt } from '../step-owner';
 import { ReqRow, RequestRequirements, TICK_NOTE, receivedCount, reqState } from '../request-requirements';
 import { ConfirmDialog } from './live-bits';
 import { ImportedRecord } from './imported-record';
@@ -31,7 +36,8 @@ import { ActionDialog, DecisionValues, FieldErrors, decisionErrors } from '../ac
 import { DecisionContext, DecisionKind } from '../../core/action-remarks';
 import { APPEAL_DAYS } from '../../core/request-store';
 import { Toasts } from '../../core/toast';
-import { toneOf } from '../../core/status';
+import { peso } from '../../core/money';
+import { statusText, toneOf } from '../../core/status';
 
 type Panel = 'details' | 'requirements' | 'payment' | 'appeal' | 'history' | 'chat';
 /** The form a chosen step needs, from the server's step and the request's state. */
@@ -45,7 +51,7 @@ const CLOSED = new Set(['Released', 'Rejected', 'Cancelled', 'Completed']);
 function requestChanges(a: RequestDetail | null, b: RequestDetail | null): { key: string; text: string }[] {
   if (!a || !b) return [];
   const out: { key: string; text: string }[] = [];
-  if (a.status !== b.status) out.push({ key: 'status', text: 'Status is now ' + b.status });
+  if (a.status !== b.status) out.push({ key: 'status', text: 'Status is now ' + statusText(b.status) });
   if (a.claimed_by_name !== b.claimed_by_name)
     out.push({ key: 'claimed', text: b.claimed_by_name ? 'Now handled by ' + b.claimed_by_name : 'No one is working on it now' });
   if (a.payment?.fee !== b.payment?.fee) out.push({ key: 'fee', text: 'Fee is now ' + (sampleOnce(b.payment?.fee) || 'not set') });
@@ -138,6 +144,7 @@ export function requestError(e: unknown): string {
                 <div><dt>Barangay</dt><dd>{{ d.barangay }}</dd></div>
                 @if (d.request?.purpose && !purposeInAnswers()) { <div><dt>Purpose</dt><dd>{{ d.request?.purpose }}</dd></div> }
                 <div><dt>Handled by</dt><dd>{{ d.handled_by === 'barangay' ? 'Barangay hall' : d.request?.office || 'Municipal office' }}</dd></div>
+                @if (amountApproved(); as amt) { <div><dt>Amount approved</dt><dd>{{ amt }}</dd></div> }
                 @for (a of d.answers; track a.key) { <div><dt>{{ a.label }}</dt><dd>{{ answer(a.value) }}</dd></div> }
               </dl>
               @if (d.imported) { <app-imported-record [d]="d" (linked)="r.set($event)" /> }
@@ -174,8 +181,15 @@ export function requestError(e: unknown): string {
                     <label class="field" style="flex: 0 1 220px">How was it paid?
                       <select (change)="method.set($any($event.target).value)">@for (m of methods; track m) { <option [selected]="m === method()">{{ m }}</option> }</select>
                     </label>
-                    <button type="button" class="btn primary" [disabled]="busy() || uncertain()" (click)="pay()">Record {{ withoutSampleNote(d.payment.fee) }}</button>
+                    @if (method() === 'Onsite') {
+                      <label class="field" style="flex: 1 1 220px">{{ OR_NUMBER.label }}<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [attr.maxlength]="OR_NUMBER.max" autocomplete="off" aria-describedby="or-hint or-short" [value]="orNumber()" (input)="orNumber.set($any($event.target).value)" /></label>
+                    }
+                    <button type="button" class="btn primary" [attr.aria-describedby]="method() === 'Onsite' && !orOk() ? 'or-short' : null" [disabled]="busy() || uncertain() || (method() === 'Onsite' && !orOk())" (click)="pay()">Record {{ withoutSampleNote(d.payment.fee) }}</button>
                   </div>
+                  @if (method() === 'Onsite') {
+                    <p class="muted" id="or-hint">{{ OR_HINT }}</p>
+                    @if (!orOk()) { <p class="fill" id="or-short">To record the payment, fill in: {{ OR_NUMBER.label }}{{ orNumber().trim() ? ' (at least ' + OR_NUMBER.min + ' characters)' : '' }}</p> }
+                  }
                   @if (hasSampleNote(d.payment.fee)) { <p class="muted">Sample fee: confirm the amount with the office before you record it.</p> }
                   <p class="muted">{{ method() === 'Onsite' ? 'Record it once the resident has paid in cash; the receipt is issued then.' : 'Test payments only. Nothing is charged.' }}</p>
               } @else if (!d.payment.paid && !CLOSED.has(d.status)) {
@@ -203,9 +217,9 @@ export function requestError(e: unknown): string {
               <ol class="hist">
                 @for (h of d.history; track $index) {
                   @if (h.kind === 'note') {
-                    <li class="note-row"><span class="pill plain tone-slate">Note</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ human(h.remarks) }} }</span><span class="muted">{{ when(h.at) }}</span></li>
+                    <li class="note-row"><span class="pill plain tone-slate">Note</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ statusText(human(h.remarks)) }} }</span><span class="muted">{{ when(h.at) }}</span></li>
                   } @else {
-                    <li><span [class]="'pill tone-' + tone(h.status)">{{ h.status }}</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ human(h.remarks) }} }</span><span class="muted">{{ when(h.at) }}</span></li>
+                    <li><span [class]="'pill tone-' + tone(h.status)">{{ statusText(h.status) }}</span><span><b>{{ h.actor }}</b>@if (h.remarks) { · {{ statusText(human(h.remarks)) }} }</span><span class="muted">{{ when(h.at) }}</span></li>
                   }
                 }
               </ol>
@@ -265,18 +279,21 @@ export function requestError(e: unknown): string {
               }
             }
             <div class="wrap" style="gap: var(--s-2)">
-              <button type="button" class="btn" [class.primary]="!s.danger" [class.danger]="s.danger" [class.solid]="s.danger" [disabled]="busy() || uncertain() || !ready()" (click)="submit()">{{ busy() ? 'Saving…' : s.label }}</button>
+              <button type="button" class="btn" [class.primary]="!s.danger" [class.danger]="s.danger" [class.solid]="s.danger" [attr.aria-describedby]="releaseHint() ? 'rel-needs' : null" [disabled]="busy() || uncertain() || !ready()" (click)="submit()">{{ busy() ? 'Saving…' : s.label }}</button>
               <button type="button" class="btn" [disabled]="busy() || uncertain()" (click)="step.set(null)">Cancel</button>
             </div>
+            <!-- Kim, 25 Dec 2026: why Release is off, listing only what is still missing. -->
+            @if (releaseHint()) { <p class="fill" id="rel-needs">{{ releaseHint() }}</p> }
           } @else {
-            @for (s of d.steps; track s.to + s.label) {
-              <button type="button" class="btn step" [class.primary]="$first && s.allowed && !s.blocked && !s.danger" [class.danger]="s.danger" [class.off]="!s.allowed || !!s.blocked" [disabled]="!s.allowed || !!s.blocked || busy() || uncertain()" [attr.title]="!s.allowed ? 'Your access does not include ' + s.action : s.blocked || null" (click)="choose(s)">@if (!s.allowed || s.blocked) { <app-icon name="lock" [size]="14" /> }{{ s.label }}</button>
+            <!-- Kim, 25 Dec 2026: a step this account can't take is not shown; one line below says who takes it. -->
+            @for (s of openSteps(); track s.to + s.label) {
+              <button type="button" class="btn step" [class.primary]="$first && !s.blocked && !s.danger" [class.danger]="s.danger" [class.off]="!!s.blocked" [disabled]="!!s.blocked || busy() || uncertain()" [attr.title]="s.blocked || null" (click)="choose(s)">@if (s.blocked) { <app-icon name="lock" [size]="14" /> }{{ s.label }}</button>
               @if (s.blocked) { <span class="muted">{{ s.blocked }}</span> }
             }
             @if (!d.steps.length && d.source === 'Imported') { <p class="muted">Imported history: a past record kept as it was in the file. There are no steps to take on it.</p> }
             @else if (!d.steps.length) { <p class="muted">{{ d.appeal?.state === 'denied' ? 'The appeal was denied, so the rejection is final. The resident may file a new request.' : 'Nothing more to do on this request.' }}</p> }
             @if (d.wrong_level) { <p class="muted">The municipal office handles this service for the whole LGU. People with a barangay role can follow it but not act on it.</p> }
-            @else if (lockedSteps().length) { <p class="muted">You can view this, but your access does not include: {{ lockedSteps().join(', ') }}.</p> }
+            @else if (lockedLine()) { <p class="muted">{{ lockedLine() }}</p> }
             @if (d.status === 'Mark to Release' && d.can_work) { <button type="button" class="btn small" style="align-self: flex-start" [disabled]="busy() || uncertain()" (click)="confirmReissue.set(true)">Send the resident a new claim code</button> }
             @if (confirmReissue()) {
               <app-confirm-dialog title="Send a new claim code?" confirmLabel="Send new code" [busy]="busy()" (confirm)="reissue()" (cancel)="confirmReissue.set(false)">
@@ -288,12 +305,13 @@ export function requestError(e: unknown): string {
       </div>
     }
     @if (decision(); as dc) {
-      <app-action-dialog [kind]="dc.kind" [ctx]="dc.ctx" [resident]="dc.resident" [requirements]="flaggable()" [preselect]="dc.preselect" [busy]="busy()" [error]="decisionError()" [fieldErrors]="decisionFields()" fallbackFocus="n-h" (confirm)="decide($event)" (cancel)="closeDecision()" />
+      <app-action-dialog [kind]="dc.kind" [ctx]="dc.ctx" [resident]="dc.resident" [requirements]="flaggable()" [preselect]="dc.preselect" [askAmount]="dc.kind === 'approve' && r()?.kind === 'tulong'" [busy]="busy()" [error]="decisionError()" [fieldErrors]="decisionFields()" fallbackFocus="n-h" (confirm)="decide($event)" (cancel)="closeDecision()" />
     }
   `,
   styleUrl: '../request-page.css',
   styles: [
     `
+    .fill { margin: 0; font-size: var(--fs-sm); color: var(--gold-800); }
     .upd-list { list-style: none; margin: var(--s-1) 0 0; padding: 0; display: grid; gap: var(--s-0); }
     input[type='radio'] { width: 18px; height: 18px; accent-color: var(--brand); }
     .refund { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--slate); }
@@ -304,6 +322,7 @@ export function requestError(e: unknown): string {
   ],
 })
 export class LiveRequestPage {
+  protected readonly statusText = statusText;
   /** DOKYU-TWO-SERVICES: the note on a request whose service is switched off. */
   protected readonly svc = inject(DokyuServiceState);
   private readonly route = inject(ActivatedRoute);
@@ -367,17 +386,22 @@ export class LiveRequestPage {
   protected readonly payAmount = signal('');
   protected readonly payWhat = signal('');
   /** The amount in centavos, null when blank, NaN when it is not a positive peso amount. */
-  protected readonly payCentavos = computed(() => {
-    const t = String(this.payAmount() ?? '').trim();
-    if (!t) return null;
-    if (!/^\d+(\.\d{1,2})?$/.test(t)) return NaN;
-    const c = Math.round(Number(t) * 100);
-    return c > 0 && c <= 100_000_000 ? c : NaN;
-  });
+  protected readonly payCentavos = computed(() => typedCentavos(this.payAmount()));
   protected readonly payAmountBad = computed(() => Number.isNaN(this.payCentavos()));
   protected readonly amount = signal('');
   protected readonly method = signal<'Onsite' | 'GCash' | 'Maya'>('Onsite');
   protected readonly methods = ['Onsite', 'GCash', 'Maya'] as const;
+  /** The Official Receipt no. of a counter payment (Kim, 25 Dec 2026). */
+  protected readonly orNumber = signal('');
+  protected readonly orOk = computed(() => orNumberOk(this.orNumber()));
+  protected readonly OR_NUMBER = OR_NUMBER;
+  protected readonly OR_HINT = OR_HINT;
+  /** Tulong: the amount approved, as text ('' for none, and on a server that does not send it). */
+  protected readonly amountApproved = computed(() => {
+    const d = this.r(),
+      c = d?.request?.amount_approved_centavos;
+    return d?.kind === 'tulong' && typeof c === 'number' ? d.request?.amount_approved || peso(c) : '';
+  });
   protected readonly CLOSED = CLOSED;
   /** QA (1 Dec): the catalogue's sample mark stays beside the fee, never inside the button label. */
   protected readonly sampleOnce = sampleOnce;
@@ -409,6 +433,7 @@ export class LiveRequestPage {
         this.last4Trimmed.set(false);
         this.idChecked.set(false);
         this.amount.set('');
+        this.orNumber.set('');
         this.panel.set(this.askedPanel() === 'chat' ? 'chat' : 'details');
         this.cashierRefused.set(false);
         this.conflict.set('');
@@ -540,7 +565,13 @@ export class LiveRequestPage {
     if (!d) return '';
     const p = d.payment;
     if (p.refund_due) return 'Paid, then the request was ' + d.status.toLowerCase();
-    if (p.paid) return 'Paid · ' + (p.method || '') + (p.reference ? ' · ' + p.reference : '');
+    if (p.paid)
+      return (
+        'Paid · ' +
+        (p.method || '') +
+        (p.reference ? ' · ' + p.reference : '') +
+        (p.or_number ? ' · Official Receipt no. ' + p.or_number : '')
+      );
     if (CLOSED.has(d.status)) return 'Not paid · the request is ' + d.status.toLowerCase();
     if (p.method === 'GCash' || p.method === 'Maya') return 'Not yet paid · by ' + p.method + ' in the app';
     if (p.method === 'Onsite') return 'Not yet paid · to be paid at the counter' + (p.reference ? ' (' + p.reference + ')' : '');
@@ -579,6 +610,18 @@ export class LiveRequestPage {
     if (s.to === 'Released') return 'release';
     return 'plain';
   });
+  /** The release form's fields still missing, by their labels; empty when it can be sent. */
+  private readonly releaseMissing = computed(() => [
+    ...(this.releasedTo().trim().length >= 3 ? [] : ['Released to']),
+    ...(this.idChecked()
+      ? [...(this.idType() ? [] : ['ID shown']), ...(/^\d{4}$/.test(this.last4().trim()) ? [] : ['Last 4 digits'])]
+      : this.code().replace(/[^a-z0-9]/gi, '').length >= 8
+        ? []
+        : ['Claim code']),
+    ...(this.payAmountBad() ? ['a valid Amount released'] : []),
+  ]);
+  /** The line under a grey Release button (Kim, 25 Dec 2026). */
+  protected readonly releaseHint = computed(() => (this.form() === 'release' ? releaseNeeds(this.releaseMissing()) : ''));
   /** The server's minimums, so the button only lights up for a move the server will take. */
   protected readonly ready = computed(() => {
     const t = this.text().trim().length;
@@ -586,13 +629,7 @@ export class LiveRequestPage {
       case 'appeal':
         return t >= 10;
       case 'release':
-        return (
-          this.releasedTo().trim().length >= 3 &&
-          (this.idChecked()
-            ? !!this.idType() && /^\d{4}$/.test(this.last4().trim())
-            : this.code().replace(/[^a-z0-9]/gi, '').length >= 8) &&
-          !this.payAmountBad()
-        );
+        return !this.releaseMissing().length;
       default:
         return true;
     }
@@ -611,7 +648,9 @@ export class LiveRequestPage {
     this.last4Trimmed.set(false);
     this.releaseProblem.set('');
     this.payForm.set('');
-    this.payAmount.set('');
+    // A Tulong release starts from the amount approved, if any; what was actually given can still be typed over it.
+    const approved = this.r()?.kind === 'tulong' ? this.r()?.request?.amount_approved_centavos : null;
+    this.payAmount.set(typeof approved === 'number' && approved > 0 ? (approved / 100).toFixed(2) : '');
     this.payWhat.set('');
     this.releasedTo.set(this.r()?.applicant_name ?? '');
     this.step.set(s);
@@ -688,9 +727,10 @@ export class LiveRequestPage {
   }
   protected pay() {
     const d = this.r();
-    if (d)
+    const onsite = this.method() === 'Onsite';
+    if (d && (!onsite || this.orOk()))
       void this.write(
-        () => this.api.pay(d.id, this.method()),
+        () => (onsite ? this.api.pay(d.id, 'Onsite', this.orNumber().trim()) : this.api.pay(d.id, this.method())),
         this.method() === 'Onsite'
           ? "Payment recorded at the counter. The resident's receipt was issued."
           : 'Test payment recorded. A receipt was issued.',
@@ -740,7 +780,9 @@ export class LiveRequestPage {
       this.notice.set(done);
       // Owner, 26 Nov 2026: a toast too. A move names the request and the status the server now gives it.
       if (transition)
-        this.toasts.success((d.kind === 'tulong' ? 'Application ' : 'Request ') + d.reference_no + ' moved to ' + d.status + '.');
+        this.toasts.success(
+          (d.kind === 'tulong' ? 'Application ' : 'Request ') + d.reference_no + ' moved to ' + statusText(d.status) + '.',
+        );
       else if (done) this.toasts.success(done);
       return { ok: true };
     } catch (e) {
@@ -850,6 +892,7 @@ export class LiveRequestPage {
     switch (c.kind) {
       case 'approve':
         if (v.text) body.remarks = v.text;
+        if (d.kind === 'tulong' && v.amountCentavos) body.amount_approved_centavos = v.amountCentavos;
         break;
       case 'reject':
         body.reason = v.text;
@@ -876,12 +919,12 @@ export class LiveRequestPage {
     this.decisionFields.set(said.fields);
   }
 
-  /** Every step this person cannot take (or, with no steps shown, the actions the server says they lack). */
-  protected readonly lockedSteps = computed(() => {
+  /** The steps this person can take, now or once what blocks them is done. */
+  protected readonly openSteps = computed(() => (this.r()?.steps ?? []).filter((s) => s.allowed));
+  /** Who takes the steps this person can't, from the steps the server locked and the request's own office. */
+  protected readonly lockedLine = computed(() => {
     const d = this.r();
-    if (!d) return [];
-    const locked = [...new Set(d.steps.filter((s) => !s.allowed).map((s) => s.label))];
-    return locked.length ? locked : d.missing_actions;
+    return d ? whoDoesIt(d.steps, { office: d.request?.office, handledBy: d.handled_by }) : '';
   });
 
   /**

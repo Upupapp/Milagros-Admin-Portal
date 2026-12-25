@@ -19,7 +19,7 @@ import { ResidentStore } from '../core/resident-store';
 import { pageFor } from '../core/pages';
 import { ServiceStore } from '../core/service-store';
 import { Icon, initials } from '../core/ui';
-import { phaseTone, toneOf } from '../core/status';
+import { phaseTone, statusText, toneOf } from '../core/status';
 import { REFERENCE_SHAPE } from '../core/reference';
 import { WorkflowStore } from '../core/workflow';
 import { CardGrid } from './card-grid';
@@ -80,14 +80,14 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
               <!-- Picker B (owner, 11 Dec 2026): one segmented bar; past six options, five show and the rest are under More. -->
               <div class="segbar" role="group" aria-label="Filter by status">
                 @for (s of statusShown(); track s) {
-                  <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s); pageNo.set(0)">{{ s }}</button>
+                  <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s); pageNo.set(0)">{{ statusText(s) }}</button>
                 }
                 @if (statusRest().length) {
                   <details class="segmore" #more [class.on]="statusRest().includes(status())">
-                    <summary>{{ statusRest().includes(status()) ? status() : 'More' }}</summary>
+                    <summary>{{ statusRest().includes(status()) ? statusText(status()) : 'More' }}</summary>
                     <div class="segmenu">
                       @for (s of statusRest(); track s) {
-                        <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s); pageNo.set(0); more.open = false">{{ s }}</button>
+                        <button type="button" class="filter" [class.on]="status() === s" [attr.aria-pressed]="status() === s" (click)="status.set(s); pageNo.set(0); more.open = false">{{ statusText(s) }}</button>
                       }
                     </div>
                   </details>
@@ -230,6 +230,7 @@ const REPORT_SOURCE: Record<string, [string, string]> = {
   `,
 })
 export class ConfigPage {
+  protected readonly statusText = statusText;
   private readonly route = inject(ActivatedRoute);
   private readonly toasts = inject(Toasts);
   private readonly access = inject(AccessService);
@@ -395,7 +396,7 @@ export class ConfigPage {
       by: this.access.current().role,
       sample: true,
       empty: 'No row in this list.',
-      lines: [(this.status() !== 'All' ? 'Status: ' + this.status() + ' · ' : '') + n + (n === 1 ? ' row' : ' rows')],
+      lines: [(this.status() !== 'All' ? 'Status: ' + statusText(this.status()) + ' · ' : '') + n + (n === 1 ? ' row' : ' rows')],
       heads: p.cols.map((c) => c.head),
       rows: this.rows().map((r) => r.cells.slice(0, p.cols!.length).map((v, i) => this.shown(p.cols![i].key, v))),
     });
@@ -737,7 +738,8 @@ export class ConfigPage {
   protected initialsOf = (v: string | number) => initials(String(v));
   /** A cell as shown: a Dokyu or Tulong item reads as the app names the service; the row keeps the item. */
   protected readonly label = displayLabel;
-  protected shown = (key: string, v: string | number) => (SERVICE_COLS.has(key) ? serviceName(String(v)) : v);
+  protected shown = (key: string, v: string | number) =>
+    SERVICE_COLS.has(key) ? serviceName(String(v)) : typeof v === 'string' ? statusText(v) : v;
   /** Search finds a cell by what it holds or by what it shows (an item or the app's name for its service). */
   private hit = (key: string, v: string | number, q: string) => textHas(String(v), q) || textHas(String(this.shown(key, v)), q);
 }

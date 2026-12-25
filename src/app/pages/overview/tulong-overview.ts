@@ -18,7 +18,7 @@ import { OverviewBlock } from './overview-block';
 import { OverviewController, phoneWidth, sourceFrom, stateFrom } from './overview-controller';
 import { OverviewFrame, SectionFilter } from './overview-frame';
 import { StageDone, StageStrip } from './stage-strip';
-import { toneOf } from '../../core/status';
+import { statusText, toneOf } from '../../core/status';
 import { fmtDate, MONTHS, MONTHS_LONG } from '../../core/dates';
 import { pesoCompact, peso } from '../../core/money';
 
@@ -99,10 +99,10 @@ function ageShape(d: ServiceAnalytics): Shape {
       @if (rows().applications[2].show) {
       <!-- GF-08 (T-5), Kim-approved substitute 6: references, "Amount: not recorded" and the decided day pills (Q-68). -->
       <app-overview-block heading="Approved, waiting for release" subject="Applications waiting for release" [state]="waitState()" [source]="queue()" [error]="r.error()" (retry)="r.retry()" [wide]="true"
-        caption="Approved or Mark to Release, oldest approval first · reference numbers only" emptyText="Nothing approved is waiting for release." [link]="payoutsLink()">
+        caption="Approved or Ready for pickup, oldest approval first · reference numbers only" emptyText="Nothing approved is waiting for release." [link]="payoutsLink()">
         @if (q()?.awaiting_release; as a) { <p class="big"><b>{{ formatCount(a.total) }}</b> {{ a.total === 1 ? 'application' : 'applications' }} · amounts are fixed when the payout is recorded</p> }
         <ul class="wl">@for (w of waitRows(); track w.id) {
-          <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }} · {{ w.status }}</span></span>
+          <li><span class="who"><span class="ref">{{ w.reference_no }}</span><span class="muted">{{ w.type_name }} · {{ w.barangay }} · {{ statusText(w.status) }}</span></span>
             <span class="amt"><span class="muted">Amount: not recorded</span><span [class]="'pill ' + band(w.days_waiting).pill" [attr.title]="band(w.days_waiting).word">{{ d(w.days_waiting) }}</span></span></li>
         }</ul>
         @if (waitMore()) { <p class="muted">{{ waitMore() }} more on Payouts.</p> }
@@ -184,6 +184,7 @@ function ageShape(d: ServiceAnalytics): Shape {
   `,
 })
 export class TulongOverview {
+  protected readonly statusText = statusText;
   private readonly api = inject(ServiceAnalyticsApi);
   private readonly access = inject(AccessService);
   private readonly known = signal<{ value: string; label: string }[]>([]);
@@ -372,7 +373,7 @@ export class TulongOverview {
     const waiting = kpi('waiting', 'Waiting for release', this.queue(), {
       error: e,
       value: (d) => (d.by_status['Approved'] ?? 0) + (d.by_status['Mark to Release'] ?? 0),
-      sub: () => 'Approved or Mark to Release',
+      sub: () => 'Approved or Ready for pickup',
       link: l.payouts,
     });
     const s = seriesOf(a),
@@ -773,7 +774,7 @@ export class TulongOverview {
         query: releases.query,
         value: q ? formatCount(q.awaiting_release?.total ?? (q.by_status['Approved'] ?? 0) + (q.by_status['Mark to Release'] ?? 0)) : '',
         say: q ? '' : denied,
-        sub: q ? 'Approved or Mark to Release, not yet released' : '',
+        sub: q ? 'Approved or Ready for pickup, not yet released' : '',
       });
     }
     return out;

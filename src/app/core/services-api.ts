@@ -78,6 +78,8 @@ export interface RequestDetail extends RequestRow {
     paid: boolean;
     method: string | null;
     reference: string | null;
+    /** The Official Receipt no. of a counter payment (null when none was recorded). Missing on older servers. */
+    or_number?: string | null;
     refund_due?: boolean;
     refund_payment_ids?: string[];
   };
@@ -115,6 +117,9 @@ export interface RequestDetail extends RequestRow {
     fee?: string;
     appeal_until?: string | null;
     claim_code_expires_at?: string | null;
+    /** Tulong: the amount approved, when the approver entered one. Missing on older servers. */
+    amount_approved_centavos?: number | null;
+    amount_approved?: string | null;
     [k: string]: unknown;
   };
 }
@@ -133,6 +138,8 @@ export interface Transition {
   id_type?: string;
   last4?: string;
   grounds?: string;
+  /** A Tulong approval only: the amount approved, in centavos; left out when the approver entered none. */
+  amount_approved_centavos?: number;
   /** QA (1 Dec 2026): a Tulong release's payout (form and the amount released); the server's form when left out. */
   payout?: { form?: 'Cash' | 'Goods' | 'Service'; amount_centavos?: number | null; description?: string };
 }
@@ -212,6 +219,20 @@ export function sampleOnce(text: string | null | undefined): string {
   return t.split(SAMPLE_SUFFIX).length > 2 ? withoutSampleNote(t) + SAMPLE_SUFFIX : t;
 }
 
+/** The Official Receipt no. a counter payment needs (3 to 40 characters, the server's rule). */
+export const OR_NUMBER = { label: 'Official Receipt no.', min: 3, max: 40 } as const;
+export const OR_HINT = 'The number on the paper receipt you hand the resident. It shows on their receipt in the app.';
+export const orNumberOk = (v: string) => v.trim().length >= OR_NUMBER.min && v.trim().length <= OR_NUMBER.max;
+
+/** Pesos as typed, in centavos: null when blank, NaN when not a peso amount from 0.01 to 1,000,000 with up to two decimals. */
+export function typedCentavos(v: string | number | null | undefined): number | null {
+  const t = String(v ?? '').trim();
+  if (!t) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return NaN;
+  const c = Math.round(Number(t) * 100);
+  return c > 0 && c <= 100_000_000 ? c : NaN;
+}
+
 export interface Payment {
   id: string;
   ref: string;
@@ -239,6 +260,8 @@ export interface Payment {
   events?: { type: string; at: string }[];
   /** The service's name, when the server sends it (otherwise the page looks it up in the catalogue by item). */
   service_name?: string;
+  /** The Official Receipt no. the cashier entered (null when none). Missing on older servers. */
+  or_number?: string | null;
 }
 
 /** Request statuses that end a request (the backend's DONE_STATUSES): it takes no more payments. */
@@ -366,8 +389,12 @@ export class ServicesApi {
     return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/fee', { amount });
   }
   /** A counter payment through the mock provider (Onsite cash, or GCash/Maya at the counter). */
-  pay(id: string, method: 'Onsite' | 'GCash' | 'Maya') {
-    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/payment', { method });
+  /** Records a payment on a request; a counter (Onsite) payment carries the Official Receipt no. */
+  pay(id: string, method: 'Onsite' | 'GCash' | 'Maya', orNumber = '') {
+    return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/payment', {
+      method,
+      ...(method === 'Onsite' && orNumber ? { or_number: orNumber } : {}),
+    });
   }
   reissueClaimCode(id: string) {
     return this.api.post<RequestDetail>('/staff/requests/' + this.id(id) + '/claim-code', {});
@@ -429,8 +456,8 @@ export class ServicesApi {
   payments(q: Query) {
     return this.api.get<{ items: Payment[]; total?: number; next_cursor?: string | null }>('/staff/payments', { query: q });
   }
-  markPaid(id: string) {
-    return this.api.post<Payment>('/staff/payments/' + this.id(id) + '/mark-paid', {});
+  markPaid(id: string, orNumber: string) {
+    return this.api.post<Payment>('/staff/payments/' + this.id(id) + '/mark-paid', { or_number: orNumber });
   }
   refund(id: string, reason: string, amountCentavos?: number) {
     return this.api.post<Payment>(

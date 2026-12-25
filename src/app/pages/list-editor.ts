@@ -1,4 +1,5 @@
 import { Component, computed, model, output } from '@angular/core';
+import { statusText } from '../core/status';
 
 export interface Field {
   key: string;
@@ -68,7 +69,7 @@ export class ListEditor {
   readonly valid = computed(() => !!this.editor()?.fields[0].value.trim());
 
   protected photoLabel(o: string) {
-    return o.startsWith('data:') ? 'Uploaded photo (this session)' : o.replace(/^img\//, '');
+    return o.startsWith('data:') ? 'Uploaded photo (this session)' : statusText(o.replace(/^img\//, ''));
   }
 
   /** Reads a chosen image into the form. It stays in this browser tab; nothing is sent anywhere. */

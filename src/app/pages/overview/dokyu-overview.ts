@@ -76,7 +76,7 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
         </table></div>
       </app-overview-block>
 
-      <app-overview-block heading="Mark to Release, waiting for pickup" span="one" subject="Requests waiting for pickup" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
+      <app-overview-block heading="Ready for pickup, waiting for pickup" span="one" subject="Requests waiting for pickup" [state]="pickupState()" [source]="pickup()" [error]="r.error()" (retry)="r.retry()"
         caption="Longest waiting first · reference numbers only" emptyText="Nothing is waiting for pickup." [link]="pickupLink()" [bareEmpty]="true">
         @if (pk(); as p) { <p class="big"><b>{{ p.waiting }}</b> {{ p.waiting === 1 ? 'document' : 'documents' }}, longest waiting first</p> }
         <ul class="wl">@for (w of pickupRows(); track w.id) {
@@ -106,7 +106,7 @@ const WORKING_DAYS = 'Working days, Monday to Friday.';
         @else { <p class="big"><b>{{ releasedN() }}</b> {{ releasedN() === 1 ? 'release' : 'releases' }} in this range, request to Released</p> }
         <!-- GF-32 (D-5, v0.9 GF-22): each bucket split within, over or without its own service's published time; one target line only with one service chosen. -->
         <app-histogram name="How long releases take, request to Released" [buckets]="histogram()" [tones]="histTones" [partNames]="['Within published time', 'Over published time', 'No published time']" [targetAfter]="target().after" [targetLabel]="target().label" />
-        <p class="muted">Each bar is the releases that took that many working days, split by each request's own service's published time (measured to Mark to Release).</p>
+        <p class="muted">Each bar is the releases that took that many working days, split by each request's own service's published time (measured to Ready for pickup).</p>
       </app-overview-block>
       } @else if (rows()[2].note) { <p class="muted rowfold">{{ rows()[2].note }}</p> }
     </app-overview-frame>
@@ -229,7 +229,7 @@ export class DokyuOverview {
       change: q ? changeInWords(q.released_in_range, previous(a, 'queue', 'released_in_range'), { kind: 'count', words: w }) : null,
       link: l.queue?.('Released') ?? null,
     });
-    const mtr = kpi('mtr', 'Mark to Release', this.pickup(), {
+    const mtr = kpi('mtr', 'Ready for pickup', this.pickup(), {
       error: e,
       value: (d) => d.waiting,
       sub: (d) => (d.oldest[0] ? 'Longest waiting ' + waitDays(d.oldest[0].days_waiting) : undefined),
@@ -246,7 +246,7 @@ export class DokyuOverview {
       const t = q.to_ready ?? q.turnaround;
       // UI review FE-07 (3 Dec 2026): the count in words, not "n=".
       turn.sub =
-        endPoint(t.basis, ready ? 'Request to Mark to Release' : 'Request to Released') + ' · ' + plural(t.n, 'request', 'requests');
+        endPoint(t.basis, ready ? 'Request to Ready for pickup' : 'Request to Released') + ' · ' + plural(t.n, 'request', 'requests');
       if (t.n < MIN_N || t.median_working_days === null) turn.say = 'Too few cases to measure';
       else turn.value = medianWorkingDays(t.median_working_days);
       // v0.7: compare carries n, so the n ≥ 5 rule applies to both periods (§1.4).
@@ -473,7 +473,7 @@ export class DokyuOverview {
           : null,
       format: (n) => n + '%',
       sub: (d) =>
-        endPoint(d.within_published_time?.basis, 'Request to Mark to Release') +
+        endPoint(d.within_published_time?.basis, 'Request to Ready for pickup') +
         ' · ' +
         servicesHave(d.services.filter((x) => x.target_working_days !== null).length, d.services.length, 'a published time'),
       nullAs: { state: 'not_recorded', sub: 'No published processing times entered' },
@@ -484,7 +484,7 @@ export class DokyuOverview {
         state: 'ok',
         say: 'None to measure',
         sub:
-          'Nothing reached Mark to Release in this range for a service with a published time · ' +
+          'Nothing reached Ready for pickup in this range for a service with a published time · ' +
           servicesHave(withTime, q.services.length, 'one'),
       });
     return within;
@@ -549,7 +549,7 @@ export class DokyuOverview {
         path: '/dokyu/release-and-pickup',
         value: p ? formatCount(p.waiting) : '',
         say: p ? '' : this.pickupState() === 'denied' ? 'Not in your access' : '',
-        sub: p ? 'Mark to Release' + (q ? ' · ' + formatCount(q.released_in_range) + ' released in this range' : '') : '',
+        sub: p ? 'Ready for pickup' + (q ? ' · ' + formatCount(q.released_in_range) + ' released in this range' : '') : '',
         mini: rel ? { kind: 'spark', points: rel, tone: 'var(--brand)' } : null,
       });
     }
@@ -561,7 +561,7 @@ export class DokyuOverview {
       [rowBlock(this.queueState(), 'Where open requests are', this.queue())],
       [
         rowBlock(this.serviceState(), 'How each document service is doing', this.queue()),
-        rowBlock(this.pickupState(), 'Mark to Release, waiting for pickup', this.pickup()),
+        rowBlock(this.pickupState(), 'Ready for pickup, waiting', this.pickup()),
       ],
       [
         rowBlock(this.heatState(), 'Requests by day', this.heatSrc() ?? this.queue()),

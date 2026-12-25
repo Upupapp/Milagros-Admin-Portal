@@ -10,7 +10,8 @@ import { RECORD_SPECS, RecordAction, RecordStore } from '../core/records';
 import { QUEUE_SLUG, RequestStore, SAMPLE_PAYMENT } from '../core/request-store';
 import { ResidentStore } from '../core/resident-store';
 import { Icon } from '../core/ui';
-import { toneOf } from '../core/status';
+import { statusText, toneOf } from '../core/status';
+import { releaseNeeds } from './step-owner';
 import { NotHere } from './not-here';
 import { SampleNotice } from './sample-notice';
 import { barangayName } from '../core/barangays';
@@ -29,14 +30,14 @@ import { barangayName } from '../core/barangays';
           <h1>{{ r.title }}</h1>
           <p>{{ r.subtitle }}</p>
         </div>
-        @if (r.status) { <span class="pill" [class]="'pill tone-' + tone(r.status)">{{ r.status }}</span> }
+        @if (r.status) { <span class="pill" [class]="'pill tone-' + tone(r.status)">{{ statusText(r.status) }}</span> }
         <a class="btn" [routerLink]="['/', r.tab, r.sub]">Back to {{ r.back }}</a>
       </section>
 
       @if (r.spec.stages; as stages) {
         <ol class="stepper" aria-label="Progress">
-          @for (s of stages; track s; let i = $index) { <li [class.done]="i < r.stage" [class.now]="i === r.stage"><span>{{ i + 1 }}</span>{{ s }}</li> }
-          @if (r.stage < 0) { <li class="now"><span>!</span>{{ r.status }}</li> }
+          @for (s of stages; track s; let i = $index) { <li [class.done]="i < r.stage" [class.now]="i === r.stage"><span>{{ i + 1 }}</span>{{ statusText(s) }}</li> }
+          @if (r.stage < 0) { <li class="now"><span>!</span>{{ statusText(r.status) }}</li> }
         </ol>
       }
 
@@ -65,9 +66,10 @@ import { barangayName } from '../core/barangays';
               @else { <textarea rows="3" [attr.aria-required]="step.ask!.number || step.ask!.min > 0 ? 'true' : null" [value]="answer()" (input)="answer.set($any($event.target).value)" [placeholder]="step.ask!.placeholder ?? ''"></textarea> }
             </label>
             <div class="wrap" style="gap: var(--s-2)">
-              <button type="button" class="btn" [class.primary]="!step.danger" [class.danger]="step.danger" [disabled]="!answerOk()" (click)="run(step)">{{ step.label }}</button>
+              <button type="button" class="btn" [class.primary]="!step.danger" [class.danger]="step.danger" [attr.aria-describedby]="releaseHint() ? 'rel-needs' : null" [disabled]="!answerOk()" (click)="run(step)">{{ step.label }}</button>
               <button type="button" class="btn" (click)="asking.set(null)">Cancel</button>
             </div>
+            @if (releaseHint()) { <p id="rel-needs" style="margin: 0; font-size: var(--fs-sm); color: var(--gold-800)">{{ releaseHint() }}</p> }
           } @else {
             @for (s of r.steps; track s.label) {
               <button type="button" class="btn" [class.primary]="$first && s.allowed && !s.danger" [class.danger]="s.danger" [disabled]="!s.allowed" (click)="take(s)">{{ s.label }}</button>
@@ -84,6 +86,7 @@ import { barangayName } from '../core/barangays';
   `,
 })
 export class RecordPage {
+  protected readonly statusText = statusText;
   private readonly access = inject(AccessService);
   private readonly data = inject(PageData);
   private readonly store = inject(RecordStore);
@@ -196,6 +199,12 @@ export class RecordPage {
     if (ask.number) return a !== '' && Number(a) >= 0 && Number(a) <= 100;
     if (ask.placeholder === 'SEND') return a === 'SEND';
     return a.length >= ask.min;
+  });
+
+  /** Under a grey Release (or Record the payout) button: what is still missing. */
+  protected readonly releaseHint = computed(() => {
+    const s = this.asking();
+    return s?.to === 'Released' && s.ask && !this.answerOk() ? releaseNeeds([s.ask.label]) : '';
   });
 
   protected take(step: RecordAction & { allowed: boolean }) {

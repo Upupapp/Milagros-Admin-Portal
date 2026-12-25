@@ -280,7 +280,7 @@ export const GENERATED_PAGES: PageConfig[] = [
     sub: 'Release & pickup',
     desc: 'Documents that are ready, and who claimed them.',
     stats: [
-      ['Mark to Release', '52', 'box', 'green'],
+      ['Ready for pickup', '52', 'box', 'green'],
       ['Released today', '11', 'check', 'blue'],
       ['Unclaimed over 7 days', '4', 'clock', 'gold'],
       ['Pickup points', '28', 'pin', 'slate'],

@@ -5,7 +5,7 @@ import { AccessService, can, canOpenRequest, canRecordPayment } from '../../core
 import { ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { pageFor } from '../../core/pages';
-import { CLOSED_REQUEST, Payment, ServicesApi, isConflict, isVoided } from '../../core/services-api';
+import { CLOSED_REQUEST, OR_HINT, OR_NUMBER, Payment, ServicesApi, isConflict, isVoided, orNumberOk } from '../../core/services-api';
 import { PageFrame } from '../page-frame';
 import { ConfirmDialog, LIST_STYLES, ListState, noAccessText } from './live-bits';
 import { Toasts } from '../../core/toast';
@@ -49,7 +49,7 @@ const PAGE = 50;
           <thead><tr><th>Reference</th><th>Request</th><th>Service</th><th>Barangay</th><th>Method</th><th>Amount</th><th>Status</th><th>Date</th><th><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>@for (p of items(); track p.id) {
             <tr>
-              <td class="nw" style="font-weight: 500; color: var(--ink)">{{ p.ref }}</td>
+              <td class="nw" style="font-weight: 500; color: var(--ink)">{{ p.ref }}@if (p.or_number) { <span class="muted or">OR no. {{ p.or_number }}</span> }</td>
               <td class="nw">@if (canOpen(p)) { <a class="link" [routerLink]="['/requests', kindOf(p), p.request_id]">{{ p.request_reference }}</a> } @else { {{ p.request_reference }} }</td>
               <td>{{ serviceOf(p) }}</td><td>{{ p.barangay }}</td><td>{{ p.method }}</td>
               <td>{{ p.amount }}@if (p.refunded_centavos) { <span class="muted"> · {{ cash(p.refunded_centavos) }} refunded</span> }</td>
@@ -58,7 +58,7 @@ const PAGE = 50;
               <td style="text-align: right; white-space: nowrap">
                 @if (p.status === 'pending' && p.provider === 'counter') {
                   @if (requestClosed(p)) { <span class="muted who">The request is {{ p.request_status!.toLowerCase() }}, so nothing is collected.</span> }
-                  @else if (canMark(p)) { <button type="button" class="btn small" [disabled]="busy()" (click)="confirming.set(p)">Mark paid</button> }
+                  @else if (canMark(p)) { <button type="button" class="btn small" [disabled]="busy()" (click)="orNumber.set(''); confirming.set(p)">Mark paid</button> }
                   @else { <span class="muted who">{{ whoRecords(p) }}</span> }
                 }
                 @if (voided(p)) { <span class="muted who">Not collected: the request was {{ (p.request_status || 'closed').toLowerCase() }}.</span> }
@@ -73,9 +73,13 @@ const PAGE = 50;
       <p class="muted">Test payments only. Nothing is charged.</p>
     </section>
     @if (confirming(); as p) {
-      <app-confirm-dialog [title]="'Mark ' + p.ref + ' paid?'" confirmLabel="Mark paid" [busy]="busy()" (confirm)="markPaid(p)" (cancel)="confirming.set(null)">
+      <app-confirm-dialog [title]="'Mark ' + p.ref + ' paid?'" confirmLabel="Mark paid" [busy]="busy()" [disabled]="!orOk()" (confirm)="markPaid(p)" (cancel)="confirming.set(null)">
         <p>{{ p.amount }} {{ p.method === 'Onsite' ? 'in cash' : 'by ' + p.method + ' at the counter' }} for {{ p.request_reference }}, {{ serviceOf(p) }}, Barangay {{ p.barangay }}.</p>
         <p>Mark it paid only once the money is in hand. The resident's receipt is issued straight away; only a refund undoes it.</p>
+        <!-- Kim, 25 Dec 2026: the paper receipt's number goes on the resident's receipt in the app. -->
+        <label class="field full">{{ OR_NUMBER.label }}<span class="req-mark" aria-hidden="true">*</span><input type="text" aria-required="true" [attr.maxlength]="OR_NUMBER.max" autocomplete="off" aria-describedby="or-hint or-need" [value]="orNumber()" (input)="orNumber.set($any($event.target).value)" /></label>
+        <p class="hint" id="or-hint">{{ OR_HINT }}</p>
+        <p class="hint" id="or-need" [class.short]="!orOk()">{{ orNeed() }}</p>
       </app-confirm-dialog>
     }
     @if (refunding(); as p) {
@@ -90,8 +94,9 @@ const PAGE = 50;
   `,
   styles:
     LIST_STYLES +
-    `.notice.bad { background: var(--rose-50); color: var(--rose); } .who { white-space: normal; display: inline-block; max-width: 220px; text-align: right; } .due { margin-right: var(--s-1); } td.nw { white-space: nowrap; }
-    .field.full { display: flex; flex-direction: column; gap: var(--s-1); width: 100%; font-size: var(--fs-sm); color: var(--slate); } .field.full textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+    `.notice.bad { background: var(--rose-50); color: var(--rose); } .who { white-space: normal; display: inline-block; max-width: 220px; text-align: right; } .or { display: block; font-weight: 400; } .due { margin-right: var(--s-1); } td.nw { white-space: nowrap; }
+    .field.full { display: flex; flex-direction: column; gap: var(--s-1); width: 100%; font-size: var(--fs-sm); color: var(--slate); } .field.full textarea, .field.full input { width: 100%; box-sizing: border-box; resize: vertical; }
+    .field.full input { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); color: var(--ink); font-size: var(--fs-md); }
     .hint { margin: calc(-1 * var(--s-1)) 0 0; font-size: var(--fs-xs); color: var(--muted); } .hint.short { color: var(--slate); }`,
 })
 export class LivePayments {
@@ -116,6 +121,15 @@ export class LivePayments {
   protected readonly refunding = signal<Payment | null>(null);
   /** The payment whose Mark paid waits for its confirmation. */
   protected readonly confirming = signal<Payment | null>(null);
+  /** Mark paid: the Official Receipt no., and why the button is off until it is filled. */
+  protected readonly orNumber = signal('');
+  protected readonly orOk = computed(() => orNumberOk(this.orNumber()));
+  protected readonly OR_NUMBER = OR_NUMBER;
+  protected readonly OR_HINT = OR_HINT;
+  protected readonly orNeed = computed(() => {
+    const n = this.orNumber().trim().length;
+    return `Required, ${OR_NUMBER.min} to ${OR_NUMBER.max} characters` + (this.orOk() ? '.' : ` (now ${n}).`);
+  });
   /** Service names by catalogue item ("Live Birth copy" → "Certificate of Live Birth (Certified Copy)"). */
   private readonly names = signal<ReadonlyMap<string, string>>(new Map());
   /** v1.1.2: the server's total for the filtered list, and the cursor of the next page. */
@@ -214,10 +228,11 @@ export class LivePayments {
   private pendingId: string | null = null;
   private pendingAction: 'mark' | 'refund' = 'mark';
   protected markPaid(p: Payment) {
-    if (this.busy() || !this.canMark(p) || this.requestClosed(p)) return;
+    if (this.busy() || !this.canMark(p) || this.requestClosed(p) || !this.orOk()) return;
+    const or = this.orNumber().trim();
     this.pendingId = p.id;
     this.pendingAction = 'mark';
-    void this.write(() => this.api.markPaid(p.id), p.ref + ' marked paid. The request has its receipt.');
+    void this.write(() => this.api.markPaid(p.id, or), p.ref + ' marked paid. The request has its receipt.');
   }
   /** The request this payment is for has closed (BE-11 `request_status`): it takes no payment, so Mark paid is not offered. */
   protected requestClosed(p: Payment) {

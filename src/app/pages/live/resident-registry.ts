@@ -28,7 +28,7 @@ import { Toasts } from '../../core/toast';
 import { peso } from '../../core/money';
 import { fmtDate } from '../../core/dates';
 import { barangayName } from '../../core/barangays';
-import { toneOf } from '../../core/status';
+import { statusText, toneOf } from '../../core/status';
 import { exportFileName } from '../../core/file-names';
 
 /** A registry query without its record kind or page: the filters the kind counts belong to. */
@@ -175,7 +175,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
                           <li>
                             <a class="link" [routerLink]="['/requests', q.kind, q.id]">{{ q.reference_no }}</a>
                             <span class="svc">{{ q.kind === 'dokyu' ? 'Dokyu' : 'Tulong' }} · {{ q.service }}@if (q.source === 'Imported') { · imported }</span>
-                            <span [class]="'pill tone-' + tone(q.status)">{{ q.status }}</span>
+                            <span [class]="'pill tone-' + tone(q.status)">{{ statusText(q.status) }}</span>
                             <span class="muted when">{{ day(q.submitted_at) }}</span>
                           </li>
                         }
@@ -245,6 +245,7 @@ const WAITING = /^(Pending|Resubmitted|Under)/;
   ],
 })
 export class LiveResidentRegistry {
+  protected readonly statusText = statusText;
   private readonly access = inject(AccessService);
   private readonly toasts = inject(Toasts);
   private readonly api = inject(RegistryApi);

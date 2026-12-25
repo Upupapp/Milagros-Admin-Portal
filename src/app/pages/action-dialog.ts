@@ -18,18 +18,23 @@ import {
 import { DECISION_COPY, DecisionContext, DecisionKind, Suggestion, fillRemark, placeholderAt, remarkProblem } from '../core/action-remarks';
 import { ApiError, FieldLabels, describeError, fieldProblems, plainProblem } from '../core/api-client';
 import { listHasKey } from './dialog';
+import { typedCentavos } from '../core/services-api';
 
-export type DecisionField = 'text' | 'guidance' | 'requirement';
+export type DecisionField = 'text' | 'guidance' | 'requirement' | 'amount';
 export type FieldErrors = Partial<Record<DecisionField, string>>;
 /** What the staff member confirmed: the main text (remarks or reason), the guidance (reject) and the requirement (flag). */
 export interface DecisionValues {
   text: string;
   guidance: string;
   requirement: string;
+  /** Approve, when the dialog asks for it (`askAmount`): the amount approved in centavos, null when left blank. */
+  amountCentavos?: number | null;
 }
 
 /** The requirement picker's label, also used to name a server field error. */
 const REQUIREMENT_LABEL = 'Requirement to flag';
+/** The amount a Tulong approval may carry. */
+const AMOUNT_LABEL = 'Amount approved';
 
 /** The form's visible labels by the transition body's JSON pointer, for {@link describeError}. */
 function decisionLabels(kind: DecisionKind): FieldLabels {
@@ -38,6 +43,7 @@ function decisionLabels(kind: DecisionKind): FieldLabels {
     [kind === 'approve' ? '/remarks' : '/reason']: c.text.label,
     '/guidance': c.guidance?.label ?? 'What they can do next',
     '/requirement': REQUIREMENT_LABEL,
+    '/amount_approved_centavos': AMOUNT_LABEL,
   };
 }
 
@@ -53,6 +59,7 @@ export function decisionErrors(e: unknown, kind: DecisionKind, other: (e: unknow
   const labels = decisionLabels(kind);
   const fieldOf = (path: string): DecisionField | null => {
     const p = '/' + path.replace(/^\//, '').replace(/\./g, '/').split('/').pop();
+    if (p === '/amount_approved_centavos') return 'amount';
     return p === '/remarks' || p === '/reason' ? 'text' : p === '/guidance' ? 'guidance' : p === '/requirement' ? 'requirement' : null;
   };
   if (e.code === 'VALIDATION_FAILED') {
@@ -113,6 +120,15 @@ export function decisionErrors(e: unknown, kind: DecisionKind, other: (e: unknow
         </div>
       }
 
+      @if (askAmount()) {
+        <div class="field">
+          <label [for]="id + '-amt'">Amount approved, ₱ (Optional)</label>
+          <input #amountBox type="number" [id]="id + '-amt'" min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="5000.00" [value]="amount()" [disabled]="busy()" (input)="typeAmount($any($event.target))" [attr.aria-invalid]="!!shown('amount')" [attr.aria-describedby]="id + '-amt-h' + (shown('amount') ? ' ' + id + '-amt-e' : '')" />
+          <div class="under"><span [id]="id + '-amt-h'">The resident sees this amount. Release can still record what was actually given.</span></div>
+          @if (shown('amount'); as m) { <span class="ferr" [id]="id + '-amt-e'">{{ m }}</span> }
+        </div>
+      }
+
       <div class="field">
         <label [for]="id + '-text'">{{ copy().text.label }}@if (copy().text.min > 0) {<span class="req-mark" aria-hidden="true">*</span>}</label>
         <div class="sugs" role="group" [attr.aria-label]="'Suggested text for ' + copy().text.label">
@@ -156,6 +172,8 @@ export function decisionErrors(e: unknown, kind: DecisionKind, other: (e: unknow
     .field { display: flex; flex-direction: column; gap: var(--s-1); }
     .field > label { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
     select { width: 100%; min-height: var(--ctl); font-size: var(--fs-md); }
+    input[type='number'] { width: min(240px, 100%); min-height: var(--ctl); font-size: var(--fs-md); }
+    input[aria-invalid='true'] { border-color: var(--rose); }
     textarea.remarks { width: 100%; min-height: calc(var(--ctl) * 3); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-md); line-height: 1.5; resize: vertical; }
     textarea.remarks:focus-visible, select:focus-visible { border-color: var(--brand); }
     textarea[aria-invalid='true'], select[aria-invalid='true'] { border-color: var(--rose); }
@@ -187,6 +205,8 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
   readonly preselect = input('');
   /** More suggestions for the main text, after the standard ones (a sample service's own rejection reasons). */
   readonly extra = input<Suggestion[]>([]);
+  /** Approve on a Tulong application: also ask for the amount approved (optional). */
+  readonly askAmount = input(false);
   readonly busy = input(false);
   /** The server's answer to the last confirm, said in the dialog. */
   readonly error = input('');
@@ -200,6 +220,9 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
   protected readonly requirement = signal('');
   protected readonly text = signal('');
   protected readonly guidance = signal('');
+  protected readonly amount = signal('');
+  /** The browser reads a number it can't parse as blank, so the box is told apart from one left empty. */
+  private readonly amountUnread = signal(false);
   /** Confirm was pressed: the rules are checked from now on. */
   private readonly tried = signal(false);
   /** The server's field errors, each until that field is edited. */
@@ -210,6 +233,7 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
   private readonly box = viewChild.required<ElementRef<HTMLElement>>('box');
   private readonly textBox = viewChild<ElementRef<HTMLTextAreaElement>>('textBox');
   private readonly guideBox = viewChild<ElementRef<HTMLTextAreaElement>>('guideBox');
+  private readonly amountBox = viewChild<ElementRef<HTMLInputElement>>('amountBox');
   private readonly reqBox = viewChild<ElementRef<HTMLSelectElement>>('reqBox');
 
   private readonly filled = computed<DecisionContext>(() => ({
@@ -229,7 +253,7 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
       const f = this.fieldErrors();
       untracked(() => {
         this.serverErrors.set({ ...f });
-        const first = (['requirement', 'text', 'guidance'] as const).find((k) => f[k]);
+        const first = (['requirement', 'amount', 'text', 'guidance'] as const).find((k) => f[k]);
         if (first) afterNextRender(() => this.focusField(first), { injector: this.injector });
       });
     });
@@ -277,6 +301,10 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
         ? 'This requirement is already flagged. Choose another one.'
         : '';
     }
+    if (f === 'amount')
+      return this.askAmount() && (this.amountUnread() || Number.isNaN(typedCentavos(this.amount())))
+        ? 'Enter the amount in pesos, more than zero and up to 1,000,000 (for example 5000 or 5000.50), or leave it blank.'
+        : '';
     if (f === 'guidance') return c.guidance ? remarkProblem(this.guidance(), { min: 0, max: c.guidance.max }) : '';
     return remarkProblem(this.text(), c.text);
   }
@@ -302,6 +330,12 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
     this.clearServer(f);
   }
 
+  protected typeAmount(el: HTMLInputElement) {
+    this.amount.set(el.value);
+    this.amountUnread.set(!!el.validity?.badInput);
+    this.clearServer('amount');
+  }
+
   private clearServer(f: DecisionField) {
     if (this.serverErrors()[f]) this.serverErrors.update((e) => ({ ...e, [f]: '' }));
   }
@@ -309,7 +343,7 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
   protected submit() {
     if (this.busy()) return;
     this.tried.set(true);
-    const bad = (['requirement', 'text', 'guidance'] as const).find((f) => this.problem(f));
+    const bad = (['requirement', 'amount', 'text', 'guidance'] as const).find((f) => this.problem(f));
     if (bad) {
       this.focusField(bad);
       return;
@@ -318,6 +352,7 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
       text: this.text().trim(),
       guidance: this.guidance().trim(),
       requirement: this.kind() === 'flag' ? this.requirement() : '',
+      ...(this.askAmount() ? { amountCentavos: typedCentavos(this.amount()) } : {}),
     });
   }
 
@@ -328,6 +363,7 @@ export class ActionDialog implements OnInit, AfterViewInit, OnDestroy {
   /** Puts focus in a field; in a text field, the first [placeholder] is selected so typing replaces it. */
   private focusField(f: DecisionField) {
     if (f === 'requirement') return this.reqBox()?.nativeElement.focus();
+    if (f === 'amount') return this.amountBox()?.nativeElement.focus();
     const el = (f === 'text' ? this.textBox() : this.guideBox())?.nativeElement;
     if (!el) return;
     el.focus();

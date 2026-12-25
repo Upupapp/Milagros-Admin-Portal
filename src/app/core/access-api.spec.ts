@@ -419,6 +419,15 @@ describe('access from the server (API mode)', () => {
     expect(router.url).toBe('/dokyu/services-catalogue?tab=requirements');
     expect(document.title).toBe('Services · Milagros Admin');
   });
+
+  it('sends an old Fees address to Services, keeping the service (Kim, 25 Dec 2026)', async () => {
+    const access = setup();
+    const harness = await RouterTestingHarness.create();
+    const router = TestBed.inject(Router);
+    await access.signInWithPassword('sa@milagros-admin.test', 'demo');
+    await harness.navigateByUrl('/dokyu/fees?service=dokyu_live_birth');
+    expect(router.url).toBe('/dokyu/services-catalogue?service=dokyu_live_birth');
+  });
 });
 
 describe('the sign-in screen (API mode)', () => {

@@ -96,6 +96,9 @@ export const subGuard: CanActivateFn = (route) => {
   const ownPage = route.paramMap.has('sub') && !route.paramMap.has('id');
   if (!known || (access.mode === 'api' && (apiHidden(tab, sub) || (ownPage && apiHiddenPage(tab, sub)))))
     return router.createUrlTree(['/not-found']);
+  // Kim, 25 Dec 2026: Services shows each fee, so an old Fees link opens it there (with the service it names).
+  if (feesInServices(access.current(), tab, sub))
+    return router.createUrlTree(['/dokyu/services-catalogue'], { queryParams: route.queryParams });
   if (!canOpenSub(access.current(), tab, sub)) return router.createUrlTree(['/no-access']);
   // QA-04 L7: a page that only does one action (data.action on data.item, API builds) needs it, even by typed address.
   const action = route.data['action'] as string | undefined,
@@ -182,6 +185,15 @@ export const personPageGuard: CanActivateFn = (route) => {
 /** Whether a person page opens from Admin users for this person (so it shows no staff list of its own). */
 export function opensFromPerson(access: AccessService, person: string | null | undefined): boolean {
   return access.mode === 'api' && !!person && canOpenSub(access.current(), 'access', 'admin-users');
+}
+
+/**
+ * Dokyu › Fees is gone for anyone who can open Services, which shows every fee (Kim, 25 Dec 2026): no menu item, no search
+ * entry, and its address opens Services. The `fees` sub function stays in the access model, shared with the server. Someone
+ * given Fees without Services (the Municipal Treasurer's role) keeps the page: it is the only fee list they can open.
+ */
+export function feesInServices(me: Parameters<typeof canOpenSub>[0], tab: string, slug: string): boolean {
+  return tab === 'dokyu' && slug === 'fees' && canOpenSub(me, 'dokyu', 'services-catalogue');
 }
 
 /**

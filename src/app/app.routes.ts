@@ -1591,7 +1591,7 @@ export const routes: Routes = [
         canMatch: [apiMode],
         canActivate: [subGuard],
         data: { tab: 'dashboard', sub: 'my-work-queue' },
-        title: 'My notifications · Milagros Admin',
+        title: 'My work queue · Milagros Admin',
         loadComponent: () => import('./pages/live/work-queue').then((m) => m.LiveWorkQueue),
       },
       {
@@ -1599,7 +1599,7 @@ export const routes: Routes = [
         canMatch: [localMode],
         canActivate: [subGuard],
         data: { tab: 'dashboard', sub: 'my-work-queue' },
-        title: 'My notifications · Milagros Admin',
+        title: 'My work queue · Milagros Admin',
         loadComponent: () => import('./pages/work-queue').then((m) => m.WorkQueue),
       },
       {

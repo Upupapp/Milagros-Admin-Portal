@@ -224,7 +224,7 @@ describe('DB-22 Dokyu overview', () => {
     expect(get.mock.calls[0][0]).toBe('dokyu');
     expect(tile('Open requests')).toBe('Open requests 18 2 document services');
     expect(tile('Released')).toBe('Released 12 ↑ 2 Up 2 on the previous 7 days In range');
-    expect(tile('Mark to Release')).toBe('Mark to Release 4 Longest waiting 3 days');
+    expect(tile('Ready for pickup')).toBe('Ready for pickup 4 Longest waiting 3 days');
     expect(tile('Median turnaround')).toBe('Median turnaround 2 working days Request to Released · 12 requests');
     // UX-48: "1 service of 2 has …"
     // GF-30: the board's D-k5 is "Waiting requirements"; the share within published time (Q-48) is on the Document services card.
@@ -232,7 +232,7 @@ describe('DB-22 Dokyu overview', () => {
     expect(Array.from(el.querySelectorAll('.tile .lab .name')).map((n) => n.textContent)).toEqual([
       'Open requests',
       'Released',
-      'Mark to Release',
+      'Ready for pickup',
       'Median turnaround',
       'Waiting requirements',
       'Fees collected',
@@ -294,7 +294,7 @@ describe('DB-22 Dokyu overview', () => {
   it('v0.8 (UX-48): each tile names its end point from the server’s basis', async () => {
     const q = { ...QUEUE, to_ready: { basis: 'submitted_to_mark_to_release', n: 9, median_working_days: 1, p90_working_days: 2 } };
     const { tile } = await render(DokyuOverview, { ...DOKYU, queue: ok(q) });
-    expect(tile('Median turnaround')).toContain('Request to Mark to Release · 9 requests');
+    expect(tile('Median turnaround')).toContain('Request to Ready for pickup · 9 requests');
     TestBed.resetTestingModule();
     const r = await render(DokyuOverview, {
       ...DOKYU,
@@ -383,7 +383,7 @@ describe('GF-30, GF-32 Dokyu board series (v0.9 §6)', () => {
     expect(open.querySelector('app-kpi-chart svg')?.getAttribute('aria-label')).toBe(
       'Open requests, day by day: 12 on 5 Nov to 18 on 7 Nov, highest 18',
     );
-    const mtr = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes('Mark to Release'))!;
+    const mtr = Array.from(el.querySelectorAll('.tile')).find((t) => t.textContent?.includes('Ready for pickup'))!;
     expect(mtr.querySelector('app-kpi-chart .line')).toBeNull(); // no series sent: the empty dashed line
     expect(mtr.querySelector('app-kpi-chart svg.empty')).not.toBeNull();
   });
@@ -431,7 +431,7 @@ describe('QA5-02 Tulong waiting for release', () => {
     expect(tile('Waiting for release')).toContain('↑ 2 Up 2 since 7 days ago');
     // T-s3: the Releases section card draws the same series, in rose.
     expect(el.querySelectorAll('.card-s app-sparkline svg').length).toBeGreaterThan(0);
-    expect(card('Releases')).toContain('Approved or Mark to Release, not yet released');
+    expect(card('Releases')).toContain('Approved or Ready for pickup, not yet released');
   });
 });
 
@@ -453,7 +453,7 @@ describe('DB-23 Tulong overview', () => {
         .querySelector('.sub')!
         .getAttribute('title'),
     ).toBe('Cash payouts in range; goods and services have no peso value');
-    expect(tile('Waiting for release')).toBe('Waiting for release 6 Approved or Mark to Release');
+    expect(tile('Waiting for release')).toBe('Waiting for release 6 Approved or Ready for pickup');
     // Budget used is read in Budget by program; open applications in Where open applications are.
     expect(block('Budget by program')).toContain('25% used');
     expect(block('Where open applications are')).toContain('2 · Under Verification Largest 9');
@@ -756,7 +756,7 @@ describe('DB-23 Tulong overview', () => {
     const b = block('Approved, waiting for release');
     // GF-08 (T-5), Kim-approved substitute 6: references, "Amount: not recorded" and the decided day pills (Q-68).
     expect(b).toContain('TUL-2026-0001 Barangay Clearance · Tawad · Approved Amount: not recorded 4 days');
-    expect(b).toContain('TUL-2026-0002 Barangay Clearance · Tawad · Mark to Release Amount: not recorded 2 days');
+    expect(b).toContain('TUL-2026-0002 Barangay Clearance · Tawad · Ready for pickup Amount: not recorded 2 days');
     expect(b).toContain('1 more on Payouts.');
     expect(b).toContain('amounts are fixed when the payout is recorded');
     expect(b).not.toContain('₱');

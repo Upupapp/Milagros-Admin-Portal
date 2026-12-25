@@ -18,8 +18,8 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
 
 /**
  * FE-01 Dokyu › Fees board (API builds): the published catalogue's fees and ways to pay (`GET /catalog?kind=dokyu`),
- * read-only. A fee changes with a new version of the service, published in the Services catalogue; the panel links
- * there for those who can open it. Owner's drop list: no "Starts on", no fee history, no per-service payment editor.
+ * read-only. Kim, 25 Dec 2026: only for someone given Fees without Services (the Municipal Treasurer's role); for everyone
+ * else Services shows the fees and this address opens it (`feesInServices`). Owner's drop list: no "Starts on", no fee history, no per-service payment editor.
  * The banner counts the catalogue (the payments list has no week or kind filter).
  */
 @Component({
@@ -60,7 +60,7 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
           <h2>{{ s.name }}</h2>
           <p class="bnote">{{ s.office }} · {{ s.handledBy === 'barangay' ? 'Barangay' : 'Municipal' }}</p>
           <dl class="kvs">
-            <div><dt>Fee@if (!canEdit()) { <app-info about="Fee"><p>Requests already sent keep the fee they started with. A new fee applies to requests sent after the new version is published.</p></app-info> }</dt><dd>{{ fee(s) }}</dd></div>
+            <div><dt>Fee<app-info about="Fee"><p>Requests already sent keep the fee they started with. A new fee applies to requests sent after the new version is published.</p></app-info></dt><dd>{{ fee(s) }}</dd></div>
             <div><dt>Processing time</dt><dd>{{ s.days || 'Not recorded' }}</dd></div>
           </dl>
           <h3 class="bsub">Residents can pay with</h3>
@@ -68,9 +68,6 @@ const METHOD_NOTE: Record<string, string> = { GCash: 'In the app', Maya: 'In the
           @else if (s.payment.methods.length) {
             <ul class="ways">@for (m of s.payment.methods; track m) { <li><span class="tag dot tone-green">{{ m }}</span><span class="bnote">{{ note(m) }}</span></li> }</ul>
           } @else { <p class="bempty">Not recorded.</p> }
-          @if (canEdit()) {
-            <div class="bfoot"><a class="btn primary" [routerLink]="['/services', s.key]">Change in Services</a><app-info about="Change in Services"><p>Requests already sent keep the fee they started with. A new fee applies to requests sent after the new version is published.</p></app-info></div>
-          }
         } @else {
           <p class="bempty">Select a document to see its fee and how it is paid.</p>
         }
@@ -93,7 +90,6 @@ export class DokyuFeesBoard {
   protected readonly cat = dokyuCatalogue();
   protected readonly q = signal('');
   protected readonly page = signal(0);
-  protected readonly canEdit = computed(() => canOpenSub(this.access.current(), 'dokyu', 'services-catalogue'));
   protected readonly canPayments = computed(() => canOpenSub(this.access.current(), 'payments', 'transactions'));
   protected readonly shown = computed(() => this.cat.items().filter((s) => [s.name, s.office, s.group].some((v) => textHas(v, this.q()))));
   protected readonly slice = computed(() => pageOf(this.shown(), this.page()));

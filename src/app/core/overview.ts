@@ -653,7 +653,7 @@ export function seesAllItems(p: Person, tab: 'dokyu' | 'tulong'): boolean {
 export function endPoint(basis: string | undefined, fallback: string): string {
   const words: Record<string, string> = {
     submitted_to_released: 'Request to Released',
-    submitted_to_mark_to_release: 'Request to Mark to Release',
+    submitted_to_mark_to_release: 'Request to Ready for pickup',
     submitted_to_first_decision: 'Request to first decision',
     submitted_to_approved: 'Submitted to verified',
   };

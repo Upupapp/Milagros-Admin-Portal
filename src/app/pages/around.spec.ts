@@ -110,7 +110,8 @@ describe('global search', () => {
     expect(hits.some((h) => text(h).includes('Death Certificate copy') && text(h).includes('Dokyu › Request queue'))).toBe(true);
     expect(hits.find((h) => text(h).includes('Request queue'))!.getAttribute('href')).toBe('/dokyu/request-queue?open=DOK-2026-1188');
     await go('/search?q=fees');
-    expect(q('main .hit').some((h) => h.getAttribute('href') === '/dokyu/fees')).toBe(true);
+    expect(q('main .hit').some((h) => h.getAttribute('href') === '/dokyu/fees')).toBe(false); // Services shows the fees (Kim, 25 Dec 2026)
+    expect(q('main .hit').some((h) => h.getAttribute('href') === '/dokyu/services-catalogue')).toBe(true);
   });
 
   it('never shows what the person cannot open', async () => {

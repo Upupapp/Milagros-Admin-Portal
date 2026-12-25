@@ -3,10 +3,11 @@ import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Icon, ROW_FILTER_CSS } from '../core/ui';
 import { FilterPanel } from './filter-panel';
+import { statusText } from '../core/status';
 import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, kindOf, phaseOf, waitedFor } from '../core/work-items';
 
 /**
- * My notifications › Waiting for action (owner, 27 Nov 2026): one filter row (search, Stage, Kind, Waiting, Sort, New
+ * My work queue › Waiting for action (owner, 27 Nov 2026): one filter row (search, Stage, Kind, Waiting, Sort, New
  * since my last visit) over the lanes, one lane per phase. Both builds use it: the server's queue in API builds, the
  * sample queues in local mode.
  */
@@ -68,7 +69,7 @@ import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, k
                   <div class="top"><span class="kind">{{ kind(item.kind).label }}</span><span class="age">{{ waited(item.since) }}</span>@if (isNew()(item)) { <span class="pill tone-gold">New</span> }</div>
                   <strong>{{ item.title }}</strong>
                   @if (item.ref || item.who) { <span class="ref">{{ item.ref }}@if (item.ref && item.who) { · }{{ item.who }}</span> }
-                  <span class="muted">{{ item.barangay || 'No barangay supplied' }} · {{ item.status }}</span>
+                  <span class="muted">{{ item.barangay || 'No barangay supplied' }} · {{ statusText(item.status) }}</span>
                   <div class="foot"><span class="next">{{ item.canAct ? (item.action ? 'Next: ' + item.action : '') : 'View only' }}</span>
                     @if (item.to; as target) {
                       <a class="btn small" [routerLink]="target.commands" [queryParams]="target.query ?? null">{{ !item.canAct ? 'View record' : target.exact ? 'Open record' : 'Open section' }}<span class="sr-only">: {{ item.ref || item.title }}</span></a>
@@ -90,6 +91,7 @@ import { NO_WORK_FILTER, PHASES, WorkCard, WorkFilter, filterWork, kindCounts, k
   ],
 })
 export class WorkBoard {
+  protected readonly statusText = statusText;
   /** The page draws the filter bar itself, on its tabs row (`bar`). */
   readonly barOutside = input(false);
   /** The filter bar, for a page that draws it on its own row. */
