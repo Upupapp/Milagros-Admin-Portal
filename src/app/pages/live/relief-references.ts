@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { DidNote } from '../../core/did-note';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -32,8 +32,10 @@ import type {
   ReliefWarehouseData,
 } from '../../core/relief-api';
 import { Toasts } from '../../core/toast';
+import { typedWork } from '../../core/typed-work';
 import { dateTime } from '../../core/dates';
 import { Icon } from '../../core/ui';
+import { revealAlert } from '../reveal-alert';
 import { ConfirmDialog } from './live-bits';
 import { RELIEF_STYLES, officeShortName } from './relief-kit';
 
@@ -177,7 +179,7 @@ export function referenceData(
     };
   if (checked > now) return { problem: 'The checked time cannot be in the future.', fields: ['checked_at'] };
   if (expires <= now || expires <= checked)
-    return { problem: 'The re-check time must be in the future and after the checked time.', fields: ['expires_at'] };
+    return { problem: '“Check again by” has to be later than now and later than “Details checked”.', fields: ['expires_at'] };
   const provenance = { source: d.source.trim(), checked_at: d.checked_at, expires_at: d.expires_at },
     name = d.name.trim();
   if (kind === 'warehouse') {
@@ -298,7 +300,7 @@ function referenceError(e: unknown): Problem {
   }
   if (is(e, 422, 'RELIEF_SOURCE_NOT_CURRENT'))
     return {
-      problem: 'The checked time must not be in the future, and the re-check time must still be ahead.',
+      problem: '“Details checked” can’t be later than now, and “Check again by” has to be later than now.',
       fields: ['checked_at', 'expires_at'],
     };
   if (is(e, 422, 'RELIEF_CYCLE_WINDOW')) return { problem: 'The operation must close after it opens.', fields: ['closes_at'] };
@@ -368,6 +370,8 @@ export class ReliefReferencesPanel {
   private readonly stock = inject(ReliefStockApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private config = inject(API_CONFIG);
   /** Fires after a record is saved, so the host page can read its lists again. */
   readonly changed = output<{ kind: ReliefReferenceKind; id: string; needsAssignment: boolean }>();
@@ -484,6 +488,31 @@ export class ReliefReferencesPanel {
       this.invalid().length > 0 ||
       JSON.stringify(this.draft()) !== JSON.stringify(blankReferenceDraft()),
   );
+  /** What was typed on the form: Cancel and leaving the page ask before it is lost (live run L2.18, 25 Dec 2026). */
+  readonly typed = typedWork({
+    read: () => ({ form: this.draft() }),
+    ask: () => 'This ' + this.kindLabel[this.kind()].toLowerCase() + ' isn’t saved. Discard what you typed?',
+  });
+  /** L2.18: a problem with the form is said beside its Save button; the rest (a change by someone else) with its own part. */
+  readonly besideSave = computed(() => this.formShown() && !this.pending() && !this.existing() && !this.conflictWith());
+  /**
+   * L2.18: the server takes no change, not even to the unit, to a record whose "Check again by" has passed (422
+   * RELIEF_SOURCE_NOT_CURRENT). When the record on the form was due: then the form says so and offers it in one press.
+   */
+  recheckDue(): string {
+    const e = this.editing();
+    return e && Date.parse(this.draft().expires_at) <= Date.now() ? dateTime(this.draft().expires_at) : '';
+  }
+  /** The person says the details are still right: checked now, and again in a year, as a new record starts. */
+  stillRight() {
+    if (this.formLocked()) return;
+    this.draft.update((d) => ({ ...d, checked_at: reliefNowToMinute(), expires_at: reliefNowToMinute(365) }));
+    this.error.set('');
+    this.invalid.update((all) => all.filter((f) => f !== 'checked_at' && f !== 'expires_at'));
+  }
+  private reveal() {
+    if (this.error()) revealAlert(this.host, this.injector);
+  }
   count(kind: ReliefReferenceKind) {
     return String(kind === 'warehouse' ? this.inUseWarehouses().length : this.items().length);
   }
@@ -493,13 +522,14 @@ export class ReliefReferencesPanel {
     this.choose(this.list());
   }
   closeForm() {
-    if (this.formLocked()) return;
+    if (this.formLocked() || !this.typed.leave()) return;
     if (this.editing()) this.cancelEdit();
     else {
       this.draft.set(blankReferenceDraft());
       this.invalid.set([]);
       this.error.set('');
     }
+    this.typed.settled();
     this.formOpen.set(false);
   }
   /** The office's short name in a list row: the acronym in brackets if the name has one, else the name. */
@@ -705,6 +735,7 @@ export class ReliefReferencesPanel {
       checked_at: d.checked_at || reliefNowToMinute(),
       expires_at: d.expires_at || reliefNowToMinute(365),
     }));
+    this.typed.settled();
   }
   set<K extends DraftField>(key: K, value: ReferenceDraft[K]) {
     if (this.formLocked() || this.fixed(key)) return;
@@ -744,7 +775,16 @@ export class ReliefReferencesPanel {
       editing = this.editing(),
       checked = referenceData(kind, this.draft(), Date.now(), editing?.record);
     if ('problem' in checked) {
-      this.fail(join(checked.problem, 'Nothing was sent'), checked.fields);
+      const due = checked.fields.includes('expires_at') && this.recheckDue();
+      this.fail(
+        due
+          ? 'These details were to be checked again by ' +
+              due +
+              '. If they are still right, press “Still right today”, then save. Nothing was sent.'
+          : join(checked.problem, 'Nothing was sent'),
+        checked.fields,
+      );
+      this.reveal();
       return;
     }
     this.invalid.set([]);
@@ -765,6 +805,7 @@ export class ReliefReferencesPanel {
       const client_uuid = this.uuidFor('create:' + kind, checked.data);
       await this.dispatch({ kind, op: 'create', id: client_uuid, body: { client_uuid, data: checked.data } });
     }
+    this.reveal();
   }
   /** Kept for callers of the create-only panel. */
   create() {
@@ -774,6 +815,7 @@ export class ReliefReferencesPanel {
   async resend() {
     const p = this.pending();
     if (p && this.canManage() && !this.busy() && !this.writing()) await this.dispatch(p);
+    this.reveal();
   }
   private async dispatch(p: ReferencePending) {
     const epoch = this.epoch;
@@ -889,6 +931,7 @@ export class ReliefReferencesPanel {
     this.saved.set({ kind, record });
     this.formOpen.set(false);
     this.draft.set(blankReferenceDraft());
+    this.typed.settled();
     this.editing.set(null);
     this.lock.set(null);
     this.conflictWith.set(null);
@@ -979,6 +1022,7 @@ export class ReliefReferencesPanel {
       this.list.set(kind);
       this.editing.set({ kind, record });
       this.draft.set(referenceDraftOf(kind, record));
+      this.typed.settled();
       this.lock.set(null);
       this.conflictWith.set(null);
       this.invalid.set([]);

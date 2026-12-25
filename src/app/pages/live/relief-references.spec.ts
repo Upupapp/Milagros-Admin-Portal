@@ -7,6 +7,7 @@ import { ApiError } from '../../core/api-client';
 import type { ReliefContext, ReliefCycle, ReliefItem, ReliefWarehouse } from '../../core/relief-api';
 import { ReliefApi } from '../../core/relief-api';
 import { ReliefStockApi } from '../../core/relief-stock-api';
+import { until } from '../../../testing/until';
 import {
   ReliefReferencesPanel,
   ReferenceDraft,
@@ -601,6 +602,57 @@ describe('ReliefReferencesPanel', () => {
     expect(x.panel.editing()).toBeNull();
     expect(x.panel.notice()).toBe('Item saved.');
     expect(x.emitted).toEqual(['item:' + itemId]);
+  });
+
+  it('live run L2.18 (25 Dec 2026): a record past its “Check again by” says so, offers it in one press, and saves the unit', async () => {
+    const x = await setup();
+    const due = { source: 'Sample source', checked_at: at(-40 * DAY), expires_at: at(-DAY) };
+    x.api.item.mockResolvedValue(item({ provenance: due }));
+    await x.panel.edit('item', itemId);
+    expect(x.render()).toContain('and that time has passed');
+    x.panel.set('unit_code', 'pack');
+    // As before, nothing the server would refuse is sent; now the reason is beside Save, with the focus on it.
+    await x.panel.save();
+    await until(
+      () => document.activeElement?.id === 'ref-error',
+      () => x.render(),
+    );
+    expect(x.api.editItem).not.toHaveBeenCalled();
+    expect(document.activeElement!.textContent).toContain('press “Still right today”, then save. Nothing was sent.');
+    const save = [...x.el().querySelectorAll('button')].find((b) => /^Save/.test(b.textContent!.trim()))!,
+      said = x.el().querySelector('#ref-error')!;
+    expect(said.closest('form')).not.toBeNull();
+    expect(said.closest('form')).toBe(save.closest('form'));
+    [...x.el().querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Still right today')!.click();
+    expect(x.render()).not.toContain('and that time has passed');
+    expect(x.panel.error()).toBe('');
+    x.api.editItem.mockResolvedValueOnce(item({ version: 3, unit_code: 'pack' }));
+    await x.panel.save();
+    const sent = x.api.editItem.mock.calls[0][1].data;
+    expect(sent.unit_code).toBe('pack');
+    expect(Date.parse(sent.provenance.expires_at)).toBeGreaterThan(Date.now() + 300 * DAY);
+    expect(Date.parse(sent.provenance.checked_at)).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('live run L2.18: Cancel and leaving ask before a changed record is lost, and an unchanged one closes at once', async () => {
+    const x = await setup(),
+      ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    x.api.item.mockResolvedValue(item());
+    await x.panel.edit('item', itemId);
+    x.render();
+    const name = () => x.el().querySelector<HTMLInputElement>('form input[name="ref-name"]')!;
+    name().dispatchEvent(new Event('click', { bubbles: true }));
+    expect(x.panel.typed.leave()).toBe(true);
+    name().value = 'Sample item renamed (synthetic)';
+    name().dispatchEvent(new Event('input', { bubbles: true }));
+    expect(x.panel.typed.leave()).toBe(false);
+    const cancel = () => [...x.el().querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Cancel')!.click();
+    cancel();
+    expect(x.panel.editing()).not.toBeNull();
+    ask.mockReturnValue(true);
+    cancel();
+    expect(x.panel.editing()).toBeNull();
+    ask.mockRestore();
   });
 
   it('confirms an unanswered edit that did apply by reading the record', async () => {

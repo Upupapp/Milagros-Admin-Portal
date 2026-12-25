@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { ReliefReferenceKind } from '../../core/relief-api';
 import { ReliefTabs } from './relief-kit';
@@ -28,6 +28,9 @@ export class ReliefCataloguePage {
   readonly kind: 'warehouse' | 'item' = this.route.snapshot.data['kind'] === 'item' ? 'item' : 'warehouse';
   readonly desc = this.kind === 'warehouse' ? 'Where relief goods are kept.' : 'The kinds of goods you give out.';
   readonly open: ReferenceOpen | null = this.opened();
+  private readonly panel = viewChild(ReliefReferencesPanel);
+  /** The form is in the panel, which knows what was typed; the page's address asks it before it is left. */
+  readonly typed = { leave: () => this.panel()?.typed.leave() ?? true, keep: () => this.panel()?.typed.keep() };
   private opened(): ReferenceOpen | null {
     const q = this.route.snapshot.queryParamMap,
       edit = q?.get('edit');
