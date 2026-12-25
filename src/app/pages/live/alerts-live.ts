@@ -1059,14 +1059,25 @@ export class LiveAlertsPage {
           // version, without a word. Only the boxes changed here go on it now, as with "Keep what I typed".
           const now = this.bundle(),
             was = kept.saved,
-            newer = !!now && !!was && !sameBoxes(was, now.advisory.content);
+            newer = !!now && !!was && !sameBoxes(was, now.advisory.content),
+            closed = !!now && !this.keepable(now);
           this.typed.settled();
-          this.draft.set(newer ? joinDraft(was, kept.draft, now.advisory.content) : kept.draft);
-          this.reason.set(kept.reason);
-          if (kept.typed) this.typed.touch();
-          if (newer)
+          // Published or ended meanwhile, its boxes are closed: they show what residents read, never words that weren't saved.
+          this.draft.set(
+            closed ? structuredClone(now.advisory.content) : newer ? joinDraft(was, kept.draft, now.advisory.content) : kept.draft,
+          );
+          this.reason.set(closed ? '' : kept.reason);
+          if (kept.typed && !closed) this.typed.touch();
+          if (closed && kept.typed)
             this.notice.set(
-              kept.typed && this.keepable(now)
+              (this.isEnded(now.advisory.state)
+                ? 'This advisory ended while you were away'
+                : 'Someone else published this advisory while you were away') +
+                ', so its words can’t be changed any more. What you typed wasn’t saved. This is what it says now.',
+            );
+          else if (newer)
+            this.notice.set(
+              kept.typed && !closed
                 ? 'Someone else saved this advisory while you were away. What you typed is kept on the newer version. Check it, then save it.'
                 : 'This is the advisory as it is saved now. Someone else saved it while you were away.',
             );

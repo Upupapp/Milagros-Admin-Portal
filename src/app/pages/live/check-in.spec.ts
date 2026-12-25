@@ -989,6 +989,45 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(api.s.needs.get('juan')!['medical'].help).toBe('Insulin');
   });
 
+  it('a need saved here is not put back over a later correction, and everyone someone else changed is named (25 Dec 2026)', async () => {
+    const needs = (help: string) => ({ medical: { status: 'required', help }, mobility: none, assisted: none }),
+      refuse = (status: number, code: string) => api.needs.save.mockRejectedValueOnce(new ApiError(status, code, 'x')),
+      say = async (id: string, help: string) => {
+        page.openNeeds(id);
+        page.setNeed('medical', { status: 'required', help });
+        page.saveNeeds();
+        await until(() => !page.reading() && !page.needsFor(), tick);
+      };
+    await openFamily();
+    page.tick('juan', true);
+    page.tick('ana', true);
+    await until(() => !!page.needsRecord() && !page.reading(), tick);
+    await say('juan', 'Daily medicine');
+    // A nurse corrects Juan's needs after this desk saved them. Ana's are said here next.
+    api.s.needs.set('juan', needs('Insulin'));
+    refuse(409, 'VERSION_CONFLICT');
+    await say('ana', 'Oxygen');
+    expect(api.needs.save.mock.calls.at(-1)![1].members).toEqual([{ individual_id: 'ana', ...needs('Oxygen') }]);
+    expect(api.s.needs.get('juan')!['medical'].help).toBe('Insulin');
+    expect(page.problem()).toBe('');
+    // Two that never arrived, on a weak signal; meanwhile the nurse saved both.
+    refuse(0, 'NETWORK');
+    await say('juan', 'Inhaler');
+    refuse(0, 'NETWORK');
+    await say('ana', 'Nebulizer');
+    api.s.needs.set('juan', needs('Insulin twice a day'));
+    api.s.needs.set('ana', needs('Oxygen tank'));
+    refuse(409, 'VERSION_CONFLICT');
+    page.chooseCheck('Barangay ID shown');
+    page.inPerson.set(true);
+    await page.record();
+    await shows(
+      'Someone else just changed what help Juan and Ana need. Juan: Medical support: Insulin twice a day. Ana: Medical support: Oxygen tank. Yours weren’t saved.',
+    );
+    expect(api.s.needs.get('ana')!['medical'].help).toBe('Oxygen tank');
+    expect(api.arrivals.arrive).not.toHaveBeenCalled();
+  });
+
   it('FI-6: a room that lacks a need names who and what, and other centers that can take them are one click away', async () => {
     api.s.needs.set('juan', { medical: { status: 'required', help: 'Daily medicine' }, mobility: none, assisted: none });
     const real = api.arrivals.options.getMockImplementation()!;

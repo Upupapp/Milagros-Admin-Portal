@@ -1,13 +1,16 @@
 import { Component, DestroyRef, booleanAttribute, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiError, describeError } from '../../core/api-client';
-import { manilaDay } from '../../core/dates';
+import { dayTime, manilaDay } from '../../core/dates';
 import { IncidentRegisterApi, RegisterItem, recordRoute, statusLabel, typeLabel } from '../../core/incident-register-api';
+import { ServerClock } from '../../core/server-clock';
 
 /** FI-40 (24 Dec 2026): how far apart two reports can be received and still be offered as the same event. */
 export const DUP_WINDOW_MS = 12 * 3_600_000;
 /** The most reports read from the register for one check. */
 const DUP_READ = 50;
+/** On the phone form: how old the list may be when someone types. A form left open says nothing about the next call. */
+export const CALL_FRESH_MS = 2 * 60_000;
 /** On the phone form: how many are listed before "Show more". */
 const CALL_ROWS = 5;
 /** Types that often describe one event: a call for help may be the same as a rescue. "Other" may be anything. */
@@ -67,6 +70,7 @@ export function gapWords(other: string, mine: string, call = false) {
 @Component({
   selector: 'app-possible-duplicates',
   imports: [RouterLink],
+  host: { '(document:input)': 'freshen()' },
   template: `
     @if (!refused()) {
     <section class="pdup" aria-labelledby="pdup-h">
@@ -74,7 +78,7 @@ export function gapWords(other: string, mine: string, call = false) {
       @if (loading()) {
         <p class="muted" role="status">Looking for reports like this one…</p>
       } @else if (error()) {
-        <p class="muted" role="status">Reports like this one could not be checked: {{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p>
+        <p class="muted" role="status">Reports like this one could not be checked: {{ error() }} <button type="button" class="btn small" (click)="again()">Try again</button></p>
       } @else if (!rows().length) {
         <p class="muted" role="status">
           @if (call()) { No open report of this kind from {{ barangay() || 'this barangay' }} in the last 12 hours. }
@@ -100,6 +104,7 @@ export function gapWords(other: string, mine: string, call = false) {
         </ul>
         @if (shown().length < rows().length) { <button type="button" class="btn small" (click)="all.set(true)">Show {{ rows().length - shown().length }} more</button> }
       }
+      @if (since() && !loading() && !error()) { <p class="muted" role="status">This list could not be read again since {{ since() }}. <button type="button" class="btn small" (click)="again()">Try again</button></p> }
       @if (more() && !loading() && !error()) { <p class="muted">Only the {{ readMax }} {{ call() ? 'newest' : 'closest' }} reports were read.</p> }
     </section>
     }
@@ -142,6 +147,14 @@ export class PossibleDuplicates {
   protected readonly typeLabel = typeLabel;
   protected readonly statusLabel = statusLabel;
   protected readonly route = recordRoute;
+  /** During a call: a later reading failed, so the list is the one of this time. */
+  protected readonly since = signal('');
+  private readonly clock = inject(ServerClock);
+  /** The time the rows are compared with: the report's own, or during a call the time they were read. */
+  private readonly from = signal('');
+  /** When the list was last asked for, and last read, by the server's clock. */
+  private asked = 0;
+  private read = 0;
   private abort: AbortController | null = null;
 
   constructor() {
@@ -153,14 +166,23 @@ export class PossibleDuplicates {
   }
 
   protected gapWords(at: string) {
-    return gapWords(at, this.subject().created_at, this.call());
+    return gapWords(at, this.from() || this.subject().created_at, this.call());
+  }
+  /** Someone types on the phone form and the list is some minutes old: it is read again, and its rows stay meanwhile. */
+  protected freshen() {
+    if (this.call() && !this.loading() && !this.error() && this.clock.now() - this.asked >= CALL_FRESH_MS) void this.again(true);
+  }
+  again(quiet = false) {
+    const s = this.subject();
+    return this.load(this.call() ? { ...s, created_at: new Date(this.clock.now()).toISOString() } : s, quiet);
   }
 
-  async load(s: DupSubject = this.subject()) {
+  private async load(s: DupSubject, quiet = false) {
     this.abort?.abort();
     const ctl = (this.abort = new AbortController()),
-      call = this.call();
-    this.loading.set(true);
+      call = this.call(),
+      asked = (this.asked = this.clock.now());
+    if (!quiet) this.loading.set(true);
     this.error.set('');
     const at = Date.parse(s.created_at);
     try {
@@ -168,7 +190,7 @@ export class PossibleDuplicates {
         {
           barangay_id: s.barangay_id,
           from: manilaDay(at - DUP_WINDOW_MS),
-          to: manilaDay(Math.min(Date.now(), at + DUP_WINDOW_MS)),
+          to: manilaDay(Math.min(asked, at + DUP_WINDOW_MS)),
           ...(call ? { open_only: 'true' as const } : {}),
         },
         null,
@@ -181,13 +203,18 @@ export class PossibleDuplicates {
       if (command?.status === 'denied') throw new ApiError(403, command.reasons[0] ?? 'NO_ACCESS', '');
       const found = possibleDuplicates(s, page.items);
       this.rows.set(call ? found.filter(takesFacts) : found);
-      this.all.set(false);
+      if (!quiet) this.all.set(false);
       this.more.set(!!page.next_cursor);
       this.refused.set(false);
+      this.from.set(s.created_at);
+      this.since.set('');
+      this.read = asked;
     } catch (e) {
       if (ctl.signal.aborted) return;
+      const refused = call && e instanceof ApiError && e.status === 403;
+      if (quiet && !refused) return this.since.set(dayTime(this.read, asked));
       this.rows.set([]);
-      this.refused.set(call && e instanceof ApiError && e.status === 403);
+      this.refused.set(refused);
       this.error.set(describeError(e));
     } finally {
       if (!ctl.signal.aborted) this.loading.set(false);

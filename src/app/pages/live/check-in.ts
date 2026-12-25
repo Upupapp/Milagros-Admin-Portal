@@ -1263,8 +1263,10 @@ export class CheckInPage {
     }
     const b = this.needsRecord();
     if (!b) return;
+    const people = only ?? this.picked(),
+      sent = this.answers();
     const members = b.state.members
-      .filter((m) => (only ?? this.picked()).includes(m.individual_id))
+      .filter((m) => people.includes(m.individual_id))
       .map((m) => {
         const next = structuredClone(m),
           typed = this.answers()[m.individual_id];
@@ -1276,33 +1278,50 @@ export class CheckInPage {
       })
       .filter(({ m, next }) => NEED_KINDS.some((k) => m[k].status !== next[k].status || m[k].help !== next[k].help))
       .map(({ next }) => next);
-    if (!members.length) return;
+    if (!members.length) return this.forget(people, sent);
     const api = this.injector.get(VulnerabilityApi);
     try {
       this.needsRecord.set(await api.save(b.state.family_id, { expected_version: b.state.version, members }));
+      this.forget(people, sent);
     } catch (e) {
       if (again || !(e instanceof ApiError) || e.code !== 'VERSION_CONFLICT') throw Error(vulnerabilityError(e));
       const now = await api.family(b.state.family_id);
       this.needsRecord.set(now);
-      this.stopOnTheirNeeds(b, now);
-      await this.writeNeeds(true, only);
+      const theirs = this.takeTheirs(b, now);
+      // What nobody else changed is saved all the same, before theirs is shown.
+      try {
+        await this.writeNeeds(true, only);
+      } catch (x) {
+        throw theirs ? Error(said(x) + ' ' + theirs) : x;
+      }
+      if (theirs) throw Error(theirs);
     }
   }
-  /** The same need changed here and by someone else: theirs is shown, and nothing goes over it until it was looked at. */
-  private stopOnTheirNeeds(before: VulnerabilityBundle, now: VulnerabilityBundle) {
-    for (const m of now.state.members) {
-      const id = m.individual_id,
-        was = before.state.members.find((x) => x.individual_id === id),
-        taken = (k: NeedKind) => {
-          const mine = this.answers()[id]?.[k];
-          return !!was && !!mine && !sameNeed(m[k], was[k]) && !sameNeed(m[k], mine);
-        };
-      if (!NEED_KINDS.some(taken)) continue;
-      this.answers.update((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== id)));
-      throw Error(
-        `${NEED_TAKEN}${this.given(id)} needs: ${this.needLines(id).join('; ') || 'none'}. Yours wasn’t saved. Look at it beside the name, and change it there if it isn’t right.`,
-      );
-    }
+  /**
+   * What is on the record now is no longer this desk's answer (25 Dec 2026): kept, it went over a later correction by
+   * someone else. One given again while the save was on its way stays.
+   */
+  private forget(people: readonly string[], sent: Record<string, Partial<Needs>>) {
+    this.answers.update((a) => Object.fromEntries(Object.entries(a).filter(([id, n]) => !people.includes(id) || n !== sent[id])));
+  }
+  /**
+   * The same need changed here and by someone else: this desk's answer goes and theirs is shown, for everyone it happened
+   * to, so nothing goes over it until it was looked at. '' when nobody's was.
+   */
+  private takeTheirs(before: VulnerabilityBundle, now: VulnerabilityBundle): string {
+    const theirs = now.state.members
+      .filter((m) => {
+        const was = before.state.members.find((x) => x.individual_id === m.individual_id),
+          mine = this.answers()[m.individual_id];
+        return !!was && NEED_KINDS.some((k) => !!mine?.[k] && !sameNeed(m[k], was[k]) && !sameNeed(m[k], mine[k]));
+      })
+      .map((m) => m.individual_id);
+    if (!theirs.length) return '';
+    this.answers.update((a) => Object.fromEntries(Object.entries(a).filter(([id]) => !theirs.includes(id))));
+    const needs = (id: string) => this.needLines(id).join('; ') || 'none';
+    return theirs.length === 1
+      ? `${NEED_TAKEN}${this.given(theirs[0])} needs: ${needs(theirs[0])}. Yours wasn’t saved. Look at it beside the name, and change it there if it isn’t right.`
+      : `${NEED_TAKEN}${nameList(theirs.map((id) => this.given(id)))} need. ${theirs.map((id) => this.given(id) + ': ' + needs(id)).join('. ')}. Yours weren’t saved. Look at them beside the names, and change them there if they aren’t right.`;
   }
 
   // ---- Record ----

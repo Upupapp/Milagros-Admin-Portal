@@ -48,6 +48,15 @@ class CallHost {
   subject: DupSubject = { ...subject, id: '' };
 }
 
+/** A call that is being typed now. */
+@Component({
+  imports: [PossibleDuplicates],
+  template: `<app-possible-duplicates call [subject]="subject" barangay="Tawad" />`,
+})
+class NowHost {
+  subject: DupSubject = { ...subject, id: '', created_at: iso(Date.now()) };
+}
+
 describe('FI-40 (24 Dec 2026): reports that may be the same, offered while a report is checked', () => {
   it('keeps the same barangay, a similar type and 12 hours either side; closest first; never the report itself', () => {
     expect(similarType('sos', 'rescue')).toBe(true);
@@ -104,11 +113,11 @@ describe('FI-40 (24 Dec 2026): reports that may be the same, offered while a rep
     await t.settle(() => t.text().includes('No other report of this kind from Tawad came in within 12 hours of this one.'));
     list.mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'no'));
     const dup = t.f.debugElement.children[0].componentInstance as PossibleDuplicates;
-    void dup.load();
+    void dup.again();
     await t.settle(() => t.text().includes('Reports like this one could not be checked:') && !!t.el.querySelector('.pdup button'));
     // An empty list because this person may not read the reports is not "no other report".
     list.mockResolvedValue({ items: [], next_cursor: null, sources: DENIED });
-    void dup.load();
+    void dup.again();
     await t.settle(() => t.text().includes('could not be checked: No Command & response office is assigned to you.'));
   });
 
@@ -152,19 +161,49 @@ describe('FI-40 (24 Dec 2026): reports that may be the same, offered while a rep
       const t = await mount(list, CallHost);
       await t.settle(() => t.text().includes('No open report of this kind from Tawad in the last 12 hours.'));
       list.mockRejectedValue(new ApiError(0, 'NETWORK', 'offline'));
-      void child(t).load();
+      void child(t).again();
       await t.settle(() => t.text().includes('Reports like this one could not be checked:') && !!t.el.querySelector('.pdup button'));
       for (const refuse of [
         () => list.mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'no')),
         () => list.mockResolvedValue({ items: [], next_cursor: null, sources: DENIED }),
       ]) {
-        list.mockResolvedValue({ items: [item('0101')], next_cursor: null });
-        void child(t).load();
+        list.mockResolvedValue({ items: [item('0101', { received_at: iso(Date.now() - HOUR) })], next_cursor: null });
+        void child(t).again();
         await t.settle(() => t.text().includes('IR-2026-0101'));
         refuse();
-        void child(t).load();
+        void child(t).again();
         await t.settle(() => !t.el.querySelector('.pdup'));
       }
+    });
+
+    it('a form left open reads the list again when someone types; the rows stay meanwhile, also when that fails (25 Dec 2026)', async () => {
+      const start = Date.now(),
+        now = vi.spyOn(Date, 'now').mockReturnValue(start),
+        first = item('0101', { received_at: iso(start - 5 * 60_000) }),
+        list = vi.fn().mockResolvedValue({ items: [first], next_cursor: null }),
+        type = () => document.dispatchEvent(new Event('input')),
+        t = await mount(list, NowHost);
+      await t.settle(() => t.text().includes('IR-2026-0101'));
+      type();
+      expect(list).toHaveBeenCalledTimes(1);
+      // Three minutes later a colleague has added one.
+      now.mockReturnValue(start + 3 * 60_000);
+      let answer!: (page: unknown) => void;
+      list.mockReturnValueOnce(new Promise((r) => (answer = r)));
+      type();
+      type();
+      expect(list).toHaveBeenCalledTimes(2);
+      await t.settle(() => t.text().includes('IR-2026-0101'));
+      answer({ items: [first, item('0102', { received_at: iso(start + 2 * 60_000) })], next_cursor: null });
+      await t.settle(() => t.text().includes('IR-2026-0102'));
+      expect(t.text()).toContain('1 minute ago');
+      expect(t.text()).toContain('8 minutes ago');
+      now.mockReturnValue(start + 6 * 60_000);
+      list.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+      type();
+      await t.settle(() => t.text().includes('This list could not be read again since'));
+      expect(t.text()).toContain('IR-2026-0102');
+      now.mockRestore();
     });
   });
 });

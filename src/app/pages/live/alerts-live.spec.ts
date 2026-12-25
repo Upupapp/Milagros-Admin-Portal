@@ -3031,6 +3031,28 @@ describe('Edge cases N27 and N29 (25 Dec 2026): a typed advisory is not lost wit
     expect(back.page.typed.dirty()).toBe(true);
     expect(api.edit).not.toHaveBeenCalled();
   });
+  it('back from Audiences after the advisory was published or ended: its closed boxes show what residents read (25 Dec 2026)', async () => {
+    for (const [state, says] of [
+      ['Published', 'Someone else published this advisory while you were away, so its words can’t be changed any more.'],
+      ['Withdrawn', 'This advisory ended while you were away, so its words can’t be changed any more.'],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const { page, api, fixture, type, make } = await open('a1');
+      type('New title');
+      page.keepDraft();
+      fixture.destroy();
+      const out = saved();
+      out.advisory.version = 3;
+      out.advisory.state = state;
+      out.advisory.published_at = '2026-12-25T04:00:00.000Z';
+      api.get.mockResolvedValue(out);
+      const back = await make();
+      expect(back.page.draft().title).toBe('Saved title');
+      expect(back.page.notice()).toContain(says);
+      expect(back.page.notice()).toContain('What you typed wasn’t saved.');
+      expect(back.page.typed.dirty()).toBe(false);
+    }
+  });
   it('a text message someone else wrote by hand stays when only the title was typed here (25 Dec 2026)', () => {
     const was = saved().advisory.content,
       typed = { ...was, title: 'New title', sms_text: 'New title: Saved message' };
