@@ -72,12 +72,13 @@ export class ListState {
   selector: 'app-as-of',
   imports: [Icon],
   host: { '[style.display]': "at() ? null : 'none'" },
-  template: `@if (at()) { <span class="at" [title]="full()"><span class="of">As of </span>{{ clock() }}</span><ng-content /><button type="button" class="again" [attr.aria-label]="label()" [title]="label() + '. As of ' + clock()" [disabled]="busy()" (click)="again.emit()"><app-icon name="rotate" [size]="16" /></button> }`,
+  template: `@if (at()) { <span class="at" [title]="full()"><span class="of">As of </span>{{ clock() }}</span><span class="end"><ng-content /><button type="button" class="again" [attr.aria-label]="label()" [title]="label() + '. As of ' + clock()" [disabled]="busy()" (click)="again.emit()"><app-icon name="rotate" [size]="16" /></button></span> }`,
   styles: `
     /* The host asks a row for the button's width only, and takes what is free up to its full words. The last line of its own
        (the button's) stands at the top; a line that doesn't fit is below it and cut off. */
     :host { display: inline-flex; flex: 999 0 var(--ctl-sm); flex-wrap: wrap-reverse; align-content: flex-end; align-items: center; justify-content: flex-end; gap: var(--s-2) var(--s-1); min-width: 0; max-width: max-content; height: var(--ctl-sm); overflow: clip; font-size: var(--fs-sm); font-weight: 400; color: var(--slate); }
     .at { white-space: nowrap; }
+    .end { display: inline-flex; align-items: center; flex: none; gap: var(--s-1); }
     /* On a phone the time stands beside its button without the two words, so it doesn't need a line of its own. */
     @media (max-width: 500px) { .of { display: none; } }
     .again { display: inline-grid; place-items: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--brand-700); cursor: pointer; }

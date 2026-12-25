@@ -68,7 +68,7 @@ describe('P3-7 (26 Dec 2026): “As of” with the button that reads a page agai
     x.host.at.set(now);
     x.render();
     expect(x.el.querySelector('.at')!.textContent).toBe('As of ' + timeOfDay(now));
-    expect([...x.el.querySelector('app-as-of')!.children].map((c) => c.className)).toEqual(['at', 'tip', 'again']);
+    expect([...x.el.querySelectorAll('app-as-of > *, .end > *')].map((c) => c.className)).toEqual(['at', 'end', 'tip', 'again']);
     expect(x.button()!.getAttribute('aria-label')).toBe('Refresh the reports');
     // In a row with little room the words give way: pointing at the button says the time too.
     expect(x.button()!.title).toBe('Refresh the reports. As of ' + timeOfDay(now));
