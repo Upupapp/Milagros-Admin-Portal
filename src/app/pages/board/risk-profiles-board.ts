@@ -100,7 +100,7 @@ const DAY_MS = 86_400_000;
               <thead><tr><th>Barangay</th><th>Recorded risk</th><th>Assessment</th><th>Planning checks</th><th>Exposed households</th><th>Seniors · PWD</th><th>Incidents (12 mo)</th><th class="tgo"><span class="sr-only">Open</span></th></tr></thead>
               <tbody>@for (r of pageRows(); track r.barangay_id) {
                 <tr class="go" (click)="open(r)">
-                  <td><a class="rowpick tname" [routerLink]="[base, 'risk', r.barangay_id]" (click)="$event.stopPropagation()"><span class="tav" aria-hidden="true">{{ r.barangay.charAt(0) }}</span>
+                  <td data-label="Barangay"><a class="rowpick tname" [routerLink]="[base, 'risk', r.barangay_id]" (click)="$event.stopPropagation()"><span class="tav" aria-hidden="true">{{ r.barangay.charAt(0) }}</span>
                     <span><span class="t">{{ r.barangay }}</span><span class="s">{{ r.hazard || 'Hazard not recorded' }}</span></span></a></td>
                   <td data-label="Recorded risk"><span [class]="'tdot ' + r.risk">{{ r.risk === 'unassessed' ? 'Not assessed' : w(r.risk) }}</span></td>
                   <td data-label="Assessment" class="nowrap"><span [class]="'tag dot ' + groupTone[r.group]">{{ groupWords[r.group] }}</span></td>

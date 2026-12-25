@@ -1264,6 +1264,10 @@ export class LiveCoordinationPage {
     const d = c.state.data;
     return d.phone ? localPhone(d.phone) : (d.website ?? '');
   }
+  /** The same in the parts a narrow column may break it at: a website after each slash, never inside a word (look check, 25 Dec 2026). */
+  phoneParts(c: CoordinationContact) {
+    return this.phoneText(c).split(/(?<=\/)(?!\/)/);
+  }
   /*
    * The phone is a copy of the app's Public contact page (Milagros-Mobile contact_list_parts.dart ContactDetailCard,
    * 7d3d868). Proposal section 1 (Kim, 19 Dec 2026): the website is never written on a button; the app shows
