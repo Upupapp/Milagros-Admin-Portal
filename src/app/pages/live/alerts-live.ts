@@ -873,6 +873,14 @@ export class LiveAlertsPage {
     this.keys.set(action, { payload: text, uuid });
     return uuid;
   }
+  /**
+   * Why the button just pressed did nothing. The line is at the top of a long page, so the reader is taken to it (25 Dec
+   * 2026: Save draft at the end of the form looked dead). Only for the person's own press, never a read or a refresh.
+   */
+  private refuse(why: string) {
+    this.error.set(why);
+    revealAlert(this.host, this.injector);
+  }
   private allowed(action: string) {
     // Test matrix F1.8 (24 Dec 2026): a second press while the first is still on its way is ignored. It was reported as
     // "Someone saved a newer version", and a duty officer took it for someone else's change.
@@ -887,7 +895,7 @@ export class LiveAlertsPage {
       this.conflict() ||
       this.requiresReload()
     ) {
-      this.error.set(
+      this.refuse(
         'Someone saved a newer version, or you don’t have access to this. Your changes are kept; reload or compare before saving again.',
       );
       return false;
@@ -1427,7 +1435,7 @@ export class LiveAlertsPage {
   async save() {
     // N17 (24 Dec 2026): an advisory link that did not load is never saved as a new advisory.
     if (this.id() && !this.bundle()) {
-      this.error.set('This advisory couldn’t be loaded, so nothing was saved. Go back to Advisories & alerts and open it again.');
+      this.refuse('This advisory couldn’t be loaded, so nothing was saved. Go back to Advisories & alerts and open it again.');
       return;
     }
     // I45: a draft first saved on this page has no id in its link. While its saved copy is hidden, Save would make a
@@ -1437,6 +1445,8 @@ export class LiveAlertsPage {
       if (!this.bundle()) {
         if (!this.conflict())
           this.error.set('The saved draft couldn’t be read just now, so nothing was saved. What you typed is kept. Try again in a moment.');
+        // Or the card that compares the two versions, which is at the top as well.
+        revealAlert(this.host, this.injector);
         return;
       }
     }
@@ -1445,7 +1455,7 @@ export class LiveAlertsPage {
     if (miss.length) {
       this.draftTried.set(true);
       if (miss.some((m) => m[0] === 'push' || m[0] === 'sms')) this.pushOpen.set(true);
-      this.error.set('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.');
+      this.refuse('Fill in the boxes in red: ' + miss.map((m) => m[1]).join(', ') + '. Nothing was saved.');
       return;
     }
     this.draftTried.set(false);
@@ -1839,11 +1849,11 @@ export class LiveAlertsPage {
     const b = this.bundle();
     if (!b) return;
     if (this.endedReason()) {
-      this.error.set(this.endedReason());
+      this.refuse(this.endedReason());
       return;
     }
     if (!Object.values(this.checks()).every(Boolean)) {
-      this.error.set('Explicitly confirm current audience, protective action and channel equivalence.');
+      this.refuse('First tick that you checked the audience, the wording, and when it starts and ends.');
       return;
     }
     const source = this.reviewSource().trim(),
@@ -1898,7 +1908,9 @@ export class LiveAlertsPage {
     const b = this.bundle();
     if (!b) return;
     if (action === 'publish' && !this.approvedNow()) {
-      this.error.set('Fresh applicable approval, audience and validity are required.');
+      this.refuse(
+        'Nothing was published. It needs a current approval, audience lists that are up to date, and a time between its start and end.',
+      );
       return;
     }
     // Owner (14 Dec 2026): publishing takes no reason; withdrawing does.
@@ -2157,14 +2169,12 @@ export class LiveAlertsPage {
     const b = this.bundle();
     if (!b || !this.allowed('Send advisory')) return;
     if (!this.approvedNow() || b.advisory.state !== 'Published') {
-      this.error.set('Only a published advisory can be sent. Check that it is still published.');
+      this.refuse('Only a published advisory can be sent. Check that it is still published.');
       return;
     }
     const ticked = this.selectedDeliveries().length;
     if (retry && ticked > RETRY_MAX) {
-      this.error.set(
-        `Retry takes ${RETRY_MAX} at a time and ${num(ticked)} are ticked. Untick ${num(ticked - RETRY_MAX)}. Nothing was sent.`,
-      );
+      this.refuse(`Retry takes ${RETRY_MAX} at a time and ${num(ticked)} are ticked. Untick ${num(ticked - RETRY_MAX)}. Nothing was sent.`);
       return;
     }
     const payload = {
@@ -2195,7 +2205,10 @@ export class LiveAlertsPage {
           .join(' '),
       );
     } catch (e) {
-      if (epoch === this.epoch) this.handle(e);
+      if (epoch === this.epoch) {
+        this.handle(e);
+        revealAlert(this.host, this.injector);
+      }
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
     }

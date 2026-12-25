@@ -725,6 +725,24 @@ describe('Round 5 board 40 B: Compose advisory in two panes with a phone preview
     expect(page.draft().authority).toBe('Sample office');
     expect([...page.draftBad()]).toEqual(['title', 'body']);
   });
+  it('25 Dec 2026: Save draft at the end of the form takes the reader up to the line that names the empty box, at every press', async () => {
+    const { page, api, fixture, el } = await render();
+    page.setField('title', 'Sample title');
+    page.setField('body', 'Sample body.');
+    page.setField('authority', '');
+    fixture.detectChanges();
+    const save = Array.from(el.querySelectorAll<HTMLButtonElement>('.cfoot button')).find((b) => b.textContent!.includes('Save draft'))!;
+    for (const press of ['first', 'second']) {
+      save.focus();
+      save.click();
+      await until(
+        () => document.activeElement === el.querySelector('p[role=alert]'),
+        () => fixture.detectChanges(),
+      );
+      expect(document.activeElement!.textContent, press).toBe('Fill in the boxes in red: Issued by. Nothing was saved.');
+    }
+    expect(api.create).not.toHaveBeenCalled();
+  });
   it('test matrix B5.5: a title filled in from a disaster or barangay page also fills the SMS text', async () => {
     const { page } = await render();
     page.draft.set(emptyAlertContent());
@@ -2105,6 +2123,11 @@ describe('Test matrix F (24 Dec 2026): advisories on a real day', () => {
       await page.send(true);
       expect(send).not.toHaveBeenCalled();
       expect(page.error()).toContain('Untick 1.');
+      // The button is in the delivery log, the line at the top of the page: the reader is taken to it.
+      await until(
+        () => document.activeElement === el.querySelector('p[role=alert]'),
+        () => fixture.detectChanges(),
+      );
     });
     it('an older server: no text counts, its list is the count, and a text the limit stopped is retried by its tick', async () => {
       const { el, page, line, button, send } = await texting(null, [
