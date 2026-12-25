@@ -452,7 +452,7 @@ export class FamilyProfiling {
             rows.length +
             ' more ' +
             (centre.present_families - rows.length === 1 ? 'family is' : 'families are') +
-            " recorded present here but could not be listed. Check the centre's own records.",
+            " recorded present here but could not be listed. Check the center's own records.",
         );
       if (s.withheld_families)
         lines.push(

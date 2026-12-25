@@ -204,7 +204,7 @@ export function centreSharerText(again = false): string {
   return (
     'Only the ' +
     head +
-    ', or someone given Share centre profiles in Access control, can share it ' +
+    ', or someone given Share center profiles in Access control, can share it ' +
     (again ? 'again.' : 'with residents.')
   );
 }

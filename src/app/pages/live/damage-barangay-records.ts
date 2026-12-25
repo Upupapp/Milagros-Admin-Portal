@@ -88,7 +88,7 @@ type ReliefLink = { link: string[]; query: Record<string, string>; words: string
         @if (canEvacuees()) {
           <li>
             <div class="phead">
-              <b>In evacuation centres now</b>
+              <b>In evacuation centers now</b>
               @if (evacuees(); as p) {
                 @if (p.state === 'read') {
                   <span class="fig">{{ p.value.more ? 'at least ' : '' }}{{ p.value.families.length }} {{ p.value.families.length === 1 ? 'family' : 'families' }}</span>

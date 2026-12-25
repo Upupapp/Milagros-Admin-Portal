@@ -337,7 +337,7 @@ describe('Review an assessment, as cards', () => {
     expect(others).toContain('Its reports in earlier disasters');
     // This reviewer has only Damage & needs: no incident, evacuee or relief part, as those lists don't open for them.
     expect(others).not.toContain('Incidents in this disaster');
-    expect(others).not.toContain('In evacuation centres now');
+    expect(others).not.toContain('In evacuation centers now');
     expect(others).not.toContain('Relief in this disaster');
   });
   it('says how many registered families and people were selected', async () => {

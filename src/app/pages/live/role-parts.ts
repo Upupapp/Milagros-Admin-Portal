@@ -280,7 +280,7 @@ export function roleOfficeSections(tabs: Record<string, TabGrant>): { key: RoleO
           </div>
         }
       </fieldset>
-      <p class="hint">Warehouses, receiving centres and disasters someone works stay on their own page.</p>
+      <p class="hint">Warehouses, receiving centers and disasters someone works stay on their own page.</p>
     }
   `,
   styles: [

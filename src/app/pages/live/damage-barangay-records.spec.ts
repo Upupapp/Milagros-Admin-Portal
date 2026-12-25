@@ -148,9 +148,9 @@ describe('damage review: the barangay’s other records (FI-34)', () => {
     ]);
     expect(t.part('Incidents in this disaster')!.textContent).toContain('Flooded road');
     // Only families from this barangay with someone checked in now; the count is people inside, not members.
-    expect(t.part('In evacuation centres now')!.textContent).toContain('1 family');
-    expect(t.part('In evacuation centres now')!.textContent).toContain('2 people checked in');
-    expect(t.links('In evacuation centres now')).toEqual([['Sample fam-1 family', '/sakuna/evacuee-monitoring/family/fam-1']]);
+    expect(t.part('In evacuation centers now')!.textContent).toContain('1 family');
+    expect(t.part('In evacuation centers now')!.textContent).toContain('2 people checked in');
+    expect(t.links('In evacuation centers now')).toEqual([['Sample fam-1 family', '/sakuna/evacuee-monitoring/family/fam-1']]);
     // Earlier disasters only (never a later one), and a validated report opens on its review.
     expect(t.damage.list.mock.calls.map((c) => c[0])).toEqual(['ev-old']);
     expect(t.links('Its reports in earlier disasters')).toEqual([['Flood Sample', '/sakuna/damage-and-needs/review/old-report']]);
@@ -176,7 +176,7 @@ describe('damage review: the barangay’s other records (FI-34)', () => {
     t.fixture.detectChanges();
     expect(t.part('Its reports in earlier disasters')).toBeTruthy();
     expect(t.part('Incidents in this disaster')).toBeUndefined();
-    expect(t.part('In evacuation centres now')).toBeUndefined();
+    expect(t.part('In evacuation centers now')).toBeUndefined();
     expect(t.part('Relief in this disaster')).toBeUndefined();
     expect(t.register.list).not.toHaveBeenCalled();
     expect(t.evacuation.list).not.toHaveBeenCalled();

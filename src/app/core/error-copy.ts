@@ -53,7 +53,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   AMOUNT_REQUIRED: 'Enter the cash amount released.',
   APPROVED_ADVISORY_REQUIRED: 'This advisory must be approved before it can be published.',
   ARRIVAL_BASELINE_DRIFT: "The sample arrival records don't add up any more, so sample actions are paused. Start a new sample set.",
-  ARRIVAL_BASELINE_UNKNOWN: 'Sample arrivals need a new, empty sample centre whose records add up. Start a new sample set.',
+  ARRIVAL_BASELINE_UNKNOWN: 'Sample arrivals need a new, empty sample center whose records add up. Start a new sample set.',
   ARRIVAL_COMMAND_UNRESOLVED: 'The result is not known yet. It may still have been recorded; check the list before you send it again.',
   ARRIVAL_DRAFT_CHANGED: 'The arrival changed after you reviewed it. Reload it, check the people again, then confirm.',
   ARRIVAL_DRAFT_REQUIRED: 'This arrival draft is no longer open. Reload the page and start the arrival again.',
@@ -66,7 +66,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   ARRIVAL_NEEDS_CHANGED: "The family's needs changed. Reload the family and check them again.",
   ARRIVAL_OFFICE_SCOPE: 'No evacuation office is assigned to you for this. Ask the Super Admin to assign you one.',
   ARRIVAL_SELECTION_CHANGED:
-    'The family, its needs or the centre changed since you chose them. Reload, check the arrival again and confirm.',
+    'The family, its needs or the center changed since you chose them. Reload, check the arrival again and confirm.',
   ARRIVAL_SELECTION_SCOPE: 'Someone you selected is no longer a member of this family. Reload the family and select the members again.',
   ARRIVAL_SOURCE: 'The sources changed, or a room was chosen twice. Reload the page and choose them again.',
   ARRIVAL_SOURCE_UNSAFE: "The records this sample set came from can't be confirmed. Start a new sample set.",
@@ -84,16 +84,16 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   BUDGET_PERIOD_OVERLAP:
     'Another budget of this program already covers part of these dates. Change the dates, or edit that budget instead.',
   CENTRE_ADMISSION_DEPENDENCY_UNAVAILABLE:
-    'The evacuation centre admission linked to this incident changed or is not confirmed yet. Reload the incident and try again.',
+    'The evacuation center admission linked to this incident changed or is not confirmed yet. Reload the incident and try again.',
   CENTRE_CSV_COLUMNS: {
     template: 'Line {line} of the file has more or fewer columns than the template. Fix that line and upload the file again.',
     else: 'A row has more or fewer columns than the template. Fix that row and upload the file again.',
   },
   CENTRE_DUPLICATE: 'Another center already has this name. Give this one a different name, or open that center and edit it instead.',
   CENTRE_IMPORT_OWNER: 'This import was started by someone else. Start your own import.',
-  CENTRE_MANAGED: 'This evacuation centre has a managed profile. Open it from Center profiles and make the change there.',
+  CENTRE_MANAGED: 'This evacuation center has a managed profile. Open it from Center profiles and make the change there.',
   CENTRE_ORIGINAL_ROUTE_REQUIRED: "Original files for this record are uploaded and opened from the record's own page.",
-  CENTRE_SAMPLE_DEMO_ONLY: 'Sample evacuation centre profiles are only available in the sample version.',
+  CENTRE_SAMPLE_DEMO_ONLY: 'Sample evacuation center profiles are only available in the sample version.',
   CENTRE_SHARING_CHECKED_IN_FUTURE: 'Details checked on: it can’t be later than now. Nothing was saved.',
   CENTRE_SHARING_ENDED: 'Share until: choose a time after now. Nothing was saved.',
   CENTRE_SHARING_TOO_LONG: {
@@ -112,15 +112,15 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   CHECKOUT_EXIT_POLICY_UNAVAILABLE: 'No current check-out policy applies to this record. Set up a current check-out policy first.',
   CHECKOUT_HISTORY_SCOPE: "This check-out record is not linked to your family's account, so it can't be shown.",
   CHECKOUT_HISTORY_UNAVAILABLE: "This check-out history can't be shown right now. Try again later.",
-  CHECKOUT_MAPPING_UNKNOWN: "The evacuation centre or room of this record can't be found. Ask the Super Admin to check it.",
+  CHECKOUT_MAPPING_UNKNOWN: "The evacuation center or room of this record can't be found. Ask the Super Admin to check it.",
   CHECKOUT_OFFICE_SCOPE: "You aren't assigned to this family's evacuation office. Ask the Super Admin to assign you.",
   CHECKOUT_OUTCOME_INCONSISTENT:
     'The saved result of this request cannot be read. It may still have been recorded; check the list before you send it again.',
   CHECKOUT_POLICY:
-    "This check-out rule can't be set up as given. It needs a valid period and must belong to the right office and evacuation centre.",
-  CHECKOUT_POLICY_UNSAFE: "The check-out rules for this centre don't add up, so check-outs are paused. Ask the Super Admin.",
+    "This check-out rule can't be set up as given. It needs a valid period and must belong to the right office and evacuation center.",
+  CHECKOUT_POLICY_UNSAFE: "The check-out rules for this center don't add up, so check-outs are paused. Ask the Super Admin.",
   CHECKOUT_RECONCILIATION_REQUIRED:
-    "This family's recorded stay and counts need correcting before check-out. Ask the staff in charge of this evacuation centre.",
+    "This family's recorded stay and counts need correcting before check-out. Ask the staff in charge of this evacuation center.",
   CHECKOUT_SELECTION_CHANGED:
     'Who can be checked out has changed. Reload, choose members present in one room with no transfer under way, and try again.',
   CHECKOUT_SELECTION_SCOPE: 'Someone you chose is no longer a member of this family. Reload the page and choose again.',
@@ -143,13 +143,13 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   COMMENT_HIDDEN: 'Restore the comment before you reply.',
   COMMUNITY_OFFICE_MISMATCH: 'Every audience you choose must belong to the office issuing this advisory.',
   CONFIG_ACTUAL_ACTOR:
-    "Changes to an evacuation centre's setup are saved under your own account. Stop viewing as someone else, then try again.",
-  CONFIG_EXISTS: 'This evacuation centre already has a setup. Edit the existing setup instead.',
+    "Changes to an evacuation center's setup are saved under your own account. Stop viewing as someone else, then try again.",
+  CONFIG_EXISTS: 'This evacuation center already has a setup. Edit the existing setup instead.',
   CONFIG_FIELDS:
-    "Some details of this centre's zones, rooms or evidence can't be saved as they are. Check that names are not repeated, each room has its zone, and the dates are in order, then save again.",
+    "Some details of this center's zones, rooms or evidence can't be saved as they are. Check that names are not repeated, each room has its zone, and the dates are in order, then save again.",
   CONFIG_INCOMPLETE: 'Add at least one active room and at least one piece of evidence before you submit this setup.',
   CONFIG_NOT_SUBMITTED: 'Only a submitted setup can be withdrawn. This one is not waiting for review.',
-  CONFIG_PROFILE_CHANGED: 'The evacuation centre profile changed since you opened it. Reload it and check your changes again.',
+  CONFIG_PROFILE_CHANGED: 'The evacuation center profile changed since you opened it. Reload it and check your changes again.',
   CORRECTION_REASON_REQUIRED: 'Write the reason for the correction, saying what needs fixing.',
   COVERAGE_ASSISTANCE_KEY:
     'The assistance you chose is no longer current or is for a different program. Reload and choose the recorded assistance.',
@@ -170,7 +170,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   COVERAGE_FACT_OFFICE_SCOPE: "You don't have access to the office of a related record. Ask the Super Admin for access to it.",
   COVERAGE_FACT_SOURCE_CHANGED: 'A source record changed after it was matched. Match it again before the review.',
   COVERAGE_FACT_SOURCE_REQUIRED:
-    "Record this in a reviewed family or evacuation centre register. Relief records themselves can't be changed here.",
+    "Record this in a reviewed family or evacuation center register. Relief records themselves can't be changed here.",
   COVERAGE_HISTORICAL_OFFICE_SCOPE: "You don't have access to the office that recorded this. Ask the Super Admin for access to it.",
   COVERAGE_MAPPING_REQUIRED: 'Match this request to a current program item before you review its coverage.',
   COVERAGE_OPERATIONAL_OCCURRENCE: 'Use the exact date and time the assistance was recorded. Reload the record and try again.',
@@ -211,7 +211,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   DIRECTORY_NOT_VERIFIED_PUBLIC:
     'Only a contact with a current check that is set to Public can be published. Verify it and set it to Public first.',
   DIRECTORY_OBJECT_SCOPE:
-    "This contact's barangays, disasters or evacuation centres are outside your access. Choose only ones you are assigned to, or ask the Super Admin.",
+    "This contact's barangays, disasters or evacuation centers are outside your access. Choose only ones you are assigned to, or ask the Super Admin.",
   DIRECTORY_OFFICE_SCOPE: 'This contact belongs to an office outside your access.',
   DIRECTORY_PHONE_UNSAFE:
     'Check the phone number. Write it with the country code, like +63 9XX XXX XXXX, or as a 3- to 6-digit hotline such as 911.',
@@ -231,12 +231,12 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   DUPLICATE_RESOURCE: 'Select each team or vehicle only once, with the quantity you need.',
   DUPLICATE_RESOURCE_REFERENCE: 'A member or a barangay is listed twice. Remove the repeated entry and save again.',
   EVAC_ACTIVE_IDENTITY:
-    'This person is still checked in at an evacuation centre. Check them out first, then delete them or move them to another family.',
+    'This person is still checked in at an evacuation center. Check them out first, then delete them or move them to another family.',
   EVAC_ACTUAL_ACTOR_REQUIRED:
     'Arrivals, check-outs and transfers are recorded by staff signed in as themselves, with the room chosen. Return to your own account, choose the room, and try again.',
-  EVAC_ALREADY_ACTIVE: 'This person already has an active stay at an evacuation centre. Check them out or transfer them first.',
-  EVAC_ASSISTANCE_INCOMPLETE: "Your assistance records can't all be shown right now. Ask the evacuation centre staff.",
-  EVAC_CENTRE_AUTHORITY_UNAVAILABLE: "Evacuation centre details or your centre assignments can't be checked right now. Try again shortly.",
+  EVAC_ALREADY_ACTIVE: 'This person already has an active stay at an evacuation center. Check them out or transfer them first.',
+  EVAC_ASSISTANCE_INCOMPLETE: "Your assistance records can't all be shown right now. Ask the evacuation center staff.",
+  EVAC_CENTRE_AUTHORITY_UNAVAILABLE: "Evacuation center details or your center assignments can't be checked right now. Try again shortly.",
   EVAC_CLIENT_UPDATE_REQUIRED: 'This page needs updating to show these records. Reload the page and try again.',
   EVAC_CONFIRMATION_REQUIRED: 'Confirm the draft before you record it. Reload, check the family and confirm again.',
   EVAC_DRAFT_CONSUMED: "This draft has already been used, so it can't be changed. Start a new one.",
@@ -254,9 +254,9 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   EVAC_QR_NOT_CURRENT:
     "This Resident ID QR code can't be used: it was replaced, suspended or expired, or the resident isn't verified. Ask for the resident's current ID.",
   EVAC_QR_UNAVAILABLE: "Scanning a Resident ID QR isn't available here yet. Look up and confirm the family by hand instead.",
-  EVAC_RECEIVING_SCOPE: "You are not assigned to the receiving evacuation centre, so you can't receive this transfer.",
+  EVAC_RECEIVING_SCOPE: "You are not assigned to the receiving evacuation center, so you can't receive this transfer.",
   EVAC_REGISTRY_REQUIRED:
-    "Your family isn't registered at an evacuation centre yet, so a request can't be sent. Ask the evacuation centre staff to register your family.",
+    "Your family isn't registered at an evacuation center yet, so a request can't be sent. Ask the evacuation center staff to register your family.",
   EVAC_REQUEST_RATE_LIMIT: 'Several requests were sent just now. Wait a minute before you send another.',
   EVAC_SCOPE: 'This must be recorded under your own staff account. Sign in as yourself and try again.',
   EVAC_SOURCE_CHANGED: "The family's details or needs changed. Edit the draft and confirm it again.",
@@ -397,7 +397,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   ORIGINAL_DECLARATION_MISMATCH: "The file that arrived isn't the one you chose. Upload the original file again.",
   ORIGINAL_ENVELOPE_LIMIT: 'This file is too large. Use a smaller file and upload it again.',
   ORIGINAL_INTENT_UNKNOWN: "This upload wasn't started or has expired. Upload the original file again.",
-  ORIGINAL_PARENT_REQUIRED: "This evidence item is no longer on the evacuation centre's profile. Reload the profile and try again.",
+  ORIGINAL_PARENT_REQUIRED: "This evidence item is no longer on the evacuation center's profile. Reload the profile and try again.",
   ORIGINAL_PARTS: 'Upload exactly one file, then try again.',
   ORIGINAL_QUOTA: "Too many original files are held for this record, so this can't be done now. Ask the Super Admin.",
   ORIGINAL_RESOURCE_LIMIT: 'This file took too long to check. Use a smaller or simpler file and upload it again.',
@@ -408,8 +408,8 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
     "The original file for this record isn't available right now. Try again in a moment, or upload it again from the record's page.",
   OUTREACH_TARGET_MISMATCH: "This audience is not one the advisory was sent to. Choose one of the advisory's audiences.",
   OVERVIEW_CAPACITY_INCONSISTENT:
-    "The evacuation centre capacity and headcount don't agree, so these figures can't be shown. Try again shortly, or ask the Super Admin.",
-  OVERVIEW_COUNT_OUT_OF_RANGE: 'The evacuation centre totals are too large to add up exactly. Choose fewer centres.',
+    "The evacuation center capacity and headcount don't agree, so these figures can't be shown. Try again shortly, or ask the Super Admin.",
+  OVERVIEW_COUNT_OUT_OF_RANGE: 'The evacuation center totals are too large to add up exactly. Choose fewer centers.',
   PASSWORD_SAME: 'Choose a password that is different from the current one.',
   PHYSICAL_ACTION_UNAVAILABLE: "This step can't be done on this relief request now. Reload the request to see what is still needed.",
   PHYSICAL_ACTUAL_ACTOR: 'Do this as yourself, not while viewing as someone else.',
@@ -448,14 +448,14 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
     'You need access to this warehouse and its office; an administrator role alone is not enough. Ask the Super Admin for access.',
   PLANNING_ACCESS:
     "This can't be done this way. Sign in as yourself, not as the Super Admin or while viewing as someone else, and choose only this family's current members and records.",
-  PLANNING_SOURCE_CHANGED: "The evacuation centre's setup changed. Reload the centre and check it again.",
+  PLANNING_SOURCE_CHANGED: "The evacuation center's setup changed. Reload the center and check it again.",
   POLICY_PENDING: "The reporter's contact details stay hidden until the LGU decides its data privacy rules for them.",
   // Live test D5.6 (24 Dec 2026): transfers said "Canonical placement index needs reconciliation".
   POPULATION_RECONCILIATION_REQUIRED: "The family's placement records don't match yet. Ask an administrator to check them, then try again.",
   POST_NOT_PUBLISHED: "This post is not in the app, so its comments can't be answered.",
   PRIVACY_REQUEST_OPEN: 'This resident already has an open request of this kind.',
   PRIVATE_RESPONSE_EVIDENCE: "This photo or file is private to the person who sent it, so it can't be opened or attached here.",
-  PROFILING_EMPTY: 'No one in your barangays is recorded as present at this evacuation centre, so there is nothing to export.',
+  PROFILING_EMPTY: 'No one in your barangays is recorded as present at this evacuation center, so there is nothing to export.',
   PROFILING_SCOPE_INCOMPLETE: {
     template:
       '{withheld_families} families ({withheld_people} people) here are outside your access, so they will be left out. Confirm to export the rest.',
@@ -469,36 +469,36 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   PURPOSE_NOT_ALLOWED: "You can't upload this kind of file here. Ask the Super Admin if your access should include it.",
   READINESS_ACTUAL_ACTOR: 'This is recorded under your own account. Stop viewing as someone else, then try again.',
   READINESS_ASSIGNMENT_REQUIRED:
-    'You are not assigned to this evacuation centre for this step. Your role alone is not enough. Ask the Super Admin to assign you.',
+    'You are not assigned to this evacuation center for this step. Your role alone is not enough. Ask the Super Admin to assign you.',
   // EC-3 (25 Dec 2026): a family left while the center was sent or approved ("Material/source/opening changed since submission").
   READINESS_BASIS_CHANGED:
     'The center changed since you opened this: someone left, a need was saved or its setup changed. Nothing was sent or approved. It was read again: check it, then try once more.',
   READINESS_CENTRE_UNASSIGNED:
-    'No evacuation centre is assigned to you, so there is nothing to show. Ask the Super Admin to assign you one.',
+    'No evacuation center is assigned to you, so there is nothing to show. Ask the Super Admin to assign you one.',
   READINESS_COMMAND_NOT_FOUND: 'The result is not known yet. It may still have been recorded; check the list before you send it again.',
-  READINESS_CONFIGURATION_REQUIRED: 'This evacuation centre has no setup yet. Make its setup first, then try again.',
+  READINESS_CONFIGURATION_REQUIRED: 'This evacuation center has no setup yet. Make its setup first, then try again.',
   READINESS_DEPENDENCY_UNAVAILABLE:
-    "Resource, receiving centre and handoff readiness can't be confirmed here yet. Confirm the other checks only.",
+    "Resource, receiving center and handoff readiness can't be confirmed here yet. Confirm the other checks only.",
   READINESS_DESIGNATION_CHANGED:
-    "Your assignment to this evacuation centre is no longer through the MDRRMO. Ask the Super Admin to update the centre's team.",
+    "Your assignment to this evacuation center is no longer through the MDRRMO. Ask the Super Admin to update the center's team.",
   READINESS_EVIDENCE_REQUIRED: 'Name who is responsible and add the evidence before you mark this check complete.',
   READINESS_IDENTITY_CHANGED: "The family's owner, household or members changed. Reload the family and check it again.",
   READINESS_INDEX_INCONSISTENT:
-    "The room placements at this evacuation centre don't match and must be checked first. Tell the Super Admin.",
-  READINESS_MANAGED_REQUIRED: 'This evacuation centre has no managed profile yet. Create its profile first.',
+    "The room placements at this evacuation center don't match and must be checked first. Tell the Super Admin.",
+  READINESS_MANAGED_REQUIRED: 'This evacuation center has no managed profile yet. Create its profile first.',
   READINESS_MEMBER_SCOPE: "This family belongs to an office outside your access, so its members can't be shown.",
   READINESS_NOT_APPLICABLE:
-    "Readiness can't be worked out for this evacuation centre yet: some of its details are missing or don't agree. Complete its profile and try again.",
+    "Readiness can't be worked out for this evacuation center yet: some of its details are missing or don't agree. Complete its profile and try again.",
   // Live test D3.0 (24 Dec 2026): "reconcile a new generation" was office wording.
   READINESS_OPENING_EXISTS:
     "An opening count is already on record, so the first one can't be set again. In the center's readiness, choose another opening plan, then save and send it again.",
   READINESS_ROOM_UNAVAILABLE:
-    "The centre's current opening uses a room that was removed or is no longer in use. Check the opening's rooms, then try again.",
+    "The center's current opening uses a room that was removed or is no longer in use. Check the opening's rooms, then try again.",
   READINESS_SELF_ASSIGNMENT: "You can't choose yourself. Ask another administrator to do it.",
   // Data review (24 Dec 2026): no one decides their own submission; the preparer can still save a new revision.
   READINESS_SELF_DECISION: 'You sent this center for approval, so another approver decides it. You can still save a new revision.',
   READINESS_SOURCE_CHANGED:
-    "The evacuation centre's profile changed after its setup was made. Open the setup and choose Link to the new profile, then try again.",
+    "The evacuation center's profile changed after its setup was made. Open the setup and choose Link to the new profile, then try again.",
   RECEIVER_OUT_OF_SCOPE: "Choose a receiver who is assigned to the receiving office and to the incident's barangay.",
   RECEIVING_ACKNOWLEDGEMENT_REQUIRED:
     'The receiving office has not acknowledged this handoff yet. A destination that was only typed in or proposed does not count. Wait for their acknowledgement, then try again.',
@@ -578,10 +578,10 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   REVALIDATION_REQUIRED: 'Save your changes first, then reload the page and validate.',
   REVERIFY_REQUIRED: 'Save your changes first, then reload the page and confirm the details again.',
   REVIEW_AUTHORITY:
-    "You can't act on this centre review. The person who prepared it and each reviewer must be different staff members, each signed in as themselves.",
-  REVIEW_CONFLICT: 'This centre review changed since you opened it. Reload the page and check it before you try again.',
+    "You can't act on this center review. The person who prepared it and each reviewer must be different staff members, each signed in as themselves.",
+  REVIEW_CONFLICT: 'This center review changed since you opened it. Reload the page and check it before you try again.',
   REVIEW_UNAVAILABLE:
-    "This centre review can't go ahead right now because its review rules or files are not available. Ask the Super Admin to check it.",
+    "This center review can't go ahead right now because its review rules or files are not available. Ask the Super Admin to check it.",
   RULE_ASSIGNMENT_REQUIRED: 'You are not assigned to this relief program. Ask the Super Admin to assign you to it.',
   RULE_CONFIGURATION_INCOMPLETE: 'Some rule settings are not filled in. Complete every setting before you publish.',
   RULE_HISTORY_INCOMPLETE: "The history of these program rules can't be confirmed, so this is paused. Ask the Super Admin to check it.",
