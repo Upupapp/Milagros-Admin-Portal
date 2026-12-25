@@ -7,6 +7,7 @@ import { BehaviorSubject, of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
+import { Toasts } from '../../core/toast';
 import { CentreReadinessApi, RBasis, RCounter, RDecision, RMaterial, ROutcome, RView } from '../../core/centre-readiness-api';
 import {
   LiveCentreReadiness,
@@ -579,6 +580,33 @@ describe('normal center readiness boundaries', () => {
     second.no(new ApiError(401, 'SESSION_REVOKED', 'Signed out'));
     await second.saving;
     expect(marks()).toEqual([]);
+  });
+  it('a refusal that comes after its page was closed is told in a message, and frees the center opened since', async () => {
+    await mount();
+    complete();
+    page.review();
+    let no!: (e: unknown) => void;
+    api.save.mockReturnValueOnce(new Promise<ROutcome>((_, reject) => (no = reject)));
+    const saving = page.save();
+    expect(marks()).toHaveLength(1);
+    // The list and a center are two pages: the center opened next is a new page, which finds the mark of that save.
+    fixture.destroy();
+    await mount();
+    await until(
+      () => !!page.detail() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    expect(page.locked()).toBe(true);
+    no(new ApiError(409, 'READINESS_BASIS_CHANGED', 'Changed'));
+    await saving;
+    expect(page.pending()).toBeNull();
+    expect(page.locked()).toBe(false);
+    expect(marks()).toEqual([]);
+    const said = TestBed.inject(Toasts)
+      .list()
+      .map((t) => t.text)
+      .join(' ');
+    expect(said).toContain('Nothing was saved for ' + view().centre.name + ': your last save was refused.');
   });
   it('retains only a minimal marker through unknown delivery, reload, missing and denied recovery without another write', async () => {
     await mount();

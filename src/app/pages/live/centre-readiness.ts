@@ -11,7 +11,19 @@ import {
   readinessActionLabel,
   readinessReasonLabel,
 } from '../../core/centre-readiness-copy';
-import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injectable,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -66,6 +78,14 @@ interface Pending {
   centre: string;
   kind: 'material' | 'submit' | 'decision';
   actor: string;
+}
+/**
+ * The save this tab could not confirm yet. One for all its readiness pages: a refusal that comes after its page was closed
+ * also frees the center that is open by then (check of round 3, 25 Dec 2026: that page kept its own copy of the lock).
+ */
+@Injectable({ providedIn: 'root' })
+class UnconfirmedSave {
+  readonly mark = signal<Pending | null>(null);
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const blank = (): Draft => ({
@@ -225,7 +245,7 @@ export class LiveCentreReadiness {
   readonly notice = signal('');
   readonly conflict = signal(false);
   readonly dirty = signal(false);
-  readonly pending = signal<Pending | null>(null);
+  readonly pending = inject(UnconfirmedSave).mark;
   readonly storageError = signal(false);
   readonly receipt = signal<RReceipt | null>(null);
   readonly reviewed = signal<{ material: RMaterial; basis: string; version: number; materialVersion: number } | null>(null);
@@ -317,6 +337,7 @@ export class LiveCentreReadiness {
   });
   private epoch = 0;
   private controller = new AbortController();
+  private closed = false;
   constructor() {
     revealRefusals(() => this.error());
     effect(() => {
@@ -327,6 +348,7 @@ export class LiveCentreReadiness {
       untracked(() => this.reset());
     });
     inject(DestroyRef).onDestroy(() => {
+      this.closed = true;
       this.epoch++;
       this.controller.abort();
     });
@@ -830,11 +852,16 @@ export class LiveCentreReadiness {
       const rejected = !answered && definiteNo(e),
         shown = rejected && this.dropMark(key, p);
       if (epoch !== this.epoch) {
-        if (!shown) return;
-        // Another center is open by now, with this save marked as unknown: it says how that ended.
-        const centre = this.centreLabel(p.centre);
-        this.notice.set('');
-        this.error.set('Nothing was saved' + (centre ? ' for ' + centre : '') + ': your last save was refused. ' + this.errorMessage(e));
+        if (!shown || p.actor !== this.actor()) return;
+        // Another center is open by now, with this save marked as unknown: it says how that ended. Once this page is closed, a
+        // message over whatever page is open does (check of round 3, 25 Dec 2026: nobody was told).
+        const centre = this.centreLabel(p.centre),
+          said = 'Nothing was saved' + (centre ? ' for ' + centre : '') + ': your last save was refused. ' + this.errorMessage(e);
+        if (this.closed) this.toasts.error(said);
+        else {
+          this.notice.set('');
+          this.error.set(said);
+        }
         return;
       }
       if (rejected) {
