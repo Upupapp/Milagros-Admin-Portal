@@ -5,7 +5,12 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { ApiError } from '../../core/api-client';
+import { API_CONFIG } from '../../core/api-config';
 import { CommandApi, CommandBundle, CommandCase, emptyCommandTriage } from '../../core/command-api';
+import { commandPendingKey } from '../../core/command-pending';
+import { Toasts } from '../../core/toast';
+import { TypedKeep } from '../../core/typed-work';
+import { asTyped } from '../../../testing/typed';
 import { until } from '../../../testing/until';
 import { LiveCommandPage } from './command-live';
 import { AUTO_REFRESH } from './live-refresh';
@@ -375,6 +380,161 @@ describe('Review of the joined work: a long incident’s log is read to its newe
     expect(page.closure().people).toBeNull();
     await page.loadHistory();
     expect(page.closure().people).toBe(4);
+  });
+});
+
+describe('R2 and RG4h: a new report whose answer got lost', () => {
+  const lost = () => new ApiError(0, 'NETWORK', 'offline'),
+    offline = "The server can't be reached. Check your connection and try again.";
+  const made = (over: object = {}) => bundleOf(report({ id: 'n1', incident_id: 'n1', ref: 'IR-2026-0031', ...over }));
+  const found = { found: true, result_kind: 'case', result_id: 'n1', incident_id: 'n1', created_at: '2026-12-25T02:00:00Z' };
+  const answers = (over: Record<string, unknown> = {}) => ({
+    create: vi.fn().mockRejectedValue(lost()),
+    commandResult: vi.fn().mockResolvedValue(found),
+    get: vi.fn().mockResolvedValue(made()),
+    ...over,
+  });
+  const to = (...path: string[]) => ['/sakuna/command-and-response', ...path];
+  const locked = (el: HTMLElement) => el.querySelector<HTMLFieldSetElement>('fieldset.intakeform')!.disabled;
+  /** An action an earlier visit left without an answer, sent this many minutes ago. */
+  const left = (minutes: number, over: object = {}) => {
+    const p = { action: 'create', target: null as string | null, client_uuid: 'left', ...over };
+    localStorage.setItem(
+      commandPendingKey(TestBed.inject(API_CONFIG).baseUrl ?? 'local', 'staff', 'staff') + '|' + (p.target ?? ''),
+      JSON.stringify({ ...p, started_at: new Date(Date.now() - minutes * 60_000).toISOString() }),
+    );
+  };
+  /** The report written and sent from the intake; no answer comes. */
+  async function sent(over: Record<string, unknown> = {}, confirmed = false) {
+    const r = await render('intake', { id: '', api: answers(over) }),
+      { page, el, tick } = r;
+    page.barangayId.set('b2');
+    page.reporter.set('Sample caller');
+    page.setFields({
+      ...page.fields(),
+      type: 'flood',
+      title: said.title,
+      description: said.description,
+      location: { ...page.fields().location, description: 'Sample chapel' },
+    });
+    page.callConfirmed.set(confirmed);
+    tick();
+    button(el, confirmed ? 'Add and validate' : 'Add the report')!.click();
+    await until(() => !!page.pending() && !page.writing() && !page.firstSend(), tick);
+    tick();
+    return { ...r, toasts: TestBed.inject(Toasts) };
+  }
+  const writeMore = (el: HTMLElement) => {
+    const box = el.querySelector<HTMLTextAreaElement>('section.recovery textarea')!;
+    box.value = 'Sample: the grandmother can’t walk.';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const both = said.description + '\nSample: the grandmother can’t walk.';
+
+  it('the check opens it with its number, as a normal save does; there is nothing to press a second time', async () => {
+    const { el, page, tick, navigate, toasts } = await sent();
+    button(el, 'Check whether it was saved')!.click();
+    await until(() => navigate.mock.calls.length > 0, tick);
+    expect(navigate).toHaveBeenLastCalledWith(to('validate', 'n1'));
+    expect(toasts.list().at(-1)!.text).toBe('Incident report IR-2026-0031 saved. Validate it next; nothing is dispatched yet.');
+    expect(page.pending()).toBeNull();
+    tick();
+    expect(locked(el)).toBe(true);
+  });
+  it.each([
+    ['a check', 'Check whether it was saved'],
+    ['sending it again', 'Send the report again'],
+  ])('“I confirmed it on the call”: after %s it is still validated, and Dispatch opens', async (_how, press) => {
+    const create = vi.fn().mockRejectedValueOnce(lost()).mockResolvedValue(made()),
+      verify = vi.fn().mockResolvedValue(
+        made({ version: 2, phase: 'validated', verified_revision: 1, triage: { ...emptyCommandTriage(), decision: 'validate' } }),
+      );
+    const { el, tick, navigate } = await sent({ create, verify }, true);
+    button(el, press)!.click();
+    await until(() => navigate.mock.calls.length > 0, tick);
+    expect(navigate).toHaveBeenLastCalledWith(to('dispatch', 'n1'));
+    expect(verify).toHaveBeenCalledTimes(1);
+  });
+  it('saved, but not to be read yet: the card stays, nothing new can be sent, and it says so', async () => {
+    const get = vi.fn().mockRejectedValueOnce(lost()).mockResolvedValue(made());
+    const { el, page, tick, navigate } = await sent({ get });
+    button(el, 'Check whether it was saved')!.click();
+    await until(() => !page.checking() && !!page.error(), tick);
+    tick();
+    expect(page.error()).toBe('Your new report was saved, so don’t add it again. It can’t be opened yet. ' + offline);
+    expect(page.pending()).not.toBeNull();
+    expect(locked(el)).toBe(true);
+    button(el, 'Check whether it was saved')!.click();
+    await until(() => navigate.mock.calls.length > 0, tick);
+    expect(navigate).toHaveBeenLastCalledWith(to('validate', 'n1'));
+  });
+  it('after a reload the check opens it too; one left for longer is named when a page opens, with a way to it', async () => {
+    const a = await render('intake', { id: '', api: answers(), before: () => left(5) });
+    button(a.el, 'Check whether it was saved')!.click();
+    await until(() => a.navigate.mock.calls.length > 0, a.tick);
+    expect(a.navigate).toHaveBeenLastCalledWith(to('validate', 'n1'));
+    TestBed.resetTestingModule();
+    const b = await render('queue', { id: '', api: answers(), before: () => left(60) });
+    await until(() => !b.page.pendingAll().length, b.tick);
+    const toast = TestBed.inject(Toasts).list().at(-1)!;
+    expect(toast.text).toMatch(/^Report IR-2026-0031, sent .+, was saved\.$/);
+    // The toast goes away; the page keeps the words.
+    expect(b.page.notice()).toBe(toast.text);
+    toast.action!.run();
+    expect(b.navigate).toHaveBeenLastCalledWith(to('incident', 'n1'));
+  });
+  it('a check for another incident leaves what is being typed on this one', async () => {
+    const { el, page, api, tick } = await render('response', {
+      start: report({ phase: 'dispatched' }),
+      api: { commandResult: vi.fn().mockResolvedValue({ found: true }) },
+      before: () => left(1, { action: 'review', target: 'other', ref: 'IR-2026-0004' }),
+    });
+    asTyped(el, () => page.setResponse('notes', 'Sample: the boat is at the chapel.'));
+    const reads = api.get.mock.calls.length;
+    button(el, 'Check whether it was saved')!.click();
+    await until(() => !page.pending() && !page.busy(), tick);
+    expect(page.response().notes).toBe('Sample: the boat is at the chapel.');
+    expect(api.get.mock.calls.length).toBe(reads);
+  });
+  it('the card speaks of the report, and with no signal it sends nobody away with a code', async () => {
+    const { el, page, tick } = await sent({ commandResult: vi.fn().mockRejectedValue(lost()) });
+    const card = el.querySelector('section.recovery')!;
+    expect(card.querySelector('h2')!.textContent).toBe('We don’t know yet if your report was saved');
+    expect(card.textContent).toContain('Your new report, sent ');
+    expect(card.textContent).toContain('You can’t add another report until you check.');
+    button(el, 'Check whether it was saved')!.click();
+    await until(() => !page.checking() && !!page.error(), tick);
+    expect(page.error()).toBe("Couldn't check whether it was saved. " + offline);
+  });
+  it('what else the caller says is written in the card, and opens in the saved report’s own form', async () => {
+    const { el, tick, navigate, toasts } = await sent();
+    writeMore(el);
+    button(el, 'Check whether it was saved')!.click();
+    await until(() => navigate.mock.calls.length > 0, tick);
+    expect(navigate).toHaveBeenLastCalledWith(to('incident', 'n1'));
+    expect(toasts.list().at(-1)!.text).toContain('IR-2026-0031 saved.');
+    const kept = TestBed.inject(TypedKeep).take('staff', 'command:incident:n1')!;
+    TestBed.resetTestingModule();
+    const next = await render('incident', {
+      id: 'n1',
+      start: made().incident,
+      before: () => TestBed.inject(TypedKeep).put('staff', 'command:incident:n1', kept),
+    });
+    expect(next.page.correcting()).toBe(true);
+    expect(next.page.fields().description).toBe(both);
+    expect(next.page.typed.dirty()).toBe(true);
+    expect(button(next.el, 'Save corrections')).toBeTruthy();
+  });
+  it('when it was not saved, Discard opens the boxes again with all of it in them', async () => {
+    const { el, page, tick } = await sent({ commandResult: vi.fn().mockResolvedValue({ found: false }) });
+    writeMore(el);
+    button(el, 'Check whether it was saved')!.click();
+    await until(() => page.notSavedYet(), tick);
+    tick();
+    button(el, 'Discard')!.click();
+    tick();
+    expect(locked(el)).toBe(false);
+    expect(page.fields()).toMatchObject({ title: said.title, description: both });
   });
 });
 

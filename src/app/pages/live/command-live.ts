@@ -67,7 +67,7 @@ import { CommandOriginal } from './command-original';
 import { AdmissionDraft, CommandAdmissionPanel, admissionTyped, emptyAdmissionDraft } from './command-admission';
 import { ASSIGNMENT_REASONS, AdmissionCommand, AdmissionReviewState, reviewReasonWords } from '../../core/command-admission-api';
 import { OFFICE_ACCESS_PATH, OfficeAssignmentHint } from './office-access';
-import { typedWork } from '../../core/typed-work';
+import { TypedKeep, typedWork } from '../../core/typed-work';
 import { PageParts } from '../page-parts';
 import { CommandFieldsSummary, filesCount, outcomeWord, queuePeople, queueWaiting, urgencyWord } from './command-fields';
 import { revealAlert, revealPart, revealRefusals } from '../reveal-alert';
@@ -127,6 +127,11 @@ type ResourceHistory = Awaited<ReturnType<CommandApi['resourceHistory']>>['items
 /** Pages of history read at once (50 events each on an incident, 25 on a team). */
 const HISTORY_PAGES = 8;
 type Receiving = Awaited<ReturnType<CommandApi['receiving']>>['items'][number];
+/** A new report or team that a check found saved: its number or name, and the record (null: not this person's to open). */
+interface FoundSaved {
+  name: string;
+  record: CommandBundle | CommandResource | null;
+}
 interface UploadJob {
   id: string;
   file: File;
@@ -1491,6 +1496,8 @@ export class LiveCommandPage {
   private retryTask: (() => Promise<void>) | null = null;
   /** The client_uuid the in-memory retry would resend, so Try again never resends a different record's action. */
   private readonly retryFor = signal<string | null>(null);
+  /** What the page does once the action it sent is saved, kept while the answer is missing: a check that finds it goes on the same way. */
+  private sent: { uuid: string; apply: (r: unknown) => void | Promise<void> } | null = null;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   readonly triageChecks = TRIAGE_CHECKS;
@@ -1533,7 +1540,19 @@ export class LiveCommandPage {
       this.retryTask = null;
       this.retryFor.set(null);
       this.retryAvailable.set(false);
+      this.sent = null;
     }
+  }
+  /** Takes an answered reference off its card; one that another tab has settled already is fine. False when the browser stores nothing. */
+  private settlePending(client_uuid: string): boolean {
+    this.readPending();
+    this.notSavedYet.set(false);
+    try {
+      if (this.pendingAll().some((p) => p.client_uuid === client_uuid)) this.dropPending(client_uuid);
+    } catch {
+      this.pendingStorageError.set(true);
+    }
+    return !this.pendingStorageError();
   }
   /** One frozen command; retries deliberately use the exact submitted body and key. */
   private async command<T>(
@@ -1656,6 +1675,7 @@ export class LiveCommandPage {
     };
     this.retryTask = run;
     this.retryFor.set(client_uuid);
+    this.sent = { uuid: client_uuid, apply: (r) => apply(r as T) };
     // QA (10 Dec 2026): the "could not confirm" card waits until the first send has an answer; while it is on its way
     // the page says Saving…, and a slow save is not shown as a lost one.
     this.firstSend.set(true);
@@ -1672,8 +1692,8 @@ export class LiveCommandPage {
   readonly checking = signal(false);
   /**
    * UI review FE-02 / backend BE-01: asks the server whether the unconfirmed action was saved, by its reference. Saved:
-   * the reference is cleared and the page reloads. Not saved yet: it stays, with Try again (same reference) and Discard.
-   * A failed check keeps it.
+   * the reference is cleared and the page reloads, or a new report opens (`openSaved`). Not saved yet: it stays, with Try
+   * again (same reference) and Discard. A failed check keeps it.
    */
   async checkPending() {
     const p = this.pending();
@@ -1688,17 +1708,18 @@ export class LiveCommandPage {
       if (epoch !== this.epoch) return;
       this.checking.set(false);
       if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
-      else
-        this.error.set(
-          "Couldn't check whether it was saved. " + describeError(e) + ' Try again, or give the reference to an administrator.',
-        );
+      else this.error.set("Couldn't check whether it was saved. " + describeError(e));
       this.reveal();
       return;
     }
     if (epoch !== this.epoch) return;
+    if (reply?.found === true && p.target === null && reply.result_id) {
+      await this.openSaved(p, reply.result_id);
+      return;
+    }
     this.checking.set(false);
     if (reply?.found !== true && reply?.found !== false) {
-      this.error.set("Couldn't check whether it was saved. Try again, or give the reference to an administrator.");
+      this.error.set("Couldn't check whether it was saved. Try again in a moment.");
       this.reveal();
       return;
     }
@@ -1708,26 +1729,95 @@ export class LiveCommandPage {
       this.notSavedYet.set(true);
       return;
     }
+    const here = this.pendingHere()?.client_uuid === p.client_uuid;
+    if (!this.settlePending(p.client_uuid)) return;
+    this.toasts.success('Your ' + commandActionWords(p) + ' was saved.');
+    // Reading the page again would empty its form: not when the action was another record's and something is typed here.
+    if (here || !this.typed.dirty()) await this.load();
+  }
+  /**
+   * R2 (25 Dec 2026): the new report (or team) whose answer got lost was saved, so the page goes on as if the answer had
+   * come: that report opens, or it is named with a way to it where the person is busy with something else. It said only
+   * "was saved", and the same SOS was added a second time. Until it can be read the card stays and nothing new is sent.
+   */
+  private async openSaved(p: CommandPendingReference, id: string) {
+    const epoch = this.epoch;
+    let found: FoundSaved;
     try {
-      this.dropPending(p.client_uuid);
-    } catch {
-      this.pendingStorageError.set(true);
+      found = await this.savedRecord(p, id);
+    } catch (e) {
+      if (epoch !== this.epoch) return;
+      this.checking.set(false);
+      if (e instanceof ApiError && e.status === 401) this.handle(e);
+      else
+        this.error.set('Your ' + commandActionWords(p) + ' was saved, so don’t add it again. It can’t be opened yet. ' + describeError(e));
+      this.reveal();
       return;
     }
-    this.toasts.success('Your ' + commandActionWords(p) + ' was saved.');
-    await this.load();
+    if (epoch !== this.epoch) return;
+    this.checking.set(false);
+    const sent = this.sent?.uuid === p.client_uuid ? this.sent : null;
+    if (!this.settlePending(p.client_uuid)) return;
+    if (!found.record) {
+      if (sent) this.newIntake();
+      this.tellSaved(p, found.name, null);
+    } else if (sent) {
+      try {
+        await sent.apply(found.record);
+      } catch (e) {
+        this.handle(e);
+      }
+      await this.validateSaved();
+    } else if (this.intakeBlank() && 'incident' in found.record) this.reportSaved(found.record);
+    else {
+      this.tellSaved(p, found.name, id);
+      if (!this.typed.dirty()) await this.load();
+    }
+  }
+  /** The add-a-report form with nothing written on it, as after a reload. One with another report typed on it (a second tab) stays. */
+  private intakeBlank(): boolean {
+    const f = this.fields();
+    return this.view === 'intake' && !this.bundle() && !f.title?.trim() && !f.description?.trim() && !this.reporter().trim();
+  }
+  /** What a new report's or team's reference turned out to be. Throws while it can't be read. */
+  private async savedRecord(p: CommandPendingReference, id: string): Promise<FoundSaved> {
+    try {
+      if (p.action === 'resource-create') {
+        const { resource } = await this.api.getResource(id, this.controller?.signal);
+        return { name: resource.name, record: resource };
+      }
+      const b = await this.api.get(id, this.controller?.signal);
+      return { name: 'Report ' + b.incident.ref, record: b };
+    } catch (e) {
+      if (e instanceof ApiError && [403, 404].includes(e.status)) return { name: '', record: null };
+      throw e;
+    }
+  }
+  /** Says a new report or team was saved, by its number or name, with a way to it; the page keeps the words after the toast. */
+  private tellSaved(p: CommandPendingReference, name: string, id: string | null) {
+    const text =
+        (name || 'Your ' + commandActionWords(p)) +
+        ', sent ' +
+        this.time(p.started_at) +
+        ', was saved.' +
+        (id ? '' : ' It can’t be opened with your access.'),
+      view = p.action === 'resource-create' ? 'resource-edit' : 'incident';
+    this.toasts.success(
+      text,
+      id ? { label: 'Open it', run: () => void this.router.navigate(this.link(view, id)).catch(() => {}) } : undefined,
+    );
+    this.notice.set(text);
   }
   /** The server had no record of the action when asked (UI review FE-02 / BE-01). */
   readonly notSavedYet = signal(false);
   /** Clears an unconfirmed action the server said it has not saved, so other actions open again. */
   discardPending() {
     const p = this.pending();
-    if (!p || this.writing() || this.checking()) return;
-    try {
-      this.dropPending(p.client_uuid);
-    } catch {
-      this.pendingStorageError.set(true);
-      return;
+    if (!p || this.writing() || this.checking() || !this.settlePending(p.client_uuid)) return;
+    // The report's own boxes open again, with what was written meanwhile under what they said.
+    if (p.action === 'create' && this.meanwhile().trim()) {
+      this.fields.update((f) => ({ ...f, description: this.withMeanwhile(f.description) }));
+      this.meanwhile.set('');
     }
     this.toasts.info('Your ' + commandActionWords(p) + ' was discarded. You can do it again.');
   }
@@ -1738,10 +1828,22 @@ export class LiveCommandPage {
   /** What the card's action holds back, named by its record (QA flow 05: other records stay open). */
   pendingHold(p: CommandPendingReference) {
     if (p.ref) return 'Actions on ' + p.ref + ' wait until you check; other incidents stay open.';
-    if (p.target === null)
-      return p.action === 'resource-create' ? 'New resources wait until you check.' : 'New staff intakes wait until you check.';
+    if (p.target === null) return 'You can’t add another ' + (p.action === 'resource-create' ? 'one' : 'report') + ' until you check.';
     return 'Actions on that record wait until you check; other records stay open.';
   }
+  /**
+   * RG4h (25 Dec 2026): the caller is still on the line while a new report waits for its answer. Its boxes stay locked, so
+   * nothing typed there ends up in a second report; what else they say is written here, and opens with the report once it
+   * is saved (or goes back on the form when it was not).
+   */
+  readonly meanwhile = signal('');
+  writesOn(p: CommandPendingReference) {
+    return p.action === 'create' && this.view === 'intake' && (this.sent?.uuid === p.client_uuid || this.intakeBlank());
+  }
+  private withMeanwhile(description: string) {
+    return [(description ?? '').trim(), this.meanwhile().trim()].filter(Boolean).join('\n');
+  }
+  private readonly typedKeep = inject(TypedKeep);
   private sweeping = false;
   /**
    * QA flow 05 (10 Dec 2026): on page load, asks the server about actions an earlier visit left unconfirmed for more than
@@ -1757,11 +1859,15 @@ export class LiveCommandPage {
     this.sweeping = true;
     try {
       for (const p of old) {
-        let found: boolean;
+        let found: boolean,
+          made = null as ({ id: string } & FoundSaved) | null;
         try {
           const reply = await this.api.commandResult(p.client_uuid);
           if (reply?.found !== true && reply?.found !== false) continue;
           found = reply.found;
+          // R2: a new report or team is told by its number, with a way to it; not read yet, it stays on its card.
+          if (reply.found && p.target === null && reply.result_id)
+            made = { id: reply.result_id, ...(await this.savedRecord(p, reply.result_id)) };
         } catch {
           continue;
         }
@@ -1773,7 +1879,8 @@ export class LiveCommandPage {
         } catch {
           continue;
         }
-        if (found) this.toasts.success('Your ' + commandActionWords(p) + ' was saved.');
+        if (made) this.tellSaved(p, made.name, made.record ? made.id : null);
+        else if (found) this.toasts.success('Your ' + commandActionWords(p) + ' was saved.');
         else
           this.toasts.info(
             'Your ' +
@@ -1792,6 +1899,7 @@ export class LiveCommandPage {
     if (!p || !this.canRetry(p) || !this.retryTask || this.busy() || this.writing() || this.checking() || !this.canView()) return;
     this.notSavedYet.set(false);
     await this.retryTask();
+    await this.validateSaved();
   }
   readonly actor = computed(() =>
     JSON.stringify([
@@ -2863,6 +2971,7 @@ export class LiveCommandPage {
       // The center admission's own form sits on Response and Closure: what is on it is typed work too, once something is
       // the person's own (it picks the only transport by itself).
       admission: admissionTyped(this.admissionDraft()) ? this.admissionDraft() : emptyAdmissionDraft(),
+      meanwhile: this.meanwhile(),
       public_message: this.publicMessage(),
       review: { decision: this.reviewDecision(), reason: this.reviewReason() },
       // The queue and the teams' page narrow their lists with these same fields: only the forms count them.
@@ -2878,6 +2987,9 @@ export class LiveCommandPage {
       shift: this.shiftOpen() ? { source: this.shiftSource(), ticks: this.shiftTicks() } : null,
     }),
     write: (v) => {
+      // Its form opens with it: it is closed when the report opens.
+      if (this.view === 'incident' && (v.edit_reason || JSON.stringify(v.fields) !== JSON.stringify(this.fields())))
+        this.correcting.set(true);
       this.fields.set(v.fields);
       this.editReason.set(v.edit_reason);
       this.triage.set(v.triage);
@@ -2894,6 +3006,7 @@ export class LiveCommandPage {
       this.acknowledgement.set(v.acknowledgement);
       this.closure.set(v.closure);
       this.admissionDraft.set(v.admission);
+      this.meanwhile.set(v.meanwhile);
       this.publicMessage.set(v.public_message);
       this.reviewDecision.set(v.review.decision);
       this.reviewReason.set(v.review.reason);
@@ -2952,6 +3065,10 @@ export class LiveCommandPage {
     this.outsideReason.set('');
     this.retryTask = null;
     this.retryAvailable.set(false);
+    this.sent = null;
+    this.toValidate = null;
+    this.checking.set(false);
+    this.meanwhile.set('');
     this.readPending();
     this.epoch++;
     this.listSequence++;
@@ -3858,34 +3975,56 @@ export class LiveCommandPage {
       client_uuid = this.uuid('create', body),
       // FI-4 (24 Dec 2026): "I confirmed it on the call" validates the report as it is saved, then opens Dispatch.
       chain = this.callConfirmed() && this.permission('Verify');
-    let made = null as CommandBundle | null;
     await this.command(
       'create',
       null,
       client_uuid,
       () => this.api.create({ ...body, client_uuid }),
-      (r) => {
-        this.applyCase(r);
-        made = r;
-        this.toasts.success(
-          'Incident report ' + r.incident.ref + ' saved.' + (chain ? '' : ' Validate it next; nothing is dispatched yet.'),
-        );
-        this.error.set('');
-        if (chain) return;
-        // QA (10 Dec 2026): open the new report, so its next step is one click away. FI-4: that is Validate for someone
-        // who can validate (the toast said "Validate it next" but the read-only view opened).
-        const next = r.incident.phase === 'received' && this.permission('Verify') ? 'validate' : 'incident';
-        this.savedNotes.keep({
-          person: this.actor(),
-          incident: r.incident.id,
-          kind: 'create',
-          view: next,
-          text: 'Report ' + r.incident.ref + ' saved. Nothing is dispatched yet.',
-        });
-        void this.router.navigate(this.link(next, r.incident.id)).catch(() => {});
-      },
+      (r) => this.reportSaved(r, chain),
     );
-    if (chain && made) await this.validateFromCall(made);
+    await this.validateSaved();
+  }
+  /** A new report is saved, whether its answer came at once, on a second try or by a check: its number, and what is next. */
+  private reportSaved(r: CommandBundle, confirmed = false) {
+    const i = r.incident,
+      more = this.meanwhile().trim(),
+      // Found by a check later on, a colleague may have gone on with it already.
+      waiting = i.phase === 'received',
+      chain = confirmed && waiting && !more;
+    // RG4h: what else the caller said opens in the report's own form, to look over and save; it is not checked before that.
+    if (more)
+      this.typedKeep.put(this.access.current().id, 'command:incident:' + i.id, [
+        { path: ['fields', 'description'], value: this.withMeanwhile(i.assessment.description) },
+        { path: ['edit_reason'], value: 'The caller said more while the report was being saved.' },
+      ]);
+    this.meanwhile.set('');
+    this.applyCase(r);
+    this.toasts.success(
+      'Incident report ' + i.ref + ' saved.' + (chain || !waiting ? '' : ' Validate it next; nothing is dispatched yet.'),
+    );
+    this.error.set('');
+    if (chain) {
+      this.toValidate = r;
+      return;
+    }
+    // QA (10 Dec 2026): open the new report, so its next step is one click away. FI-4: that is Validate for someone
+    // who can validate (the toast said "Validate it next" but the read-only view opened).
+    const next = waiting && !more && this.permission('Verify') ? 'validate' : 'incident';
+    this.savedNotes.keep({
+      person: this.actor(),
+      incident: i.id,
+      kind: 'create',
+      view: next,
+      text: 'Report ' + i.ref + ' saved.' + (waiting ? ' Nothing is dispatched yet.' : ''),
+    });
+    void this.router.navigate(this.link(next, i.id)).catch(() => {});
+  }
+  /** FI-4: a report confirmed on the call is validated right after it is saved, also when that took a second try or a check. */
+  private toValidate: CommandBundle | null = null;
+  private async validateSaved() {
+    const r = this.toValidate;
+    this.toValidate = null;
+    if (r) await this.validateFromCall(r);
   }
   /** FI-4: the intake's "I confirmed it on the call" tick; only someone who can validate sees it. */
   readonly callConfirmed = signal(false);
@@ -3957,6 +4096,7 @@ export class LiveCommandPage {
     this.callConfirmed.set(false);
     this.callNeedsPicked.set(null);
     this.callFollowUp.set(null);
+    this.meanwhile.set('');
     this.history.set([]);
     this.assignments.set([]);
     this.handoff.set(null);

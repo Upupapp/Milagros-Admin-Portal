@@ -1053,6 +1053,9 @@ textarea.growing {
   font-size: var(--fs-sm);
   color: var(--text);
 }
+.rtext .field {
+  margin-top: var(--s-2);
+}
 .rref summary {
   cursor: pointer;
   font-size: var(--fs-sm);

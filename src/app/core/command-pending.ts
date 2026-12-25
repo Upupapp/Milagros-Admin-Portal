@@ -10,7 +10,7 @@ export interface CommandPendingReference {
 
 /** UI review FE-02: each command kind in staff words, for the pending card and its toasts. */
 export const COMMAND_ACTION_WORDS: Record<string, string> = {
-  create: 'new incident report',
+  create: 'new report',
   edit: 'edit',
   disaster: 'disaster link',
   verify: 'validation',
