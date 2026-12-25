@@ -16,6 +16,7 @@ import { keepSearch } from '../../core/list-search';
 import { BarangayIds } from '../../core/incident-register-api';
 import { textHas } from '../../core/text-match';
 import { ApiError, FieldLabels, describeError, isStaleWrite, noSuchRecord } from '../../core/api-client';
+import { askSaved } from '../../core/check-save';
 import { plural } from '../../core/overview';
 import { TypedKeep, typedWork } from '../../core/typed-work';
 import { familyNeeds } from '../../core/family-needs';
@@ -1193,8 +1194,23 @@ export class LiveEvacuees {
       uuid = ref?.uuid ?? this.recoveryInput().trim();
     if (!uuidPattern.test(uuid) || !this.recoverySupported() || !this.can('Record evacuee assistance') || this.access.viewingAs()) return;
     void this.run(async (g) => {
-      const receipt = await this.api.command(uuid, this.controller.signal);
+      const ask = () => this.api.command(uuid, this.controller.signal),
+        id = this.id,
+        answer = ref
+          ? await askSaved('NOT_FOUND', ask, async () => {
+              // Read only to be sure the server answers this person; the page itself keeps what is typed.
+              if (id) await this.api.get(id, this.controller.signal);
+              else await this.api.context(this.controller.signal);
+            })
+          : { saved: await ask() };
       if (g !== this.generation) return;
+      if (answer.saved === null) {
+        // It never arrived (review of 25 Dec 2026, no. 1). What was typed stays, on the version it was typed on.
+        this.clearPending();
+        this.notice.set('It was not saved. Check the details, then save it again.');
+        return;
+      }
+      const receipt = answer.saved;
       const current = await this.api.get(receipt.aggregate_id, this.controller.signal);
       if (g !== this.generation) return;
       if (receipt.client_uuid !== uuid || receipt.kind !== 'assistance') throw Error('That save reference doesn’t match this assistance.');

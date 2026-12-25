@@ -45,8 +45,17 @@ import {
   readChecklist,
   resultOf,
 } from '../../core/centre-configuration-api';
-import { keepRows, keepTyped } from '../../core/keep-typed';
-import { CentreOriginalsApi, OriginalIntent, ORIGINAL_MAX_BYTES, originalDigest, originalMime } from '../../core/centre-originals-api';
+import { askSaved } from '../../core/check-save';
+import { keepRows, keepTyped, sameBoxes } from '../../core/keep-typed';
+import {
+  CentreOriginalsApi,
+  OriginalIntent,
+  ORIGINAL_MAX_BYTES,
+  originalDigest,
+  originalMime,
+  saidNo,
+} from '../../core/centre-originals-api';
+import { OTHER_UPLOAD_OPEN, UnfinishedUpload } from '../../core/unfinished-upload';
 import { CentreReadinessApi, RView, approvalEndsNote } from '../../core/centre-readiness-api';
 import { LiveConfigurationSummary } from './configuration-summary';
 import { dateTime, fmtDate, fromManilaInput, manilaDay, manilaInput, timeOfDay } from '../../core/dates';
@@ -99,6 +108,18 @@ const POLICY_LABELS: FieldLabels = {
   '/policy/proposed_roles': 'Roles that may approve',
   '/policy/proposed_approver_ids': 'People who may approve',
 };
+/** The evidence form as it was typed, held while the page can't show it. */
+interface HeldEvidence {
+  fields: OEFields;
+  ticks: Record<string, boolean>;
+  note: string;
+  editing: OEvidence | null;
+  pickDate: boolean;
+  more: boolean;
+  file: File | null;
+  part: string;
+}
+
 @Component({
   selector: 'app-live-centre-configuration',
   imports: [DidNote, FormsModule, RouterLink, LiveConfigurationSummary, Icon, InfoTip],
@@ -130,6 +151,7 @@ export class LiveCentreConfiguration {
   readonly access = inject(AccessService);
   readonly api = inject(CentreConfigurationApi);
   private originals = inject(CentreOriginalsApi);
+  private unfinished = inject(UnfinishedUpload);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -335,33 +357,96 @@ export class LiveCentreConfiguration {
    * X5 (25 Dec 2026): a short Wi-Fi drop cleared the zones, rooms and limits being typed. They are no staff-only detail,
    * so they wait here, off the screen, and come back for the same person and center once the setup is read again.
    */
-  private held: { scope: string; centre: string; version: number; base: OInventory; inventory: OInventory } | null = null;
-  private bringBack(r: OView) {
-    const h = this.held;
+  private held: {
+    scope: string;
+    centre: string;
+    version: number;
+    base: OInventory;
+    inventory: OInventory;
+    evidence: HeldEvidence;
+    was: OPolicy;
+    policy: OPolicy;
+    roles: string;
+    approvers: string;
+  } | null = null;
+  /**
+   * CG5d (25 Dec 2026): the evidence and the draft rules being typed wait there too. They are for staff only, so they come back
+   * only while this person may still see and record them. Also after a save without an answer, until it is checked.
+   */
+  private hold() {
+    const r = this.record();
+    if (!r || !this.dirty()) return;
+    const { fields, ticks, note, editing, pickDate, more, policy, roles, approvers } = this;
+    this.held = {
+      scope: this.scope,
+      centre: r.centre_id,
+      version: r.version,
+      base: structuredClone(r.inventory),
+      inventory: structuredClone(this.inventory),
+      evidence: { fields, ticks, note, editing, pickDate, more, file: this.file(), part: this.view() },
+      was: this.policyFields(r.policy ?? emptyOP()),
+      policy,
+      roles,
+      approvers,
+    };
+  }
+  /** Puts back what was held, on the setup as it is saved now (after `resetFrom`); true when something is there to save. `how` starts the message. */
+  private bringBack(r: OView, how = 'You’re back online, and the '): boolean {
+    const h = this.held,
+      back: string[] = [];
     this.held = null;
-    if (!h || h.scope !== this.scope || h.centre !== r.centre_id || !this.can('Edit configuration inventory')) return;
-    this.inventory = this.keepInventory(h.base, h.inventory, r.inventory);
-    // Saved after all, just before the signal dropped: nothing is left to save.
-    if (JSON.stringify(this.inventory) === JSON.stringify(r.inventory)) return;
+    if (!h || h.scope !== this.scope || h.centre !== r.centre_id) return false;
+    if (this.can('Edit configuration inventory')) {
+      this.inventory = this.keepInventory(h.base, h.inventory, r.inventory);
+      // Saved after all, just before the signal dropped: nothing is left to save.
+      if (JSON.stringify(this.inventory) !== JSON.stringify(r.inventory)) back.push('zones and rooms');
+    }
+    if (r.private_fields === 'included' && this.can('View private configuration evidence')) {
+      if (this.can('Record configuration evidence') && this.evidenceBack(h.evidence, r)) back.push('evidence details');
+      if (this.can('Edit configuration policy')) {
+        const rules = () => JSON.stringify([this.policyFields(this.policy), this.roles, this.approvers]),
+          saved = rules();
+        this.policyBack(h.was, h, this.policyFields(this.policy));
+        if (rules() !== saved) back.push('draft rules');
+      }
+    }
+    if (!back.length) return false;
     this.dirty.set(true);
     this.notice.set(
-      'You’re back online, and the zones and rooms you hadn’t saved are here again. Check them, then save.' +
+      how +
+        back.join(' and ') +
+        ' you hadn’t saved are here again. Check them, then save.' +
         (r.version === h.version ? '' : ' Someone else saved this setup meanwhile: the boxes you left alone show what they saved.'),
     );
+    return true;
+  }
+  /** The evidence form as it was typed; false when it was empty, or is for another part or evidence that can't be edited now. */
+  private evidenceBack(h: HeldEvidence, r: OView): boolean {
+    const now = h.editing ? r.evidence.find((e) => e.id === h.editing!.id) : null,
+      typed =
+        h.editing ||
+        h.file ||
+        h.note ||
+        Object.values(h.ticks).some(Boolean) ||
+        !sameBoxes({ ...h.fields, effective: this.fields.effective }, this.fields);
+    if (h.part !== this.view() || !typed || (h.editing && !(h.editing.private && now?.private))) return false;
+    this.fields = h.editing && now ? keepTyped(this.evidenceFields(h.editing), h.fields, this.evidenceFields(now)) : h.fields;
+    ({ ticks: this.ticks, note: this.note, pickDate: this.pickDate, more: this.more } = h);
+    this.editing = now ?? null;
+    this.file.set(h.file);
+    return true;
+  }
+  private policyBack(before: OPolicy, typed: { policy: OPolicy; roles: string; approvers: string }, after: OPolicy) {
+    const lines = (mine: string, base: string[], saved: string[]) => (mine === base.join('\n') ? saved.join('\n') : mine);
+    this.policy = keepTyped(before, typed.policy, after);
+    this.roles = lines(typed.roles, before.proposed_roles, after.proposed_roles);
+    this.approvers = lines(typed.approvers, before.proposed_approver_ids, after.proposed_approver_ids);
   }
   private keepInventory(base: OInventory, typed: OInventory, saved: OInventory): OInventory {
     return { zones: keepRows(base.zones, typed.zones, saved.zones), rooms: keepRows(base.rooms, typed.rooms, saved.rooms) };
   }
   @HostListener('window:offline') offline() {
-    const r = this.record();
-    if (r && this.dirty() && JSON.stringify(this.inventory) !== JSON.stringify(r.inventory))
-      this.held = {
-        scope: this.scope,
-        centre: r.centre_id,
-        version: r.version,
-        base: structuredClone(r.inventory),
-        inventory: structuredClone(this.inventory),
-      };
+    this.hold();
     this.online.set(false);
     this.epoch++;
     this.controller.abort();
@@ -370,7 +455,7 @@ export class LiveCentreConfiguration {
     this.busy.set(false);
     this.notice.set(
       this.held
-        ? 'You’re offline. The zones and rooms you hadn’t saved are kept and come back when you reconnect, so leave this page open. Staff-only details are hidden until then.'
+        ? 'You’re offline. The details you hadn’t saved are kept and come back when you reconnect, so leave this page open. Staff-only details are hidden until then.'
         : 'You’re offline. Staff-only details and unsaved changes were cleared. Reconnect and reload before saving.',
     );
   }
@@ -496,6 +581,7 @@ export class LiveCentreConfiguration {
 
   async initialize() {
     const n = this.generation();
+    if (this.held?.scope !== this.scope) this.held = null;
     this.clearForms();
     this.pending.set(null);
     this.invalidRef.set(false);
@@ -541,7 +627,8 @@ export class LiveCentreConfiguration {
         if (!this.valid(n)) return;
         this.record.set(r);
         this.resetFrom(r);
-        this.bringBack(r);
+        // While an earlier save is unclear, what was typed for it waits until that is checked.
+        if (!this.pending()) this.bringBack(r);
       } else if (chosen) this.notice.set('This center hasn’t been set up. Opening this page doesn’t start it.');
       if (chosen) void this.readApproval(n);
       if (this.pending()) this.notice.set('An earlier save didn’t finish clearly. Check what was saved; new saves are blocked until then.');
@@ -672,12 +759,10 @@ export class LiveCentreConfiguration {
     });
     this.changed();
   }
-  editEvidence(e: OEvidence) {
-    if (this.dirty() && !confirm('Discard unsaved evidence inputs before opening this saved revision?')) return;
-    if (!this.writable('Record configuration evidence') || !this.can('View private configuration evidence') || !e.private) return;
-    this.editing = e;
-    const p = e.private;
-    this.fields = {
+  /** A saved piece of evidence as the form holds it. */
+  private evidenceFields(e: OEvidence): OEFields {
+    const p = e.private!;
+    return {
       kind: e.kind,
       withdrawn: e.withdrawn,
       subject: p.subject,
@@ -694,6 +779,13 @@ export class LiveCentreConfiguration {
       finding: p.finding,
       action: p.action,
     };
+  }
+  editEvidence(e: OEvidence) {
+    if (this.dirty() && !confirm('Discard unsaved evidence inputs before opening this saved revision?')) return;
+    if (!this.writable('Record configuration evidence') || !this.can('View private configuration evidence') || !e.private) return;
+    this.editing = e;
+    const p = e.private;
+    this.fields = this.evidenceFields(e);
     ({ ticks: this.ticks, note: this.note } = e.kind === 'assessment' ? readChecklist(p.finding) : { ticks: {}, note: '' });
     this.file.set(null);
     this.fileError.set('');
@@ -764,14 +856,9 @@ export class LiveCentreConfiguration {
     if (!was || !now || !this.actorMatches() || !this.online() || this.busy() || this.pending()) return;
     if (now.private_fields === 'included' && !this.can('View private configuration evidence')) return;
     const before = was.policy ? this.policyFields(was.policy) : null,
-      after = now.policy ? this.policyFields(now.policy) : null,
-      lines = (mine: string, base: string[], saved: string[]) => (mine === base.join('\n') ? saved.join('\n') : mine);
+      after = now.policy ? this.policyFields(now.policy) : null;
     this.inventory = this.keepInventory(was.inventory, this.inventory, now.inventory);
-    if (before && after) {
-      this.policy = keepTyped(before, this.policy, after);
-      this.roles = lines(this.roles, before.proposed_roles, after.proposed_roles);
-      this.approvers = lines(this.approvers, before.proposed_approver_ids, after.proposed_approver_ids);
-    }
+    if (before && after) this.policyBack(before, this, after);
     if (this.editing) this.editing = now.evidence.find((e) => e.id === this.editing!.id) ?? null;
     this.record.set(now);
     this.latest.set(null);
@@ -827,6 +914,40 @@ export class LiveCentreConfiguration {
     }
   }
 
+  /** The person's centers and one center's setup as they are now; no setup while none was started. */
+  private async readAgain(id: string) {
+    const centres = await this.pages((c) => this.api.centres(c, this.controller.signal)),
+      now = centres.find((c) => c.id === id);
+    if (!now) throw Error('That center is not in the list anymore');
+    return {
+      centres,
+      offices: this.can('Edit configuration policy') ? await this.pages((c) => this.api.offices(c, this.controller.signal)) : [],
+      setup: now.configuration_id ? await this.api.get(now.configuration_id, this.controller.signal) : null,
+    };
+  }
+  /** The last save never arrived (review of 25 Dec 2026, no. 1): the page goes on, with what was typed for it. */
+  private notSaved(kind: Pending['kind'], now: { centres: OCentre[]; offices: OOffice[]; setup: OView | null }) {
+    const r = now.setup;
+    this.resolved();
+    this.centres.set(now.centres);
+    this.offices.set(now.offices);
+    this.latest.set(null);
+    this.conflict.set(false);
+    this.dirty.set(false);
+    this.record.set(r);
+    if (r) this.resetFrom(r);
+    void this.readApproval(this.epoch);
+    if (r && this.bringBack(r, 'It was not saved. The ')) return;
+    this.notice.set(
+      kind === 'lookup'
+        ? 'No save was found under that reference.'
+        : kind === 'create' && r
+          ? 'It was not saved: someone else started this center’s setup.'
+          : ['inventory', 'evidence', 'policy'].includes(kind)
+            ? 'It was not saved. Enter it again, then save.'
+            : 'It was not saved. You can do it again.',
+    );
+  }
   async recover() {
     const n = this.epoch;
     if (this.busy() || !this.actorMatches()) return;
@@ -839,8 +960,14 @@ export class LiveCentreConfiguration {
       const ctx = await this.api.context(this.controller.signal);
       if (!this.valid(n)) return;
       this.authority(ctx);
-      const receipt = await this.api.receipt(uuid, this.controller.signal);
+      const ask = () => this.api.receipt(uuid, this.controller.signal),
+        answer = p ? await askSaved('NOT_FOUND', ask, () => this.readAgain(p.centre_id)) : { saved: await ask() };
       if (!this.valid(n)) return;
+      if (answer.saved === null) {
+        this.notSaved(p!.kind, answer.now);
+        return;
+      }
+      const receipt = answer.saved;
       if (
         receipt.client_uuid !== uuid ||
         (p &&
@@ -867,6 +994,7 @@ export class LiveCentreConfiguration {
       this.dirty.set(false);
       this.conflict.set(false);
       this.resolved();
+      this.held = null;
       this.notice.set('Found what your last save recorded. Nothing was saved again.');
     } catch (e) {
       if (this.valid(n)) {
@@ -1064,11 +1192,7 @@ export class LiveCentreConfiguration {
       if (file && receipt.resource_kind === 'evidence') {
         const failed = await this.attachFile(file, fresh, receipt.resource_id, n);
         if (!this.valid(n)) return;
-        this.notice.set(
-          failed
-            ? 'The evidence is saved, but the file didn’t attach. ' + failed + ' Add it with Files beside the evidence.'
-            : 'Saved with the file attached. The center still can’t receive evacuees until it is approved.',
-        );
+        this.notice.set(failed || 'Saved with the file attached. The center still can’t receive evacuees until it is approved.');
       }
       // The save ended any approval in force, so the note beside Save is read again.
       void this.readApproval(n);
@@ -1107,6 +1231,7 @@ export class LiveCentreConfiguration {
           }
         }
       } else {
+        if (!(e instanceof ApiError && [401, 403].includes(e.status))) this.hold();
         this.clearProtected();
         this.notice.set('It’s unclear whether the save went through. Check what was saved and reload. New saves are blocked until then.');
         if (e instanceof ApiError && [401, 403].includes(e.status)) {
@@ -1120,19 +1245,27 @@ export class LiveCentreConfiguration {
   }
   /**
    * Attaches the chosen file to evidence that was just saved: reserve, send, then attach (the server takes one file per
-   * evidence, and only once the evidence exists). An upload that doesn't finish is cancelled, so Files can start again.
-   * Returns '' when attached, else why not.
+   * evidence, and only once the evidence exists). An upload that doesn't finish is cancelled, so Files can start again; on a
+   * dead line that fails too, so its numbers are kept and the next upload cancels it (review of 25 Dec 2026, no. 4).
+   * Returns '' when attached, else what to tell the person.
    */
   private async attachFile(file: File, r: OView, evidenceId: string, n: number): Promise<string> {
     const e = r.evidence.find((x) => x.id === evidenceId);
-    if (!e) return 'The saved evidence wasn’t found.';
+    const not = (why: string) => 'The evidence is saved, but the file didn’t attach. ' + why + ' Add it with Files beside the evidence.';
+    if (!e) return not('The saved evidence wasn’t found.');
     const t = { configuration_id: r.id, evidence_id: e.id },
       versions = { expected_version: e.version, expected_configuration_version: r.version, profile_revision: r.current_profile_revision },
-      uuid = crypto.randomUUID();
+      uuid = crypto.randomUUID(),
+      owner = this.identity + ':' + this.loadedActor();
+    let step: 'start' | 'send' | 'attach' = 'start';
     this.uploading.set('Attaching ' + file.name + '…');
     try {
-      const sha256 = await originalDigest(await file.arrayBuffer());
+      const sha256 = await originalDigest(await file.arrayBuffer()),
+        wait = await this.unfinished.clear(owner);
+      if (wait) return not(wait);
+      this.unfinished.keep(owner, t, uuid, true);
       await this.originals.reserve(t, uuid, versions, { size: file.size, sha256, original_name: file.name });
+      step = 'send';
       let intent: OriginalIntent,
         why = '';
       try {
@@ -1142,18 +1275,33 @@ export class LiveCentreConfiguration {
         intent = await this.originals.cancel(t, uuid);
       }
       if (intent.state !== 'committed') intent = await this.originals.cancel(t, uuid);
-      if (intent.state !== 'committed' || !intent.file_id) return why || 'The upload didn’t finish.';
+      this.unfinished.seen(owner, intent);
+      if (intent.state !== 'committed' || !intent.file_id) return not(why || 'The upload didn’t finish.');
+      step = 'attach';
       await this.originals.link(t, 'attach', crypto.randomUUID(), intent.file_id, versions);
+    } catch (err) {
+      // Attached or not: the answer was lost, so neither is said.
+      if (step === 'attach' && !saidNo(err))
+        return 'The evidence is saved, but we couldn’t confirm that the file attached. Open Files beside the evidence: if it isn’t there, add it again.';
+      if (step === 'start' && saidNo(err)) {
+        this.unfinished.forget(owner, uuid);
+        if (err.code === 'ORIGINAL_CONFLICT') return not(OTHER_UPLOAD_OPEN);
+      }
+      return not(err instanceof ApiError ? describeError(err) : 'The file couldn’t be sent.');
+    } finally {
+      this.unfinished.stopped(owner, uuid);
+      this.uploading.set('');
+    }
+    // It is attached, also when the setup can't be read again just now.
+    try {
       const fresh = await this.api.get(r.id, this.controller.signal);
       if (this.valid(n)) {
         this.record.set(fresh);
         this.resetFrom(fresh);
       }
-      return '';
-    } catch (err) {
-      return err instanceof ApiError ? describeError(err) : 'The file couldn’t be sent.';
-    } finally {
-      this.uploading.set('');
+    } catch {
+      // The next save compares with what is saved by then.
     }
+    return '';
   }
 }

@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient, ApiError, toApiError } from './api-client';
 import { OReceipt } from './centre-configuration-api';
+import { noAnswer } from './lost-answer';
 export interface OriginalLimits {
   max_bytes: number;
   max_envelope_bytes: number;
@@ -211,6 +212,10 @@ export async function originalDigest(bytes: ArrayBuffer) {
     .map((n) => n.toString(16).padStart(2, '0'))
     .join('');
 }
+/** The server said no, so nothing was saved. Three of its 503s are just as sure: it stopped before it wrote anything. */
+export const saidNo = (e: unknown): e is ApiError =>
+  !noAnswer(e) ||
+  (e instanceof ApiError && e.status === 503 && ['ORIGINAL_BUSY', 'ORIGINAL_QUOTA', 'ORIGINAL_UNAVAILABLE'].includes(e.code));
 /** The largest original the server takes (10 MiB). */
 export const ORIGINAL_MAX_BYTES = 10 * 1024 * 1024;
 /** The file's type from its first bytes: a JPEG, PNG or WebP photo, or a PDF; '' for anything else. */

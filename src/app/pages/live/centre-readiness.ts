@@ -45,6 +45,7 @@ import {
   RDeclaration,
 } from '../../core/centre-readiness-api';
 import { dateTime, fromManilaInput, manilaInput } from '../../core/dates';
+import { askSaved } from '../../core/check-save';
 import { noAnswer } from '../../core/lost-answer';
 import { plural } from '../../core/overview';
 import { typedWork } from '../../core/typed-work';
@@ -947,6 +948,19 @@ export class LiveCentreReadiness {
     }
     return shown;
   }
+  /** That save never arrived. What was typed stays; the next save goes out on the version it was typed on (no. 1). */
+  private notSaved(p: Pending, now: RView) {
+    this.validateView(now, p.centre);
+    const here = this.detail()?.centre.id === p.centre,
+      name = here ? '' : this.centreLabel(p.centre);
+    this.clearPending();
+    if (here && !now.capabilities.view_private) this.apply(now);
+    this.notice.set(
+      here
+        ? 'It was not saved. Check the details, then press it again.'
+        : 'Your last save' + (name ? ' for ' + name : '') + ' was not saved. Open that center to do it again.',
+    );
+  }
   async recover() {
     const p = this.pending(),
       epoch = this.epoch;
@@ -955,8 +969,14 @@ export class LiveCentreReadiness {
     this.error.set('');
     this.diagnosticCode.set('');
     try {
-      const o = await this.api.receipt(p.uuid, this.controller.signal);
-      if (epoch === this.epoch) this.accept(o, p);
+      const answer = await askSaved(
+        'READINESS_COMMAND_NOT_FOUND',
+        () => this.api.receipt(p.uuid, this.controller.signal),
+        () => this.api.get(p.centre, this.controller.signal),
+      );
+      if (epoch !== this.epoch) return;
+      if (answer.saved !== null) this.accept(answer.saved, p);
+      else this.notSaved(p, answer.now);
     } catch (e) {
       if (epoch === this.epoch) {
         const unsure = 'We still can’t tell if it was saved. Check again in a moment, and don’t record it again.';

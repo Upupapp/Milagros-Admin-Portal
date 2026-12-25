@@ -306,14 +306,30 @@ describe('S06-I connected staff workflow', () => {
     expect(reloaded.record()?.aggregate.version).toBe(3);
     expect(reloaded.pendingRef()).toBeNull();
   });
-  it('keeps a missing receipt unresolved with no automatic retry, new UUID or empty successful result', async () => {
+  it('review no. 1 (25 Dec 2026): a save that never arrived is said, what was typed stays and nothing is sent by itself', async () => {
+    const { page, api } = await setup();
+    api.recordAssistance.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
+    page.aid.set({ ...aidFields });
+    page.saveAssistance();
+    await waitIdle(page);
+    api.command.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'unknown'));
+    page.recover();
+    await waitIdle(page);
+    expect(page.pendingRef()).toBeNull();
+    expect(page.recovered()).toBeNull();
+    expect(page.notice()).toBe('It was not saved. Check the details, then save it again.');
+    expect(page.aid()).toEqual(aidFields);
+    expect(page.canWrite('Record evacuee assistance')).toBe(true);
+    expect(api.recordAssistance).toHaveBeenCalledTimes(1);
+  });
+  it('keeps an unanswered check unresolved with no automatic retry, new UUID or empty successful result', async () => {
     const { page, api } = await setup();
     api.recordAssistance.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
     page.aid.set({ ...aidFields });
     page.saveAssistance();
     await waitIdle(page);
     const ref = page.pendingRef();
-    api.command.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'unknown'));
+    api.command.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
     page.recover();
     await waitIdle(page);
     expect(page.pendingRef()).toEqual(ref);

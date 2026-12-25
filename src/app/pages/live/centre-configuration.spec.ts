@@ -17,6 +17,7 @@ import {
   readChecklist,
   resultOf,
 } from '../../core/centre-configuration-api';
+import { CentreOriginalsApi } from '../../core/centre-originals-api';
 import { LiveCentreConfiguration } from './centre-configuration';
 import { leaveConfiguration } from '../../core/configuration-guard';
 import { until } from '../../../testing/until';
@@ -91,7 +92,7 @@ function receipt(uuid: string, version = 1, resource = 'configuration'): OReceip
     recorded_at: '2026-10-16T12:00:00Z',
   };
 }
-async function setup(created = false, view = 'overview') {
+async function setup(created = false, view = 'overview', originals?: object) {
   const actor = signal(structuredClone(p)),
     as = signal(false),
     params = new BehaviorSubject(convertToParamMap({ view })),
@@ -127,6 +128,7 @@ async function setup(created = false, view = 'overview') {
       { provide: AccessService, useValue: { mode: 'api', current: actor, viewingAs: as } },
       { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: '/api/v1' } },
       { provide: CentreConfigurationApi, useValue: api },
+      ...(originals ? [{ provide: CentreOriginalsApi, useValue: originals }] : []),
     ],
   });
   const f = TestBed.createComponent(LiveCentreConfiguration);
@@ -137,7 +139,10 @@ async function setup(created = false, view = 'overview') {
   f.detectChanges();
   return { f, c: f.componentInstance, api, actor, as, params, query };
 }
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+});
 describe('Edge case N16 (25 Dec 2026): a Setup link the page can’t use', () => {
   it('a part that isn’t one opens the Overview, marked in the tabs', async () => {
     const { f, c } = await setup(true, 'xyz');
@@ -188,12 +193,71 @@ describe('S05-O frozen API integration safety', () => {
     const { c, api } = await setup();
     api.create.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
     await c.write('create');
+    for (const e of [new ApiError(403, 'MISSING_ACTION', 'denied'), new ApiError(0, 'NETWORK', 'lost')]) {
+      api.receipt.mockRejectedValue(e);
+      await c.recover();
+      await c.write('create');
+      expect(c.pending()).not.toBeNull();
+      expect(api.create).toHaveBeenCalledTimes(1);
+      expect(c.notice()).toMatch(/unclear/);
+    }
+  });
+  it('review no. 1 (25 Dec 2026): a start that never arrived is said, and the page works on', async () => {
+    const { c, api } = await setup();
+    api.create.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await c.write('create');
+    api.receipt.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'unknown'));
+    // The center can't be read again: nothing is certain, so the lock stays.
+    api.centres.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await c.recover();
+    expect(c.pending()).not.toBeNull();
+    await c.recover();
+    expect(c.pending()).toBeNull();
+    expect(Object.keys(sessionStorage).some((k) => k.includes('s05-o.reference'))).toBe(false);
+    expect(c.notice()).toBe('It was not saved. You can do it again.');
+    expect(api.create).toHaveBeenCalledTimes(1);
+    expect(c.writable('Edit configuration inventory')).toBe(true);
+  });
+  it('review no. 1: evidence that never arrived comes back as typed and is sent on the same version', async () => {
+    const { c, api } = await setup(true, 'assessment');
+    c.fields.subject = 'Sample roof check';
+    c.fields.claimed_assessor = 'Engineer’s Office Staff 1';
+    c.fields.source = 'MDRRMO office';
+    c.note = 'Sample remark';
+    c.setResult('Ready');
+    api.evidence.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await c.write('evidence');
+    expect(c.notice()).toMatch(/unclear/);
+    expect(c.fields.subject).toBe('');
     api.receipt.mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'unknown'));
     await c.recover();
-    await c.write('create');
-    expect(c.pending()).not.toBeNull();
-    expect(api.create).toHaveBeenCalledTimes(1);
-    expect(c.notice()).toMatch(/unclear/);
+    expect(c.pending()).toBeNull();
+    expect(c.notice()).toBe('It was not saved. The evidence details you hadn’t saved are here again. Check them, then save.');
+    expect([c.fields.subject, c.fields.source, c.note, c.fields.status]).toEqual([
+      'Sample roof check',
+      'MDRRMO office',
+      'Sample remark',
+      'Ready',
+    ]);
+    expect(api.evidence).toHaveBeenCalledTimes(1);
+    await c.write('evidence');
+    expect(api.evidence).toHaveBeenCalledTimes(2);
+    expect(api.evidence.mock.calls[1][1]).toEqual(expect.objectContaining({ expected_version: 4 }));
+  });
+  it('review no. 1: what was typed is not offered again once the check finds it saved', async () => {
+    const { c, api } = await setup(true, 'rooms');
+    c.inventory.zones = [{ id: 'z1', name: 'Sample new zone', archived: false }];
+    c.inventory.rooms = [
+      { id: 'r1', zone_id: 'z1', name: 'Sample room', people: 10, accessible: 'Unknown', restrictions: '', archived: false },
+    ];
+    c.changed();
+    api.change.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+    await c.write('inventory');
+    expect(c.unsaved()).toBe(true);
+    await c.recover();
+    expect(c.notice()).toBe('Found what your last save recorded. Nothing was saved again.');
+    expect(c.unsaved()).toBe(false);
+    expect(api.change).toHaveBeenCalledTimes(1);
   });
   it('blocks mutation immediately on actual actor/context change and clears private form state', async () => {
     const { f, c, api, actor } = await setup(true, 'assessment');
@@ -308,6 +372,62 @@ describe('S05-O frozen API integration safety', () => {
     expect(c.dirty()).toBe(true);
     expect(c.notice()).toContain('are here again');
     expect(c.notice()).toContain('Someone else saved this setup meanwhile');
+  });
+  it('browser run CG5d (25 Dec 2026): a short signal loss gives back the capacity evidence typed', async () => {
+    const { f, c } = await setup(true, 'capacity');
+    c.fields.subject = 'Sample hall limit';
+    c.fields.limit = 120;
+    c.fields.source = 'Sample binder, page 2';
+    c.changed();
+    c.offline();
+    f.detectChanges();
+    expect(c.fields.subject).toBe('');
+    expect(c.notice()).toContain('are kept and come back when you reconnect');
+    c.connected();
+    await vi.waitFor(() => expect(c.busy()).toBe(false));
+    expect([c.fields.subject, c.fields.limit, c.fields.source]).toEqual(['Sample hall limit', 120, 'Sample binder, page 2']);
+    expect(c.dirty()).toBe(true);
+    expect(c.notice()).toBe('You’re back online, and the evidence details you hadn’t saved are here again. Check them, then save.');
+  });
+  it('CG5d: an assessment keeps its ticks and remark, and draft rules join what someone else saved', async () => {
+    const { c, api } = await setup(true, 'assessment');
+    c.ticks = { roof: true };
+    c.note = 'Sample remark';
+    c.policy.requirements = 'Sample requirement';
+    c.roles = 'MSWDO';
+    c.changed();
+    c.offline();
+    expect(c.policy.requirements).toBe('');
+    const now = oFixture(5);
+    now.policy!.source = 'Saved meanwhile';
+    api.get.mockResolvedValue(now);
+    c.connected();
+    await vi.waitFor(() => expect(c.busy()).toBe(false));
+    expect([c.ticks, c.note]).toEqual([{ roof: true }, 'Sample remark']);
+    expect([c.policy.requirements, c.policy.source, c.roles]).toEqual(['Sample requirement', 'Saved meanwhile', 'MSWDO']);
+    expect(c.notice()).toContain('evidence details and draft rules you hadn’t saved are here again');
+    expect(c.notice()).toContain('Someone else saved this setup meanwhile');
+  });
+  it('CG5d: someone who may no longer see staff-only details, or another person, never gets them back', async () => {
+    const { f, c, api, actor } = await setup(true, 'capacity');
+    const type = () => {
+      c.fields.source = 'Sample staff-only source';
+      c.changed();
+      c.offline();
+    };
+    type();
+    api.get.mockResolvedValueOnce({ ...oFixture(), policy: null, private_fields: 'withheld' });
+    c.connected();
+    await vi.waitFor(() => expect(c.busy()).toBe(false));
+    expect(c.fields.source).toBe('');
+    expect(c.unsaved()).toBe(false);
+    type();
+    actor.update((a) => ({ ...a, id: 'someone-else' }));
+    c.connected();
+    f.detectChanges();
+    await vi.waitFor(() => expect(c.busy()).toBe(false));
+    expect(c.fields.source).toBe('');
+    expect(c.unsaved()).toBe(false);
   });
   it('X5: another person signed in meanwhile never sees what was typed', async () => {
     const { f, c, actor } = await setup(true, 'rooms');
@@ -959,5 +1079,60 @@ describe('FI-26: "Fix in Setup" opens on the evidence to save again (live test D
     c.record.set({ ...oFixture(), evidence: [{ ...ev, withdrawn: true }] });
     f.detectChanges();
     expect(warned()).toBe(false);
+  });
+});
+
+describe('A file added with new evidence, on a weak line (review of 25 Dec 2026, no. 4)', () => {
+  const kept = 'milagros.evidence-upload.v1:/api/v1:actual-owner:viewer';
+  const upload = (uuid: string, state: string) => ({ client_uuid: uuid, state, file_id: state === 'committed' ? eid : null });
+  /** Presses Add evidence with a file chosen; `originals` is how the uploads answer. */
+  async function add(originals: Record<string, unknown>) {
+    vi.stubGlobal('crypto', {
+      randomUUID: () => '50000000-0000-4000-8000-' + String(++uuids).padStart(12, '0'),
+      subtle: { digest: async () => new Uint8Array(32).buffer },
+    });
+    const { c, api } = await setup(true, 'capacity', originals);
+    const saved = oFixture(5);
+    saved.evidence = [
+      { id: eid, version: 3, kind: 'capacity', bindings: {}, private: null, applicability: { reasons: [] } } as unknown as OEvidence,
+    ];
+    api.get.mockResolvedValue(saved);
+    const file = new File(['%PDF-'], 'Sample.pdf', { type: 'application/pdf' });
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => new ArrayBuffer(5) });
+    c.fields.subject = 'Sample hall';
+    c.file.set(file);
+    await c.write('evidence');
+    return c;
+  }
+  let uuids = 0;
+  it('a cut-off upload is remembered, and the next one cancels it first', async () => {
+    const lost = new ApiError(0, 'NETWORK', '');
+    const first = await add({ reserve: vi.fn(), transfer: vi.fn().mockRejectedValue(lost), cancel: vi.fn().mockRejectedValue(lost) });
+    expect(first.notice()).toContain('The evidence is saved, but the file didn’t attach.');
+    const note = JSON.parse(localStorage.getItem(kept)!);
+    expect(note).toEqual({ configuration_id: id, evidence_id: eid, uuid: note.uuid, sending: 0 });
+    TestBed.resetTestingModule();
+    const next = {
+      reserve: vi.fn(),
+      transfer: vi.fn(async (_t: unknown, uuid: string) => upload(uuid, 'committed')),
+      cancel: vi.fn(async (_t: unknown, uuid: string) => upload(uuid, 'closed_without_commit')),
+      link: vi.fn(),
+    };
+    const second = await add(next);
+    expect(next.cancel).toHaveBeenCalledTimes(1);
+    expect(next.cancel).toHaveBeenCalledWith(note, note.uuid);
+    expect(next.cancel.mock.invocationCallOrder[0]).toBeLessThan(next.reserve.mock.invocationCallOrder[0]);
+    expect(second.notice()).toContain('Saved with the file attached.');
+    expect(localStorage.getItem(kept)).toBeNull();
+  });
+  it('attaching without an answer is not called "didn’t attach"', async () => {
+    const c = await add({
+      reserve: vi.fn(),
+      transfer: vi.fn(async (_t: unknown, uuid: string) => upload(uuid, 'committed')),
+      cancel: vi.fn(),
+      link: vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', '')),
+    });
+    expect(c.notice()).toContain('we couldn’t confirm that the file attached');
+    expect(c.notice()).not.toContain('didn’t attach');
   });
 });
