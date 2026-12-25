@@ -39,8 +39,11 @@ export const AUDIT_RECORDS: Readonly<Record<string, string>> = {
   alert_community: 'Alert community',
   alert_membership: 'Alert community members',
   access_catalogue: 'Permission list',
+  app_content: 'App content',
   barangay: 'Barangay',
+  barangay_hall: 'Barangay hall',
   barangay_update: 'Barangay update',
+  broadcast: 'Broadcast',
   centre_profile: 'Evacuation center profile',
   centre_readiness: 'Center readiness',
   command_incident: 'Incident',
@@ -50,6 +53,7 @@ export const AUDIT_RECORDS: Readonly<Record<string, string>> = {
   coordination_contact: 'Emergency contact',
   damage_assessment: 'Damage assessment',
   damage_event: 'Damage event',
+  directory_office: 'Directory office',
   disaster: 'Disaster',
   duplicate_candidate: 'Possible duplicate',
   evacuation_access: 'Evacuation access',
@@ -58,13 +62,19 @@ export const AUDIT_RECORDS: Readonly<Record<string, string>> = {
   event: 'Event',
   family: 'Family',
   family_vulnerability: 'Family vulnerability',
+  faq: 'FAQ question',
   file: 'File',
   hotline: 'Hotline',
   household: 'Household',
   import: 'Import',
   incident: 'Incident report',
+  notification_template: 'Notification template',
+  office_hours: 'Office hours',
+  official: 'Elected official',
   payment: 'Payment',
   post: 'News post',
+  post_category: 'Category',
+  post_comment: 'Comment',
   preparedness_assessment: 'Preparedness assessment',
   privacy_request: 'Privacy request',
   problem_report: 'Problem report',
@@ -151,6 +161,16 @@ const EXACT: Readonly<Record<string, string>> = {
   'request.transition': 'Moved a request to its next status',
   'problem_report.reply': 'Replied to a problem report',
   'problem_report.close': 'Closed a problem report',
+  'problem_report.write_back': 'Resident wrote back on a problem report',
+  'privacy_request.verify': 'Checked the identity for a privacy request',
+  'privacy_request.complete': 'Completed a privacy request',
+  'privacy_request.decline': 'Declined a privacy request',
+  'office_hours.update': 'Changed the office hours',
+  'post.schedule': 'Scheduled a news post',
+  'post.unschedule': 'Took a news post off its schedule',
+  'post.publish_scheduled': 'Published a scheduled news post',
+  'comment.hide': 'Hid a comment',
+  'comment.restore': 'Showed a comment again',
   'file.upload': 'Uploaded a file',
   'file.url_issue': 'Opened a file',
   'alert.notices_retired': 'Retired old alert notices',
@@ -166,6 +186,10 @@ const VERBS: Readonly<Record<string, string>> = {
   delete: 'Deleted',
   remove: 'Removed',
   publish: 'Published',
+  archive: 'Archived',
+  hide: 'Hid',
+  discard: 'Discarded the unpublished changes to',
+  cancel: 'Cancelled',
   approve: 'Approved',
   review: 'Reviewed',
   withdraw: 'Withdrew',
@@ -197,6 +221,24 @@ export function recordLabel(entity: string): string {
   return AUDIT_RECORDS[entity] ?? sentence(words(entity));
 }
 
+/** The kinds of app content, named in their action ("app_content.banner.publish"). */
+const APP_CONTENT_KINDS: Readonly<Record<string, string>> = {
+  banner: 'home banner',
+  poster: 'pop-up poster',
+  welcome: 'welcome screen',
+  text: 'app text',
+};
+/** The record type inside a sentence: "home banner", "FAQ question". */
+function thingOf(action: string, entity: string): string {
+  const kind = entity === 'app_content' ? APP_CONTENT_KINDS[action.split('.')[1]] : undefined;
+  return (
+    kind ??
+    recordLabel(entity)
+      .toLowerCase()
+      .replace(/^faq\b/, 'FAQ')
+  );
+}
+
 /** True when the entry only records that someone looked at something (a list, a record, a file). */
 export function isView(action: string): boolean {
   const last = action.split('.').pop() ?? '';
@@ -210,7 +252,7 @@ export function actionLabel(action: string, entity: string): string {
   // Flow 4 (17 Dec 2026): the server's own setting changes ("settings.case_notice_ruling_….apply") in words.
   if (action.startsWith('settings.') && action.endsWith('.apply')) return 'Applied a settings update';
   const last = action.split('.').pop() ?? '';
-  const thing = recordLabel(entity).toLowerCase();
+  const thing = thingOf(action, entity);
   if (isView(action)) return last.endsWith('list') ? 'Viewed the ' + thing + ' list' : 'Opened ' + article(thing);
   const verb = VERBS[last];
   if (verb) return verb + ' ' + article(thing);
@@ -242,6 +284,30 @@ function subjectName(e: AuditEntry, n?: AuditNames): string {
   const a = obj(e.after),
     b = obj(e.before);
   return str(a['name']) || str(b['name']) || (e.entity_id ? (n?.people.get(e.entity_id) ?? '') : '');
+}
+
+/** Records whose entries carry their own public title: app content, Balita, the directory and the FAQ. */
+const TITLED = new Set([
+  'app_content',
+  'post',
+  'event',
+  'post_category',
+  'directory_office',
+  'official',
+  'barangay_hall',
+  'faq',
+  'notification_template',
+]);
+/** The title the entry kept ("Park Naton at dusk"), or '' (older entries, and records that have none). */
+function recordTitle(e: AuditEntry): string {
+  if (!TITLED.has(e.entity)) return '';
+  for (const side of [obj(e.after), obj(e.before)])
+    for (const o of [side, obj(side['draft']), obj(side['live'])]) {
+      const t = str(o['name']) || str(o['hall_name']) || str(o['question']) || str(o['title']) || str(o['alt']);
+      if (t) return t;
+      if (o['n']) return 'Welcome screen ' + String(o['n']);
+    }
+  return '';
 }
 
 /**
@@ -327,6 +393,18 @@ export function auditSentence(e: AuditEntry, n?: AuditNames): string {
     }
   }
   const base = actionLabel(e.action, e.entity);
+  // content-21: which banner, poster, post, event, office or question.
+  const title = recordTitle(e);
+  if (title) {
+    const thing = thingOf(e.action, e.entity);
+    if (title.toLowerCase().startsWith(thing))
+      return base.replace(new RegExp(`\\ban? ${thing}$`), () => title.charAt(0).toLowerCase() + title.slice(1));
+    return base.replace(new RegExp(`\\ban? ((?:scheduled )?${thing})\\b`), (_m, t: string) => `the ${t} “${title}”`);
+  }
+  if (e.entity === 'post_comment') {
+    const post = str(a['post_title']) || str(b['post_title']);
+    return post ? `${base} on “${post}”` : base;
+  }
   const contact = e.entity === 'coordination_contact' && e.entity_id ? n?.contacts.get(e.entity_id) : '';
   return contact ? base.replace(/\ban? emergency contact$/, 'the emergency contact ' + contact) : base;
 }
@@ -405,7 +483,7 @@ export function auditRecord(e: AuditEntry, n?: AuditNames): { text: string; link
       ? { text: title || recordLabel(e.entity), link: null, query: null }
       : { text: title || recordLabel(e.entity), link: '/access/roles', query: { id: e.entity_id } };
   }
-  return { text: recordLabel(e.entity), link: null, query: null };
+  return { text: recordTitle(e) || recordLabel(e.entity), link: null, query: null };
 }
 
 /**

@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { readOverviewQuery, undatedNote } from '../../core/list-filters';
 import { AccessService, can, canOpenRequest, canRecordPayment } from '../../core/access';
@@ -212,6 +213,13 @@ export class LivePayments {
   });
 
   constructor() {
+    // A payment found with the search at the top opens here already searched (`?q=PAY-…`, dash-07).
+    inject(ActivatedRoute)
+      .queryParamMap?.pipe(takeUntilDestroyed())
+      .subscribe((m) => {
+        const q = m.get('q');
+        if (q !== null) this.q.set(q.trim());
+      });
     // The row carries the item; the catalogue names it as residents see it. Without the catalogue the item stays.
     Promise.resolve()
       .then(() => this.api.catalogue())

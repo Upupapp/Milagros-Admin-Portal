@@ -78,6 +78,8 @@ describe('A5 office hours and branding (API mode)', () => {
     const { body, settle, text, click } = await open('sa', '/directory/office-hours');
     await settle(() => text().includes('4-day work week'));
     const card = body.querySelector('section[aria-label="4-day work week"]')!;
+    // DIR-10: the 5-day week is in use, by the offices marked for it.
+    expect(text()).toContain('Used by the offices marked "Open five days a week" in Offices & heads.');
     click('Change hours', card);
     fa.hours['standard'][0] = { day: 'Monday', open: '06:00', close: '18:00', closed: false, label: '06:00 – 18:00' };
     fa.hourVersions['standard'] += 1; // someone else saved the week (v1.1.5 week version)

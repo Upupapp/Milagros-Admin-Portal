@@ -178,6 +178,24 @@ describe('Audit log sentences (Flow 4)', () => {
     expect(auditSentence(take)).toBe('Took back a relief review assignment');
     // Roles are a record type of their own in the Record filter.
     expect(AUDIT_RECORDS['role']).toBe('Role');
+    // SUP-14: the directory, office hours and the FAQ can be filtered too.
+    for (const k of ['directory_office', 'official', 'barangay_hall', 'office_hours', 'faq', 'app_content'])
+      expect(AUDIT_RECORDS[k]).toBeTruthy();
+  });
+  it('names content, directory and support changes in plain words, with their titles (content-21, SUP-14)', () => {
+    const say = (action: string, entity: string, after: unknown = {}, before: unknown = {}) =>
+      auditSentence(entry('x', action, entity, { after, before }));
+    expect(say('app_content.banner.publish', 'app_content', { live: { alt: 'Park Naton' } })).toBe(
+      'Published the home banner “Park Naton”',
+    );
+    expect(say('app_content.welcome.edit', 'app_content', { name: 'Welcome screen 2' })).toBe('Edited welcome screen 2');
+    expect(say('app_content.banner.hide', 'app_content')).toBe('Hid a home banner');
+    expect(say('post.archive', 'post', { title: 'Coastal cleanup' })).toBe('Archived the news post “Coastal cleanup”');
+    expect(say('event.archive', 'event')).toBe('Archived an event');
+    expect(say('comment.hide', 'post_comment', { post_title: 'Coastal cleanup' })).toBe('Hid a comment on “Coastal cleanup”');
+    expect(say('office_hours.update', 'office_hours')).toBe('Changed the office hours');
+    expect(say('faq.update', 'faq', { question: 'What is Dokyu?' })).toBe('Updated the FAQ question “What is Dokyu?”');
+    expect(say('privacy_request.verify', 'privacy_request')).toBe('Checked the identity for a privacy request');
   });
   it("links to a staff member's page only while they still have an account, once every account is known", () => {
     const old = entry('o', 'staff_user.update', 'staff_user', {

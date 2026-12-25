@@ -1,12 +1,14 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { AccessService, can } from '../../core/access';
+import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS, barangaysText } from '../../core/barangays';
 import { tabByKey } from '../../core/nav';
 import { dateTime } from '../../core/dates';
 import { PageFrame } from '../page-frame';
-import { Pager, pageOf } from '../pager';
+import { Pager } from '../pager';
+import { Icon } from '../../core/ui';
+import { searchAsYouType } from '../../core/search-as-you-type';
 import { ConfirmDialog, FIELD_STYLES, LIST_STYLES, ListState } from './live-bits';
 import { Toasts } from '../../core/toast';
 import { DELIVERY_LABELS, toneOf } from '../../core/status';
@@ -182,21 +184,36 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
         </div>
       </section>
     }
+    <!-- E2E 25 Dec 2026 (dash-22): a broadcast's title opens its message here, above the list, where the form opens too. -->
+    @if (opened(); as b) {
+      <section class="card compose read" aria-labelledby="bo-h">
+        <div class="head"><h2 id="bo-h" #openedEl tabindex="-1">{{ b.title }}</h2><button type="button" class="btn small" (click)="opened.set(null)">Close</button></div>
+        <p class="msg">{{ b.body }}</p>
+        <dl class="kv">
+          <div><dt>Who gets it</dt><dd>{{ audienceText(b) }}</dd></div>
+          <div><dt>Shown under</dt><dd>{{ category(b) }}</dd></div>
+          <div><dt>Kind</dt><dd>{{ b.level === 'warning' ? 'Warning' : 'Information' }}</dd></div>
+          <div><dt>When</dt><dd>{{ whenText(b) }}</dd></div>
+          @if (b.created_by) { <div><dt>By</dt><dd>{{ b.created_by }}</dd></div> }
+        </dl>
+        @if (canSend()) { <div class="send"><button type="button" class="btn primary" (click)="copyToNew(b)">Copy to new</button></div> }
+      </section>
+    }
     <div>
       <section class="card" aria-labelledby="bc-h">
-        <div class="head"><h2 id="bc-h">Broadcasts</h2>@if (polling()) { <span class="muted" role="status">Sending… the list updates by itself.</span> }@if (canSend() && !composing()) { <button type="button" class="btn primary small new" (click)="composing.set(true)">+ New broadcast</button> }</div>
+        <div class="head"><h2 id="bc-h">Broadcasts</h2>@if (polling()) { <span class="muted" role="status">Sending… the list updates by itself.</span> }@if (canSend() && !composing()) { <button type="button" class="btn primary small new" (click)="startNew()">+ New broadcast</button> }</div>
         <app-list-state [loading]="loading() && !items().length" [error]="error()" [count]="items().length" what="broadcasts" empty="No broadcasts yet." (retry)="load()" />
         @if (items().length) {
           <div class="tablewrap"><table><caption class="sr-only">Broadcasts</caption>
-            <thead><tr><th>Notice</th><th>For</th><th>Status</th><th>When</th><th>Reached</th><th><span class="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th>Notice</th><th>For</th><th>Status</th><th>When</th><th class="reach">Reached</th><th><span class="sr-only">Actions</span></th></tr></thead>
             <tbody>
               @for (b of items(); track b.id) {
                 <tr>
-                  <td><span class="t">{{ b.title }}</span><div class="muted small">{{ category(b) }} · {{ b.level === 'warning' ? 'Warning' : 'Information' }}</div></td>
+                  <td><button type="button" class="link t" [attr.aria-pressed]="opened()?.id === b.id" (click)="openOne(b)">{{ b.title }}</button><div class="muted small">{{ category(b) }} · {{ b.level === 'warning' ? 'Warning' : 'Information' }}</div></td>
                   <td>{{ audienceText(b) }}</td>
                   <td class="nowrap"><span [class]="'pill tone-' + tone(b)">{{ phase(b) }}</span></td>
                   <td class="nowrap">{{ whenText(b) }}</td>
-                  <td>{{ reached(b) }}@if (phones(b); as ph) { <div class="muted small">Phones: {{ ph }}</div> }</td>
+                  <td class="reach">{{ reached(b) }}@if (phones(b); as ph) { <div class="muted small">Phones: {{ ph }}</div> }</td>
                   <td class="nowrap">
                     <a class="btn small" [routerLink]="['/notifications/delivery-log']" [queryParams]="{ broadcast: b.id }">Delivery log</a>
                     @if (b.status === 'Scheduled' && canSend()) { <button type="button" class="btn small danger" [disabled]="busy()" (click)="cancelling.set(b)">{{ phase(b) === 'Sending' ? 'Stop sending' : 'Cancel' }}</button> }
@@ -232,6 +249,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     .head .new { margin-left: auto; }
     .staff { display: block; margin-top: var(--s-3); }
     .head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
+    .reach { min-width: 200px; } .read h2 { overflow-wrap: anywhere; } .msg { margin: 0 0 var(--s-3); white-space: pre-line; overflow-wrap: anywhere; }
     .t { font-weight: 500; } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .edit { display: flex; flex-direction: column; gap: var(--s-1); border: 0; padding: 0; margin: 0; } .edit legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); }
@@ -256,6 +274,11 @@ export class LiveBroadcasts {
   protected readonly confirming = signal(false);
   /** The New broadcast form is open (UI audit, 21 Dec 2026: it opens from a button, not beside the list). */
   protected readonly composing = signal(false);
+  /** The broadcast whose message is open above the list. */
+  protected readonly opened = signal<Broadcast | null>(null);
+  private readonly openedEl = viewChild<ElementRef<HTMLElement>>('openedEl');
+  /** The one the "Sending" note is about: the note says Sent once it has gone out (dash-26). */
+  private noted = '';
   protected readonly cancelling = signal<Broadcast | null>(null);
   protected readonly title = signal('');
   protected readonly body = signal('');
@@ -340,6 +363,13 @@ export class LiveBroadcasts {
 
   /** Starts or stops polling: only while a broadcast is queued or sending (or due within a minute). */
   private watch() {
+    const mine = this.noted ? this.items().find((b) => b.id === this.noted) : undefined;
+    if (mine && phaseOf(mine) === 'Sent') {
+      this.noted = '';
+      this.notice.set('Sent: "' + mine.title + '". The list shows how many residents it has reached.');
+    }
+    // The opened one follows the list too (it was sent, or cancelled, meanwhile).
+    this.opened.update((o) => (o && this.items().find((b) => b.id === o.id)) ?? o);
     const active = this.items().some((b) => isActive(b));
     this.polling.set(active);
     if (!active) this.stop();
@@ -382,6 +412,43 @@ export class LiveBroadcasts {
     this.chosen.update((all) => (all.includes(b) ? all.filter((x) => x !== b) : [...all, b]));
   }
 
+  /** An empty form: nothing of the last broadcast stays, least of all a barangay ticked further down the list (dash-09). */
+  private blankForm() {
+    this.title.set('');
+    this.body.set('');
+    this.cat.set('advisories');
+    this.level.set('info');
+    this.whole.set(true);
+    this.chosen.set([]);
+    this.now.set(true);
+    this.at.set('');
+  }
+  protected startNew() {
+    this.opened.set(null);
+    this.composing.set(true);
+  }
+  protected openOne(b: Broadcast) {
+    this.composing.set(false);
+    this.opened.set(b);
+    // The panel is above the list: bring it into view and move there, so it is seen on a small screen too (dash-24).
+    setTimeout(() => {
+      const el = this.openedEl()?.nativeElement;
+      el?.focus({ preventScroll: true });
+      el?.closest('section')?.scrollIntoView?.({ block: 'nearest' });
+    });
+  }
+  /** A new broadcast with the same words and audience, to be sent now unless a time is set. */
+  protected copyToNew(b: Broadcast) {
+    this.blankForm();
+    this.title.set(b.title);
+    this.body.set(b.body);
+    this.cat.set(b.category);
+    this.level.set(b.level);
+    this.whole.set(!b.audience_barangays.length);
+    this.chosen.set([...b.audience_barangays]);
+    this.startNew();
+  }
+
   protected async send() {
     this.busy.set(true);
     this.problem.set('');
@@ -399,8 +466,8 @@ export class LiveBroadcasts {
       this.confirming.set(false);
       this.notice.set(this.now() ? 'Sending. The list shows how many residents it has reached.' : 'Scheduled for ' + this.atText() + '.');
       this.toasts.success(this.now() ? 'Sending the broadcast "' + made.title + '".' : 'Broadcast scheduled for ' + this.atText() + '.');
-      this.title.set('');
-      this.body.set('');
+      this.noted = this.now() ? made.id : '';
+      this.blankForm();
       this.composing.set(false);
       this.delay = POLL_MIN;
       // The create reply carries progress: show it and start polling from it, without reading the whole list again.
@@ -444,15 +511,22 @@ export interface DeliveryRow {
   title: string;
   barangay: string | null;
   broadcast_id: string | null;
+  /** Who it was for and the request it was about: only for staff who may open residents, from newer servers. */
+  person?: string | null;
+  reference?: string | null;
 }
+/** Rows read from the server at a time; the pager shows ten and the next read comes when they run out. */
+const LOG_READ = 100;
+const LOG_PAGE = 10;
 
 /**
- * Notifications › Delivery log (API mode): `GET /staff/delivery-log?status&broadcast_id&limit` with the summary
- * counts as filter chips. The server pages by `limit` only (newest first, up to 500), so "Show more" asks for more.
+ * Notifications › Delivery log (API mode): `GET /staff/delivery-log?status&broadcast_id&limit&cursor` with the summary
+ * counts as filter chips. The pager counts every matching row (the server's summary); the rows are read 100 at a time, newest
+ * first, with the server's cursor as the pages are turned (dash-X03).
  */
 @Component({
   selector: 'app-live-delivery-log',
-  imports: [PageFrame, ListState, RouterLink, Pager],
+  imports: [PageFrame, ListState, RouterLink, Pager, Icon],
   template: `
     <app-page-frame [tab]="tab" active="delivery-log" title="Delivery log" desc="What happened to each phone notification." [live]="true" />
     @if (broadcastId()) { <div class="did-note info" role="status">Showing one broadcast. <a [routerLink]="['/notifications/delivery-log']">Show all notifications</a></div> }
@@ -462,19 +536,23 @@ export interface DeliveryRow {
         <button type="button" class="fchip" [class.on]="!status()" (click)="setStatus('')">All · {{ total() }}</button>
         @for (k of keys; track k) { <button type="button" class="fchip" [class.on]="status() === k" (click)="setStatus(k)">{{ label(k) }} · {{ summary()[k] ?? 0 }}</button> }
       </div>
-      <app-pager [total]="rows().length" [(page)]="page" label="Pages of deliveries" />
+      @if (canFind()) {
+        <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search by resident or request number</span><input type="search" maxlength="100" placeholder="Name or request number" [value]="q()" (input)="search.typed($any($event.target).value)" (change)="search.now($any($event.target).value)" /></label>
+      }
+      <app-pager [total]="matching()" [(page)]="page" label="Pages of deliveries" />
     </div>
     <section class="card" aria-labelledby="dl-h">
       <h2 id="dl-h" class="sr-only">Deliveries</h2>
       <app-list-state [loading]="loading() && !rows().length" [error]="error()" [count]="rows().length" what="deliveries" empty="Nothing matches. Notifications show up here once they are sent." (retry)="load()" />
       @if (rows().length) {
         <div class="tablewrap"><table><caption class="sr-only">Deliveries</caption>
-          <thead><tr><th>When</th><th>Notice</th><th>Barangay</th><th>Result</th><th>How</th></tr></thead>
+          <thead><tr><th>When</th><th>Notice</th>@if (named()) { <th>Resident</th> }<th>Barangay</th><th>Result</th><th>How</th></tr></thead>
           <tbody>
-            @for (r of shown().rows; track r.id) {
+            @for (r of shown(); track r.id) {
               <tr>
                 <td class="nowrap">{{ when(r.at) }}</td>
                 <td>{{ r.title }}<div class="muted small">{{ r.broadcast_id ? 'Broadcast' : kindText(r.kind) }}</div></td>
+                @if (named()) { <td>{{ r.person || 'Not recorded' }}@if (r.reference) { <div class="muted small">{{ r.reference }}</div> }</td> }
                 <td>{{ r.barangay || 'Not recorded' }}</td>
                 <td><span [class]="'pill tone-' + tone(r.status)">{{ label(r.status) }}</span>@if (r.error) { <div class="muted small">{{ r.error }}</div> }</td>
                 <td class="nowrap">{{ r.transport === 'push' ? 'Phone' : r.transport }}{{ r.provider === 'mock' ? ' (test sender)' : '' }}</td>
@@ -482,7 +560,7 @@ export interface DeliveryRow {
             }
           </tbody>
         </table></div>
-        @if (shown().page === shown().pages - 1 && rows().length >= limit() && limit() < 500) { <button type="button" class="btn small" [disabled]="loading()" (click)="more()">{{ loading() ? 'Loading…' : 'Show more' }}</button> }
+        @if (loading() && shown().length < size) { <p class="muted" role="status">Loading…</p> }
       }
     </section>
   `,
@@ -501,22 +579,48 @@ export class LiveDeliveryLog {
   protected readonly keys = ['sent', 'no_device', 'muted', 'paused', 'failed'];
   protected readonly broadcastId = signal<string | null>(null);
   protected readonly status = signal('');
-  protected readonly limit = signal(100);
+  /** A resident's name or a whole request number: only for staff who may open the resident registry, as on the server. */
+  protected readonly canFind = computed(() => canOpenSub(this.access.current(), 'residents', 'resident-registry'));
+  protected readonly q = signal('');
+  protected readonly search = searchAsYouType((v) => {
+    if (v.trim() === this.q()) return;
+    this.q.set(v.trim());
+    // The numbers are read without a result chosen, so they follow the new words.
+    this.status.set('');
+    this.page.set(0);
+    void this.load();
+  });
+  protected readonly size = LOG_PAGE;
+  private readonly next = signal<string | null>(null);
+  private read = 0;
   protected readonly rows = signal<DeliveryRow[]>([]);
   /** QA-03 M6: ten rows a page (STYLE.md), so the log stays one scroll as it grows. */
   protected readonly page = signal(0);
-  protected readonly shown = computed(() => pageOf(this.rows(), this.page()));
+  protected readonly shown = computed(() => this.rows().slice(this.page() * LOG_PAGE, (this.page() + 1) * LOG_PAGE));
   protected readonly summary = signal<Record<string, number>>({});
   protected readonly total = computed(() => Object.values(this.summary()).reduce((a, n) => a + n, 0));
+  /** Every row that matches, read or not; once all are read, the rows themselves. */
+  protected readonly matching = computed(() => {
+    const read = this.rows().length;
+    return this.next() ? Math.max(read, this.status() ? (this.summary()[this.status()] ?? 0) : this.total()) : read;
+  });
+  /** The Resident column shows only when the server names anyone. */
+  protected readonly named = computed(() => this.rows().some((r) => !!r.person || !!r.reference));
   protected readonly loading = signal(false);
   protected readonly error = signal('');
 
   constructor() {
     const route = inject(ActivatedRoute);
     route.queryParamMap.subscribe((q) => {
+      // Another broadcast, or all of them: the result chosen for the last list is let go, so the numbers follow (dash-14).
       this.broadcastId.set(q.get('broadcast'));
+      this.status.set('');
       this.page.set(0);
       void this.load();
+    });
+    // The page turned to is past what was read: read on.
+    effect(() => {
+      if ((this.page() + 1) * LOG_PAGE > this.rows().length && this.next()) untracked(() => void this.load(this.next()));
     });
     effect(() => {
       this.access.current();
@@ -524,31 +628,42 @@ export class LiveDeliveryLog {
     });
   }
 
-  async load() {
+  /** The first rows, or the next ones after `cursor`. A reply to an older question never replaces a newer one. */
+  async load(cursor: string | null = null) {
+    if (cursor && this.loading()) return;
+    const read = ++this.read;
     this.loading.set(true);
     this.error.set('');
     try {
-      const r = await this.api.get<{ summary: Record<string, number>; items: DeliveryRow[] }>('/staff/delivery-log', {
-        query: { status: this.status() || undefined, broadcast_id: this.broadcastId() ?? undefined, limit: this.limit() },
-      });
-      this.rows.set(r.items);
+      const r = await this.api.get<{ next_cursor?: string | null; summary: Record<string, number>; items: DeliveryRow[] }>(
+        '/staff/delivery-log',
+        {
+          query: {
+            status: this.status() || undefined,
+            broadcast_id: this.broadcastId() ?? undefined,
+            q: (this.canFind() && this.q()) || undefined,
+            limit: LOG_READ,
+            cursor: cursor ?? undefined,
+          },
+        },
+      );
+      if (read !== this.read) return;
+      this.rows.update((all) => (cursor ? [...all, ...r.items] : r.items));
+      this.next.set(r.next_cursor ?? null);
       // The summary follows the filters except the status, so chips keep their counts.
       if (!this.status()) this.summary.set(r.summary);
     } catch (e) {
+      if (read !== this.read) return;
       this.rows.set([]);
+      this.next.set(null);
       this.error.set(describeError(e));
     } finally {
-      this.loading.set(false);
+      if (read === this.read) this.loading.set(false);
     }
   }
   protected setStatus(k: string) {
     this.status.set(k);
     this.page.set(0);
-    this.limit.set(100);
-    void this.load();
-  }
-  protected more() {
-    this.limit.set(Math.min(500, this.limit() + 100));
     void this.load();
   }
   protected label = (k: string) => DELIVERY_LABELS[k] ?? k;

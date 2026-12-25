@@ -227,6 +227,12 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     await vi.advanceTimersByTimeAsync(POLL_MAX * 2);
     expect(oneGets()).toBe(after);
     expect(text()).not.toContain('the list updates by itself');
+    // dash-26: the green bar says it is sent. dash-22: the title opens what was sent. dash-09: a new one starts empty.
+    expect(text()).toContain('Sent: "Water interruption".');
+    click('Water interruption');
+    expect(text()).toContain('No water in Tawad from 1 to 5 PM.');
+    click('+ New broadcast');
+    expect(body.querySelector<HTMLInputElement>('form input[type=text], .card input[type=text]')!.value).toBe('');
   });
 
   it('while one is sending, re-reads only that one with its own GET, not the list or the finished and later ones', async () => {
@@ -298,14 +304,29 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     const { body, settle, text, click } = await open('/notifications/broadcasts');
     await settle(() => text().includes('Town fiesta'));
     expect(text()).toContain('Not sent yet');
+    click('Town fiesta'); // its panel stays open beside the cancel
     click('Cancel');
     expect(body.querySelector('[role=alertdialog] .btn.danger')).not.toBeNull();
     click('Cancel broadcast', '[role=alertdialog] button');
     await settle(() => text().includes('The broadcast is cancelled.'));
     expect(body.querySelector('td .pill')!.textContent!.trim()).toBe('Cancelled');
+    expect(body.querySelector('.read')!.textContent).not.toContain('Goes out');
+    // dash-22: Copy to new fills the form with the words and the audience, to be sent now.
+    click('Copy to new');
+    expect(body.querySelector('.read')).toBeNull();
+    click('Send broadcast');
+    click('Send now', '[role=alertdialog] button');
+    await settle(() => api.calls.some((c) => c.path === '/staff/broadcasts' && c.method === 'POST'));
+    expect(api.calls.find((c) => c.path === '/staff/broadcasts' && c.method === 'POST')!.body).toEqual({
+      title: 'Town fiesta',
+      body: 'Parade at 8 AM.',
+      category: 'events',
+      level: 'info',
+      audience_barangays: ['Tawad'],
+    });
   });
 
-  it('pages the delivery log ten rows at a time, and asks for more only from the last page (QA-03 M6)', async () => {
+  it('pages the whole delivery log ten rows at a time, reads on with the cursor, and finds a resident (QA-03 M6, dash-X03)', async () => {
     const row = (i: number) => ({
       id: 'd' + i,
       at: '2026-11-17T0' + (i % 10) + ':00:00Z',
@@ -318,26 +339,49 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
       barangay: 'Tawad',
       broadcast_id: null,
     });
+    // As the server: 230 rows, 100 a read, with its cursor; the resident and the request number are named (dash-X03).
     api.on((c) => {
       if (c.path !== '/staff/delivery-log') return undefined;
-      const limit = Number(new URLSearchParams(c.search).get('limit') ?? 100);
-      return { status: 200, body: { summary: { sent: 230 }, items: Array.from({ length: Math.min(limit, 230) }, (_, i) => row(i)) } };
+      const q = new URLSearchParams(c.search);
+      const from = Number(q.get('cursor') ?? 0),
+        limit = Number(q.get('limit') ?? 100);
+      const all = q.get('q')
+        ? [{ ...row(7), person: 'Sample Resident 07', reference: 'DOK-2026-0007' }]
+        : Array.from({ length: 230 }, (_, i) => row(i));
+      const items = all.slice(from, from + limit);
+      return {
+        status: 200,
+        body: {
+          summary: { sent: all.length },
+          total: all.length,
+          next_cursor: from + limit < all.length ? String(from + limit) : null,
+          items,
+        },
+      };
     }, true);
+    const reads = () => api.calls.filter((c) => c.path === '/staff/delivery-log').map((c) => new URLSearchParams(c.search));
     const { settle, text, click, body } = await open('/notifications/delivery-log');
     await settle(() => text().includes('Sample notice 0'));
     expect(body.querySelectorAll('tbody tr').length).toBe(10);
-    expect(text()).toContain('1–10 of 100');
+    expect(text()).toContain('1–10 of 230');
     expect(text()).not.toContain('Show more');
+    const before = reads().length;
+    for (let i = 0; i < 9; i++) click('Next');
+    expect(text()).toContain('91–100 of 230');
+    expect(reads().length).toBe(before); // still inside the first read
     click('Next');
-    expect(text()).toContain('11–20 of 100');
-    expect(text()).toContain('Sample notice 10');
-    for (let i = 0; i < 8; i++) click('Next');
-    expect(text()).toContain('91–100 of 100');
-    click('Show more');
-    await settle(() => text().includes('of 200'));
-    expect(new URLSearchParams(api.calls.filter((c) => c.path === '/staff/delivery-log').at(-1)!.search).get('limit')).toBe('200');
+    await settle(() => text().includes('Sample notice 100'));
+    expect(text()).toContain('101–110 of 230');
+    expect(reads().at(-1)!.get('cursor')).toBe('100');
     click('Sent to a phone · 230');
-    await settle(() => text().includes('1–10 of'));
+    await settle(() => text().includes('1–10 of 230'));
+    const box = body.querySelector<HTMLInputElement>('app-live-delivery-log .search input')!;
+    box.value = 'Sample Resident 07';
+    box.dispatchEvent(new Event('change'));
+    await settle(() => text().includes('DOK-2026-0007'));
+    expect(reads().at(-1)!.get('q')).toBe('Sample Resident 07');
+    expect(reads().at(-1)!.get('status')).toBeNull();
+    expect(body.querySelector('thead')!.textContent).toContain('Resident');
   });
 
   it('filters the delivery log by result and by broadcast', async () => {
@@ -348,8 +392,12 @@ describe('A5 broadcasts and delivery log (API mode)', () => {
     expect(new URLSearchParams(api.calls.filter((c) => c.path === '/staff/delivery-log').at(-1)!.search).get('broadcast_id')).toBe(
       'bc-old',
     );
+    // dash-14: a result chosen for one broadcast is let go when all notifications are shown.
+    click('No phone · 0');
+    await settle(() => !text().includes('Water interruption'));
     click('Show all notifications', 'a');
     await settle(() => text().includes('Released'));
+    expect(text()).toContain('Water interruption');
     click('No phone · 1');
     await settle(() => !text().includes('Water interruption'));
     expect(new URLSearchParams(api.calls.filter((c) => c.path === '/staff/delivery-log').at(-1)!.search).get('status')).toBe('no_device');

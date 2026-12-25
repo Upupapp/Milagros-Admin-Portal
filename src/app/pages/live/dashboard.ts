@@ -290,7 +290,10 @@ export class LiveDashboard {
     const dm = c('dokyu', 'mark_to_release'),
       tm = c('tulong', 'mark_to_release'),
       cmd = c('sakuna', 'command_active'),
-      leg = c('sakuna', 'open_incidents');
+      older = c('sakuna', 'open_incidents');
+    // The server sends the command figure only to people who may see those incidents. Without it, a 0 from the older app
+    // alone would say that nothing is open when the person just can't see it (dash-15), so the tile is left out.
+    const leg = cmd || (older && older.value > 0) ? older : null;
     return [
       tile(
         'Registered residents',

@@ -1,4 +1,5 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, Injector, computed, inject, signal } from '@angular/core';
+import { ApiClient } from './api-client';
 import { AccessService, apiHiddenPage, can, canOpenSub } from './access';
 import { feesInServices, hiddenInNav } from './guards';
 import { BARANGAYS, barangayName } from './barangays';
@@ -15,6 +16,7 @@ import { canOpenSakunaFaq } from './sakuna-groups';
 import { FAQ_ITEMS } from './sakuna-faq';
 import { sidebarPlace } from './resident-groups';
 import { num } from './money';
+import { noticeLinkOpens } from './staff-notices-api';
 
 const RECENT_KEY = 'searches.v2';
 export const TYPE_LABEL: Record<ResultType, string> = {
@@ -33,6 +35,49 @@ const ALSO_KNOWN_AS: Record<string, string> = { 'dokyu/services-catalogue': 'Req
 /** Actions on pages that have their own component rather than a PageConfig. */
 const EXTRA_ACTIONS: Record<string, string> = { 'access/admin-users': 'Invite an admin', 'access/permissions': "Edit a person's access" };
 
+/** One hit of `GET /staff/search`. */
+interface ServerHit {
+  type: string;
+  title: string;
+  subtitle: string;
+  icon: string;
+  link: string;
+  open: string | null;
+  score?: number;
+}
+/** How long typing pauses before the server is asked. */
+export const RECORDS_PAUSE = 300;
+/** The server's own limits: 1 to 100 characters. One letter alone would only list everything. */
+const RECORDS_MIN = 2,
+  RECORDS_MAX = 100;
+
+/**
+ * A record the server found, as a result that opens it (E2E 25 Dec 2026, dash-07). Its link names the list and `open` the
+ * record; here they become the record's own page. A payment has none, so Transactions opens already searched for it.
+ */
+export function recordHit(h: ServerHit): Hit {
+  const open = h.open ?? '';
+  const own: Record<string, string[]> = {
+    '/residents/resident-registry': ['/residents/resident', open],
+    '/dokyu/request-queue': ['/requests', 'dokyu', open],
+    '/tulong/applications': ['/requests', 'tulong', open],
+    '/balita/balita-posts': ['/balita/balita-posts', open],
+  };
+  const page = open ? own[h.link] : undefined;
+  // A post's id says nothing to anyone; the other numbers are the ones staff read.
+  const ref = h.link === '/balita/balita-posts' ? '' : open;
+  return {
+    type: 'record',
+    title: h.title,
+    subtitle: [h.subtitle, ref].filter(Boolean).join(' · '),
+    text: '',
+    icon: h.icon,
+    link: page ?? [h.link],
+    params: page || !open ? undefined : h.link === '/payments/transactions' ? { q: open } : { open },
+    score: h.score ?? 0,
+  };
+}
+
 /** Builds the search index from what the current person can open, and searches it. */
 @Injectable({ providedIn: 'root' })
 export class SearchService {
@@ -47,7 +92,7 @@ export class SearchService {
    * Every findable thing, for this person only. Rebuilt when their access or the data changes. An API build indexes only
    * what is live (owner, 23 Nov 2026: sample data is never passed off as live): pages, the services and programs a grant
    * names, the server's admin users and the barangays. The portal's sample rows, cards and page actions are the
-   * sample-data build's only; the server has no search across records yet.
+   * sample-data build's only; its records come from the server's own search (`askRecords`).
    */
   private readonly entries = computed<Entry[]>(() => {
     const me = this.access.current();
@@ -206,8 +251,60 @@ export class SearchService {
 
   private readonly indexed = computed(() => index(this.entries()));
 
+  private readonly injector = inject(Injector);
+  /** What the server found, for which words and which person; null until it answers. */
+  private readonly found = signal<{ q: string; person: string; hits: Hit[] } | null>(null);
+  /** The records are being asked for, and whether the last ask failed (the pages found stay either way). */
+  readonly asking = signal(false);
+  readonly recordsFailed = signal(false);
+  private pause: ReturnType<typeof setTimeout> | undefined;
+  private ask = 0;
+
   search(query: string): Hit[] {
-    return search(this.indexed(), query);
+    return [...search(this.indexed(), query), ...this.records(query)];
+  }
+  /** The first few under the search box: pages first, with room kept for the records found. */
+  suggest(query: string, n = 6): Hit[] {
+    const pages = search(this.indexed(), query),
+      records = this.records(query);
+    return [...pages.slice(0, Math.max(n - records.length, Math.ceil(n / 2))), ...records].slice(0, n);
+  }
+  private records(query: string): Hit[] {
+    const f = this.found();
+    return f && f.q === query.trim() && f.person === this.access.current().id ? f.hits : [];
+  }
+
+  /**
+   * API builds: asks the server for the residents, requests, payments and posts that match, once typing pauses. It returns
+   * only what this person may open. When it fails, the pages found are still shown.
+   */
+  askRecords(query: string) {
+    if (this.access.mode !== 'api') return;
+    clearTimeout(this.pause);
+    const n = ++this.ask,
+      q = query.trim(),
+      person = this.access.current().id;
+    this.recordsFailed.set(false);
+    const had = this.found();
+    if (q.length < RECORDS_MIN || q.length > RECORDS_MAX || (had?.q === q && had.person === person)) {
+      this.asking.set(false);
+      return;
+    }
+    this.asking.set(true);
+    this.pause = setTimeout(async () => {
+      try {
+        const r = await this.injector.get(ApiClient).get<{ items: ServerHit[] }>('/staff/search', { query: { q, limit: 50 } });
+        if (n !== this.ask) return;
+        const me = this.access.current();
+        // Pages and services are already found here; a link this person can't open is never offered.
+        const hits = r.items.filter((h) => h.type === 'record' && noticeLinkOpens(me, h.link, 'api')).map(recordHit);
+        this.found.set({ q, person, hits });
+      } catch {
+        if (n === this.ask) this.recordsFailed.set(true);
+      } finally {
+        if (n === this.ask) this.asking.set(false);
+      }
+    }, RECORDS_PAUSE);
   }
 
   suggestion(query: string): string {

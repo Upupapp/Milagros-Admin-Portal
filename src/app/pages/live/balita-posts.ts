@@ -141,7 +141,8 @@ const flatDays = (d: readonly number[]) => d.length > 1 && d.every((v) => v === 
           <p class="note bad" role="alert">Could not load posts. {{ postsError() }}</p>
           <button type="button" class="btn small" (click)="reload()">Try again</button>
         } @else if (!rows().length) {
-          @if (anyF()) { <p class="say">No posts match these filters.</p><button type="button" class="btn small" (click)="clear()">Clear filters</button> }
+          @if (onlySearch()) { <p class="say">No posts match your search.</p><button type="button" class="btn small" (click)="clear()">Clear search</button> }
+          @else if (narrowed()) { <p class="say">No posts match these filters.</p><button type="button" class="btn small" (click)="clear()">Clear filters</button> }
           @else { <p class="say">No posts yet.@if (canWrite()) { <a class="link" routerLink="/balita/balita-posts/new">Write the first one.</a> }</p> }
         } @else {
           <ul class="rows">
@@ -317,6 +318,9 @@ export class BalitaPosts {
   protected readonly f = signal<BalitaFilters>(this.fromQuery(this.route.snapshot.queryParamMap));
   protected readonly q = signal(this.f().q);
   protected readonly anyF = computed(() => anyFilter(this.f()));
+  /** The list itself is also narrowed by the search and the status tab, so an empty one is not "No posts yet" (content-25). */
+  protected readonly narrowed = computed(() => this.anyF() || this.f().status !== 'All' || !!this.f().q.trim());
+  protected readonly onlySearch = computed(() => !this.anyF() && this.f().status === 'All' && !!this.f().q.trim());
 
   private readonly summary = signal<BalitaSummary | null>(null);
   protected readonly summaryState = signal<'loading' | 'ok' | 'error'>('loading');

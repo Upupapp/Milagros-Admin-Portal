@@ -623,3 +623,19 @@ describe('Dokyu for staff', () => {
         expect(fillRemark(s.text, dokyu)).not.toContain('application');
   });
 });
+
+describe('Transactions opened from the search', () => {
+  it('starts already searched for the payment (dash-07)', async () => {
+    const payments = vi.fn().mockResolvedValue({ items: [], total: 0 });
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        paramMap: new BehaviorSubject(convertToParamMap({})),
+        queryParamMap: new BehaviorSubject(convertToParamMap({ q: 'PAY-2026-0001' })),
+      },
+    });
+    const t = mount(LivePayments, treasurer, { payments });
+    t.tick();
+    await until(() => payments.mock.calls.length > 0, t.tick);
+    expect(JSON.stringify(payments.mock.calls.at(-1))).toContain('PAY-2026-0001');
+  });
+});

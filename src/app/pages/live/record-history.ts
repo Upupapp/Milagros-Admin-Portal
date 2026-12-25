@@ -71,7 +71,19 @@ const LABELS: Record<string, string> = {
   refund_ref: 'Refund no.',
   or_number: 'Official Receipt no.',
   ref: 'Payment no.',
+  alt: 'Description',
+  line_a: 'First line',
+  line_b: 'Second line',
+  link: 'When tapped',
+  tab: 'App tab',
+  audience: 'Shown to',
+  sort: 'Order',
+  shown: 'Shown in the app',
+  hours_note: 'Hours note',
+  post_title: 'Post',
 };
+/** Pictures are kept by an ID that says nothing: the change says only that one was added, changed or taken off. */
+const PICTURE = /(^|_)(photo|image)_file_id$/;
 const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
@@ -117,6 +129,23 @@ function canonical(v: unknown): string {
   return JSON.stringify(sort(v));
 }
 
+/**
+ * App content keeps its words in `live` and `draft` copies: a change to one is told field by field (content-21). Where
+ * the entry did not keep the copy before it, each field says only what it became.
+ */
+function copyChanges(k: 'live' | 'draft', before: unknown, after: unknown): Change[] {
+  const a = obj(after);
+  if (!Object.keys(a).length)
+    return k === 'draft' && Object.keys(obj(before)).length
+      ? [{ label: 'Unpublished changes', before: '', after: '', note: 'Discarded' }]
+      : [];
+  if (Object.keys(obj(before)).length) return changedFields({ before, after });
+  return changedFields({ before: Object.fromEntries(Object.keys(a).map((x) => [x, null])), after }).map((c) => ({
+    ...c,
+    note: c.note ?? c.after,
+  }));
+}
+
 /** What a change did, field by field: the top-level fields whose value differs before and after. */
 export function changedFields(e: Pick<AuditEntry, 'before' | 'after'>): Change[] {
   const b = obj(e.before),
@@ -125,9 +154,20 @@ export function changedFields(e: Pick<AuditEntry, 'before' | 'after'>): Change[]
   const out: Change[] = [];
   for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) {
     if (QUIET.has(k) || canonical(b[k] ?? null) === canonical(a[k] ?? null)) continue;
+    if (k === 'live' || k === 'draft') {
+      out.push(...copyChanges(k, b[k], a[k]));
+      continue;
+    }
     const label = LABELS[k] ?? plainKey(k.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase());
-    const before = valueWords(k, b[k]),
-      after = valueWords(k, a[k]);
+    if (PICTURE.test(k)) {
+      out.push({ label: 'Picture', before: '', after: '', note: !a[k] ? 'Taken off' : b[k] ? 'Changed' : 'Added' });
+      continue;
+    }
+    // The server counts a banner's place from 0; the portal's Order starts at 1.
+    const place = k === 'sort' && ('live' in a || 'alt' in a) ? 1 : 0;
+    const said = (v: unknown) => valueWords(k, place && typeof v === 'number' ? v + place : v);
+    const before = said(b[k]),
+      after = said(a[k]);
     // The same sections before and after: say which sections had pages or actions changed, not the same list twice.
     const note =
       before === after && (k === 'tabs' || k === 'grant')

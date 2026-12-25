@@ -338,7 +338,7 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
     delete b['expected_version'];
     if (ev !== undefined && ev !== x.version) return envelope(409, 'VERSION_CONFLICT', 'Someone else changed this; reload it');
     if (!verb && c.method === 'DELETE') {
-      const no = need(spec.write);
+      const no = need(spec.col === 'banners' ? spec.publish : spec.write); // as the server: app content is deleted with Publish
       if (no) return no;
       rows.splice(rows.indexOf(x), 1);
       return { status: 204, body: undefined };
@@ -368,7 +368,7 @@ export function fakeContent(api: ReturnType<typeof fakeBackend>) {
         if (verb === 'reinstate') Object.assign(x, { status: 'Active', suspended_reason: null });
         if (verb === 'reissue') Object.assign(x, { generation: Number(x['generation']) + 1 });
       } else {
-        const no = need(spec.publish);
+        const no = need(verb === 'discard' ? spec.write : spec.publish);
         if (no) return no;
         if (verb === 'publish') {
           if (spec.col === 'banners')

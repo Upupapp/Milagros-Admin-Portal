@@ -5,7 +5,7 @@ import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { tabByKey } from '../../core/nav';
 import { load, save } from '../../core/persist';
 import { StaffNoticesApi } from '../../core/staff-notices-api';
-import { StaffWorkItem, StaffWorkQueue, WorkCard, cardFromServer, workKey } from '../../core/work-items';
+import { StaffWorkItem, StaffWorkQueue, WorkCard, cardFromServer, staffTotal, workKey } from '../../core/work-items';
 import { NoticeTabs, tabFromAddress } from '../notice-tabs';
 import { PageFrame } from '../page-frame';
 import { SystemNotices } from '../system-notices';
@@ -23,7 +23,7 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
   template: `
     <app-page-frame [tab]="tab" active="my-work-queue" title="My work queue" [live]="true"
       desc="Records waiting for an action from you." />
-    <app-notice-tabs [(tab)]="view" [waiting]="result()?.total ?? null" [unread]="notices.summary()?.unread ?? 0">
+    <app-notice-tabs [(tab)]="view" [waiting]="waiting()" [unread]="notices.summary()?.unread ?? 0">
       @if (view() === 'work') {
         @if (allowed() && !denied() && result()) { <app-live-updates [fresh]="freshText()" [checkedAt]="checkedAt()" [failing]="stale()" (seen)="markSeen()" /> }
         <!-- One row (owner, 17 Dec 2026): the tabs, then the board's search and filters, then Refresh. -->
@@ -35,7 +35,7 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
       <section id="np-work" role="tabpanel" aria-labelledby="nt-work" class="stack panel" [attr.aria-busy]="loading()">
         <h2 id="work-heading" class="sr-only">Waiting for action</h2>
         <!-- The count is on the tab; said once more for screen readers. -->
-        @if (allowed() && !denied() && result(); as queue) { <p class="sr-only" role="status">{{ queue.total }} waiting</p> }
+        @if (allowed() && !denied() && result(); as queue) { <p class="sr-only" role="status">{{ waiting() }} waiting</p> }
         @if (!allowed() || denied()) {
           <p class="note warn" role="status">Your current access does not include this queue. No records are displayed.</p>
         } @else if (loading()) {
@@ -44,6 +44,9 @@ export type { StaffWorkItem, StaffWorkQueue } from '../../core/work-items';
           <p class="note bad" role="alert">{{ error() }}</p>
           <p>No saved queue is shown. Use Refresh queue to try again.</p>
         } @else if (result(); as queue) {
+          @if (access.scopeFilter() !== 'ALL') {
+            <p class="note warn">Header barangay selection: {{ access.scopeFilter() }}. This selection does not filter the records shown here.</p>
+          }
           <!-- Owner (18 Dec 2026): the lanes, search and filters stay when nothing is waiting; each empty lane says so. -->
           @if (!queue.items.length) { <p class="sr-only">Nothing is waiting on an action available to you.</p> }
           <app-work-board [cards]="cards()" [isNew]="isNewCard" [lastVisit]="lastVisit()" [barOutside]="true" />
@@ -65,13 +68,18 @@ export class LiveWorkQueue {
   /** The board below, whose filter bar sits on the tabs row. */
   protected readonly board = viewChild(WorkBoard);
   private readonly api = inject(ApiClient);
-  private readonly access = inject(AccessService);
+  protected readonly access = inject(AccessService);
   readonly tab = tabByKey('dashboard')!;
   readonly allowed = computed(() => !!this.access.signedIn() && canOpenSub(this.access.current(), 'dashboard', 'my-work-queue'));
   readonly loading = signal(false);
   readonly error = signal('');
   readonly denied = signal(false);
   readonly result = signal<StaffWorkQueue | null>(null);
+  /** The records waiting for staff; one that waits for the resident is listed but not counted (dash-16). */
+  readonly waiting = computed(() => {
+    const q = this.result();
+    return q ? staffTotal(q) : null;
+  });
   readonly notices = inject(StaffNoticesApi);
   /** Which tab shows (`?tab=system` opens System notices). */
   readonly view = tabFromAddress();

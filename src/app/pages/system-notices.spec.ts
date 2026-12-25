@@ -238,6 +238,8 @@ describe('which notice links are shown', () => {
     expect(open('/residents/resident-registry')).toBe(true);
     expect(open('/residents/resident-registry?imported=true')).toBe(true);
     expect(open('/access/permissions')).toBe(false);
+    // content-20: the notice about new comments opens the post.
+    expect(open('/balita/balita-posts/post-1', 'api', { ...person, superAdmin: true })).toBe(true);
     expect(open(null)).toBe(false);
     expect(open('https://example.test/x')).toBe(false);
     expect(open('//evil.test/residents/resident-registry')).toBe(false);

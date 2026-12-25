@@ -9,7 +9,7 @@ import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { STAFF_ME } from '../../../testing/staff-me.fixtures';
 import { until } from '../../../testing/until';
-import { holderWords, setRoleHolderNames } from './admin-areas';
+import { A5_AREAS, holderWords, setRoleHolderNames } from './admin-areas';
 
 describe('A5 admin lists from the server (API mode)', () => {
   let api: ReturnType<typeof fakeBackend>;
@@ -209,6 +209,96 @@ describe('A5 admin lists from the server (API mode)', () => {
     await settle(() => text().includes('Marked as verified.'));
     expect(calls('/staff/privacy-requests/pr1/verify', 'POST')[0].body).toMatchObject({ note: 'PhilSys ID shown at the counter.' });
     expect(fa.db['privacy'][0].status).toBe('Under Verification');
+  });
+
+  it('says what a refused office field is beside Save, asks for no key, and has no empty Status column (DIR-01, 07, 08, 09)', async () => {
+    const { body, settle, text, click, type } = await open('sa', '/directory/offices-and-heads');
+    await settle(() => text().includes("Mayor's Office"));
+    expect([...body.querySelectorAll('main th')].map((h) => h.textContent!.trim())).not.toContain('Status');
+    api.on(
+      (c) =>
+        c.path === '/staff/directory/offices' && c.method === 'POST'
+          ? envelope(400, 'VALIDATION_FAILED', 'x', { details: [{ path: '/phone', message: 'digits, spaces, +, - or ()' }] })
+          : undefined,
+      true,
+    );
+    click('New office');
+    type('Office name', 'TEST Office of Samples');
+    type('Phone', 'abc phone');
+    click('Save');
+    await settle(() => !!body.querySelector('.side .notice.bad'));
+    expect(body.querySelector('.side .notice.bad')!.textContent!.trim()).toBe('Phone: digits, spaces, +, - or ().');
+    expect(calls('/staff/directory/offices', 'POST')[0].body).not.toHaveProperty('key');
+    const hours = A5_AREAS['halls'].facts.find((f) => f.label === 'Hours')!;
+    expect(hours.value({ id: 'h', hours_note: null })).toBe('Not yet available');
+  });
+
+  it('FAQ: a section comes from the list or is added, a repeated question is stopped, and every tab has its count (IMP-02, 03)', async () => {
+    const { body, settle, text, click, type } = await open('sa', '/support/help-and-faq');
+    await settle(() => text().includes('Can I pay with GCash?'));
+    expect(text()).toContain('Published · 1');
+    expect(text()).toContain('Draft · 1');
+    click('New question');
+    const options = [...body.querySelectorAll('.side select')[0].querySelectorAll('option')].map((o) => o.textContent!.trim());
+    expect(options).toEqual(['Choose a section', 'Accounts', 'Payments', 'Add a new section']);
+    const save = () => [...body.querySelectorAll<HTMLButtonElement>('.side button')].find((b) => b.textContent!.trim() === 'Save')!;
+    type('Section', '+new');
+    type('New section', 'accounts');
+    expect(text()).toContain('New section: this section is already in the list. Choose it there.');
+    type('New section', 'Directory');
+    type('Question', 'can I pay with gcash?');
+    type('Answer', 'A synthetic answer.');
+    expect(text()).toContain('Question: this question is already here. Edit that one instead.');
+    expect(save().disabled).toBe(true);
+    type('Question', 'Where is the office?');
+    click('Save');
+    await settle(() => text().includes('The question was added.'));
+    expect(calls('/staff/faq', 'POST')[0].body).toMatchObject({ section: 'Directory', question: 'Where is the office?' });
+  });
+
+  it('privacy requests: notes in the history, Decline before the identity check, a dialog per kind, and what a deletion kept (SUP-06, 07, 08, IMP-06, desk-X04)', async () => {
+    const base = fa.db['privacy'][0];
+    Object.assign(base, {
+      history: [{ status: 'Under Verification', by: 'Staff', at: '2026-10-02T00:00:00Z', note: 'Checked at the counter' }],
+    });
+    fa.db['privacy'].push(
+      { ...base, id: 'pr2', ref: 'DP-2026-0002', type: 'delete', status: 'Under Verification' },
+      {
+        ...base,
+        id: 'pr3',
+        ref: 'DP-2026-0003',
+        type: 'delete',
+        status: 'Released',
+        erasure: {
+          erased: { notifications: 3 },
+          kept: [
+            { record: 'payments', label: 'Payments', count: 2, reason: 'Kept until 1 Jan 2030 under the retention rule' },
+            { record: 'relief_accountability', label: 'relief_accountability', count: 1, reason: 'require an approved retention policy' },
+          ],
+        },
+      },
+    );
+    const { body, settle, text, click } = await open('sa', '/support/privacy-requests');
+    await settle(() => text().includes('DP-2026-0003'));
+    expect(text()).toContain('Pending Review · 1');
+    click('DP-2026-0001');
+    expect(text()).toContain('Under Verification: Checked at the counter');
+    expect(text()).not.toContain('Kept, and why');
+    click('Decline');
+    expect(body.querySelector('[role=alertdialog]')).toBeTruthy();
+    click('Cancel', '[role=alertdialog] button');
+    click('DP-2026-0002');
+    click('Complete');
+    expect(body.querySelector('[role=alertdialog]')!.textContent).toContain('no longer sign in and gets no alert, so tell them before');
+    click('Cancel', '[role=alertdialog] button');
+    click('DP-2026-0003');
+    expect(text()).toContain('Notifications: 3');
+    expect(text()).toContain('Payments (2): Kept until 1 Jan 2030 under the retention rule');
+    expect(text()).toContain('Relief records (1): Kept: the LGU has no deletion rule for it yet');
+    const complete = A5_AREAS['privacy'].actions.find((a) => a.verb === 'complete')!;
+    const say = complete.confirm as (x: ContentItem) => string;
+    expect(say({ id: 'a', type: 'access' })).toContain('prepares a copy');
+    expect(say({ id: 'a', type: 'access' })).not.toContain('closed');
   });
 
   it('shows barangays read-only, without the reference-data note (FE-16)', async () => {

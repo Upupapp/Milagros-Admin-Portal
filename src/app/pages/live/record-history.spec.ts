@@ -34,6 +34,20 @@ describe('Record history: what a change did, field by field (owner, 18 Dec 2026)
     expect(valueWords('scope', 'lgu')).toBe('Whole LGU');
     expect(valueWords('office_access', [{}, {}])).toBe('Set in 2 Sakuna sections');
   });
+  it('tells an app content edit field by field, and a picture as added, changed or taken off (content-21)', () => {
+    expect(
+      changedFields({
+        before: { live: { line_a: 'Hamos', line_b: 'po', photo_file_id: 'f1' }, status: 'Live', sort: 0 },
+        after: { live: { line_a: 'Tuloy', line_b: 'po', photo_file_id: null }, status: 'Live', sort: 1 },
+      }).map((c) => c.label + ': ' + (c.note ?? c.before + ' → ' + c.after)),
+    ).toEqual(['First line: Hamos → Tuloy', 'Picture: Taken off', 'Order: 1 → 2']);
+    // An older entry kept no copy from before the edit: only what each field became.
+    expect(changedFields({ before: { draft: null }, after: { draft: { line_a: 'Tuloy' } } })[0]).toMatchObject({
+      label: 'First line',
+      note: 'Tuloy',
+    });
+    expect(changedFields({ before: { draft: { line_a: 'Tuloy' } }, after: { draft: null } })[0].note).toBe('Discarded');
+  });
   it('has nothing to show when the entry kept no before or after', () => {
     expect(changedFields({ before: undefined, after: { name: 'x' } })).toEqual([]);
   });

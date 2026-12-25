@@ -154,6 +154,9 @@ describe('access model', () => {
       // Close is a problem-report action only: Help & FAQ keeps View and Reply.
       expect(g.items['Help & FAQ'], key).toEqual(['View', 'Reply']);
     }
+    // dash-03 (25 Dec 2026): support work reaches their queue and bell, and nothing else on the dashboard opens.
+    for (const key of ['information', 'information-staff', 'dpo'])
+      expect(roleByKey(key)!.grant['dashboard']?.items['My work queue'], key).toEqual(['View']);
     // The MIO staff still do not publish.
     expect(roleByKey('information-staff')!.grant['balita'].items['Balita posts']).toEqual(['View', 'Write']);
     // MSWDO staff approve and reject Tulong and Dokyu; nothing else changes for them, and other offices' staff still do not.
