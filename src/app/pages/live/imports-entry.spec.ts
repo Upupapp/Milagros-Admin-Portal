@@ -9,7 +9,7 @@ import { AccessService, Person } from '../../core/access';
 import { Import, ImportsApi } from '../../core/imports-api';
 import { ResidentsApi } from '../../core/residents-api';
 import { RequestDetail, ServicesApi } from '../../core/services-api';
-import { importGuard } from './import-kinds';
+import { IMPORT_KINDS, importGuard } from './import-kinds';
 import { ImportedRecord } from './imported-record';
 import { ImportsPage } from './imports-page';
 import { DokyuQueueBoard } from '../board/dokyu-queue-board';
@@ -366,5 +366,12 @@ describe('Historical imports: entry points, guard and labels', () => {
     expect(linkResident).toHaveBeenCalledWith('r-1', 2, 'acc-9');
     expect(linked).toHaveLength(1);
     expect(text(el)).not.toContain('Not linked to a resident yet.');
+  });
+});
+
+describe('what to know before a file is imported (CI-6, 25 Dec 2026)', () => {
+  it('says how to keep two families, and two people with one name, apart', () => {
+    expect(IMPORT_KINDS.residents.description).toContain('If barangays reuse the same numbers, import one barangay at a time.');
+    expect(IMPORT_KINDS.evacuees.description).toContain('Fill in each person’s date of birth');
   });
 });

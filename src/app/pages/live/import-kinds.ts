@@ -34,7 +34,7 @@ export const IMPORT_KINDS: Record<ImportKind, ImportKindConfig> = {
     title: 'Residents',
     groupBy: 'household_no',
     description:
-      'People already on a barangay or office list. One row per person; rows with the same household number become one household.',
+      'People already on a barangay or office list. One row per person; rows with the same household number become one household. If barangays reuse the same numbers, import one barangay at a time.',
     records: {
       label: 'See imported residents in the registry',
       link: '/residents/resident-registry',
@@ -73,7 +73,8 @@ export const IMPORT_KINDS: Record<ImportKind, ImportKindConfig> = {
     kind: 'evacuees',
     title: 'Evacuee list from the Pre-Disaster Profile form',
     needsDisaster: true,
-    description: 'Families and people from the LGU Pre-Disaster Profile form, for one disaster.',
+    description:
+      'Families and people from the LGU Pre-Disaster Profile form, for one disaster. Fill in each person’s date of birth: without it, two people with the same name are taken for one.',
   },
 };
 
