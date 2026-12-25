@@ -268,6 +268,26 @@ describe('normal arrival frozen contract state', () => {
     expect(model.conflict()).toBe(true);
     expect(api.draft).toHaveBeenCalledTimes(1);
   });
+  it('FA-3 (25 Dec 2026): someone else’s turned-off account stops the rooms, never the family on screen', async () => {
+    const { model, api } = await setup();
+    const off = () => new ApiError(403, 'EVAC_ACCOUNT_BLOCKED', 'Current account is blocked');
+    model.chooseMember('member', true);
+    api.options.mockRejectedValueOnce(off());
+    await model.options();
+    expect(model.context()?.family_name).toBe('Generated family');
+    expect(model.selected()).toEqual(['member']);
+    expect(model.error()).toBe(
+      'The rooms can’t be read right now: someone at one of the centers has a resident account that was turned off. Ask the Super Admin to reopen the pair settled as Same person in Duplicate accounts, or to check the household records.',
+    );
+    await model.options();
+    expect(model.error()).toBe('');
+    expect(model.context()?.centres).toHaveLength(1);
+    // The family's own account, or the person's access: nothing of the family stays on screen.
+    api.current.mockRejectedValueOnce(off());
+    await model.options();
+    expect(model.context()).toBeNull();
+    expect(model.error()).toContain('A resident account in these family records is turned off or missing');
+  });
   it('CI-1 (25 Dec 2026): a lost save is let go only once the server has nothing of it and the family was read again', async () => {
     const { model, api, storage, data } = await setup();
     await choose(model);

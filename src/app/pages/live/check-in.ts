@@ -488,6 +488,10 @@ export class CheckInPage {
     const why = [...blockingReasons(o.reasons), ...rooms.flatMap((r) => r.why)];
     return checkInReason(why[0] ?? 'READINESS_CONFIGURATION_REQUIRED');
   });
+  /** The rooms couldn't be read for the people ticked (a weak signal, or a refusal), which isn't "No room can take them". */
+  readonly roomsUnread = computed(
+    () => this.picked().length > 0 && !!this.centreId() && !this.reading() && !this.recording() && !this.room() && !this.noRoom(),
+  );
   /**
    * FI-6: when no room here can take them, the other centers whose rooms can (approved, with room, and giving the help
    * they need), most free places first. Each is a center this person may check families in at. S6.10: when someone
@@ -1215,7 +1219,12 @@ export class CheckInPage {
     if (gap) return this.problem.set(gap);
     if (!this.centreId()) return this.problem.set('Before you record: choose the center.');
     const room = this.room()?.id;
-    if (!room) return this.problem.set(this.noRoom() || ROOMS_READING);
+    if (!room) {
+      const why = this.noRoom();
+      // The last reading failed, so they are read again: "still being read" stayed there for good on a weak signal.
+      if (this.roomsUnread()) this.checkRooms();
+      return this.problem.set(why || ROOMS_READING);
+    }
     const epoch = this.epoch,
       id = this.aggregateId(),
       people = [...this.picked()],

@@ -1163,6 +1163,56 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     });
   });
 
+  describe('the rooms can’t be read (25 Dec 2026)', () => {
+    let fault: ApiError | null;
+    beforeEach(() => {
+      const real = api.arrivals.options.getMockImplementation()!;
+      api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
+        if (fault) throw fault;
+        return real(id, ids);
+      });
+    });
+    const choice = () => el().querySelector<HTMLOptionElement>('select[name=ci-room] option')!.text;
+
+    it('FA-3: someone else’s turned-off account at a center keeps this family on screen, and says whose it is', async () => {
+      fault = new ApiError(403, 'EVAC_ACCOUNT_BLOCKED', 'Current account is blocked');
+      await openFamily();
+      page.tick('juan', true);
+      await shows('someone at one of the centers has a resident account that was turned off');
+      expect(el().querySelector('#ci-family')!.textContent).toBe('Sample family');
+      expect(page.picked()).toEqual(['juan']);
+      expect(choice()).toBe('The rooms couldn’t be read');
+      expect(text()).not.toContain('No room can take them');
+      fault = null;
+      button('Check again')!.click();
+      await ready();
+      expect(page.picked()).toEqual(['juan']);
+      expect(text()).not.toContain('turned off');
+      expect(button('Check again')).toBeUndefined();
+    });
+    it('a weak signal: Record arrival reads them again, instead of saying for good that they are being read', async () => {
+      fault = new ApiError(0, 'NETWORK', 'Network error');
+      await openFamily();
+      page.tick('juan', true);
+      await until(() => page.roomsUnread() && choice() === 'The rooms couldn’t be read', tick);
+      page.noneNeeds.set(true);
+      page.chooseCheck('Barangay ID shown');
+      page.inPerson.set(true);
+      fault = null;
+      await page.record();
+      expect(page.problem()).toBe('The rooms are still being read. Try again in a moment.');
+      await ready();
+      expect(page.problem()).toBe('');
+      expect(api.arrivals.draft).not.toHaveBeenCalled();
+      // "In this room" was ticked while no room showed: it is asked again.
+      expect(page.inPerson()).toBe(false);
+      page.inPerson.set(true);
+      await page.record();
+      await shows('Sample checked in');
+      expect(api.arrivals.arrive).toHaveBeenCalledOnce();
+    });
+  });
+
   describe('FA-4 (25 Dec 2026): what stops a new family is said before Record arrival, not after it', () => {
     /** The hall as the server has it while needs are unknown: only that reason, with the limits and counts beside it. */
     function hallWith(change: object, room: object = {}, gym?: object) {

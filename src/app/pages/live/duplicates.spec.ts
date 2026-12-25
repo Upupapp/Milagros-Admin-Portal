@@ -400,6 +400,25 @@ describe('canonical duplicate review and write recovery', () => {
 });
 
 /** E2E 11 Dec 2026: "Match 100 · Same name, date of birth and barangay" beside two different names, after a rename. */
+describe('settling a pair as the same person', () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+  it('FA-3 (25 Dec 2026): says to wait while the second account’s family is inside a center, which it would stop for everyone', async () => {
+    const s = setup();
+    await review(s);
+    s.page.asking.set('same');
+    s.fixture.detectChanges();
+    const words = document.querySelector('[role=alertdialog]')!.textContent!.replace(/\s+/g, ' ');
+    expect(words).toContain('Confirm same person');
+    expect(words).toContain("If the second account's family is inside an evacuation center now, settle this pair after they have left.");
+    s.page.asking.set('different');
+    s.fixture.detectChanges();
+    expect(document.querySelector('[role=alertdialog]')!.textContent).not.toContain('inside an evacuation center');
+  });
+});
+
 describe('a pair whose residents changed their details since it was flagged', () => {
   afterEach(() => {
     sessionStorage.clear();

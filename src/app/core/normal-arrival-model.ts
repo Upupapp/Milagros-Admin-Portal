@@ -563,6 +563,23 @@ export class NormalArrivalModel {
     )
       throw new ApiError(409, 'ARRIVAL_OPTIONS_MISMATCH', 'Destination options no longer match this exact selection.');
   }
+  /**
+   * FA-3 (25 Dec 2026): the rooms come with every center's head count, so one family inside whose resident account was turned
+   * off refuses the whole list. The family on screen was read a moment before, so it is never the one meant: it stays, and
+   * the page says whose account it is about instead of blaming its records.
+   */
+  private async readOptions(ids: string[], cursor?: string) {
+    try {
+      return await this.api.options(this.aggregate, ids, cursor, this.controller.signal);
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'EVAC_ACCOUNT_BLOCKED') throw e;
+      throw new ApiError(
+        409,
+        'ARRIVAL_ROOMS_ACCOUNT_BLOCKED',
+        'The rooms can’t be read right now: someone at one of the centers has a resident account that was turned off. Ask the Super Admin to reopen the pair settled as Same person in Duplicate accounts, or to check the household records.',
+      );
+    }
+  }
   async options(more = false) {
     if (this.locked() || !this.selected().length) return;
     const epoch = this.epoch,
@@ -571,12 +588,7 @@ export class NormalArrivalModel {
     this.unchanged.set(false);
     try {
       const raw = await this.api.current(this.aggregate, this.controller.signal),
-        o = await this.api.options(
-          this.aggregate,
-          ids,
-          more ? (this.optionPage?.next_cursor ?? undefined) : undefined,
-          this.controller.signal,
-        );
+        o = await this.readOptions(ids, more ? (this.optionPage?.next_cursor ?? undefined) : undefined);
       if (epoch !== this.epoch) return;
       this.checkCurrent(raw);
       this.checkOptions(o, raw, ids);
