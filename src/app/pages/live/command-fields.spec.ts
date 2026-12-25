@@ -4,7 +4,14 @@ import { AccessService } from '../../core/access';
 import { CommandApi } from '../../core/command-api';
 import { OriginalViewer } from '../../core/original-viewer';
 import { CommandClosure, CommandFields } from '../../core/command-api';
-import { CommandClosureSummary, CommandFieldsEditor, CommandFieldsSummary, queuePeople, queueWaiting } from './command-fields';
+import {
+  CommandClosureSummary,
+  CommandFieldsEditor,
+  CommandFieldsSummary,
+  queuePeople,
+  queueWaiting,
+  sinceDispatch,
+} from './command-fields';
 
 /** QA-04 M7: the Validate and closure review screens show a report as fields staff read, never as stored data. */
 describe('command report summaries', () => {
@@ -125,5 +132,34 @@ describe('DR-17: people and waiting time on a queue row', () => {
     expect(queueWaiting({ phase: 'received', created_at: at(3 * 24 * 60) }, now)!.text).toBe('waiting 3 days');
     expect(queueWaiting({ phase: 'validated', created_at: at(120), triage: { recorded_at: at(15) } }, now)!.text).toBe('waiting 15 min');
     expect(queueWaiting({ phase: 'dispatched', created_at: at(120) }, now)).toBeNull();
+  });
+  it('CMD-3 (25 Dec 2026): a team that was sent and has posted nothing shows since when', () => {
+    const now = Date.parse('2026-12-24T10:00:00Z');
+    const line = (phase: string, min: number) => {
+      const at = new Date(now - min * 60_000).toISOString();
+      return { phase, message: '', occurred_at: at, recorded_at: at } as never;
+    };
+    const wait = (phase: string, ...public_updates: never[]) =>
+      queueWaiting({ phase, created_at: '2026-12-24T01:00:00Z', public_updates }, now);
+    const sent = [line('received', 90), line('validated', 60), line('dispatched', 40)];
+    expect(wait('dispatched', ...sent)).toEqual({ text: 'sent 40 min ago, no update yet', minutes: 40 });
+    // A handover asked for meanwhile is no update of the team; a team called back and sent again counts from the second time.
+    expect(wait('dispatched', ...sent, line('dispatched', 5))!.minutes).toBe(40);
+    expect(wait('dispatched', ...sent, line('validated', 20), line('dispatched', 3))!.text).toBe('sent 3 min ago, no update yet');
+    // Without that line nothing is said, nor once the team posted something.
+    expect(wait('dispatched')).toBeNull();
+    expect(wait('dispatched', line('validated', 60))).toBeNull();
+    expect(wait('responding', ...sent, line('responding', 10))).toBeNull();
+  });
+  it('CMD-6 (25 Dec 2026): the team updates count from the last time a team was sent, as the server counts them', () => {
+    const line = (phase: string, kind?: string) =>
+      ({ phase, message: '', occurred_at: '', recorded_at: '', ...(kind ? { kind } : {}) }) as never;
+    const first = [line('received'), line('dispatched'), line('responding', 'en_route'), line('responding', 'arrived')];
+    expect(sinceDispatch({ public_updates: first })).toEqual(['en_route', 'arrived']);
+    // Closed, reopened and a team sent again: nothing was posted yet. A line of a handover names no kind.
+    const again = [...first, line('closed'), line('received'), line('dispatched')];
+    expect(sinceDispatch({ public_updates: again })).toEqual([]);
+    expect(sinceDispatch({ public_updates: [...again, line('responding'), line('responding', 'en_route')] })).toEqual(['en_route']);
+    expect(sinceDispatch({})).toEqual([]);
   });
 });

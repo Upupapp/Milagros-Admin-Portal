@@ -56,6 +56,17 @@ function setup(view = 'intake') {
   fixture.detectChanges();
   return { page: fixture.componentInstance, fixture, current, api };
 }
+/**
+ * A server with these reports, oldest first, a page at a time. An older one doesn't know `open_only` and sends the closed
+ * ones too.
+ */
+const queueServer = (all: CommandCase[], older = false) =>
+  vi.fn().mockImplementation(async (q: { phase?: string; open_only?: string; cursor?: string; limit?: number }) => {
+    const rows = all.filter((x) => (q.phase ? x.phase === q.phase : older || !q.open_only || x.phase !== 'closed')),
+      from = Number(q.cursor ?? 0),
+      to = from + (q.limit ?? 25);
+    return { items: rows.slice(from, to), next_cursor: to < rows.length ? String(to) : null };
+  });
 describe('S03 protected command state', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => {
@@ -431,9 +442,9 @@ describe('P1-PRE-05 command queue and overview auto-refresh', () => {
     page.liveCheckedAt.set('2000-01-01T00:00:00Z');
     return page.poll();
   };
-  async function open(view: string, list: ReturnType<typeof vi.fn>) {
+  async function open(view: string, list: ReturnType<typeof vi.fn>, more: object = {}) {
     const s = setup(view);
-    Object.assign(s.api, { list });
+    Object.assign(s.api, { list, ...more });
     s.api.context.mockResolvedValue({ offices: [{ id: 'office', name: 'Sample office' }], barangays: [] });
     s.current.set(person(['View']));
     s.fixture.detectChanges();
@@ -453,7 +464,7 @@ describe('P1-PRE-05 command queue and overview auto-refresh', () => {
     page.search.set('synthetic');
     list.mockResolvedValueOnce({ items: [c('a'), c('b', 'validated'), c('n')], next_cursor: null });
     expect(await tick(page)).toBe(true);
-    expect(list.mock.calls.at(-1)![0]).toEqual({ phase: undefined, event_id: undefined, cursor: undefined });
+    expect(list.mock.calls.at(-1)![0]).toEqual({ open_only: 'true' });
     expect(ids(page.cases())).toEqual(['a', 'b', 'n']);
     expect(page.cases()[1].phase).toBe('validated');
     expect(page.arrivalIds().has('n')).toBe(true);
@@ -545,17 +556,95 @@ describe('P1-PRE-05 command queue and overview auto-refresh', () => {
     expect(page.cases()).toHaveLength(80);
     expect(page.freshText()).toBe('');
   });
-  it('S2.33: a queue past the page cap lists what it read and keeps Load more for the rest', async () => {
-    const list = vi.fn().mockImplementation(async ({ cursor }: { cursor?: string }) => {
-      const n = cursor ? Number(cursor) : 0;
-      return { items: [c('x' + n)], next_cursor: String(n + 1) };
-    });
+  it('S2.33: a phase’s queue past the page cap lists what it read and keeps Load more for the rest', async () => {
+    const all = rows(300),
+      list = queueServer(all);
     const { page } = await open('queue', list);
+    page.setPhase('received');
     await vi.waitFor(() => expect(page.tailTooLong()).toBe(true));
     // The first page and the ten pages the look walked, with no row twice; Load more goes on from the next page.
-    expect(page.cases()).toHaveLength(11);
-    expect(new Set(ids(page.cases())).size).toBe(11);
-    expect(page.caseCursor()).toBe('11');
+    expect(new Set(ids(page.cases())).size).toBe(275);
+    expect(page.cases()).toHaveLength(275);
+    expect(page.caseCursor()).toBe('275');
+    // Not watched while its newest reports are missing...
+    const calls = list.mock.calls.length;
+    await tick(page);
+    expect(list.mock.calls.length).toBe(calls);
+    // ...and watched again once it is loaded to its end (CMD-2, 25 Dec 2026).
+    await page.loadCases(true);
+    expect(page.caseCursor()).toBeNull();
+    all.push(c('sos'));
+    for (let i = 0; i < 3; i++) await tick(page);
+    expect(ids(page.arrivals())).toEqual(['sos']);
+    expect(page.tailTooLong()).toBe(false);
+  });
+  const closed = (n: number) => Array.from({ length: n }, (_, i) => c('k' + i, 'closed'));
+  it('CMD-2: behind 300 closed reports a new SOS is on the list and counts as new; only open reports are asked for', async () => {
+    const all = [...closed(300), ...rows(3)],
+      list = queueServer(all),
+      overview = vi.fn().mockResolvedValue({ phases: { received: 3, closed: 300 } });
+    const { page } = await open('queue', list, { overview });
+    await vi.waitFor(() => expect(page.queueNumbers()).toBe('3 open · 300 closed'));
+    expect(list.mock.calls[0][0]).toEqual({ open_only: 'true' });
+    expect(ids(page.cases())).toEqual(['r0', 'r1', 'r2']);
+    all.push(c('sos'));
+    await tick(page);
+    expect(ids(page.arrivals())).toEqual(['sos']);
+    expect(page.queueNumbers()).toBe('4 open · 300 closed');
+    expect(page.tailTooLong()).toBe(false);
+    // The totals in the banner and the Phase box are read again when the list changed.
+    await vi.waitFor(() => expect(overview).toHaveBeenCalledTimes(2));
+  });
+  it('CMD-2: on an older server, which sends the closed ones first, the open reports are read one phase at a time', async () => {
+    const all = [...closed(300), ...rows(2), c('v', 'validated')],
+      list = queueServer(all, true);
+    const { page } = await open('queue', list);
+    await vi.waitFor(() => expect(page.queueNumbers()).toBe('3 open'));
+    expect(ids(page.cases())).toEqual(['r0', 'r1', 'v']);
+    expect(page.tailTooLong()).toBe(false);
+    // The first read is a look: nothing is new.
+    expect(page.arrivals()).toEqual([]);
+    all.push(c('sos'));
+    await tick(page);
+    expect(ids(page.arrivals())).toEqual(['sos']);
+    expect(page.queueNumbers()).toBe('4 open');
+  });
+  it('CMD-2: read phase by phase, a report sent back a step between two reads stays listed and doesn’t ring again', async () => {
+    const back = c('r1', 'responding'),
+      all = [...closed(300), c('r0'), back],
+      list = queueServer(all, true);
+    const { page } = await open('queue', list);
+    await vi.waitFor(() => expect(page.queueNumbers()).toBe('2 open'));
+    all.pop();
+    await tick(page);
+    expect(ids(page.cases())).toEqual(['r0', 'r1']);
+    all.push(back);
+    await tick(page);
+    expect(page.arrivals()).toEqual([]);
+    // Closed for good, it goes with the second read it is missing from.
+    all.pop();
+    await tick(page);
+    await tick(page);
+    expect(ids(page.cases())).toEqual(['r0']);
+  });
+  it('CMD-2: when the rest of a long list can’t be read at first, no number is said, and the next refresh finishes the look', async () => {
+    const first = rows(25),
+      at = (id: string, created_at: string) => ({ ...c(id), created_at }) as CommandCase;
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ items: first, next_cursor: 'p2' })
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+    const { page } = await open('queue', list);
+    await vi.waitFor(() => expect(page.liveFailing()).toBe(true));
+    expect(page.queueNumbers()).toBe('Reading the list…');
+    list.mockResolvedValueOnce({ items: first, next_cursor: 'p2' }).mockResolvedValueOnce({
+      items: [at('old', '2000-01-01T00:00:00Z'), at('new', '2999-01-01T00:00:00Z')],
+      next_cursor: null,
+    });
+    await tick(page);
+    expect(page.queueNumbers()).toBe('27 open');
+    // Only the one reported after the look is new.
+    expect(ids(page.arrivals())).toEqual(['new']);
   });
   it('runs one queue read at a time and does not read again straight after a look (QA item 2)', async () => {
     let release!: (v: unknown) => void;
@@ -576,9 +665,12 @@ describe('P1-PRE-05 command queue and overview auto-refresh', () => {
     expect(list).toHaveBeenCalledTimes(4);
   });
   it('stops watching a queue longer than the page cap and says so', async () => {
-    const list = vi.fn().mockResolvedValue({ items: [c('x')], next_cursor: 'more' });
+    // More reports wait for validation than ten pages of 50 hold.
+    const list = queueServer(rows(600));
     const { page } = await open('queue', list);
-    expect(page.tailTooLong()).toBe(true);
+    await vi.waitFor(() => expect(page.tailTooLong()).toBe(true));
+    expect(page.cases()).toHaveLength(500);
+    expect(page.firstPart()).toBe(false);
     const calls = list.mock.calls.length;
     await tick(page);
     expect(list.mock.calls.length).toBe(calls);
@@ -670,14 +762,24 @@ describe('AC 1.3 office assignment hint on the incident queue', () => {
       malware_scan: 'sample',
     },
   };
-  async function render(offices: number, items: CommandCase[] = []) {
+  async function render(offices: number, items: CommandCase[] = [], view = 'queue') {
     const current = signal(person(['View'])),
       hint = officeHint({ offices, extra: null });
+    const totals = {
+      phases: {},
+      scope: { office_ids: [], barangay_ids: [], event_ids: null },
+      resources: null,
+      centres: null,
+      stock: null,
+      advisory_coverage: null,
+      dependencies: [],
+    };
     const api = {
       context: vi.fn().mockResolvedValue(context),
       events: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
       list: vi.fn().mockResolvedValue({ items, next_cursor: null }),
       legacy: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+      ...(view === 'command' ? { overview: vi.fn().mockResolvedValue(totals) } : {}),
     };
     TestBed.configureTestingModule({
       imports: [LiveCommandPage],
@@ -686,16 +788,18 @@ describe('AC 1.3 office assignment hint on the incident queue', () => {
         { provide: AccessService, useValue: { current, signedIn: current, viewingAs: () => false, mode: 'api' } },
         { provide: CommandApi, useValue: api },
         hint.provider,
-        { provide: ActivatedRoute, useValue: { snapshot: { data: { view: 'queue' } }, paramMap: of(convertToParamMap({})) } },
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { view } }, paramMap: of(convertToParamMap({})) } },
       ],
     });
     const fixture = TestBed.createComponent(LiveCommandPage);
-    const text = () => (fixture.nativeElement as HTMLElement).textContent!;
+    const el = fixture.nativeElement as HTMLElement;
+    const drawn = () => {
+      if (view === 'command') return !!el.querySelector('app-command-overview');
+      if (view === 'resources') return el.textContent!.includes('No response teams or assets');
+      return api.list.mock.calls.length > 0 && el.textContent!.includes(items.length ? 'IR-2026-0010' : 'No open reports');
+    };
     await until(
-      () =>
-        api.list.mock.calls.length > 0 &&
-        !fixture.componentInstance.busy() &&
-        text().includes(items.length ? 'IR-2026-0010' : 'No matching incidents'),
+      () => !fixture.componentInstance.busy() && drawn(),
       () => fixture.detectChanges(),
     );
     if (!items.length) await settleHint(fixture, hint.asked);
@@ -722,6 +826,19 @@ describe('AC 1.3 office assignment hint on the incident queue', () => {
   it('is not on a queue that has incidents', async () => {
     const { fixture } = await render(0, [incident]);
     expect(hintText(fixture)).toBe('');
+  });
+  it('25 Dec 2026: the overview’s 0 incidents and the empty Resources list are explained too', async () => {
+    const overview = (await render(0, [], 'command')).fixture,
+      el = overview.nativeElement as HTMLElement;
+    expect(hintText(overview)).toContain('Why does it say 0 incidents? The count shows only records from the offices assigned to you');
+    // It stands above the figures.
+    const figures = el.querySelector('app-command-overview')!;
+    expect(figures.compareDocumentPosition(el.querySelector('.assignment-hint')!)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    TestBed.resetTestingModule();
+    const teams = (await render(0, [], 'resources')).fixture;
+    expect(hintText(teams)).toContain('Why is this list empty? This list shows only records from the offices assigned to you');
+    TestBed.resetTestingModule();
+    expect(hintText((await render(1, [], 'command')).fixture)).toBe('');
   });
 });
 describe('Final-QA L-1, L-3, L-4 and L-6 on command pages', () => {
@@ -1073,6 +1190,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     ready = '#cl-disaster-now',
     extra: object = {},
     scope: Person['scope'] = 'lgu',
+    address: object = {},
   ) {
     localStorage.clear();
     const current = signal<Person>({
@@ -1107,7 +1225,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         {
           provide: ActivatedRoute,
           useValue: {
-            snapshot: { data: { view } },
+            snapshot: { data: { view }, ...address },
             paramMap: of(convertToParamMap(['queue', 'resources'].includes(view) ? {} : { id: 'a' })),
           },
         },
@@ -1261,6 +1379,48 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     el.querySelector<HTMLButtonElement>('button[aria-label="Close without saving"]')!.click();
     fixture.detectChanges();
     expect(heads(el)).toContain('What was reported');
+  });
+  it('CMD-5 (25 Dec 2026): while a team is out, new facts go to Response as an Update, never through calling it off', async () => {
+    const card = async (phase: string, actions: string[]) => {
+      TestBed.resetTestingModule();
+      const { el } = await render(actions, caseAt(phase, null)),
+        box = el.querySelector('.fixcta');
+      return {
+        text: box?.textContent ?? '',
+        link: box?.querySelector('a.btn')?.getAttribute('href') ?? '',
+        buttons: box?.querySelectorAll('button').length,
+      };
+    };
+    for (const phase of ['dispatched', 'responding']) {
+      const { text, link, buttons } = await card(phase, ['View', 'Edit', 'Respond']);
+      expect(text).toContain('Radio the team, then post it as an Update.');
+      expect(link).toBe('/sakuna/command-and-response/response/a?action=update');
+      expect(buttons).toBe(0);
+    }
+    // Without the right to post, the words alone.
+    expect(await card('responding', ['View', 'Edit'])).toMatchObject({ text: expect.stringContaining('Radio the team'), link: '' });
+    expect((await card('closure_review', ['View', 'Edit', 'Close'])).text).toBe('');
+    expect((await card('closed', ['View', 'Edit'])).text).toBe('');
+    const closed = await card('closed', ['View', 'Edit', 'Close']);
+    expect(closed.text).toContain('To correct it, reopen it first.');
+    expect(closed.link).toBe('/sakuna/command-and-response/closure-review/a');
+  });
+  it('CMD-5: opened from there, Response has Update chosen, not the usual next one, and posts nothing by itself', async () => {
+    const queryParamMap = convertToParamMap({ action: 'update' }),
+      response = vi.fn(),
+      left = { id: 'h1', action: 'response:en_route', source: 'Sample', occurred_at: '2026-11-09T00:00:00Z' },
+      history = vi.fn().mockResolvedValue({ items: [left], next_cursor: null }),
+      extra = { response, history };
+    const { page, fixture } = await render(['View', 'Respond'], caseAt('responding', null), 'response', '#cl-people', extra, 'lgu', {
+      queryParamMap,
+    });
+    await until(
+      () => page.history().length === 1,
+      () => fixture.detectChanges(),
+    );
+    expect(page.nextResponseAction()).toBe('arrived');
+    expect(page.response().action).toBe('update');
+    expect(response).not.toHaveBeenCalled();
   });
   it('Timeline A (16 Dec 2026): Timeline swaps the steps for one plain list of events, and Back returns to them', async () => {
     const { fixture, el, api } = await render(['View', 'Edit'], caseAt('received', null));
@@ -1553,6 +1713,8 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       expect(page.closure().followup_owner_person_id).toBe(STAFF_ID);
       expect(page.typed.dirty()).toBe(true);
       expect(field().querySelector('.tname')!.textContent).toContain('MDRRMO Staff 3');
+      // CMD-3 (25 Dec 2026): nothing tells them but a call.
+      expect(field().textContent).toContain('The portal doesn’t message this person. Call them.');
       expect(field().textContent).not.toContain(STAFF_ID);
       expect(field().querySelector('input')).toBeNull();
       // Refused by the server: in red with the reason, and Change offers the others.
@@ -1577,8 +1739,10 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       fixture.detectChanges();
       expect(page.closure().followup_owner_person_id).toBe(STAFF_ID);
       expect(page.typed.dirty()).toBe(true);
+      expect(field().textContent).toContain('Call them.');
       press('I will follow it up');
       expect(page.closure().followup_owner_person_id).toBe('staff');
+      expect(field().textContent).not.toContain('Call them.');
       press('Try the names again');
       expect(responders).toHaveBeenCalledTimes(2);
     });
@@ -1601,6 +1765,7 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
         () => fixture.detectChanges(),
       );
       expect(who().textContent).not.toContain(STAFF_ID);
+      expect(who().textContent).toContain('MDRRMO Staff 3. The portal doesn’t message this person. Call them.');
     });
   });
   describe('live run L2.5 (25 Dec 2026): who must review the closure is said once, in plain words', () => {
@@ -1790,6 +1955,80 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     fixture.detectChanges();
     expect(shown()).toBe(1);
   });
+  describe('CMD-2 (25 Dec 2026): a newer server leaves the closed reports out of the queue', () => {
+    const c = (n: number, phase: string) => ({ ...caseAt(phase, null), id: 'q' + n, ref: 'IR-2026-00' + n }) as unknown as CommandCase;
+    const twelve = Array.from({ length: 12 }, (_, i) => c(50 + i, 'closed'));
+    const open = async (list: ReturnType<typeof vi.fn>, phases: Record<string, number>) => {
+      const overview = vi.fn().mockResolvedValue({ phases });
+      const s = await render(['View'], caseAt('received', null), 'queue', '.blist', { list, overview });
+      const card = () => s.el.querySelector('section[aria-labelledby="cq-h"]')!;
+      return {
+        ...s,
+        card,
+        shown: () => s.el.querySelectorAll('.blist tbody button.rowpick').length,
+        line: () => s.el.querySelector('.blist tr.qsep th')?.textContent ?? '',
+        press: (label: string) =>
+          Array.from(card().querySelectorAll<HTMLButtonElement>('button'))
+            .find((b) => b.textContent!.trim() === label)!
+            .click(),
+        when: (ready: () => boolean) => until(ready, () => s.fixture.detectChanges()),
+      };
+    };
+    it('the closed line counts them, and Show reads them', async () => {
+      const list = queueServer([...twelve, c(10, 'received'), c(11, 'validated')]);
+      const { page, el, shown, line, press, when } = await open(list, { received: 1, validated: 1, closed: 12 });
+      await when(() => line().includes('Closed reports · 12'));
+      expect(shown()).toBe(2);
+      expect(el.querySelector('#cq-h .bnote')!.textContent).toBe('2 open · 12 closed');
+      expect(list.mock.calls.some(([q]) => q.phase === 'closed')).toBe(false);
+      press('Show');
+      await when(() => shown() === 12);
+      press('Show more closed reports');
+      await when(() => shown() === 14);
+      press('Hide');
+      await when(() => shown() === 2);
+      page.search.set('IR-2026-0050');
+      await when(() => shown() === 1);
+    });
+    it('a search looks in them too, and says when it could not', async () => {
+      const server = queueServer([...twelve, c(10, 'received')]);
+      let down = true;
+      const list = vi.fn().mockImplementation(async (q: { phase?: string }) => {
+        if (down && q.phase === 'closed') throw new ApiError(0, 'NETWORK', 'offline');
+        return server(q);
+      });
+      const { page, card, shown, line, press, when } = await open(list, { received: 1, closed: 12 });
+      page.search.set('IR-2026-0050');
+      await when(() => line().includes('They could not be read, so this search left them out.'));
+      expect(card().textContent).toContain('No open report matches.');
+      down = false;
+      press('Try again');
+      await when(() => shown() === 1);
+      expect(card().textContent).not.toContain('No open report matches.');
+    });
+    it('with no open report the queue says so; more closed ones than are read here open in Incident reports', async () => {
+      const list = queueServer([]);
+      const { page, el, card, line, when } = await open(list, { closed: 620 });
+      const link = () => el.querySelector('.blist tr.qsep a');
+      await when(() => !!link());
+      expect(card().textContent).toContain('No open reports in the offices and barangays you can see.');
+      expect(line()).toContain('Closed reports · 620');
+      expect(link()!.getAttribute('href')).toBe('/sakuna/incident-reports?phase=closed');
+      page.search.set('IR-2026-0050');
+      await when(() => line().includes('This search didn’t look in them.'));
+      expect(list.mock.calls.some(([q]) => q.phase === 'closed')).toBe(false);
+    });
+    it('a list too long to read whole says the newest are missing and offers the ones waiting for validation', async () => {
+      const { page, card, press, when } = await open(queueServer([c(10, 'received'), c(11, 'validated')]), { received: 1, validated: 1 });
+      const note = () => card().querySelector('.note.warn')?.textContent ?? '';
+      page.tailTooLong.set(true);
+      await when(() => note().includes('The newest reports are not on this list.'));
+      press('Show reports waiting for validation');
+      await when(() => page.phase() === 'received' && !page.busy());
+      expect(page.cases().map((x) => x.phase)).toEqual(['received']);
+      expect(note()).toBe('');
+    });
+  });
   it('H1.10 (25 Dec 2026): a team in use links the incident that holds it, and See its history goes to the history, newest first', async () => {
     const event = (id: string, action: string, incident?: [string, string]) => ({
       id,
@@ -1881,9 +2120,30 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     next.detectChanges();
     // Live run (23 Dec 2026): with the team out, the step reads as done, and the note is on that card.
     expect(el.querySelector('section.stepdone .did-note[role="status"]')!.textContent).toBe(
-      'Incident report IR-2026-0010 dispatched. The team’s updates are posted under Response.',
+      'Incident report IR-2026-0010 dispatched. The portal doesn’t message the team: call or radio the team lead now. Its updates are posted under Response.',
     );
     expect(el.textContent).not.toContain(said);
+    // CMD-3: the note asks for the call, so the card doesn't ask a second time.
+    expect(el.textContent!.match(/call or radio/g)).toHaveLength(1);
+  });
+  it('CMD-3 (25 Dec 2026): opened again, Dispatch asks to call the team until its first update', async () => {
+    const out = { ...caseAt('dispatched', null), active_assignment_id: 'as1' } as unknown as CommandCase;
+    const sent = { id: 'as1', state: 'active', lead_person_id: 'p7', instructions: '', resources: [], created_at: '2026-11-09T00:00:00Z' };
+    const { fixture, el, page } = await render(['View', 'Dispatch'], out, 'dispatch', 'section.stepdone', {
+      assignments: vi.fn().mockResolvedValue({ items: [sent], next_cursor: null }),
+      resources: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
+    });
+    const card = () => el.querySelector('section.stepdone')!.textContent!;
+    expect(card()).toContain('The portal doesn’t message the team: call or radio the team lead now.');
+    // By name where this page knows it already.
+    page.people.set({ 'office|p7': 'MDRRMO Staff 7' });
+    await until(
+      () => card().includes('call or radio MDRRMO Staff 7 now.'),
+      () => fixture.detectChanges(),
+    );
+    page.bundle.set(bundleOf({ ...out, phase: 'responding' }));
+    fixture.detectChanges();
+    expect(card()).not.toContain('call or radio');
   });
   it('E2E (11 Dec 2026): a posted update is confirmed on Response, on every panel, until the next action', async () => {
     const { fixture, el, page } = await render(['View', 'Respond'], caseAt('dispatched', null), 'response');
@@ -1896,6 +2156,154 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     click(el.querySelector('[aria-label="Response panels"]') as HTMLElement, 'Hand over');
     fixture.detectChanges();
     expect(el.querySelector('.did-note[role="status"]')!.textContent).toBe('Update for IR-2026-0010 posted. It moved to Responding.');
+  });
+  describe('CMD-6 (25 Dec 2026): the usual next update is chosen beforehand, so the page says what a press posts', () => {
+    const line = (phase: string, kind?: string) => ({
+      phase,
+      message: 'Sample',
+      occurred_at: '2026-11-09T00:00:00Z',
+      recorded_at: '2026-11-09T00:00:00Z',
+      ...(kind ? { kind } : {}),
+    });
+    /** A report made in the app; its team posted these kinds of update since it was sent. */
+    const sent = (kinds: string[], more: object = {}) =>
+      ({
+        ...caseAt(kinds.length ? 'responding' : 'dispatched', null),
+        owner_user_id: 'resident',
+        intake_source: 'citizen',
+        public_updates: [line('received'), line('dispatched'), ...kinds.map((k) => line('responding', k))],
+        ...more,
+      }) as unknown as CommandCase;
+    const form = async (kinds: string[], more: object = {}) => {
+      const items = kinds.map((k, n) => ({
+        id: 'h' + n,
+        action: 'response:' + k,
+        source: 'Sample',
+        occurred_at: `2026-11-09T00:0${n}:00Z`,
+      }));
+      const s = await render(['View', 'Respond'], sent(kinds, more), 'response', '#cl-people', {
+        history: vi.fn().mockResolvedValue({ items, next_cursor: null }),
+      });
+      const next = kinds.includes('en_route') ? 'arrived' : 'en_route';
+      await until(
+        () => s.page.response().action === next,
+        () => s.fixture.detectChanges(),
+      );
+      s.fixture.detectChanges();
+      const primary = () => Array.from(s.el.querySelectorAll<HTMLButtonElement>('button.btn.primary'));
+      return {
+        ...s,
+        button: () => primary().find((b) => b.textContent!.trim().startsWith('Post'))!,
+        told: () => s.el.querySelector('#rs-hears')?.textContent ?? '',
+        choose: (label: string) => {
+          Array.from(s.el.querySelectorAll<HTMLButtonElement>('button[role="radio"]'))
+            .find((b) => b.textContent!.trim() === label)!
+            .click();
+          s.fixture.detectChanges();
+        },
+      };
+    };
+    it('after En route the button reads “Post: Arrived”, with the words the resident gets by themselves', async () => {
+      const { button, told, choose } = await form(['en_route']);
+      expect(button().textContent!.trim()).toBe('Post: Arrived');
+      expect(told()).toBe('The resident’s app will say: “Responders have arrived at the reported location.”');
+      expect(button().getAttribute('aria-describedby')).toBe('rs-hears');
+      // An update sends nothing by itself; En route was told once since this team was sent.
+      choose('Update');
+      expect(button().textContent!.trim()).toBe('Post update');
+      expect(told()).toBe('');
+      choose('En route');
+      expect(button().textContent!.trim()).toBe('Post: En route');
+      expect(told()).toBe('');
+    });
+    it('a report staff wrote down tells no resident', async () => {
+      const { button, told } = await form([], { owner_user_id: null, intake_source: 'hotline' });
+      expect(button().textContent!.trim()).toBe('Post: En route');
+      expect(told()).toBe('');
+    });
+    it('the step says the team is on its way until Arrived is posted', async () => {
+      const { page } = await form([]);
+      const says = (kinds: string[], more: object = {}) => {
+        page.bundle.set(bundleOf(sent(kinds, more)));
+        return page.stepLine('response');
+      };
+      const work = 'Post what it does; when the work is done, go to Close the incident below.';
+      expect(says([])).toBe('Post En route when the team leaves, then Arrived when it gets there.');
+      expect(says(['en_route'])).toBe('The team is on its way. Post Arrived when it gets there.');
+      expect(says(['en_route', 'arrived'])).toBe('The team is on site. ' + work);
+      expect(says(['update'])).toBe('The team is out. ' + work);
+      // An older record doesn't name its updates.
+      expect(says(['update'], { public_updates: [] })).toBe('The team is out. ' + work);
+    });
+  });
+  describe('CMD-4 (25 Dec 2026): a team that asks for more help is seen on the queue and on the report', () => {
+    const need = 'Sample: 2 more boats, 15 people on roofs.',
+      long = need + ' Sample.'.repeat(40);
+    const team = (notes: string, action = 'escalation') => {
+      const at = new Date(Date.now() - 12.5 * 60_000).toISOString();
+      return {
+        ...caseAt('responding', null),
+        last_response: { action, people: null, notes, occurred_at: at },
+        public_updates: [{ phase: 'responding', kind: action, message: 'Sample', occurred_at: at, recorded_at: at }],
+      } as unknown as CommandCase;
+    };
+    it('its row says what it needs and since when, above a report that waits', async () => {
+      const waiting = { ...caseAt('received', null), id: 'b', ref: 'IR-2026-0011' } as unknown as CommandCase,
+        list = vi.fn().mockResolvedValue({ items: [waiting, team(long)], next_cursor: null });
+      const { fixture, el, page } = await render(['View'], waiting, 'queue', '.blist', { list });
+      const rows = () => Array.from(el.querySelectorAll('.blist tbody tr')).filter((r) => r.querySelector('a.ref')),
+        refs = () => rows().map((r) => r.querySelector('a.ref')!.textContent),
+        said = () => rows().map((r) => r.querySelector('.s.wait')?.textContent ?? '');
+      expect(refs()).toEqual(['IR-2026-0010', 'IR-2026-0011']);
+      expect(said()[0]).toContain('Asks for more help, 12 min ago: ' + need);
+      // A long note is cut on the row.
+      expect(said()[0]).toHaveLength('Asks for more help, 12 min ago: '.length + 121);
+      expect(said()[1]).toBe('');
+      page.cases.set([waiting, team('')]);
+      fixture.detectChanges();
+      expect(said()[0]).toBe('Asks for more help, 12 min ago');
+      page.cases.set([waiting, team('Sample: the boats are here.', 'update')]);
+      fixture.detectChanges();
+      expect(refs()).toEqual(['IR-2026-0011', 'IR-2026-0010']);
+      expect(said()).toEqual(['', '']);
+    });
+    it('Response shows the whole of it, and the Escalate choice says to call the command desk too', async () => {
+      const { fixture, el, page } = await render(['View', 'Respond'], team(long), 'response', '#cl-people');
+      const asks = () => el.querySelector('.sofar .note.warn')?.textContent ?? '';
+      expect(asks()).toBe('The team asks for more help, 12 min ago: ' + long);
+      expect(page.stepLine('response')).toMatch(/^The team asks for more help: “Sample: 2 more boats.*…”\. Post an Update once help/);
+      expect(el.textContent).not.toContain('Call the command desk too.');
+      Array.from(el.querySelectorAll<HTMLButtonElement>('button[role="radio"]'))
+        .find((b) => b.textContent!.trim() === 'Escalate')!
+        .click();
+      fixture.detectChanges();
+      expect(el.textContent).toContain('Write in the note what the team needs.');
+      expect(el.textContent).toContain('Call the command desk too.');
+      page.bundle.set(bundleOf(team('Sample: the boats are here.', 'update')));
+      fixture.detectChanges();
+      expect(asks()).toBe('');
+      expect(page.stepLine('response')).toContain('The team is out.');
+    });
+  });
+  it('CMD-7 (25 Dec 2026): a duplicate links the report it repeats, on Validate, its finished card and the approval', async () => {
+    const closure = { outcome: 'resolved', summary: 'Sample', people: 0, evidence_ids: [], proposed_at: '2026-11-09T00:00:00Z' };
+    const links = async (phase: string, view: string, ready: string, triage: object) => {
+      TestBed.resetTestingModule();
+      const start = { ...caseAt(phase, null), triage, closure: phase === 'closure_review' ? closure : null } as unknown as CommandCase,
+        s = await render(['View', 'Verify', 'Close'], start, view, ready);
+      // The other report is never read for this: that would mark it as seen.
+      expect(s.api.get.mock.calls.every(([id]) => id === 'a')).toBe(true);
+      return Array.from(s.el.querySelectorAll('a[target="_blank"]'))
+        .filter((a) => a.textContent === 'Open it')
+        .map((a) => a.getAttribute('href'));
+    };
+    const duplicate = { decision: 'duplicate', duplicate_of: 'first', severity: 'unknown', requirements: [], notes: '' },
+      other = ['/sakuna/command-and-response/incident/first'];
+    expect(await links('received', 'validate', '#cl-disaster-now', duplicate)).toEqual(other);
+    expect(await links('closure_review', 'validate', 'section.stepdone', duplicate)).toEqual(other);
+    expect(await links('closure_review', 'closure-review', 'section.crev dl.ctiles', duplicate)).toEqual(other);
+    const none = { ...duplicate, decision: 'not_actionable', duplicate_of: null };
+    expect(await links('closure_review', 'closure-review', 'section.crev dl.ctiles', none)).toEqual([]);
   });
   it('E2E (11 Dec 2026): a report reviewed as not actionable shows what the resident’s app says now', async () => {
     const reviewed = {
@@ -3469,10 +3877,19 @@ describe('E2E 10 Dec 2026: evidence, refusals, units and feedback on Command & r
     expect(savedText('review', i('closed'), 'closure_review')).toBe('Closure approved. Incident report IR-2026-0004 is closed.');
     // E2E (11 Dec 2026): a dispatch and a posted update say what was done.
     expect(savedText('dispatch', i('dispatched', 'validate'), 'validated')).toBe(
-      'Incident report IR-2026-0004 dispatched. The team’s updates are posted under Response.',
+      'Incident report IR-2026-0004 dispatched. The portal doesn’t message the team: call or radio the team lead now. Its updates are posted under Response.',
     );
     expect(savedText('response', i('responding'), 'dispatched')).toBe('Update for IR-2026-0004 posted. It moved to Responding.');
     expect(savedText('response', i('responding'), 'responding')).toBe('Update for IR-2026-0004 posted.');
+    // CMD-6 (25 Dec 2026): the note names the kind of update that was posted.
+    const posted = (action: string) => ({ ref: 'IR-2026-0004', phase: 'responding', triage: null, last_response: { action } }) as never;
+    expect(savedText('response', posted('en_route'), 'dispatched')).toBe('“En route” posted for IR-2026-0004. It moved to Responding.');
+    expect(savedText('response', posted('arrived'), 'responding')).toBe('“Arrived” posted for IR-2026-0004.');
+    expect(savedText('response', posted('update'), 'responding')).toBe('Update for IR-2026-0004 posted.');
+    // CMD-4: a call for more help also asks for a phone call.
+    expect(savedText('response', posted('escalation'), 'responding')).toBe(
+      '“Escalate” posted for IR-2026-0004. It is at the top of the incident queue now. Call the command desk too.',
+    );
     // After a proposal the closure form no longer says closure "can be proposed once…".
     const { page } = setup('closure');
     page.bundle.set({

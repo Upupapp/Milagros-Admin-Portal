@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { Icon } from '../../core/ui';
 import { FormsModule } from '@angular/forms';
-import { CommandClosure, CommandEvidence, CommandFields, CommandLocation } from '../../core/command-api';
+import { CommandCase, CommandClosure, CommandEvidence, CommandFields, CommandLocation } from '../../core/command-api';
 import { completePoint, nearMilagros } from '../../core/centre-map';
 import { CommandOriginal } from './command-original';
 import { typeLabel } from '../../core/incident-register-api';
@@ -99,23 +99,46 @@ export function queuePeople(f: Pick<CommandFields, 'people' | 'households'>): st
     v === null || v === undefined ? '' : v.toLocaleString('en-PH') + ' ' + (v === 1 ? one : many);
   return [n(f.people, 'person', 'people'), n(f.households, 'household', 'households')].filter(Boolean).join(' · ');
 }
+/** The resident's tracking of a report, as both servers send it with each queue row. */
+type Tracking = { public_updates?: CommandCase['public_updates'] | null };
+/** When the team was sent that has posted nothing yet; a handover asked for meanwhile adds a later line of the same phase. */
+function sentAt(c: Tracking): string | null {
+  const all = c.public_updates ?? [];
+  return all[all.map((u) => u.phase !== 'dispatched').lastIndexOf(true) + 1]?.occurred_at ?? null;
+}
+/** A length of time in the queue's words: "under a minute", "23 min", "1 h 20 min", "5 h", "2 days". */
+export function howLong(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  if (minutes < 1) return 'under a minute';
+  if (minutes < 60) return minutes + ' min';
+  if (h < 3 && minutes % 60) return `${h} h ${minutes % 60} min`;
+  return h < 48 ? h + ' h' : Math.floor(h / 24) + ' days';
+}
 /**
  * DR-17: how long a report has waited for staff: since it came in while it waits for review, and since it was validated
- * while it waits for a team. '' once a team is on it. "waiting 23 min", "waiting 1 h 20 min", "waiting 5 h", "waiting 2 days".
+ * while it waits for a team. "waiting 23 min", "waiting 1 h 20 min", "waiting 5 h", "waiting 2 days". CMD-3 (25 Dec 2026):
+ * a team that was sent and has posted nothing shows too: "sent 40 min ago, no update yet". Null once it posted something.
  */
 export function queueWaiting(
-  c: { phase: string; created_at: string; triage?: { recorded_at?: string | null } | null },
+  c: { phase: string; created_at: string; triage?: { recorded_at?: string | null } | null } & Tracking,
   now: number = Date.now(),
 ): { text: string; minutes: number } | null {
-  const from = c.phase === 'received' ? c.created_at : c.phase === 'validated' ? (c.triage?.recorded_at ?? c.created_at) : null;
+  const sent = c.phase === 'dispatched',
+    from =
+      c.phase === 'received' ? c.created_at : c.phase === 'validated' ? (c.triage?.recorded_at ?? c.created_at) : sent ? sentAt(c) : null;
   const t = from ? Date.parse(from) : NaN;
   if (!Number.isFinite(t)) return null;
   const min = Math.max(0, Math.floor((now - t) / 60_000)),
-    h = Math.floor(min / 60),
-    d = Math.floor(h / 24);
-  const text =
-    min < 1 ? 'under a minute' : min < 60 ? min + ' min' : h < 3 && min % 60 ? `${h} h ${min % 60} min` : h < 48 ? h + ' h' : d + ' days';
-  return { text: 'waiting ' + text, minutes: min };
+    text = howLong(min);
+  return { text: sent ? `sent ${text} ago, no update yet` : 'waiting ' + text, minutes: min };
+}
+/**
+ * The team updates posted since the team was last sent, found as the server finds them: it tells the resident once per
+ * dispatch that responders are on the way, and once that they arrived.
+ */
+export function sinceDispatch(c: Tracking): string[] {
+  const all = c.public_updates ?? [];
+  return all.slice(all.map((u) => u.phase).lastIndexOf('dispatched') + 1).flatMap((u) => u.kind ?? []);
 }
 const RELATION: Record<string, string> = { family: 'A family', household: 'A household' };
 /** "1 photo or file", "3 photos or files", "None". */

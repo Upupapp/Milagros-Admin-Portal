@@ -11,7 +11,8 @@ export const ARRIVAL_SOUND_KEY = 'command-arrival-sound';
 export const arrivalSoundOn = (): boolean => load<boolean>(ARRIVAL_SOUND_KEY, true) !== false;
 export const saveArrivalSound = (on: boolean) => save(ARRIVAL_SOUND_KEY, on);
 
-type Ranked = Pick<CommandCase, 'phase' | 'triage' | 'assessment' | 'created_at'>;
+type Ranked = Pick<CommandCase, 'phase' | 'triage' | 'assessment' | 'created_at'> &
+  Partial<Pick<CommandCase, 'last_response' | 'public_updates'>>;
 
 /**
  * Still waiting for validation or a team, and an SOS or critical: rated critical by staff, or, before anyone rated it,
@@ -24,15 +25,30 @@ export function urgentCase(c: Ranked): boolean {
   return rated ? rated === 'critical' : c.assessment.reported_urgency === 'critical';
 }
 
+/**
+ * CMD-4 (25 Dec 2026): what a team that asks for more help needs (its Escalate update), and since when. Nothing on the queue
+ * showed it. It counts until the team posts its next update, or a closing was sent for approval after it: one that is sent
+ * back puts the report on Responding again with the same last update.
+ */
+export function helpCall(c: Ranked): { at: string; note: string } | null {
+  const r = c.last_response;
+  if (c.phase !== 'responding' || r?.action !== 'escalation') return null;
+  const lines = c.public_updates ?? [],
+    asked = lines.map((u) => u.kind).lastIndexOf('escalation');
+  if (lines.slice(asked + 1).some((u) => u.phase === 'closure_review')) return null;
+  return { at: r.occurred_at, note: (r.notes ?? '').trim() };
+}
+
 const at = (s: string | undefined) => Date.parse(s ?? '') || 0;
 
 /**
  * Test matrix S2.33 (25 Dec 2026): the queue put 8 closed reports above a validated High report waiting for a team,
- * because after the urgent ones everything went oldest first. The queue's groups, top to bottom: urgent and waiting (0);
- * waiting for validation or a team (1); with a team (2); waiting for closure approval (3); closed (4).
+ * because after the urgent ones everything went oldest first. The queue's groups, top to bottom: urgent and waiting, or a
+ * team that asks for more help (0); waiting for validation or a team (1); with a team (2); waiting for closure approval
+ * (3); closed (4).
  */
 export function queueGroup(c: Ranked): number {
-  if (urgentCase(c)) return 0;
+  if (urgentCase(c) || helpCall(c)) return 0;
   switch (c.phase) {
     case 'received':
     case 'validated':
@@ -54,6 +70,9 @@ function urgencyRank(c: Ranked): number {
   return URGENCY_RANK[word] ?? 4;
 }
 
+/** Since when it waits: a team's call for more help since the team asked, any other report since it came in. */
+const since = (c: Ranked) => at(helpCall(c)?.at ?? c.created_at);
+
 /**
  * Open work first, closed last (S2.33). Inside the waiting group the most urgent first; inside every open group the one
  * waiting longest first; closed reports newest first.
@@ -63,7 +82,7 @@ export function queueOrder(a: Ranked, b: Ranked): number {
   return (
     group - queueGroup(b) ||
     (group === 1 ? urgencyRank(a) - urgencyRank(b) : 0) ||
-    (group === 4 ? at(b.created_at) - at(a.created_at) : at(a.created_at) - at(b.created_at))
+    (group === 4 ? at(b.created_at) - at(a.created_at) : since(a) - since(b))
   );
 }
 

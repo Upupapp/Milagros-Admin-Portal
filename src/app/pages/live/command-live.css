@@ -838,6 +838,11 @@ textarea.growing {
   font-size: var(--fs-md);
   margin: 0;
 }
+/* CMD-4 (25 Dec 2026): what a team asks for stands above the steps, line by line as it was written. */
+.sofar .note {
+  margin-top: var(--s-2);
+  white-space: pre-line;
+}
 .sofar ol {
   list-style: none;
   margin: var(--s-2) 0 0;

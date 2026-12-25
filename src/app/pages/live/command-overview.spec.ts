@@ -302,6 +302,45 @@ describe('staff operational overview semantics', () => {
     expect(f.nativeElement.textContent).not.toMatch(/Cross-module|monitoring|aggregate|ledger|\blot\b|eligibility|evaluation limit/i);
   });
 
+  it('25 Dec 2026: a center left out says why in Center readiness’s words, each sentence once', async () => {
+    const over = 'More people are present or expected than the center’s person limit. Check the counts or the limit.';
+    const o = overview();
+    o.centres!.status = 'partial';
+    o.centres!.complete = false;
+    o.centres!.reasons = [
+      'CENTRE_OVER_CAPACITY',
+      'APPROVED_MATERIAL_CHANGED',
+      'EXPLICIT_MDRRMO_APPROVAL_REQUIRED',
+      'FUTURE_CODE',
+      'ANOTHER_FUTURE_CODE',
+    ];
+    o.centres!.data!.excluded = [
+      { centre_id: 'a', label: 'Sample school', reasons: ['CENTRE_OVER_CAPACITY', 'CENTRE_OVER_CAPACITY'] },
+      { centre_id: 'b', label: 'Sample covered court', reasons: ['APPROVED_MATERIAL_CHANGED'] },
+    ];
+    const { section } = await setup(o);
+    const card = section('centres-title');
+    expect(Array.from(card.querySelectorAll('.note.warn')).map((n) => n.textContent)).toEqual([
+      over,
+      'A center changed after it was approved, so it has to be approved again.',
+      'A center’s readiness is not approved yet.',
+      // Codes no page has words for are said once, and never shown.
+      'Readiness could not be confirmed. Review the source and current center details before you continue.',
+    ]);
+    const details = Array.from(card.querySelectorAll('details p')).map((p) => p.textContent);
+    expect(details).toContain('Sample school: ' + over);
+    expect(details).toContain('Sample covered court: A center changed after it was approved, so it has to be approved again.');
+    expect(card.textContent).not.toContain('could not be checked');
+  });
+  it('25 Dec 2026: someone with no office assigned is told who can assign one', async () => {
+    const o = overview();
+    o.dependencies = ['Resource aggregate unavailable: empty office scope or local500-resource/13500-area limit'];
+    const { section } = await setup(o);
+    expect(section('overview-title').querySelector('details p')!.textContent).toContain(
+      'Open Resources to see them. If it is empty, ask an administrator to assign an office to you.',
+    );
+  });
+
   it('marks each phase count that rose since the person looked, and nothing without a baseline (P1-PRE-05)', async () => {
     const o = overview();
     o.phases = { received: 3, responding: 2 };

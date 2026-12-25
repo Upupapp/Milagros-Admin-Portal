@@ -92,7 +92,8 @@ export interface CommandCase extends CommandRow {
   receiving_status: 'not_requested' | 'pending' | 'acknowledged' | 'review_needed';
   closure: CommandClosure | null;
   retained_evidence_ids: string[];
-  public_updates: { phase: CommandPhase; message: string; occurred_at: string; recorded_at: string }[];
+  /** The resident's tracking, oldest first. `kind`: which team update a line is ("en_route", "arrived"); absent on other lines. */
+  public_updates: { phase: CommandPhase; message: string; occurred_at: string; recorded_at: string; kind?: string }[];
   /**
    * When staff first opened the report while it was Submitted, as the resident's app shows it; null when nobody has. Left
    * out for a report no resident has in the app, and by an older server.
@@ -321,8 +322,12 @@ export class CommandApi {
       signal,
     });
   }
-  list(query: { phase?: CommandPhase; event_id?: string; cursor?: string }, signal?: AbortSignal) {
-    return this.api.get<CommandPage<CommandCase>>('/staff/command-incidents', { query: { ...query, limit: 25 }, signal });
+  /**
+   * The incident queue, oldest first. `open_only` (25 Dec 2026) leaves out the closed reports; an older server ignores it
+   * and sends them too.
+   */
+  list(query: { phase?: CommandPhase; open_only?: 'true'; event_id?: string; cursor?: string; limit?: number }, signal?: AbortSignal) {
+    return this.api.get<CommandPage<CommandCase>>('/staff/command-incidents', { query: { ...query, limit: query.limit ?? 25 }, signal });
   }
   get(id: string, signal?: AbortSignal) {
     return this.api.get<CommandBundle>(this.incident(id), { signal });

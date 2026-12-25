@@ -3,7 +3,7 @@ import { DidNote } from '../../core/did-note';
 import { DisasterStates, NO_STATES, currentFirst, eventChoice, onlyOpen, readDisasterStates, saysEnded } from '../../core/disaster-states';
 import { CommandOverviewPanel } from './command-overview';
 import { AUTO_REFRESH, AutoRefresh, LiveUpdates } from './live-refresh';
-import { arrivalSoundOn, countedTitle, playChime, queueGroup, queueOrder, saveArrivalSound } from './arrival-alert';
+import { arrivalSoundOn, countedTitle, helpCall, playChime, queueGroup, queueOrder, saveArrivalSound } from './arrival-alert';
 import { Title } from '@angular/platform-browser';
 import {
   Component,
@@ -69,7 +69,16 @@ import { ASSIGNMENT_REASONS, AdmissionCommand, AdmissionReviewState, reviewReaso
 import { OFFICE_ACCESS_PATH, OfficeAssignmentHint } from './office-access';
 import { TypedKeep, typedWork } from '../../core/typed-work';
 import { PageParts } from '../page-parts';
-import { CommandFieldsSummary, filesCount, outcomeWord, queuePeople, queueWaiting, urgencyWord } from './command-fields';
+import {
+  CommandFieldsSummary,
+  filesCount,
+  howLong,
+  outcomeWord,
+  queuePeople,
+  queueWaiting,
+  sinceDispatch,
+  urgencyWord,
+} from './command-fields';
 import { revealAlert, revealPart, revealRefusals } from '../reveal-alert';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
@@ -310,8 +319,21 @@ export interface TimelineEvent {
   detail: string;
   files: CommandEvidence[];
 }
+/** The kinds of team update the Response form offers, in its words. */
+const TEAM_UPDATES = [
+  ['update', 'Update'],
+  ['en_route', 'En route'],
+  ['arrived', 'Arrived'],
+  ['assistance_started', 'Helping'],
+  ['evacuees_transported', 'Evacuees transported'],
+  ['escalation', 'Escalate'],
+] as const;
 /** E2E (10 Dec 2026): what an incident action saved, and what comes next, for the note in the card where it was done. */
-export function savedText(kind: string, i: Pick<CommandCase, 'ref' | 'phase' | 'triage'>, before: string): string {
+export function savedText(
+  kind: string,
+  i: Pick<CommandCase, 'ref' | 'phase' | 'triage'> & Partial<Pick<CommandCase, 'last_response'>>,
+  before: string,
+): string {
   const ref = 'Incident report ' + i.ref,
     moved = ref + ' moved to ' + (PHASE_LABELS[i.phase] ?? i.phase) + '.';
   switch (kind) {
@@ -329,10 +351,22 @@ export function savedText(kind: string, i: Pick<CommandCase, 'ref' | 'phase' | '
           return ref + ' saved.';
       }
     // E2E (11 Dec 2026): a dispatch and a response update say what was done, on the screen the person lands on.
+    // CMD-3 (25 Dec 2026): the family reads that a team is coming, but nothing tells the team, so it asks for a call.
     case 'dispatch':
-      return ref + ' dispatched. The team’s updates are posted under Response.';
-    case 'response':
-      return 'Update for ' + i.ref + ' posted.' + (i.phase === before ? '' : ' It moved to ' + (PHASE_LABELS[i.phase] ?? i.phase) + '.');
+      return (
+        ref + ' dispatched. The portal doesn’t message the team: call or radio the team lead now. Its updates are posted under Response.'
+      );
+    // CMD-6 (25 Dec 2026): it names the kind that was posted, as the form chooses the usual next one beforehand.
+    case 'response': {
+      const kind = i.last_response?.action,
+        named = TEAM_UPDATES.find((a) => a[0] !== 'update' && a[0] === kind)?.[1];
+      return (
+        (named ? '“' + named + '” posted for ' + i.ref + '.' : 'Update for ' + i.ref + ' posted.') +
+        (i.phase === before ? '' : ' It moved to ' + (PHASE_LABELS[i.phase] ?? i.phase) + '.') +
+        // CMD-4: the queue marks it, and only a call makes sure that someone looks now.
+        (kind === 'escalation' ? ' It is at the top of the incident queue now. Call the command desk too.' : '')
+      );
+    }
     case 'closure':
       return 'Closure of ' + i.ref + ' proposed. It waits for review by someone else who can close incidents.';
     // Test matrix E2.34 (24 Dec 2026): a handover said only "saved"; it names what happens next.
@@ -427,6 +461,10 @@ const resourceDraft = (): CommandResourceFields => ({
 });
 /** Rows per queue page (CommandApi.list asks for 25). */
 const QUEUE_PAGE = 25;
+/** The most a page can hold: for the closed reports, and for a long queue read phase by phase. */
+const LONG_PAGE = 50;
+/** The phases a report is open in, in order. */
+const OPEN_PHASES: CommandPhase[] = ['received', 'validated', 'dispatched', 'responding', 'closure_review'];
 /** FI-17: one team in the shift check: ticked to be checked, and its three ticks. */
 export interface ShiftTick {
   on: boolean;
@@ -925,7 +963,7 @@ export class LiveCommandPage {
         return done
           ? 'The team responded.'
           : i.phase === 'responding'
-            ? 'The team is on site. Post what it does; when the work is done, go to Close the incident below.'
+            ? this.teamStands(i)
             : 'Post En route when the team leaves, then Arrived when it gets there.';
       case 'closure':
         return done
@@ -947,6 +985,15 @@ export class LiveCommandPage {
             : 'Open the proof, then approve or send it back.';
     }
     return '';
+  }
+  /** CMD-6 (25 Dec 2026): where the team is, from what was posted since it was sent; it read "on site" after En route already. */
+  private teamStands(i: CommandCase): string {
+    const posted = sinceDispatch(i),
+      then = 'Post what it does; when the work is done, go to Close the incident below.',
+      help = this.helpOf(i);
+    if (help) return 'The team asks for more help' + (help.note ? ': “' + help.note + '”' : '') + '. Post an Update once help is arranged.';
+    if (['arrived', 'assistance_started', 'evacuees_transported'].some((k) => posted.includes(k))) return 'The team is on site. ' + then;
+    return posted.includes('en_route') ? 'The team is on its way. Post Arrived when it gets there.' : 'The team is out. ' + then;
   }
   /** E2E round 7: the incident's pill, the review outcome ("Not actionable") while a report waits to close without a team. */
   stateOf(i: Pick<CommandCase, 'phase' | 'triage'>) {
@@ -970,6 +1017,14 @@ export class LiveCommandPage {
    * A closure's outcome in words. E2E round 9 (11 Dec 2026): a report reviewed as not actionable or a duplicate is closed
    * without a response, whatever outcome its form carried ("Resolved" by default), so it says that.
    */
+  /**
+   * CMD-7 (25 Dec 2026): the report this one was recorded to repeat, so whoever approves can look at it. Only a link: reading
+   * a received report marks it as seen for its resident.
+   */
+  readonly duplicateOf = computed(() => {
+    const t = this.bundle()?.incident.triage;
+    return t?.decision === 'duplicate' ? t.duplicate_of : null;
+  });
   closureOutcome(outcome: string) {
     const word = this.noTeamWord(this.bundle()?.incident.triage?.decision);
     if (!word) return outcomeWord(outcome);
@@ -984,14 +1039,21 @@ export class LiveCommandPage {
   readonly severities: CommandSeverity[] = ['unknown', 'low', 'moderate', 'high', 'critical'];
   /** Owner (16 Dec 2026): the Severity row offers the four levels only; none is picked until staff choose one. */
   readonly severityChoices: CommandSeverity[] = ['low', 'moderate', 'high', 'critical'];
-  readonly responseActions = [
-    ['update', 'Update'],
-    ['en_route', 'En route'],
-    ['arrived', 'Arrived'],
-    ['assistance_started', 'Helping'],
-    ['evacuees_transported', 'Evacuees transported'],
-    ['escalation', 'Escalate'],
-  ] as const;
+  readonly responseActions = TEAM_UPDATES;
+  /**
+   * CMD-1 (25 Dec 2026): a center confirms one "Evacuees transported" update per report, for one family and exactly its
+   * number. A second trip could never be confirmed, so the report could not be closed and its team could not go anywhere
+   * else. Once a report has one, the choice is gone and further trips are written as an Update.
+   */
+  readonly responseChoices = computed(() => this.responseActions.filter(([key]) => key !== 'evacuees_transported' || !this.hasTrip()));
+  /** The report already has its one "Evacuees transported" update. */
+  hasTrip() {
+    return !!this.bundle()?.incident.evacuees_transported;
+  }
+  /** What was typed keeps its words; the choice this report no longer has becomes an Update. */
+  private postable(r: ResponseDraft): ResponseDraft {
+    return r.action === 'evacuees_transported' && this.hasTrip() ? { ...r, action: 'update' } : r;
+  }
   readonly urgency = urgencyWord;
   readonly unitCount = unitCount;
   /** E2E (10 Dec 2026): file limits read "50 MB", not "52428800 total bytes". */
@@ -1179,6 +1241,17 @@ export class LiveCommandPage {
     this.timeline.update((v) => !v);
     if (this.timeline()) void this.loadHistory();
   }
+  /**
+   * CMD-5 (25 Dec 2026): what someone with new facts can do now. While a team is out, the only advice was to cancel its
+   * dispatch, for a place that a call and an Update pass on. Nothing is offered while a closure waits for approval.
+   */
+  correctWay(): 'correct' | 'post' | 'reopen' | '' {
+    if (this.casePhase('received', 'validated')) return 'correct';
+    if (this.casePhase('dispatched', 'responding')) return 'post';
+    return this.closedCase() && this.permission('Close') ? 'reopen' : '';
+  }
+  /** Opened from "Post an update" (?action=update): Update is chosen, not the usual next one, which tells the resident more. */
+  private readonly askedUpdate = this.route.snapshot.queryParamMap?.get('action') === 'update';
   startCorrecting() {
     this.correcting.set(true);
     this.host.nativeElement.querySelector('main')?.scrollTo?.({ top: 0 });
@@ -1221,7 +1294,7 @@ export class LiveCommandPage {
     if (this.formTouched || this.typed.dirty()) return;
     if (r.notes || r.public_message || r.evidence_ids.length || r.people !== null || r.occurred_at) return;
     if (phase !== 'dispatched' && phase !== 'responding') return;
-    this.response.update((d) => ({ ...d, action: this.nextResponseAction() }));
+    this.response.update((d) => ({ ...d, action: this.askedUpdate ? 'update' : this.nextResponseAction() }));
   }
   /** The example in "Message the resident sees", for the update chosen. */
   messageExample(): string {
@@ -1231,6 +1304,21 @@ export class LiveCommandPage {
       : a === 'arrived'
         ? 'For example: Responders have arrived.'
         : 'For example: A team is on the way.';
+  }
+  /** CMD-6 (25 Dec 2026): the button names what it posts, as the usual next update is chosen beforehand. */
+  postLabel(): string {
+    const a = this.response().action;
+    return a === 'update' ? 'Post update' : 'Post: ' + this.historyWord('response:' + a);
+  }
+  /**
+   * CMD-6: what En route and Arrived tell the resident by themselves, in the server's words. It is sent for a report made in
+   * the app, the first time since the team was sent, and can't be taken back. '' when this update sends nothing.
+   */
+  residentHears(): string {
+    const i = this.bundle()?.incident,
+      a = this.response().action;
+    if (!i?.owner_user_id || (a !== 'en_route' && a !== 'arrived') || sinceDispatch(i).includes(a)) return '';
+    return a === 'arrived' ? 'Responders have arrived at the reported location.' : 'Responders are on the way.';
   }
   /** A saved step in the words the stage row uses ("response:en_route" reads "En route"). */
   /**
@@ -1384,8 +1472,23 @@ export class LiveCommandPage {
   }
   /** DR-17: how long a report has waited for staff; read again with each live check, so it moves without a reload. */
   waitingOf(c: CommandCase) {
+    return queueWaiting(c, this.rowClock());
+  }
+  private rowClock() {
     const checked = this.liveCheckedAt();
-    return queueWaiting(c, Math.max(Date.now(), checked ? Date.parse(checked) : 0));
+    return Math.max(Date.now(), checked ? Date.parse(checked) : 0);
+  }
+  /**
+   * CMD-4 (25 Dec 2026): what a team that asks for more help needs, and how long ago it asked, until its next update. The
+   * note is cut at `most` letters (2,000 fit in it).
+   */
+  helpOf(c: CommandCase, most = 200): { ago: string; note: string } | null {
+    const h = helpCall(c);
+    if (!h) return null;
+    return {
+      ago: howLong(Math.max(0, Math.floor((this.rowClock() - Date.parse(h.at)) / 60_000))) + ' ago',
+      note: h.note.length > most ? h.note.slice(0, most).trimEnd() + '…' : h.note,
+    };
   }
   bar(phase: string) {
     return phaseBar(phaseAt(phase));
@@ -1918,11 +2021,23 @@ export class LiveCommandPage {
    * is not left at the end of the list. FI-5 (24 Dec 2026): a caller's "Critical" counts before anyone rates it, and
    * inside each group the one waiting longest comes first (arrival-alert.ts).
    */
-  readonly filteredCases = computed(() =>
-    this.cases()
+  readonly filteredCases = computed(() => {
+    const listed = new Set(this.cases().map((c) => c.id));
+    return [...this.cases(), ...this.closedCases().filter((c) => !listed.has(c.id))]
       .filter((c) => textHas(`${c.ref} ${c.assessment.title} ${c.barangay}`, this.search()))
-      .sort(queueOrder),
-  );
+      .sort(queueOrder);
+  });
+  /**
+   * CMD-2 (25 Dec 2026): after about 250 reports, most of them closed, a new SOS was past the end of what the queue read:
+   * not listed, not heard. With no phase chosen the queue now holds open reports only. The closed ones are read on their
+   * own, once their line is opened or a search is typed; an older server still sends them in the list itself.
+   */
+  private readonly closedCases = signal<CommandCase[]>([]);
+  readonly closedRead = signal<'' | 'reading' | 'read' | 'many' | 'failed'>('');
+  /** The latest read of the closed reports; an older one in flight is dropped. */
+  private closedSeq = 0;
+  /** No closed report is in the list itself. */
+  readonly closedApart = computed(() => !this.phase() && !this.cases().some((c) => queueGroup(c) === 4));
   /** S2.33: the closed reports come last, under their own line, so the open work above them reads as the list. */
   readonly firstClosedId = computed(() => this.filteredCases().find((c) => queueGroup(c) === 4)?.id ?? null);
   readonly closedShown = computed(() => this.filteredCases().filter((c) => queueGroup(c) === 4).length);
@@ -1930,7 +2045,7 @@ export class LiveCommandPage {
    * Live run H1.6 (25 Dec 2026): the queue was over two screens, most of it finished. Every open report is always listed;
    * the closed ones are folded under their line, ten at a time. A search, or a list of closed reports only, shows them.
    */
-  readonly closedFold = computed(() => this.closedShown() < this.filteredCases().length && !this.search().trim());
+  readonly closedFold = computed(() => (this.closedApart() || this.closedShown() < this.filteredCases().length) && !this.search().trim());
   private readonly closedMore = signal(0);
   readonly closedOpen = computed(() => Math.min(this.closedShown(), (this.closedFold() ? 0 : 10) + this.closedMore()));
   readonly queueRows = computed(() => {
@@ -1940,6 +2055,77 @@ export class LiveCommandPage {
   showClosed(on: boolean) {
     this.closedMore.set(on ? this.closedMore() + 10 : 0);
   }
+  /**
+   * The number on the closed line; null while it isn't known (only the first part of a long list is in, a disaster is
+   * chosen, or a search has not looked in them yet).
+   */
+  readonly closedCount = computed<number | null>(() => {
+    if (this.firstPart()) return null;
+    if (!this.closedApart() || this.closedRead() === 'read') return this.closedShown();
+    const all = this.phaseCount('closed');
+    return all && this.search().trim() ? null : all;
+  });
+  /** What the closed line offers: Show and Hide, how the read stands, or Incident reports when there are too many to read here. */
+  readonly closedOffer = computed<'' | 'fold' | 'reading' | 'failed' | 'many'>(() => {
+    const read = this.closedRead();
+    if (!this.closedApart() || read === 'read') return this.closedFold() && this.closedShown() ? 'fold' : '';
+    if (read === 'many' || (this.phaseCount('closed') ?? 0) > AUTO_REFRESH.maxPages * LONG_PAGE) return 'many';
+    return read || (this.closedFold() ? 'fold' : '');
+  });
+  /** The closed line ends the list: the reports under it are folded, not read yet, or there are none. */
+  readonly closedLineLast = computed(() => {
+    if (this.unread()) return false;
+    if (this.closedApart() && this.closedRead() !== 'read') return this.closedCount() !== 0;
+    return !this.closedOpen() && (this.closedShown() > 0 || (this.closedApart() && this.closedMore() > 0));
+  });
+  /** The opened closed line, or a search, needs the closed reports and they are not read yet. */
+  private readonly closedWanted = computed(
+    () =>
+      !!this.context() &&
+      !this.busy() &&
+      !this.firstPart() &&
+      this.closedApart() &&
+      !this.closedRead() &&
+      this.closedOffer() !== 'many' &&
+      this.closedCount() !== 0 &&
+      (this.closedMore() > 0 || !!this.search().trim()),
+  );
+  /** Reads the closed reports. `quiet` keeps the ones on screen meanwhile. */
+  async readClosed(quiet = false) {
+    const epoch = this.epoch,
+      seq = ++this.closedSeq,
+      live = () => epoch === this.epoch && seq === this.closedSeq;
+    if (!quiet) this.closedRead.set('reading');
+    try {
+      const w = await this.walk(undefined, live, 'closed', LONG_PAGE);
+      if (!w) return;
+      this.closedCases.set(w.complete ? w.rows : []);
+      this.closedRead.set(w.complete ? 'read' : 'many');
+    } catch (e) {
+      if (!live()) return;
+      if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+      else if (!quiet) this.closedRead.set('failed');
+    }
+  }
+  private forgetClosed() {
+    this.closedSeq++;
+    this.closedCases.set([]);
+    this.closedRead.set('');
+  }
+  /** The queue's first page is still on its way. */
+  private readonly unread = computed(() => this.busy() && !this.cases().length);
+  /** The queue's heading; no number is said while only the first part of a long list is in. */
+  readonly queueNumbers = computed(() => {
+    if (this.firstPart() || this.unread()) return 'Reading the list…';
+    const closed = this.closedCount();
+    return this.filteredCases().length - this.closedShown() + ' open' + (closed ? ' · ' + closed + ' closed' : '');
+  });
+  /** What an empty queue says; beside the closed line, a search says only that no open report matches. */
+  readonly queueEmpty = computed(() => {
+    const found = this.search().trim();
+    if (found && this.closedLineLast()) return 'No open report matches.';
+    return (found || this.phase() ? 'No matching incidents' : 'No open reports') + ' in the offices and barangays you can see.';
+  });
   /** UI review FE-06: times as the rest of the portal writes them ("3 Dec 2026, 4:15 PM"), without the time zone. */
   readonly time = dateTime;
   /** Sakuna v2 §2: the reported intake as a readable summary; the exact stored intake stays one click away. */
@@ -2205,12 +2391,47 @@ export class LiveCommandPage {
       next = countedTitle(now, n);
     if (next !== now) this.tabTitle.setTitle(next);
   }
+  /** Calls for more help this page has met, by report and time, so each rings once. */
+  private heardHelp = new Set<string>();
+  private noteHelp(c: CommandCase): boolean {
+    const h = helpCall(c),
+      key = c.id + (h?.at ?? '');
+    if (!h || this.heardHelp.has(key)) return false;
+    this.heardHelp.add(key);
+    return true;
+  }
+  /**
+   * CMD-4 (25 Dec 2026): a team's call for more help rings when a refresh finds it, and is no new incident. A look (without
+   * `known`) only takes note of the ones on the list. A report that came in with this same refresh rang already: `known` are
+   * the new ones from before it.
+   */
+  private hearHelp(known?: ReadonlySet<string>) {
+    const asking = this.cases().filter((c) => this.noteHelp(c));
+    if (known && this.sound() && asking.some((c) => known.has(c.id) || !this.arrivalIds().has(c.id))) this.chime();
+  }
   readonly liveCheckedAt = signal<string | null>(null);
   readonly liveFailing = signal(false);
-  /** The cursor that reads the queue's last page (`undefined`: the first page is the last); null while unknown. */
-  private tail: { cursor: string | undefined } | null = null;
+  /**
+   * The cursor that reads the queue's last page (`undefined`: the first page is the last); null while unknown. A list read
+   * phase by phase has its new reports at the end of `received`.
+   */
+  private tail: { cursor: string | undefined; phase?: CommandPhase } | null = null;
   /** The queue is longer than AUTO_REFRESH.maxPages pages, so it is not watched. */
   readonly tailTooLong = signal(false);
+  /** Only the first part of a longer queue is in; the rest is being read, or is read again with the next refresh. */
+  readonly firstPart = signal(false);
+  /**
+   * CMD-2: with no phase chosen the list did not end within AUTO_REFRESH.maxPages pages (an older server counts the closed
+   * reports in it, oldest first), so its open reports are read one phase at a time.
+   */
+  private byPhase = false;
+  private phased() {
+    return this.byPhase && !this.phase();
+  }
+  /** Reports missing from the last read phase by phase. */
+  private missedOnce = new Set<string>();
+  /** When the person last looked at a fresh list, less a minute for a clock that is off. */
+  private lookedAt = 0;
   /** Rows in the queue (current filters) at the last complete read; null while unknown. */
   private queueSize: number | null = null;
   /** Refresh cycles since the last full re-read of a longer queue. */
@@ -2300,24 +2521,47 @@ export class LiveCommandPage {
       return this.liveFailed(e, epoch);
     }
   }
+  /** What a page of the queue is asked with. With no phase chosen: open reports only (an older server sends all of them). */
+  private queueQuery(cursor: string | undefined, phase: CommandPhase | '' = this.phase()) {
+    return {
+      phase: phase || undefined,
+      open_only: phase ? undefined : ('true' as const),
+      event_id: this.eventId() || undefined,
+      cursor,
+    };
+  }
   /** Reads the queue (current filters) from `cursor` to its end, at most AUTO_REFRESH.maxPages pages; null when overtaken. */
   private async walk(
     cursor: string | undefined,
     live: () => boolean,
+    phase: CommandPhase | '' = this.phase(),
+    limit?: number,
   ): Promise<{ rows: CommandCase[]; last: string | undefined; complete: boolean } | null> {
     const rows: CommandCase[] = [];
     let at = cursor;
     for (let page = 0; page < AUTO_REFRESH.maxPages; page++) {
-      const r = await this.api.list(
-        { phase: this.phase() || undefined, event_id: this.eventId() || undefined, cursor: at },
-        this.controller?.signal,
-      );
+      const r = await this.api.list({ ...this.queueQuery(at, phase), limit }, this.controller?.signal);
       if (!live()) return null;
       rows.push(...r.items);
       if (!r.next_cursor) return { rows, last: at, complete: true };
       at = r.next_cursor;
     }
     return { rows, last: at, complete: false };
+  }
+  /** The open reports one phase at a time (`byPhase`), each phase as `walk` reads it; `last` ends the received ones. */
+  private async walkPhases(live: () => boolean) {
+    const found = new Map<string, CommandCase>();
+    let last: string | undefined,
+      complete = true;
+    for (const phase of OPEN_PHASES) {
+      const w = await this.walk(undefined, live, phase, LONG_PAGE);
+      if (!w) return null;
+      // A report that moved on between two reads is in both: its later phase counts.
+      for (const c of w.rows) found.set(c.id, c);
+      if (phase === 'received') last = w.last;
+      if (!w.complete) complete = false;
+    }
+    return { rows: [...found.values()], last, complete };
   }
   /**
    * After a look that did not reach the end: the rest of the queue then is not new; find where it ends. Supersedes any
@@ -2330,20 +2574,38 @@ export class LiveCommandPage {
       seq = this.listSequence,
       from = this.caseCursor();
     if (!from) return;
-    const token = {};
+    const token = {},
+      live = () => epoch === this.epoch && seq === this.listSequence;
     this.queueRead = token;
     try {
-      const w = await this.walk(from, () => epoch === this.epoch && seq === this.listSequence);
-      if (!w) return;
-      for (const c of w.rows) this.seenCases.add(c.id);
-      const loaded = new Set(this.cases().map((c) => c.id));
-      this.cases.update((list) => [...list, ...w.rows.filter((c) => !loaded.has(c.id))]);
-      this.caseCursor.set(w.complete ? null : (w.last ?? null));
-      this.tail = w.complete ? { cursor: w.last } : null;
-      this.tailTooLong.set(!w.complete);
-      this.queueSize = w.complete ? this.cases().length : null;
+      const phased = this.phased(),
+        w = phased ? null : await this.walk(from, live);
+      if (!phased && !w) return;
+      if (w && (w.complete || this.phase())) {
+        for (const c of w.rows) this.seenCases.add(c.id);
+        const loaded = new Set(this.cases().map((c) => c.id));
+        this.cases.update((list) => [...list, ...w.rows.filter((c) => !loaded.has(c.id))]);
+        this.caseCursor.set(w.complete ? null : (w.last ?? null));
+        this.tail = w.complete ? { cursor: w.last } : null;
+        this.tailTooLong.set(!w.complete);
+        this.queueSize = w.complete ? this.cases().length : null;
+      } else {
+        this.byPhase = true;
+        const open = await this.walkPhases(live);
+        if (!open) return;
+        for (const c of open.rows) this.seenCases.add(c.id);
+        this.cases.set(open.rows);
+        this.caseCursor.set(null);
+        this.tail = open.complete ? { cursor: open.last, phase: 'received' } : null;
+        this.tailTooLong.set(!open.complete);
+        this.queueSize = open.complete ? open.rows.length : null;
+      }
+      this.firstPart.set(false);
+      this.hearHelp();
     } catch (e) {
-      if (epoch === this.epoch && e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+      if (!live()) return;
+      if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+      else this.liveFailing.set(true);
     } finally {
       if (this.queueRead === token) this.queueRead = null;
     }
@@ -2353,6 +2615,8 @@ export class LiveCommandPage {
    * moves back into a filtered phase (returned for information, edited, dispatch cancelled, reopened) keeps its place
    * mid-list. So a short queue (AUTO_REFRESH.fullReadPages pages) is re-read whole every cycle; a longer one has its
    * last page read every cycle and is re-read whole every AUTO_REFRESH.fullReadEvery cycles. One read at a time.
+   * CMD-2 (25 Dec 2026): a phase's list loaded to its end by hand, past what one full read reaches, keeps its last page
+   * read, so a new report still shows; with no phase chosen such a list is read phase by phase.
    */
   private async pollQueue() {
     if (this.queueRead || this.tailTooLong()) return true;
@@ -2360,29 +2624,49 @@ export class LiveCommandPage {
     this.queueRead = token;
     const epoch = this.epoch,
       seq = this.listSequence,
-      live = () => epoch === this.epoch && seq === this.listSequence && !this.busy();
+      live = () => epoch === this.epoch && seq === this.listSequence && !this.busy(),
+      before = this.queueKey(),
+      known = this.arrivalIds();
     try {
-      const small = this.queueSize !== null && this.queueSize <= AUTO_REFRESH.fullReadPages * QUEUE_PAGE;
+      const small = this.queueSize !== null && this.queueSize <= AUTO_REFRESH.fullReadPages * QUEUE_PAGE,
+        tailOnly = !!this.phase() && (this.queueSize ?? 0) > AUTO_REFRESH.maxPages * QUEUE_PAGE;
       this.queueCycle++;
-      if (!this.tail || small || this.queueCycle >= AUTO_REFRESH.fullReadEvery) {
-        const w = await this.walk(undefined, live);
+      if (!this.tail || small || (this.queueCycle >= AUTO_REFRESH.fullReadEvery && !tailOnly)) {
+        let w = this.phased() ? await this.walkPhases(live) : await this.walk(undefined, live);
+        if (w && !w.complete && !this.phase() && !this.byPhase) {
+          this.byPhase = true;
+          w = await this.walkPhases(live);
+        }
         if (!w) return true;
         this.queueCycle = 0;
         if (!w.complete) {
           this.tail = null;
           this.queueSize = null;
           this.tailTooLong.set(true);
+          this.firstPart.set(false);
           return this.liveOk();
         }
-        this.tail = { cursor: w.last };
+        // Read to its end, so all of it is on screen. When the look's own read of the rest had failed, this one finishes
+        // the look: a report, or a call for more help, from before it is not new, one from after it is.
+        if (this.phased() || this.firstPart()) this.caseCursor.set(null);
+        if (this.firstPart())
+          for (const c of w.rows) {
+            if (!(Date.parse(c.created_at) > this.lookedAt)) this.seenCases.add(c.id);
+            if (!(Date.parse(c.updated_at) > this.lookedAt)) this.noteHelp(c);
+          }
+        this.firstPart.set(false);
+        this.tail = { cursor: w.last, phase: this.phased() ? 'received' : undefined };
         this.queueSize = w.rows.length;
         this.applyFullRead(w.rows);
       } else {
-        const w = await this.walk(this.tail.cursor, live);
+        const tail = this.tail,
+          w = await this.walk(tail.cursor, live, tail.phase);
         if (!w) return true;
-        this.tail = w.complete ? { cursor: w.last } : null;
+        this.tail = w.complete ? { ...tail, cursor: w.last } : null;
         this.applyTailRead(w.rows);
       }
+      this.hearHelp(known);
+      if (this.queueKey() !== before) this.queueChanged();
       return this.liveOk();
     } catch (e) {
       return this.liveFailed(e, epoch);
@@ -2390,12 +2674,29 @@ export class LiveCommandPage {
       if (this.queueRead === token) this.queueRead = null;
     }
   }
+  private queueKey() {
+    return this.cases()
+      .map((c) => c.id + c.phase)
+      .join();
+  }
+  /** A re-read changed the queue: the totals in the banner and the Phase box, and the closed reports once read, follow. */
+  private queueChanged() {
+    void this.phaseTotals();
+    if (this.closedRead() === 'read') void this.readClosed(true);
+  }
   /**
    * The whole queue, freshly read. A case that left the list and is in it again counts as new. The loaded part keeps
    * the server's order and current rows (phase changes show; cases that left the filter go), up to the last loaded case
    * still in the list, or all of it when the list was loaded to the end; new cases past that show in their own block.
    */
   private applyFullRead(rows: CommandCase[]) {
+    if (this.phased()) {
+      // Sent back a step between two of its reads, a report is in neither: it stays until it is missing twice in a row.
+      const found = new Set(rows.map((c) => c.id)),
+        missed = this.cases().filter((c) => !found.has(c.id) && !this.missedOnce.has(c.id) && queueGroup(c) !== 4);
+      this.missedOnce = new Set(missed.map((c) => c.id));
+      rows = [...rows, ...missed];
+    }
     const present = new Set(rows.map((c) => c.id));
     for (const id of [...this.seenCases]) if (!present.has(id)) this.seenCases.delete(id);
     this.arrivals.set(rows.filter((c) => !this.seenCases.has(c.id)));
@@ -2474,6 +2775,10 @@ export class LiveCommandPage {
           this.savedNotes.clear();
         });
     });
+    if (this.view === 'queue')
+      effect(() => {
+        if (this.closedWanted()) untracked(() => void this.readClosed());
+      });
     if (this.view === 'queue' || this.view === 'command' || this.watchesCase) {
       const focus = () => this.refresher.nudge();
       window.addEventListener('focus', focus);
@@ -2997,7 +3302,7 @@ export class LiveCommandPage {
       // The teams are ticked again once the list has loaded, if they can still go.
       if (v.dispatch.teams.length) this.restoreSelection = v.dispatch.teams;
       this.cancelReason.set(v.dispatch.cancel_reason);
-      this.response.set(v.response);
+      this.response.set(this.postable(v.response));
       this.handoffDraft.set(v.handoff);
       // 25 Dec 2026: with the office comes its staff list; without it "Who receives it" said the office has nobody set up.
       if (v.handoff.destination_office_id) void this.loadReceivers(v.handoff.destination_office_id);
@@ -3045,10 +3350,16 @@ export class LiveCommandPage {
     this.queueCycle = 0;
     this.queueSize = null;
     this.seenCases = new Set();
+    this.heardHelp = new Set();
     this.arrivals.set([]);
     this.seenPhases.set(null);
     this.tail = null;
     this.tailTooLong.set(false);
+    this.firstPart.set(false);
+    this.byPhase = false;
+    this.missedOnce = new Set();
+    this.forgetClosed();
+    this.closedMore.set(0);
     this.liveCheckedAt.set(null);
     this.liveFailing.set(false);
     this.admissionReview.set(null);
@@ -3515,10 +3826,7 @@ export class LiveCommandPage {
     const cursor = more ? (this.caseCursor() ?? undefined) : undefined;
     let look = false;
     try {
-      const r = await this.api.list(
-        { phase: this.phase() || undefined, event_id: this.eventId() || undefined, cursor },
-        this.controller?.signal,
-      );
+      const r = await this.api.list(this.queueQuery(cursor), this.controller?.signal);
       if (epoch === this.epoch && sequence === this.listSequence) {
         this.cases.set(more ? [...this.cases(), ...r.items] : r.items);
         this.caseCursor.set(r.next_cursor);
@@ -3530,14 +3838,21 @@ export class LiveCommandPage {
           this.tailTooLong.set(false);
           this.queueCycle = 0;
           this.queueSize = r.next_cursor ? null : r.items.length;
+          this.missedOnce = new Set();
+          this.lookedAt = Date.now() - 60_000;
+          this.forgetClosed();
           this.liveOk();
           look = !!r.next_cursor;
+          this.firstPart.set(look);
+          if (!look) this.byPhase = false;
         } else for (const c of r.items) if (!this.arrivalIds().has(c.id)) this.seenCases.add(c.id);
         if (!r.next_cursor) {
           this.tail = { cursor };
           this.tailTooLong.set(false);
+          this.firstPart.set(false);
           this.queueSize = this.cases().length;
         }
+        this.hearHelp();
       }
     } catch (e) {
       if (epoch === this.epoch) this.handle(e);
@@ -4723,6 +5038,11 @@ export class LiveCommandPage {
   sentTeamNames(): string {
     return listWords((this.activeAssignment()?.resources ?? []).map((s) => s.snapshot?.name).filter((n): n is string => !!n));
   }
+  /** Who leads the teams out now, by name when this page knows it already; it isn't looked up for this. */
+  sentLead(): string {
+    const id = this.activeAssignment()?.lead_person_id;
+    return id ? this.knownName(id) : '';
+  }
   /**
    * Test matrix E2.17 (24 Dec 2026): "Send another team" kept Send greyed with no reason. The server takes one dispatch per
    * report at a time (it refuses a dispatch once the report reads Dispatched), so the form says so and offers what can be
@@ -4911,6 +5231,11 @@ export class LiveCommandPage {
   recordResponse() {
     const b = this.bundle();
     if (!b) return;
+    if (this.response().action === 'evacuees_transported' && this.hasTrip()) {
+      this.error.set('This report already has its “Evacuees transported” update. Choose Update instead. Nothing was sent.');
+      this.reveal();
+      return;
+    }
     const missing = this.responseMissing();
     this.responseTried.set(missing.length > 0);
     if (missing.length) {
@@ -5244,6 +5569,10 @@ export class LiveCommandPage {
     if (this.finding().includes(office + '|' + id)) return 'Looking up the name…';
     return id === this.context()?.person_id ? 'You' : staffIdWords(id);
   }
+  /** CMD-3 (25 Dec 2026): someone else is to follow it up, and nothing but a call tells them. */
+  callFollower(id: string | null) {
+    return !!id && id !== this.context()?.person_id && !this.followerProblem();
+  }
   /** Why the person chosen can't follow it up, or ''. */
   readonly followerProblem = computed(() => {
     const id = this.closure().followup_owner_person_id,
@@ -5558,7 +5887,7 @@ export class LiveCommandPage {
       }));
       this.resetChecks('triage-');
     }
-    this.response.set(mine.response);
+    this.response.set(this.postable(mine.response));
     this.closure.set(keepTyped(closureWas, mine.closure, this.closureOf(now)));
     this.refilled = refilled;
     this.closureMine = closureMine;
@@ -5718,8 +6047,7 @@ export class LiveCommandPage {
     const epoch = this.epoch;
     await this.uploadPending();
     // A photo that stayed behind looked as if it was on the report: its card, with the way to send it again, comes into view.
-    if (epoch === this.epoch && this.uploadsLeft().some((j) => files.includes(j.file)))
-      revealPart(this.host, this.injector, '#files-left');
+    if (epoch === this.epoch && this.uploadsLeft().some((j) => files.includes(j.file))) revealPart(this.host, this.injector, '#files-left');
   }
   async uploadPending() {
     const action = this.view === 'response' ? 'Respond' : this.view === 'closure' ? 'Respond' : 'Edit';

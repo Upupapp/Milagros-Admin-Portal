@@ -3,6 +3,7 @@ import {
   ARRIVAL_SOUND_KEY,
   arrivalSoundOn,
   countedTitle,
+  helpCall,
   playChime,
   queueGroup,
   queueOrder,
@@ -65,6 +66,38 @@ describe('FI-5: new reports are heard, and the urgent ones are on top', () => {
       'closed-old',
     ]);
     expect(rows.map(queueGroup)).toEqual([4, 4, 1, 1, 0, 2, 3, 1, 1]);
+  });
+
+  it('CMD-4 (25 Dec 2026): a team that asks for more help is in the top group until its next update', () => {
+    const line = (phase: string, kind?: string) => ({ phase, ...(kind ? { kind } : {}) });
+    const out = (lines: object[], action = 'escalation') =>
+      ({
+        ...row('out', { phase: 'responding', at: '2026-12-24T01:00:00Z' }),
+        last_response: { action, people: null, notes: ' Sample: 2 more boats ', occurred_at: '2026-12-24T06:00:00Z' },
+        public_updates: lines,
+      }) as unknown as CommandCase;
+    const sent = [line('received'), line('dispatched'), line('responding', 'arrived')],
+      asked = [...sent, line('responding', 'escalation')];
+    expect(helpCall(out(asked))).toEqual({ at: '2026-12-24T06:00:00Z', note: 'Sample: 2 more boats' });
+    // It waits since the team asked: below an SOS that waits longer, above every report that is not urgent.
+    const rows = [
+      row('high', { urgency: 'high', at: '2026-12-24T00:00:00Z' }),
+      row('late-sos', { type: 'sos', at: '2026-12-24T07:00:00Z' }),
+      out(asked),
+      row('early-sos', { type: 'sos', at: '2026-12-24T05:00:00Z' }),
+    ];
+    expect([...rows].sort(queueOrder).map((r) => r.id)).toEqual(['early-sos', 'out', 'late-sos', 'high']);
+    // A handover asked for after it is no update of the team.
+    expect(queueGroup(out([...asked, line('responding')]))).toBe(0);
+    // Its next update takes the mark away.
+    expect(helpCall(out([...asked, line('responding', 'update')], 'update'))).toBeNull();
+    expect(queueGroup(out([...asked, line('responding', 'update')], 'update'))).toBe(2);
+    // A closing that is sent back is work to finish, not a new call; asking again after it is one.
+    const back = [...asked, line('closure_review'), line('responding')];
+    expect(queueGroup(out(back))).toBe(2);
+    expect(queueGroup(out([...back, line('responding', 'escalation')]))).toBe(0);
+    // Rows without these fields, as from an older record, stand where they stood.
+    expect(helpCall(row('plain', { phase: 'responding', at: '2026-12-24T01:00:00Z' }))).toBeNull();
   });
 
   it('puts the count of new reports in front of the tab title, and takes it away again', () => {

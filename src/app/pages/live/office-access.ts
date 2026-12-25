@@ -685,7 +685,8 @@ export class OfficeAccessPage {
 /**
  * "Why is my queue empty?" for a queue page that depends on an office assignment. Shows only when the signed-in
  * person has the function but no assigned office (or, for evacuation, no receiving centre where that matters).
- * Usage on a queue page: `<app-office-assignment-hint domain="command" />`.
+ * Usage on a queue page: `<app-office-assignment-hint domain="command" />`. Where something else is empty, `ask` and `what`
+ * name it: `ask="Why is this list empty?" what="This list"`.
  */
 @Component({
   selector: 'app-office-assignment-hint',
@@ -693,7 +694,7 @@ export class OfficeAccessPage {
   template: `
     @if (text(); as t) {
       <aside class="assignment-hint" role="note">
-        <b>Why is this queue empty?</b> {{ t }}
+        <b>{{ ask() }}</b> {{ t }}
         @if (mayOpen()) { <a [routerLink]="path" [queryParams]="{ domain: domain() }">Open office assignments</a> }
         @else { Ask an administrator for an office: it comes with your role, or is set for you under Offices in Admin users. }
       </aside>
@@ -708,6 +709,8 @@ export class OfficeAccessPage {
 })
 export class OfficeAssignmentHint {
   readonly domain = input.required<string>();
+  readonly ask = input('Why is this queue empty?');
+  readonly what = input('');
   private readonly api = inject(OfficeAccessApi);
   private readonly access = inject(AccessService);
   protected readonly path = OFFICE_ACCESS_PATH;
@@ -718,7 +721,10 @@ export class OfficeAssignmentHint {
       s = this.scope();
     if (!d || !s || s.offices === null) return '';
     if (s.offices === 0)
-      return 'Your ' + d.queue + ' (' + d.label + ') shows only records from the offices assigned to you, and you have none yet.';
+      return (
+        (this.what() || 'Your ' + d.queue + ' (' + d.label + ')') +
+        ' shows only records from the offices assigned to you, and you have none yet.'
+      );
     if (d.key === 'evacuation' && s.extra === 0)
       return 'Transfers arrive in your receiving inbox only for receiving centers assigned to you, and you have none yet.';
     if (d.key === 'relief' && s.extra === 0) return 'Stock work shows only warehouses assigned to you, and you have none yet.';
