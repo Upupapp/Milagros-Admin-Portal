@@ -1,4 +1,4 @@
-import { NO_STATES, eventChoice, isEnded, onlyOpen, openFirst, readDisasterStates } from './disaster-states';
+import { NO_STATES, currentFirst, eventChoice, isEnded, onlyOpen, openFirst, readDisasterStates, saysEnded } from './disaster-states';
 import type { DisasterItem, DisasterState } from './disasters-api';
 
 const item = (id: string, state: DisasterState) => ({ disaster: { id, state } }) as unknown as DisasterItem;
@@ -52,6 +52,27 @@ describe('disaster pickers mark ended disasters and list open ones first (matrix
     expect(openFirst(list, NO_STATES).map((e) => e.id)).toEqual(['ben', 'carina', 'shear']);
     expect(eventChoice(list[0], NO_STATES)).toBe('Shear line flooding (ended)');
     expect(eventChoice(list[1], register)).toBe('Typhoon Ben');
+  });
+
+  it('live run L1.2: a new report lists the current disasters first, newest first, then the ended ones', () => {
+    const list = [
+      { id: 'drought', name: 'El Niño drought', started_on: '2026-12-24' },
+      { id: 'ada', name: 'Typhoon Ada', started_on: '2026-12-20' },
+      { id: 'shear', name: 'Shear line flooding', started_on: '2026-01-05' },
+      { id: 'ben', name: 'Typhoon Ben', started_on: '2026-12-22' },
+    ];
+    const register = new Map<string, DisasterState>([
+      ['drought', 'completed'],
+      ['shear', 'completed'],
+      ['ada', 'monitoring'],
+      ['ben', 'active'],
+    ]);
+    expect(currentFirst(list, register).map((e) => e.id)).toEqual(['ben', 'ada', 'drought', 'shear']);
+    // Nobody says which are over: by start date alone.
+    expect(currentFirst(list, NO_STATES).map((e) => e.id)).toEqual(['drought', 'ben', 'ada', 'shear']);
+    expect(list[0].id).toBe('drought');
+    expect(saysEnded(list)).toBe(false);
+    expect(saysEnded([{ id: 'ben', open: true }])).toBe(true);
   });
 
   it('FI-39: the one disaster still going on, only when the server marks them and exactly one is open', () => {

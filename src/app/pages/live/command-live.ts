@@ -1,6 +1,6 @@
 import { PlainRecord } from '../plain-record';
 import { DidNote } from '../../core/did-note';
-import { NO_STATES, eventChoice, onlyOpen, openFirst } from '../../core/disaster-states';
+import { DisasterStates, NO_STATES, currentFirst, eventChoice, onlyOpen, readDisasterStates, saysEnded } from '../../core/disaster-states';
 import { CommandOverviewPanel } from './command-overview';
 import { AUTO_REFRESH, AutoRefresh, LiveUpdates } from './live-refresh';
 import { arrivalSoundOn, countedTitle, playChime, queueGroup, queueOrder, saveArrivalSound } from './arrival-alert';
@@ -56,7 +56,7 @@ import {
   emptyCommandTriage,
 } from '../../core/command-api';
 import { IncidentRegisterApi, typeLabel } from '../../core/incident-register-api';
-import { canReadDisasters as readsDisasters } from '../../core/disasters-api';
+import { DisastersApi, canReadDisasters as readsDisasters } from '../../core/disasters-api';
 import { AdminPermissionsApi } from '../../core/admin-permissions-api';
 import { OfficeAccessApi, domainSpec, officeAccessGate, readsOfficeLists } from '../../core/office-access-api';
 import { PersonChoice, PersonPick } from '../person-pick';
@@ -543,9 +543,20 @@ export class LiveCommandPage {
   readonly events = signal<CommandEvent[]>([]);
   /**
    * Live test F4.1, FI-39 (24 Dec 2026): the disaster pickers list the disasters still going on first and mark the ended
-   * ones, from the server's own `open` and `state`; an older server's list stays as it came, unmarked.
+   * ones, from the server's own `open` and `state`. Live run L1.2 (25 Dec 2026): newest first, and for a new report an
+   * older server's list, which doesn't say, is marked from the disaster register.
    */
-  readonly eventOptions = computed(() => openFirst(this.events(), NO_STATES).map((e) => ({ ...e, label: eventChoice(e, NO_STATES) })));
+  readonly eventOptions = computed(() =>
+    currentFirst(this.events(), this.eventStates()).map((e) => ({ ...e, label: eventChoice(e, this.eventStates()) })),
+  );
+  private readonly eventStates = signal<DisasterStates>(NO_STATES);
+  private readonly disastersApi = inject(DisastersApi);
+  /** The list is there at once; the ended ones move down and are marked when the register answers. */
+  private async readEventStates(epoch: number) {
+    if (!this.events().length || saysEnded(this.events())) return;
+    const states = await readDisasterStates(this.disastersApi, this.canReadDisasters(), this.controller?.signal);
+    if (epoch === this.epoch) this.eventStates.set(states);
+  }
   readonly eventCursor = signal<string | null>(null);
   readonly eventId = signal<string | null>(null);
   readonly officeId = signal('');
@@ -2891,6 +2902,7 @@ export class LiveCommandPage {
     this.legacyReason.set('');
     this.context.set(null);
     this.events.set([]);
+    this.eventStates.set(NO_STATES);
     this.eventCursor.set(null);
     this.eventId.set(null);
     this.officeId.set('');
@@ -3124,6 +3136,7 @@ export class LiveCommandPage {
         this.barangayId.set(this.context()!.barangays.length === 1 ? this.context()!.barangays[0].id : '');
         // FI-39 (24 Dec 2026): from a disaster (`?event=<id>`) a new report starts linked to it; without one, to the one
         // disaster still going on, when the server marks them and exactly one is open.
+        void this.readEventStates(epoch);
         this.eventFromAddress();
         const only = onlyOpen(this.events());
         if (only && !this.eventId() && !this.route.snapshot.queryParamMap?.get('event')) this.eventId.set(only);

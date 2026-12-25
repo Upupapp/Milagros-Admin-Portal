@@ -405,7 +405,7 @@ describe('Sakuna step 3: Generate SitRep preset', () => {
 });
 // Live test F4.1 (24 Dec 2026): the library opened on a completed disaster while two were still going on.
 describe('Live test F4.1: the reports library opens on a disaster still going on', () => {
-  async function open(events: ExecutiveContext['events']) {
+  async function open(events: ExecutiveContext['events'], states: Record<string, string> = {}) {
     const actor = signal(structuredClone(person));
     TestBed.configureTestingModule({
       imports: [LiveExecutivePage],
@@ -420,6 +420,10 @@ describe('Live test F4.1: the reports library opens on a disaster still going on
             get: async () => report(),
             list: async () => ({ items: [], next_cursor: null }),
           },
+        },
+        {
+          provide: DisastersApi,
+          useValue: { list: async () => ({ items: Object.entries(states).map(([id, state]) => ({ disaster: { id, state } })) }) },
         },
       ],
     });
@@ -444,6 +448,30 @@ describe('Live test F4.1: the reports library opens on a disaster still going on
     expect(page.context()!.events.map((e) => e.id)).toEqual(['typhoon', 'flood']);
     const options = [...el.querySelectorAll('select[aria-label=Disaster] option')].map((o) => o.textContent!.trim());
     expect(options).toEqual(['Sample typhoon', 'Sample shear line flooding (ended)']);
+  });
+  it('live run L1.2: with an older server, New report lists the current disasters first, newest first, by the register', async () => {
+    const drought = { id: 'drought', name: 'Sample drought', started_on: '2026-12-21' },
+      storm = { id: 'storm', name: 'Sample storm', started_on: '2026-12-19' };
+    const { fixture, page, el } = await open([typhoon, drought, flood, storm], {
+      typhoon: 'active',
+      storm: 'monitoring',
+      drought: 'completed',
+      flood: 'completed',
+    });
+    expect(page.scope()!.event_id).toBe('storm');
+    page.startMake('damage');
+    fixture.detectChanges();
+    await until(
+      () => el.querySelectorAll('select[name="report-event"] option').length === 4,
+      () => fixture.detectChanges(),
+    );
+    expect([...el.querySelectorAll('select[name="report-event"] option')].map((o) => o.textContent!.trim())).toEqual([
+      'Sample storm',
+      'Sample typhoon',
+      'Sample drought (ended)',
+      'Sample shear line flooding (ended)',
+    ]);
+    expect(page.params().event_id).toBe('storm');
   });
   it('an older server that doesn’t say opens on the newest disaster, as before', async () => {
     const { page } = await open([typhoon, flood]);
