@@ -1158,6 +1158,25 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
       expect(text(button(el))).toBe('Approve');
       expect(button(el).disabled).toBe(false);
     });
+
+    it('an earlier reading that ends late never opens Approve while the newest one is still being read', async () => {
+      const { el, page, fixture, api } = await render();
+      page.confirm(true);
+      const asked: { answer: (r: unknown) => void; refuse: (e: unknown) => void }[] = [];
+      api.history.mockImplementation(() => new Promise((answer, refuse) => asked.push({ answer, refuse })));
+      const first = page.supporting(),
+        newest = page.supporting();
+      expect(asked).toHaveLength(2);
+      asked[0].refuse(new ApiError(0, 'NETWORK', 'offline'));
+      await first;
+      fixture.detectChanges();
+      expect(page.signOffReason()).toBe('Checking who wrote this advisory…');
+      expect(button(el).disabled).toBe(true);
+      asked[1].answer({ items: [entry('create', 'staff')], next_cursor: null, withheld_scopes: false });
+      await newest;
+      fixture.detectChanges();
+      expect(text(button(el))).toBe('Mark reviewed');
+    });
   });
 
   it('once approved, Publish is one button with no reason to type, and asks first', async () => {

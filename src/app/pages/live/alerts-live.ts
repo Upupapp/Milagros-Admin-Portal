@@ -240,6 +240,8 @@ export class LiveAlertsPage {
   readonly historyCursor = signal<string | null>(null);
   /** The version of the advisory whose history was read, or could not be: until then nobody knows who wrote it (`writerUnknown`). */
   private readonly historyDone = signal('');
+  /** The latest reading of the history: an earlier one that ends later changes nothing. */
+  private historyTurn = 0;
   readonly withheld = signal(false);
   readonly tasks = signal<AlertTask[]>([]);
   readonly taskCursor = signal<string | null>(null);
@@ -2353,6 +2355,7 @@ export class LiveAlertsPage {
     const b = this.bundle(),
       epoch = this.epoch;
     if (!b) return;
+    const turn = ++this.historyTurn;
     if (!more) this.historyDone.set('');
     let rows = more ? this.history() : [],
       cursor = more ? this.historyCursor() : null,
@@ -2361,8 +2364,12 @@ export class LiveAlertsPage {
       // The oldest entries come first, a page at a time: the edit that made the current wording may be on a later one.
       do {
         asked = cursor;
-        const r = await this.api.history(b.advisory.id, cursor ?? undefined, this.controller?.signal);
-        if (epoch !== this.epoch || this.bundle()?.advisory.version !== b.advisory.version) return;
+        const r: Awaited<ReturnType<AlertsApi['history']>> = await this.api.history(
+          b.advisory.id,
+          cursor ?? undefined,
+          this.controller?.signal,
+        );
+        if (epoch !== this.epoch || turn !== this.historyTurn || this.bundle()?.advisory.version !== b.advisory.version) return;
         rows = [...rows, ...r.items];
         cursor = r.next_cursor;
         this.history.set(rows);
@@ -2372,10 +2379,10 @@ export class LiveAlertsPage {
     } catch (e) {
       if (epoch === this.epoch) {
         if (e instanceof ApiError && [401, 403, 404].includes(e.status)) this.handle(e);
-        else this.supportingError.set(describeError(e));
+        else if (turn === this.historyTurn) this.supportingError.set(describeError(e));
       }
     }
-    if (epoch === this.epoch) this.historyDone.set(this.versionKey(b));
+    if (epoch === this.epoch && turn === this.historyTurn) this.historyDone.set(this.versionKey(b));
   }
   async loadTasks(more = false) {
     const b = this.bundle(),
