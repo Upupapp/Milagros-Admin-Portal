@@ -1177,3 +1177,192 @@ describe('Edge case N14 (25 Dec 2026): a link to a family that is not there', ()
     expect(el.querySelector('app-page-frame')).toBeNull();
   });
 });
+
+describe('A4 (25 Dec 2026): a dropped line or a failed read never empties a family’s page', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
+  const network = () => new ApiError(0, 'NETWORK', 'server words');
+  /** The family open on the page, with one follow-up still to be done. */
+  async function open(read?: ApiError) {
+    const s = await setup('family', read),
+      el = s.fixture.nativeElement as HTMLElement;
+    const settle = (ready: () => boolean) => until(ready, () => s.fixture.detectChanges());
+    const button = (name: string) => Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === name);
+    const box = (name: string) => el.querySelector<HTMLInputElement>(`form [name="${name}"]`)!;
+    const type = (name: string, value: string) => {
+      box(name).value = value;
+      box(name).dispatchEvent(new Event('input', { bubbles: true }));
+      s.fixture.detectChanges();
+    };
+    s.api.assistance.mockResolvedValue({ items: [assistance()], next_cursor: null });
+    s.fixture.detectChanges();
+    if (!read) {
+      s.page.refreshFamily();
+      await settle(() => !s.page.busy() && s.page.assistance().length === 1);
+    }
+    return { ...s, el, settle, button, box, type };
+  }
+  it('keeps the family and what was typed in view, saves nothing, and Try again reads it with the text still there', async () => {
+    const { page, api, el, settle, button, box, type } = await open();
+    type('kind', 'Food pack');
+    window.dispatchEvent(new Event('offline'));
+    await settle(() => !!button('Try again'));
+    expect(el.textContent).toContain('You’re offline, so this family can’t be refreshed.');
+    expect(el.querySelector('#fam-h')!.textContent).toBe('Synthetic canonical family');
+    expect(el.textContent).toContain('Administrative support');
+    expect(box('kind').value).toBe('Food pack');
+    expect(el.querySelector('.aidform fieldset')!.hasAttribute('disabled')).toBe(true);
+    page.saveAssistance();
+    expect(api.recordAssistance).not.toHaveBeenCalled();
+    api.get.mockResolvedValue(family(2));
+    button('Try again')!.click();
+    await settle(() => page.record()?.aggregate.version === 2 && !page.busy());
+    expect(page.aid().kind).toBe('Food pack');
+    expect(el.querySelector('.aidform fieldset')!.hasAttribute('disabled')).toBe(false);
+    expect(el.textContent).not.toContain('You’re offline');
+    expect(button('Try again')).toBeUndefined();
+    // It is still not saved, so leaving the family asks.
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(page.typed.leave()).toBe(false);
+  });
+  it('reads the family by itself when the line is back; a half-written follow-up stays open on its row as it is now', async () => {
+    const { page, api, el, settle, button, box, type } = await open();
+    button('Mark follow-up done')!.click();
+    await settle(() => !!box('completion-source'));
+    type('completion-source', 'Handed over at the hall');
+    api.assistance.mockResolvedValue({ items: [{ ...assistance(), version: 5 }], next_cursor: null });
+    window.dispatchEvent(new Event('offline'));
+    window.dispatchEvent(new Event('online'));
+    await settle(() => page.completing()?.version === 5 && !page.busy());
+    expect(page.completionSource()).toBe('Handed over at the hall');
+    expect(el.textContent).not.toContain('You’re offline');
+    el.querySelector<HTMLButtonElement>('form.member button')!.click();
+    await settle(() => api.completeAssistance.mock.calls.length === 1);
+    expect(api.completeAssistance.mock.calls[0][1]).toBe('Handed over at the hall');
+    expect(api.completeAssistance.mock.calls[0][2].expected_version).toBe(5);
+  });
+  it('says so when someone else marked that follow-up done in the meantime', async () => {
+    const { page, api, settle, button, box, type } = await open();
+    button('Mark follow-up done')!.click();
+    await settle(() => !!box('completion-source'));
+    type('completion-source', 'Handed over at the hall');
+    api.assistance.mockResolvedValue({ items: [assistance(2)], next_cursor: null });
+    button('Refresh')!.click();
+    await settle(() => page.assistance()[0]?.version === 2 && !page.busy());
+    expect(page.completing()).toBeNull();
+    expect(page.notice()).toContain('Someone already marked that follow-up done');
+  });
+  it('Refresh keeps what was typed; when it fails, the family stays, says it is not refreshed and offers Try again', async () => {
+    const { page, api, el, settle, button, type } = await open();
+    type('kind', 'Food pack');
+    api.get.mockResolvedValue(family(2));
+    button('Refresh')!.click();
+    await settle(() => page.record()?.aggregate.version === 2 && !page.busy());
+    expect(page.aid().kind).toBe('Food pack');
+    expect(button('Try again')).toBeUndefined();
+    api.context.mockRejectedValueOnce(network());
+    button('Refresh')!.click();
+    await settle(() => !!page.error() && !page.busy());
+    expect(el.querySelector('#fam-h')!.textContent).toBe('Synthetic canonical family');
+    expect(el.textContent).toContain('This family couldn’t be refreshed. You see it as it was last read, and what you typed is kept.');
+    expect(page.aid().kind).toBe('Food pack');
+    expect(page.canWrite('Record evacuee assistance')).toBe(true);
+    button('Try again')!.click();
+    await settle(() => !page.error() && !page.busy());
+    expect(el.textContent).not.toContain('couldn’t be refreshed');
+    expect(button('Try again')).toBeUndefined();
+  });
+  it('a first read that failed offers Try again, which opens the family', async () => {
+    const { page, api, settle, button } = await open(network());
+    expect(page.error()).not.toBe('');
+    api.get.mockResolvedValue(family());
+    button('Try again')!.click();
+    await settle(() => !!page.record() && !page.busy());
+    expect(page.error()).toBe('');
+    expect(button('Try again')).toBeUndefined();
+  });
+  it('a server that is out hides the family as before; what was typed comes back with it', async () => {
+    const { page, api, settle, button, type } = await open();
+    type('kind', 'Food pack');
+    api.context.mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'withheld'));
+    button('Refresh')!.click();
+    await settle(() => !page.record() && !page.busy());
+    expect(page.shown()).toBeNull();
+    expect(page.aid().kind).toBe('');
+    button('Try again')!.click();
+    await settle(() => !!page.record() && !page.busy());
+    expect(page.aid().kind).toBe('Food pack');
+    expect(page.notice()).toBe('What you typed before is back. Check it, then save it.');
+  });
+  it('the families list comes back by itself when the line does', async () => {
+    const { page, fixture, api } = await setup('registry'),
+      settle = (ready: () => boolean) => until(ready, () => fixture.detectChanges());
+    await settle(() => page.listed() && !page.busy());
+    window.dispatchEvent(new Event('offline'));
+    fixture.detectChanges();
+    expect(page.rows()).toEqual([]);
+    expect(fixture.nativeElement.textContent).toContain('You’re offline, so the families are hidden.');
+    window.dispatchEvent(new Event('online'));
+    await settle(() => page.listed() && !page.busy());
+    expect(page.rows()).toHaveLength(1);
+    expect(page.notice()).toBe('');
+    expect(api.list).toHaveBeenCalledTimes(2);
+  });
+  it('a refused follow-up takes the reader to the reason above the family', async () => {
+    const { page, api, el, settle, button, box, type } = await open();
+    api.completeAssistance.mockRejectedValueOnce(new ApiError(409, 'EVAC_RULE_SAMPLE', 'This follow-up is closed.'));
+    button('Mark follow-up done')!.click();
+    await settle(() => !!box('completion-source'));
+    type('completion-source', 'Handed over at the hall');
+    el.querySelector<HTMLButtonElement>('form.member button')!.click();
+    await settle(() => !!page.error() && !page.busy());
+    expect(document.activeElement!.getAttribute('role')).toBe('alert');
+    expect(document.activeElement!.textContent).toBe(page.error());
+    expect(page.completionSource()).toBe('Handed over at the hall');
+  });
+  it('a newer version takes the reader to its card, leaves nothing locked, and Keep what I typed saves on that version', async () => {
+    const { page, api, el, settle, button, type } = await open();
+    type('kind', 'Food pack');
+    type('provider', 'Barangay desk');
+    type('follow-up', 'None');
+    api.recordAssistance.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
+    button('Save assistance')!.click();
+    await settle(() => page.conflict() && !page.busy());
+    const card = document.activeElement!;
+    expect(card.querySelector('h2')?.textContent).toBe('Someone saved a newer version of this family');
+    expect(card.textContent).toContain('Nothing was saved.');
+    expect(el.textContent).not.toContain('didn’t finish clearly');
+    expect(sessionStorage.getItem('milagros-s06-pending:actor:session-a')).toBeNull();
+    api.get.mockResolvedValue(family(4));
+    button('Keep what I typed')!.click();
+    await settle(() => page.record()?.aggregate.version === 4 && !page.busy());
+    expect(page.conflict()).toBe(false);
+    expect(page.aid()).toMatchObject({ kind: 'Food pack', provider: 'Barangay desk', follow_up: 'None' });
+    expect(page.notice()).toBe('What you typed is kept on the newer version. Check it, then save it.');
+    button('Save assistance')!.click();
+    await settle(() => api.recordAssistance.mock.calls.length === 2);
+    expect(api.recordAssistance.mock.calls[1][2].expected_version).toBe(4);
+  });
+  it('a plan keeps its typed boxes on the plan as saved now, without members who left the family', async () => {
+    const two = (version: number): EvacBundle => ({
+      ...family(version),
+      display: { ...display, members: [...display.members, { member_id: 'member-b', name: 'Synthetic child', is_head: false }] },
+    });
+    const { page, api, fixture } = await setup('preparation'),
+      el = fixture.nativeElement as HTMLElement,
+      settle = (ready: () => boolean) => until(ready, () => fixture.detectChanges());
+    api.get.mockResolvedValue(two(2));
+    page.refreshFamily();
+    await settle(() => page.record()?.aggregate.version === 2 && !page.busy());
+    asTyped(el, () => {
+      page.selectMember('member-a', true);
+      page.selectMember('member-b', true);
+      page.setPreparation('destination', 'Covered court');
+    });
+    api.get.mockResolvedValue(family(3));
+    page.refreshFamily();
+    await settle(() => page.record()?.aggregate.version === 3 && !page.busy());
+    expect(page.preparationFields()).toMatchObject({ member_ids: ['member-a'], destination: 'Covered court' });
+    expect(page.typed.dirty()).toBe(true);
+  });
+});
