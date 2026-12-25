@@ -292,10 +292,10 @@ describe('Create staff account: a barangay role gets its barangays in the same w
   const giver: Person = { ...person, tabs: { access: { subs: ['admin-users', 'permissions', 'roles'], items } } };
   const role = { key: 'synthetic-brgy-role', title: 'Synthetic barangay role', scope: 'barangay', office: '', grant: {} };
   const given = (scope: string[]) => ({ ...detail(), role_key: role.key, role: role.title, scope, version: 2 });
-  async function createWith(applyRole: ReturnType<typeof vi.fn>, actor: Person = giver) {
+  async function createWith(applyRole: ReturnType<typeof vi.fn>, actor: Person = giver, opens = () => Promise.resolve(true)) {
     const setScope = vi.fn(async () => ({ ...given(['Synthetic barangay']), version: 3 }));
     const s = setup({ person: actor, api: { roles: vi.fn(async () => ({ items: [role] })), applyRole, setScope } });
-    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(opens);
     s.fixture.detectChanges();
     await until(
       () => !!s.page.catalog() && !s.page.busy() && s.page.roles().length === 1,
@@ -317,6 +317,31 @@ describe('Create staff account: a barangay role gets its barangays in the same w
     );
     expect(s.api.applyRole).toHaveBeenCalledExactlyOnceWith('u1', role.key, 1, ['b1']);
     expect(s.setScope).not.toHaveBeenCalled();
+  });
+
+  it('an account that has its role reads as made when the next page can’t be loaded, and isn’t sent again (25 Dec 2026)', async () => {
+    const s = await createWith(
+      vi.fn(async () => given(['Synthetic barangay'])),
+      giver,
+      () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+    );
+    await until(
+      () => s.page.notice().includes('The next page didn’t open'),
+      () => s.fixture.detectChanges(),
+    );
+    expect(s.page.notice()).toBe(
+      'Account created with the role Synthetic barangay role. The next page didn’t open: press Open Synthetic new staff in Admin users to go on.',
+    );
+    expect(s.page.roleProblem()).toBe('');
+    s.fixture.detectChanges();
+    const links = [...(s.fixture.nativeElement as HTMLElement).querySelectorAll('a')].map((a) => a.textContent!.trim());
+    expect(links).toContain('Open Synthetic new staff in Admin users');
+    // The form is empty again, so the same person isn't sent a second time.
+    expect(s.page.form()).toEqual({ name: '', email: '', role_title: '' });
+    expect(s.page.roleKey()).toBe('');
+    expect(s.page.canSubmit()).toBe(false);
+    expect(s.api.create).toHaveBeenCalledTimes(1);
+    expect(s.api.applyRole).toHaveBeenCalledTimes(1);
   });
 
   it('saves them on their own afterwards, as before, when an older server leaves them out', async () => {

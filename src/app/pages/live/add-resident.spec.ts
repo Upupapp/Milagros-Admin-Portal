@@ -238,6 +238,31 @@ describe('Add resident (four-step stepper)', () => {
     ).toEqual(['Resident added as MM-RES-2026-0100.']);
   });
 
+  it('a resident who is saved but whose record can’t be opened reads as saved, and can’t be added again (25 Dec 2026)', async () => {
+    const addResident = vi.fn().mockResolvedValue({ id: 'acc-new', resident_no: 'MM-RES-2026-0102' });
+    const f = setup(editor, { addResident });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'));
+    await fillStepOne(f);
+    type(f, 'Barangay', 'Tawad');
+    press(f, 'Next: Sectors and work');
+    await onStep(f, 'Sectors and work');
+    press(f, 'Next: Check and add');
+    await onStep(f, 'Check and add');
+    press(f, 'Add to the registry');
+    await until(
+      () => !!el(f).querySelector('#ar-added'),
+      () => f.detectChanges(),
+    );
+    expect(el(f).querySelector('#ar-added')!.textContent).toBe('Sample P. Resident Jr. is in the registry');
+    expect(text(f)).toContain(
+      'The record is saved as MM-RES-2026-0102, but its page didn’t open. Open it to go on. Don’t add this resident again.',
+    );
+    const open = Array.from(el(f).querySelectorAll('a')).find((a) => a.textContent!.trim() === 'Open the record')!;
+    expect(open.getAttribute('href')).toBe('/residents/resident/acc-new');
+    expect(el(f).querySelector('form')).toBeNull();
+    expect(addResident).toHaveBeenCalledTimes(1);
+  });
+
   it('ticks Senior Citizen from the date of birth only, and sends it only for 60 or older', async () => {
     const addResident = vi.fn().mockResolvedValue({ id: 'acc-new', resident_no: 'MM-RES-2026-0101' });
     const f = setup(editor, { addResident });

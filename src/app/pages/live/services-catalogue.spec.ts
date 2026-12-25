@@ -136,6 +136,34 @@ describe('Tulong › Programs: Add a program (Ella’s relief redesign, 21 Dec 2
     expect(x.el().querySelector<HTMLInputElement>('[name=pname]')!.value).toBe('Sample food relief (synthetic)');
   });
 
+  it('a program that is saved but whose page can’t be loaded reads as saved, with the way to it (25 Dec 2026)', async () => {
+    const x = await setup();
+    [...x.el().querySelectorAll('button')].find((b) => b.textContent!.includes('Add a program'))!.click();
+    x.render();
+    // The form's fields join it a moment after it appears.
+    await x.harness.fixture.whenStable();
+    type(x.el(), 'pname', 'Sample typhoon packs (synthetic)');
+    type(x.el(), 'pgroup', 'AICS');
+    type(x.el(), 'poffice', 'Municipal Social Welfare and Development Office');
+    x.render();
+    const read = x.api.services.mock.calls.length;
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'));
+    [...x.el().querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent!.includes('Save as a draft'))!.click();
+    await until(
+      () => !!x.el().querySelector('.did-note'),
+      () => x.render(),
+    );
+    const said = x.el().querySelector('.did-note')!;
+    expect(said.textContent).toContain(
+      'Sample typhoon packs (synthetic) is saved as a draft, but its page didn’t open. Don’t add it again.',
+    );
+    expect(said.querySelector('a')!.getAttribute('href')).toBe('/services/tulong_sample_new');
+    // The form is gone, and the list is read again so the new program is on it.
+    expect(x.el().querySelector('.addp')).toBeNull();
+    expect(x.api.services.mock.calls.length).toBeGreaterThan(read);
+    expect(x.api.create).toHaveBeenCalledTimes(1);
+  });
+
   it('offers no Add a program without the right to add', async () => {
     const x = await setup({ canAdd: false });
     expect([...x.el().querySelectorAll('button')].some((b) => b.textContent!.includes('Add a program'))).toBe(false);

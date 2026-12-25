@@ -87,6 +87,12 @@ type Form = {
     </app-page-frame>
     @if (!allowed()) {
       <p class="card" role="status">Your access does not include adding residents. Ask the person who manages Access control for Edit on the Resident registry.</p>
+    } @else if (added(); as r) {
+      <section class="card stack" aria-labelledby="ar-added">
+        <h2 id="ar-added">{{ displayName() }} is in the registry</h2>
+        <p role="status">The record is saved{{ r.resident_no ? ' as ' + r.resident_no : '' }}, but its page didn’t open. Open it to go on. Don’t add this resident again.</p>
+        <div class="wrap"><a class="btn primary" [routerLink]="['/residents/resident', r.id]">Open the record</a></div>
+      </section>
     } @else {
       <ol class="stepper" aria-label="Steps">
         @for (s of steps; track s; let i = $index) {
@@ -413,6 +419,8 @@ export class AddResident {
   protected readonly checking = signal(false);
   protected readonly busy = signal(false);
   private saved = false;
+  /** Added, but the record's page didn't open (weak line, new version): said in place of the form, which could add it again. */
+  protected readonly added = signal<{ id: string; resident_no: string } | null>(null);
   /** The last registry search, for the details it was made with. */
   private readonly checked = signal<{ key: string; match: RegistryPerson | null } | null>(null);
 
@@ -680,7 +688,8 @@ export class AddResident {
       this.saved = true;
       // The toast stays across the move to the new record's page.
       this.toasts.success('Resident added' + (r.resident_no ? ' as ' + r.resident_no : '') + '.');
-      await this.router.navigate(['/residents/resident', r.id]);
+      // Its own step: the record is saved by now, so a page that doesn't open is not a failed save.
+      if (!(await this.router.navigate(['/residents/resident', r.id]).catch(() => false))) this.added.set(r);
     } catch (e) {
       // The same name and date of birth in the barangay: the registry's search finds the record to link to.
       this.busy.set(false);

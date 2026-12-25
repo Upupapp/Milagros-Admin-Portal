@@ -182,6 +182,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
       </app-page-frame>
       <!-- N5: a link that asks to start one, opened by someone who can't, says who can. -->
       @if (askedToStart() && !canManage()) { <p class="bnote" role="status">You can’t start a disaster record with your access. The MDRRMO head, or staff who manage disasters, can start one.</p> }
+      @if (started(); as d) { <p class="did-note info" role="status">The disaster record for {{ d.name }} is saved, but the next page didn’t open. Don’t start it again. <a [routerLink]="[base, d.id]">Open {{ d.name }}</a> to go on.</p> }
       @if (formOpen()) {
         <!-- Test matrix C7.2: novalidate, so an empty Name gets the page's red line, not the browser's pop-up. -->
         <form id="dz-form" class="bcard form rise" novalidate (submit)="$event.preventDefault(); create()" aria-labelledby="dz-form-h">
@@ -657,7 +658,12 @@ export class Disasters {
       this.sitrepTry = null;
       this.sitrepUnsure.set(false);
       this.toasts.success('SitRep generated for ' + it.disaster.name + '.');
-      await this.router.navigate([BASE, id, 'sitreps', s.id]);
+      // Its own step: the SitRep is made by now, so a page that doesn't open (weak line, new version) is not a failed save.
+      if ((await this.router.navigate([BASE, id, 'sitreps', s.id]).catch(() => false)) || this.id() !== id) return;
+      this.sitrepOther.set({ id: s.id, number: s.number, text: 'SitRep ' + s.number + ' is made and saved, but its page didn’t open.' });
+      // The count and the list follow, so one more press makes the next one on purpose.
+      this.item.update((i) => (i?.sitrep ? { ...i, sitrep: { ...i.sitrep, count: Math.max(i.sitrep.count, s.number) } } : i));
+      void this.readAgain();
     } catch (e) {
       if (this.id() !== id) return;
       if (noAnswer(e)) {
@@ -1844,8 +1850,21 @@ export class Disasters {
     }
   }
 
+  /** Started and saved, but the next page didn't open: said on the list, with the way to it, so it isn't started twice. */
+  protected readonly started = signal<Disaster | null>(null);
+  /** After the start: the page the form was opened from, with the new disaster chosen, or the disaster's own page. */
+  private goOn(id: string): Promise<boolean> {
+    // Started from the evacuee list import ("Start a disaster record" there).
+    if (this.then === 'evacuees' && this.canImport())
+      return this.router.navigate(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees', event: id } });
+    // Started from Damage & needs ("Start a disaster record" there).
+    if (this.then === 'damage' && this.opens('damage-and-needs'))
+      return this.router.navigate(['/sakuna/damage-and-needs'], { queryParams: { event: id } });
+    return this.router.navigate([BASE, id]);
+  }
   protected openForm() {
     this.formError.set('');
+    this.started.set(null);
     // J1 (25 Dec 2026): opened again on a later day, a start day nobody picked is today, not the day the page opened.
     if (!this.formOpen()) {
       const today = this.clock.tick();
@@ -1902,13 +1921,10 @@ export class Disasters {
       this.typed.settled();
       void this.pinned.refresh(true);
       this.toasts.success('Disaster record started: ' + saved.name + '.');
-      // Started from the evacuee list import ("Start a disaster record" there): back to that import, with this disaster chosen.
-      if (this.then === 'evacuees' && this.canImport())
-        await this.router.navigate(['/sakuna/imports/new'], { queryParams: { kind: 'evacuees', event: saved.id } });
-      // Started from Damage & needs ("Start a disaster record" there): back to it, with this disaster chosen.
-      else if (this.then === 'damage' && this.opens('damage-and-needs'))
-        await this.router.navigate(['/sakuna/damage-and-needs'], { queryParams: { event: saved.id } });
-      else await this.router.navigate([BASE, saved.id]);
+      // Its own step: the record is saved by now, so a page that doesn't open (weak line, new version) is not a failed save.
+      if (await this.goOn(saved.id).catch(() => false)) return;
+      this.started.set(saved);
+      void this.load();
     } catch (e) {
       this.formError.set(describeError(e, FORM_LABELS));
     } finally {

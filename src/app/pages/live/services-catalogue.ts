@@ -26,6 +26,9 @@ import { textHas } from '../../core/text-match';
         <button inBanner type="button" class="btn light" (click)="startAdd()"><app-icon name="plus" [size]="16" />Add a program</button>
       }
     </app-page-frame>
+    @if (added(); as a) {
+      <p class="did-note info" role="status">{{ a.name }} is saved as a draft, but its page didn’t open. Don’t add it again. <a [routerLink]="['/services', a.key]">Open {{ a.name }}</a> to finish it.</p>
+    }
     <!-- Ella's relief redesign (21 Dec 2026): a new program starts as a draft with its name, group and office; its page
          then holds the rest (requirements, form) and Publish. A relief allowance can be set once it is published. -->
     @if (adding()) {
@@ -245,6 +248,8 @@ export class LiveServicesCatalogue {
   protected readonly adding = signal(false);
   protected readonly saving = signal(false);
   protected readonly addError = signal('');
+  /** Saved, but its page didn't open (weak line, new version): said here, with the way to it, so it isn't added twice. */
+  protected readonly added = signal<{ key: string; name: string } | null>(null);
   protected draft = { name: '', group: '', office: '', description: '' };
   /** Groups and offices the programs already use: the app's own groups and the LGU's office names. */
   protected readonly groups = computed(() =>
@@ -271,6 +276,7 @@ export class LiveServicesCatalogue {
   protected startAdd() {
     this.draft = { name: '', group: '', office: '', description: '' };
     this.addError.set('');
+    this.added.set(null);
     this.adding.set(true);
   }
   async add() {
@@ -286,7 +292,10 @@ export class LiveServicesCatalogue {
         description: d.description.trim(),
       });
       this.adding.set(false);
-      await this.router.navigate(['/services', made.key]);
+      // Its own step: the program is saved by now, so a page that doesn't open is not a failed save.
+      if (await this.router.navigate(['/services', made.key]).catch(() => false)) return;
+      this.added.set({ key: made.key, name: d.name.trim() });
+      void this.load();
     } catch (e) {
       this.addError.set(describeError(e, { name: 'Program name', group: 'Group', office: 'Office', description: 'What it gives' }));
     } finally {
