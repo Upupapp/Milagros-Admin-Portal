@@ -357,7 +357,7 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     api.closeCycle = vi.fn(async () => ({ ...op(1), ...closed, version: 2 }));
     await x.page.startClose(op(1, { event_id: 'ev-ben' }));
     const text = x.render();
-    expect(text).toContain('Decide these first: once the operation is closed, nobody can answer them');
+    expect(text).toContain('Decide these first: once the operation is closed, nobody can approve them.');
     expect(x.page.stuck()!.map((r) => r.family)).toEqual(['Sample family B', 'Sample family A']);
     expect(text).toContain('Sample family B · Appeal waiting for a decision');
     expect(text).toContain('Sample family A · On the waiting list until 30 Dec 2026');
@@ -825,19 +825,33 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       family: { family_name: 'Sample family ' + name },
       operation: { id: op(1).id },
     });
-    /** Operation 1 with its Close card open and a reason typed; `open` are its open requests, which a test adds to. */
-    async function opened(open: ReturnType<typeof family>[], refused = false) {
+    /** A request not matched to an operation yet, for a program or for none. */
+    const asked = (name: string, program: string | null, stage = 'requested') => ({
+      intake: { id: 'req-' + name, stage },
+      family: { family_name: 'Sample family ' + name },
+      program: program && { key: program, label: program },
+      operation: null,
+    });
+    /**
+     * Operation 1 with its Close card open and a reason typed; `open` are its open requests and `loose` the ones not
+     * matched yet, which a test adds to. `programs` gives relief in it; `rows` says where each program gives relief.
+     */
+    async function opened(
+      open: ReturnType<typeof family>[],
+      opts: { refused?: boolean; loose?: ReturnType<typeof asked>[]; programs?: string[]; rows?: CurrentRoundRow[] } = {},
+    ) {
       const waits = (r: ReturnType<typeof family>) => r.intake.stage === 'waiting';
       const queue = vi.fn(async (q: StaffQueueQuery) => {
-        if (q.stage && q.stage !== 'waiting') return { items: [], next_cursor: null };
-        if (refused) throw new ApiError(403, 'INTAKE_ASSIGNMENT_REQUIRED', 'Current assignment required');
+        if (q.stage === 'given_out') return { items: [], next_cursor: null };
+        if (opts.refused) throw new ApiError(403, 'INTAKE_ASSIGNMENT_REQUIRED', 'Current assignment required');
+        if (!q.cycle_id) return { items: (opts.loose ?? []).filter((r) => r.intake.stage === q.stage), next_cursor: null };
         return { items: open.filter((r) => waits(r) === (q.stage === 'waiting')), next_cursor: null };
       });
-      const x = await setup([op(1, now)], { queue: queue as unknown as ReturnType<typeof given> });
+      const x = await setup([op(1, now)], { queue: queue as unknown as ReturnType<typeof given>, rows: opts.rows });
       const closeImpact = vi.fn(async (id: string) => ({
         cycle_id: id,
         open: true,
-        programs: [],
+        programs: (opts.programs ?? []).map((key) => ({ key, label: key })),
         approved: 0,
         under_review: open.filter((r) => !waits(r)).length,
         waiting: open.filter(waits).length,
@@ -868,6 +882,17 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
           x.render();
         },
         press: () => card()!.querySelector<HTMLButtonElement>('button.danger')!.click(),
+        /** The next count waits until the function this gives back is called. */
+        hold: () => {
+          let go!: () => void;
+          const wait = new Promise<void>((done) => (go = done)),
+            count = closeImpact.getMockImplementation()!;
+          closeImpact.mockImplementationOnce(async (id) => {
+            await wait;
+            return count(id);
+          });
+          return go;
+        },
         refresh: () => x.el.querySelector<HTMLButtonElement>('[aria-label="Refresh the operations"]')!.click(),
       };
     }
@@ -889,7 +914,8 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
     });
 
     it('when that last look fails nothing is sent, and the card says so; the next press closes it', async () => {
-      const x = await opened([]);
+      const x = await opened([family('A')]);
+      x.tick();
       x.queue.mockRejectedValueOnce(lost());
       x.press();
       await x.see(() => x.says('Nothing was closed, because the open requests could not be checked first.'));
@@ -900,19 +926,102 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
 
     it('leaving the page during that last look closes nothing', async () => {
       const x = await opened([]);
-      let answer!: (n: Awaited<ReturnType<typeof x.closeImpact>>) => void;
-      x.closeImpact.mockReturnValueOnce(new Promise((done) => (answer = done)));
-      x.press();
-      const page = x.page;
+      const answer = x.hold();
+      const closing = x.page.close();
       TestBed.resetTestingModule();
-      answer({ cycle_id: op(1).id, open: true, programs: [], approved: 0, under_review: 0, waiting: 0, server_time: '' });
-      await until(() => !page.busy());
+      answer();
+      await closing;
+      expect(x.closeCycle).not.toHaveBeenCalled();
+    });
+
+    it('the button says what it is doing, and Keep it open still works while the requests are checked', async () => {
+      const x = await opened([]);
+      let answer = x.hold();
+      const words = () => x.card()!.querySelector('button.danger')!.textContent!.trim();
+      let closing = x.page.close();
+      x.render();
+      expect(words()).toBe('Checking the requests…');
+      expect(x.button('Keep it open')!.disabled).toBe(false);
+      x.button('Keep it open')!.click();
+      x.render();
+      expect(x.card()).toBeNull();
+      expect(x.button('Close operation')!.disabled).toBe(false);
+      answer();
+      await closing;
+      expect(x.closeCycle).not.toHaveBeenCalled();
+
+      // Once it is on its way to the server, it can’t be called off any more.
+      x.button('Close operation')!.click();
+      await x.see(() => x.page.stuck() !== null);
+      x.page.reason.set('The flood response has ended.');
+      let sent!: () => void;
+      x.closeCycle.mockImplementationOnce(() => new Promise((done) => (sent = () => done({ ...op(1), ...closed }))));
+      answer = x.hold();
+      closing = x.page.close();
+      answer();
+      await x.see(() => words() === 'Closing…');
+      expect(x.button('Keep it open')!.disabled).toBe(true);
+      sent();
+      await closing;
+      x.render();
+      expect(x.card()).toBeNull();
+      expect(x.page.busy()).toBe(false);
+    });
+
+    it('lists the requests not matched to an operation yet that only this one can take, and the last look finds a new one', async () => {
+      const loose = [
+        asked('Food', 'tulong_food'),
+        asked('Started', 'tulong_food', 'under_review'),
+        asked('Medical', 'tulong_medical'),
+        asked('Any', null),
+      ];
+      const rows = [row('tulong_food', op(1).id), row('tulong_medical', op(2).id)];
+      const x = await opened([], { loose, programs: ['tulong_food'], rows });
+      // Operation 2 is open too: it can take the medical request and the one with no program chosen.
+      expect(x.listed()).toEqual(['Sample family Started · Under review', 'Sample family Food · Not started']);
+      expect(x.says('Decide these first: once the operation is closed, nobody can approve them.')).toBe(true);
+      expect(x.says('No request is under review or waiting.')).toBe(false);
+      x.tick();
+      loose.push(asked('Late', 'tulong_food'));
+      x.press();
+      await x.see(() => x.says('Not closed yet: there is a family’s request that this card didn’t show.'));
+      expect(x.listed()[0]).toBe('New · Sample family Late · Not started');
+      // Operation 2 closes: nothing else can take the one with no program any more.
+      x.current.rows.set([rows[0]!, row('tulong_medical', op(2).id, false)]);
+      x.tick();
+      x.press();
+      await x.see(() => x.listed()[0] === 'New · Sample family Any · Not started');
+      expect(x.closeCycle).not.toHaveBeenCalled();
+      x.tick();
+      x.press();
+      await x.see(() => x.closeCycle.mock.calls.length === 1);
+    });
+
+    it('asks the programs again before it believes that the requests carry on in another operation', async () => {
+      const rows = [row('tulong_food', op(2).id)];
+      const x = await opened([family('A')], { rows });
+      expect(x.says('they carry on in')).toBe(true);
+      expect(x.listed()).toEqual([]);
+      // The programs can’t be read: what they said before is not enough to close on.
+      x.current.load.mockImplementationOnce(async () => x.current.stale.set(true));
+      x.press();
+      await x.see(() => x.says('Not closed yet: there is a family’s request that this card didn’t show.'));
+      expect(x.says('they carry on in')).toBe(false);
+      expect(x.listed()).toEqual(['New · Sample family A · Under review']);
+      // Read again, they do carry on, and nothing holds the close up.
+      x.current.stale.set(false);
+      x.refresh();
+      await x.see(() => x.listed().length === 0 && !x.page.reading());
+      // Someone closed that other operation meanwhile.
+      x.current.load.mockImplementationOnce(async () => x.current.rows.set([row('tulong_food', op(2).id, false)]));
+      x.press();
+      await x.see(() => x.listed().length === 1);
       expect(x.closeCycle).not.toHaveBeenCalled();
     });
 
     it('someone the server lists no requests for is stopped once when the count went up, and can still close', async () => {
       const open = [family('A')];
-      const x = await opened(open, true);
+      const x = await opened(open, { refused: true });
       expect(x.says('The open requests couldn’t be listed.')).toBe(true);
       open.push(family('B'));
       x.press();
