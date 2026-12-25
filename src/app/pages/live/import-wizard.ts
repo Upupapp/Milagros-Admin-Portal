@@ -240,7 +240,9 @@ export function batchesOf(rows: RowIn[], groupCol: number | null, size = BATCH):
         <section class="card stack" aria-labelledby="iw-4" aria-live="polite">
           <h2 id="iw-4" tabindex="-1">Import</h2>
           <p role="status">{{ progressText() }}</p>
-          <progress [max]="total()" [value]="sent()" aria-label="Rows saved"></progress>
+          <!-- 25 Dec 2026: a list sent in one go (up to 500 rows) has nothing to count on the way, so its bar moves by itself. -->
+          @if (oneGo()) { <progress aria-label="Saving the rows"></progress> }
+          @else { <progress [max]="total()" [value]="sent()" aria-label="Rows saved"></progress> }
           @if (error()) {
             <p class="note bad" role="alert">{{ error() }} {{ unsentText() }} Rows already saved are not saved twice when you try again.</p>
             <div class="foot"><button type="button" class="btn primary" (click)="runImport()">Try again</button></div>
@@ -365,6 +367,9 @@ export class ImportWizard {
   protected readonly imp = signal<Import | null>(null);
   protected readonly sent = signal(0);
   protected readonly total = signal(0);
+  /** In how many parts the rows are sent. */
+  private readonly parts = signal(0);
+  protected readonly oneGo = computed(() => this.parts() === 1 && !this.error());
   private uuid = '';
   private batchesDone = 0;
 
@@ -635,6 +640,7 @@ export class ImportWizard {
     if (!k || !p || !f) return;
     const batches = this.batches();
     this.total.set(p.rows.length);
+    this.parts.set(batches.length);
     this.error.set('');
     this.step.set(4);
     try {
@@ -676,11 +682,12 @@ export class ImportWizard {
     const n = this.total() - this.sent();
     return n > 0 ? num(n) + ' of ' + num(this.total()) + (n === 1 ? ' row was' : ' rows were') + ' not sent yet.' : '';
   });
-  protected readonly progressText = computed(() =>
-    this.sent() >= this.total() && !this.error()
-      ? 'All rows sent. Finishing the import…'
-      : 'Saving rows: ' + num(this.sent()) + ' of ' + num(this.total()) + '.',
-  );
+  protected readonly progressText = computed(() => {
+    if (this.sent() >= this.total() && !this.error()) return 'All rows sent. Finishing the import…';
+    // The same number as on the Import button; "0 of 120" stood still until the end.
+    if (this.oneGo()) return 'Saving ' + num(this.importable()) + (this.importable() === 1 ? ' row…' : ' rows…');
+    return 'Saving rows: ' + num(this.sent()) + ' of ' + num(this.total()) + '.';
+  });
 
   /** "Import a corrected file": back to step 1 with the same kind (and disaster). */
   restart() {

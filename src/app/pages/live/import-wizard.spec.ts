@@ -744,6 +744,32 @@ describe('Import wizard (historical imports)', () => {
     expect(text(el.querySelector('.figs')!)).toContain('Blank lines skipped3');
   });
 
+  it('25 Dec 2026: a list sent in one go says how many rows it saves, with a moving bar instead of one that stays at 0', async () => {
+    const api = mockApi(),
+      save = api.saveRows.getMockImplementation()!;
+    let answer = () => {};
+    api.saveRows.mockImplementationOnce(async (...a: Parameters<typeof save>) => {
+      await new Promise<void>((done) => (answer = done));
+      return save(...a);
+    });
+    const { f, el } = await setup(['tulong_history'], api);
+    await throughCheck(f, el);
+    expect(importButton(el)!.textContent!.trim()).toBe('Import 1 row');
+    importButton(el)!.click();
+    await until(
+      () => api.saveRows.mock.calls.length === 1 && !!el.querySelector('progress'),
+      () => f.detectChanges(),
+    );
+    expect(text(el)).toContain('Saving 1 row…');
+    // Without a value the browser keeps the bar moving.
+    expect(el.querySelector('progress')!.hasAttribute('value')).toBe(false);
+    answer();
+    await until(
+      () => !!el.querySelector('.figs'),
+      () => f.detectChanges(),
+    );
+  });
+
   it('says how many rows were not sent when a batch fails, and the summary of an interrupted import says how many were never sent', async () => {
     const api = mockApi();
     api.parse.mockResolvedValue(big(1200));

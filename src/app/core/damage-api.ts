@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { ApiClient, ApiError, describeError, type FieldLabels } from './api-client';
 import { DISASTER_ENDED } from './error-copy';
 import { dateTime, fmtDate } from './dates';
-import { pesoText } from './money';
+import { num, pesoText } from './money';
 export const DAMAGE_KINDS = ['housing', 'infrastructure', 'agriculture', 'livelihood'] as const;
 export const DAMAGE_LABELS = { housing: 'Housing', infrastructure: 'Infrastructure', agriculture: 'Agriculture', livelihood: 'Livelihood' };
 export interface DamageContext {
@@ -148,6 +148,11 @@ export function damageMoney(value: string | null) {
   if (!/^\d+(\.\d{1,2})?$/.test(value)) return 'Invalid PHP';
   return pesoText(value);
 }
+/** " (85 families)" after a barangay's name or its report; nothing when the report gave no count. */
+export function familiesOf(r: DamageAssessment): string {
+  const f = r.data.families;
+  return f === null ? '' : ` (${num(f)} ${f === 1 ? 'family' : 'families'})`;
+}
 export interface DamageFact {
   label: string;
   value: string;
@@ -253,6 +258,16 @@ export function damageError(error: unknown, labels?: FieldLabels) {
     if (Object.hasOwn(copy, error.code)) return copy[error.code];
   }
   return describeError(error, labels);
+}
+/**
+ * RG4g (25 Dec 2026): the line when no clear answer came to a save, a send or a decision. Between why and what to press it says
+ * what isn't known and what is kept, e.g. `noAnswerLine(e, 'this report isn’t saved yet.', 'try again.')`.
+ */
+export function noAnswerLine(error: unknown, state: string, again: string): string {
+  const offline = error instanceof ApiError && (error.status === 0 || error.status === 408);
+  return offline
+    ? `The server can’t be reached, so ${state} Check your connection, then ${again}`
+    : `Something went wrong, so ${state} Wait a moment, then ${again}`;
 }
 /**
  * Edge matrix I31 (24 Dec 2026): only a version clash (someone saved this assessment first) opens the "Someone saved a

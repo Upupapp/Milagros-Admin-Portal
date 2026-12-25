@@ -282,6 +282,37 @@ describe('FI-29 Waiting for me', () => {
     for (const gone of ['Sample Center B', 'IR-2026-0104', 'Sample Lopez family']) expect(text).not.toContain(gone);
   });
 
+  it('DMG-4 (25 Dec 2026): a damage report returned for correction waits for the staff who edit it, apart from the approvals', async () => {
+    const a = apis();
+    a.damage.list.mockImplementation(async () => ({
+      items: [
+        { id: 'd-a1', barangay: 'Tawad', status: 'submitted', updated_at: ago(8) },
+        { id: 'd-a3', barangay: 'Bacolod', status: 'correction', updated_at: ago(30) },
+      ],
+      next_cursor: null,
+    }));
+    const all = await renderList(ADMIN, a);
+    // One read of the disaster's reports for both lists.
+    expect(a.damage.list).toHaveBeenCalledTimes(1);
+    const options = Array.from(all.el.querySelectorAll('select option')).map((o) => o.textContent?.trim());
+    expect(options).toContain('Damage reports to correct (1)');
+    expect(options).toContain('Damage reports to validate (1)');
+    const kept = (show: string) => waitingShown(all.f.componentInstance.reader.rows(), '', show, Date.now()).map((r) => r.key);
+    expect(kept('corrections')).toEqual(['corrections:d-a3']);
+    expect(kept('approvals')).toContain('damage:d-a1');
+    expect(kept('approvals')).not.toContain('corrections:d-a3');
+    TestBed.resetTestingModule();
+    const editor: Person = {
+      ...ADMIN,
+      superAdmin: false,
+      tabs: { sakuna: { subs: ['damage-and-needs'], items: { 'Damage & needs': ['View', 'Edit assessment', 'Submit assessment'] } } },
+    };
+    const mine = await renderList(editor, a);
+    expect(mine.items()).toEqual(['Barangay Bacolod · Sample Typhoon']);
+    expect(mine.hrefs()).toEqual(['/sakuna/damage-and-needs/capture/d-a3']);
+    expect(mine.el.textContent).toContain('Returned: correct it and send it again');
+  });
+
   it('Advisories (25 Dec 2026): each step this person holds is read whole, so a new draft past the first pages is listed', async () => {
     const a = apis();
     const draft = (n: number) => ({

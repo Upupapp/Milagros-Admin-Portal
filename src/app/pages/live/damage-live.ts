@@ -33,7 +33,10 @@ import {
   damageFigures,
   damageVersionClash,
   emptyDamageContent,
+  familiesOf,
+  noAnswerLine,
 } from '../../core/damage-api';
+import { noAnswer } from '../../core/lost-answer';
 import { reliefLocalTime, reliefTimeFromPHT } from '../../core/relief-time';
 import { damageCountWarnings, damageFieldLabels, damageValueProblems } from '../../core/damage-checks';
 import { NEED_NAMES, needOffice, needUnit } from '../../core/damage-needs';
@@ -67,8 +70,18 @@ import { DAMAGE_STATUS } from '../../core/status';
 /** What was just done on this page, so the next step can be offered beside the message (FI-27). */
 type Done = '' | 'submit' | 'validate' | 'correction';
 type DamageKind = keyof typeof DAMAGE_LABELS;
+/** One save as it was sent, so it can be sent again exactly the same. */
+interface SentSave {
+  /** The disaster, the office and the barangay it was for. */
+  place: string;
+  /** What it saves, as text. */
+  data: string;
+  send: (guard: () => boolean) => Promise<DamageBundle>;
+}
+const KEPT = 'What you typed is kept on this page as long as it stays open.';
+const CALL = 'Phone or radio call';
 /** How checked: the ticked answers are saved together as text ("Site visit; Others text"), as a typed answer always was. */
-export const WAYS = ['House-to-house visit', 'Site visit', 'Phone or radio call', 'Barangay report', 'Photos or video'];
+export const WAYS = ['House-to-house visit', 'Site visit', CALL, 'Barangay report', 'Photos or video'];
 const JOIN = '; ';
 const MOMENTS: Record<string, string> = {
   create: 'Started',
@@ -83,6 +96,13 @@ const PLACE = 'Where and counts',
 /** Sakuna is the MDRRMO's work, so its office is filled in without asking (owner, 17 Dec 2026). The server sends only a name. */
 const drrmOffice = (list: { id: string; name: string }[]) => list.find((o) => /disaster risk reduction/i.test(o.name));
 const FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+/** DMG-2 (25 Dec 2026): why the Summary leaves a validated report out. The server sends only these keys. */
+const NOT_COUNTED: Record<string, string> = {
+  identity_source_changed:
+    'The record of a family chosen in it changed after it was validated, for example with a new member or a move to another barangay.',
+  evidence_unavailable: 'One of its files can’t be opened.',
+  current_revision_not_validated: 'Its latest version isn’t validated yet.',
+};
 /** The last choice: what is needed is typed. */
 const OTHERS = 'Others';
 /** The listed needs, each with its one unit and the office that hands it out (core/damage-needs.ts). */
@@ -169,6 +189,8 @@ export class LiveDamagePage {
   readonly historyError = signal('');
   readonly families = signal<DamageFamily[]>([]);
   readonly familyCursor = signal<string | null>(null);
+  /** The first families of this barangay arrived, so a chosen one can be looked for in the list. */
+  private readonly familiesRead = signal(false);
   readonly referenceError = signal('');
   readonly owners = signal<Record<string, DamageOwner>>({});
   /** Who can follow up a need in this office and barangay, for the picker. */
@@ -265,9 +287,41 @@ export class LiveDamagePage {
   });
   /** The first wrong value on the step now open, said beside Next. */
   readonly badHere = computed(() => {
-    const step = this.step() || PLACE;
-    return this.valueProblems().find((p) => (p.step === 'place' ? PLACE : DAMAGE) === step)?.message ?? '';
+    const step = this.step() || PLACE,
+      bad = this.valueProblems().find((p) => (p.step === 'place' ? PLACE : DAMAGE) === step)?.message;
+    return bad ?? (this.red() && this.goneLine() ? 'First press “' + this.goneButton() + '”' : '');
   });
+  /**
+   * DMG-3 (25 Dec 2026): chosen families that are not registered in this barangay any more, and chosen people who are in no family
+   * here. The server refuses every save with them, and they have no box left to untick.
+   */
+  private readonly gone = computed<{ families: string[]; people: string[] }>(() => {
+    const d = this.draft(),
+      list = this.families();
+    if (!d || !this.familiesRead() || !this.editable() || !this.permission('Edit assessment')) return { families: [], people: [] };
+    const families = d.family_ids.filter((id) => !list.some((f) => f.id === id));
+    // It may still be further on in the list (`findChosen` reads on).
+    if (families.length && this.familyCursor()) return { families: [], people: [] };
+    return { families, people: d.person_ids.filter((id) => !list.some((f) => f.people.some((p) => p.id === id))) };
+  });
+  /** What is said about them, on every step. */
+  readonly goneLine = computed(() => {
+    const { families, people } = this.gone(),
+      n = families.length || people.length;
+    if (!n) return '';
+    const name = this.bundle()?.assessment.barangay ?? this.barangayOptions().find((b) => b.id === this.barangayId())?.name,
+      place = name ? barangayName(name) : 'this barangay';
+    const what = !families.length
+      ? n === 1
+        ? 'A person chosen in this report isn’t in its chosen families any more.'
+        : `${n} people chosen in this report aren’t in its chosen families any more.`
+      : n === 1
+        ? `A family chosen in this report isn’t registered in ${place} any more; it may have moved to another barangay.`
+        : `${n} families chosen in this report aren’t registered in ${place} any more; they may have moved to another barangay.`;
+    return `${what} The report can’t be saved or sent until you remove ${this.goneIt()}. The counts you typed stay as they are.`;
+  });
+  private readonly goneIt = computed(() => (this.gone().families.length === 1 ? 'it' : 'them'));
+  readonly goneButton = computed(() => `Remove ${this.goneIt()} from the report`);
   /** Matrix G J23: counts that can't both be right, while the report can still be changed. They warn, never block. */
   readonly warnings = computed(() => {
     const d = this.draft();
@@ -314,6 +368,16 @@ export class LiveDamagePage {
   });
   /** The decision card shows its boxes, and then any message beside its button. */
   readonly deciding = computed(() => this.view === 'review' && !!this.bundle() && this.canDecide() && !!this.choice());
+  /**
+   * DMG-4 (25 Dec 2026): a validated report that is returned counts in no total until it is validated again (the Summary, the
+   * disaster's figures and the SitRep count validated reports only). Said where it is returned, and again once it is.
+   */
+  readonly leavesTotals = computed(() => {
+    const a = this.bundle()?.assessment;
+    if (a?.status !== 'validated') return '';
+    const report = `${barangayName(a.barangay)}’s report${familiesOf(a)}`;
+    return `Until it is sent and validated again, ${report} is left out of the Summary, the disaster’s figures and the next SitRep.`;
+  });
   /** Everything the choice asks for is there, so its button works. */
   /** G-DATA-5: Validate needs the review note; Return needs only what is to be corrected (the note is optional there). */
   readonly decisionReady = computed(() =>
@@ -321,14 +385,26 @@ export class LiveDamagePage {
       ? !!this.commandSource().trim() && this.allInspected() && this.checks().every(Boolean)
       : !!this.reason().trim(),
   );
+  /** A file that is not there whole any more, as the server says it or as it was when opened here. */
+  private readonly fileGone = computed(() =>
+    (this.bundle()?.evidence ?? []).some((e) => !e.available || this.unavailableFiles().includes(e.id)),
+  );
   /** Why the first tick is still locked. */
   readonly filesHint = computed(() => {
     const files = this.bundle()?.evidence ?? [];
     if (this.allInspected()) return '';
     if (!files.length) return 'No file attached, so return it';
-    if (files.some((e) => !e.available || this.unavailableFiles().includes(e.id))) return 'A file can’t be opened, so return it';
+    if (this.fileGone()) return 'A file can’t be opened, so return it';
     return files.length === 1 ? 'Open the file first' : 'Open the files first';
   });
+  /** DMG-2: the record of a family chosen in the report changed since it was sent, so the server doesn't take a validation of it. */
+  private readonly familyChanged = computed(() => !!this.bundle()?.currentness_reasons.includes('identity_source_changed'));
+  /** Why a tick is still locked, said under it; nothing once it can be ticked. */
+  tickHint(index: number) {
+    if (index === 0) return this.filesHint();
+    if (index !== 1 || !this.familyChanged()) return '';
+    return 'The record of a chosen family changed, so ' + (this.eventEnded() ? 'it can’t be validated' : 'return it');
+  }
   /** Who validated it and when, for a validated report. */
   readonly decided = computed(() =>
     this.moments()
@@ -369,6 +445,12 @@ export class LiveDamagePage {
   private submitKey = crypto.randomUUID();
   private validateKey = crypto.randomUUID();
   private correctionKey = crypto.randomUUID();
+  /**
+   * RG4g (25 Dec 2026): a save whose answer was lost with the signal; it may have arrived. The next save first sends it again as it
+   * was (the server never saves it twice), then puts what was typed since on top of it. Before, one more word typed after a lost
+   * "Next" ended in "this barangay already has an assessment", or in "someone saved a newer version" of the person's own report.
+   */
+  private readonly lost = signal<SentSave | null>(null);
   readonly actor = computed(() =>
     JSON.stringify([this.access.current().id, this.access.current().scope, this.access.current().superAdmin, this.access.current().tabs]),
   );
@@ -470,6 +552,13 @@ export class LiveDamagePage {
       !d.evidence_ids.length && 'Files attached',
     ].filter((v): v is string => !!v);
   });
+  /** DMG-5 (25 Dec 2026): what a barangay gives by phone or radio, and a report of no damage, often has no photo to attach. */
+  readonly noPhoto = computed(() => {
+    const d = this.draft();
+    if (!d || !this.editable() || d.evidence_ids.length) return false;
+    // A blank count is unknown, not 0.
+    return this.ways().includes(CALL) || [d.families, d.people, d.houses_total, d.houses_partial].every((n) => n === 0);
+  });
   /** Ticked, and typed when Others is ticked. */
   howChecked() {
     return !!this.draft()?.method.trim() && (!this.wayOther() || !!this.wayText().trim());
@@ -503,14 +592,20 @@ export class LiveDamagePage {
   isChoice(id: string) {
     return this.ownerChoices().some((o) => o.person_id === id);
   }
-  /** A selected person whose family is no longer selected: shown so they are not sent by mistake. */
+  /**
+   * A selected person whose family is no longer selected: shown so they are not sent by mistake. Someone in no family read so far is not
+   * one of them: the family is further on in the list, or gone (`goneLine`).
+   */
   personLeft(id: string) {
-    const d = this.draft();
-    return !!d && !this.families().some((f) => d.family_ids.includes(f.id) && f.people.some((p) => p.id === id));
+    const d = this.draft(),
+      home = this.families().filter((f) => f.people.some((p) => p.id === id));
+    return !!d && home.length > 0 && !home.some((f) => d.family_ids.includes(f.id));
   }
   readonly savedLine = computed(() => {
     const b = this.bundle();
-    if (!b || !this.editable()) return '';
+    // A new report whose first save got no answer: said until it is saved, also while the person types on.
+    if (!b) return this.lost() ? 'Not saved yet' : '';
+    if (!this.editable()) return '';
     if (this.dirty()) return 'Not saved yet';
     const at = b.assessment.updated_at;
     return 'Saved ' + (manilaDay(at) === manilaDay() ? timeOfDay(at) : dateTime(at));
@@ -561,8 +656,14 @@ export class LiveDamagePage {
     return ['/sakuna/damage-and-needs', view, ...(id ? [id] : [])];
   }
   readonly when = dateTime;
+  /** Why a validated report no longer counts and, while its disaster is still going on, what to do (a completed one takes no return). */
   reasons(list: string[]) {
-    return list.map(plainKey).join(', ');
+    const next = this.eventEnded()
+      ? []
+      : this.canDecide()
+        ? ['Return it for correction, so it can be checked and sent again.']
+        : ['Someone who validates damage reports can return it for correction.'];
+    return [...list.map((r) => NOT_COUNTED[r] ?? plainKey(r) + '.'), ...next].join(' ');
   }
   officeName(id: string) {
     return this.context()?.offices.find((o) => o.id === id)?.name ?? 'Office not in your list';
@@ -620,6 +721,7 @@ export class LiveDamagePage {
     this.history.set([]);
     this.families.set([]);
     this.familyCursor.set(null);
+    this.familiesRead.set(false);
     this.owners.set({});
     this.ownerChoices.set([]);
     this.openKinds.set([]);
@@ -642,6 +744,7 @@ export class LiveDamagePage {
     this.referenceBusy.set(false);
     this.createKey = crypto.randomUUID();
     this.saveKey = crypto.randomUUID();
+    this.lost.set(null);
     this.rotateCommands();
     this.typed.settled();
   }
@@ -693,9 +796,16 @@ export class LiveDamagePage {
     this.reason.set('');
     this.createKey = crypto.randomUUID();
     this.saveKey = crypto.randomUUID();
+    this.lost.set(null);
     this.rotateCommands();
     this.typed.settled();
     notInReport();
+  }
+  /** What was typed, back in the boxes over what is saved. */
+  private putBack(typed: DamageContent) {
+    this.draft.set(structuredClone(typed));
+    this.setWaysFrom(typed.method);
+    this.needKeys = typed.needs.map(() => crypto.randomUUID());
   }
   /** A failed read only hides the figures: the form does not need them. */
   private async loadFigures(event: string) {
@@ -776,9 +886,7 @@ export class LiveDamagePage {
     if (!['draft', 'correction'].includes(b.assessment.status) || !this.permission('Edit assessment')) return;
     const kept = keptDamageDraft(this.access.current().id, b.assessment.id, b.assessment.version);
     if (!kept || JSON.stringify(kept) === JSON.stringify(b.assessment.data)) return;
-    this.draft.set(structuredClone(kept));
-    this.setWaysFrom(kept.method);
-    this.needKeys = kept.needs.map(() => crypto.randomUUID());
+    this.putBack(kept);
     this.notice.set('What you typed before the page reloaded is back. It is not saved yet: press Next or Save draft to keep it.');
   }
   eventAdded(event: DamageEvent) {
@@ -836,6 +944,7 @@ export class LiveDamagePage {
     this.existing.set(null);
     this.families.set([]);
     this.familyCursor.set(null);
+    this.familiesRead.set(false);
     this.createKey = crypto.randomUUID();
     // Said once, only when something was cleared; moving to another step clears it.
     this.notice.set(cleared ? 'The selected families were cleared because the ' + kind + ' changed.' : '');
@@ -859,12 +968,58 @@ export class LiveDamagePage {
       if (epoch !== this.epoch || sequence !== this.refs) return;
       this.families.set(more ? [...this.families(), ...page.items] : page.items);
       this.familyCursor.set(page.next_cursor);
+      this.familiesRead.set(true);
       if (!more) await this.loadOwners(epoch, sequence, office, barangay);
     } catch (e) {
       if (epoch === this.epoch && sequence === this.refs && !this.denied(e)) this.referenceError.set(damageError(e));
     } finally {
       if (epoch === this.epoch && sequence === this.refs) this.referenceBusy.set(false);
     }
+    // Not waited for: the form can be used meanwhile.
+    if (!more && epoch === this.epoch && sequence === this.refs) this.looking = this.findChosen();
+  }
+  /** The families list being read on for a chosen family. */
+  private looking: Promise<void> = Promise.resolve();
+  /** DMG-3: reads the families on until every chosen one is found, or to the end of the list. */
+  private async findChosen() {
+    const epoch = this.epoch;
+    let mine = this.refs;
+    for (let page = 0; page < 60 && this.familyCursor() && this.editable() && !this.referenceError(); page++) {
+      // Another barangay, a reload or another report started its own read.
+      if (epoch !== this.epoch || mine !== this.refs) return;
+      if (this.draft()?.family_ids.every((id) => this.families().some((f) => f.id === id)) ?? true) return;
+      mine++;
+      await this.loadReferences(true);
+    }
+  }
+  /** Takes them out. Everyone then in no chosen family goes too: the server refuses those as well, so the report can be saved again. */
+  dropGone() {
+    const gone = this.gone().families,
+      d = this.draft();
+    if (!d || this.formLocked()) return;
+    const kept = this.families().filter((f) => d.family_ids.includes(f.id));
+    this.set(
+      'person_ids',
+      d.person_ids.filter((id) => kept.some((f) => f.people.some((p) => p.id === id))),
+    );
+    this.set(
+      'family_ids',
+      d.family_ids.filter((id) => !gone.includes(id)),
+    );
+  }
+  /**
+   * The server doesn't say which part of the report it refused. A chosen family may have moved since the list was read, so the list is
+   * read again; if one is gone, its own line says what to do and the general one goes.
+   */
+  private async refusedForGone(e: unknown) {
+    if (!(e instanceof ApiError) || e.code !== 'INVALID_DAMAGE_CONTENT' || damageDateRefused(e)) return;
+    if (!this.draft()?.family_ids.length && !this.draft()?.person_ids.length) return;
+    const epoch = this.epoch;
+    await this.loadReferences();
+    await this.looking;
+    if (epoch !== this.epoch || !this.goneLine()) return;
+    this.error.set('');
+    this.red.set(true);
   }
   /** The people to pick from. Without the list (an older server) the signed-in person and the saved names still work. */
   private async loadOwners(epoch: number, sequence: number, office: string, barangay: string) {
@@ -1006,8 +1161,10 @@ export class LiveDamagePage {
         d.needs.filter((_, i) => i !== index),
       );
   }
+  /** Something isn't saved yet, or may not be (`lost`). */
   dirty() {
-    return !!this.bundle() && JSON.stringify(this.bundle()!.assessment.data) !== JSON.stringify(this.draft());
+    const b = this.bundle();
+    return !!b && (!!this.lost() || JSON.stringify(b.assessment.data) !== JSON.stringify(this.draft()));
   }
   private actualWriter() {
     return !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs();
@@ -1046,9 +1203,10 @@ export class LiveDamagePage {
     if (this.formLocked() || !this.actualWriter() || (this.bundle() && !this.dirty())) return true;
     if (!this.bundle() && !forward) return true;
     // Going back never asks for anything: a step that is not ready yet is saved when the person goes forward.
-    if (!forward && this.problem(this.draft()!)) return true;
+    if (!forward && (this.problem(this.draft()!) || this.goneLine())) return true;
     const saved = await this.save(true);
-    if (!saved && !forward && !this.conflict()) this.error.set('');
+    // Said on the way back too when the signal is gone: what was typed isn't saved, though nothing is wrong with it.
+    if (!saved && !forward && !this.conflict() && !this.lost()) this.error.set('');
     return saved;
   };
   /** Writes the address without opening a page. The page's place in the browser's history stays, so Back still counts right. */
@@ -1071,6 +1229,8 @@ export class LiveDamagePage {
     this.setAddress(this.link('capture'));
     this.clear();
     this.eventId.set(keep);
+    // The disaster kept from the report before is the page's own, not something typed: leaving the empty form asks nothing.
+    this.typed.settled();
     void this.load(barangay);
   }
   /** Reads the saved record again, so the next action works on what the server has now. False keeps the Reload button. */
@@ -1106,12 +1266,20 @@ export class LiveDamagePage {
       this.showStep(problem);
       return false;
     }
+    // DMG-3: the server would refuse it. The line about the family, on every step, has the way out.
+    if (this.goneLine()) {
+      this.red.set(true);
+      return false;
+    }
     const epoch = this.epoch,
-      b = this.bundle(),
       actor = this.actor(),
       event = this.eventId(),
       office = this.officeId(),
-      barangay = this.barangayId();
+      barangay = this.barangayId(),
+      place = [event, office, barangay].join('|'),
+      typed = JSON.stringify(data),
+      before = this.lost()?.place === place ? this.lost() : null;
+    let b = this.bundle();
     const dispatchGuard = () =>
       epoch === this.epoch &&
       actor === this.actor() &&
@@ -1124,12 +1292,27 @@ export class LiveDamagePage {
     this.writing.set(true);
     this.error.set('');
     try {
-      const result = b
-        ? await this.api.save(b.assessment.id, { client_uuid: this.saveKey, expected_version: b.assessment.version, data }, dispatchGuard)
-        : await this.api.create(
-            { client_uuid: this.createKey, event_id: event, barangay_id: barangay, office_id: office, data },
-            dispatchGuard,
-          );
+      let result = before && (await this.sendAgain(before, dispatchGuard, epoch));
+      if (epoch !== this.epoch) return false;
+      if (result && before && before.data !== typed) {
+        // It is saved now, and what was typed since goes on top of it; never on top of what a colleague changed in that new draft.
+        const theirs = !b && result.assessment.version > 1;
+        this.apply(result);
+        if (!b && !this.id()) this.setAddress(this.link('capture', result.assessment.id));
+        this.putBack(data);
+        if (theirs) throw new ApiError(409, 'VERSION_CONFLICT', '');
+        b = this.bundle();
+        result = null;
+      }
+      if (!result) {
+        const at = b?.assessment,
+          key = at ? this.saveKey : this.createKey,
+          send = (guard: () => boolean) =>
+            at
+              ? this.api.save(at.id, { client_uuid: key, expected_version: at.version, data }, guard)
+              : this.api.create({ client_uuid: key, event_id: event, barangay_id: barangay, office_id: office, data }, guard);
+        result = await this.sendSave({ place, data: typed, send }, dispatchGuard, epoch);
+      }
       if (epoch !== this.epoch) return false;
       this.apply(result);
       this.requiresReload.set(true);
@@ -1142,14 +1325,39 @@ export class LiveDamagePage {
       return fresh;
     } catch (e) {
       if (epoch === this.epoch && !this.denied(e)) {
-        this.error.set(damageError(e, damageFieldLabels(data)));
+        this.error.set(
+          noAnswer(e) ? noAnswerLine(e, 'this report isn’t saved yet. ' + KEPT, 'try again.') : damageError(e, damageFieldLabels(data)),
+        );
         this.refusedDate.set(damageDateRefused(e) ? data.observed_at : null);
         if (e instanceof ApiError && e.code === 'ASSESSMENT_ALREADY_EXISTS') await this.findExisting(epoch, event, barangay);
         else if (damageVersionClash(e)) this.conflict.set(true);
+        else await this.refusedForGone(e);
       }
       return false;
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
+    }
+  }
+  /** Sends a save, and remembers it as it was while no clear answer came. */
+  private async sendSave(one: SentSave, guard: () => boolean, epoch: number): Promise<DamageBundle> {
+    try {
+      const saved = await one.send(guard);
+      if (epoch === this.epoch) this.lost.set(null);
+      return saved;
+    } catch (e) {
+      if (epoch === this.epoch) this.lost.set(noAnswer(e) ? one : null);
+      throw e;
+    }
+  }
+  /** Sends the lost save again. Null when it is refused for good: then it never was saved, and what is typed now goes on its own. */
+  private async sendAgain(one: SentSave, guard: () => boolean, epoch: number): Promise<DamageBundle | null> {
+    try {
+      return await this.sendSave(one, guard, epoch);
+    } catch (e) {
+      // Told to wait (429) says nothing about the first time.
+      if (!noAnswer(e) && !(e instanceof ApiError && e.status === 429)) return null;
+      if (epoch === this.epoch) this.lost.set(one);
+      throw e;
     }
   }
   private async findExisting(epoch: number, event: string, barangay: string) {
@@ -1161,6 +1369,10 @@ export class LiveDamagePage {
     }
   }
   async command(kind: 'submit' | 'validate' | 'correction') {
+    if (kind === 'submit' && this.goneLine()) {
+      this.red.set(true);
+      return;
+    }
     if (kind === 'submit' && this.bundle() && this.dirty() && !(await this.save(true))) return;
     const b = this.bundle();
     if (
@@ -1186,13 +1398,12 @@ export class LiveDamagePage {
       this.error.set(kind === 'submit' ? 'Fill in Reported by before you send it.' : 'Write a review note first.');
       return;
     }
-    if (
-      kind === 'validate' &&
-      (!this.allInspected() || this.checks().some((c) => !c) || b.currentness_reasons.includes('identity_source_changed'))
-    ) {
-      this.error.set(
-        'Open every attached file and tick the three boxes first. If a selected family changed, return the assessment for correction.',
-      );
+    if (kind === 'validate' && this.familyChanged()) {
+      this.error.set('The record of a chosen family changed after this was sent, so it can’t be validated. Return it for correction.');
+      return;
+    }
+    if (kind === 'validate' && (!this.allInspected() || this.checks().some((c) => !c))) {
+      this.error.set('Open every attached file and tick the three boxes first.');
       return;
     }
     if (kind === 'correction' && !this.reason().trim()) {
@@ -1206,7 +1417,8 @@ export class LiveDamagePage {
       barangay = this.barangayId(),
       sender = this.lastSent(),
       senderName = sender ? (this.knownOwner(sender.acting_person_id)?.name ?? '') : '',
-      place = barangayName(b.assessment.barangay);
+      place = barangayName(b.assessment.barangay),
+      gap = kind === 'correction' ? this.leavesTotals() : '';
     const dispatchGuard = () =>
       epoch === this.epoch &&
       actor === this.actor() &&
@@ -1246,20 +1458,35 @@ export class LiveDamagePage {
           ? 'Sent for municipal review. It is locked until the reviewer decides.'
           : kind === 'validate'
             ? 'Validated. It now counts in the municipal summary.'
-            : senderName
-              ? `Returned for correction. ${senderName}, who sent it, or other staff who edit damage reports for ${place} can fix it and send it again.`
-              : `Returned for correction. Staff who edit damage reports for ${place}, such as the one who sent it, can fix it and send it again.`,
+            : [
+                senderName
+                  ? `Returned for correction. ${senderName}, who sent it, or other staff who edit damage reports for ${place} can fix it and send it again.`
+                  : `Returned for correction. Staff who edit damage reports for ${place}, such as the one who sent it, can fix it and send it again.`,
+                gap,
+              ]
+                .filter(Boolean)
+                .join(' '),
       );
       this.done.set(kind);
       await this.loadHistory();
     } catch (e) {
       if (epoch === this.epoch && !this.denied(e)) {
-        this.error.set(damageError(e));
+        this.error.set(noAnswer(e) ? this.unclear(kind, e) : damageError(e));
         if (damageVersionClash(e)) this.conflict.set(true);
+        else if (kind === 'submit') await this.refusedForGone(e);
       }
     } finally {
       if (epoch === this.epoch) this.writing.set(false);
     }
+  }
+  /** RG4g (25 Dec 2026): no clear answer came, so it may be done already; the same button sends the very same thing again. */
+  private unclear(kind: 'submit' | 'validate' | 'correction', e: unknown): string {
+    const [done, button, once] = {
+      submit: ['sent. The report itself is saved.', 'Send for municipal review', 'it is never sent twice.'],
+      validate: ['validated. ' + KEPT, 'Validate the assessment', 'it is recorded only once.'],
+      correction: ['returned. ' + KEPT, 'Return for correction', 'it is recorded only once.'],
+    }[kind];
+    return noAnswerLine(e, 'it isn’t clear whether the report was ' + done, `press ${button} again: ${once}`);
   }
   async reload() {
     if (this.busy() || this.writing() || this.uploading()) return;
@@ -1339,10 +1566,20 @@ export class LiveDamagePage {
     this.reason.set(value);
     this.correctionKey = crypto.randomUUID();
   }
-  /** Return for correction, with what is to be corrected filled in from the counts that don't fit (G-DATA-5). */
+  /**
+   * Return for correction, with what is to be corrected filled in: a chosen family whose record changed, a file that can't be opened
+   * (DMG-2) and the counts that don't fit (G-DATA-5).
+   */
   chooseReturn() {
     this.choice.set('correction');
-    if (!this.reason().trim() && this.reviewWarnings().length) this.setReason(this.reviewWarnings().join(' '));
+    const what = [
+      ...(this.familyChanged()
+        ? ['The record of a family chosen in this report changed after it was sent. Check the chosen families and people.']
+        : []),
+      ...(this.fileGone() ? ['An attached file can’t be opened. Attach it again.'] : []),
+      ...this.reviewWarnings(),
+    ];
+    if (!this.reason().trim() && what.length) this.setReason(what.join(' '));
   }
   originalInspected(e: { id: string; sha256: string }) {
     this.error.set('');

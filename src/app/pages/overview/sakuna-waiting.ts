@@ -9,7 +9,7 @@ import { bareBarangay, barangayShort } from '../../core/barangays';
 import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi } from '../../core/centre-readiness-api';
 import { CommandApi } from '../../core/command-api';
-import { DamageApi, allDamageAssessments } from '../../core/damage-api';
+import { DamageApi, DamageAssessment, allDamageAssessments } from '../../core/damage-api';
 import { ago, instant } from '../../core/dates';
 import { PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
 import { BarangayIds, typeLabel } from '../../core/incident-register-api';
@@ -28,17 +28,27 @@ import { OverviewBlock } from './overview-block';
  * preparedness behind a filter, damage per disaster, make-up packs under All, transfers in the receiving inbox). This
  * reads each list the person may act on, leaves out what they made themselves where the list says who did, and lists
  * the rest, oldest first, each row opening the page where it is done.
+ *
+ * DMG-4 (25 Dec 2026): damage reports returned for correction wait here too, for the staff who edit them: until one is fixed and
+ * validated again its families are in no total. They are their own kind and group, so the Approvals figure still counts its own list.
  */
-export type WaitingKind = 'closures' | 'handovers' | 'advisories' | 'readiness' | 'preparedness' | 'damage' | 'makeup' | 'transfers';
+export type WaitingKind =
+  'closures' | 'handovers' | 'advisories' | 'readiness' | 'preparedness' | 'damage' | 'corrections' | 'makeup' | 'transfers';
 
 /** Each list's name (the Show filter and the notes), and the short word a row carries. */
-export const WAITING_KINDS: { key: WaitingKind; label: string; word: string; group: 'incidents' | 'approvals' | 'evacuees' }[] = [
+export const WAITING_KINDS: {
+  key: WaitingKind;
+  label: string;
+  word: string;
+  group: 'incidents' | 'approvals' | 'corrections' | 'evacuees';
+}[] = [
   { key: 'closures', label: 'Incident closures to review', word: 'Closure review', group: 'incidents' },
   { key: 'handovers', label: 'Handovers sent to you', word: 'Handover', group: 'incidents' },
   { key: 'advisories', label: 'Advisories to review, approve or publish', word: 'Advisory', group: 'approvals' },
   { key: 'readiness', label: 'Center readiness to approve', word: 'Center readiness', group: 'approvals' },
   { key: 'preparedness', label: 'Preparedness to validate', word: 'Preparedness', group: 'approvals' },
   { key: 'damage', label: 'Damage reports to validate', word: 'Damage report', group: 'approvals' },
+  { key: 'corrections', label: 'Damage reports to correct', word: 'Damage report', group: 'corrections' },
   { key: 'makeup', label: 'Make-up packs to approve', word: 'Make-up pack', group: 'approvals' },
   { key: 'transfers', label: 'Families on their way to your center', word: 'Transfer', group: 'evacuees' },
 ];
@@ -79,6 +89,34 @@ async function inBatches<T, R>(items: T[], size: number, run: (x: T) => Promise<
   return out;
 }
 
+/** The open disasters' damage reports, and what could not be read. */
+interface DamageRead {
+  reports: { a: DamageAssessment; disaster: string }[];
+  note: string;
+}
+/** One of the two damage lists: the reports sent for validation, or the ones returned for correction. */
+function damageRows(kind: 'damage' | 'corrections', read: DamageRead): { rows: WaitingRow[]; note: string } {
+  const { status, what, view } =
+    kind === 'damage'
+      ? { status: 'submitted', what: 'Report to validate', view: 'review' }
+      : { status: 'correction', what: 'Returned: correct it and send it again', view: 'capture' };
+  return {
+    rows: read.reports
+      .filter(({ a }) => a.status === status)
+      .map(({ a, disaster }) => ({
+        key: kind + ':' + a.id,
+        kind,
+        item: 'Barangay ' + bareBarangay(a.barangay) + ' · ' + disaster,
+        what,
+        where: barangayShort(a.barangay),
+        barangays: [bareBarangay(a.barangay)],
+        since: a.updated_at,
+        link: ['/sakuna/damage-and-needs', view, a.id],
+      })),
+    note: read.note ? KIND[kind].label + ': ' + read.note + '.' : '',
+  };
+}
+
 /** Which lists this person may act on: only those whose page they can open and whose action they hold. */
 export function waitingAccess(me: Person, mode: 'api' | 'local'): Record<WaitingKind, boolean> {
   const sub = (s: string) => canOpenSub(me, 'sakuna', s),
@@ -95,6 +133,7 @@ export function waitingAccess(me: Person, mode: 'api' | 'local'): Record<Waiting
       may('Damage & needs', 'Validate assessment') &&
       (me.superAdmin || me.scope === 'lgu') &&
       canReadDisasters(me),
+    corrections: sub('damage-and-needs') && may('Damage & needs', 'Edit assessment') && canReadDisasters(me),
     makeup: sub('relief-and-logistics') && may('Relief & logistics', 'Approve make-up packs'),
     transfers: mode === 'api' && sub('evacuee-monitoring') && may('Evacuee monitoring', 'Receive evacuation'),
   };
@@ -195,7 +234,8 @@ export class WaitingReader {
     run('advisories', () => this.readAdvisories(s, me));
     run('readiness', () => this.readReadiness(s, names, me));
     run('preparedness', () => this.readPreparedness(s, user));
-    run('damage', () => this.readDamage(s));
+    const reports = on('damage') || on('corrections') ? this.readDamage(s) : null;
+    for (const kind of ['damage', 'corrections'] as const) run(kind, async () => damageRows(kind, await reports!));
     run('makeup', () => this.readMakeup(s));
     run('transfers', () => this.readTransfers(s));
   }
@@ -382,26 +422,18 @@ export class WaitingReader {
     return { rows, note: p.next_cursor ? 'Preparedness to validate: only the first 50 were read.' : '' };
   }
 
-  /** Damage reports submitted for validation, on each open disaster (the server lists them one disaster at a time). */
-  private async readDamage(s: AbortSignal) {
+  /**
+   * The damage reports of each open disaster (the server lists them one disaster at a time), read once for both damage lists: the ones
+   * to validate and the ones to correct.
+   */
+  private async readDamage(s: AbortSignal): Promise<DamageRead> {
     await this.pinned.refresh();
     const open = this.pinned.items();
-    const rows: WaitingRow[] = [];
+    const reports: DamageRead['reports'] = [];
     let unread = 0;
     for (const d of open.slice(0, 5)) {
       try {
-        for (const a of await allDamageAssessments(this.damageApi, d.id, s))
-          if (a.status === 'submitted')
-            rows.push({
-              key: 'damage:' + a.id,
-              kind: 'damage',
-              item: 'Barangay ' + bareBarangay(a.barangay) + ' · ' + d.name,
-              what: 'Report to validate',
-              where: barangayShort(a.barangay),
-              barangays: [bareBarangay(a.barangay)],
-              since: a.updated_at,
-              link: ['/sakuna/damage-and-needs', 'review', a.id],
-            });
+        for (const a of await allDamageAssessments(this.damageApi, d.id, s)) reports.push({ a, disaster: d.name });
       } catch {
         unread++;
       }
@@ -412,7 +444,7 @@ export class WaitingReader {
     ]
       .filter(Boolean)
       .join('; ');
-    return { rows, note: note ? 'Damage reports to validate: ' + note + '.' : '' };
+    return { reports, note };
   }
 
   /**
