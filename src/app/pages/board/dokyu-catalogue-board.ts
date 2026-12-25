@@ -276,7 +276,8 @@ const STATUSES = ['Any status', 'Open', 'Paused', 'Draft'];
   styles:
     BOARD_STYLES +
     `
-    .bsplit { grid-template-columns: minmax(0, 1fr) minmax(320px, 470px); align-items: stretch; }
+    /* Side by side only from 1101px, as on the other boards: at 800 the list had 225px left beside the panel. */
+    @media (min-width: 1101px) { .bsplit { grid-template-columns: minmax(0, 1fr) minmax(320px, 470px); } } .bsplit { align-items: stretch; }
     .bpanel { align-self: start; border-color: var(--brand-200); }
     .pick select { min-height: var(--ctl-lg); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--muted); background: var(--white); color: var(--ink); font-size: var(--fs-sm); }
     .bhead h2 { font-size: var(--fs-lg); }

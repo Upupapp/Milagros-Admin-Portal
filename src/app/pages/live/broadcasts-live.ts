@@ -232,6 +232,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     .head .new { margin-left: auto; }
     .staff { display: block; margin-top: var(--s-3); }
     .head { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
+    .tablewrap { max-width: 100%; overflow-x: auto; }
     .t { font-weight: 500; } .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
     .notice.bad { background: var(--rose-50); color: var(--rose); }
     .edit { display: flex; flex-direction: column; gap: var(--s-1); border: 0; padding: 0; margin: 0; } .edit legend { font-size: var(--fs-sm); font-weight: 500; margin-bottom: var(--s-1); }
@@ -491,6 +492,7 @@ export interface DeliveryRow {
     FIELD_STYLES +
     `
     .dbar { margin-bottom: var(--s-2); }
+    .tablewrap { max-width: 100%; overflow-x: auto; }
     .small { font-size: var(--fs-xs); } .nowrap { white-space: nowrap; }
   `,
 })
