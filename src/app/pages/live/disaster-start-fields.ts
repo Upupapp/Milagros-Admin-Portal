@@ -107,6 +107,8 @@ import { fmtDate } from '../../core/dates';
   styles: `
     :host { display: contents; }
     .wide { grid-column: 1 / -1; }
+    /* In a form that lays its fields out in a wrapping row (Disasters): the name takes a row, the short ones share the next. */
+    .field { flex: 1 1 220px; } .wide, .year { flex-basis: 100%; }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); font-weight: 500; color: var(--ink); min-width: 0; }
     .field input,
     .field select { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); font: inherit; font-weight: 400; color: var(--ink); width: 100%; }

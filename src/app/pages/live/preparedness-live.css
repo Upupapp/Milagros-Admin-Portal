@@ -851,9 +851,9 @@ tr.open th {
 }
 .gacts {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-2);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
   padding-top: var(--s-3);
   border-top: 1px solid var(--line);
 }

@@ -501,8 +501,8 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
     .mini div { background: var(--paper); border-radius: var(--r-md); padding: var(--s-2); min-width: 0; }
     .mini dt { font-size: var(--fs-2xs); color: var(--muted); } .mini dd { margin: 0; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
     .mini dd.nc { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
-    .form .fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--s-3); }
-    .form .wide { grid-column: 1 / -1; }
+    /* The short fields share the row under the name, however many the kind asks for. */
+    .form .fgrid { display: flex; flex-wrap: wrap; gap: var(--s-3); } .form .fgrid > .field { flex: 1 1 220px; }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); font-weight: 500; color: var(--ink); min-width: 0; }
     .field input:not([type=radio]), .field select { min-height: var(--ctl); padding: 0 var(--s-3); border: 1px solid var(--muted); border-radius: var(--r-md); background: var(--white); font: inherit; font-weight: 400; color: var(--ink); width: 100%; }
     .check { display: inline-flex; align-items: center; gap: var(--s-2); font-weight: 400; }
