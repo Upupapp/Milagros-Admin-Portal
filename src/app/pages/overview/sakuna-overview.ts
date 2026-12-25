@@ -94,9 +94,13 @@ const HEAT_WORDS = ['0', '1–2', '3–5', '6–9', '10 or more'];
 const heatBand = (n: number) => (n <= 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ? 3 : 4);
 /** S-4: each type keeps its board colour whatever its rank. */
 const TYPE_TONE: Record<string, string> = { sos: 'var(--rose)', flood: 'var(--brand)', rescue: 'var(--gold)' };
-/** Under a figure counted from the lists below it: since when it is old, that it is a minimum, or what it counts. */
+/**
+ * Under a figure counted from the lists below it: since when it is old, that it is a minimum, or what it counts. Look check P2
+ * (25 Dec 2026): "some lists could not be read in full" was cut on the card, and wrong when a list was only longer than what
+ * is read; the notes under the lists say which and why.
+ */
 const listsSub = (sub: string, n: number, short: boolean, since: string) =>
-  since ? 'Could not update since ' + since : short ? 'At least ' + formatCount(n) + '; some lists could not be read in full' : sub;
+  since ? 'Could not update since ' + since : short ? 'At least ' + formatCount(n) + '; not all was read' : sub;
 /** GF-03: the section cards' icons, as on the board. */
 const SECTION_ICON: Record<string, string> = {
   'incident-reports': 'alert',

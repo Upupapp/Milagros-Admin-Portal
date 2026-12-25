@@ -829,5 +829,38 @@ describe('FI-29 the overview’s Waiting for me part', () => {
     expect(href).toContain('part=mine');
     expect(href).toContain('show=approvals');
     expect(a.command.receiving).toHaveBeenCalledTimes(1);
+    // Look check P2 (25 Dec 2026): opened by its address on a phone, the row of parts moves to the chosen one.
+    expect(el.querySelector('.parts')!.classList.contains('chiprow')).toBe(true);
+  });
+
+  it('Look check P2 (25 Dec 2026): a figure that is only a minimum says so in a line that fits its card', async () => {
+    const a = apis();
+    a.intakes.queue.mockRejectedValue(new ApiError(500, 'SERVER_ERROR', 'x'));
+    const no = () => Promise.reject(new ApiError(403, 'NO_ACCESS', 'Not in your access'));
+    TestBed.configureTestingModule({
+      providers: [
+        ...providers(a, ADMIN),
+        { provide: SakunaOverviewApi, useValue: { incidents: no, centres: no, advisories: no, summary: no } },
+      ],
+    });
+    const f = TestBed.createComponent(SakunaOverview);
+    const el = f.nativeElement as HTMLElement;
+    const part = () =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.parts button')).find((b) => b.textContent?.trim() === 'Waiting for me');
+    await until(
+      () => !!part(),
+      () => f.detectChanges(),
+    );
+    part()!.click();
+    const line = () =>
+      Array.from(el.querySelectorAll('.tile'))
+        .find((t) => t.querySelector('.lab')?.textContent?.trim() === 'Approvals')
+        ?.querySelector('.sub')
+        ?.textContent?.trim() ?? '';
+    await until(
+      () => line().startsWith('At least'),
+      () => f.detectChanges(),
+    );
+    expect(line()).toMatch(/^At least \d+; not all was read$/);
   });
 });
