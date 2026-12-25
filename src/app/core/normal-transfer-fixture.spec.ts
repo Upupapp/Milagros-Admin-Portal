@@ -550,6 +550,51 @@ describe('normal transfer bounded workflow', () => {
     expect(f.current.counters[1].counts.present).toBe(1);
     expect(f.store.size).toBe(0);
   });
+  describe('FA-1 (25 Dec 2026): a member who left was then taken off the family', () => {
+    const naming = (stay: 'departed' | 'present', move: 'received' | 'reserved') => {
+      const f = fixture(),
+        c = f.current,
+        gone = { id: id(75), family_id: c.aggregate.family_id, member_ids: [id(23)], state: move },
+        there = { centre_id: id(5), room_id: id(6) },
+        here = { centre_id: id(1), room_id: id(3) };
+      c.aggregate.state.stays.push({
+        member_id: id(23),
+        family_id: c.aggregate.family_id,
+        placement: stay === 'present' ? here : null,
+        state: stay,
+      });
+      c.aggregate.state.transfers.push({ ...gone, source: there, destination: here, receiver_user_id: null });
+      c.transfers.push({
+        ...gone,
+        source: {
+          ...there,
+          centre_label: 'Generated destination',
+          room_label: 'Destination room',
+          label_source: 'recorded_snapshot',
+          inventory_status: 'current',
+          readonly: true,
+        },
+        destination: { ...here, centre_label: 'Generated source', room_label: 'Source room', label_source: 'recorded_snapshot' },
+        capabilities: { depart: cap(), receive: cap(), cancel: cap() },
+      });
+      return f;
+    };
+    it('the family still opens and the others can be moved', async () => {
+      const f = naming('departed', 'received');
+      await f.reserved();
+      expect(f.model.error()).toBe('');
+      expect(f.model.receipt()?.kind).toBe('reserve');
+    });
+    it.each([
+      ['present', 'received'],
+      ['departed', 'reserved'],
+    ] as const)('someone %s, or on a move that is %s, still has to be in the family', async (stay, move) => {
+      const f = naming(stay, move);
+      await f.init();
+      expect(f.model.current()).toBeNull();
+      expect(f.model.error()).not.toBe('');
+    });
+  });
   it('cancels before departure without changing source presence', async () => {
     const f = fixture();
     await f.reserved();
@@ -595,6 +640,42 @@ describe('normal transfer bounded workflow', () => {
     await f.model.recover();
     expect(f.store.size).toBe(1);
     expect(f.model.locked()).toBe(true);
+    expect(f.posts).toBe(1);
+  });
+  it('CI-1 (25 Dec 2026): a step the server never got is let go once the family was read again', async () => {
+    const f = fixture();
+    await f.init();
+    await f.reviewReserve();
+    const api = f.api as unknown as Record<'reserve' | 'receipt' | 'current', () => Promise<unknown>>,
+      { reserve, current } = api;
+    api.reserve = async () => {
+      throw new ApiError(0, 'NETWORK', 'Lost');
+    };
+    await f.model.reserve();
+    expect(f.model.pending()?.kind).toBe('reserve');
+    api.receipt = async () => {
+      throw new ApiError(404, 'TRANSFER_COMMAND_UNRESOLVED', 'Unknown');
+    };
+    // The family can't be read yet: the mark stays.
+    api.current = async () => {
+      throw new ApiError(0, 'NETWORK', 'Offline');
+    };
+    await f.model.recover();
+    expect(f.model.pending()?.kind).toBe('reserve');
+    expect(f.store.size).toBe(1);
+    api.current = current;
+    await f.model.recover();
+    expect(f.model.pending()).toBeNull();
+    expect(f.store.size).toBe(0);
+    expect(f.model.error()).toBe('');
+    expect(f.model.locked()).toBe(false);
+    expect(f.model.selected()).toEqual([]);
+    expect(f.posts).toBe(0);
+    // Done again, once.
+    api.reserve = reserve;
+    await f.reviewReserve();
+    await f.model.reserve();
+    expect(f.model.receipt()?.kind).toBe('reserve');
     expect(f.posts).toBe(1);
   });
   it('blocks dispatch when recovery storage cannot be written', async () => {

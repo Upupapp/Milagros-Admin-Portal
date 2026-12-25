@@ -405,7 +405,8 @@ export class NormalCheckoutPage {
       await this.model.initialize(c.actor, this.aggregateId());
       if (epoch !== this.epoch) return;
       this.typed.settled();
-      if (this.model.current() && this.typed.bringBack())
+      // While an earlier save waits to be checked every box is locked: what was chosen comes back after that (recover).
+      if (this.model.current() && !this.model.pending() && this.typed.bringBack())
         this.say('What you chose before is back', 'Check who is leaving and the notes, then confirm again.');
     } catch (e) {
       if (epoch === this.epoch) this.startError.set(describeError(e));
@@ -548,16 +549,16 @@ export class NormalCheckoutPage {
     if (!c) return this.changed.set(null);
     if (this.model.conflict())
       return this.say(
-        'Your departure was not recorded',
+        'The departure was not recorded',
         'The newest records could not be loaded. Check your connection, then try again.',
         true,
       );
     this.refused = null;
     if (c.aggregate.version === was.version)
-      return this.say('Your departure was not recorded', 'The newest records are loaded. ' + this.nextText());
+      return this.say('The departure was not recorded', 'The newest records are loaded. ' + this.nextText());
     this.say(
       'Someone else just updated this family',
-      ['Your departure was not recorded.', this.goneText(was.members), this.nextText()].filter(Boolean).join(' '),
+      ['The departure was not recorded.', this.goneText(was.members), this.nextText()].filter(Boolean).join(' '),
     );
   }
   note(field: 'reported_destination' | 'follow_up_note', status: '' | 'recorded' | 'not_known_or_not_provided', detail = '') {
@@ -586,7 +587,7 @@ export class NormalCheckoutPage {
     this.model.setNote(field, 'recorded', detail);
   }
   memberName(id: string) {
-    return this.model.current()?.display.members.find((m) => m.member_id === id)?.name ?? 'Member name not available';
+    return this.model.current()?.display.members.find((m) => m.member_id === id)?.name ?? 'Someone no longer in this family';
   }
   stay(id: string) {
     return this.model.current()?.aggregate.state.stays.find((s) => s.member_id === id);
@@ -742,18 +743,29 @@ export class NormalCheckoutPage {
   async checkout() {
     if (this.canCommit()) await this.model.checkout();
   }
-  /** An earlier press whose answer never came: asks the server what it saved. Nothing is sent again (C1, 25 Dec 2026). */
+  /**
+   * An earlier press whose answer never came: asks the server what it saved. Nothing is sent again (C1, 25 Dec 2026). CI-1:
+   * one the server never got stopped every other check-out for good; now the page says it was not saved, and goes on.
+   */
   async recover() {
     if (this.pendingElsewhere()) return;
     const before = this.model.receipt(),
+      chosen = this.model.selected(),
       epoch = this.epoch;
+    // A note from before would stand in front of the answer.
+    this.changed.set(null);
     this.model.error.set('');
     await this.model.recover();
-    const r = this.model.receipt();
-    if (epoch !== this.epoch || !r || r === before) return;
-    if (r.kind === 'checkout') return this.leave();
-    // Only the notes or the in-person check were saved: the departure itself was never sent.
-    this.say('They are not checked out yet', 'The last step didn’t finish. ' + this.nextText());
+    if (epoch !== this.epoch || this.model.pending()) return;
+    // Taken in every case, so what was chosen never comes back after a departure that was recorded.
+    this.typed.bringBack();
+    const r = this.model.receipt(),
+      saved = !!r && r !== before;
+    if (saved && r?.kind === 'checkout') return this.leave();
+    // Only the notes or the in-person check were saved, or nothing at all: the departure itself was never recorded.
+    const gone = saved ? '' : this.goneText(chosen);
+    if (gone || !this.stillHere().length) this.say('Someone else just updated this family', (gone ? gone + ' ' : '') + this.nextText());
+    else this.say('They are not checked out yet', (saved ? 'The last step didn’t finish. ' : 'It was not saved. ') + this.nextText());
     this.readRoomSoon();
   }
   /** The departure is recorded (Kim, 17 Dec 2026): back to the center, with a message that says so and who is still here. */

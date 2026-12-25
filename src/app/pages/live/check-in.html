@@ -33,7 +33,7 @@
       @if (notReady(); as why) { <p class="note warn" role="status">{{ why }}@if (approverWords(); as who) { {{ ' ' + who }} }@if (readinessLink(); as l) { {{ ' ' }}<a [routerLink]="l">Open its readiness</a> }</p> }
       <section class="card">
         @if (!canSearch()) { <p class="fine">Finding a family needs Register evacuees on Evacuee monitoring. Ask an administrator, or open the family from Evacuees.</p> } @else {
-          @if (officesRead() && !offices().length && !searchError()) { <app-office-assignment-hint domain="evacuation" /> }
+          @if (officesRead() && !offices().length) { <app-office-assignment-hint domain="evacuation" /> }
           @if (officesRead() && offices().length > 1 && !office()) { <label class="field">Your office<select name="ci-office" [ngModel]="office()" (ngModelChange)="office.set($event); search()"><option value="" disabled>Choose your office</option>@for (o of offices(); track o.id) { <option [value]="o.id">{{ o.name }}</option> }</select></label> }
           <form class="find" role="search" (ngSubmit)="search()">
             <label for="ci-find">Find the family</label>
@@ -42,6 +42,7 @@
               <app-family-record-capture [compact]="true" [imageAfterFailure]="true" [context]="'' + camera()" [disabled]="!!opening()" (decoded)="scanned($event)" />
             </div>
           </form>
+          @if (officesError(); as why) { <div class="row"><p class="note bad grow" role="alert">{{ why }}</p><button type="button" class="btn small" [disabled]="officesBusy()" (click)="readOffices()">Try again</button></div> }
           @if (searchError()) { <p class="note bad" role="alert">{{ searchError() }}</p> }
           @if (results().length || searching() || searched()) {
           <div class="sec found" aria-live="polite" [attr.aria-busy]="searching()">
@@ -59,7 +60,7 @@
               <div class="row"><div class="t grow"><b>No family found for “{{ searched() }}”</b><span>{{ partly() ? 'Looked at part of the list. Type more of the name.' : 'Looked at every member’s name. Try another name, or ' + (canAddFamily() ? 'add them now.' : 'ask an administrator to add them.') }}</span></div>
               @if (canAddFamily()) { <button type="button" class="btn primary" (click)="adding.set(true)">Add family</button> }</div>
             }
-            @if (leftOut()) { <p class="fine">{{ plural(leftOut(), 'family', 'families') }} with this name can’t be checked in: the household record needs correcting first.</p> }
+            @if (leftOut()) { <p class="fine">{{ plural(leftOut(), 'family', 'families') }} with {{ byPart() ? 'part of this name' : 'this name' }} can’t be checked in: the household record needs correcting first.</p> }
           </div>
           }
           @if (!canManage()) { <p class="fine">You can look families up. Recording an arrival needs Manage evacuation.</p> }
@@ -121,7 +122,7 @@
             <div class="sec two">
               @if (centreId()) {
                 <label class="field">Room<span class="req-mark" aria-hidden="true">*</span><select name="ci-room" aria-required="true" [disabled]="recording() || !rooms().length" [ngModel]="room()?.id ?? ''" (ngModelChange)="chooseRoom($event)">
-                  @if (!room()) { <option value="">{{ !picked().length ? 'Tick who is here first' : reading() ? 'Reading the rooms…' : 'No room can take them' }}</option> }
+                  @if (!room()) { <option value="">{{ !picked().length ? 'Tick who is here first' : reading() ? 'Reading the rooms…' : roomsUnread() ? 'The rooms couldn’t be read' : 'No room can take them' }}</option> }
                   @for (r of rooms(); track r.id) { <option [value]="r.id" [disabled]="r.off">{{ roomLabel(r) }}</option> }
                 </select></label>
               } @else {
@@ -137,10 +138,20 @@
                 }
               </div>
             </div>
-            <!-- Test matrix S6.10 (25 Dec 2026): a room that lacks help someone needs can't be picked (the server refuses it); the room chosen earlier was, so say which room is used instead. -->
+            <!-- Test matrix S6.10 (25 Dec 2026): a room that lacks help someone needs, or places for everyone ticked, can't be picked (the server refuses it); the room chosen earlier was, so say which room is used instead. -->
             @if (roomWarning(); as warn) { <p class="note warn" role="status">{{ warn }}</p> }
+            <!-- 25 Dec 2026: the reason is in the line at the end of the form. -->
+            @if (roomsUnread()) { <div class="row"><button type="button" class="btn small" (click)="checkRooms()">Check again</button></div> }
             @if (noRoom(); as why) { <p class="note bad" role="status">{{ why }}</p>
-              @if (!reading()) {
+              <!-- FA-2 (25 Dec 2026): while a relative's center is not in order no center takes the rest, so none is offered: the ways out are shown instead. -->
+              <div class="row">
+                @if (heldElsewhere(); as held) {
+                  @if (held.leave) { <a class="btn small" [routerLink]="['/sakuna/evacuee-monitoring/checkout', aggregateId()]">Check out {{ held.leave }}</a> }
+                  @if (held.readiness) { <a class="btn small" [routerLink]="['/sakuna/centre-readiness', held.readiness]" [attr.aria-label]="'Open its readiness' + (held.centre ? ': ' + held.centre : '')">Open its readiness</a> }
+                }
+                <button type="button" class="btn small" (click)="checkRooms()">Check again</button>
+              </div>
+              @if (!heldElsewhere()) {
                 <div class="sec others" aria-labelledby="ci-others">
                   <h3 id="ci-others">Other centers that can take them</h3>
                   @if (otherCentres().length) {
@@ -158,8 +169,9 @@
               <label class="here grow"><input type="checkbox" name="ci-here" aria-required="true" [disabled]="recording()" [ngModel]="inPerson()" (ngModelChange)="inPerson.set($event); problem.set('')" /><span>They are here in person, in this room.<span class="req-mark" aria-hidden="true">*</span></span></label>
               <button type="submit" class="btn primary" [disabled]="recording() || !!pending() || model.storageError()">{{ recording() ? 'Recording…' : 'Record arrival' + (picked().length ? ' · ' + plural(picked().length, 'person', 'people') : '') }}</button>
             </div>
-            @if (problem() || (!recording() && model.error()); as text) { <p class="note bad" role="alert">{{ text }}</p> }
           }
+          <!-- 25 Dec 2026: outside the block above, which goes once another desk has checked in the whole family: the answer to the press went with it. -->
+          @if (problem() || (!recording() && model.error()); as text) { <p class="note bad" role="alert">{{ text }}</p> }
         </form>
         }
       }

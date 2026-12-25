@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { ApiError, noSuchRecord } from './api-client';
+import { neverArrived } from './lost-answer';
 import {
   NORMAL_CHECKOUT_CONTRACT as C,
   NormalCheckoutApi,
@@ -355,10 +356,11 @@ export class NormalCheckoutModel {
    * answer (its card on the page says what to do), or a check that can't tell yet.
    */
   private unfinished(doing: 'read' | 'save' | 'check', refused: boolean): string {
-    if (doing === 'check') return 'We still can’t tell if it was saved. Check again in a moment, and don’t record it again.';
-    if (doing === 'save' && this.pending()) return 'No clear answer came back.';
     const why = refused ? 'You don’t have access to this family’s record now. Ask the Super Admin if you should.' : '';
-    if (doing === 'save') return why ? 'Your departure was not recorded. ' + why : 'Your departure was not recorded.';
+    // Checking again never helps someone whose access was taken away (25 Dec 2026).
+    if (doing === 'check') return 'We still can’t tell if it was saved. ' + (why || 'Check again in a moment, and don’t record it again.');
+    if (doing === 'save' && this.pending()) return 'No clear answer came back.';
+    if (doing === 'save') return why ? 'The departure was not recorded. ' + why : 'The departure was not recorded.';
     return (
       why ||
       (this.current()
@@ -407,10 +409,12 @@ export class NormalCheckoutModel {
         (m) => keys(m, 'member_id,name,is_head') && id(m.member_id) && text(m.name) && typeof m.is_head === 'boolean',
       ) ||
       new Set(a.state.stays.map((s) => s.member_id)).size !== a.state.stays.length ||
+      // Someone who left may be taken off the family since (FA-1, 25 Dec 2026): the family still opens. Anyone inside or on
+      // the way has to be in it.
       !a.state.stays.every(
         (s) =>
           keys(s, 'member_id,family_id,placement,state') &&
-          c.display.members.some((m) => m.member_id === s.member_id) &&
+          (s.state === 'departed' || c.display.members.some((m) => m.member_id === s.member_id)) &&
           s.family_id === a.family_id &&
           ['present', 'in_transit', 'departed'].includes(s.state) &&
           (s.state === 'present' ? id(s.placement?.centre_id) && id(s.placement?.room_id) : s.placement === null),
@@ -421,7 +425,7 @@ export class NormalCheckoutModel {
           id(t.id) &&
           t.family_id === a.family_id &&
           Array.isArray(t.member_ids) &&
-          t.member_ids.every((m) => c.display.members.some((v) => v.member_id === m)) &&
+          (['received', 'cancelled'].includes(t.state) || t.member_ids.every((m) => c.display.members.some((v) => v.member_id === m))) &&
           ['reserved', 'in_transit', 'received', 'cancelled'].includes(t.state),
       ) ||
       !Array.isArray(c.drafts) ||
@@ -890,18 +894,38 @@ export class NormalCheckoutModel {
     if (p.kind === 'checkout' || !body) this.options.set(null);
     this.conflict.set(false);
   }
+  /**
+   * An earlier save whose answer never came: asks the server what it saved; nothing is sent again. CI-1 (25 Dec 2026): a save
+   * that never arrived kept its mark for good, and no other family could be checked out. When the server has nothing under its
+   * number the family is read again, and only once that worked the mark goes; any other answer keeps it.
+   */
   async recover() {
     const p = this.pending();
     if (!p || p.aggregate_id !== this.aggregate || this.busy()) return;
     const epoch = this.epoch;
+    let lost = false;
     this.busy.set(true);
     try {
       const o = await this.api.receipt(p.uuid, this.controller.signal);
       if (epoch === this.epoch) await this.accept(o, p);
     } catch (e) {
-      if (epoch === this.epoch) this.fail(e, 'check');
+      if (epoch !== this.epoch) return;
+      lost = neverArrived(e, 'CHECKOUT_COMMAND_UNRESOLVED');
+      if (!lost) this.fail(e, 'check');
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+    if (lost) await this.letGo(p);
+  }
+  private async letGo(p: NCPending) {
+    const epoch = this.epoch,
+      was = this.current();
+    // Who was chosen and the notes stay; without a first read of the page there is nothing to keep.
+    await (this.context() ? this.readNewest(true) : this.refresh());
+    if (epoch !== this.epoch || !this.current() || this.current() === was) return;
+    if (this.storage.getItem(this.key()) !== JSON.stringify(p)) return;
+    this.storage.removeItem(this.key());
+    this.pending.set(null);
+    this.error.set('');
   }
 }

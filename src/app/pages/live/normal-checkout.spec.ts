@@ -11,6 +11,7 @@ import { NormalCheckoutApi, NCContext, NCCurrent, NCOriginal, NCOutcome } from '
 import { NCPending, checkoutDeparture } from '../../core/normal-checkout-model';
 import { NCOptions, NCDraft } from '../../core/normal-checkout-api';
 import { Toasts } from '../../core/toast';
+import { TypedKeep } from '../../core/typed-work';
 import { NormalCheckoutPage } from './normal-checkout';
 const actor = { user_id: '62000000-0000-4000-8000-000000000001', person_id: 'staff-person' };
 const person = (manage = true, extraSubs: string[] = []): Person => ({
@@ -388,6 +389,40 @@ describe('normal checkout page deliberate staff boundaries', () => {
     expect(page.manualSource()).toBe('');
     expect(page.physicalDeparture()).toBe(false);
     expect(page.finalReviewed()).toBe(false);
+  });
+  it('CI-1 (25 Dec 2026): after signing in again, what was chosen comes back once the lost save was checked, not while all is locked', async () => {
+    const api = await setup(),
+      family = remainingCurrent().aggregate.id,
+      who = remainingCurrent().display.members[0].member_id;
+    api.current.mockImplementation(async () => remainingCurrent());
+    api.options.mockRejectedValue(Error('unavailable'));
+    const pending: NCPending = {
+      namespace: 'S06-CHECKOUT-1',
+      environment: 'https://generated.test/api/v1',
+      actor,
+      aggregate_id: family,
+      kind: 'checkout',
+      uuid: '62000000-0000-4000-8000-000000000020',
+      attempt_id: '62000000-0000-4000-8000-000000000021',
+    };
+    sessionStorage.setItem(page.model['key'](), JSON.stringify(pending));
+    TestBed.inject(TypedKeep).put(actor.person_id, 'checkout:' + family, [{ path: ['people'], value: [who] }]);
+    signedIn.set(person());
+    await until(
+      () => !page.starting() && !!page.model.current(),
+      () => fixture.detectChanges(),
+    );
+    expect(page.model.pending()).toEqual(pending);
+    expect(page.changed()).toBeNull();
+    api.receipt.mockRejectedValue(new ApiError(404, 'CHECKOUT_COMMAND_UNRESOLVED', 'none'));
+    await page.recover();
+    expect(page.model.pending()).toBeNull();
+    expect(page.model.selected()).toEqual([who]);
+    expect(page.changed()).toEqual({
+      title: 'They are not checked out yet',
+      text: 'It was not saved. Check who is leaving, then confirm again.',
+      retry: false,
+    });
   });
   it('Final-QA L-4: shows recorded center and room names, never their IDs, and falls back without an ID', async () => {
     const api = await setup();
@@ -825,7 +860,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     it('C1: a save with no clear answer is one plain card, and a check that can’t tell yet says so', async () => {
       const api = await ready(),
         el = fixture.nativeElement as HTMLElement;
-      api.receipt.mockRejectedValue(new ApiError(404, 'CHECKOUT_COMMAND_UNRESOLVED', 'No known own typed receipt'));
+      api.receipt.mockRejectedValue(new ApiError(0, 'NETWORK', 'lookup offline'));
       // While the button is still running its steps there is nothing to check yet.
       page.recording.set(true);
       page.model.pending.set(lost('checkout'));
@@ -869,6 +904,40 @@ describe('normal checkout page deliberate staff boundaries', () => {
       expect(unsure()).toBeNull();
       expect(note()!.textContent).toBe(
         'They are not checked out yetThe last step didn’t finish. Check who is leaving, then confirm again.',
+      );
+    });
+    it('CI-1 (25 Dec 2026): a departure the server never got says so, and names who left meanwhile', async () => {
+      await ready();
+      const check = async (now = presentCurrent(), chosen = ['a', 'b']) => {
+        page.model.pending.set(lost('checkout'));
+        vi.spyOn(page.model, 'recover').mockImplementation(async () => {
+          page.model.current.set(now);
+          page.model.selected.set(chosen);
+          page.model.pending.set(null);
+        });
+        await page.recover();
+        fixture.detectChanges();
+      };
+      await check();
+      expect(unsure()).toBeNull();
+      expect(note()!.textContent).toBe('They are not checked out yetIt was not saved. Check who is leaving, then confirm again.');
+      const c = presentCurrent();
+      childLeft(c);
+      await check(c, ['a']);
+      expect(note()!.textContent).toBe(
+        'Someone else just updated this familySample child already left. Check who is leaving, then confirm again.',
+      );
+    });
+    it('a note from before never stands in front of what the check says', async () => {
+      const api = await ready();
+      api.receipt.mockRejectedValue(new ApiError(0, 'NETWORK', 'offline'));
+      page.changed.set({ title: 'What you chose before is back', text: 'Then confirm again.', retry: false });
+      page.model.pending.set(lost('checkout'));
+      await page.recover();
+      fixture.detectChanges();
+      expect(note()).toBeNull();
+      expect((fixture.nativeElement as HTMLElement).querySelector('.warning')!.textContent).toContain(
+        'We still can’t tell if it was saved.',
       );
     });
     it.each([
@@ -999,7 +1068,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     it('someone else changed the family first: says who left, keeps the others ticked and asks again (Kim, 17 Dec 2026)', async () => {
       await refused(childLeft);
       expect(note()!.textContent).toBe(
-        'Someone else just updated this familyYour departure was not recorded. Sample child already left. Check who is leaving, then confirm again.',
+        'Someone else just updated this familyThe departure was not recorded. Sample child already left. Check who is leaving, then confirm again.',
       );
       expect(note()!.querySelector('button')).toBeNull();
       expect((fixture.nativeElement as HTMLElement).querySelector('.warning')).toBeNull();
@@ -1014,7 +1083,7 @@ describe('normal checkout page deliberate staff boundaries', () => {
     it('does not blame someone else when the family did not change', async () => {
       await refused(() => undefined);
       expect(note()!.textContent).toBe(
-        'Your departure was not recordedThe newest records are loaded. Check who is leaving, then confirm again.',
+        'The departure was not recordedThe newest records are loaded. Check who is leaving, then confirm again.',
       );
     });
     it('offers Try again only when the newest records could not be loaded', async () => {

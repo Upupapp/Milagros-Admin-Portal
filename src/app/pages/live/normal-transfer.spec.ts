@@ -329,6 +329,33 @@ describe('normal transfer conflict card and reasons', () => {
     expect(el.textContent).toContain('Compare with the latest records');
     expect(el.textContent).toContain('Compare current records');
   });
+  it('CI-1 (25 Dec 2026): a step the server never got says so, until the person goes on', async () => {
+    const { fixture, page, el } = await render();
+    page.model.pending.set({ kind: 'reserve', aggregate_id: page.aggregateId() } as never);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('The last step didn’t finish clearly');
+    const recover = vi.spyOn(page.model, 'recover').mockResolvedValue();
+    await page.recover();
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('It was not saved.');
+    recover.mockImplementation(async () => page.model.pending.set(null));
+    [...el.querySelectorAll('button')].find((b) => b.textContent === 'Check what was saved')!.click();
+    await until(
+      () => el.textContent!.includes('It was not saved. You can do it again: choose the people or the transfer below.'),
+      () => fixture.detectChanges(),
+    );
+    expect(el.textContent).not.toContain('didn’t finish clearly');
+    // Newer records are read for the next step: the sentence goes.
+    page.model.current.update((c) => ({ ...c! }));
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('It was not saved.');
+  });
+  it('FA-1 (25 Dec 2026): a past move of someone taken off the family since says so', async () => {
+    const { fixture, page, el } = await render();
+    page.model.current.update((c) => ({ ...c!, transfers: [{ ...c!.transfers[0], state: 'received', member_ids: ['gone'] }] }));
+    fixture.detectChanges();
+    expect(el.querySelector('.transfer-record li')!.textContent).toBe('Someone no longer in this family');
+  });
   // Live test E2.26 (24 Dec 2026): the reference sat in a read-only box under "Original command result", at the page's foot.
   it('a destination receipt shows its admission reference with Copy, first on the page, and keeps it for the admission step', async () => {
     localStorage.clear();

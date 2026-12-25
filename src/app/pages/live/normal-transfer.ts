@@ -10,7 +10,7 @@ import { admissionReference, rememberAdmission } from '../../core/command-admiss
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NormalTransferModel } from '../../core/normal-transfer-model';
 import { counterText, physicalStageText, transferReasonText, transferStateText } from '../../core/normal-transfer-presentation';
-import type { Phase, Kind, TransferState } from '../../core/normal-transfer-types';
+import type { Current, Phase, Kind, TransferState } from '../../core/normal-transfer-types';
 import { plainKey } from '../../core/plain-words';
 import { plural } from '../../core/overview';
 import { typedWork } from '../../core/typed-work';
@@ -133,6 +133,9 @@ export class NormalTransferPage {
   readonly gone = computed(() => this.model.missing() && !this.model.pending());
   /** N15: the link names a transfer this family doesn't have: said above the list, never passed over in silence. */
   readonly linkNote = signal('');
+  /** CI-1 (25 Dec 2026): the records read when a check found that the last step was never saved: said while they are shown. */
+  private readonly unsaved = signal<Current | null>(null);
+  readonly notSaved = computed(() => !!this.unsaved() && this.unsaved() === this.model.current());
   private epoch = 0;
 
   constructor() {
@@ -214,6 +217,13 @@ export class NormalTransferPage {
   refresh() {
     void this.start(this.canView());
   }
+  /** A step whose answer never came: asks what was saved, and says so when it was nothing. */
+  async recover() {
+    const epoch = this.epoch,
+      before = this.model.receipt();
+    await this.model.recover();
+    if (epoch === this.epoch && !this.model.pending() && this.model.receipt() === before) this.unsaved.set(this.model.current());
+  }
   clearPhysical() {
     this.physical.set(false);
     this.manualSource.set('');
@@ -260,7 +270,7 @@ export class NormalTransferPage {
     return (event.target as HTMLInputElement).checked;
   }
   memberName(id: string) {
-    return this.model.current()?.display.members.find((member) => member.member_id === id)?.name ?? 'Recorded member label unavailable';
+    return this.model.current()?.display.members.find((member) => member.member_id === id)?.name ?? 'Someone no longer in this family';
   }
   stateText = transferStateText;
   reasonText = transferReasonText;

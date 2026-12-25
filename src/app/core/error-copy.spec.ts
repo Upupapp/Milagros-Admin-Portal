@@ -48,6 +48,12 @@ describe('plain wording for server errors (owner, 20 Dec 2026)', () => {
     expect(refused('CENTRE_SHARING_TOO_LONG', 'x', { field: 'expires_at' })).toBe(words(366));
   });
 
+  it('a family whose record no longer matches its earlier stay is not sent to reload (FA-1, 25 Dec 2026)', () => {
+    expect(refused('ARRIVAL_IDENTITY_CHANGED', "The family's members changed. Reload the family and check the members again.")).toBe(
+      'This family’s record no longer matches its earlier stay at a center, so they can’t be checked in here yet. Reloading won’t help. Write down who came, and ask the Super Admin to have the record corrected.',
+    );
+  });
+
   it("keeps the server's message when the portal has no wording of its own for the code", () => {
     expect(serverCopy('SOMETHING_NEW', {})).toBeNull();
     expect(refused('SOMETHING_NEW', 'Server words')).toBe('Server words');

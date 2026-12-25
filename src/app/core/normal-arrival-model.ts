@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
+import { neverArrived } from './lost-answer';
 import {
   NORMAL_ARRIVAL_CONTRACT,
   NormalArrivalApi,
@@ -370,9 +371,11 @@ export class NormalArrivalModel {
       !c.display.members.every((m) => text(m.member_id) && text(m.name) && typeof m.is_head === 'boolean') ||
       !Array.isArray(c.aggregate?.state?.stays) ||
       new Set(c.aggregate.state.stays.map((s) => s.member_id)).size !== c.aggregate.state.stays.length ||
+      // Someone who left may be taken off the family since (FA-1, 25 Dec 2026): the family still opens. Anyone inside or on
+      // the way has to be in it.
       !c.aggregate.state.stays.every(
         (s) =>
-          c.display.members.some((m) => m.member_id === s.member_id) &&
+          (s.state === 'departed' || c.display.members.some((m) => m.member_id === s.member_id)) &&
           s.family_id === c.aggregate.family_id &&
           ['present', 'in_transit', 'departed'].includes(s.state) &&
           (s.state === 'present' ? text(s.placement?.centre_id) && text(s.placement?.room_id) : s.placement === null),
@@ -382,7 +385,7 @@ export class NormalArrivalModel {
         (t) =>
           text(t.id) &&
           Array.isArray(t.member_ids) &&
-          t.member_ids.every((id) => c.display.members.some((m) => m.member_id === id)) &&
+          (['received', 'cancelled'].includes(t.state) || t.member_ids.every((id) => c.display.members.some((m) => m.member_id === id))) &&
           ['reserved', 'in_transit', 'received', 'cancelled'].includes(t.state),
       ) ||
       !Array.isArray(c.drafts) ||
@@ -560,6 +563,23 @@ export class NormalArrivalModel {
     )
       throw new ApiError(409, 'ARRIVAL_OPTIONS_MISMATCH', 'Destination options no longer match this exact selection.');
   }
+  /**
+   * FA-3 (25 Dec 2026): the rooms come with every center's head count, so one family inside whose resident account was turned
+   * off refuses the whole list. The family on screen was read a moment before, so it is never the one meant: it stays, and
+   * the page says whose account it is about instead of blaming its records.
+   */
+  private async readOptions(ids: string[], cursor?: string) {
+    try {
+      return await this.api.options(this.aggregate, ids, cursor, this.controller.signal);
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'EVAC_ACCOUNT_BLOCKED') throw e;
+      throw new ApiError(
+        409,
+        'ARRIVAL_ROOMS_ACCOUNT_BLOCKED',
+        'The rooms can’t be read right now: someone at one of the centers has a resident account that was turned off. Ask the Super Admin to reopen the pair settled as Same person in Duplicate accounts, or to check the household records.',
+      );
+    }
+  }
   async options(more = false) {
     if (this.locked() || !this.selected().length) return;
     const epoch = this.epoch,
@@ -568,12 +588,7 @@ export class NormalArrivalModel {
     this.unchanged.set(false);
     try {
       const raw = await this.api.current(this.aggregate, this.controller.signal),
-        o = await this.api.options(
-          this.aggregate,
-          ids,
-          more ? (this.optionPage?.next_cursor ?? undefined) : undefined,
-          this.controller.signal,
-        );
+        o = await this.readOptions(ids, more ? (this.optionPage?.next_cursor ?? undefined) : undefined);
       if (epoch !== this.epoch) return;
       this.checkCurrent(raw);
       this.checkOptions(o, raw, ids);
@@ -871,18 +886,38 @@ export class NormalArrivalModel {
     }
     this.conflict.set(false);
   }
+  /**
+   * An earlier save whose answer never came: asks the server what it saved; nothing is sent again. CI-1 (25 Dec 2026): a save
+   * that never arrived kept its mark for good, and the desk could take no other family. When the server has nothing under its
+   * number the family is read again, and only once that worked the mark goes; any other answer keeps it.
+   */
   async recover() {
     const p = this.pending();
     if (!p || this.busy()) return;
     const epoch = this.epoch;
+    let lost = false;
     this.busy.set(true);
     try {
       const o = await this.api.receipt(p.uuid, this.controller.signal);
       if (epoch === this.epoch) this.accept(o, p);
     } catch (e) {
-      if (epoch === this.epoch) this.fail(e);
+      if (epoch !== this.epoch) return;
+      lost = p.aggregate_id === this.aggregate && neverArrived(e, 'ARRIVAL_COMMAND_UNRESOLVED');
+      if (!lost) this.fail(e);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+    if (lost) await this.letGo(p);
+  }
+  private async letGo(p: NAPending) {
+    const epoch = this.epoch,
+      was = this.current();
+    await this.refresh();
+    if (epoch !== this.epoch || !this.current() || this.current() === was) return;
+    if (this.storage.getItem(this.key()) !== JSON.stringify(p)) return;
+    this.storage.removeItem(this.key());
+    this.pending.set(null);
+    this.receipt.set(null);
+    this.error.set('');
   }
 }

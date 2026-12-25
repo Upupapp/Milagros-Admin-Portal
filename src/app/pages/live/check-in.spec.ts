@@ -15,7 +15,7 @@ import { NAArriveBody, NADraft, NADraftBody, NAKey, NASelection, NormalArrivalAp
 import { load } from '../../core/persist';
 import { VulnerabilityApi } from '../../core/vulnerability-api';
 import { CheckInPage } from './check-in';
-import { blockingReasons, checkInReason, matchParts, roomLacks, roomUnrecorded, supportGap } from './check-in-copy';
+import { blockingReasons, checkInReason, heldElsewhereText, matchParts, roomLacks, roomUnrecorded, supportGap } from './check-in-copy';
 
 const actor = { user_id: 'staff-user', person_id: 'staff-person' },
   stamp = '2026-12-16T02:00:00.000Z',
@@ -245,7 +245,7 @@ function server() {
     }),
     receipt: vi.fn(async (uuid: string) => {
       const o = s.receipts.get(uuid);
-      if (!o) throw new ApiError(404, 'NOT_FOUND', 'none');
+      if (!o) throw new ApiError(404, 'ARRIVAL_COMMAND_UNRESOLVED', 'none');
       return o;
     }),
   };
@@ -475,6 +475,57 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(text()).toContain('ask an administrator to add them.');
   });
 
+  it('CI-7 (25 Dec 2026): offices that couldn’t be read are read again by a search or Try again, and the reason stays', async () => {
+    const real = evacuation['offices'].getMockImplementation()!;
+    evacuation['offices'].mockRejectedValue(new ApiError(0, 'NETWORK', 'Network error'));
+    await open();
+    await until(() => !!button('Try again') && !page.officesBusy(), tick);
+    // Not the answer "no office is assigned to you", which nobody read.
+    expect(el().querySelector('app-office-assignment-hint')).toBeNull();
+    page.type('sample');
+    await until(() => evacuation['offices'].mock.calls.length === 2 && !page.officesBusy(), tick);
+    expect(text()).toContain("The server can't be reached.");
+    expect(evacuation['identities']).not.toHaveBeenCalled();
+    // The signal is back: one more try, and what was typed is searched.
+    evacuation['offices'].mockImplementation(real);
+    button('Try again')!.click();
+    await shows('Juan (head), Ana · not checked in');
+    expect(evacuation['offices']).toHaveBeenCalledTimes(3);
+    expect(button('Try again')).toBeUndefined();
+  });
+
+  it('CI-3 (25 Dec 2026): first and last name find someone with a middle name, in one person’s name only', async () => {
+    const family = (id: string, family_name: string, ...names: string[]) =>
+      identity({
+        family_id: id,
+        member_ids: names,
+        display: { family_name, members: names.map((name, i) => ({ member_id: name, name, is_head: i === 0 })) },
+      });
+    // As the server searches: the text as one piece of a name.
+    const has = (f: EvacIdentity, q: string) =>
+      [f.display.family_name, ...f.display.members.map((m) => m.name)].some((n) => n.toLowerCase().includes(q.toLowerCase()));
+    evacuation['identities'].mockImplementation(async (_office: string, _cursor: unknown, _signal: unknown, _n: number, q: string) => ({
+      items: [
+        family('f-rosa', 'Sample', 'Rosa Santos Sample', 'Leo Sample'),
+        family('f-two', 'Sample', 'Rosa Abad', 'Mia Sample'),
+        family('f-other', 'Sample', 'Tina Sample'),
+      ].filter((f) => has(f, q)),
+      next_cursor: null,
+      unavailable: 2,
+    }));
+    await open();
+    await until(() => page.officesRead(), tick);
+    page.type('Rosa sample');
+    await shows('Rosa Santos (head), Leo');
+    expect(page.results().map((f) => f.family_id)).toEqual(['f-rosa']);
+    expect(evacuation['identities']).toHaveBeenCalledOnce();
+    expect([...el().querySelectorAll('.found .mk')].map((m) => m.textContent)).toEqual(['Sample', 'Rosa']);
+    expect(text()).toContain('2 families with part of this name can’t be checked in');
+    page.type('Tina');
+    await shows('2 families with this name can’t be checked in');
+    expect(evacuation['identities'].mock.calls[1][4]).toBe('Tina');
+  });
+
   it('edge check J13 (25 Dec 2026): a name too long for the server is said to be too long, never "No family found"', async () => {
     await open();
     await until(() => page.officesRead(), tick);
@@ -487,7 +538,7 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
   it('edge check R13 (25 Dec 2026): an approval that ran out says so; one that changed says that', async () => {
     lapsed = ['SOURCE_ENDED'];
     await open();
-    await shows('Its readiness approval has ended: its Applies until date has passed.');
+    await shows('Its readiness approval has ended: the date it applied until has passed.');
     expect(text()).not.toContain('changed after it was approved');
     f.destroy();
     TestBed.resetTestingModule();
@@ -686,6 +737,58 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(api.arrivals.arrive).toHaveBeenCalledTimes(1);
   });
 
+  describe('CI-1 (25 Dec 2026): a press that never reached the server', () => {
+    async function lost() {
+      await openFamily();
+      page.tick('juan', true);
+      await ready();
+      page.noneNeeds.set(true);
+      page.chooseCheck('Barangay ID shown');
+      page.inPerson.set(true);
+      api.arrivals.arrive.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'lost'));
+      await page.record();
+      await shows('An earlier check-in didn’t finish clearly');
+    }
+    it('frees the desk once it is checked: the same people stay ticked, and it can be done again', async () => {
+      await lost();
+      // Still no signal: nothing is known yet, and nothing is sent again.
+      api.arrivals.receipt.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'offline'));
+      button('Check what was saved')!.click();
+      await shows('We still can’t tell what was saved. Check again in a moment. Nothing is sent twice.');
+      button('Check what was saved')!.click();
+      await shows('It was not saved. They are not checked in yet. Fill in the rest, then press Record arrival again.');
+      expect(text()).not.toContain('didn’t finish clearly');
+      expect(page.picked()).toEqual(['juan']);
+      expect(page.source()).toBe('Barangay ID shown');
+      expect(api.arrivals.arrive).toHaveBeenCalledTimes(1);
+      await ready();
+      page.inPerson.set(true);
+      await page.record();
+      await shows('Sample checked in');
+      expect(api.s.inside).toEqual(['juan']);
+    });
+    it('also after the page was opened again, with nobody ticked', async () => {
+      await lost();
+      f.destroy();
+      TestBed.resetTestingModule();
+      await openFamily();
+      await shows('An earlier check-in didn’t finish clearly');
+      button('Check what was saved')!.click();
+      await shows('It was not saved. They are not checked in yet. Tick who is here, then press Record arrival again.');
+      expect(page.pending()).toBeNull();
+      page.tick('ana', true);
+      expect(page.picked()).toEqual(['ana']);
+    });
+    it('says they are in already when another desk checked them in meanwhile', async () => {
+      await lost();
+      api.s.inside.push('juan', 'ana');
+      api.s.version++;
+      button('Check what was saved')!.click();
+      await shows('They are checked in already, so nothing was recorded twice.');
+      expect(text()).not.toContain('It was not saved');
+    });
+  });
+
   it('says why no room can take them, and keeps what was typed after a refusal', async () => {
     api.s.roomReasons = ['ARRIVAL_CAPACITY'];
     await openFamily();
@@ -698,6 +801,27 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(page.problem()).toBe('Full: these people would pass the person limit.');
     expect(page.source()).toBe('Barangay ID shown');
     expect(api.arrivals.draft).not.toHaveBeenCalled();
+  });
+
+  it('another desk checked in the whole family first: the page says so, and nothing is recorded twice (25 Dec 2026)', async () => {
+    await openFamily();
+    page.tick('juan', true);
+    page.tick('ana', true);
+    await ready();
+    page.noneNeeds.set(true);
+    page.chooseCheck('Barangay ID shown');
+    page.inPerson.set(true);
+    api.s.inside.push('juan', 'ana');
+    api.s.version++;
+    api.s.roomReasons = ['EVAC_ALREADY_ACTIVE'];
+    await page.record();
+    await shows('Everyone in this family is checked in already.');
+    expect(el().querySelector('.note.bad')!.textContent).toBe(
+      'They are checked in already, so nothing was recorded twice. You can go on with the next family.',
+    );
+    expect(button(/^Record arrival/)).toBeUndefined();
+    expect(api.arrivals.draft).not.toHaveBeenCalled();
+    expect(api.arrivals.arrive).not.toHaveBeenCalled();
   });
 
   it('live run L2.18 (25 Dec 2026): what was ticked and chosen for a family is asked about before it is lost', async () => {
@@ -972,6 +1096,261 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(page.room()?.id).toBe('room-1');
   });
 
+  describe('FA-2 (25 Dec 2026): a relative is at another center that is not in order', () => {
+    const lapsedWords =
+        'Its readiness approval has lapsed: the center or its head count changed after it was approved. The MDRRMO has to approve it again.',
+      gym =
+        'The rest of this family can’t be checked in at any center yet. Juan is recorded at Sample gym, and that center has to be put right first. ';
+    const link = (href: string) => el().querySelector('a[href="' + href + '"]');
+    /**
+     * Juan is at the gym. The server checks every center where a relative is, so it refuses Ana at the hall for the gym's
+     * reason (normal-arrival/authority.ts); while her needs are unknown it says only that.
+     */
+    function juanAtTheGym(code = 'ARRIVAL_SOURCE_CHANGED', hall: string[] = []) {
+      const read = api.arrivals.current.getMockImplementation()!,
+        real = api.arrivals.options.getMockImplementation()!;
+      api.arrivals.current.mockImplementation(async () => {
+        const c = await read();
+        c.aggregate.state.stays = [
+          { member_id: 'juan', family_id: 'family-1', state: 'present', placement: { centre_id: 'centre-2', room_id: 'room-2' } },
+        ];
+        return c;
+      });
+      api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
+        const o = await real(id, ids),
+          [here] = o.items,
+          [room] = here.rooms,
+          refused = {
+            ...room,
+            available: false,
+            reasons: room.reasons.length ? room.reasons : [hall[0] ?? code],
+            selection: null,
+            selection_hash: null,
+          },
+          unread = { ready: null, accessible: null, medical: null, assisted: null, person_limit: null, present: null, reserved: null };
+        return {
+          ...o,
+          items: [
+            { ...here, available: false, reasons: hall, rooms: [hall.length ? { ...refused, ...unread } : refused] },
+            {
+              ...here,
+              centre_id: 'centre-2',
+              label: 'Sample gym',
+              available: false,
+              reasons: [code],
+              person_limit: null,
+              counts: null,
+              rooms: [{ ...refused, ...unread, room_id: 'room-2', label: 'Gym floor' }],
+            },
+          ],
+        } as never;
+      });
+    }
+    const needsKnown = () => api.s.needs.set('ana', { medical: none, mobility: none, assisted: none });
+
+    it('names him and his center, and offers the ways out in place of other centers', async () => {
+      needsKnown();
+      juanAtTheGym();
+      await openFamily();
+      await shows(gym + lapsedWords);
+      expect(text()).toContain('If Juan is no longer there, check Juan out there first, then check the others in here.');
+      // No other center can take her either, and approving this one again would change nothing.
+      expect(text()).not.toContain('Other centers that can take them');
+      expect(text()).not.toContain('No other center you check families in at');
+      expect(link('/sakuna/evacuee-monitoring/checkout/reg-1')!.textContent!.trim()).toBe('Check out Juan');
+      expect(link('/sakuna/centre-readiness/centre-2')!.textContent!.trim()).toBe('Open its readiness');
+    });
+    it('shows no link to Center readiness to someone who may not open it', async () => {
+      const p = person();
+      p.tabs['sakuna']!.subs = ['evacuee-monitoring', 'centre-profiles'];
+      current.set(p);
+      signedIn.set(p);
+      needsKnown();
+      juanAtTheGym();
+      await openFamily();
+      await shows(gym);
+      expect(link('/sakuna/evacuee-monitoring/checkout/reg-1')).not.toBeNull();
+      expect(link('/sakuna/centre-readiness/centre-2')).toBeNull();
+    });
+    it('says it after Record arrival too, when her needs were asked only then', async () => {
+      juanAtTheGym();
+      await openFamily();
+      await ready();
+      page.noneNeeds.set(true);
+      page.chooseCheck('Barangay ID shown');
+      page.inPerson.set(true);
+      await page.record();
+      expect(page.problem()).toContain(gym + lapsedWords);
+      expect(api.arrivals.draft).not.toHaveBeenCalled();
+      expect(page.source()).toBe('Barangay ID shown');
+    });
+    it('leaves out the check-out when the counts there do not match, as it would be refused too', async () => {
+      needsKnown();
+      juanAtTheGym('ARRIVAL_COUNTER_RECONCILIATION');
+      await openFamily();
+      await shows(gym + "Its head count doesn't match the people recorded there.");
+      expect(text()).not.toContain('no longer there');
+      expect(link('/sakuna/evacuee-monitoring/checkout/reg-1')).toBeNull();
+    });
+    it('keeps this center’s own reason when this center is the one that is not in order', async () => {
+      needsKnown();
+      juanAtTheGym('ARRIVAL_SOURCE_CHANGED', ['ARRIVAL_SOURCE_CHANGED']);
+      await openFamily();
+      await shows(lapsedWords);
+      expect(page.noRoom()).toBe(lapsedWords);
+      expect(page.heldElsewhere()).toBeNull();
+    });
+    it('Check again reads the rooms once more, so the desk can go on after a call to the MDRRMO', async () => {
+      needsKnown();
+      const ok = api.arrivals.options.getMockImplementation()!;
+      juanAtTheGym();
+      await openFamily();
+      await shows(gym);
+      api.arrivals.options.mockImplementation(ok);
+      button('Check again')!.click();
+      await ready();
+      expect(page.room()?.name).toBe('Main room');
+      expect(text()).not.toContain('can’t be checked in at any center');
+    });
+  });
+
+  describe('the rooms can’t be read (25 Dec 2026)', () => {
+    let fault: ApiError | null;
+    beforeEach(() => {
+      const real = api.arrivals.options.getMockImplementation()!;
+      api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
+        if (fault) throw fault;
+        return real(id, ids);
+      });
+    });
+    const choice = () => el().querySelector<HTMLOptionElement>('select[name=ci-room] option')!.text;
+
+    it('FA-3: someone else’s turned-off account at a center keeps this family on screen, and says whose it is', async () => {
+      fault = new ApiError(403, 'EVAC_ACCOUNT_BLOCKED', 'Current account is blocked');
+      await openFamily();
+      page.tick('juan', true);
+      await shows('someone at one of the centers has a resident account that was turned off');
+      expect(el().querySelector('#ci-family')!.textContent).toBe('Sample family');
+      expect(page.picked()).toEqual(['juan']);
+      expect(choice()).toBe('The rooms couldn’t be read');
+      expect(text()).not.toContain('No room can take them');
+      fault = null;
+      button('Check again')!.click();
+      await ready();
+      expect(page.picked()).toEqual(['juan']);
+      expect(text()).not.toContain('turned off');
+      expect(button('Check again')).toBeUndefined();
+    });
+    it('a weak signal: Record arrival reads them again, instead of saying for good that they are being read', async () => {
+      fault = new ApiError(0, 'NETWORK', 'Network error');
+      await openFamily();
+      page.tick('juan', true);
+      await until(() => page.roomsUnread() && choice() === 'The rooms couldn’t be read', tick);
+      page.noneNeeds.set(true);
+      page.chooseCheck('Barangay ID shown');
+      page.inPerson.set(true);
+      fault = null;
+      await page.record();
+      expect(page.problem()).toBe('The rooms are still being read. Try again in a moment.');
+      await ready();
+      expect(page.problem()).toBe('');
+      expect(api.arrivals.draft).not.toHaveBeenCalled();
+      // "In this room" was ticked while no room showed: it is asked again.
+      expect(page.inPerson()).toBe(false);
+      page.inPerson.set(true);
+      await page.record();
+      await shows('Sample checked in');
+      expect(api.arrivals.arrive).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('FA-4 (25 Dec 2026): what stops a new family is said before Record arrival, not after it', () => {
+    /** The hall as the server has it while needs are unknown: only that reason, with the limits and counts beside it. */
+    function hallWith(change: object, room: object = {}, gym?: object) {
+      const real = api.arrivals.options.getMockImplementation()!;
+      api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
+        const o = await real(id, ids),
+          [hall] = o.items,
+          [main] = hall.rooms;
+        return {
+          ...o,
+          items: [
+            { ...hall, ...change, rooms: [{ ...main, ...room }] },
+            ...(gym ? [{ ...hall, centre_id: 'centre-2', label: 'Sample gym', rooms: [{ ...main, room_id: 'room-2', ...gym }] }] : []),
+          ],
+        } as never;
+      });
+    }
+    it('too few places: how many are left, and the centers that do have room', async () => {
+      hallWith({ person_limit: 1 }, { person_limit: 1 }, { label: 'Gym floor' });
+      await openFamily();
+      page.tick('juan', true);
+      await ready();
+      page.tick('ana', true);
+      await shows('No room here can take them: 1 place left, 2 needed.');
+      expect(page.unknownPeople()).toEqual(['juan', 'ana']);
+      expect(page.room()).toBeNull();
+      const options = [...el().querySelectorAll<HTMLOptionElement>('select[name=ci-room] option')].map((o) => o.text);
+      expect(options).toContain('Main room · 1 place left, 2 needed');
+      expect(page.otherCentres().map((c) => c.name)).toEqual(['Sample gym']);
+      expect(api.arrivals.draft).not.toHaveBeenCalled();
+      // Nobody ticked: there is no one to turn away.
+      page.tick('juan', false);
+      page.tick('ana', false);
+      tick();
+      expect(page.noRoom()).toBe('');
+    });
+    it('no place at all still reads Full', async () => {
+      hallWith({}, { person_limit: 0 });
+      await openFamily();
+      page.tick('juan', true);
+      await shows('Full: these people would pass the person limit.');
+      expect(text()).toContain('Main room · full');
+    });
+    it('a lapsed approval, or a room that is not ready', async () => {
+      hallWith({ reasons: ['ARRIVAL_SOURCE_CHANGED'], person_limit: null, counts: null }, { ready: null, person_limit: null });
+      await openFamily();
+      page.tick('juan', true);
+      await shows('Its readiness approval has lapsed: the center or its head count changed after it was approved.');
+      expect(text()).not.toContain('the center has no rooms yet');
+      f.destroy();
+      TestBed.resetTestingModule();
+      api = server();
+      hallWith({}, { ready: 'no' });
+      await openFamily();
+      page.tick('juan', true);
+      await shows('Not open: it is not marked ready or has no person limit.');
+    });
+    it('a room chosen for one person that is too small for two says which room is used instead', async () => {
+      const real = api.arrivals.options.getMockImplementation()!;
+      api.arrivals.options.mockImplementation(async (id: string, ids: string[]) => {
+        const o = await real(id, ids),
+          [hall] = o.items,
+          [room] = hall.rooms;
+        return {
+          ...o,
+          items: [
+            {
+              ...hall,
+              rooms: [
+                { ...room, person_limit: 1 },
+                { ...room, room_id: 'room-2', label: 'Side room', person_limit: 9 },
+              ],
+            },
+          ],
+        };
+      });
+      await openFamily();
+      page.tick('juan', true);
+      await ready();
+      page.chooseRoom('room-1');
+      expect(page.room()?.id).toBe('room-1');
+      page.tick('ana', true);
+      await until(() => !page.reading() && page.room()?.id === 'room-2', tick);
+      expect(page.roomWarning()).toBe('Main room can’t take them: 1 place left, 2 needed. Side room is used instead.');
+    });
+  });
+
   it('FI-24: the checked-in card opens the family and its needs record, each only for someone who may', async () => {
     await openFamily();
     page.tick('juan', true);
@@ -1126,6 +1505,23 @@ describe('check-in wording', () => {
     expect(checkInReason('SOME_NEW_CODE')).toContain('Choose another center');
     expect(checkInReason('Plain words')).toBe('Plain words');
     expect(blockingReasons(['ARRIVAL_NEEDS_UNKNOWN', 'ARRIVAL_SUPPORT'])).toEqual(['ARRIVAL_SUPPORT']);
+  });
+  it('FA-2: names who is at the center that is not in order, or says so in general when that is not known', () => {
+    const start = 'The rest of this family can’t be checked in at any center yet. ',
+      why = checkInReason('ARRIVAL_APPROVAL_REQUIRED');
+    expect(heldElsewhereText(['Juan', 'Ana'], 'Sample gym', 'ARRIVAL_APPROVAL_REQUIRED')).toBe(
+      start +
+        'Juan and Ana are recorded at Sample gym, and that center has to be put right first. ' +
+        why +
+        ' If they are no longer there, check them out there first, then check the others in here.',
+    );
+    // Someone on the way: a check-out can't be offered.
+    expect(heldElsewhereText([], 'Sample gym', 'ARRIVAL_APPROVAL_REQUIRED')).toBe(
+      start + 'Others of this family are at, or on the way to, another center, and Sample gym has to be put right first. ' + why,
+    );
+    expect(heldElsewhereText([], '', 'ARRIVAL_APPROVAL_REQUIRED')).toBe(
+      start + 'Others of this family are at, or on the way to, another center, and that center has to be put right first. ' + why,
+    );
   });
   it('FI-6: says what a room lacks for whom, from its approved facts; a fact not recorded counts as missing', () => {
     expect(roomLacks('Ready for use · Accessible · No medical support · Assisted-evacuation support not recorded')).toEqual([

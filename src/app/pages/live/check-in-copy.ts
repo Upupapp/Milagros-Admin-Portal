@@ -7,7 +7,7 @@ const REASONS: Record<string, string> = {
   ARRIVAL_SOURCE_CHANGED:
     'Its readiness approval has lapsed: the center or its head count changed after it was approved. The MDRRMO has to approve it again.',
   // Edge check R13: the portal's own key, from the readiness record's SOURCE_ENDED.
-  ARRIVAL_SOURCE_ENDED: 'Its readiness approval has ended: its Applies until date has passed. The MDRRMO has to approve it again.',
+  ARRIVAL_SOURCE_ENDED: 'Its readiness approval has ended: the date it applied until has passed. The MDRRMO has to approve it again.',
   ARRIVAL_UNAVAILABLE: 'Not ready for check-in: a room or limit is not ready, or more people are inside than a limit.',
   ARRIVAL_COUNTER_RECONCILIATION:
     "Its head count doesn't match the people recorded there. An authorized person has to match the counts first.",
@@ -39,6 +39,39 @@ export function checkInReason(code: string): string {
     (/^[A-Z][A-Z0-9_]+$/.test(code)
       ? "This center can't take these people right now. Choose another center, or ask the MDRRMO to check its readiness."
       : code)
+  );
+}
+/** Reasons about a center itself: its approval, its count or its setup, never the people ticked. */
+const CENTRE_TROUBLE = ['ARRIVAL_APPROVAL_REQUIRED', 'ARRIVAL_SOURCE_CHANGED', 'ARRIVAL_UNAVAILABLE', 'ARRIVAL_COUNTER_RECONCILIATION'];
+export function centreTrouble(code: string): boolean {
+  return CENTRE_TROUBLE.includes(code) || code.startsWith('READINESS_');
+}
+/** Of those, the ones the server still records a check-out under: it needs the center's count, not its approval. */
+const CAN_LEAVE = ['ARRIVAL_APPROVAL_REQUIRED', 'ARRIVAL_SOURCE_CHANGED', 'ARRIVAL_UNAVAILABLE', 'READINESS_SOURCE_CHANGED'];
+export function canLeave(code: string): boolean {
+  return CAN_LEAVE.includes(code);
+}
+/**
+ * FA-2 (25 Dec 2026): the server checks every center where a relative is, so while one of those is not in order every center
+ * refuses the rest of the family. `people` are the relatives recorded there and `centre` its name, both empty when unknown.
+ */
+export function heldElsewhereText(people: readonly string[], centre: string, code: string): string {
+  const one = people.length === 1,
+    known = people.length > 0 && !!centre;
+  return (
+    'The rest of this family can’t be checked in at any center yet. ' +
+    (known
+      ? nameOf(people) + (one ? ' is' : ' are') + ' recorded at ' + centre + ', and that center'
+      : 'Others of this family are at, or on the way to, another center, and ' + (centre || 'that center')) +
+    ' has to be put right first. ' +
+    checkInReason(code) +
+    (known && canLeave(code)
+      ? ' If ' +
+        (one ? people[0] + ' is' : 'they are') +
+        ' no longer there, check ' +
+        (one ? people[0] : 'them') +
+        ' out there first, then check the others in here.'
+      : '')
   );
 }
 /** The three support needs a check-in asks about. */
@@ -91,7 +124,7 @@ export function supportGap(
     )
     .join(', ');
 }
-function nameOf(names: string[]): string {
+function nameOf(names: readonly string[]): string {
   return names.length < 2 ? (names[0] ?? '') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
 }
 /** A name split where the typed letters match, ignoring case and accents, as the server's search does. */
