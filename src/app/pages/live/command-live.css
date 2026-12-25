@@ -2421,6 +2421,18 @@ textarea.growing {
   .bpanel > .kvs {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  .bpanel > .kvs > div:last-child:nth-child(3n + 2) {
+    grid-column: span 2;
+  }
+  .bpanel > .kvs > div:last-child:nth-child(3n + 1) {
+    grid-column: 1 / -1;
+  }
+}
+/* A team that is out has one fact less: the last one takes the rest of its row, so no half of it stays blank. */
+@media (max-width: 560px), (min-width: 1101px) {
+  .bpanel > .kvs > div:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 /* On a phone a queue or resource row is a short card: its name on top, its two facts under it, so nothing scrolls sideways. */
 @media (max-width: 560px) {
