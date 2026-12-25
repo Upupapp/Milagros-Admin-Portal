@@ -1,5 +1,5 @@
-import { Component, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { Component, Type, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ApiError } from '../../core/api-client';
 import { IncidentRegisterApi, RegisterItem } from '../../core/incident-register-api';
@@ -27,6 +27,8 @@ const item = (id: string, over: Partial<RegisterItem> = {}): RegisterItem =>
     ...over,
   }) as RegisterItem;
 const subject: DupSubject = { id: '0100', barangay_id: 'b-tawad', type: 'flood', created_at: iso(AT) };
+/** What the server says of the reports this person may not read. */
+const DENIED = { command: { status: 'denied', reasons: ['COMMAND_OFFICE_UNASSIGNED'] } };
 
 @Component({
   imports: [PossibleDuplicates],
@@ -36,6 +38,14 @@ class Host {
   subject = subject;
   picked = signal('');
   picks: string[] = [];
+}
+/** Under the phone form: the call isn't saved, so it has no id. */
+@Component({
+  imports: [PossibleDuplicates],
+  template: `<app-possible-duplicates call [subject]="subject" barangay="Tawad" />`,
+})
+class CallHost {
+  subject: DupSubject = { ...subject, id: '' };
 }
 
 describe('FI-40 (24 Dec 2026): reports that may be the same, offered while a report is checked', () => {
@@ -57,11 +67,14 @@ describe('FI-40 (24 Dec 2026): reports that may be the same, offered while a rep
     expect(gapWords(iso(AT - 40 * 60_000), iso(AT))).toBe('40 minutes before this one');
     expect(gapWords(iso(AT + 2 * HOUR), iso(AT))).toBe('2 hours after this one');
     expect(gapWords(iso(AT), iso(AT))).toBe('at the same time');
+    // During a call.
+    expect(gapWords(iso(AT - 40 * 60_000), iso(AT), true)).toBe('40 minutes ago');
+    expect(gapWords(iso(AT + 5 * 60_000), iso(AT), true)).toBe('just now');
   });
 
-  async function mount(list: ReturnType<typeof vi.fn>) {
+  async function mount<T>(list: ReturnType<typeof vi.fn>, host: Type<T>) {
     TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: IncidentRegisterApi, useValue: { list } }] });
-    const f = TestBed.createComponent(Host);
+    const f = TestBed.createComponent(host);
     const text = () => (f.nativeElement.textContent as string).replace(/\s+/g, ' ');
     const settle = (ready: () => boolean) => until(ready, () => f.detectChanges());
     return { f, text, settle, el: f.nativeElement as HTMLElement };
@@ -69,7 +82,7 @@ describe('FI-40 (24 Dec 2026): reports that may be the same, offered while a rep
 
   it('reads the barangay around the report, lists each one opening in a new tab, and one press picks it', async () => {
     const list = vi.fn().mockResolvedValue({ items: [item('0101'), item('0104', { type: 'fire' })], next_cursor: null });
-    const t = await mount(list);
+    const t = await mount(list, Host);
     await t.settle(() => t.text().includes('IR-2026-0101'));
     const [filters, cursor] = list.mock.calls[0];
     expect(filters).toEqual({ barangay_id: 'b-tawad', from: manilaDay(AT - 12 * HOUR), to: manilaDay(AT + 12 * HOUR) });
@@ -87,11 +100,71 @@ describe('FI-40 (24 Dec 2026): reports that may be the same, offered while a rep
 
   it('says when nothing like it came in, and when the register cannot be read', async () => {
     const list = vi.fn().mockResolvedValue({ items: [], next_cursor: null });
-    const t = await mount(list);
+    const t = await mount(list, Host);
     await t.settle(() => t.text().includes('No other report of this kind from Tawad came in within 12 hours of this one.'));
     list.mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'no'));
     const dup = t.f.debugElement.children[0].componentInstance as PossibleDuplicates;
     void dup.load();
     await t.settle(() => t.text().includes('Reports like this one could not be checked:') && !!t.el.querySelector('.pdup button'));
+    // An empty list because this person may not read the reports is not "no other report".
+    list.mockResolvedValue({ items: [], next_cursor: null, sources: DENIED });
+    void dup.load();
+    await t.settle(() => t.text().includes('could not be checked: No Command & response office is assigned to you.'));
+  });
+
+  describe('CMD-7 (25 Dec 2026): under the phone form', () => {
+    const child = (t: { f: ComponentFixture<CallHost> }) => t.f.debugElement.children[0].componentInstance as PossibleDuplicates;
+
+    it('lists the reports still open as links, says what to do with them, and marks nothing', async () => {
+      const list = vi.fn().mockResolvedValue({
+        items: [
+          item('0101', { phase: 'dispatched', received_at: iso(AT - 12 * 60_000) }),
+          item('0102', { phase: 'closed' }),
+          item('0103', { phase: 'closure_review' }),
+          item('0104', { decision: 'duplicate' }),
+        ],
+        next_cursor: null,
+      });
+      const t = await mount(list, CallHost);
+      await t.settle(() => t.text().includes('IR-2026-0101'));
+      expect(list.mock.calls[0][0]).toMatchObject({ barangay_id: 'b-tawad', from: manilaDay(AT - 12 * HOUR), open_only: 'true' });
+      expect(t.text()).toContain('If it is the same event, don’t add it again. Open that report and add the new facts there.');
+      expect(t.text()).toContain('12 minutes ago · Dispatched');
+      expect(Array.from(t.el.querySelectorAll('.pdup a')).map((a) => [a.textContent, a.getAttribute('target')])).toEqual([
+        ['IR-2026-0101', '_blank'],
+      ]);
+      expect(t.el.querySelector('.pdup button')).toBeNull();
+    });
+
+    it('lists the five newest, and the rest after one press', async () => {
+      const items = Array.from({ length: 7 }, (_, n) => item('020' + n, { received_at: iso(AT - n * 60_000) }));
+      const t = await mount(vi.fn().mockResolvedValue({ items, next_cursor: null }), CallHost);
+      await t.settle(() => t.el.querySelectorAll('.pdup li').length === 5);
+      const more = t.el.querySelector<HTMLButtonElement>('.pdup > .btn')!;
+      expect(more.textContent).toBe('Show 2 more');
+      more.click();
+      await t.settle(() => t.el.querySelectorAll('.pdup li').length === 7);
+      expect(t.el.querySelector('.pdup > .btn')).toBeNull();
+    });
+
+    it('says when nothing is open and when the list could not be read; without the right to read it, nothing is shown', async () => {
+      const list = vi.fn().mockResolvedValue({ items: [item('0102', { phase: 'closed' })], next_cursor: null });
+      const t = await mount(list, CallHost);
+      await t.settle(() => t.text().includes('No open report of this kind from Tawad in the last 12 hours.'));
+      list.mockRejectedValue(new ApiError(0, 'NETWORK', 'offline'));
+      void child(t).load();
+      await t.settle(() => t.text().includes('Reports like this one could not be checked:') && !!t.el.querySelector('.pdup button'));
+      for (const refuse of [
+        () => list.mockRejectedValue(new ApiError(403, 'NO_ACCESS', 'no')),
+        () => list.mockResolvedValue({ items: [], next_cursor: null, sources: DENIED }),
+      ]) {
+        list.mockResolvedValue({ items: [item('0101')], next_cursor: null });
+        void child(t).load();
+        await t.settle(() => t.text().includes('IR-2026-0101'));
+        refuse();
+        void child(t).load();
+        await t.settle(() => !t.el.querySelector('.pdup'));
+      }
+    });
   });
 });

@@ -5,6 +5,7 @@ import { of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { CommandApi, CommandBundle, CommandCase, CommandOverview, CommandResourceBundle } from '../../core/command-api';
 import { ApiError } from '../../core/api-client';
+import { IncidentRegisterApi } from '../../core/incident-register-api';
 import {
   LiveCommandPage,
   TRIAGE_CHECKS,
@@ -2318,6 +2319,95 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
     const none = { ...duplicate, decision: 'not_actionable', duplicate_of: null };
     expect(await links('closure_review', 'closure-review', 'section.crev dl.ctiles', none)).toEqual([]);
   });
+  describe('CMD-7 (25 Dec 2026): the report a duplicate repeats goes by its number, from the register’s list', () => {
+    const ID = '7b1f0a52-0c5e-4a36-9d0e-3a1f5f2b9c11',
+      other = {
+        kind: 'command',
+        id: ID,
+        ref: 'IR-2026-0012',
+        title: 'Sample flood',
+        type: 'flood',
+        barangay_id: 'b2',
+        phase: 'responding',
+        decision: 'validate',
+        received_at: '2026-11-08T23:00:00Z',
+      },
+      triage = {
+        decision: 'duplicate',
+        duplicate_of: ID,
+        severity: 'unknown',
+        source: 'Sample: barangay tanod',
+        notes: 'Sample: the same flood.',
+        requirements: [],
+        duplicates_checked: true,
+        recorded_at: '2026-11-09T02:00:00Z',
+      },
+      closure = { outcome: 'resolved', summary: 'Sample', people: 0, evidence_ids: [], proposed_at: '2026-11-09T03:00:00Z' };
+    /** The register's list, by the barangay it is asked for ('' for all of them). */
+    const register = (rows: (barangay: string) => object[]) =>
+      vi
+        .spyOn(IncidentRegisterApi.prototype, 'list')
+        .mockImplementation(async (f) => ({ items: rows(f.barangay_id ?? ''), next_cursor: null }) as never);
+    const open = async (phase: string, view: string, ready: string) => {
+      const start = { ...caseAt(phase, null), triage, closure: phase === 'closure_review' ? closure : null } as unknown as CommandCase,
+        s = await render(['View', 'Verify', 'Respond', 'Close'], start, view, ready);
+      const line = () =>
+          Array.from(s.el.querySelectorAll('p, dd'))
+            .map((x) => x.textContent!.trim())
+            .find((x) => x.startsWith('It repeats')) ?? '',
+        box = () =>
+          Array.from(s.el.querySelectorAll('label.field'))
+            .find((l) => l.textContent!.startsWith('Duplicate of incident'))!
+            .querySelector('input')!;
+      return { ...s, line, box, settle: (ok: () => boolean) => until(ok, () => s.fixture.detectChanges()) };
+    };
+    it.each([
+      ['Validate', 'received', 'validate', '#cl-disaster-now'],
+      ['its finished card', 'closure_review', 'validate', 'section.stepdone'],
+      ['the closing', 'received', 'closure', '#cl-handoff-q'],
+      ['the approval', 'closure_review', 'closure-review', 'section.crev dl.ctiles'],
+    ])('%s says its number and status, and the other report is never opened for it', async (_where, phase, view, ready) => {
+      const list = register((barangay) => (barangay ? [] : [other])),
+        s = await open(phase, view, ready);
+      await s.settle(() => s.line().includes('IR-2026-0012'));
+      expect(s.line()).toBe('It repeats IR-2026-0012 · Responding');
+      const a = Array.from(s.el.querySelectorAll('a')).find((x) => x.textContent === 'IR-2026-0012')!;
+      expect([a.getAttribute('href'), a.getAttribute('target')]).toEqual(['/sakuna/command-and-response/incident/' + ID, '_blank']);
+      expect(s.api.get.mock.calls.every(([id]) => id === 'a')).toBe(true);
+      // Its own barangay first, then the others; up to the day it was reviewed.
+      const dates = { from: '2026-08-11', to: '2026-11-09' };
+      expect(list.mock.calls.map(([f]) => f)).toEqual(expect.arrayContaining([{ ...dates, barangay_id: 'b1' }, dates]));
+    });
+    it('the box on Validate shows the number, not the long code, and what is saved stays the id', async () => {
+      register(() => [other]);
+      const { page, line, box, settle } = await open('received', 'validate', '#cl-disaster-now');
+      await settle(() => box().value === 'IR-2026-0012');
+      expect(line()).toBe('It repeats IR-2026-0012 · Responding');
+      const execute = vi.spyOn(page as unknown as { executeCase: () => Promise<void> }, 'executeCase').mockResolvedValue();
+      await page.verify();
+      expect((execute.mock.calls[0] as unknown[])[2]).toMatchObject({ triage: { decision: 'duplicate', duplicate_of: ID } });
+    });
+    it('a number that can’t be found reads “another report”, with its link; what is typed in the box stays', async () => {
+      const list = register(() => []);
+      const { page, fixture, line, box, settle } = await open('received', 'validate', '#cl-disaster-now');
+      await settle(() => list.mock.calls.some(([f]) => !f.barangay_id));
+      await settle(() => line() !== '');
+      expect([box().value, box().placeholder]).toEqual(['', 'Another report']);
+      expect(line()).toBe('It repeats another report · Open it');
+      // The review can still be saved as it is.
+      expect(page.triageProblems()).toEqual([]);
+      const input = box();
+      input.value = 'IR-2026-0009';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+      expect(page.triage().duplicate_of).toBe('IR-2026-0009');
+      expect(line()).toBe('');
+      page['duplicateRow'].set(other as never);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(box().value).toBe('IR-2026-0009');
+    });
+  });
   it('E2E (11 Dec 2026): a report reviewed as not actionable shows what the resident’s app says now', async () => {
     const reviewed = {
       ...caseAt('received', null),
@@ -3586,6 +3676,40 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     expect(card.querySelector<HTMLFieldSetElement>('fieldset.intakeform')!.disabled).toBe(false);
     expect(card.querySelector('summary .pill')).toBeNull();
     expect(foot.querySelector('.iwhy')).toBeNull();
+  });
+  it('CMD-7 (25 Dec 2026): what is already in from the barangay shows under Add, and typing on doesn’t read it again', async () => {
+    const received_at = new Date(Date.now() - 12 * 60_000).toISOString(),
+      row = {
+        kind: 'command',
+        id: 'x',
+        ref: 'IR-2026-0012',
+        title: 'Sample',
+        type: 'flood',
+        barangay_id: 'b1',
+        phase: 'dispatched',
+        received_at,
+      },
+      list = vi.spyOn(IncidentRegisterApi.prototype, 'list').mockResolvedValue({ items: [row], next_cursor: null } as never);
+    const { el, page, fixture } = await render('intake'),
+      dup = () => el.querySelector('details.intake .pdup');
+    page.setFields({ ...page.fields(), type: 'flood' });
+    await until(
+      () => !!dup()?.textContent?.includes('IR-2026-0012'),
+      () => fixture.detectChanges(),
+    );
+    expect(dup()!.textContent).toContain('12 minutes ago · Dispatched');
+    // After Add and outside its form, so the button never moves when the list comes in.
+    const add = el.querySelector('.ifoot button.primary')!;
+    expect(add.compareDocumentPosition(dup()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(dup()!.closest('fieldset')).toBeNull();
+    const reads = list.mock.calls.length;
+    page.setFields({ ...page.fields(), title: 'Sample: water at the chapel' });
+    fixture.detectChanges();
+    expect(list.mock.calls.length).toBe(reads);
+    // No barangay chosen: nothing to compare with yet.
+    page.barangayId.set('');
+    fixture.detectChanges();
+    expect(dup()).toBeNull();
   });
   it('asks for the reference ID and its source when an identity link is chosen', async () => {
     const { el, page, fixture } = await render('intake');
