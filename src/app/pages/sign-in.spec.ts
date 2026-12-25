@@ -257,11 +257,15 @@ describe('signing in (API build)', () => {
   });
 
   it('says so when the first page doesn’t come on a weak connection, not that something went wrong', async () => {
-    const { $, type, submit, navigate } = await mount();
+    const { fixture, $, type, submit, navigate } = await mount();
     navigate.mockRejectedValue(new TypeError('Failed to fetch dynamically imported module: https://portal/chunk-A.js'));
     type('#signin-id', 'staff@example.test');
     type('#signin-pw', 'secret');
     await submit();
+    await until(
+      () => !!$('.note.bad'),
+      () => fixture.detectChanges(),
+    );
     expect($('.note.bad')!.textContent!.trim()).toBe("This page couldn't load. Check your connection.");
   });
 

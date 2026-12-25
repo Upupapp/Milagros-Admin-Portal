@@ -60,7 +60,7 @@ const detail = (over: Partial<RequestDetail> = {}) =>
     rejection: null,
     requirements: [],
     steps: [],
-    payment: { required: true, fee: '₱50', needs_fee: false, paid: false, method: 'Onsite', reference: null },
+    payment: { required: true, fee: '₱50', needs_fee: false, paid: false, method: 'Onsite', reference: null, or_number: null },
     ...over,
   }) as unknown as RequestDetail;
 

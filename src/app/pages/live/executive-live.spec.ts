@@ -946,7 +946,7 @@ describe('Reports: six cards, one place to make a report', () => {
       params.next(convertToParamMap(query));
       await settle();
     };
-    press(el, 'Improvement');
+    press(el, 'Add what to do better next time');
     fixture.detectChanges();
     asTyped(el, () => page.setPlan('finding', 'Sample: the radio had no spare battery.'));
     await address({});

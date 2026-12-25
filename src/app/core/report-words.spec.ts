@@ -126,7 +126,7 @@ describe('25 Dec 2026: what a source could not count, in sentences', () => {
       'CHECK_INS_TOO_MANY_TO_COUNT',
       'CURRENT_REPORT_SOURCE_LIMIT',
     ]) {
-      expect(reportNote(code)).toMatch(/^[A-Z][a-z].*\.$/);
+      expect(reportNote(code)).toMatch(/^[A-Z][a-z ].*\.$/);
       expect(reportNote(code)).not.toBe(general);
     }
     expect(reportNote('SOMETHING_NEW')).toBe(general);

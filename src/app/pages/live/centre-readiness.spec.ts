@@ -1030,7 +1030,7 @@ describe('center readiness summary and tabs', () => {
     const asked = el.querySelector('.rmain .asked')!;
     expect(asked.textContent).toContain('The MDRRMO asked for changes');
     expect(asked.textContent).toContain('“Please add the date the inspection sheet was revised”');
-    expect(el.querySelector('.whylist')!.textContent).toContain('MDRRMO requested changes.');
+    expect(el.querySelector('.whylist')!.textContent).toContain('The MDRRMO asked for changes.');
     expect(el.querySelector('.whylist')!.textContent).not.toContain('Please add the date');
     // It stays while the new draft is prepared, and goes once that draft is sent.
     page.detail.update((v) => ({ ...v!, declaration: { ...v!.declaration!, state: 'draft' } }));

@@ -245,7 +245,7 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     expect(card.textContent).toContain('Approval lapsed');
     expect(card.querySelector('a.soft')).toBeNull();
     // R13: the reason it lapsed, in the readiness page's words, and the way to get it approved again instead of Open.
-    expect(card.textContent).toContain('Approval lapsed · Approved material or its source changed.');
+    expect(card.textContent).toContain('Approval lapsed · The center’s details changed after it was approved.');
     const again = Array.from(card.querySelectorAll('.cacts a')).map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
     expect(again).toEqual([['Send for approval again', '/sakuna/centre-readiness/c2']]);
     await t.settle(() => TestBed.inject(Router).url.includes('status=lapsed'));

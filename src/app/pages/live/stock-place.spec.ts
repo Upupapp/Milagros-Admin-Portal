@@ -74,7 +74,7 @@ async function render(
       .fn()
       .mockResolvedValue(more.record ?? { id: 'w1', address: 'Purok 2, beside the barangay hall', description: '', active: true }),
     editWarehouse: more.edit ?? vi.fn(),
-    item: vi.fn().mockResolvedValue({ id: 'i1', category: 'food', low_buffer: '50' }),
+    item: vi.fn(async (id: string) => ({ id, category: 'food', low_buffer: '50' })),
     barangays: vi.fn().mockResolvedValue([
       { id: 'b1', name: 'Tawad' },
       { id: 'b2', name: 'Bacolod' },
