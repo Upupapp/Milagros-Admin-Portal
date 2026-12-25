@@ -95,6 +95,12 @@ import { BackLink } from '../back-link';
     .fam { display: flex; flex-direction: column; gap: var(--s-2); } .fam h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; }
     .dot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); margin-right: var(--s-2); border-radius: var(--r-pill); background: var(--paper); color: var(--slate); font-size: var(--fs-3xs); font-weight: 600; vertical-align: middle; }
     .dot.head { background: var(--brand); color: var(--white); }
+    .mem table { min-width: 520px; } .mem td.act { text-align: right; white-space: nowrap; }
+    /* Live check (26 Dec 2026): at 414 it slid sideways, and the buttons were out of sight. Below 800 it no longer slides,
+       and in a narrow box each member is the shared phone card (styles.css): the name first, then each value with its label,
+       the buttons last. */
+    @media (max-width: 799px) { .mem { container: fit / inline-size; } .mem table { min-width: 0; } .mem td.act { white-space: normal; } }
+    @container fit (max-width: 520px) { .mem td:first-child { display: block; } .mem td.act { flex-wrap: wrap; } .mem td.act:empty { display: none; } }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); } .field.wide { grid-column: 1 / -1; }
     .mform { padding: var(--s-3); border-radius: var(--r-md); border: 1px solid var(--line); } .mform h3 { font-size: var(--fs-md); font-weight: 600; }
     .tick { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); }
@@ -239,11 +245,11 @@ import { BackLink } from '../back-link';
             <h3>{{ f.family_name }} family</h3>
             @let rows = rowsOf(f);
             @if (rows.length) {
-              <div class="scroll-x"><table style="min-width: 520px"><caption class="sr-only">{{ f.family_name }} family</caption>
+              <div class="scroll-x mem"><table class="as-cards"><caption class="sr-only">{{ f.family_name }} family</caption>
                 <thead><tr><th>Member</th><th>Relationship</th>@if (hasAges()) { <th>Age</th> }<th>Occupation</th><th><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>@for (m of rows; track m.id) {
-                  <tr><td style="font-weight: 500"><span class="dot" [class.head]="m.relationship_to_head === 'Head'" aria-hidden="true">{{ initials(m.full_name) }}</span>{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</td><td>{{ optionLabel(m.relationship_to_head) }}</td>@if (hasAges()) { <td>{{ ageOf(m) ?? 'Not recorded' }}</td> }<td>{{ m.occupation || 'Not recorded' }}</td>
-                    <td style="text-align: right; white-space: nowrap">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
+                  <tr><td data-label="Member" style="font-weight: 500"><span class="dot" [class.head]="m.relationship_to_head === 'Head'" aria-hidden="true">{{ initials(m.full_name) }}</span>{{ m.full_name }}@if (updated().has(m.id + ':new')) { <span class="pill tone-gold upd">Updated</span> }@if (m.deceased_on) { <span class="pill tone-slate upd">Deceased · {{ date(m.deceased_on) }}</span> } @else if (m.moved_out_on) { <span class="pill tone-slate upd">Moved out · {{ date(m.moved_out_on) }}{{ m.moved_to ? ' · to ' + m.moved_to : '' }}</span> }</td><td data-label="Relationship">{{ optionLabel(m.relationship_to_head) }}</td>@if (hasAges()) { <td data-label="Age">{{ ageOf(m) ?? 'Not recorded' }}</td> }<td data-label="Occupation">{{ m.occupation || 'Not recorded' }}</td>
+                    <td class="act" data-label="">@if (m.linked_account_id && canRegistry()) { <a class="btn small" [routerLink]="['/residents/resident', m.linked_account_id]">Open account</a> }
                       @if (canEdit() && m.relationship_to_head !== 'Head' && m.version) { <button type="button" class="btn small" (click)="editMember(m)">Edit</button> <button type="button" class="btn small danger" (click)="removing.set(m)">Remove</button> }</td></tr>
                 }</tbody>
               </table></div>

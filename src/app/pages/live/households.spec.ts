@@ -119,6 +119,36 @@ describe('Households as a split page', () => {
     expect(s.el.querySelector('.panel form.mform h3')!.textContent).toBe('Add a member');
   });
 
+  it('on a phone each member is a card: the shared card table, every value with its label, the buttons in the card (live check, 26 Dec 2026)', async () => {
+    const s = setup(person(['View', 'Edit'], ['households', 'resident-registry']));
+    await s.settle(() => s.panelText().includes('Villanueva household'));
+    const table = s.el.querySelector('.panel .mem table')!;
+    expect(table.classList.contains('as-cards')).toBe(true);
+    // Its own width is for 800 and wider; written on the table itself it could not be taken off on a phone.
+    expect(table.getAttribute('style')).toBeNull();
+    const rows = Array.from(table.querySelectorAll('tbody tr'));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows)
+      expect(Array.from(row.querySelectorAll('td')).map((td) => td.getAttribute('data-label'))).toEqual([
+        'Member',
+        'Relationship',
+        'Age',
+        'Occupation',
+        '',
+      ]);
+    // The words over the columns are the same, and the last cell holds the buttons.
+    expect(Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent!.trim())).toEqual([
+      'Member',
+      'Relationship',
+      'Age',
+      'Occupation',
+      'Actions',
+    ]);
+    const acts = rows.at(-1)!.querySelector('td.act')!;
+    expect(Array.from(acts.querySelectorAll('button')).map((b) => b.textContent!.trim())).toEqual(['Edit', 'Remove']);
+    expect(acts.getAttribute('style')).toBeNull();
+  });
+
   it('shows only what the person may open: no edits without Edit, no head link without the registry, no export without Export', async () => {
     const s = setup(person(['View']));
     await s.settle(() => s.panelText().includes('Villanueva household'));

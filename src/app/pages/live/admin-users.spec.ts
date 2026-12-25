@@ -299,6 +299,17 @@ describe('A5 admin users (API mode)', () => {
     expect(body.querySelector('a[href="/access/permissions/office-access?person=mswdo2"]')!.textContent!.trim()).toBe('Change');
   });
 
+  it('on a phone each person is a card: the shared card table, and every value has its label (live check, 26 Dec 2026)', async () => {
+    const { body, settle } = await open();
+    await settle(() => !!body.querySelector('.tablewrap tbody tr'));
+    const table = body.querySelector('.tablewrap table')!,
+      labels = ['Name', 'Role', 'Barangays', 'Sections', 'Status'];
+    expect(table.classList.contains('as-cards')).toBe(true);
+    expect(Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent!.trim())).toEqual(labels);
+    for (const row of Array.from(table.querySelectorAll('tbody tr')))
+      expect(Array.from(row.querySelectorAll('td')).map((td) => td.getAttribute('data-label'))).toEqual(labels);
+  });
+
   it('turns an account off only after the red confirm; a conflict shows the yellow warning with Updated', async () => {
     const { body, settle, text, click, confirm } = await open();
     await settle(() => text().includes('MSWDO Staff 2'));
