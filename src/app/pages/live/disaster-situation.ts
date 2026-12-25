@@ -1,3 +1,4 @@
+import { CentresInside, placesOf } from '../../core/centres-inside';
 import { dayTime, fmtDate } from '../../core/dates';
 import {
   DisasterItem,
@@ -20,14 +21,6 @@ import { isClosed } from './incident-map';
 import { NOT_IN_ACCESS } from '../../core/refused-read';
 import { operationStatus } from './relief-operations';
 
-/** Centers now, for the person's barangays (the server does not split them by disaster). */
-export interface CentresNow {
-  people: number | null;
-  families: number | null;
-  open: number;
-  left: number | null;
-  fullest: { name: string; present: number | null; capacity: number | null }[];
-}
 /** One relief operation of the disaster, with the families handed out to (null when it could not be counted). */
 export interface ReliefNow {
   op: ReliefCycle;
@@ -47,7 +40,8 @@ export interface Situation {
   item: DisasterItem;
   incidents: RegisterItem[] | null;
   incMore: boolean;
-  centres: CentresNow | null;
+  /** Centers now, for the person's barangays (the server does not split them by disaster). */
+  centres: CentresInside | null;
   centresSay: string;
   relief: ReliefNow[] | null;
   reliefSay: string;
@@ -147,31 +141,64 @@ function incidentParts(s: Situation, now: number): PrintSection[] {
   ];
 }
 
+/** The centers named on the sheet, so it stays about one page. */
+const FULLEST = 5;
+/**
+ * E1 and EC-1 (25 Dec 2026): the Mayor read "No one is in a center now" while a center whose approval had ended held 60
+ * people. Everyone checked in is counted, and what the count leaves out is said (core/centres-inside.ts). The families on
+ * the disaster's imported evacuee list stand beside it, as on the Evacuation tab and in a SitRep.
+ */
 function centresPart(s: Situation): PrintSection {
   const c = s.centres,
-    fig = (v: number | null, one: string, many: string) => (v === null ? 'Not counted ' + many : num(v) + ' ' + (v === 1 ? one : many));
+    lists = s.item.figures.evacuees_recorded,
+    inside = (c?.centres ?? []).filter((x) => (x.present ?? 0) > 0),
+    fig = (v: number | null, one: string, many: string) => (v === null ? 'Not counted ' + many : num(v) + ' ' + (v === 1 ? one : many)),
+    lines: string[] = [];
+  if (c)
+    lines.push(
+      (c.floor && c.people !== null ? 'At least ' : '') +
+        fig(c.people, 'person', 'people') +
+        ' · ' +
+        fig(c.families, 'family', 'families') +
+        (c.open === null ? '' : ' · ' + num(c.open) + (c.open === 1 ? ' open center' : ' open centers')) +
+        (c.left === null ? '' : ' · ' + fig(c.left, 'place', 'places') + ' left'),
+      ...c.printNotes,
+    );
+  if (lists && (lists.families > 0 || lists.people > 0))
+    lines.push(
+      'Evacuees on record (imported lists): ' +
+        fig(lists.families, 'family', 'families') +
+        ' · ' +
+        fig(lists.people, 'person', 'people') +
+        (c ? ', kept apart from the count above' : ''),
+    );
+  if (c)
+    lines.push(
+      (s.ownArea
+        ? 'Only the centers in ' + s.ownArea + ', not the whole municipality, and not only for this disaster.'
+        : c.complete
+          ? 'All centers in the municipality, not only for this disaster.'
+          : 'Not only for this disaster.') +
+        (inside.length > FULLEST
+          ? ' The ' + FULLEST + ' fullest of the ' + num(inside.length) + ' centers with people inside:'
+          : inside.length
+            ? ' Fullest first:'
+            : ''),
+    );
   return {
     title: 'People in evacuation centers',
-    lines: c
-      ? [
-          fig(c.people, 'person', 'people') +
-            ' · ' +
-            fig(c.families, 'family', 'families') +
-            ' · ' +
-            num(c.open) +
-            (c.open === 1 ? ' open center' : ' open centers') +
-            (c.left === null ? '' : ' · ' + fig(c.left, 'place', 'places') + ' left'),
-          (s.ownArea ? 'Only the centers in ' + s.ownArea + ', not the whole municipality, and' : 'All centers in the municipality,') +
-            ' not only for this disaster. Fullest first:',
-        ]
-      : [],
+    lines,
     heads: ['Center', 'People inside', 'Capacity'],
-    rows: (c?.fullest ?? []).map((x) => [
-      x.name,
-      x.present === null ? 'Not counted' : num(x.present),
-      x.capacity === null ? 'Not set' : num(x.capacity),
-    ]),
-    empty: c ? (s.ownArea ? 'No one is in a center in ' + s.ownArea + ' now.' : 'No one is in a center now.') : s.centresSay || NOT_MINE,
+    rows: inside.slice(0, FULLEST).map((x) => [x.name, num(x.present ?? 0), placesOf(x)]),
+    empty: !c
+      ? s.centresSay || NOT_MINE
+      : c.people
+        ? 'The centers could not be listed.'
+        : c.complete
+          ? 'No one is in a center' + (s.ownArea ? ' in ' + s.ownArea : '') + ' now.'
+          : c.people === null
+            ? 'The people in the centers could not be counted.'
+            : 'No one is in the centers counted here.',
   };
 }
 

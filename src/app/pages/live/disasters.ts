@@ -6,6 +6,7 @@ import { AccessService, can, canOpenSub } from '../../core/access';
 import { keepInAddress } from '../../core/address-filters';
 import { advisoriesLeftOut, limitedArea, noAdvisoryLine } from '../../core/advisory-scope';
 import { ApiError, describeError, noSuchRecord } from '../../core/api-client';
+import { CentresInside, centresInside, listed } from '../../core/centres-inside';
 import { Clock } from '../../core/clock';
 import { noAnswer } from '../../core/lost-answer';
 import {
@@ -69,15 +70,7 @@ import {
   statusTone,
   typeLabel,
 } from '../../core/incident-register-api';
-import {
-  AdvisoryInEffect,
-  CentreAnalytics,
-  SakunaAnalyticsApi,
-  last90,
-  needsLatest,
-  newField,
-  usable,
-} from '../../core/sakuna-analytics-api';
+import { AdvisoryInEffect, SakunaAnalyticsApi, last90, needsLatest, newField } from '../../core/sakuna-analytics-api';
 import { KpiCard } from '../kpi-card';
 import { waited } from '../board/board-kit';
 import { IncidentMap, MapPin, isClosed } from './incident-map';
@@ -454,14 +447,15 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
               <!-- Connected modules (23 Dec 2026): today's figures here, not only links away. -->
               @if (evac(); as m) {
                 <dl class="evnums">
-                  <div><dt>People inside</dt><dd>{{ m.present_people ?? 'Not counted' }}</dd></div>
-                  <div><dt>Families</dt><dd>{{ m.present_families ?? 'Not counted' }}</dd></div>
-                  <div><dt>Open centers</dt><dd>{{ m.reported_open_centres }}</dd></div>
-                  <div><dt>Places left</dt><dd>{{ m.capacity_residual_people ?? 'Not counted' }}</dd></div>
+                  <div><dt>{{ m.floor && m.people !== null ? 'People inside, at least' : 'People inside' }}</dt><dd>{{ evacFig(m.people) }}</dd></div>
+                  <div><dt>Families</dt><dd>{{ evacFig(m.families) }}</dd></div>
+                  <div><dt>Open centers</dt><dd>{{ evacFig(m.open) }}</dd></div>
+                  <div><dt>Places left</dt><dd>{{ evacFig(m.left) }}</dd></div>
                 </dl>
+                @for (n of m.notes; track n) { <p class="bnote">{{ n }}</p> }
                 @if (evacTop().length) {
-                  <ul class="rows" aria-label="Fullest centers">@for (c of evacTop(); track c.centre_id) {
-                    <li><span class="bn">{{ c.name }}</span><span class="bv">{{ c.present ?? '–' }}@if (c.capacity !== null) { of {{ c.capacity }} }</span></li>
+                  <ul class="rows" aria-label="Fullest centers">@for (c of evacTop(); track c.id) {
+                    <li><span class="bn">{{ c.name }}</span><span class="bv">{{ c.present ?? 'Not counted' }}@if (c.capacity !== null) { of {{ c.capacity }} }</span></li>
                   }</ul>
                 }
               } @else if (evacSay()) { <p class="bempty" role="status">{{ evacSay() }}</p> }
@@ -555,7 +549,7 @@ const blankDraft = () => ({ client_uuid: '', state: 'active' as 'active' | 'moni
     .advs .t { font-size: var(--fs-sm); font-weight: 500; color: var(--ink); } .advs .s { display: flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); color: var(--muted); }
     .advs .o { font-size: var(--fs-xs); color: var(--gold-800); }
     .evnums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); margin: var(--s-3) 0; }
-    .evnums div { display: flex; flex-direction: column; gap: var(--s-1); } .evnums dt { color: var(--slate); font-size: var(--fs-xs); }
+    .evnums div { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-1); } .evnums dt { color: var(--slate); font-size: var(--fs-xs); }
     .evnums dd { margin: 0; font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
     @media (max-width: 700px) { .evnums { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .recorded { margin: 0; font-size: var(--fs-sm); } .recorded a { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -1304,14 +1298,20 @@ export class Disasters {
   protected readonly evacScope = computed(() =>
     this.ownArea()
       ? 'Only the centers in ' + this.ownArea() + ' are counted, not the whole municipality, and not per disaster.'
-      : 'People in centers are counted for the whole municipality, not per disaster.',
+      : this.evac()?.complete === false
+        ? 'People in centers are not counted per disaster.'
+        : 'People in centers are counted for the whole municipality, not per disaster.',
   );
-  /** Today's center figures for the Evacuation tab, for the person's barangays (the server does not split them by disaster). */
-  protected readonly evac = signal<NonNullable<CentreAnalytics['managed']['data']> | null>(null);
+  /**
+   * Today's center figures for the Evacuation tab, for the person's barangays (the server does not split them by disaster).
+   * E1 and EC-1 (25 Dec 2026): with the people in a center whose approval ended, and what the count leaves out.
+   */
+  protected readonly evac = signal<CentresInside | null>(null);
   protected readonly evacSay = signal('');
-  protected readonly evacTop = computed(() =>
-    [...(this.evac()?.by_centre ?? [])].sort((a, b) => (b.present ?? 0) - (a.present ?? 0) || a.name.localeCompare(b.name)).slice(0, 5),
-  );
+  protected readonly evacTop = computed(() => (this.evac()?.centres ?? []).slice(0, 5));
+  protected evacFig(v: number | null) {
+    return v === null ? 'Not counted' : num(v);
+  }
   private evacEpoch = 0;
   async loadEvacuation() {
     const epoch = ++this.evacEpoch;
@@ -1320,9 +1320,9 @@ export class Disasters {
     try {
       const r = await this.analyticsApi.centres(last90());
       if (epoch !== this.evacEpoch) return;
-      const m = usable(r.managed);
-      this.evac.set(m);
-      this.evacSay.set(m ? '' : 'Today’s counts aren’t in your access.');
+      const c = centresInside(r, { everyOffice: this.access.current().superAdmin });
+      this.evac.set(c);
+      this.evacSay.set(c ? '' : 'Today’s counts aren’t in your access.');
     } catch (e) {
       if (epoch === this.evacEpoch) this.evacSay.set(isRefused(e) ? 'Today’s counts aren’t in your access.' : describeError(e));
     }
@@ -1422,18 +1422,33 @@ export class Disasters {
         link: this.canIncidents() ? '/sakuna/incident-reports' : null,
         query: { event: id, status: 'open' },
       });
-    const people = this.evac()?.present_people ?? 0;
+    const ev = this.evac(),
+      people = ev?.people ?? 0,
+      unknown = ev?.uncounted ?? [];
     if (people)
       out.push({
         key: 'centres',
         text:
+          (ev?.floor ? 'At least ' : '') +
           num(people) +
           (people === 1 ? ' person is' : ' people are') +
           ' still in evacuation centers (' +
-          (this.ownArea() ? 'only the centers in ' + this.ownArea() + ', and' : 'all centers,') +
-          ' not only for this disaster)',
+          (this.ownArea() ? 'only the centers in ' + this.ownArea() + ', and ' : ev?.complete ? 'all centers, ' : '') +
+          'not only for this disaster)',
         link: this.opens('centre-profiles') ? '/sakuna/evacuation-centres' : null,
         query: { status: 'in-use' },
+      });
+    // EC-1 (25 Dec 2026): a center nobody could count is not an empty one.
+    if (unknown.length)
+      out.push({
+        key: 'uncounted',
+        text:
+          (unknown.length === 1
+            ? 'The people in ' + unknown[0] + ' could not be counted'
+            : 'The people in ' + num(unknown.length) + ' centers could not be counted: ' + listed(unknown)) +
+          '. Check that no one is inside.',
+        link: this.opens('centre-profiles') ? '/sakuna/evacuation-centres' : null,
+        query: null,
       });
     // Matrix S S2.82 (25 Dec 2026): one open operation or one advisory is named and opens itself, not its list.
     const openOps = (this.reliefOps() ?? []).filter(reliefOpen),
@@ -1500,25 +1515,14 @@ export class Disasters {
             ops.slice(0, 6).map(async (op) => ({ op, served: await countHandedOut(this.intakeApi, op.id).catch(() => null) })),
           )
         : null;
-      const m = this.evac(),
-        cur = this.item() ?? it;
+      const cur = this.item() ?? it;
       printSheet(
         situationSheet(
           {
             item: cur,
             incidents: this.incRows(),
             incMore: this.incMore(),
-            centres: m
-              ? {
-                  people: m.present_people,
-                  families: m.present_families ?? null,
-                  open: m.reported_open_centres,
-                  left: m.capacity_residual_people,
-                  fullest: this.evacTop()
-                    .filter((c) => (c.present ?? 0) > 0)
-                    .map((c) => ({ name: c.name, present: c.present, capacity: c.capacity })),
-                }
-              : null,
+            centres: this.evac(),
             centresSay: this.canCentres() ? this.evacSay() : '',
             relief,
             reliefSay: this.reliefSay(),

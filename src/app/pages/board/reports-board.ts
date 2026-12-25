@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub, visibleBarangays } from '../../core/access';
 import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
+import { centresInside, placesOf } from '../../core/centres-inside';
 import { Clock } from '../../core/clock';
 import { dateTime, dayTime, manilaDay, realDate } from '../../core/dates';
 import { NO_STATES, eventChoice, openFirst } from '../../core/disaster-states';
@@ -45,6 +46,8 @@ interface Bar {
   name: string;
   value: string;
   share: number;
+  /** Has a count, though its bar stands empty: people in a center with no approved places. */
+  on?: boolean;
 }
 const DASH = '–';
 /** Said in Details and on both printed sheets, so counts nobody has confirmed never pass as final. */
@@ -126,17 +129,17 @@ export function periodRange(v: string, today: string): { from: string; to: strin
         </section>
 
         <section class="c duo" aria-labelledby="rb-c">
-          <header><h2 id="rb-c">@if (open('evacuee-monitoring'); as to) { <a [routerLink]="to">People in centers</a> } @else { People in centers }</h2><p class="big pn"><b>{{ people().present }}</b> {{ people().filled }}</p><span class="ico"><app-icon name="building" [size]="20" /></span></header>
+          <header><h2 id="rb-c">@if (open('evacuee-monitoring'); as to) { <a [routerLink]="to">People in centers</a> } @else { People in centers }</h2><p class="big pn" [class.on]="people().apart"><b>{{ people().present }}</b> {{ people().words }}</p><span class="ico"><app-icon name="building" [size]="20" /></span></header>
           <div class="gauge">
             <div class="ring">
               <svg viewBox="0 0 118 118" aria-hidden="true"><circle cx="59" cy="59" r="52" />@if (people().share; as s) { <circle class="v" cx="59" cy="59" r="52" [attr.stroke-dasharray]="s * 326.7 + ' 326.7'" transform="rotate(-90 59 59)" /> }</svg>
-              <div><b>{{ people().present }}</b><small>{{ people().of }}</small></div>
+              <div><b>{{ people().ring }}</b><small>{{ people().of }}</small></div>
             </div>
             <ul class="trio"><li>Places left<b>{{ people().left }}</b></li><li>Families<b>{{ people().families }}</b></li><li>Open centers<b>{{ people().open }}</b></li></ul>
           </div>
           @if (people().said) { <p class="sm">{{ people().said }}</p> }
           <ul class="bars">
-            @for (c of people().centres; track $index) { <li [class.off]="!c.share"><span>{{ c.name }}<b>{{ c.value }}</b></span><div><i [style.width.%]="c.share * 100"></i></div></li> }
+            @for (c of people().centres; track $index) { <li [class.off]="!c.share && !c.on"><span>{{ c.name }}<b>{{ c.value }}</b></span><div><i [style.width.%]="c.share * 100"></i></div></li> }
           </ul>
         </section>
 
@@ -230,6 +233,10 @@ export function periodRange(v: string, today: string): { from: string; to: strin
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--s-4); }
     .vfield select { max-width: 16rem; text-overflow: ellipsis; }
+    /* EC-1: with people in a center that can't take families now, the ring keeps the approved places and everyone stands
+       beside the title, on a wide screen too. What the count covers goes under both halves of the card. */
+    .duo .pn.on { display: flex; margin-right: auto; }
+    .duo > .sm { grid-column: 1 / -1; }
     .day { border-color: var(--muted); }
     .day input { min-height: calc(var(--ctl-sm) - var(--s-1)); padding: 0 var(--s-2) 0 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-sm); box-shadow: none; }
   `,
@@ -388,32 +395,51 @@ export class ReportsBoard {
       : 'shows after ' + min + ' cases';
   });
 
+  /** E1 and EC-1 (25 Dec 2026): who is inside, with a center whose approval ended too, and what the count leaves out. */
+  private readonly inside = computed(() =>
+    centresInside(this.cen(), { everyOffice: this.access.current().superAdmin, area: this.barangay() ? this.names().join(', ') : '' }),
+  );
   protected readonly people = computed(() => {
-    const m = usable(this.cen()?.managed),
-      roster = usable(this.cen()?.roster),
-      present = m?.present_people ?? roster?.present_people ?? null,
-      places = m?.approved_capacity_people ?? null;
-    const centres: Bar[] = (m?.by_centre ?? [])
-      .slice()
-      .sort((a, b) => (b.present ?? 0) - (a.present ?? 0) || a.name.localeCompare(b.name))
-      .slice(0, 3)
-      .map((c) => ({
-        name: c.name.replace(/^Sample Cent(?:re|er):\s*/i, ''),
-        value: show(c.present) + (c.capacity === null ? '' : ' of ' + num(c.capacity)),
-        share: c.present && c.capacity ? Math.min(1, c.present / c.capacity) : 0,
-      }));
-    const none = !(m || roster) ? 'Not shown' : centres.length ? 'No other center' : 'No center yet';
+    const c = this.inside(),
+      present = show(c?.people),
+      placed = c?.placed ?? 0,
+      places = c?.places ?? null,
+      // Not everyone is in the approved places, so the total is never "of" them ("160 of 60").
+      apart = !!c?.mixed && places !== null;
+    const centres: Bar[] = (c?.centres ?? []).slice(0, 3).map((x) => ({
+      name: x.name.replace(/^Sample Cent(?:re|er):\s*/i, ''),
+      value: (x.present === null ? 'Not counted' : num(x.present)) + (x.capacity === null ? '' : ' of ' + num(x.capacity)),
+      share: x.present && x.capacity ? Math.min(1, x.present / x.capacity) : 0,
+      on: !!x.present,
+    }));
+    const other = centres.length ? 'No other center' : 'No center',
+      none = !c ? 'Not shown' : !c.complete ? other + ' to show' : centres.length ? other : other + ' yet';
     // Sakuna review (23 Dec 2026): one line says there is no other center, not the same words twice.
     if (centres.length < 3) centres.push({ name: none, value: DASH, share: 0 });
     return {
-      present: show(present),
+      present,
+      words:
+        places !== null && !apart
+          ? 'of ' + num(places) + ' places filled'
+          : c?.floor && c.people !== null
+            ? 'or more people inside'
+            : c?.people === 1
+              ? 'person inside'
+              : 'people inside',
+      apart,
+      ring: apart ? num(placed) : present,
       of: places === null ? 'people' : 'of ' + num(places),
-      filled: places === null ? 'people' : 'of ' + num(places) + ' places filled',
-      share: present && places ? Math.max(0.02, Math.min(1, present / places)) : 0,
-      left: show(m?.capacity_residual_people),
-      families: show(m?.present_families ?? this.cen()?.families_sheltered),
-      open: show(m?.reported_open_centres ?? this.cen()?.open_centres),
-      said: m || roster ? '' : !this.cen() ? (this.refused().has('cen') ? 'Not in your access' : '') : this.state(this.cen()?.managed),
+      share: placed && places ? Math.max(0.02, Math.min(1, placed / places)) : 0,
+      left: show(c?.left),
+      families: show(c?.families),
+      open: show(c?.open ?? this.cen()?.open_centres),
+      said: c
+        ? c.notes.join(' ')
+        : !this.cen()
+          ? this.refused().has('cen')
+            ? 'Not in your access'
+            : ''
+          : this.state(this.cen()?.managed),
       centres,
     };
   });
@@ -727,7 +753,7 @@ export class ReportsBoard {
   printAll() {
     const inc = this.incidents(),
       ppl = this.people(),
-      m = usable(this.cen()?.managed),
+      inside = this.inside(),
       dmg = this.damage(),
       prep = this.ready(),
       st = this.stock(),
@@ -747,10 +773,12 @@ export class ReportsBoard {
       {
         title: 'People in centers',
         lines: [
-          ppl.said ||
-            ppl.present +
+          !inside && ppl.said
+            ? ppl.said
+            : ppl.present +
               ' ' +
-              ppl.filled +
+              ppl.words +
+              (ppl.apart ? ' · ' + ppl.ring + ' ' + ppl.of + ' places filled' : '') +
               ' · ' +
               ppl.left +
               ' places left · ' +
@@ -758,13 +786,11 @@ export class ReportsBoard {
               ' families · ' +
               ppl.open +
               ' open centers',
+          ...(inside?.printNotes ?? []),
         ],
         heads: ['Center', 'People', 'Places'],
-        rows: (m?.by_centre ?? [])
-          .slice()
-          .sort((a, b) => (b.present ?? 0) - (a.present ?? 0) || a.name.localeCompare(b.name))
-          .map((c) => [c.name, show(c.present), c.capacity === null ? DASH : num(c.capacity)]),
-        empty: m ? 'No center yet.' : 'Not shown.',
+        rows: (inside?.centres ?? []).map((c) => [c.name, c.present === null ? 'Not counted' : num(c.present), placesOf(c)]),
+        empty: !inside ? 'Not shown.' : inside.complete ? 'No center yet.' : 'No center to show.',
       },
       {
         title: 'Damage reports',

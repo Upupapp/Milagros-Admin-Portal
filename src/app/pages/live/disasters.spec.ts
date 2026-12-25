@@ -1454,6 +1454,108 @@ describe('Sakuna flow improvements (24 Dec 2026): the disaster page', () => {
     expect(await asked({ ...everyone(), superAdmin: true })).not.toContain(line);
   });
 
+  /** Tawad Covered Court's approval ended: the approved count names it, and only the check-ins hold its 60 people. */
+  const ENDED = {
+    ...MANAGED,
+    status: 'partial',
+    data: {
+      ...MANAGED.data,
+      basis: 'lgu_wide',
+      excluded: [{ centre_id: 'court', label: 'Tawad Covered Court', reasons: ['SOURCE_ENDED'] }],
+    },
+  };
+  const CHECKED_IN = {
+    status: 'available',
+    reasons: [],
+    complete: true,
+    checked_at: '',
+    data: {
+      scope: 'your_evacuation_offices_and_barangays',
+      present_people: 90,
+      by_centre: [
+        { centre_id: 'a', name: 'Sample Center A', present_people: 5, present_families: 2 },
+        { centre_id: 'b', name: 'Sample Center B', present_people: 25, present_families: 6 },
+        { centre_id: 'court', name: 'Tawad Covered Court', present_people: 60, present_families: 14 },
+      ],
+    },
+  };
+  const IN_COURT = 'Includes 60 people in Tawad Covered Court, which can’t take new families now. Its places are not counted.';
+  const superAdmin = () => ({ ...everyone(), superAdmin: true });
+
+  it('E1 and EC-1 (25 Dec 2026): the Evacuation tab counts the people in a center whose approval ended', async () => {
+    const s = await setup({
+      url: '/sakuna/disasters/d1?tab=evacuation',
+      who: superAdmin(),
+      centres: { managed: ENDED, roster: CHECKED_IN },
+    });
+    await until(() => s.text().includes('People inside'));
+    expect(
+      Array.from(s.el().querySelectorAll('.evnums div')).map(
+        (d) => d.querySelector('dt')!.textContent + ' ' + d.querySelector('dd')!.textContent!.trim(),
+      ),
+    ).toEqual(['People inside 90', 'Families 22', 'Open centers 2', 'Places left 50']);
+    expect(s.text()).toContain(IN_COURT);
+    expect(s.el().querySelector('[aria-label="Fullest centers"] li')!.textContent!.trim()).toBe('Tawad Covered Court60');
+    TestBed.resetTestingModule();
+    // Someone who is given no check-ins reads which center is left out.
+    const none = await setup({ url: '/sakuna/disasters/d1?tab=evacuation', who: everyone(), centres: { managed: ENDED } });
+    await until(() => none.text().includes('People inside, at least'));
+    expect(none.text()).toContain('Tawad Covered Court can’t take new families now and is not counted here, so more people may be inside.');
+    expect(none.text()).not.toContain('counted for the whole municipality');
+  });
+
+  it('E1 and EC-1: the Mayor’s sheet counts them too, names a center it can’t count, and shows the imported evacuee list', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    /** The part of the sheet about the centers, as this person prints it. */
+    const printed = async (who: Person, centres: object, one = item(disaster())) => {
+      print.mockClear();
+      const s = await setup({ url: '/sakuna/disasters/d1', who, centres, one });
+      await until(() => s.text().includes('Sample flood advisory'));
+      button(s, 'Print situation now')!.click();
+      await until(() => print.mock.calls.length > 0);
+      const part = document.querySelectorAll('body > .print-sheet .ps-section')[2];
+      expect(part.querySelector('h2')!.textContent).toBe('People in evacuation centers');
+      TestBed.resetTestingModule();
+      return { text: part.textContent!, cells: Array.from(part.querySelectorAll('tbody td')).map((d) => d.textContent) };
+    };
+    const all = await printed(superAdmin(), { managed: ENDED, roster: CHECKED_IN });
+    expect(all.text).toContain('90 people · 22 families · 2 open centers · 50 places left');
+    expect(all.text).toContain(IN_COURT);
+    expect(all.text).toContain('All centers in the municipality, not only for this disaster.');
+    expect(all.cells.slice(0, 3)).toEqual(['Tawad Covered Court', '60', 'Can’t take new families now']);
+    // Every center in use is left out, and this person is given no check-ins: that is not an empty town.
+    const nobody = {
+      ...ENDED,
+      data: { ...ENDED.data, present_people: 0, present_families: 0, by_centre: [] },
+    };
+    const blind = await printed(everyone(), { managed: nobody });
+    expect(blind.text).toContain('Tawad Covered Court can’t take new families now and is not counted here, so more people may be inside.');
+    expect(blind.text).toContain('The people in the centers could not be counted.');
+    expect(blind.text).not.toContain('No one is in a center');
+    expect(blind.text).not.toContain('All centers in the municipality');
+    // The families on the disaster's imported list, as on the Evacuation tab and in a SitRep.
+    const listed = item(disaster());
+    listed.figures.evacuees_recorded = { families: 120, people: 480 };
+    const lists = await printed(superAdmin(), { managed: MANAGED }, listed);
+    expect(lists.text).toContain('Evacuees on record (imported lists): 120 families · 480 people, kept apart from the count above');
+  });
+
+  it('E1 and EC-1: Mark as completed counts the people in a center whose approval ended, or asks to check it', async () => {
+    const asked = async (who: Person, centres: object) => {
+      const s = await setup({ url: '/sakuna/disasters/d1', who, centres });
+      button(s, 'Mark as completed')!.click();
+      await until(() => !!s.el().querySelector('[aria-label="Still open"]'));
+      const list = Array.from(s.el().querySelectorAll('[aria-label="Still open"] li')).map((li) => li.textContent!.trim());
+      TestBed.resetTestingModule();
+      return list;
+    };
+    const all = await asked(superAdmin(), { managed: ENDED, roster: CHECKED_IN });
+    expect(all).toContain('90 people are still in evacuation centers (all centers, not only for this disaster)');
+    const some = await asked(everyone(), { managed: ENDED });
+    expect(some).toContain('At least 30 people are still in evacuation centers (not only for this disaster)');
+    expect(some).toContain('The people in Tawad Covered Court could not be counted. Check that no one is inside.');
+  });
+
   it('matrix S S2.69 (25 Dec 2026): Print situation now reads everything again, and marks an advisory naming an older signal', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => {});
     const s = await setup({ url: '/sakuna/disasters/d1', who: everyone() });

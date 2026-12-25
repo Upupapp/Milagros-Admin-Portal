@@ -446,6 +446,89 @@ describe('Reports & executive: Overview (API mode)', () => {
     ]);
   });
 
+  describe('E1 and EC-1 (25 Dec 2026): People in centers with a center whose approval ended', () => {
+    const source = (data: object) => ({ status: 'available', reasons: [], complete: true, checked_at: '', data });
+    /** Tawad Covered Court's approval ended: the approved count holds the gym alone, and only the check-ins hold the court's 120. */
+    const openWith = async (roster: object | undefined) => {
+      const managed = source({
+        basis: 'lgu_wide',
+        assigned_centres: 2,
+        evaluated_centres: 2,
+        reported_open_centres: 2,
+        current_approved_centres: 1,
+        unknown_centres: 1,
+        present_people: 40,
+        present_families: 9,
+        reserved_people: 0,
+        approved_capacity_people: 60,
+        capacity_residual_people: 20,
+        by_centre: [{ centre_id: 'gym', name: 'Sample Gym', present: 40, reserved: 0, capacity: 60, residual: 20 }],
+        excluded: [{ centre_id: 'court', label: 'Tawad Covered Court', reasons: ['SOURCE_ENDED'] }],
+      });
+      api.on((c) =>
+        c.path === '/staff/sakuna-analytics/evacuation-centres' ? { status: 200, body: { contract: 'c', managed, roster } } : undefined,
+      );
+      const t = await open();
+      await t.settle(
+        () => words(t.card('rb-c')).includes('Tawad Covered Court') && button(t.main(), 'Print this page')?.disabled === false,
+      );
+      button(t.main(), 'Print this page')!.click();
+      const part = sheet()!.querySelectorAll('.ps-section')[1];
+      return {
+        card: t.card('rb-c'),
+        bars: Array.from(t.card('rb-c').querySelectorAll('.bars li')).map((li) => [words(li), li.classList.contains('off')]),
+        lines: Array.from(part.querySelectorAll('.ps-line')).map((l) => l.textContent),
+        rows: Array.from(part.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent)),
+      };
+    };
+
+    it('everyone is counted; the ring keeps the approved places, so it never reads "160 of 60"', async () => {
+      const said = 'Includes 120 people in Tawad Covered Court, which can’t take new families now. Its places are not counted.';
+      const { card, bars, lines, rows } = await openWith(
+        source({
+          scope: 'your_evacuation_offices_and_barangays',
+          present_people: 160,
+          by_centre: [
+            { centre_id: 'court', name: 'Tawad Covered Court', present_people: 120, present_families: 28 },
+            { centre_id: 'gym', name: 'Sample Gym', present_people: 40, present_families: 9 },
+          ],
+        }),
+      );
+      expect(words(card.querySelector('.pn'))).toBe('160 people inside');
+      expect(words(card.querySelector('.ring'))).toBe('40 of 60');
+      expect(words(card.querySelector('.trio'))).toBe('Places left 20 Families 37 Open centers 2');
+      expect(words(card.querySelector('.sm'))).toBe(said);
+      expect(bars).toEqual([
+        ['Tawad Covered Court 120', false],
+        ['Sample Gym 40 of 60', false],
+        ['No other center –', true],
+      ]);
+      expect(lines).toEqual(['160 people inside · 40 of 60 places filled · 20 places left · 37 families · 2 open centers', said]);
+      expect(rows).toEqual([
+        ['Tawad Covered Court', '120', 'Can’t take new families now'],
+        ['Sample Gym', '40', '60'],
+      ]);
+    });
+
+    it('without the check-ins it is named as not counted, on the card and on paper', async () => {
+      const said = 'Tawad Covered Court can’t take new families now and is not counted here, so more people may be inside.';
+      const { card, bars, lines, rows } = await openWith(undefined);
+      expect(words(card.querySelector('.pn'))).toBe('40 or more people inside');
+      expect(words(card.querySelector('.ring'))).toBe('40 of 60');
+      expect(words(card.querySelector('.sm'))).toBe(said);
+      expect(bars).toEqual([
+        ['Sample Gym 40 of 60', false],
+        ['Tawad Covered Court Not counted', true],
+        ['No other center to show –', true],
+      ]);
+      expect(lines).toEqual(['40 or more people inside · 40 of 60 places filled · 20 places left · 9 families · 2 open centers', said]);
+      expect(rows).toEqual([
+        ['Sample Gym', '40', '60'],
+        ['Tawad Covered Court', 'Not counted', 'Can’t take new families now'],
+      ]);
+    });
+  });
+
   it('leads every older address to its place in the two tabs', async () => {
     const t = await open(undefined, '/sakuna/reports-and-executive/relief');
     const base = '/sakuna/reports-and-executive';
