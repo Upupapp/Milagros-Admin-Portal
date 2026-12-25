@@ -10,7 +10,7 @@ import { CentreProfilesApi } from '../../core/centre-profiles-api';
 import { CentreReadinessApi, RView } from '../../core/centre-readiness-api';
 import { CommandApi, CommandResourceBundle } from '../../core/command-api';
 import { CoordinationApi, CoordinationContact } from '../../core/coordination-api';
-import { dateShort, fmtDate, instant, manilaDay } from '../../core/dates';
+import { dateShort, dayTime, fmtDate, instant, manilaDay } from '../../core/dates';
 import { DisastersApi, PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
 import { BarangayIds } from '../../core/incident-register-api';
 import { BlockState } from '../../core/overview';
@@ -25,11 +25,12 @@ import { OverviewBlock } from './overview-block';
  * (contacts, audiences, preparedness reviews, center readiness, center teams, response teams, stock and advisory
  * follow-ups); this reads each one the person can open and lists what is due, sorted by date, each row opening its page.
  */
-export type UpkeepKind = 'readiness' | 'teams' | 'resources' | 'contacts' | 'audiences' | 'preparedness' | 'stock' | 'followups';
+export type UpkeepKind = 'readiness' | 'ending' | 'teams' | 'resources' | 'contacts' | 'audiences' | 'preparedness' | 'stock' | 'followups';
 
 /** Each list's name (the Show filter and the notes), and the short word a row carries. */
 export const UPKEEP_KINDS: { key: UpkeepKind; label: string; word: string }[] = [
   { key: 'readiness', label: 'Centers not ready to take people', word: 'Center readiness' },
+  { key: 'ending', label: 'Center approvals ending within a day', word: 'Approval ending' },
   { key: 'teams', label: 'Centers with no team for an open disaster', word: 'Center team' },
   { key: 'resources', label: 'Teams and equipment to check', word: 'Team check' },
   { key: 'contacts', label: 'Contacts to check again', word: 'Contact check' },
@@ -88,6 +89,7 @@ export function upkeepAccess(me: Person, mode: 'api' | 'local'): Record<UpkeepKi
   const sub = (s: string) => canOpenSub(me, 'sakuna', s);
   return {
     readiness: sub('centre-readiness'),
+    ending: sub('centre-readiness'),
     teams: canReadDisasters(me),
     resources: sub('command-and-response'),
     contacts: sub('coordination-directory'),
@@ -127,7 +129,7 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
   protected begin(now: number): void {
     this.today.set(manilaDay(now));
   }
-  protected readLists(s: AbortSignal, run: RunList<UpkeepKind, UpkeepRow>): void {
+  protected readLists(s: AbortSignal, run: RunList<UpkeepKind, UpkeepRow>, on: (kind: UpkeepKind) => boolean): void {
     const now = Date.now();
     // Barangay id → name, for lists that name barangays by id. Without it those rows say "Not recorded" for the place.
     const names = this.ids
@@ -136,7 +138,11 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
       .catch(() => new Map<string, string>());
     const day = (days: number) => manilaDay(now + days * DAY);
     const today = manilaDay(now);
-    run('readiness', () => this.readReadiness(s, names, today));
+    const centres = on('readiness') ? this.readReadiness(s, names, today, now) : null;
+    if (centres) {
+      run('readiness', () => centres);
+      run('ending', async () => ({ rows: (await centres).ending }));
+    }
     run('teams', () => this.readTeams(s, today));
     run('resources', () => this.readResources(s, names, today));
     run('contacts', () => this.readContacts(s, names, today, day(UPKEEP_DAYS.contacts)));
@@ -146,8 +152,11 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
     run('followups', () => this.readFollowups(s, today, day(UPKEEP_DAYS.followups)));
   }
 
-  /** A center that cannot take people now: no readiness, not approved yet, or an approval that no longer applies. */
-  private async readReadiness(s: AbortSignal, names: Promise<Map<string, string>>, today: string) {
+  /**
+   * A center that cannot take people now: no readiness, not approved yet, or an approval that no longer applies. And one that
+   * still can, but whose approval ends within a day: said before check-in stops on the families at the door (25 Dec 2026).
+   */
+  private async readReadiness(s: AbortSignal, names: Promise<Map<string, string>>, today: string, now: number) {
     const centres: { id: string; name: string; barangay: string }[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < 5; page++) {
@@ -190,6 +199,21 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
           due: today,
           link: ['/sakuna/centre-readiness', c.id],
         });
+    const ending: UpkeepRow[] = [];
+    for (const [c, v] of views) {
+      const ends = v?.applicability.available ? approvalEnds(v) : null;
+      if (ends === null || ends > now + DAY) continue;
+      ending.push({
+        key: 'ending:' + c.id,
+        kind: 'ending',
+        item: c.name,
+        what: 'Approval ends ' + dayTime(ends, now) + ' · check-in stops then unless it is approved again',
+        where: c.barangay ? barangayShort(c.barangay) : 'Not recorded',
+        barangays: c.barangay ? [c.barangay] : [],
+        due: manilaDay(ends),
+        link: ['/sakuna/centre-readiness', c.id],
+      });
+    }
     const unread = views.filter(([, v]) => !v).length,
       over = centres.length - want.length;
     const note = [
@@ -198,7 +222,7 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
     ]
       .filter(Boolean)
       .join('; ');
-    return { rows, note: note ? 'Centers not ready to take people: ' + note + '.' : '' };
+    return { rows, ending, note: note ? 'Centers not ready to take people: ' + note + '.' : '' };
   }
 
   /** For each open disaster, the centers in use or on standby that have no team or no leader. */
@@ -478,6 +502,15 @@ export class UpkeepReader extends ListReader<UpkeepKind, UpkeepRow> {
       .join('; ');
     return { rows, note: note ? 'Advisory follow-ups due: ' + note + '.' : '' };
   }
+}
+
+/** When this approval ends by itself: its own end, or the first of the checks it was approved on that runs out. Null for no end. */
+function approvalEnds(v: RView): number | null {
+  const m = v.declaration?.material,
+    used = new Set(m?.evidence?.map((e) => e.id)),
+    checks = (v.basis?.evidence ?? []).filter((e) => used.has(e.id)).map((e) => e.expires);
+  const ends = [m?.expires, ...checks].map((x) => instant(x)).filter((t) => t !== null);
+  return ends.length ? Math.min(...ends) : null;
 }
 
 /** Why a center can't take people now, in a few words. */

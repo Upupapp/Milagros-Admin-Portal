@@ -333,6 +333,45 @@ describe('FI-49 upkeep list', () => {
     expect(r.el.textContent).not.toContain('could not be read');
   });
 
+  it('C9 (25 Dec 2026): a center whose approval ends within a day is listed before check-in stops there, with the time', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:00:00Z') }); // 2:00 PM in Milagros
+    try {
+      const a = apis(),
+        open = { available: true, reasons: [] },
+        approved = (expires: string | null) => ({ state: 'approved', material: { expires, evidence: [{ id: 'e1', version: 1 }] } }),
+        checks = (expires: string | null) => ({ evidence: [{ id: 'e1', expires }, { id: 'unused', expires: '2026-12-25T07:00:00Z' }] });
+      const views: Record<string, object> = {
+        c1: { applicability: open, declaration: approved('2026-12-25T13:00:00Z'), basis: checks(null) },
+        c2: { applicability: open, declaration: approved('2026-12-30T13:00:00Z'), basis: checks('2026-12-26T01:30:00Z') },
+        c3: { applicability: open, declaration: approved('2026-12-27T13:00:00Z'), basis: checks(null) },
+        c4: { applicability: open, declaration: approved(null), basis: null },
+      };
+      const items = Object.keys(views).map((id) => ({ id, name: 'Sample ' + id, barangay: 'Tawad', profile_revision: 1 }));
+      a.readiness.centres.mockResolvedValue({ items, next_cursor: null });
+      a.readiness.get.mockImplementation((async (id: string) => views[id]) as never);
+      const prep: Person = { ...ADMIN, superAdmin: false, tabs: { sakuna: { subs: ['centre-readiness'], items: {} } } };
+      const r = await renderList(prep, a);
+      expect(r.items()).toEqual(['Sample c1', 'Sample c2']);
+      expect(r.el.textContent).toContain('Approval ends 25 Dec, 9:00 PM · check-in stops then unless it is approved again');
+      expect(r.el.textContent).toContain('Approval ends 26 Dec, 9:30 AM');
+      expect(r.hrefs()[0]).toBe('/sakuna/centre-readiness/c1');
+      // They can still take people, so they are not counted with the centers that can't.
+      const options = Array.from(r.el.querySelectorAll('select option')).map((o) => o.textContent?.trim());
+      expect(options).toContain('Centers not ready to take people (0)');
+      expect(options).toContain('Center approvals ending within a day (2)');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('O2 (25 Dec 2026): an empty list names what it covers, and never calls an unread list up to date', async () => {
+    const prep: Person = { ...ADMIN, superAdmin: false, tabs: { sakuna: { subs: ['barangay-preparedness'], items: {} } } };
+    const a = apis();
+    a.risk.list.mockResolvedValue({ as_of: iso(0), access: { people: true, incidents: true }, items: [], trend: null });
+    const r = await renderList(prep, a);
+    expect(r.el.textContent).toContain('Nothing is due in the lists under Show.');
+  });
+
   it('upkeepShown sorts by due date and splits overdue from the next 30 days', () => {
     const row = (key: string, due: string) => ({
       key,
