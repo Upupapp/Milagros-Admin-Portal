@@ -1250,7 +1250,7 @@ export class ReliefNextRoundPage {
       });
       // Matrix S S2.62: "started" shows as soon as the last step is done; the programs are read again after it, so the
       // page no longer waits on every program's allowance before saying so.
-      if (!asDraft) void this.current.load(true);
+      if (!asDraft) void this.current.load(true, true);
     } catch (e) {
       const round = this.started?.round;
       this.error.set(

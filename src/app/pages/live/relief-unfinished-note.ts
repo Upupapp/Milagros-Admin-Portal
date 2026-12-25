@@ -102,7 +102,7 @@ export class ReliefUnfinished {
         return;
       }
       this.done.set(`${p.label} moved. New requests go into ${p.unfinished.cycleLabel} from now on.`);
-      await this.current.load(true);
+      await this.current.load(true, true);
       this.finished.emit(p.key);
     } finally {
       model.destroy();
