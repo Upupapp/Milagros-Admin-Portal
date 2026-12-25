@@ -41,6 +41,14 @@ export class CurrentRound {
   readonly summaries = signal<ProgramRuleSummary[]>([]);
   /** Every program and its rule were read: an empty list then really means no program gives relief yet. */
   readonly complete = signal(false);
+  /**
+   * P3-7 (26 Dec 2026): what was read stays on the screen when reading it again fails. `stale` says that this happened to
+   * a full answer, and `shownAt` from when it is (epoch milliseconds; null while there is none).
+   */
+  readonly stale = signal(false);
+  readonly shownAt = signal<number | null>(null);
+  /** Something here was changed since the answer was read, so an older answer no longer stands for a failed read. */
+  private outdated = false;
   private loading: Promise<void> | null = null;
   /** Whose answer `rows` is, when it came, and the newest read's number. */
   private owner = '';
@@ -50,18 +58,22 @@ export class CurrentRound {
   private who(): string {
     return [this.access.signedIn?.()?.id ?? '', this.access.current().id, this.superAdmin.opened()].join('|');
   }
-  load(force = false): Promise<void> {
+  /** `force`: read it now, however new the answer is. `changed`: the person just changed where a program gives relief. */
+  load(force = false, changed = false): Promise<void> {
     if (this.config.mode !== 'api' || !this.config.baseUrl) return Promise.resolve();
     const who = this.who(),
       same = who === this.owner;
     if (same && !force) {
       if (this.loading) return this.loading;
       // A read that failed is no answer: the next page that opens asks again, not only after five minutes.
-      const answered = !!this.rows()?.length || this.complete();
+      const answered = !this.stale() && (!!this.rows()?.length || this.complete());
       if (answered && Date.now() - this.readAt < FRESH_MS) return Promise.resolve();
     }
+    if (changed || !same) this.outdated = changed;
     if (!same) {
       this.owner = who;
+      this.stale.set(false);
+      this.shownAt.set(null);
       if (this.rows()) {
         this.rows.set(null);
         this.summaries.set([]);
@@ -69,7 +81,7 @@ export class CurrentRound {
       }
     }
     const run = ++this.latest,
-      done = this.read(run, same && !force && this.complete()).then(async () => {
+      done = this.read(run, same && !this.outdated && (this.complete() || !!this.rows()?.length)).then(async () => {
         if (run === this.latest) this.loading = null;
         // A newer read overtook this one: whoever waits for this one waits for that answer.
         else await this.loading;
@@ -77,7 +89,7 @@ export class CurrentRound {
     this.loading = done;
     return done;
   }
-  /** `keep`: a full answer is on screen, and reading it again because it is old never replaces it with a failed read. */
+  /** `keep`: an answer is on screen, and reading it again never replaces it with a failed read, or a full one with a part. */
   private async read(run: number, keep: boolean) {
     try {
       const programs: { key: string; label: string }[] = [];
@@ -93,7 +105,10 @@ export class CurrentRound {
       // An older answer that comes last never replaces the newer one.
       if (run !== this.latest) return;
       this.readAt = Date.now();
-      if (keep && !complete) return;
+      if (keep && !complete && this.complete()) return this.stale.set(true);
+      if (complete) this.outdated = false;
+      this.stale.set(false);
+      this.shownAt.set(this.readAt);
       this.summaries.set(list);
       this.complete.set(complete);
       this.rows.set(
@@ -113,7 +128,9 @@ export class CurrentRound {
     } catch {
       if (run !== this.latest) return;
       this.readAt = Date.now();
-      if (keep) return;
+      if (keep) return this.stale.set(this.complete());
+      this.stale.set(false);
+      this.shownAt.set(null);
       this.complete.set(false);
       this.rows.set([]);
     }

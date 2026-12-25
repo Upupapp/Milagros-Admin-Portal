@@ -5,7 +5,7 @@ import { ApiClient, ApiError, describeError } from '../../core/api-client';
 import { BARANGAYS } from '../../core/barangays';
 import { centresInside, placesOf } from '../../core/centres-inside';
 import { Clock } from '../../core/clock';
-import { dateTime, dayTime, manilaDay, realDate } from '../../core/dates';
+import { dateTime, dayTime, manilaDay, realDate, shownFrom } from '../../core/dates';
 import { NO_STATES, eventChoice, openFirst } from '../../core/disaster-states';
 import { PinnedDisasters } from '../../core/disasters-api';
 import { exportFileName, nameFor } from '../../core/file-names';
@@ -34,10 +34,13 @@ import {
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
 import { exportError, fileNameOf, saveBlob } from '../live/export-buttons';
+import { AsOf } from '../live/live-bits';
 import { ActionMenu, ReportPop, ReportsHead, Squares, Steps } from '../live/report-kit';
 
 /** Barangay preparedness in the summary (GF-31), which the shared type does not name. */
 type Preparedness = RegisterSource<{ barangays_in_scope: number; by_group?: Record<string, number>; current: number }>;
+/** The four sets of figures on the page: incidents, centers, the summary (damage, preparedness, stock) and relief. */
+type Part = 'inc' | 'cen' | 'sum' | 'relief';
 interface Line {
   title: string;
   sub: string;
@@ -90,7 +93,7 @@ export function periodRange(v: string, today: string): { from: string; to: strin
  */
 @Component({
   selector: 'app-reports-board',
-  imports: [ReportsHead, ReportPop, ActionMenu, Squares, Steps, RouterLink, Icon],
+  imports: [ReportsHead, ReportPop, ActionMenu, AsOf, Squares, Steps, RouterLink, Icon],
   template: `
     <app-reports-head selected="overview" [canMake]="canGenerate()" [chip]="eventChip()">
       @if (canView()) {
@@ -115,14 +118,16 @@ export function periodRange(v: string, today: string): { from: string; to: strin
         </select></label>
         <button type="button" class="act" (click)="pop.set('details')"><app-icon name="info" [size]="16" />Details</button>
         <!-- FI-56: every card on one printed sheet, with the period, disaster and barangay chosen. -->
-        <button type="button" class="act" [disabled]="busy()" (click)="printAll()"><app-icon name="print" [size]="16" />Print this page</button>
-        @if (busy()) { <small class="sm">Printing waits for the figures to load.</small> }
+        <button type="button" class="act" [disabled]="busy() && first()" (click)="printAll()"><app-icon name="print" [size]="16" />Print this page</button>
+        @if (busy() && first()) { <small class="sm">Printing waits for the figures to load.</small> }
+        <app-as-of [at]="readAt()" [busy]="busy()" label="Refresh the figures" (again)="load()" />
       }
     </app-reports-head>
     @if (!canView()) {
       <p class="say">This page needs Reports &amp; executive access. Ask an administrator for it.</p>
     } @else {
-      @if (error()) { <p class="say bad" role="alert">{{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
+      @if (error()) { <p class="say bad" role="alert">{{ error() }}</p> }
+      @if (failure()) { <p class="say bad" role="alert">{{ failure() }} <button type="button" class="btn small" (click)="load()">Try again</button></p> }
       <div class="rx" [attr.aria-busy]="busy()">
         <section class="c green strip" aria-labelledby="rb-i">
           <header><h2 id="rb-i">@if (open('incident-reports'); as to) { <a [routerLink]="to" [queryParams]="incidentQuery()">Incidents</a> } @else { Incidents }</h2></header>
@@ -303,11 +308,24 @@ export class ReportsBoard {
   readonly relief = signal<ReliefDistribution | null>(null);
   protected readonly reliefSay = signal('');
   protected readonly busy = signal(false);
+  /** Dates that can't be read, or a download that failed. */
   protected readonly error = signal('');
+  /** Why the figures could not be read, and from when those still shown are; Try again reads them. */
+  protected readonly failure = signal('');
   protected readonly working = signal<'' | 'xlsx' | 'pdf'>('');
   private epoch = 0;
-  /** When the figures on the page were read. */
-  private readAt = 0;
+  /** When each set of figures on the screen was read (epoch milliseconds). */
+  private readonly times = signal<Partial<Record<Part, number>>>({});
+  /** P3-7 (26 Dec 2026): "As of" is the oldest of them: a set that could not be read again keeps its figures and its time. */
+  protected readonly readAt = computed(() => {
+    const all = Object.values(this.times());
+    return all.length ? Math.min(...all) : null;
+  });
+  /** The figures for what is chosen were not all answered yet: printing waits. */
+  protected readonly first = signal(true);
+  /** What the figures on the screen were asked for. */
+  private askedFor = '';
+  private askedPeriod = '';
 
   private readonly idOf = signal<Map<string, string>>(new Map());
   /** The barangays in the person's Sakuna scope, A to Z, by the server's ids. */
@@ -369,8 +387,8 @@ export class ReportsBoard {
   }
   /** What stands where a figure would, when the person or the server can't give one. */
   /** Figure sets the server refused (403): they read "Not in your access", never an error with Try again. */
-  private readonly refused = signal<ReadonlySet<'inc' | 'cen' | 'sum'>>(new Set());
-  protected state(b: RegisterSource<unknown> | null | undefined, part?: 'inc' | 'cen' | 'sum') {
+  private readonly refused = signal<ReadonlySet<Part>>(new Set());
+  protected state(b: RegisterSource<unknown> | null | undefined, part?: Part) {
     if (!b) return this.busy() ? 'Loading…' : part && this.refused().has(part) ? 'Not in your access' : 'Not available now';
     return blockState(b) === 'closed' ? 'Not in your access' : 'Not available now';
   }
@@ -630,11 +648,7 @@ export class ReportsBoard {
       this.access.current();
       untracked(() => {
         // Another person's figures never stay on screen.
-        this.inc.set(null);
-        this.cen.set(null);
-        this.sum.set(null);
-        this.relief.set(null);
-        this.reliefSay.set('');
+        this.clearFigures();
         this.pop.set('');
       });
     });
@@ -671,9 +685,30 @@ export class ReportsBoard {
     if (realDate(v)) (k === 'from' ? this.from : this.to).set(v);
   }
 
+  private clearFigures() {
+    this.inc.set(null);
+    this.cen.set(null);
+    this.sum.set(null);
+    this.relief.set(null);
+    this.reliefSay.set('');
+    this.refused.set(new Set());
+    this.times.set({});
+    this.first.set(true);
+  }
+  /**
+   * Reads the four sets of figures. P3-7 (26 Dec 2026): what is shown stays while they are read again, and when that
+   * fails; figures of other dates, another disaster or barangay go at once. "Last 7 days" is the same choice past midnight.
+   */
   async load() {
-    const epoch = ++this.epoch;
+    const epoch = ++this.epoch,
+      q = this.query(),
+      asked = JSON.stringify(q),
+      period = ['7', '30', '90'].includes(this.period()) ? [this.period(), this.barangay(), this.eventId()].join('|') : '';
+    if (asked !== this.askedFor && (!period || period !== this.askedPeriod)) this.clearFigures();
+    this.askedFor = asked;
+    this.askedPeriod = period;
     this.error.set('');
+    this.failure.set('');
     this.busy.set(false);
     if (!this.canView()) return;
     if (this.from() > this.to()) {
@@ -686,56 +721,69 @@ export class ReportsBoard {
       return;
     }
     this.busy.set(true);
-    const q = this.query(),
-      errors: string[] = [];
-    const take = async <T>(reply: Promise<T>, set: (v: T | null) => void, refused?: (e: ApiError) => void) => {
+    const errors: string[] = [],
+      kept: number[] = [];
+    const take = async <T>(part: Part, reply: Promise<T>, set: (v: T | null, refused?: ApiError) => void) => {
+      const settle = (at: number | null) => {
+        this.times.update((t) => ({ ...Object.fromEntries(Object.entries(t).filter(([k]) => k !== part)), ...(at ? { [part]: at } : {}) }));
+        this.refused.update((r) => new Set([...[...r].filter((x) => x !== part), ...(at ? [] : [part])]));
+      };
       try {
         const v = await reply;
-        if (epoch === this.epoch) set(v);
+        if (epoch !== this.epoch) return;
+        set(v);
+        settle(Date.now());
       } catch (e) {
         if (epoch !== this.epoch) return;
-        set(null);
-        if (refused && e instanceof ApiError && e.status === 403) refused(e);
-        else errors.push(describeError(e));
+        if (e instanceof ApiError && e.status === 403) {
+          set(null, e);
+          settle(null);
+          return;
+        }
+        errors.push(describeError(e));
+        const at = this.times()[part];
+        if (at) kept.push(at);
       }
     };
-    this.reliefSay.set('');
-    this.refused.set(new Set());
-    const refuse = (part: 'inc' | 'cen' | 'sum') => () => this.refused.update((r) => new Set([...r, part]));
     // Figures the person's access doesn't cover are not asked for (live run H2.TGT.4); their cards say so.
     const who = this.access.current();
     await Promise.all([
       take(
+        'inc',
         askFigures(who, 'incidents', () => this.api.incidents(q)),
         (v) => this.inc.set(v),
-        refuse('inc'),
       ),
       take(
+        'cen',
         askFigures(who, 'centres', () => this.api.centres(q)),
         (v) => this.cen.set(v),
-        refuse('cen'),
       ),
-      take(this.api.summary(q), (v) => this.sum.set(v), refuse('sum')),
+      take('sum', this.api.summary(q), (v) => this.sum.set(v)),
       // Refused (no View, no relief office, a barangay outside the person's access): the reason, never 0.
       take(
+        'relief',
         askFigures(who, 'relief', () => this.reliefApi.get(this.reliefQuery())),
-        (v) => this.relief.set(v),
-        (e) =>
+        (v, no) => {
+          this.relief.set(v);
           this.reliefSay.set(
-            e.code === 'RELIEF_OFFICE_UNASSIGNED'
-              ? 'Not shown: no relief office is assigned to you.'
-              : 'Not shown: your access does not include relief.',
-          ),
+            !no
+              ? ''
+              : no.code === 'RELIEF_OFFICE_UNASSIGNED'
+                ? 'Not shown: no relief office is assigned to you.'
+                : 'Not shown: your access does not include relief.',
+          );
+        },
       ),
     ]);
     if (epoch !== this.epoch) return;
-    this.readAt = Date.now();
-    if (errors.length) this.error.set(errors[0]);
+    if (errors.length) this.failure.set(errors[0] + (kept.length ? shownFrom(Math.min(...kept)) : ''));
+    this.first.set(false);
     this.busy.set(false);
   }
 
   async download(format: 'xlsx' | 'pdf') {
     if (this.working() || !this.canExport()) return;
+    this.error.set('');
     this.working.set(format);
     try {
       const r = await this.client.download('/staff/sakuna-exports/relief-distribution', {
@@ -867,7 +915,7 @@ export class ReportsBoard {
         this.placeLine(),
         // 25 Dec 2026: a sheet for last month gave today's people in centers and stock under last month's dates; only Details said so.
         'Active incidents, people in centers, preparedness and stock are as of ' +
-          dayTime(this.readAt) +
+          dayTime(this.readAt() ?? Date.now()) +
           '. The rest is for the dates above.',
       ],
       heads: [],

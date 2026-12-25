@@ -8,6 +8,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
   untracked,
 } from '@angular/core';
@@ -19,7 +20,7 @@ import { Icon } from '../../core/ui';
 import { ExportButtons } from '../live/export-buttons';
 import { IncidentSummary } from '../live/incident-summary';
 import { LiveIncidentRegister } from '../live/incident-register';
-import { CursorPager, ListState } from '../live/live-bits';
+import { AsOf, CursorPager, ListState } from '../live/live-bits';
 import { showPanel } from '../live/split-css';
 import { BannerFigure, PageFrame } from '../page-frame';
 import { BOARD_STYLES, BoardTabs, waited } from './board-kit';
@@ -68,6 +69,7 @@ class ReportLeft {
     BoardTabs,
     RouterLink,
     Icon,
+    AsOf,
     ListState,
     CursorPager,
     IncidentSummary,
@@ -150,13 +152,15 @@ class ReportLeft {
       </div>
     </section>
     @if (figuresIgnore() && view() === 'list') { <p class="bnote" role="status">{{ figuresIgnore() }}</p> }
-    @if (aError() && view() === 'list') { <p class="bnote" role="status">{{ aError() }}</p> }
+    @if (figuresNote(); as why) { <p class="bnote dfor" role="status">{{ why }}@if (aError()) { <button type="button" class="btn small" [disabled]="aLoading()" (click)="loadAnalytics()">Try again</button> }</p> }
 
     @if (view() === 'summary') {
       <section class="bcard" aria-labelledby="ir-sum" [attr.aria-busy]="aLoading()">
         <div class="bhead"><h2 id="ir-sum">Summary</h2><ng-container [ngTemplateOutlet]="views" /></div>
         @if (listOnly()) { <p class="bnote">The status, disaster and search filters apply to the list only; the summary uses the dates, source, type and barangay.</p> }
-        <app-incident-summary [data]="analytics()" [loading]="aLoading()" [error]="aError()" />
+        @if (aDenied()) { <p class="notice warn" role="status">{{ aDenied() }}</p> }
+        @if (aFailure()) { <app-list-state [error]="aFailure()" [count]="1" (retry)="loadAnalytics()" /> }
+        <app-incident-summary [data]="analytics()" [loading]="aLoading()" />
       </section>
     } @else {
       @if (addressNote()) { <p class="notice warn" role="status">{{ addressNote() }}</p> }
@@ -190,7 +194,7 @@ class ReportLeft {
             @if (denied()) {
               <p class="notice warn" role="status">{{ denied() }}</p>
             } @else {
-              <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports" [empty]="emptyText()" (retry)="load()" />
+              <app-list-state [loading]="loading()" [error]="failure()" [count]="rows().length" what="incident reports" [empty]="emptyText()" (retry)="refresh()" />
             }
             @if (rows().length) {
               <!-- UI review FE-12: a wide table scrolls inside its card, so the page never scrolls sideways on a phone.
@@ -229,7 +233,7 @@ class ReportLeft {
           @if (denied()) {
             <p class="notice warn" role="status">{{ denied() }}</p>
           } @else {
-            <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" what="incident reports" [empty]="emptyText()" (retry)="load()" />
+            <app-list-state [loading]="loading()" [error]="failure()" [count]="rows().length" what="incident reports" [empty]="emptyText()" (retry)="refresh()" />
           }
           @if (rows().length) {
             <!-- FI-57 (24 Dec 2026): below 60rem each report is a short card (styles.css, table.as-cards.wide). -->
@@ -271,6 +275,8 @@ class ReportLeft {
         <button type="button" role="tab" [attr.aria-selected]="view() === 'list'" [class.on]="view() === 'list'" (click)="view.set('list')">List</button>
         <button type="button" role="tab" [attr.aria-selected]="view() === 'summary'" [class.on]="view() === 'summary'" (click)="view.set('summary')">Summary</button>
       </div>
+      <!-- P3-7 (26 Dec 2026): a report sent while the page stays open comes in from here. -->
+      <app-as-of [at]="view() === 'summary' ? figuresAt() : readAt()" [busy]="reading()" [label]="view() === 'summary' ? 'Refresh the summary' : 'Refresh the reports'" (again)="refresh()" />
     </ng-template>
     <!-- FI-39 (24 Dec 2026): from a disaster's "Link an incident", tick reports and link them all to it at once. -->
     <ng-template #linkbar>
@@ -393,8 +399,14 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
       link: this.route(x),
     })),
   );
-  /** The map is drawn while the reports are read and when one of them has a place to show. */
-  protected readonly mapped = computed(() => (this.rows().length ? this.rows().some((x) => this.hasPlace(x)) : this.loading()));
+  /**
+   * The map is drawn when one of the reports has a place to show, and while the first ones are read. While other reports
+   * are read (another filter) it stays as it was, so the page doesn't jump.
+   */
+  protected readonly mapped = linkedSignal<{ rows: RegisterItem[]; loading: boolean }, boolean>({
+    source: () => ({ rows: this.rows(), loading: this.loading() }),
+    computation: ({ rows, loading }, before) => (rows.length ? rows.some((x) => !!this.hasPlace(x)) : loading && (before?.value ?? true)),
+  }).asReadonly();
   /** A list too short to stand beside the map or the report's panel without leaving a blank: they are stacked. */
   protected readonly few = computed(() => this.rows().length > 0 && this.rows().length < 5);
   /** Live run L2.9: a click on a report opened its details over the map ("Map and list"); its × gives the map back. */
@@ -435,9 +447,10 @@ export class SakunaIncidentsBoard extends LiveIncidentRegister {
       const key = this.layoutKey();
       untracked(() => this.layout.set(load<string>(key, 'map') === 'list' ? 'list' : 'map'));
     });
-    // The first row is shown in the panel, as on the board; a row that left the list is dropped.
+    // The first row is shown in the panel, as on the board; a row that left the list is dropped, once the list is read.
     effect(() => {
       const rows = this.rows();
+      if (!rows.length && this.loading()) return;
       untracked(() => {
         if (rows.some((r) => r.kind + r.id === this.pickedKey())) return;
         const first = rows.find((r) => r.kind + r.id === this.back) ?? rows[0];

@@ -94,8 +94,12 @@ describe('FI-50 Centers board: which centers can take people now', () => {
   ) {
     const served: Record<string, unknown> = { ...records, ...over },
       /** A center's record that is held back until the promise resolves. */
-      held: Record<string, Promise<void>> = {};
+      held: Record<string, Promise<void>> = {},
+      /** Addresses that don't answer, and centers a colleague added while the page was open. */
+      down = new Set<string>(),
+      more: ReturnType<typeof profile>[] = [];
     api.on((c: Call) => {
+      if ([...down].some((p) => c.path.startsWith(p))) return { status: 503, body: { error: { code: 'INTERNAL', message: 'x' } } };
       if (c.path === '/staff/centre-profiles')
         return {
           status: 200,
@@ -106,6 +110,7 @@ describe('FI-50 Centers board: which centers can take people now', () => {
               profile('c2', 'TEST Center Two', 'Standby', 100),
               profile('c3', 'TEST Center Three', 'Open', 100),
               profile('c4', 'TEST Center Four', 'Open', 20),
+              ...more,
             ],
             next_cursor: null,
           },
@@ -115,7 +120,12 @@ describe('FI-50 Centers board: which centers can take people now', () => {
         return {
           status: 200,
           body: {
-            items: ['c1', 'c2', 'c3', 'c4'].map((id) => ({ id, name: id, barangay: 'Tawad', profile_revision: 1 })),
+            items: ['c1', 'c2', 'c3', 'c4', ...more.map((x) => x.id)].map((id) => ({
+              id,
+              name: id,
+              barangay: 'Tawad',
+              profile_revision: 1,
+            })),
             next_cursor: null,
           },
         };
@@ -151,7 +161,7 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     const settle = (ready: () => boolean) => until(ready, () => harness.detectChanges());
     const names = () => Array.from(body.querySelectorAll('main .ccard h2')).map((h) => h.textContent!.trim());
     const select = () => body.querySelector('main select[aria-label="Filter by status"]') as HTMLSelectElement;
-    return { harness, body, settle, names, select, served, held };
+    return { harness, body, settle, names, select, served, held, down, more };
   }
 
   it('reads an approval as lapsed once its setup or count changed, or while it is approved again', () => {
@@ -334,22 +344,25 @@ describe('FI-50 Centers board: which centers can take people now', () => {
   });
 
   it('while the counts are read, a filter that waits for them says so: never “no center” or “(0)”', async () => {
-    const t = await open('/sakuna/evacuation-centres?status=can-take', undefined, { c4: 'down' });
+    const t = await open('/sakuna/evacuation-centres?status=can-take', undefined, { c1: 'down' });
     const taking = () =>
       Array.from(t.select().querySelectorAll('optgroup[label="Taking people"] option')).map((o) => o.textContent!.trim());
     const again = () =>
       Array.from(t.body.querySelectorAll('main button')).find((b) => b.textContent!.trim() === 'Try again') as HTMLButtonElement;
-    await t.settle(() => !!again() && t.names().join() === 'TEST Center One');
-    expect(taking()[0]).toBe('Can take people now (1)');
+    const main = () => t.body.querySelector('main')!.textContent!,
+      bare = ['Can take people now', 'With people inside', 'Approval lapsed', 'Not set up'];
+    await t.settle(() => !!again());
+    // Center One could not be read: "(0)" and "no center" would be as wrong as while it is read.
+    expect(t.names()).toEqual([]);
+    expect(taking()).toEqual(bare);
+    expect(main()).toContain('Some centers could not be read, so none can be listed as “Can take people now” yet.');
     let arrives!: () => void;
-    t.served['c4'] = records['c4'];
+    t.served['c1'] = records['c1'];
     t.held['c1'] = new Promise((r) => (arrives = r));
     again().click();
-    await t.settle(
-      () => t.names().length === 0 && t.body.querySelector('main')!.textContent!.includes('Reading the count of each center…'),
-    );
-    expect(taking()).toEqual(['Can take people now', 'With people inside', 'Approval lapsed', 'Not set up']);
-    expect(t.body.querySelector('main')!.textContent).not.toContain('No center in the chosen barangays');
+    await t.settle(() => t.names().length === 0 && main().includes('Reading the count of each center…'));
+    expect(taking()).toEqual(bare);
+    expect(main()).not.toContain('No center in the chosen barangays');
     arrives();
     await t.settle(() => t.names().join() === 'TEST Center One' && taking()[0] === 'Can take people now (1)');
   });
@@ -364,6 +377,102 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     arrives();
     await t.settle(() => texts()[0] === 'All (4)' && texts().includes('Can take people now (1)'));
     expect(texts()).toContain('Open (3)');
+  });
+
+  describe('P3-7 (26 Dec 2026): Refresh', () => {
+    const words = (e: Element | null | undefined) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    async function ready() {
+      const t = await open('/sakuna/evacuation-centres');
+      const main = () => t.body.querySelector('main')!,
+        card = (name: string) =>
+          words(Array.from(main().querySelectorAll('.ccard')).find((c) => words(c.querySelector('h2')).includes(name))),
+        again = () => main().querySelector<HTMLButtonElement>('button[aria-label="Refresh the centers"]'),
+        retry = () => Array.from(main().querySelectorAll('button')).filter((b) => words(b) === 'Try again'),
+        note = () => words(main().querySelector('.notice.warn')),
+        /** What must not change when a read is on its way or failed: the centers, a count, the meter and the filter's numbers. */
+        seen = () => [
+          t.names().join(),
+          card('One'),
+          words(t.body.querySelector('[aria-label="Places used"]')),
+          Array.from(t.select().options).map(words).join(),
+        ];
+      await t.settle(() => again()?.disabled === false && card('One').includes('Setup'));
+      return { ...t, main, card, again, retry, note, seen };
+    }
+
+    it('brings in a center a colleague added, and the counts stay while it reads', async () => {
+      const t = await ready(),
+        one = t.card('One');
+      expect(words(t.main())).toMatch(/As of \d{1,2}:\d\d [AP]M/);
+      let arrives!: () => void;
+      t.more.push(profile('c5', 'TEST Center Five', 'Open', 50));
+      t.served['c5'] = records['c3'];
+      t.held['c5'] = new Promise((r) => (arrives = r));
+      t.again()!.click();
+      await t.settle(() => t.names().length === 5);
+      expect(t.again()!.disabled).toBe(true);
+      expect(t.card('One')).toBe(one);
+      expect(t.card('Five')).toContain('Reading the count…');
+      arrives();
+      await t.settle(() => t.again()!.disabled === false);
+      expect(t.card('Five')).toContain('of 50 · 0%');
+      expect(t.retry()).toEqual([]);
+    });
+
+    it('that fails keeps every center with its count, and one message says from when they are', async () => {
+      const t = await ready(),
+        before = t.seen();
+      t.down.add('/staff/centre-profiles');
+      t.again()!.click();
+      await t.settle(() => t.retry().length > 0);
+      expect(t.seen()).toEqual(before);
+      expect(t.retry()).toHaveLength(1);
+      expect(words(t.main().querySelector('.state.bad'))).toMatch(/What you see is from .+ [AP]M\.\s?Try again$/);
+      t.down.clear();
+      t.retry()[0].click();
+      await t.settle(() => t.again()!.disabled === false && !t.retry().length);
+      expect(t.seen()).toEqual(before);
+    });
+
+    it('counts, setups and barangay names that can’t be read again stay, and one note says from when', async () => {
+      const t = await ready(),
+        before = t.seen();
+      t.served['c1'] = 'down';
+      t.down.add('/barangays');
+      t.again()!.click();
+      await t.settle(() => t.retry().length > 0);
+      expect(t.seen()).toEqual(before);
+      expect(t.note()).toMatch(/^The count of 1 center could not be read again\. What you see is from .+ [AP]M\.\s?Try again$/);
+      t.down.add('/staff/centre-readiness-centres');
+      t.down.add('/staff/centre-configuration');
+      t.retry()[0].click();
+      await t.settle(() => t.again()!.disabled === false);
+      expect(t.seen()).toEqual(before);
+      expect(t.retry()).toHaveLength(1);
+      expect(t.note()).toMatch(
+        /^The people inside could not be read again\. .+ The centers’ setup could not be read again\. What you see is from .+ [AP]M\.\s?Try again$/,
+      );
+    });
+
+    it('a center that is no longer the person’s to count loses its count; the others keep theirs', async () => {
+      const t = await ready();
+      t.served['c1'] = null;
+      t.again()!.click();
+      await t.settle(() => t.card('One').includes('Not counted · 100 places') && t.again()!.disabled === false);
+      expect(t.card('Two')).toContain('of 100 · 5%');
+      expect(t.retry()).toEqual([]);
+    });
+
+    it('another area takes the centers away at once: no old rows, and no "0" or "no center" when its own can’t be read', async () => {
+      const t = await ready();
+      t.down.add('/staff/centre-profiles');
+      TestBed.inject(AccessService).scopeFilter.set('Tawad');
+      await t.settle(() => t.retry().length > 0);
+      expect(t.names()).toEqual([]);
+      expect(t.again()).toBeNull();
+      expect(words(t.main())).not.toMatch(/What you see is from|No center|\(0\)/);
+      expect(words(t.body.querySelector('[aria-label="Places used"]'))).toContain('The centers could not be read.');
+    });
   });
 
   it('EC-2 (25 Dec 2026): people inside are counted from the saved count when the list can’t be read; an unread record says so', async () => {

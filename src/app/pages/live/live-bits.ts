@@ -1,8 +1,10 @@
-import { Component, input, output } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { Icon } from '../../core/ui';
 import { barangayName } from '../../core/barangays';
 import type { ApiClient } from '../../core/api-client';
 import { canOpenSub, type Person } from '../../core/access';
+import { Clock } from '../../core/clock';
+import { type When, dateTime, dayTime, manilaDay, timeOfDay } from '../../core/dates';
 import { DialogKeys } from '../dialog';
 
 /** Shared styles of the live (API mode) list pages: the same toolbar, search and filters as the sample pages. */
@@ -53,6 +55,39 @@ export class ListState {
   /** A second, smaller line under the empty one: where entries come from. */
   readonly hint = input('');
   readonly retry = output<void>();
+}
+
+/**
+ * "As of 3:42 PM" with the round button that reads the page again (P3-7, 26 Dec 2026): the one look on every page whose
+ * list or figures change while it stays open, at the end of a row that is already there. Give it the time of the last
+ * good read, so a refresh that fails leaves the old time; what the page shows stays too, and its reason ends with
+ * `shownFrom()` (core/dates.ts). Until something was read there is nothing to refresh, so nothing shows: the page's own
+ * "Loading…" or "Try again" stands there. What is between the tags (an info button) comes in front of the time.
+ */
+@Component({
+  selector: 'app-as-of',
+  imports: [Icon],
+  host: { '[style.display]': "at() ? null : 'none'" },
+  template: `@if (at()) { <ng-content /><span class="at" [title]="full()">As of {{ clock() }}</span><button type="button" class="again" [attr.aria-label]="label()" [title]="label()" [disabled]="busy()" (click)="again.emit()"><app-icon name="rotate" [size]="16" /></button> }`,
+  styles: `
+    :host { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); font-weight: 400; color: var(--slate); }
+    .at { white-space: nowrap; }
+    .again { display: inline-grid; place-items: center; flex: none; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--brand-700); cursor: pointer; }
+    .again:hover { background: var(--brand-50); } .again:disabled { opacity: .5; cursor: default; }
+  `,
+})
+export class AsOf {
+  private readonly today = inject(Clock).today;
+  /** When what is shown was last read; nothing while it never was. */
+  readonly at = input<When>(null);
+  /** The page is being read now: the button waits. */
+  readonly busy = input(false);
+  /** What the button says to a screen reader and when pointed at: "Refresh the reports". */
+  readonly label = input('Refresh');
+  readonly again = output<void>();
+  protected readonly full = computed(() => dateTime(this.at()));
+  /** The time alone while it is today's; a page left open since yesterday says the day too. */
+  protected readonly clock = computed(() => (manilaDay(this.at()) === this.today() ? timeOfDay(this.at()) : dayTime(this.at())));
 }
 
 /** Previous and Next over the server's cursors, with the server's total. Hidden when everything fits on one page. */

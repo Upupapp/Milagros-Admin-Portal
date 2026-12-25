@@ -103,7 +103,7 @@ describe('a program left half moved, said with Finish the move (matrix S S7.11, 
     expect(init).toHaveBeenCalledWith('staff-person', 'food');
     expect(publish).toHaveBeenCalledWith(38, 12, 'c'.repeat(64));
     expect(x.render()).toContain('New requests go into El Niño drought relief, January round from now on.');
-    expect(x.current.load).toHaveBeenCalledWith(true);
+    expect(x.current.load).toHaveBeenCalledWith(true, true);
     expect(finished).toHaveBeenCalledWith('food');
   });
 

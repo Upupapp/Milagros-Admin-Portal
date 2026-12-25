@@ -20,7 +20,7 @@ import {
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { DamageEventForm } from '../live/damage-event-form';
-import { ListState } from '../live/live-bits';
+import { AsOf, ListState } from '../live/live-bits';
 import { OfficeAssignmentHint } from '../live/office-access';
 import { InfoTip } from '../info-tip';
 import { BannerFigure, PageFrame } from '../page-frame';
@@ -38,7 +38,7 @@ import {
   summaryNeeds,
   summaryPlaces,
 } from './damage-summary';
-import { dateTime, shownFrom, timeOfDay } from '../../core/dates';
+import { dateTime, shownFrom } from '../../core/dates';
 import { DAMAGE_STATUS } from '../../core/status';
 import { DisastersApi, canManageDisasters, canReadDisasters } from '../../core/disasters-api';
 import { DisasterStates, eventChoice, isEnded, openFirst, readDisasterStates } from '../../core/disaster-states';
@@ -73,7 +73,19 @@ interface Tile {
  */
 @Component({
   selector: 'app-damage-board',
-  imports: [PageFrame, BoardTabs, RouterLink, Icon, ListState, DamageSummary, DamageEventForm, OfficeAssignmentHint, InfoTip, ScopeNote],
+  imports: [
+    PageFrame,
+    BoardTabs,
+    RouterLink,
+    Icon,
+    AsOf,
+    ListState,
+    DamageSummary,
+    DamageEventForm,
+    OfficeAssignmentHint,
+    InfoTip,
+    ScopeNote,
+  ],
   template: `
     <app-page-frame [tab]="tab" active="damage-and-needs" title="Damage & needs" [board]="true" [live]="true" icon="home" [figures]="figures()" [desc]="desc">
       <!-- Matrix G M11: the board and the Summary follow the barangay chosen at the top, and say so beside the title. -->
@@ -94,12 +106,11 @@ interface Tile {
             <!-- FI-33: validated needs lead to a relief operation for this disaster, and the summary prints for the briefing. -->
             @if (canPlanRelief()) { <a class="btn small" routerLink="/sakuna/relief-and-logistics/next-round" [queryParams]="{ kind: 'disaster', event: eventId(), plan: 1 }">Plan relief for these needs</a> }
             <button type="button" class="btn small" (click)="print()"><app-icon name="print" [size]="16" />Print</button>
-            <span class="asof"><app-info about="the summary"><p>Only validated reports count. Totals are what each barangay reported, so a family may be counted twice. Kinds of damage can overlap, so use the total cost as a guide.@if (noAmount(); as n) { No amount given: {{ n }}. }</p></app-info><span [title]="when(aggregate()!.cutoff)">As of {{ clock(aggregate()!.cutoff) }}</span>
-              <button type="button" class="again" aria-label="Refresh the summary" [disabled]="busy()" (click)="refresh()"><app-icon name="rotate" [size]="16" /></button></span>
+            <app-as-of [at]="aggregate()!.cutoff" [busy]="busy()" label="Refresh the summary" (again)="refresh()"><app-info about="the summary"><p>Only validated reports count. Totals are what each barangay reported, so a family may be counted twice. Kinds of damage can overlap, so use the total cost as a guide.@if (noAmount(); as n) { No amount given: {{ n }}. }</p></app-info></app-as-of>
           }
           @else if (view() === 'board' && !unread()) {
             <!-- P3-7 (26 Dec 2026): on the Overview too, so new reports come in without leaving the page. -->
-            <span class="asof"><span [title]="when(readAt())">As of {{ clock(readAt()) }}</span><button type="button" class="again" aria-label="Refresh the reports" [disabled]="busy()" (click)="refresh()"><app-icon name="rotate" [size]="16" /></button></span>
+            <app-as-of [at]="readAt()" [busy]="busy()" label="Refresh the reports" (again)="refresh()" />
           }
           <label class="vfield"><span>Disaster</span><select aria-label="Disaster event" (change)="pickEvent($any($event.target).value)">@for (e of eventOptions(); track e.id) { <option [value]="e.id" [selected]="e.id === eventId()">{{ e.label }}</option> }</select></label>
           @if (view() === 'board' && tiles().length) { <app-board-tabs field="Status" label="Filter by status" [tabs]="statusChips()" [(selected)]="status" /> }
@@ -265,8 +276,6 @@ interface Tile {
     .legend .l1 { background: var(--brand-100); } .legend .l2 { background: var(--brand-200); } .legend .l3 { background: var(--brand-300); } .legend .l4 { background: var(--brand); } .legend .l0 { border: 1px dashed var(--muted); }
     .linknote { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--gold-50); font-size: var(--fs-sm); }
     app-page-frame { --btext: 13rem; } .add { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--s-2); } .add .btn { font-weight: 600; }
-    .asof { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
-    .again { display: inline-grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--brand-700); cursor: pointer; } .again:hover { background: var(--brand-50); } .again:disabled { opacity: .5; cursor: default; }
     /* The map and the barangay's panel end level, so no empty space is left under the shorter one. */
     .bsplit { align-items: stretch; } .col > .bcard { flex: 1; } .bpanel { position: static; align-self: stretch; } .bpanel .bfoot { margin-top: auto; }
     .silent { flex: 1 1 0; min-height: 10rem; overflow-y: auto; scrollbar-width: thin; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); align-content: start; gap: 0 var(--s-4); font-size: var(--fs-sm); }
@@ -301,7 +310,6 @@ export class DamageBoard {
   protected readonly tab = tabByKey('sakuna')!;
   protected readonly base = BASE;
   protected readonly when = dateTime;
-  protected readonly clock = timeOfDay;
 
   protected readonly canView = computed(
     () => canOpenSub(this.access.current(), 'sakuna', 'damage-and-needs') && can(this.access.current(), 'sakuna', 'Damage & needs', 'View'),

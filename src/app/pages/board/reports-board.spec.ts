@@ -424,6 +424,87 @@ describe('Reports & executive: Overview (API mode)', () => {
     }
   });
 
+  describe('P3-7 (26 Dec 2026): Refresh', () => {
+    /** Only relief is in this person's access here, so its figures are the ones on the screen. */
+    async function setup(query = '') {
+      const others = ['incidents', 'evacuation-centres', 'summary'].map((x) => '/staff/sakuna-analytics/' + x);
+      const server = { releases: 4, down: false, after: undefined as Promise<void> | undefined };
+      api.on((c) => (others.includes(c.path) ? envelope(403, 'NO_ACCESS') : undefined), true);
+      const t = await open(
+        () =>
+          server.down
+            ? { ...envelope(500, 'INTERNAL'), after: server.after }
+            : { status: 200, body: { ...REPORT, totals: { ...REPORT.totals, releases: server.releases } } },
+        '/sakuna/reports-and-executive' + query,
+      );
+      const first = () => words(t.card('rb-r').querySelector('.nums p'));
+      const again = () => t.main().querySelector<HTMLButtonElement>('[aria-label="Refresh the figures"]');
+      await t.settle(() => first() === '4 releases' && again()?.disabled === false);
+      /** The next answers wait for this, then fail. */
+      const hold = () => {
+        let answer!: () => void;
+        server.after = new Promise<void>((done) => (answer = done));
+        server.down = true;
+        return answer;
+      };
+      return { ...t, server, first, again, hold };
+    }
+
+    it('brings new figures in; when it fails the last ones stay, and the reason says from when they are', async () => {
+      const t = await setup();
+      expect(words(t.main())).toMatch(/As of \d{1,2}:\d\d [AP]M/);
+      t.server.releases = 9;
+      t.again()!.click();
+      await t.settle(() => t.first() === '9 releases');
+      t.server.down = true;
+      t.again()!.click();
+      await t.settle(() => !!button(t.main(), 'Try again'));
+      expect(t.first()).toBe('9 releases');
+      expect(words(t.main().querySelector('.say.bad'))).toMatch(/What you see is from .+ [AP]M\. Try again$/);
+      expect(words(t.main())).not.toMatch(/Loading…|Printing waits/);
+      t.server.down = false;
+      t.server.releases = 10;
+      button(t.main(), 'Try again')!.click();
+      await t.settle(() => t.first() === '10 releases');
+      expect(button(t.main(), 'Try again')).toBeUndefined();
+    });
+
+    it('another barangay takes the figures of the old one away at once, also when its own can’t be read', async () => {
+      const t = await setup(),
+        answer = t.hold();
+      const pick = () => t.main().querySelector('select[aria-label="Barangay"]') as HTMLSelectElement;
+      await t.settle(() => pick()?.options.length === 3);
+      pick().value = 'b-tawad';
+      pick().dispatchEvent(new Event('change'));
+      await t.settle(() => asked.at(-1)!.includes('b-tawad'));
+      expect(t.first()).not.toContain('4');
+      answer();
+      await t.settle(() => !!button(t.main(), 'Try again'));
+      expect(t.first()).not.toContain('4');
+      expect(words(t.main())).not.toMatch(/What you see is from|As of/);
+    });
+
+    it('"Last 7 days" past midnight is the same choice: its figures stay until the new ones are there', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date('2026-12-25T15:50:00Z')); // 25 Dec, 11:50 PM in Milagros
+        const t = await setup('?period=7'),
+          answer = t.hold();
+        vi.setSystemTime(new Date('2026-12-25T16:01:00Z'));
+        TestBed.inject(Clock).tick();
+        await t.settle(() => asked.at(-1)!.includes('to=2026-12-26'));
+        expect(t.first()).toBe('4 releases');
+        answer();
+        await t.settle(() => !!button(t.main(), 'Try again'));
+        expect(t.first()).toBe('4 releases');
+        expect(words(t.main())).toContain('What you see is from 25 Dec, 11:50 PM.');
+        expect(words(t.main())).toContain('As of 25 Dec, 11:50 PM');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   it('FI-56: "Print this page" prints every card, with the period and barangay', async () => {
     const t = await open();
     await t.settle(

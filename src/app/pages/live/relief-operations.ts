@@ -4,15 +4,17 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError, describeError } from '../../core/api-client';
-import { fmtDate } from '../../core/dates';
+import { dayTime, fmtDate, shownFrom } from '../../core/dates';
 import { PinnedDisasters } from '../../core/disasters-api';
 import { ReliefApi, reliefArchive, type ReliefCloseImpact, type ReliefCycle } from '../../core/relief-api';
 import { reliefCatalogueShown, seesAllRelief } from '../../core/relief-catalogue-access';
 import { CurrentRound, canStartRound, getsByOperation, type CurrentRoundRow } from '../../core/relief-current-round';
+import { isRefused } from '../../core/refused-read';
 import { ASSESSMENT_CONTRACT, ReliefIntakeApi } from '../../core/relief-intake-api';
 import { notReceivedYet } from '../../core/relief-intake-assessment';
 import { typedWork } from '../../core/typed-work';
 import { Pager, pageOf } from '../pager';
+import { AsOf } from './live-bits';
 import { RELIEF_STYLES, ReliefRulePending, ReliefTabs } from './relief-kit';
 import { ReliefUnfinished, unfinishedRows } from './relief-unfinished-note';
 import { Icon } from '../../core/ui';
@@ -69,7 +71,8 @@ export function archiveError(e: unknown): string | null {
  * only declined and cancelled, so nothing handed out is missed or counted twice. Read 20 a page (the most the server
  * lists), at most ten pages: past that the count ends in "+".
  */
-export type HandedOut = 'reading' | 'failed' | { n: number; more: boolean };
+/** `at`: when it was counted. `old` (P3-7, 26 Dec 2026): it could not be counted again since, so the list says from when it is. */
+export type HandedOut = 'reading' | 'failed' | { n: number; more: boolean; at?: string; old?: boolean };
 export async function countHandedOut(
   api: Pick<ReliefIntakeApi, 'queue'>,
   cycleId: string,
@@ -144,7 +147,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
  */
 @Component({
   selector: 'app-relief-operations',
-  imports: [FormsModule, RouterLink, ReliefTabs, ReliefRulePending, ReliefUnfinished, Pager, Icon],
+  imports: [FormsModule, RouterLink, AsOf, ReliefTabs, ReliefRulePending, ReliefUnfinished, Pager, Icon],
   template: `
     <app-relief-tabs active="operations" sub="operations">
       @if (mayStart()) {
@@ -173,17 +176,27 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
               <button type="button" class="filter" [class.on]="view() === 'current'" [attr.aria-pressed]="view() === 'current'" (click)="view.set('current'); page.set(0)">Current · {{ counts().current }}</button>
               <button type="button" class="filter" [class.on]="view() === 'archived'" [attr.aria-pressed]="view() === 'archived'" (click)="view.set('archived'); page.set(0)">Archived · {{ counts().archived }}</button>
             </div>
-          } @else {
+          } @else if (rows() || !failure()) {
             <span class="rhint">{{ rows() === null ? 'Reading…' : rows()!.length + (more() ? '+' : '') + (rows()!.length === 1 && !more() ? ' operation' : ' operations') }}</span>
           }
+          <!-- P3-7 (26 Dec 2026): what a colleague started or closed meanwhile comes in from here. -->
+          <app-as-of [at]="readAt()" [busy]="reading()" label="Refresh the operations" (again)="load()" />
         </div>
+        @if (failure()) {
+          <div class="rnote bad racts" role="alert"><span>{{ failure() }}</span><span class="sp"></span><button type="button" class="btn small" (click)="load()">Try again</button></div>
+        }
         @if (eventId()) {
           <p class="rnote" role="status">Operations for {{ eventName() }}. <button type="button" class="rlink" (click)="showAll()">Show all operations</button></p>
         }
         @if (done()) {
           <p class="rnote" role="status">{{ done() }}</p>
         }
-        @if (programsFailed()) {
+        <!-- One problem, one message: when the list could not be read either, its own Try again reads both. -->
+        @if (failure()) {
+        } @else if (programsFrom(); as from) {
+          <p class="rnote warn" role="status">What families get could not be read again.{{ from }}
+            <button type="button" class="rlink" (click)="readPrograms()">Try again</button></p>
+        } @else if (programsFailed()) {
           <!-- 25 Dec 2026: after a failed read every row said "None now" and New operation was gone without a word. -->
           <p class="rnote warn" role="status">The relief programs could not all be read, so this list can’t show everything families get.{{ catalogue() && !mayStart() ? ' A new operation can’t be started yet.' : '' }}
             <button type="button" class="rlink" (click)="readPrograms()">Try again</button></p>
@@ -222,7 +235,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                         }
                       </td>
                       @if (archiveOn()) {
-                        <td class="num one" data-label="Handed out">{{ handedText(c.id) }}</td>
+                        <td class="num one" data-label="Handed out">{{ handedText(c.id) }}@if (handedFrom(c.id); as from) { <small class="sub">as of {{ from }}</small> }</td>
                       }
                       <td data-label="Status">
                         @let st = statusOf(c);
@@ -248,7 +261,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
             <app-pager [total]="listed().length" [(page)]="page" />
           } @else if (archiveOn() && view() === 'archived') {
             <p class="rhint">{{ ownOnly() ? 'No archived operation of your relief office.' : 'No archived operations.' }}</p>
-          } @else if (!error()) {
+          } @else {
             <!-- Beginner-clear pass (22 Dec 2026): the empty list says the one next thing, with its button. -->
             <div class="racts">
               <p class="rhint">{{ emptyText() }}</p>
@@ -354,7 +367,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
     .ops td.name{min-width:14rem;text-wrap:balance}.ops .one{white-space:nowrap}.ops .sub{display:block;margin-top:var(--s-0);color:var(--muted);font-size:var(--fs-xs)}
     .ops td.gets{min-width:9rem}.ops .g{display:block}.ops .g+.g{margin-top:var(--s-1)}.ops .none{color:var(--muted)}
     .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:500;color:var(--ink)}
-    .req{color:var(--rose);margin-left:var(--s-0)}
+    .req{color:var(--rose);margin-left:var(--s-0)}.rtitle app-as-of{margin-left:auto}
     .stuck{display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.stuck p,.stuck ul{margin:0}.stuck ul{padding-left:var(--s-4)}
     .rcheck{display:flex;align-items:center;gap:var(--s-2)}.warnline{font-size:var(--fs-sm);color:var(--gold-800)}
     /* On a phone an operation is a short card, not a table to scroll sideways (25 Dec 2026). */
@@ -395,6 +408,8 @@ export class ReliefOperationsPage {
   protected readonly noneText = computed(() =>
     !this.current.rows() ? 'Reading…' : this.programsFailed() ? 'Could not be read' : this.ownOnly() ? 'None you can see' : 'None now',
   );
+  /** P3-7 (26 Dec 2026): what families get stays when it can't be read again; '' while it is as new as the list. */
+  protected readonly programsFrom = computed(() => (this.current.stale?.() ? shownFrom(this.current.shownAt()) : ''));
   protected readPrograms() {
     void this.current.load(true);
   }
@@ -421,7 +436,14 @@ export class ReliefOperationsPage {
       own + ' Another office may have one.' + (!this.mayStart() && this.startKnown() ? ' If not, ask the Super Admin to start one.' : '')
     );
   });
+  /** The operations read last; null until the first answer. P3-7: they stay while they are read again and when that fails. */
   readonly rows = signal<ReliefCycle[] | null>(null);
+  readonly readAt = signal('');
+  readonly reading = signal(false);
+  private readonly readError = signal('');
+  /** Why the operations could not be read, and from when those still listed are. */
+  readonly failure = computed(() => (this.readError() ? this.readError() + shownFrom(this.readAt()) : ''));
+  private run = 0;
   readonly more = signal(false);
   readonly page = signal(0);
   /** Archived operations (22 Dec 2026): shown only when the server can archive. Current is every other operation. */
@@ -444,6 +466,8 @@ export class ReliefOperationsPage {
   /** Handed out, by operation, for the operations shown (counted on a server that names each request's operation). */
   readonly handed = signal<ReadonlyMap<string, HandedOut>>(new Map());
   private counting: AbortController | null = null;
+  /** The operations counted, or being counted, since the list was last read. */
+  private readonly asked = new Set<string>();
   /** What the last archive or bring back did, in words. */
   readonly done = signal('');
   readonly busy = signal(false);
@@ -451,6 +475,8 @@ export class ReliefOperationsPage {
   /** Why a ?close= link opened no close form (edge matrix N23). */
   readonly closeNote = signal('');
   private askChecked = false;
+  /** The ?close= link opened its form, so a later Refresh doesn't open it again after Keep it open. */
+  private askOpened = false;
   readonly closing = signal<ReliefCycle | null>(null);
   readonly impact = signal<ReliefCloseImpact | null>(null);
   readonly reason = signal('');
@@ -528,24 +554,35 @@ export class ReliefOperationsPage {
   protected handedText(id: string) {
     return handedOutText(this.handed().get(id));
   }
+  /** From when a count is that could not be made again; '' for one as new as the list. */
+  protected handedFrom(id: string) {
+    const h = this.handed().get(id);
+    return typeof h === 'object' && h.old ? dayTime(h.at) : '';
+  }
   /**
-   * Counts Handed out for the operations not counted yet. A draft takes no requests: none. Live run X6 (25 Dec 2026):
+   * Counts Handed out for the operations not counted since the list was read; a number counted before stays until its
+   * new one is there, and when it can't be counted again. A draft takes no requests: none. Live run X6 (25 Dec 2026):
    * every row said "Counting…" for 10 to 12 seconds, because the rows were asked two at a time. Six are asked side by
    * side (as many as a browser keeps open to one server), top row first, and each figure shows when its own count ends.
    */
   private async countHanded(list: ReliefCycle[]) {
     const signal = (this.counting ??= new AbortController()).signal,
-      todo = list.filter((c) => !this.handed().has(c.id));
+      todo = list.filter((c) => !this.asked.has(c.id));
     if (!todo.length) return;
     const set = (id: string, h: HandedOut) => !signal.aborted && this.handed.update((m) => new Map(m).set(id, h));
-    for (const c of todo) set(c.id, c.draft ? { n: 0, more: false } : 'reading');
+    for (const c of todo) {
+      this.asked.add(c.id);
+      if (c.draft) set(c.id, { n: 0, more: false });
+      else if (typeof this.handed().get(c.id) !== 'object') set(c.id, 'reading');
+    }
     const queue = todo.filter((c) => !c.draft);
     const worker = async () => {
       for (let c = queue.shift(); c; c = queue.shift()) {
         try {
-          set(c.id, await countHandedOut(this.intakes, c.id, signal));
+          set(c.id, { ...(await countHandedOut(this.intakes, c.id, signal)), at: new Date().toISOString() });
         } catch {
-          set(c.id, 'failed');
+          const was = this.handed().get(c.id);
+          set(c.id, typeof was === 'object' && was.at ? { ...was, old: true } : 'failed');
         }
       }
     };
@@ -578,11 +615,10 @@ export class ReliefOperationsPage {
     return n.programs.map((p) => p.label).join(', ') || 'none';
   }
   async load() {
+    const run = ++this.run;
     this.error.set('');
-    // Read again: Handed out is counted afresh for the rows shown.
-    this.counting?.abort();
-    this.counting = null;
-    this.handed.set(new Map());
+    this.readError.set('');
+    this.reading.set(true);
     void this.current.load(true);
     try {
       const out: ReliefCycle[] = [];
@@ -595,10 +631,16 @@ export class ReliefOperationsPage {
         if (!cursor) break;
         more = i === 3;
       }
+      if (run !== this.run) return;
       // Open operations first, then the newest.
       out.sort((a, b) => Number(this.isOpen(b)) - Number(this.isOpen(a)) || b.opens_at.localeCompare(a.opens_at));
+      // Read again: Handed out is counted afresh for the rows shown.
+      this.counting?.abort();
+      this.counting = null;
+      this.asked.clear();
       this.rows.set(out);
       this.more.set(more);
+      this.readAt.set(new Date().toISOString());
       const ask = this.askClose ? out.find((c) => c.id === this.askClose && this.isOpen(c)) : undefined;
       // Edge matrix N23 (24 Dec 2026): a close link for an operation that is closed already, or not in the list, says so once.
       if (this.askClose && !this.askChecked) {
@@ -608,13 +650,21 @@ export class ReliefOperationsPage {
         else if (!row && !more)
           this.closeNote.set('That relief operation isn’t in the list. It may have been removed, or the link may be wrong.');
       }
-      if (ask && this.catalogue() && !this.closing()) {
+      if (ask && !this.askOpened && this.catalogue() && !this.closing()) {
+        this.askOpened = true;
         this.page.set(Math.floor(out.indexOf(ask) / 10));
         void this.startClose(ask);
       }
     } catch (e) {
-      this.rows.set([]);
-      this.error.set(describeError(e));
+      if (run !== this.run) return;
+      // Not allowed to see them any more: nothing older stays on the screen.
+      if (isRefused(e)) {
+        this.rows.set(null);
+        this.readAt.set('');
+      }
+      this.readError.set(describeError(e));
+    } finally {
+      if (run === this.run) this.reading.set(false);
     }
   }
   /** Review of the leave questions (25 Dec 2026): a typed reason, or a tick given, isn't lost to the side menu or Back. */

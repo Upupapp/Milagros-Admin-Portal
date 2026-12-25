@@ -146,6 +146,36 @@ describe('D3 (25 Dec 2026): the answer belongs to the person it was read for, an
     expect(x.programs).toHaveBeenCalledTimes(3);
   });
 
+  it('P3-7 (26 Dec 2026): Refresh with no signal keeps the last full answer, says from when it is, and the next page asks again', async () => {
+    const x = setup(),
+      start = Date.now(),
+      now = vi.spyOn(Date, 'now').mockReturnValue(start);
+    await x.round.load();
+    expect([x.round.stale(), x.round.shownAt()]).toEqual([false, start]);
+    x.server.down = true;
+    now.mockReturnValue(start + 60_000);
+    await x.round.load(true);
+    expect([x.names(), x.round.complete(), x.round.stale(), x.round.shownAt()]).toEqual([['Sample operation A'], true, true, start]);
+    // The next relief page that opens doesn't take the kept answer for a new one.
+    x.server.down = false;
+    x.server.gives = 'Sample operation B';
+    await x.round.load();
+    expect([x.names(), x.round.stale(), x.round.shownAt()]).toEqual([['Sample operation B'], false, start + 60_000]);
+    // Another person never gets the kept answer.
+    x.server.down = true;
+    x.person.set({ id: 'second' });
+    await x.round.load(true);
+    expect([x.names(), x.round.complete(), x.round.stale(), x.round.shownAt()]).toEqual([[], false, false, null]);
+  });
+
+  it('P3-7: after a program was moved to another operation the older answer is not kept when the read fails', async () => {
+    const x = setup();
+    await x.round.load();
+    x.server.down = true;
+    await x.round.load(true, true);
+    expect([x.names(), x.round.complete(), x.round.stale()]).toEqual([[], false, false]);
+  });
+
   it('asks again at once after a read that failed, so "Now giving" isn’t gone for five minutes', async () => {
     const x = setup();
     x.server.down = true;

@@ -113,6 +113,8 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       superAdmin?: boolean;
       /** Every relief program was read (as CurrentRound says it); false after a failed read. */
       complete?: boolean;
+      /** No signal when the page opens. */
+      down?: boolean;
     } = {},
   ) {
     const me = { ...who, superAdmin: !!opts.superAdmin };
@@ -120,11 +122,15 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       rows: signal<CurrentRoundRow[] | null>(opts.rows ?? []),
       summaries: signal(opts.summaries ?? []),
       complete: signal(opts.complete ?? true),
+      stale: signal(false),
+      shownAt: signal<number | null>(null),
       load: vi.fn().mockResolvedValue(undefined),
     };
     const intakesQueue = opts.queue ?? given({});
+    const cycles = vi.fn(async () => ({ items, next_cursor: null as string | null }));
+    if (opts.down) cycles.mockRejectedValue(new ApiError(0, 'NETWORK', 'lost'));
     const api = {
-      cycles: vi.fn().mockResolvedValue({ items, next_cursor: null }),
+      cycles,
       archiveCycle: vi.fn(async (id: string, b: { expected_version: number }, on: boolean) => ({
         ...items.find((c) => c.id === id)!,
         version: b.expected_version + 1,
@@ -132,6 +138,9 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
         status: on ? 'archived' : 'closed',
       })),
     };
+    // Nobody is affected by closing an operation, unless a test says so.
+    const nobody = { open: true, programs: [], approved: 0, under_review: 0, waiting: 0, server_time: '' };
+    Object.assign(api, { closeImpact: vi.fn(async (id: string) => ({ cycle_id: id, ...nobody })) });
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -151,7 +160,7 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       return el.textContent ?? '';
     };
     await until(
-      () => fixture.componentInstance.rows() !== null,
+      () => fixture.componentInstance.rows() !== null || !!fixture.componentInstance.failure(),
       () => render(),
     );
     render();
@@ -688,6 +697,92 @@ describe('Archived operations on the Operations list (22 Dec 2026)', () => {
       ends.get(op(n).id)!(n);
     }
     await see(() => others.every((n) => cell(n) === String(n)));
+  });
+
+  describe('P3-7 (26 Dec 2026): Refresh', () => {
+    type Page = Awaited<ReturnType<typeof setup>>;
+    const now = { archived_at: null, status: 'open' as const };
+    const again = (x: Page) => x.el.querySelector<HTMLButtonElement>('[aria-label="Refresh the operations"]');
+    const names = (x: Page) => [...x.el.querySelectorAll('.oplink')].map((a) => a.textContent!.trim());
+    const counts = (x: Page) => [...x.el.querySelectorAll('tbody tr')].map((tr) => tr.querySelectorAll('td')[2]!.textContent!.trim());
+    const tries = (x: Page) => [...x.el.querySelectorAll('button')].filter((b) => b.textContent!.trim() === 'Try again');
+    const see = (x: Page, ready: () => boolean) => until(ready, () => x.render());
+    const lost = new ApiError(0, 'NETWORK', 'lost');
+
+    it('brings in what a colleague started; with no signal the list and its numbers stay, with their time and one Try again', async () => {
+      const byOp: Record<string, number> = { [op(1).id]: 3 };
+      const x = await setup([op(1, now)], { queue: given(byOp), rows: [row('tulong_food', op(1).id)] });
+      await see(x, () => counts(x)[0] === '3');
+      expect(x.render()).toMatch(/As of \d{1,2}:\d\d [AP]M/);
+      byOp[op(1).id] = 4;
+      x.api.cycles.mockResolvedValue({ items: [op(1, now), op(2, now)], next_cursor: null });
+      again(x)!.click();
+      // The number counted before stands until the new one is there.
+      expect(x.render()).not.toContain('Counting…');
+      expect(counts(x)).toEqual(['3']);
+      await see(x, () => names(x).length === 2 && counts(x)[1] === '4' && counts(x)[0] === '0');
+      x.api.cycles.mockRejectedValue(lost);
+      again(x)!.click();
+      await see(x, () => tries(x).length > 0);
+      expect(names(x)).toEqual(['Sample operation 2', 'Sample operation 1']);
+      expect(counts(x)).toEqual(['0', '4']);
+      expect(x.el.querySelectorAll('td.gets')[1]!.textContent).toContain('tulong_food');
+      expect(x.el.querySelector('.rnote.bad')!.textContent).toMatch(/What you see is from .+ [AP]M\./);
+      expect(tries(x)).toHaveLength(1);
+      x.api.cycles.mockResolvedValue({ items: [op(2, now)], next_cursor: null });
+      tries(x)[0]!.click();
+      await see(x, () => names(x).length === 1);
+      expect(tries(x)).toHaveLength(0);
+    });
+
+    it('a first read that fails says why, and never that there is no operation', async () => {
+      const x = await setup([op(1, now)], { down: true });
+      const text = x.render();
+      expect(tries(x)).toHaveLength(1);
+      expect(text).not.toMatch(/Reading…|\d operations?|No operation|What you see is from/);
+      expect(again(x)).toBeNull();
+      x.api.cycles.mockResolvedValue({ items: [op(1, now)], next_cursor: null });
+      tries(x)[0]!.click();
+      await see(x, () => names(x).length === 1);
+      expect(again(x)).not.toBeNull();
+    });
+
+    it('a number that can’t be counted again stays, with the time it was counted', async () => {
+      const fail: string[] = [];
+      const x = await setup([op(1, now)], { queue: given({ [op(1).id]: 3 }, fail) });
+      await see(x, () => counts(x)[0] === '3');
+      fail.push(op(1).id);
+      again(x)!.click();
+      await see(x, () => counts(x)[0] !== '3');
+      expect(counts(x)[0]).toMatch(/^3\s*as of \d{1,2} \w{3}, \d{1,2}:\d\d [AP]M$/);
+      fail.pop();
+      again(x)!.click();
+      await see(x, () => counts(x)[0] === '3');
+    });
+
+    it('what families get says from when it is when only that can’t be read again', async () => {
+      const x = await setup([op(1, now)], { rows: [row('tulong_food', op(1).id)] });
+      x.current.shownAt.set(Date.parse('2026-12-26T07:42:00Z'));
+      x.current.stale.set(true);
+      expect(x.render()).toMatch(/What families get could not be read again\. What you see is from 26 Dec.*, 3:42 PM\./);
+      expect(x.el.querySelector('td.gets')!.textContent).toContain('tulong_food');
+      // The list fails too: one message, whose Try again reads both.
+      x.api.cycles.mockRejectedValue(lost);
+      again(x)!.click();
+      await see(x, () => !!x.el.querySelector('.rnote.bad'));
+      expect(x.render()).not.toContain('What families get could not be read again');
+      expect(tries(x)).toHaveLength(1);
+    });
+
+    it('a link that opened the close form doesn’t open it again after Keep it open', async () => {
+      const x = await setup([op(1, now)], { close: op(1).id });
+      await see(x, () => !!x.page.closing());
+      x.button('Keep it open')!.click();
+      x.render();
+      again(x)!.click();
+      await see(x, () => again(x)?.disabled === false);
+      expect(x.page.closing()).toBeNull();
+    });
   });
 
   it('leaving with a typed reason asks first; Keep it open and an untouched card ask nothing (25 Dec 2026)', async () => {

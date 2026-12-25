@@ -327,7 +327,8 @@ describe('New relief operation with no relief program yet (19 Dec 2026)', () => 
     });
     await page.start();
     const text = render();
-    expect(current.load).toHaveBeenCalledWith(true);
+    // Where the programs give relief was just changed, so an older answer is not kept when this read fails.
+    expect(current.load).toHaveBeenCalledWith(true, true);
     expect(text).toContain('Operation started: ');
     expect(text).not.toContain('Starting a relief operation needs');
   });
@@ -1219,7 +1220,8 @@ describe('Matrix S S7.11 (25 Dec 2026): a start left part way never leaves a pro
     expect(save).not.toHaveBeenCalled();
     expect(publish).toHaveBeenCalledWith(3, 2, HASH);
     expect(page.done()).toMatchObject({ id: 'round-new', programs: 'Food / Relief Assistance', draft: false });
-    expect(current.load).toHaveBeenCalledWith(true);
+    // Where the programs give relief was just changed, so an older answer is not kept when this read fails.
+    expect(current.load).toHaveBeenCalledWith(true, true);
     expect(doneWhenRead).toMatchObject({ id: 'round-new' });
   });
 

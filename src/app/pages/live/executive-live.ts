@@ -6,7 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, can, canOpenSub } from '../../core/access';
 import { ApiClient, ApiError, FieldLabels, describeError } from '../../core/api-client';
 import { Clock } from '../../core/clock';
-import { ManilaPipe, dateTime, fmtDate, manilaDay } from '../../core/dates';
+import { ManilaPipe, dateTime, fmtDate, manilaDay, shownFrom } from '../../core/dates';
 import { DidNote } from '../../core/did-note';
 import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
 import {
@@ -44,6 +44,7 @@ import { Icon } from '../../core/ui';
 import { ServerClock } from '../../core/server-clock';
 import { revealRefusals } from '../reveal-alert';
 import { PlainRecord } from '../plain-record';
+import { AsOf } from './live-bits';
 import { OfficeAssignmentHint } from './office-access';
 import { ActionMenu, REPORTS_LIBRARY, ReportPop, ReportsHead, Squares, Steps } from './report-kit';
 
@@ -126,6 +127,7 @@ export function reportFileName(kindLabel: string, disaster: string | null | unde
 @Component({
   selector: 'app-live-executive',
   imports: [
+    AsOf,
     ReportsHead,
     ReportPop,
     ActionMenu,
@@ -193,6 +195,24 @@ export class LiveExecutivePage {
    * page emptied itself, with a Try again that never helped and no box to choose another disaster.
    */
   readonly listRefused = signal(false);
+  /** P3-7 (26 Dec 2026): when the reports on the cards were read; '' until the disaster's list was. */
+  readonly listAt = signal('');
+  /** Why the saved reports could not be read, and from when those still on the cards are. */
+  readonly listFailure = signal('');
+  /** Which disaster, offices and barangays the cards are of. */
+  private listFor = '';
+  /** The after-action report whose improvements are counted, and when that and the SitReps were read. */
+  private countsOf = '';
+  private countsAt = '';
+  private sitrepsAt = '';
+  /** What a card with no report says: "none" only when the list was read. */
+  readonly noReport = computed(() =>
+    this.busy() && !this.listAt()
+      ? 'Loading…'
+      : this.listRefused() || (this.listFailure() && !this.listAt())
+        ? 'Not shown'
+        : 'No report yet',
+  );
   readonly listSay = computed(() =>
     this.listRefused()
       ? 'One of this disaster’s saved reports can’t be opened with your access, so ' +
@@ -497,11 +517,8 @@ export class LiveExecutivePage {
     this.params.set(initialParams(this.serverClock.now()));
     this.knowledgeMode.set('current');
     this.report.set(null);
-    this.reports.set([]);
-    this.moreReports.set(false);
-    this.listRefused.set(false);
+    this.clearLibrary();
     this.scope.set(null);
-    this.counts.set(null);
     this.pop.set('');
     this.opening = '';
     this.comparison.set(null);
@@ -722,7 +739,6 @@ export class LiveExecutivePage {
   }
   private setScope(change: Partial<Scope>) {
     this.scope.update((s) => (s ? { ...s, ...change } : s));
-    this.reports.set([]);
     void this.loadLibrary();
     this.show(this.queryId(), true);
   }
@@ -792,23 +808,38 @@ export class LiveExecutivePage {
       if (!live()) return;
       const all = (it.sitrep?.reports ?? []).filter((r) => r.kind === 'sitrep');
       this.sitreps.set([...all].sort((a, b) => b.number - a.number));
+      this.sitrepsAt = new Date().toISOString();
     } catch {
-      // Left out; nothing else on the page depends on it.
+      // Left out when it was never read; nothing else on the page depends on it.
+      if (live() && this.sitreps().length && !this.listFailure())
+        this.listFailure.set('The disaster’s SitReps could not be read again.' + shownFrom(this.sitrepsAt));
     }
   }
-  async loadLibrary(keepError = false) {
-    const s = this.scope(),
-      sequence = ++this.listSequence,
-      epoch = this.epoch,
-      live = () => epoch === this.epoch && sequence === this.listSequence;
+  private clearLibrary() {
+    this.reports.set([]);
     this.moreReports.set(false);
     this.listRefused.set(false);
     this.counts.set(null);
     this.sitreps.set([]);
-    if (!s?.event_id || !s.office_ids.length || !s.barangay_ids.length) {
-      this.reports.set([]);
-      return;
-    }
+    this.listAt.set('');
+    this.listFailure.set('');
+    this.listFor = '';
+    this.countsOf = '';
+  }
+  /**
+   * Reads the disaster's saved reports. P3-7 (26 Dec 2026): the cards stay while they are read again and when that fails;
+   * those of another disaster, office or barangay go at once.
+   */
+  async loadLibrary(keepError = false) {
+    const s = this.scope(),
+      key = JSON.stringify(s),
+      sequence = ++this.listSequence,
+      epoch = this.epoch,
+      live = () => epoch === this.epoch && sequence === this.listSequence;
+    if (key !== this.listFor) this.clearLibrary();
+    this.listFailure.set('');
+    if (!s?.event_id || !s.office_ids.length || !s.barangay_ids.length) return this.clearLibrary();
+    this.listFor = key;
     void this.loadSitreps(s.event_id, live);
     this.busy.set(true);
     const all: ExecutiveReport[] = [],
@@ -827,6 +858,8 @@ export class LiveExecutivePage {
       }
       list();
       this.moreReports.set(!!cursor);
+      this.listRefused.set(false);
+      this.listAt.set(new Date().toISOString());
       if (!keepError) this.error.set('');
       await this.countPlans(live);
     } catch (e) {
@@ -834,23 +867,33 @@ export class LiveExecutivePage {
       if (!live()) return;
       if (locked) {
         list();
+        this.moreReports.set(false);
         this.listRefused.set(true);
+        this.listAt.set(new Date().toISOString());
         if (!keepError) this.error.set('');
-      } else this.handle(e);
+      } else if (e instanceof ApiError && [401, 403].includes(e.status)) this.handle(e);
+      else this.listFailure.set(describeError(e) + shownFrom(this.listAt()));
     } finally {
       if (live()) this.busy.set(false);
     }
   }
-  /** How many improvements of the latest after-action report are open. A failed read leaves the card without a figure. */
+  /**
+   * How many improvements of the latest after-action report are open. When they can't be counted, the card says "–"; one
+   * counted before keeps its figure, and the page says from when that is.
+   */
   private async countPlans(live: () => boolean) {
     const latest = this.ofKind('afteraction')[0];
+    if (latest?.id !== this.countsOf) this.counts.set(null);
     if (!latest) return;
     try {
       const { items } = await this.api.improvements(latest.id, undefined, this.controller?.signal);
       const done = items.filter((p) => p.stage === 'completed').length;
-      if (live()) this.counts.set({ open: items.length - done, done });
+      if (!live()) return;
+      this.counts.set({ open: items.length - done, done });
+      this.countsOf = latest.id;
+      this.countsAt = new Date().toISOString();
     } catch {
-      /* The card says "–". */
+      if (live() && this.counts()) this.listFailure.set('The improvements could not be counted again.' + shownFrom(this.countsAt));
     }
   }
   async generate() {
