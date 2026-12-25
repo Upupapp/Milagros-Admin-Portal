@@ -4608,6 +4608,20 @@ export class LiveCommandPage {
         a === b || (!!a && !!b && a.id === b.id && a.barangay_id === b.barangay_id && a.type === b.type && a.created_at === b.created_at),
     },
   );
+  /**
+   * CMD-7 (25 Dec 2026): the call being taken, for the open reports that may tell of the same event already. Its time is
+   * fixed once barangay and type are chosen, so typing on never reads the list again.
+   */
+  readonly callSubject = computed<DupSubject | null>(
+    () => {
+      const barangay_id = this.barangayId(),
+        type = this.fields().type;
+      return this.view === 'intake' && barangay_id && !this.bundle()
+        ? { id: '', barangay_id, type, created_at: new Date(this.serverClock.now()).toISOString() }
+        : null;
+    },
+    { equal: (a, b) => a === b || (!!a && !!b && a.barangay_id === b.barangay_id && a.type === b.type) },
+  );
   /** FI-40 (24 Dec 2026): a report offered as possibly the same one: Duplicate, its number in the box, duplicates checked. */
   markDuplicate(ref: string) {
     this.setTriage('decision', 'duplicate');

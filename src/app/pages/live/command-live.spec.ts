@@ -3610,6 +3610,40 @@ describe('Round 5 boards 38 B and 39 A: staff intake in two columns, Sent to you
     expect(card.querySelector('summary .pill')).toBeNull();
     expect(foot.querySelector('.iwhy')).toBeNull();
   });
+  it('CMD-7 (25 Dec 2026): what is already in from the barangay shows under Add, and typing on doesn’t read it again', async () => {
+    const received_at = new Date(Date.now() - 12 * 60_000).toISOString(),
+      row = {
+        kind: 'command',
+        id: 'x',
+        ref: 'IR-2026-0012',
+        title: 'Sample',
+        type: 'flood',
+        barangay_id: 'b1',
+        phase: 'dispatched',
+        received_at,
+      },
+      list = vi.spyOn(IncidentRegisterApi.prototype, 'list').mockResolvedValue({ items: [row], next_cursor: null } as never);
+    const { el, page, fixture } = await render('intake'),
+      dup = () => el.querySelector('details.intake .pdup');
+    page.setFields({ ...page.fields(), type: 'flood' });
+    await until(
+      () => !!dup()?.textContent?.includes('IR-2026-0012'),
+      () => fixture.detectChanges(),
+    );
+    expect(dup()!.textContent).toContain('12 minutes ago · Dispatched');
+    // After Add and outside its form, so the button never moves when the list comes in.
+    const add = el.querySelector('.ifoot button.primary')!;
+    expect(add.compareDocumentPosition(dup()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(dup()!.closest('fieldset')).toBeNull();
+    const reads = list.mock.calls.length;
+    page.setFields({ ...page.fields(), title: 'Sample: water at the chapel' });
+    fixture.detectChanges();
+    expect(list.mock.calls.length).toBe(reads);
+    // No barangay chosen: nothing to compare with yet.
+    page.barangayId.set('');
+    fixture.detectChanges();
+    expect(dup()).toBeNull();
+  });
   it('asks for the reference ID and its source when an identity link is chosen', async () => {
     const { el, page, fixture } = await render('intake');
     page.setFields({ ...page.fields(), relation: { kind: 'household', reported_id: '', source: '' } });

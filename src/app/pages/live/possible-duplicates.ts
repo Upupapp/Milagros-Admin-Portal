@@ -1,6 +1,6 @@
-import { Component, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, booleanAttribute, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { describeError } from '../../core/api-client';
+import { ApiError, describeError } from '../../core/api-client';
 import { manilaDay } from '../../core/dates';
 import { IncidentRegisterApi, RegisterItem, recordRoute, statusLabel, typeLabel } from '../../core/incident-register-api';
 
@@ -8,6 +8,8 @@ import { IncidentRegisterApi, RegisterItem, recordRoute, statusLabel, typeLabel 
 export const DUP_WINDOW_MS = 12 * 3_600_000;
 /** The most reports read from the register for one check. */
 const DUP_READ = 50;
+/** On the phone form: how many are listed before "Show more". */
+const CALL_ROWS = 5;
 /** Types that often describe one event: a call for help may be the same as a rescue. "Other" may be anything. */
 const KIN: Record<string, string> = { sos: 'help', rescue: 'help' };
 
@@ -35,25 +37,38 @@ export function possibleDuplicates(c: DupSubject, items: RegisterItem[]): Regist
     .sort((a, b) => gap(a) - gap(b));
 }
 
-/** "40 minutes before this one", "2 hours after this one", "at the same time". */
-export function gapWords(other: string, mine: string) {
+/** The steps in which a report still takes what a new caller says. */
+const TAKES_FACTS = ['received', 'validated', 'dispatched', 'responding'];
+/** CMD-7 (25 Dec 2026): offered to whoever takes a call: not over yet, and not itself a repeat of another report. */
+export function takesFacts(x: Pick<RegisterItem, 'phase' | 'decision'>) {
+  return TAKES_FACTS.includes(x.phase ?? '') && x.decision !== 'duplicate';
+}
+
+/** "40 minutes before this one", "2 hours after this one", "at the same time"; during a call "40 minutes ago", "just now". */
+export function gapWords(other: string, mine: string, call = false) {
   const d = Date.parse(other) - Date.parse(mine),
     min = Math.round(Math.abs(d) / 60_000);
+  if (call && (min < 1 || d > 0)) return 'just now';
   if (min < 1) return 'at the same time';
   const size =
     min < 60 ? min + (min === 1 ? ' minute' : ' minutes') : Math.round(min / 60) + (Math.round(min / 60) === 1 ? ' hour' : ' hours');
-  return size + (d < 0 ? ' before this one' : ' after this one');
+  return size + (call ? ' ago' : d < 0 ? ' before this one' : ' after this one');
 }
 
 /**
  * FI-40 (24 Dec 2026): while a report is checked, the reports it may repeat: same barangay, a similar type, received
  * within 12 hours of it. Each opens in a new tab (the review stays as typed) and "It repeats this one" fills the
  * duplicate box. Read from the incident register (`GET /staff/incident-register`), which the duplicate box already uses.
+ *
+ * CMD-7 (25 Dec 2026): with `call` it stands under the phone form, where five people can call about one flood: the open
+ * reports only, as links, with what to do instead of adding it again. Nothing is marked there, and someone who may not
+ * read the list doesn't see it.
  */
 @Component({
   selector: 'app-possible-duplicates',
   imports: [RouterLink],
   template: `
+    @if (!refused()) {
     <section class="pdup" aria-labelledby="pdup-h">
       <h3 id="pdup-h">Reports that may be the same</h3>
       @if (loading()) {
@@ -61,25 +76,33 @@ export function gapWords(other: string, mine: string) {
       } @else if (error()) {
         <p class="muted" role="status">Reports like this one could not be checked: {{ error() }} <button type="button" class="btn small" (click)="load()">Try again</button></p>
       } @else if (!rows().length) {
-        <p class="muted" role="status">No other report of this kind from {{ barangay() || 'this barangay' }} came in within 12 hours of this one.</p>
+        <p class="muted" role="status">
+          @if (call()) { No open report of this kind from {{ barangay() || 'this barangay' }} in the last 12 hours. }
+          @else { No other report of this kind from {{ barangay() || 'this barangay' }} came in within 12 hours of this one. }
+        </p>
       } @else {
+        @if (call()) { <p role="status">If it is the same event, don’t add it again. Open that report and add the new facts there.</p> }
         <ul>
-          @for (x of rows(); track x.id) {
+          @for (x of shown(); track x.id) {
             <li>
               <span class="pd">
                 <a [routerLink]="route(x)" target="_blank" rel="noopener" [attr.aria-label]="'Open ' + x.ref + ' in a new tab'">{{ x.ref }}</a>
                 · {{ typeLabel(x.type) }} · {{ x.title }}
                 <small>{{ gapWords(x.received_at) }} · {{ statusLabel(x) }}</small>
               </span>
+              @if (!call()) {
               <button type="button" class="btn small" [class.on]="picked() === x.ref" [attr.aria-pressed]="picked() === x.ref" (click)="pick.emit(x.ref)">
                 {{ picked() === x.ref ? 'Marked as the one it repeats' : 'It repeats this one' }}
               </button>
+              }
             </li>
           }
         </ul>
-        @if (more()) { <p class="muted">Only the {{ readMax }} closest reports were read.</p> }
+        @if (shown().length < rows().length) { <button type="button" class="btn small" (click)="all.set(true)">Show {{ rows().length - shown().length }} more</button> }
       }
+      @if (more() && !loading() && !error()) { <p class="muted">Only the {{ readMax }} {{ call() ? 'newest' : 'closest' }} reports were read.</p> }
     </section>
+    }
   `,
   styles: `
     .pdup { display: grid; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--paper); }
@@ -90,6 +113,7 @@ export function gapWords(other: string, mine: string) {
     .pdup .pd { min-width: 0; flex: 1 1 18rem; }
     .pdup .pd a { font-weight: 500; }
     .pdup small { display: block; color: var(--muted); font-size: var(--fs-xs); }
+    .pdup > .btn { justify-self: start; }
     .pdup .btn.on { border-color: var(--brand-600); color: var(--brand-800); }
   `,
 })
@@ -101,10 +125,16 @@ export class PossibleDuplicates {
   readonly barangay = input('');
   /** The report number already in the duplicate box. */
   readonly picked = input('');
+  /** Under the phone form: the report is not saved yet, so there is nothing to mark. */
+  readonly call = input(false, { transform: booleanAttribute });
   /** The report number chosen as the one this report repeats. */
   readonly pick = output<string>();
 
   protected readonly rows = signal<RegisterItem[]>([]);
+  protected readonly all = signal(false);
+  protected readonly shown = computed(() => (this.call() && !this.all() ? this.rows().slice(0, CALL_ROWS) : this.rows()));
+  /** During a call: this person may not read the list, so a "Try again" can't help. */
+  protected readonly refused = signal(false);
   protected readonly loading = signal(false);
   protected readonly error = signal('');
   protected readonly more = signal(false);
@@ -123,12 +153,13 @@ export class PossibleDuplicates {
   }
 
   protected gapWords(at: string) {
-    return gapWords(at, this.subject().created_at);
+    return gapWords(at, this.subject().created_at, this.call());
   }
 
   async load(s: DupSubject = this.subject()) {
     this.abort?.abort();
-    const ctl = (this.abort = new AbortController());
+    const ctl = (this.abort = new AbortController()),
+      call = this.call();
     this.loading.set(true);
     this.error.set('');
     const at = Date.parse(s.created_at);
@@ -138,17 +169,25 @@ export class PossibleDuplicates {
           barangay_id: s.barangay_id,
           from: manilaDay(at - DUP_WINDOW_MS),
           to: manilaDay(Math.min(Date.now(), at + DUP_WINDOW_MS)),
+          ...(call ? { open_only: 'true' as const } : {}),
         },
         null,
         DUP_READ,
         ctl.signal,
       );
       if (ctl.signal.aborted) return;
-      this.rows.set(possibleDuplicates(s, page.items));
+      // Reports this person may not read come back as an empty list: that is not "no report".
+      const command = page.sources?.command;
+      if (command?.status === 'denied') throw new ApiError(403, command.reasons[0] ?? 'NO_ACCESS', '');
+      const found = possibleDuplicates(s, page.items);
+      this.rows.set(call ? found.filter(takesFacts) : found);
+      this.all.set(false);
       this.more.set(!!page.next_cursor);
+      this.refused.set(false);
     } catch (e) {
       if (ctl.signal.aborted) return;
       this.rows.set([]);
+      this.refused.set(call && e instanceof ApiError && e.status === 403);
       this.error.set(describeError(e));
     } finally {
       if (!ctl.signal.aborted) this.loading.set(false);
