@@ -11,11 +11,10 @@ import type { PhysicalPending } from './relief-physical-pending';
 import { physicalAtoms, physicalKinds, physicalUnit, verifyPhysicalContext, verifyPhysicalOriginal } from './relief-physical-checks';
 import { operationDate, operationUUID, operationVersion, requireOperation, sameOperationValue } from './relief-operation-checks';
 import { exactDecimalEquivalent, exactDecimalValid } from './relief-stock-api';
-import { stockChoiceReservable } from './relief-stock-selection';
+import { batchExpired, stockChoiceReservable } from './relief-stock-selection';
 import { reliefReferenceValid } from './relief-qr';
 import { reliefQrReason } from './relief-qr-copy';
-import { reasonDetailTexts } from './relief-reason-text';
-import { manilaDay } from './dates';
+import { reasonDetailTexts, reasonText } from './relief-reason-text';
 import type * as T from './relief-physical-extension';
 
 type Transport = Pick<ReliefPhysicalApi, 'actor' | 'context' | 'stock' | 'history' | 'command' | 'original'>;
@@ -67,13 +66,14 @@ type StockRow = T.B2StockOptions['items'][number];
  */
 const stockRowBasis = (r: StockRow | undefined) =>
   r ? { ...r, selection_binding: null, lot_version: null, recorded_available: null } : null;
-/** Why the chosen batch can't be held any more, in plain words; '' while it can (A1). */
-function batchGone(row: StockRow | undefined): string {
-  if (row?.physical_operation.allowed) return '';
-  const why = row
-    ? [...new Set(row.physical_operation.reasons.flatMap((r) => reasonDetailTexts(r)))].join(' ') || "This batch can't be used right now."
-    : 'The batch you chose is no longer in the list.';
-  return why + ' Choose another batch to go on.';
+/** Why the chosen batch can't be held any more, in plain words; '' while it can (A1). `readAt` is when its list was read. */
+function batchGone(row: StockRow | undefined, readAt: string): string {
+  if (!row) return 'The batch you chose is no longer in the list. Choose another batch to go on.';
+  const expired = batchExpired(row, readAt);
+  if (row.physical_operation.allowed && !expired) return '';
+  const why = new Set(row.physical_operation.reasons.flatMap((r) => reasonDetailTexts(r)));
+  if (expired) why.add(reasonText('LOT_EXPIRED'));
+  return ([...why].join(' ') || "This batch can't be used right now.") + ' Choose another batch to go on.';
 }
 /**
  * Why the batch held for the family can't be released as it was reviewed, in plain words (A1); '' when the batch is not the
@@ -84,8 +84,8 @@ function heldBatchGone(before: T.B2Context, now: T.B2Context, changes: string[])
     lot = now.reservation?.lot;
   if (!was || !lot || now.reservation?.state !== 'active') return '';
   if (changes.some((part) => part !== 'the physical records' && part !== 'what you may record')) return '';
-  if (!now.capabilities.release.allowed && lot.expires_on && lot.expires_on < manilaDay(now.server_time))
-    return "The batch held for this family has expired, so it can't be released.";
+  if (batchExpired(lot, now.server_time))
+    return "The batch held for this family has expired, so it can't be released. Cancel the approved relief to free the stock; the family then needs a new request.";
   // Stock put back to Free is named with the rest: nothing was taken off then.
   const aside = (l: T.B2Lot) => (l.balance ? physicalAtoms(l.balance.quarantined, l.unit.precision) : 0n);
   if (aside(lot) > aside(was))
@@ -433,13 +433,17 @@ export class ReliefPhysicalModel {
       requireOperation(
         !!p &&
           !!r &&
-          stockChoiceReservable(r, {
-            id: c.current_claim.id,
-            version: c.current_claim.version,
-            item_id: c.approved.item_id,
-            quantity: c.approved.quantity,
-            unit: c.approved.unit,
-          }) &&
+          stockChoiceReservable(
+            r,
+            {
+              id: c.current_claim.id,
+              version: c.current_claim.version,
+              item_id: c.approved.item_id,
+              quantity: c.approved.quantity,
+              unit: c.approved.unit,
+            },
+            p.server_time,
+          ) &&
           r.expected_claim_version === c.current_claim.version &&
           body['selection_binding'] === r.selection_binding &&
           body['expected_lot_version'] === r.lot_version &&
@@ -519,7 +523,7 @@ export class ReliefPhysicalModel {
           stock = await this.findStock(fresh, f.lot_id, epoch);
           if (epoch !== this.epoch) return false;
           const row = stock?.items.find(same);
-          batch = batchGone(row);
+          batch = batchGone(row, stock?.server_time ?? fresh.server_time);
           if (!stock || !row || !sameOperationValue(stockRowBasis(row), stockRowBasis(reviewedStock?.items.find(same))))
             changes.push('the selected stock batch');
           else
@@ -532,7 +536,7 @@ export class ReliefPhysicalModel {
           next = { ...next, expected_lot_version: fresh.reservation?.lot.lot_version ?? null };
         this.context.set(fresh);
         this.earlier();
-        if (changes.length) {
+        if (batch || changes.length) {
           if (stock) this.options.set(stock);
           this.notSent = batch || `Changed since you reviewed it: ${changes.join(', ')}.`;
           this.error.set(

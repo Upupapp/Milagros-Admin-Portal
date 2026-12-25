@@ -110,8 +110,29 @@ describe('explicit physical stock selection presentation', () => {
       { unit: { ...unit, item_version: 2 } },
       { physical_operation: { allowed: false, reasons: [] } },
     ])
-      expect(stockChoiceReservable({ ...c.options[0], ...patch }, c.claim)).toBe(false);
-    expect(stockChoiceReservable({ ...c.options[0], recorded_available: '1' }, c.claim)).toBe(true);
+      expect(stockChoiceReservable({ ...c.options[0], ...patch }, c.claim, c.checked_at)).toBe(false);
+    expect(stockChoiceReservable({ ...c.options[0], recorded_available: '1' }, c.claim, c.checked_at)).toBe(true);
+  });
+  it('never offers a batch the morning after its last day, on a server that still goes by the day in UTC (25 Dec 2026)', async () => {
+    const c = context(),
+      row = { ...c.options[0], expiry_kind: 'known' as const, expires_on: '2026-12-25' };
+    // One minute to midnight in Milagros, then 6:30 the next morning, when it is still 25 December in UTC.
+    expect(stockChoiceReservable(row, c.claim, '2026-12-25T15:59:00.000Z')).toBe(true);
+    expect(stockChoiceReservable(row, c.claim, '2026-12-25T22:30:00.000Z')).toBe(false);
+    const { fixture, page } = await setup();
+    fixture.componentRef.setInput('context', { ...c, options: [row], checked_at: '2026-12-25T22:30:00.000Z' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    page.chooseWarehouse(id(6));
+    page.chooseLot(id(5));
+    page.reviewed.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.valid()).toBe(false);
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('expiry: 25 Dec 2026');
+    expect(text).toContain('This batch has expired. Choose another batch.');
+    expect(text).not.toContain('does not have enough stock');
   });
   it('preserves unsent selection/reference on changed stock but requires explicit adoption', async () => {
     const { fixture, page } = await setup();

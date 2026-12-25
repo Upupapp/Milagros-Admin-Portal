@@ -6,7 +6,7 @@ import { ManilaPipe, dateTime, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { ReliefStockSelector } from './relief-stock-selector';
 import type { StockSelectionIntent } from './relief-stock-selector';
-import { firstExpiryFirst, stockChoiceReservable } from '../core/relief-stock-selection';
+import { batchExpired, firstExpiryFirst, stockChoiceReservable } from '../core/relief-stock-selection';
 import type { PhysicalStockSelectionView } from '../core/relief-stock-selection';
 import { exactDecimalValid } from '../core/relief-stock-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../core/relief-time';
@@ -163,6 +163,11 @@ export class ReliefPhysicalEditor {
         }
       : null;
   });
+  /** The batch held for the family is past its date (25 Dec 2026): it can't be released, and the page says what can be done. */
+  readonly heldExpired = computed(() => {
+    const c = this.context();
+    return c.reservation?.state === 'active' && batchExpired(c.reservation.lot, c.server_time);
+  });
   readonly receiptValid = computed(() => {
     const c = this.context(),
       p = c.approved.unit.precision,
@@ -232,7 +237,7 @@ export class ReliefPhysicalEditor {
     if (k === 'resolve_variance') return !!c.receipt && c.variance?.state === 'follow_up_pending' && textValid(this.source());
     const at = reliefTimeFromPHT(this.occurredAt());
     if (!this.physical() || !textValid(this.source()) || !at || Date.parse(at) > stepLatest(c) || this.timeProblem()) return false;
-    if (k === 'release') return !!c.reservation && c.reservation.state === 'active' && !c.reservation.due;
+    if (k === 'release') return !!c.reservation && c.reservation.state === 'active' && !c.reservation.due && !this.heldExpired();
     if (k === 'deliver') return !!c.release;
     return (
       !!c.release &&
@@ -331,7 +336,7 @@ export class ReliefPhysicalEditor {
    */
   readonly handRows = computed(() => {
     const s = this.stock();
-    return s ? firstExpiryFirst(s.options.filter((r) => stockChoiceReservable(r, s.claim))) : [];
+    return s ? firstExpiryFirst(s.options.filter((r) => stockChoiceReservable(r, s.claim, s.checked_at))) : [];
   });
   private readonly handRow = computed(() => {
     const key = (r: { lot_id: string; warehouse: { id: string } }) => r.lot_id + '|' + r.warehouse.id;
@@ -538,7 +543,7 @@ export class ReliefPhysicalEditor {
       !sameOperationValue(p.actor, c.actor) ||
       !row ||
       !claim ||
-      !stockChoiceReservable(row, claim) ||
+      !stockChoiceReservable(row, claim, p.server_time) ||
       f.expected_intake_version !== c.intake.version ||
       f.expected_operation_version !== c.operation.version ||
       f.claim_id !== c.current_claim.id ||

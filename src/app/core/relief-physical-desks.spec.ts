@@ -31,9 +31,9 @@ const seen = (c: T.B2Context) => ({ physical_confirmed: true as const, occurred_
 /**
  * The server on a distribution day: several desks hand out from one batch, which is read live and moved by every hold and
  * every release. As the real one, it takes a step only with the exact numbers of that moment, and refuses anything else
- * with the proof that nothing was saved.
+ * with the proof that nothing was saved. `day` is the day it goes by for an expiry: Manila's, or UTC's on an older one.
  */
-function server(free: number, expires: string | null = null) {
+function server(free: number, expires: string | null = null, day: (at: string) => string = manilaDay) {
   const now = physicalFixture(),
     lot = { version: 2, onHand: free, held: 0, aside: 0 },
     saved: T.B2Kind[] = [],
@@ -46,7 +46,7 @@ function server(free: number, expires: string | null = null) {
       available: kg(lot.onHand - lot.held - lot.aside),
     }),
     expiry = { expiry_kind: expires ? ('known' as const) : ('not_applicable' as const), expires_on: expires },
-    expired = () => !!expires && expires < manilaDay(now.server_time);
+    expired = () => !!expires && expires < day(now.server_time);
   now.approved.policy.actors.separate_issuer_receiver = false;
   const context = (): T.B2Context => {
     const c = clone(now);
@@ -67,8 +67,8 @@ function server(free: number, expires: string | null = null) {
       recorded_available: kg(free),
       selection_binding: 'SYNTHETIC selection ' + lot.version,
       physical_operation:
-        free < 1
-          ? { allowed: false, reasons: [{ code: 'PHYSICAL_STOCK_UNAVAILABLE', detail: 'STOCK_INSUFFICIENT' }] }
+        free < 1 || expired()
+          ? { allowed: false, reasons: [{ code: 'PHYSICAL_STOCK_UNAVAILABLE', detail: expired() ? 'LOT_EXPIRED' : 'STOCK_INSUFFICIENT' }] }
           : { allowed: true, reasons: [] },
     };
     return p;
@@ -453,6 +453,28 @@ describe('A1 (25 Dec 2026): several desks hand out from one batch at the same ti
     expect(await x.handOver()).toEqual({ saved: ['reserve'], stopped: 'release' });
     expect(x.sent()).toEqual(['reserve']);
     expect(x.m.error()).toContain("The batch held for this family has expired, so it can't be released.");
+  });
+
+  // At 6:30 in the morning in Milagros it is still yesterday in UTC, the day the server on staging went by.
+  it.each<[string, (at: string) => string]>([
+    ['by the day in Manila', manilaDay],
+    ['by the day in UTC, as an older one does', (at) => at.slice(0, 10)],
+  ])('never holds or releases a batch the morning after its last day, on a server that goes %s', async (_, day) => {
+    const last = manilaDay(physicalFixture().server_time),
+      morningAfter = last + 'T22:30:00.000Z',
+      x = await desk(480, last, server(480, last, day));
+    // The list was read on the batch's last day; the press comes the next morning.
+    x.meanwhile.read = () => void (x.now.server_time = morningAfter);
+    expect(await x.handOver()).toEqual({ saved: [], stopped: 'reserve' });
+    expect(x.m.error()).toBe('Nothing was sent. This batch has expired. Choose another batch to go on. Your entries are kept.');
+    // Held on its last day, and released the next morning.
+    const y = await desk(480, last, server(480, last, day));
+    y.meanwhile.read = () => {
+      if (y.saved.length === 1) y.now.server_time = morningAfter;
+    };
+    expect(await y.handOver()).toEqual({ saved: ['reserve'], stopped: 'release' });
+    expect(y.m.error()).toContain("The batch held for this family has expired, so it can't be released. Cancel the approved relief");
+    expect([...x.sent(), ...y.sent()]).toEqual(['reserve']);
   });
 
   it('gives nothing out twice after a lost answer: nothing more is sent until it is checked, and the receipt then goes', async () => {

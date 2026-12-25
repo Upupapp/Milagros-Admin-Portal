@@ -129,6 +129,27 @@ describe('normal physical action presentation boundaries', () => {
     expect(page.context().current_claim.state).toBe('reserved');
     expect(page.context().reservation?.lot.balance?.on_hand).toBe('5.000');
   });
+  it('says why held stock that has expired can’t be released, and what frees it (25 Dec 2026)', async () => {
+    const c = physicalFixture('reserved');
+    c.reservation!.lot = { ...c.reservation!.lot, expiry_kind: 'known', expires_on: '2026-12-25' };
+    c.server_time = '2026-12-25T22:30:00.000Z';
+    const { fixture, page } = await setup(c),
+      host = fixture.nativeElement as HTMLElement,
+      release = () => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Record the release')!;
+    // An older server would still take the release at 6:30 in the morning; the page doesn't offer it.
+    expect(c.capabilities.release.allowed).toBe(true);
+    expect(release().disabled).toBe(true);
+    expect(host.querySelector('#handout-stock')?.textContent).toContain(
+      "This batch has expired, so it can't be released. Cancel the approved relief to free the stock; the family then needs a new request.",
+    );
+    // On its last day it can still be given out.
+    fixture.componentRef.setInput('context', { ...c, server_time: '2026-12-25T15:59:00.000Z' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.heldExpired()).toBe(false);
+    expect(release().disabled).toBe(false);
+    expect(host.textContent).not.toContain('This batch has expired');
+  });
   it('does not infer a due hold from browser time when the server has not reported it', async () => {
     const c = physicalFixture('reserved');
     c.reservation!.expires_at = new Date(Date.now() - 60000).toISOString();
@@ -446,7 +467,7 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
       expires_on,
       selection_binding: 'SYNTHETIC selection ' + n,
     });
-    p.items = [base, dated(20, '2027-03-01'), dated(21, '2027-01-15')];
+    p.items = [base, dated(20, '2099-03-01'), dated(21, '2099-01-15')];
     const { fixture, page } = await setup(c);
     fixture.componentRef.setInput('options', p);
     fixture.detectChanges();
@@ -457,7 +478,7 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
     const options = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('select[name=handLot] option')).map(
       (o) => o.textContent,
     );
-    expect(options[1]).toContain('expires 15 Jan 2027');
+    expect(options[1]).toContain('expires 15 Jan 2099');
     expect(options[3]).toContain('does not expire');
     const sections = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('section'));
     expect(sections.findIndex((x) => x.classList.contains('handover'))).toBeLessThan(
@@ -477,7 +498,7 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
       lot_id: physicalId(30),
       lot_label: 'SYNTHETIC lot 30',
       expiry_kind: 'known' as const,
-      expires_on: '2027-06-01',
+      expires_on: '2099-06-01',
       selection_binding: 'SYNTHETIC selection 30',
       warehouse: { ...base.warehouse, id: physicalId(31) },
     };
@@ -486,7 +507,7 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
       lot_id: physicalId(32),
       lot_label: 'SYNTHETIC lot 32',
       expiry_kind: 'known' as const,
-      expires_on: '2027-01-15',
+      expires_on: '2099-01-15',
       selection_binding: 'SYNTHETIC selection 32',
     };
     p.items = [sooner, planned];
@@ -496,6 +517,37 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
     await fixture.whenStable();
     expect(page.handRows()[0]!.lot_id).toBe(physicalId(32));
     expect(page.handLot()).toBe(physicalId(30) + '|' + physicalId(31));
+  });
+
+  it('never starts on a batch that expired yesterday, on a server that still goes by the day in UTC (25 Dec 2026)', async () => {
+    const c = physicalFixture();
+    c.approved.policy.actors.separate_issuer_receiver = false;
+    const p = physicalStockFixture(c),
+      base = p.items[0],
+      dated = (n: number, expires_on: string) => ({
+        ...physicalClone(base),
+        lot_id: physicalId(n),
+        expiry_kind: 'known' as const,
+        expires_on,
+      });
+    // 6:30 in the morning of 26 December in Milagros: still 25 December in UTC, so this server allows both.
+    p.server_time = '2026-12-25T22:30:00.000Z';
+    p.items = [dated(20, '2026-12-25'), dated(21, '2026-12-26')];
+    const { fixture, page } = await setup(c);
+    fixture.componentRef.setInput('options', p);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.handRows().map((r) => r.lot_id)).toEqual([physicalId(21)]);
+    expect(page.handLot()).toBe(physicalId(21) + '|' + base.warehouse.id);
+    // Only the expired one left: nothing is chosen, and the card doesn't say the packs ran out.
+    fixture.componentRef.setInput('options', { ...p, items: [p.items[0]] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.handRows()).toEqual([]);
+    expect(page.canHandOver()).toBe(false);
+    expect((fixture.nativeElement as HTMLElement).querySelector('section.handover')?.textContent).toContain(
+      'No batch that can be given out has 1 kg free. Check Inventory.',
+    );
   });
 
   it('is not offered where the program needs a different staff member to record the receipt', async () => {
