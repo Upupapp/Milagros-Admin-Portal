@@ -153,9 +153,10 @@ const LEVEL_LOOK: Record<string, { text: string; tone: string }> = {
     .pvtabs { align-self: stretch; flex-wrap: nowrap; }
     .pvtabs > button { flex: 1 1 0; min-width: 0; padding-inline: var(--s-2); white-space: nowrap; font-size: var(--fs-sm); }
     /* Owner (14 Dec 2026): a phone with a phone's proportions, the whole screen from the status bar to the home bar,
-       as a 390 × 844 screen. The app page scrolls inside it as it does on the phone. */
-    .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); flex: none; }
-    .screen { position: relative; height: 100%; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); overflow-wrap: anywhere; }
+       as a 390 × 844 screen. The app page scrolls inside it as it does on the phone. min-height: 0 keeps those proportions
+       however long the message is (live test L1.5, 25 Dec 2026: 4,000 letters made the phone 3,987 px tall). */
+    .phone { display: flex; flex-direction: column; width: min(100%, var(--phone-w)); min-height: 0; aspect-ratio: var(--phone-ratio); padding: var(--s-2); border-radius: var(--r-phone); background: var(--ink); box-shadow: var(--shadow-sm); flex: none; }
+    .screen { position: relative; flex: 1 1 0; min-height: 0; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); overflow-wrap: anywhere; }
     .screen.lock { background: linear-gradient(var(--brand-800), var(--brand-900)); color: var(--white); }
     .island { position: absolute; top: var(--s-2); left: 50%; transform: translateX(-50%); width: 84px; height: var(--s-5); border-radius: var(--r-pill); background: var(--ink); }
     .sbar { flex: none; display: flex; justify-content: space-between; padding: var(--s-2) var(--s-5) var(--s-1); min-height: var(--s-7); font-size: var(--fs-2xs); font-weight: 600; }

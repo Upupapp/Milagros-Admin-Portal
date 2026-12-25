@@ -153,8 +153,9 @@ export function postTime(v: string | null | undefined, now: number = Date.now())
   styles: `
     :host { display: block; }
     .stage { display: flex; justify-content: center; padding: var(--s-5) var(--s-3); border-radius: var(--r-lg); background: radial-gradient(60% 50% at 50% 30%, var(--brand-100) 0%, var(--brand-100-clear) 100%), linear-gradient(180deg, var(--brand-wash), var(--brand-50)); }
-    .phone { width: min(100%, var(--phone-w)); aspect-ratio: var(--phone-ratio); padding: var(--s-2); border-radius: var(--r-phone); box-shadow: var(--shadow-card-on-brand); background: var(--ink); }
-    .screen { position: relative; height: 100%; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); }
+    /* min-height: 0 keeps the phone's proportions however long the post is; its page scrolls inside. */
+    .phone { display: flex; flex-direction: column; width: min(100%, var(--phone-w)); min-height: 0; aspect-ratio: var(--phone-ratio); padding: var(--s-2); border-radius: var(--r-phone); box-shadow: var(--shadow-card-on-brand); background: var(--ink); }
+    .screen { position: relative; flex: 1 1 0; min-height: 0; border-radius: var(--r-phone-in); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--text); }
     .island { position: absolute; top: var(--s-2); left: 50%; transform: translateX(-50%); width: 84px; height: var(--s-5); border-radius: var(--r-pill); background: var(--ink); z-index: 2; }
     svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .app { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: var(--s-2); padding: calc(var(--s-7) + var(--s-3)) var(--s-3) var(--s-2); }

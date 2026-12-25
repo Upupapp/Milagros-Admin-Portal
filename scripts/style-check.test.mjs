@@ -104,3 +104,25 @@ test('a hidden table sits inside an .sr-only box, never carries the class itself
   );
   assert.deepEqual(bad, []);
 });
+
+// Live test X1 and X2 (25 Dec 2026): a table that turns into cards kept its columns' own widths (`max-width: 0`,
+// `width: 1%`), so its words and numbers were squeezed until they could not be read.
+test('a table row that became a card gives its cells the card’s width', () => {
+  const blocks = [...readFileSync('src/styles.css', 'utf8').matchAll(/table\.as-cards(?:\.wide)? td \{([^}]*)\}/g)].map((m) => m[1]);
+  assert.equal(blocks.length, 4);
+  for (const b of blocks) {
+    assert.match(b, /width: auto !important/);
+    assert.match(b, /max-width: none !important/);
+  }
+});
+
+// Live test L1.5 (25 Dec 2026): a box with only an aspect ratio grows with its words; a 4,000-letter message made the phone
+// preview 3,987 px tall. Every phone frame keeps its one size, and its screen scrolls inside.
+test('a phone preview keeps its size however long its words are', () => {
+  const phones = rules().filter((r) => /aspect-ratio\s*:\s*var\(--phone-ratio\)/.test(r.body));
+  assert.ok(phones.length >= 4);
+  assert.deepEqual(
+    phones.filter((r) => !/min-height\s*:\s*0|overflow\s*:\s*hidden/.test(r.body)).map((r) => r.f + ': ' + r.sel),
+    [],
+  );
+});

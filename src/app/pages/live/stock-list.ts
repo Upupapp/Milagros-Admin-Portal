@@ -10,6 +10,24 @@ import { Pager, pageOf } from '../pager';
 export const STOCK_BASE = '/sakuna/relief-and-logistics';
 
 /**
+ * Inventory's two lists on a phone (live test X2, 25 Dec 2026): each row is a short block, not a table squeezed until its
+ * numbers can't be read. The name and the status share the first line, where it is comes next, and the figures stand
+ * side by side under their own small labels.
+ */
+export const STOCK_BLOCK_CSS = `
+  @container fit (max-width: 520px) {
+    tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: var(--s-2) var(--s-3); padding: var(--s-3) var(--s-4); }
+    tbody td, tbody td.fit { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--s-0); min-width: 0; padding: 0; white-space: normal; }
+    tbody td::before { margin: 0; }
+    tbody td:first-child, tbody td[data-label='Where'], tbody tr.none td[data-label='Warehouse'] { grid-column: span 2; }
+    tbody td[data-label='Status'] { grid-area: 1 / 3; align-items: flex-end; }
+    tbody td[data-label='Status']::before, tbody td[data-label='']::before { content: none; }
+    tbody td[data-label='Warehouse'], tbody tr.none td:first-child, tbody td[colspan]:first-child { grid-column: 1 / -1; }
+    tbody td .two small { min-width: 0; }
+  }
+`;
+
+/**
  * Inventory's stock table (master table, Ella, 22 Dec 2026), also on a warehouse's and an item's page: one row per batch,
  * ten to a page. Secondary facts sit on a muted second line inside their cell (the batch under the item, the barangay
  * under the warehouse, what is held under Free to give), so the table fits its card at a 1017 px window without
@@ -136,7 +154,8 @@ export const STOCK_BASE = '/sakuna/relief-and-logistics';
       <div class="foot"><app-pager [total]="rows().length" [(page)]="page" [label]="'Pages of ' + caption().toLowerCase()" /></div>
     }
   `,
-  styles: `
+  styles: [
+    `
     :host { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
     /* The table reaches the card's edges; its first and last cells keep the card's inner padding. */
     .scroll-x { margin: 0 calc(-1 * var(--s-4)); }
@@ -161,6 +180,8 @@ export const STOCK_BASE = '/sakuna/relief-and-logistics';
     .muted { color: var(--muted); }
     .foot { display: flex; }
   `,
+    STOCK_BLOCK_CSS,
+  ],
 })
 export class StockList {
   readonly rows = input.required<readonly StockRow[]>();
