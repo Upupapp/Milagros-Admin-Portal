@@ -1,4 +1,3 @@
-import { stepLatest } from './relief-step-time';
 import { computed, signal } from '@angular/core';
 import { ApiError, describeError } from './api-client';
 import { assessmentBodyHash, canonicalAssessmentJSON } from './relief-intake-assessment';
@@ -140,6 +139,15 @@ const handOverWords: Record<'reserve' | 'release' | 'receive', string> = {
   receive: 'received by the family',
 };
 
+/**
+ * A step carries the server's one-minute stamp (its binding covers `valid_until`), so once that minute is over the server
+ * refuses it, however late it comes in. Two minutes after it was sent, with time to spare for one still being saved, a step
+ * the server doesn't know was not saved and never will be.
+ */
+const NEVER_SAVED_AFTER = 120_000;
+/** How many times one step may go out, each time after the server's proof that the last one saved nothing. */
+const SENDS = 4;
+
 /** Current sources and exact actor-owned receipts only; never posts a recovery or mutates stock locally. */
 export class ReliefPhysicalModel {
   readonly context = signal<T.B2Context | null>(null);
@@ -196,7 +204,7 @@ export class ReliefPhysicalModel {
   private fail(error: unknown) {
     this.error.set(
       error instanceof ApiError && error.code === 'PHYSICAL_COMMAND_UNRESOLVED'
-        ? 'The original physical result is not confirmed. Keep its reference; another action remains blocked.'
+        ? "We can't tell yet if it was saved. Wait two minutes, then press Check if it was saved again."
         : error instanceof ApiError && error.code.startsWith('RELIEF_QR_')
           ? reliefQrReason(error.code)
           : error instanceof ApiError
@@ -271,19 +279,23 @@ export class ReliefPhysicalModel {
     this.busy.set(true);
     this.error.set('');
     try {
-      const c = await this.api.context(this.id, this.controller.signal);
-      if (epoch !== this.epoch) return;
-      verifyPhysicalContext(c, this.personId, this.id);
-      requireOperation(sameOperationValue(c.actor, this.actor));
-      this.context.set(c);
-      this.history.set(null);
-      this.conflict.set(false);
-      this.earlier();
+      await this.read(epoch);
     } catch (error) {
       if (epoch === this.epoch) this.fail(error);
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /** Reads the request again. */
+  private async read(epoch: number) {
+    const c = await this.api.context(this.id, this.controller.signal);
+    if (epoch !== this.epoch) return;
+    verifyPhysicalContext(c, this.personId, this.id);
+    requireOperation(sameOperationValue(c.actor, this.actor));
+    this.context.set(c);
+    this.history.set(null);
+    this.conflict.set(false);
+    this.earlier();
   }
   async refreshStock() {
     if (this.busy() || this.pending()) return;
@@ -382,8 +394,9 @@ export class ReliefPhysicalModel {
     }
   }
   /**
-   * The step fits the records it is checked against. Whether they are still in time is the server's to say, by its own clock
-   * (its binding covers `valid_until`): a computer whose clock runs fast would refuse every step here (25 Dec 2026).
+   * The step fits the records it is checked against. Whether they are still in time, and whether the step is dated in the
+   * future, is the server's to say, by its own clock (its binding covers `valid_until`): a computer whose clock runs a
+   * minute fast would refuse every step here (25 Dec 2026).
    */
   private fields<K extends T.B2Kind>(kind: K, f: PhysicalFields<K>, c: T.B2Context, p: T.B2StockOptions | null) {
     requireOperation(
@@ -418,7 +431,6 @@ export class ReliefPhysicalModel {
       requireOperation(
         body['physical_confirmed'] === true &&
           operationDate(body['occurred_at']) &&
-          Date.parse(body['occurred_at'] as string) <= stepLatest(c) &&
           text(body['source']),
       );
     if (['cancel', 'expire', 'release'].includes(kind))
@@ -503,7 +515,8 @@ export class ReliefPhysicalModel {
     // human pace outlives it. Read the basis again just before sending; if only the bindings renewed, or another desk moved
     // the batch's version and free amount (A1), send with the current ones. If anything else the person saw changed, send
     // nothing, keep the entries and name what changed. The server still rechecks everything atomically, and a retry needs
-    // its proof that nothing was recorded.
+    // its proof that nothing was recorded. On a slow line at a busy counter several can be needed: the minute turns, or
+    // another desk saves, while the step is on its way (25 Dec 2026).
     try {
       this.earlier();
       requireOperation(!this.blockingEarlier());
@@ -547,7 +560,7 @@ export class ReliefPhysicalModel {
         if (this.blockingEarlier()) return false;
         next = { ...next, expected_binding: fresh.binding };
         this.fields(kind, next, fresh, stock);
-        const sent = await this.send(kind, next, fresh, epoch, attempt === 0);
+        const sent = await this.send(kind, next, fresh, epoch, attempt < SENDS - 1);
         if (sent !== 'renew') return sent;
       }
     } catch (error) {
@@ -675,7 +688,7 @@ export class ReliefPhysicalModel {
   }
   /**
    * One dispatch. `'renew'` means the server proved it recorded nothing because the binding renewed, or another desk moved
-   * or used up the batch (A1), while this was in flight: the records are read again, once, before anything else is sent.
+   * or used up the batch (A1), while this was in flight: the records are read again before anything else is sent.
    */
   private async send<K extends T.B2Kind>(
     kind: K,
@@ -702,6 +715,7 @@ export class ReliefPhysicalModel {
         uuid,
         attempt_id: attempt,
         request_hash: hash,
+        sent_at: new Date(Date.now()).toISOString(),
       };
       requireOperation(this.storage.getItem(this.key()) === null);
       this.storage.setItem(this.key(), JSON.stringify(p));
@@ -906,19 +920,52 @@ export class ReliefPhysicalModel {
     this.error.set('');
     this.earlier();
   }
-  async recover() {
-    const p = this.pending();
-    if (this.busy() || !p || p.intake_id !== this.id || !sameOperationValue(p.actor, this.actor)) return;
+  /** The kept step with its time of sending. One kept without it, or under a clock that was set back since, counts from now. */
+  private timed(p: PhysicalPending): PhysicalPending {
+    if (p.sent_at && Date.parse(p.sent_at) <= Date.now()) return p;
+    const now = { ...p, sent_at: new Date(Date.now()).toISOString() };
+    this.storage.setItem(this.key(), JSON.stringify(now));
+    this.pending.set(now);
+    return now;
+  }
+  /**
+   * "Check if it was saved": true when it was. A step that never reached the server used to stay unconfirmed for good, and
+   * locked the desk for every next family; once it can't be saved any more it is let go, and can be done again (25 Dec 2026).
+   */
+  async recover(): Promise<boolean> {
+    const kept = this.pending();
+    if (this.busy() || !kept || kept.intake_id !== this.id || !sameOperationValue(kept.actor, this.actor)) return false;
     const epoch = this.epoch;
+    let late = false;
     this.busy.set(true);
     this.error.set('');
     try {
+      const p = this.timed(kept);
+      late = Date.now() - Date.parse(p.sent_at!) >= NEVER_SAVED_AFTER;
       const result = await this.api.original(p.uuid, this.controller.signal);
-      if (epoch === this.epoch) this.accept(result, p);
+      if (epoch !== this.epoch) return false;
+      this.accept(result, p);
+      return true;
     } catch (error) {
-      if (epoch === this.epoch) this.fail(error);
+      if (epoch !== this.epoch) return false;
+      if (late && error instanceof ApiError && error.code === 'PHYSICAL_COMMAND_UNRESOLVED') await this.letGo(epoch);
+      else this.fail(error);
+      return false;
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
+  }
+  /** The kept step was not saved and can't be any more: it is dropped, and the request is read again. */
+  private async letGo(epoch: number) {
+    let why = 'You can do it again.';
+    try {
+      this.remove(this.pending()!);
+      await this.read(epoch);
+    } catch (error) {
+      if (epoch !== this.epoch) return;
+      this.fail(error);
+      why = this.error();
+    }
+    if (epoch === this.epoch) this.error.set('It was not saved. ' + why);
   }
 }

@@ -640,14 +640,32 @@ describe('Flow 3 (14 Dec 2026): the hand-out page reads as steps', () => {
     expect(why.textContent).toContain('Record release from the warehouse:');
   });
 
-  it('fills "When it happened" with the time now, in Philippine time, to the second', async () => {
-    const { page } = await setup();
-    const before = Date.now();
-    page.useNow();
-    const at = Date.parse(page.occurredAt() + '+08:00');
-    expect(page.occurredAt()).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
-    expect(at).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
-    expect(at).toBeLessThanOrEqual(Date.now());
+  it.each([
+    ['right', 0],
+    ['a minute ahead', 60_000],
+    ['a minute behind', -60_000],
+  ])('dates a step by the server’s clock, in Philippine time, to the second, on a computer whose clock is %s', async (_, off) => {
+    const c = physicalFixture('released'),
+      server = Date.parse('2026-12-25T01:00:00.000Z'),
+      clock = vi.spyOn(Date, 'now').mockReturnValue(server + off);
+    try {
+      c.server_time = new Date(server).toISOString();
+      c.release!.occurred_at = c.release!.recorded_at = '2026-12-25T00:50:00.000Z';
+      c.reservation!.created_at = '2026-12-25T00:40:00.000Z';
+      const { page } = await setup(c);
+      // The form is opened ten seconds after the record came, and Now is pressed five seconds later.
+      clock.mockReturnValue(server + off + 10_000);
+      page.choose('receive');
+      expect(page.occurredAt()).toBe('2026-12-25T09:00:09');
+      clock.mockReturnValue(server + off + 15_000);
+      page.useNow();
+      expect(page.occurredAt()).toBe('2026-12-25T09:00:15');
+      expect(page.timeProblem()).toBe('');
+      page.update('occurredAt', '2026-12-25T09:01:00');
+      expect(page.timeProblem()).toContain("can't be in the future");
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('names the reserved batch by its warehouse and tells the two proofs apart', async () => {
@@ -711,6 +729,23 @@ describe('E2E 22 Dec 2026: no "could not confirm" box while a hand-out step is b
     fixture.detectChanges();
     await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('We could not confirm your last step');
+  });
+
+  it('a lost answer shows that card alone, and a dropped line never says that the records changed (25 Dec 2026)', async () => {
+    const { fixture } = await setup(),
+      cards = () => [...(fixture.nativeElement as HTMLElement).querySelectorAll('section h2')].map((h) => h.textContent);
+    fixture.componentRef.setInput('conflict', true);
+    fixture.componentRef.setInput('uncertain', physicalId(91));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(cards()).toContain('We could not confirm your last step');
+    expect(cards()).not.toContain('The records need to be loaded again');
+    // The line dropped before anything was sent: nothing to check, the records are read again.
+    fixture.componentRef.setInput('uncertain', '');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(cards()).toContain('The records need to be loaded again');
+    expect(fixture.nativeElement.textContent).not.toContain('The records changed');
   });
 });
 describe('Walkthrough 23 Dec 2026: the form does not jump while it works', () => {

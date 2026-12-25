@@ -644,14 +644,27 @@ describe('ReliefIntakesPage', () => {
     });
 
     it('closes the form of a step that Check if it was saved finds saved, and never says that nothing was sent', async () => {
-      const x = await handOut('reserved');
+      const x = await handOut('reserved'),
+        pending = { intake_id: 'i2', uuid: '00000000-0000-4000-8000-000000000077' } as never;
       x.editor.choose('release');
       x.editor.update('source', 'Sample logbook page 4');
-      x.step.model.pending.set({ intake_id: 'i2', uuid: '00000000-0000-4000-8000-000000000077' } as never);
+      x.step.model.pending.set(pending);
       x.render();
-      vi.spyOn(x.step.model, 'recover').mockImplementation(async () => {
+      // It never reached the server: the form stays as it was typed, to be sent again.
+      const recover = vi.spyOn(x.step.model, 'recover').mockImplementation(async () => {
+        x.step.model.pending.set(null);
+        return false;
+      });
+      await x.step.dispatch({ kind: 'recover' });
+      x.render();
+      expect([x.editor.kind(), x.editor.source(), x.editor.changed()]).toEqual(['release', 'Sample logbook page 4', false]);
+      // It was saved.
+      x.step.model.pending.set(pending);
+      x.render();
+      recover.mockImplementation(async () => {
         x.step.model.pending.set(null);
         x.step.model.context.set(own('released'));
+        return true;
       });
       await x.step.dispatch({ kind: 'recover' });
       const text = x.render();

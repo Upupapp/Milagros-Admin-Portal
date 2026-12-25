@@ -293,7 +293,12 @@ describe('normal physical transport and recovery boundaries', () => {
     expect(reload.context()?.reservation?.lot.lot_version).toBe(4);
     expect(f.api.command).toHaveBeenCalledTimes(1);
   });
-  it('never treats unknown GET, denial or a mismatched receipt hash as non-commit proof', async () => {
+  /**
+   * Changed on 25 Dec 2026. A step the server doesn't know used to stay unconfirmed for good, so one that never reached the
+   * server locked the desk for every next family. Both servers refuse a step once the minute in its binding is over; two
+   * minutes after it was sent, "unknown" does mean that it was not saved and never will be.
+   */
+  it('takes an unknown step as not saved only two minutes after it was sent, and a denial or a mismatched receipt never', async () => {
     const c = physicalFixture(),
       f = fixture(c);
     f.api.command.mockImplementation(async (_, kind, b) => {
@@ -306,15 +311,62 @@ describe('normal physical transport and recovery boundaries', () => {
     await f.m.loadStock();
     expect(await f.m.command('reserve', fields(c))).toBe(false);
     expect(f.m.pending()).not.toBeNull();
-    f.api.original.mockRejectedValue(new ApiError(404, 'PHYSICAL_COMMAND_UNRESOLVED', 'Unknown original'));
-    await f.m.recover();
-    expect(f.m.pending()).not.toBeNull();
-    f.api.original.mockRejectedValue(new ApiError(403, 'DENIED', 'Denied'));
-    await f.m.recover();
-    expect(f.m.context()).toBeNull();
-    expect(f.m.options()).toBeNull();
-    expect(f.m.pending()).not.toBeNull();
+    const unknown = new ApiError(404, 'PHYSICAL_COMMAND_UNRESOLVED', 'Unknown original'),
+      sent = Date.parse(f.m.pending()!.sent_at!),
+      clock = vi.spyOn(Date, 'now');
+    try {
+      f.api.original.mockRejectedValue(unknown);
+      clock.mockReturnValue(sent + 119_000);
+      expect(await f.m.recover()).toBe(false);
+      expect(f.m.pending()).not.toBeNull();
+      expect(f.m.locked()).toBe(true);
+      expect(f.m.error()).toBe("We can't tell yet if it was saved. Wait two minutes, then press Check if it was saved again.");
+      clock.mockReturnValue(sent + 3_600_000);
+      f.api.original.mockRejectedValue(new ApiError(403, 'DENIED', 'Denied'));
+      expect(await f.m.recover()).toBe(false);
+      expect(f.m.context()).toBeNull();
+      expect(f.m.options()).toBeNull();
+      expect(f.m.pending()).not.toBeNull();
+      // Nobody asked before two minutes were over, and the server doesn't know the step: it is let go, and nothing is locked.
+      f.api.original.mockRejectedValue(unknown);
+      expect(await f.m.recover()).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(f.m.pending()).toBeNull();
+    expect(f.rows.size).toBe(0);
+    expect(f.m.error()).toBe('It was not saved. You can do it again.');
+    expect(f.m.context()?.intake.stage).toBe('approved');
+    expect([f.m.conflict(), f.m.locked()]).toEqual([false, false]);
     expect(f.api.command).toHaveBeenCalledTimes(1);
+  });
+  it('counts a step kept without its time, or under a clock set back since, from the first check (25 Dec 2026)', async () => {
+    const c = physicalFixture(),
+      f = fixture(c);
+    f.api.command.mockRejectedValue(new TypeError('Failed to fetch'));
+    f.api.original.mockRejectedValue(new ApiError(404, 'PHYSICAL_COMMAND_UNRESOLVED', 'Unknown original'));
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    await f.m.command('reserve', fields(c));
+    const [key, raw] = [...f.rows][0],
+      now = Date.now();
+    for (const sent_at of [undefined, new Date(now + 3_600_000).toISOString()]) {
+      f.rows.set(key, JSON.stringify({ ...JSON.parse(raw), sent_at }));
+      const reload = new ReliefPhysicalModel(f.api, f.store, 'physical-test'),
+        clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+      try {
+        await reload.initialize(actor.person_id, c.intake.id);
+        expect(reload.storageError()).toBe(false);
+        await reload.recover();
+        expect(reload.pending()?.sent_at).toBe(new Date(now).toISOString());
+        clock.mockReturnValue(now + 120_000);
+        await reload.recover();
+      } finally {
+        clock.mockRestore();
+      }
+      expect(reload.pending()).toBeNull();
+      expect(f.rows.size).toBe(0);
+    }
   });
   it('clears a rejected invocation only on the exact first-dispatch actor/target/body proof', async () => {
     const c = physicalFixture(),
@@ -486,7 +538,7 @@ describe('Final-QA F-3b: human-paced physical records', () => {
     expect(f.m.pending()).toBeNull();
     expect(f.m.context()?.current_claim.state).toBe('reserved');
   });
-  it('retries a QR-linked release once, with a new command and the same reference, only on the no-commit proof', async () => {
+  it('sends a QR-linked release again with a new command and the same reference, only on the no-commit proof', async () => {
     const c = physicalFixture('reserved'),
       f = fixture(c),
       reference = 'MLG-RD1.00000000-0000-4000-8000-000000000099';
@@ -510,7 +562,7 @@ describe('Final-QA F-3b: human-paced physical records', () => {
     expect(await f.m.command('release', release(c, reference))).toBe(false);
     expect(f.api.command).toHaveBeenCalledTimes(2);
   });
-  it('does not retry without end: a second renewal in flight is shown and nothing stays pending', async () => {
+  it('does not retry without end: a fourth renewal in flight is shown and nothing stays pending', async () => {
     const c = physicalFixture('released'),
       f = fixture(c);
     await f.m.initialize(actor.person_id, c.intake.id);
@@ -535,7 +587,7 @@ describe('Final-QA F-3b: human-paced physical records', () => {
       source: 'Synthetic delivery',
     };
     expect(await f.m.command('deliver', b)).toBe(false);
-    expect(f.api.command).toHaveBeenCalledTimes(2);
+    expect(f.api.command).toHaveBeenCalledTimes(4);
     expect(f.m.pending()).toBeNull();
     expect(f.m.conflict()).toBe(true);
   });

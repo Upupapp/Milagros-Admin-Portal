@@ -219,11 +219,15 @@ async function desk(free = 480, expires: string | null = null, s: ReturnType<typ
       setItem: (k: string, v: string) => void rows.set(k, v),
       removeItem: (k: string) => void rows.delete(k),
     };
-  /** What the other desks do just before this one's records are read, or while its step is on the way. */
-  const meanwhile: { read: () => void; send: (kind: T.B2Kind) => unknown; lost: T.B2Kind | null } = {
+  /**
+   * What the other desks do just before this one's records are read, or while its step is on the way; the step whose answer
+   * is `lost`, and the one that never reaches the server (`dropped`).
+   */
+  const meanwhile: { read: () => void; send: (kind: T.B2Kind) => unknown; lost: T.B2Kind | null; dropped: T.B2Kind | null } = {
     read: () => {},
     send: () => {},
     lost: null,
+    dropped: null,
   };
   const api = {
     actor: vi.fn<ReliefPhysicalApi['actor']>(async () => ({
@@ -240,9 +244,14 @@ async function desk(free = 480, expires: string | null = null, s: ReturnType<typ
     stock: vi.fn<ReliefPhysicalApi['stock']>(async () => s.stock()),
     history: vi.fn<ReliefPhysicalApi['history']>(),
     command: vi.fn<ReliefPhysicalApi['command']>(),
-    original: vi.fn<ReliefPhysicalApi['original']>(async (uuid) => ({ original: clone(s.originals.get(uuid)!), current: s.context() })),
+    original: vi.fn<ReliefPhysicalApi['original']>(async (uuid) => {
+      const saved = s.originals.get(uuid);
+      if (!saved) throw new ApiError(404, 'PHYSICAL_COMMAND_UNRESOLVED', 'SYNTHETIC unknown step');
+      return { original: clone(saved), current: s.context() };
+    }),
   };
   api.command.mockImplementation(async (_, kind, body) => {
+    if (meanwhile.dropped === kind) throw new TypeError('Failed to fetch');
     await meanwhile.send(kind);
     const outcome = await s.save(kind, body as unknown as Sent);
     if (meanwhile.lost === kind) throw new TypeError('Failed to fetch');
@@ -323,11 +332,23 @@ describe('A1 (25 Dec 2026): several desks hand out from one batch at the same ti
     expect(x.lot.onHand).toBe(480 - 3 - 1);
   });
 
-  it('never sends a step a third time: it stops, nothing is saved and nothing stays pending', async () => {
+  it('gets through three saves of other desks that cross one step, as on a slow line at a busy counter', async () => {
+    const x = await desk();
+    let crossed = 0;
+    x.meanwhile.send = (kind) => {
+      if (kind === 'release' && crossed++ < 3) x.neighbour();
+    };
+    expect(await x.handOver()).toEqual(DONE);
+    expect(x.sent()).toEqual(['reserve', 'release', 'release', 'release', 'release', 'receive']);
+    expect(x.saved).toEqual(['reserve', 'release', 'receive']);
+    expect(x.lot.onHand).toBe(480 - 3 - 1);
+  });
+
+  it('never sends a step a fifth time: it stops, nothing is saved and nothing stays pending', async () => {
     const x = await desk();
     x.meanwhile.send = () => x.neighbour();
     expect(await x.handOver()).toEqual({ saved: [], stopped: 'reserve' });
-    expect(x.sent()).toEqual(['reserve', 'reserve']);
+    expect(x.sent()).toEqual(['reserve', 'reserve', 'reserve', 'reserve']);
     expect(x.saved).toEqual([]);
     expect(x.m.pending()).toBeNull();
     expect(x.m.conflict()).toBe(true);
@@ -525,16 +546,55 @@ describe('A1 (25 Dec 2026): several desks hand out from one batch at the same ti
     expect(x.sent()).toEqual(['reserve']);
   });
 
-  it('hands over on a computer whose clock runs fast: whether a step is still in time is the server’s to say', async () => {
+  it.each([
+    ['a minute ahead of', 60_000],
+    ['a minute behind', -60_000],
+  ])('hands over on a computer whose clock is %s the server’s: only the server says if a step is in time', async (_, off) => {
     const x = await desk(),
-      // Past the end of the window the server gave (`valid_until`), by this computer's own clock.
-      fast = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(x.now.valid_until) + 60_000);
+      server = Date.parse(x.now.server_time);
+    // As both servers give it: a step is good until the end of their current minute.
+    x.now.valid_until = new Date((Math.floor(server / 60_000) + 1) * 60_000).toISOString();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(server + off);
     try {
       expect(await x.handOver()).toEqual(DONE);
     } finally {
-      fast.mockRestore();
+      clock.mockRestore();
     }
     expect(x.m.error()).toBe('');
     expect(x.sent()).toEqual(['reserve', 'release', 'receive']);
+  });
+
+  it('lets go of a step that never reached the server two minutes after it was sent, so the desk can go on', async () => {
+    const x = await desk();
+    x.meanwhile.dropped = 'release';
+    expect(await x.handOver()).toEqual({ saved: ['reserve'], stopped: 'release' });
+    expect(x.saved).toEqual(['reserve']);
+    x.meanwhile.dropped = null;
+    // Asked at once, it could still be on its way: nothing else goes out.
+    expect(await x.m.recover()).toBe(false);
+    expect([x.m.pending()?.kind, x.m.locked()]).toEqual(['release', true]);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(x.m.pending()!.sent_at!) + 120_000);
+    try {
+      expect(await x.m.recover()).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(x.m.error()).toBe('It was not saved. You can do it again.');
+    expect([x.m.pending(), x.m.locked()]).toEqual([null, false]);
+    // Done again from the record as it is now, the family gets its one pack.
+    const c = x.m.context()!,
+      held = c.reservation!;
+    expect(
+      await x.m.command('release', {
+        ...expected(c),
+        ...seen(c),
+        expected_reservation: { id: held.id, version: held.version },
+        expected_lot_version: held.lot.lot_version,
+        unit: clone(held.lot.unit),
+        quantity: held.quantity,
+      }),
+    ).toBe(true);
+    expect(x.saved).toEqual(['reserve', 'release']);
+    expect(x.lot.onHand).toBe(479);
   });
 });
