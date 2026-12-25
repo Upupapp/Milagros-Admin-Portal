@@ -68,7 +68,7 @@ const OPENING_AFTER_MS = 500;
             <span><b>Milagros Admin</b><small>Milagros, Masbate</small></span>
           </a>
           <!-- Only while the menu is folded (1000 px and under) and open over the page. -->
-          <button #menuShut type="button" class="shutmenu" (click)="closeMenu()"><app-icon name="x" [size]="16" />Close</button>
+          <button #menuShut type="button" class="shutmenu" (click)="closeMenu()"><app-icon name="x" [size]="16" />Close<span class="sr-only"> menu</span></button>
         </div>
         <div #sideList class="sidelist"><div class="sideall">
         @for (c of clusters(); track c.label) {

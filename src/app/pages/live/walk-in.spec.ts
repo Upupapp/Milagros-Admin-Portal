@@ -4,7 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
-import { RequestDetail, ServicesApi } from '../../core/services-api';
+import { OR_NUMBER, RequestDetail, ServicesApi } from '../../core/services-api';
 import { Toasts } from '../../core/toast';
 import { fakeBackend } from '../../../testing/fake-api';
 import { fakeResidents } from '../../../testing/fake-residents';
@@ -87,7 +87,7 @@ describe('a walk-in is filed once (API mode)', () => {
     harness.detectChanges();
     type('Date of Birth', '1990-06-08');
     type('Purpose*', 'Local Employment');
-    return { harness, page, router: TestBed.inject(Router), el, text, settle, find, click };
+    return { harness, page, router: TestBed.inject(Router), el, text, settle, find, click, type };
   }
 
   it('keeps the saved request on screen, and never the form, when its page can’t be opened', async () => {
@@ -99,15 +99,18 @@ describe('a walk-in is filed once (API mode)', () => {
           : undefined,
       true,
     );
-    const { harness, page, el, text, settle, find, click } = await filled();
+    const { harness, page, el, text, settle, find, click, type } = await filled();
     Array.from(el().querySelectorAll('label.tick'))
       .find((l) => l.textContent!.includes('The resident paid'))!
       .querySelector('input')!
       .click();
+    harness.detectChanges();
+    type(OR_NUMBER.label, '7745123');
     click('File the request');
     await settle(() => text().includes('Don’t file it again.'));
     expect(text()).toContain('Request DOK-2026-0077 is filed');
     expect(text()).toContain('It is saved for Sample Resident 19, with the payment.');
+    expect(api.calls.find((c) => c.path === '/staff/requests/walk-in')!.body).toMatchObject({ pay_now: 'Onsite', or_number: '7745123' });
     expect(find('Open the request')!.getAttribute('href')).toBe('/requests/dokyu/req-paid');
     expect(find('File the request')).toBeUndefined();
     // The service is read again every few minutes: the form stays closed.
