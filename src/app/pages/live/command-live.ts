@@ -2405,7 +2405,8 @@ export class LiveCommandPage {
   /** Flow 2 review (16 Dec 2026): "No" to another office taking in people comes with its reason written again if empty. */
   answerHandoff(value: boolean) {
     this.setClosure('handoff_required', value);
-    if (!value && !this.closure().no_handoff_reason.trim()) this.setClosure('no_handoff_reason', NO_HANDOFF_REASON);
+    // Its reason goes with the answer: earlier answers that arrive later don't blank it (`refillReturned`).
+    if (!value) this.setClosure('no_handoff_reason', this.closure().no_handoff_reason.trim() || NO_HANDOFF_REASON);
   }
   /** Flow 2 review (16 Dec 2026): the closure decision's two answers, in words that say what they do. */
   readonly reviewOptions = [
@@ -3320,6 +3321,7 @@ export class LiveCommandPage {
     if (!this.destination()) this.destination.set(b.incident.assessment.location?.description ?? '');
     this.closure.set(this.closureOf(b));
     this.refilled = '';
+    this.closureMine = new Set();
     this.admissionDraft.set(emptyAdmissionDraft());
     this.metadataCache.update((all) => ({ ...all, ...Object.fromEntries(b.evidence.map((e) => [e.id, e])) }));
     this.inspected.set([]);
@@ -3539,6 +3541,8 @@ export class LiveCommandPage {
   });
   /** The send-back whose answers this form already took: a box cleared since then stays empty. */
   private refilled = '';
+  /** The boxes of the closure this person filled in or answered, also when the answer is the one the form opened on. */
+  private closureMine = new Set<keyof ClosureDraft>();
   /**
    * After a send-back the closure form takes the returned proposal's answers, once, and only in the boxes this person has
    * not filled in: the history can arrive after they started typing (25 Dec 2026: their new count became the refused one).
@@ -3549,9 +3553,10 @@ export class LiveCommandPage {
       b = this.bundle();
     if (!back || !c || !b || this.refilled === back.at) return;
     this.refilled = back.at;
-    const kept = new Set(b.evidence.map((e) => e.id));
-    this.closure.set(
-      keepTyped(this.closureOf(b), this.closure(), {
+    const kept = new Set(b.evidence.map((e) => e.id)),
+      mine = this.closure();
+    this.closure.set({
+      ...keepTyped(this.closureOf(b), mine, {
         outcome: c.outcome,
         summary: c.summary,
         people: c.people,
@@ -3563,7 +3568,8 @@ export class LiveCommandPage {
         followup_owner_person_id: c.followup_owner_person_id,
         followup: c.followup,
       }),
-    );
+      ...Object.fromEntries([...this.closureMine].map((k) => [k, mine[k]])),
+    });
   }
   async loadHistory(more = false) {
     const id = this.bundle()?.incident.id,
@@ -4940,6 +4946,7 @@ export class LiveCommandPage {
   }
   setClosure<K extends keyof ClosureDraft>(key: K, value: ClosureDraft[K]) {
     this.closure.update((c) => ({ ...c, [key]: value }));
+    this.closureMine.add(key);
     this.reviewAttested.set(false);
     this.resetChecks('review-');
   }
@@ -5363,6 +5370,7 @@ export class LiveCommandPage {
       triageWas = this.triageOf(was),
       closureWas = this.closureOf(was),
       refilled = this.refilled,
+      closureMine = this.closureMine,
       reportChanged = was.incident.content_revision !== now.incident.content_revision,
       closureSame = JSON.stringify(was.incident.closure) === JSON.stringify(now.incident.closure),
       stillTyped = this.typed.carry(['dispatch', 'handoff', 'acknowledgement', ...own]);
@@ -5387,6 +5395,7 @@ export class LiveCommandPage {
     this.response.set(mine.response);
     this.closure.set(keepTyped(closureWas, mine.closure, this.closureOf(now)));
     this.refilled = refilled;
+    this.closureMine = closureMine;
     this.publicMessage.set(mine.publicMessage);
     this.reviewReason.set(mine.reason);
     if (closureSame) this.reviewDecision.set(mine.decision);

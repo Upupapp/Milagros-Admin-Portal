@@ -3810,7 +3810,7 @@ describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back c
     expect(page.dupRef()).toBe('IR-2026-0010');
   });
   /** The closure step of an incident whose closure was sent back; `arrives()` is its history coming in. */
-  function sentBackCase(incident: object = {}) {
+  function sentBackCase(incident: object = {}, answers: object = {}) {
     const { page, api } = setup('closure');
     const triage = { decision: 'validate' };
     page.bundle.set({
@@ -3828,6 +3828,7 @@ describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back c
       no_handoff_reason: 'Sample: no other office',
       followup_owner_person_id: null,
       followup: '',
+      ...answers,
     };
     const items = [
       {
@@ -3883,6 +3884,16 @@ describe('Test matrix A (23 Dec 2026): forms name what is missing; a sent-back c
       people: 4,
       no_handoff_reason: 'Sample: no other office',
     });
+  });
+  it('25 Dec 2026: an answer pressed before the earlier ones arrive stays, also when it is the one the form opened on', async () => {
+    const { page, arrives } = sentBackCase({}, { outcome: 'referred', handoff_required: true, no_handoff_reason: '' });
+    page.setClosure('outcome', 'unable_to_complete');
+    page.setClosure('outcome', 'resolved');
+    page.answerHandoff(false);
+    await arrives();
+    expect(page.closure()).toMatchObject({ outcome: 'resolved', handoff_required: false, people: 4 });
+    // "No" keeps the reason it came with, so nothing turns red on sending.
+    expect(page.whyNotMissing()).toBe(false);
   });
   it('25 Dec 2026: handed over after the send-back, the closure stays on "Yes", which the server asks for', async () => {
     const { page, arrives } = sentBackCase({ receiving_status: 'acknowledged' });
