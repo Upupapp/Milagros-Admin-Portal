@@ -58,7 +58,7 @@ const PAGE = 50;
               <td style="text-align: right; white-space: nowrap">
                 @if (p.status === 'pending' && p.provider === 'counter') {
                   @if (requestClosed(p)) { <span class="muted who">The request is {{ p.request_status!.toLowerCase() }}, so nothing is collected.</span> }
-                  @else if (canMark(p)) { <button type="button" class="btn small" [disabled]="busy()" (click)="orNumber.set(''); confirming.set(p)">Mark paid</button> }
+                  @else if (canMark(p)) { <button type="button" class="btn small" [disabled]="busy()" (click)="askPaid(p)">Mark paid</button> }
                   @else { <span class="muted who">{{ whoRecords(p) }}</span> }
                 }
                 @if (voided(p)) { <span class="muted who">Not collected: the request was {{ (p.request_status || 'closed').toLowerCase() }}.</span> }
@@ -230,6 +230,13 @@ export class LivePayments {
     if (p.handled_by === 'lgu' || p.handled_by === 'municipal') return "The Municipal Treasurer's Office records it.";
     return "The Treasurer's office for this fee records it.";
   }
+  /** The payment the receipt number was typed for: after a failed Mark paid it is still there for that one, never for another. */
+  private orFor = '';
+  protected askPaid(p: Payment) {
+    if (this.orFor !== p.id) this.orNumber.set('');
+    this.orFor = p.id;
+    this.confirming.set(p);
+  }
   /** The payment being marked, so a WRONG_LEVEL refusal hides Mark paid on that row only. */
   private pendingId: string | null = null;
   private pendingAction: 'mark' | 'refund' = 'mark';
@@ -293,7 +300,7 @@ export class LivePayments {
       if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') this.cashierRefused.set(true);
       if (e instanceof ApiError && e.code === 'WRONG_LEVEL') {
         if (this.pendingId) this.levelRefused.update((s) => new Set([...s, this.pendingId!]));
-        this.problem.set(
+        this.failed(
           this.pendingAction === 'refund'
             ? "This fee was paid at the Municipal Treasurer's Office, so it cannot be refunded at the barangay."
             : "This fee is paid at the Municipal Treasurer's Office, so it cannot be recorded at the barangay.",
@@ -301,7 +308,7 @@ export class LivePayments {
         return;
       }
       if (e instanceof ApiError && e.code === 'CASHIER_ROLE_REQUIRED') {
-        this.problem.set(
+        this.failed(
           this.pendingAction === 'refund'
             ? "Only the Municipal Treasurer's Office gives refunds. Ask a cashier to refund it."
             : "Only the Municipal Treasurer's Office records payments. Ask a cashier to record it.",
@@ -309,7 +316,7 @@ export class LivePayments {
         return;
       }
       const said = describeError(e).replace(/([^.!?])$/, '$1.');
-      this.problem.set(
+      this.failed(
         isConflict(e)
           ? 'Someone else changed this payment. The list has been reloaded.'
           : said + (e instanceof ApiError && e.status === 409 ? ' The list has been reloaded.' : ''),
@@ -318,6 +325,12 @@ export class LivePayments {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** Why it didn't go through: above the table, and as a toast, because the row can be far below that line. */
+  private failed(why: string) {
+    this.problem.set(why);
+    this.toasts.error(why);
   }
 
   protected date = fmtDate;

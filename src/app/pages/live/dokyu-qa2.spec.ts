@@ -9,6 +9,7 @@ import { ApiError, describeError } from '../../core/api-client';
 import { dateTime, placeholderDate } from '../../core/dates';
 import { FilesApi } from '../../core/files-api';
 import { Payment, RequestDetail, ServiceDetail, ServicesApi } from '../../core/services-api';
+import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 import { DokyuQueueBoard } from '../board/dokyu-queue-board';
 import { RequestRequirements, ReqRow, TICK_NOTE, requirementKind } from '../request-requirements';
@@ -218,6 +219,38 @@ describe('FE-18 (QA-02 HIGH) Transactions never takes a payment for a closed req
     );
     expect(t.text()).not.toContain('The request is Cancelled');
     await until(() => (t.services.payments as ReturnType<typeof vi.fn>).mock.calls.length >= 2, t.tick);
+  });
+});
+
+describe('Transactions on a slow line (review, 25 Dec 2026)', () => {
+  const dialog = () => document.querySelector<HTMLElement>('[role=alertdialog]');
+
+  it('keeps the receipt number typed for a payment that did not go through, and empties the box only for another one', async () => {
+    const markPaid = vi.fn().mockRejectedValue(new ApiError(0, 'NETWORK', 'Network error'));
+    const list = [pay('3', { request_status: 'Approved' }), pay('4', { request_status: 'Approved' })];
+    const t = transactions(treasurer, list, { markPaid });
+    await until(() => !!t.row('PAY-2026-0004'), t.tick);
+    const ask = (ref: string) => {
+      t.button(t.row(ref), 'Mark paid')!.click();
+      t.tick();
+      return dialog()!.querySelector('input')!;
+    };
+    const or = ask('PAY-2026-0003');
+    or.value = '0012345';
+    or.dispatchEvent(new Event('input'));
+    t.tick();
+    t.button(dialog()!, 'Mark paid')!.dispatchEvent(new Event('click'));
+    const why = "The server can't be reached. Check your connection and try again.";
+    await until(() => t.text().includes(why) && !t.button(t.row('PAY-2026-0003'), 'Mark paid')!.disabled, t.tick);
+    expect(dialog()).toBeNull();
+    // The line above the table can be out of sight, so the reason comes as a toast too.
+    const toasts = TestBed.inject(Toasts);
+    expect(toasts.list().map((x) => [x.tone, x.text])).toEqual([['error', why]]);
+    toasts.clear();
+    expect(ask('PAY-2026-0003').value).toBe('0012345');
+    t.button(dialog()!, 'Cancel')!.click();
+    t.tick();
+    expect(ask('PAY-2026-0004').value).toBe('');
   });
 });
 
