@@ -227,7 +227,8 @@ const day = (d: Date) => manilaDay(d);
     .path .pn { flex: none; width: var(--s-6); height: var(--s-6); border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--white); font-size: var(--fs-xs); font-weight: 500; }
     .path .pt { display: grid; min-width: 0; line-height: 1.25; }
     .path b { font-size: var(--fs-sm); font-weight: 500; }
-    .path small { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* 25 Dec 2026: the words take a second line where a step is narrow; on a phone "None in your warehouses" was cut off. */
+    .path small { font-size: var(--fs-xs); color: var(--muted); }
     @media (max-width: 700px) { .path ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } .path li:nth-child(2)::after { content: none; } }
     /* Side by side, each card's count line sits under its title, so the two tables start level. */
     .brow.pair .bhead { flex-direction: column; align-items: flex-start; gap: var(--s-0); }
@@ -321,7 +322,7 @@ export class ReliefBoard {
     const c = this.inv();
     if (!c) return 'Stock recording is not available yet.';
     if (this.noWarehouse())
-      return 'You aren’t assigned to a warehouse yet, so no stock shows here. Ask your office head or the Super Admin.';
+      return 'You aren’t assigned to a warehouse yet, so no stock shows here. Ask the Super Admin.';
     if (!c.capabilities.view_inventory) return 'Your current access does not include the stock inventory.';
     return this.ownOnly() ? 'No stock yet in your warehouses. Receive stock to start.' : 'No stock yet. Receive stock to start.';
   });

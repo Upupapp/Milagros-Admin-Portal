@@ -267,7 +267,7 @@ describe('ReliefQrLookupPage', () => {
       () => x.render(),
     );
     const text = x.render();
-    expect(text).toContain('You aren’t assigned to a relief program yet. Ask your office head or the Super Admin.');
+    expect(text).toContain('You aren’t assigned to a relief program yet. Ask the Super Admin.');
     expect(text).not.toContain('giving relief now');
     expect(text).not.toContain('Choose a program you are assigned to');
     expect(x.el().querySelector('app-relief-handout-waiting button.btn.small')).toBeNull();

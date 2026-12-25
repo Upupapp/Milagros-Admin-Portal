@@ -84,7 +84,7 @@ const plural = (n: number, one: string, many: string) => n.toLocaleString('en-PH
       <!-- Found with an office head on staging (22 Dec 2026): warehouses exist, but none is assigned to this person. -->
       <section class="rcard">
         <h2>You aren’t assigned to a warehouse yet</h2>
-        <p>Ask your office head or the Super Admin.</p>
+        <p>Ask the Super Admin.</p>
       </section>
     } @else if (!places().length) {
       <section class="rcard">

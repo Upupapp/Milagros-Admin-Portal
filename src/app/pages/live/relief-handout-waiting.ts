@@ -31,7 +31,7 @@ const PAGE = 10;
       </div>
       @if (unassigned()) {
         <!-- Found with an office head on staging (22 Dec 2026): someone with no relief program shows only this. -->
-        <p class="rnote warn" role="status">You aren’t assigned to a relief program yet. Ask your office head or the Super Admin.</p>
+        <p class="rnote warn" role="status">You aren’t assigned to a relief program yet. Ask the Super Admin.</p>
       } @else if (error()) {
         <div class="rnote bad" role="alert">
           <p>{{ error() }}</p>
