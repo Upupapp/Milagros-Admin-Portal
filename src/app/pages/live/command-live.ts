@@ -70,7 +70,7 @@ import { OFFICE_ACCESS_PATH, OfficeAssignmentHint } from './office-access';
 import { typedWork } from '../../core/typed-work';
 import { PageParts } from '../page-parts';
 import { CommandFieldsSummary, filesCount, outcomeWord, queuePeople, queueWaiting, urgencyWord } from './command-fields';
-import { revealAlert, revealPart } from '../reveal-alert';
+import { revealAlert, revealPart, revealRefusals } from '../reveal-alert';
 import { tabByKey } from '../../core/nav';
 import { Icon } from '../../core/ui';
 import { IncidentPanel, IncidentPanelView, incidentSeverity } from '../board/incident-panel';
@@ -2317,6 +2317,12 @@ export class LiveCommandPage {
     if (toEnd && this.queueSize !== null) this.queueSize = this.cases().length;
   }
   constructor() {
+    // 25 Dec 2026: with the incident in one column its forms sit well below the message, so every refusal of a pressed
+    // button is brought into view (some were, some were not). One shown beside its own boxes stays there.
+    revealRefusals(() => {
+      const said = this.error();
+      return untracked(() => this.errorShownInline()) ? '' : said;
+    });
     // S2.39: Dispatch looks for teams in the other barangays once no team here can go or none covers a need.
     effect(() => {
       const key = this.otherTeamsWanted();

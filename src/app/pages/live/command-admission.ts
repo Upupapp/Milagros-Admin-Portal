@@ -32,6 +32,7 @@ import {
   reviewReasonWords,
 } from '../../core/command-admission-api';
 import { dateTime, exactDateTime } from '../../core/dates';
+import { revealRefusals } from '../reveal-alert';
 import { plural } from '../../core/overview';
 
 /**
@@ -190,6 +191,7 @@ export class CommandAdmissionPanel {
       (!this.context()?.link_revision || !!this.correction().trim()),
   );
   constructor() {
+    revealRefusals(() => this.error());
     effect(() => {
       const b = this.bundle(),
         p = this.access.current();

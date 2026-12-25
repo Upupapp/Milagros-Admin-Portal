@@ -38,7 +38,7 @@ const BARANGAYS = [
   { id: 'b1', name: 'Bacolod' },
   { id: 'b2', name: 'Tawad' },
 ];
-function setup(view: string, actions: string[] = ALL, ctx: object = {}) {
+function setup(view: string, actions: string[] = ALL, ctx: object = {}, template = '') {
   const current = signal(person(actions));
   const api = {
     context: vi.fn().mockResolvedValue({ offices: OFFICES, barangays: BARANGAYS, person_id: 'me', ...ctx }),
@@ -68,7 +68,7 @@ function setup(view: string, actions: string[] = ALL, ctx: object = {}) {
         useValue: { snapshot: { data: { view }, queryParamMap: convertToParamMap({}) }, paramMap: of(convertToParamMap({})) },
       },
     ],
-  }).overrideComponent(LiveCommandPage, { set: { template: '', imports: [] } });
+  }).overrideComponent(LiveCommandPage, { set: { template, imports: [] } });
   const fixture = TestBed.createComponent(LiveCommandPage);
   const router = TestBed.inject(Router);
   const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
@@ -367,6 +367,30 @@ describe('Test matrix E and flow improvements on Command & response', () => {
       expect(s.page.error()).toContain('Why not: say why no other office took in people.');
       expect(s.page.whyNotMissing()).toBe(true);
       expect(closure).not.toHaveBeenCalled();
+    });
+    it('a closure refused on the page brings its reason into view, above the form or not (25 Dec 2026)', async () => {
+      const s = await loaded(
+        setup(
+          'closure',
+          ALL,
+          {},
+          '@if (error()) {<p data-reveal>{{ error() }}</p>}<button type="button" (click)="proposeClosure()">Send for approval</button>',
+        ),
+      );
+      vi.spyOn(s.page, 'supporting').mockResolvedValue();
+      s.page['applyCase'](bundle({ phase: 'responding', evacuees_transported: true }));
+      s.page.closure.update((c) => ({ ...c, summary: 'Sample: done.', people: 3, handoff_required: false, no_handoff_reason: 'Sample.' }));
+      vi.spyOn(s.page, 'exceptionMissing').mockReturnValue(false);
+      const el = s.fixture.nativeElement as HTMLElement,
+        send = el.querySelector('button')!;
+      document.body.append(el);
+      send.focus();
+      send.click();
+      await until(
+        () => document.activeElement === el.querySelector('[data-reveal]'),
+        () => s.fixture.detectChanges(),
+      );
+      expect(document.activeElement!.textContent).toContain('Confirm their check-in under this form first');
     });
     it('the team page shows what differs and keeps what was typed on the newer team', async () => {
       const s = await loaded(setup('resource-edit'));

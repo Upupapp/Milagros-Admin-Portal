@@ -1,7 +1,7 @@
 <section class="card stack" aria-labelledby="admission-title">
   <header class="ahead"><div><h2 id="admission-title">Passengers and center admission</h2><p class="note">Only needed if the team took people to an evacuation center. Check that the center recorded them before closing.</p></div><button class="btn" type="button" [disabled]="busy()||locked()" (click)="check()">Check admission</button></header>
   @if(busy()){<p class="note" role="status" aria-busy="true">Checking…</p>}
-  @if(error()){<p class="note bad" role="alert">{{error()}}</p>}
+  @if(error()){<p class="note bad" role="alert" data-reveal>{{error()}}</p>}
   @if(context();as c){
     <p class="note" role="status"><strong>{{statusLabel()}}</strong> · checked {{time(c.checked_at)}}</p>
     @if(c.state!=='confirmed'){@if(c.incident_event;as event){<p>This incident is linked to {{event.label}}.</p>}}
