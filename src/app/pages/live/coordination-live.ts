@@ -294,7 +294,8 @@ export class LiveCoordinationPage {
   private controller?: AbortController;
   private pending: { fingerprint: string; uuid: string } | null = null;
   constructor() {
-    revealRefusals(() => (this.refused() ? '' : this.error()));
+    // A3 (25 Dec 2026): a clash is said by its card, high above the button that was pressed, so it is brought into view too.
+    revealRefusals(() => (this.refused() ? '' : this.error() || (this.conflict() ? 'clash' : '')));
     effect(() => {
       const actor = JSON.stringify([this.access.current(), this.access.signedIn(), this.access.viewingAs(), this.id]);
       untracked(() => {
@@ -1081,9 +1082,14 @@ export class LiveCoordinationPage {
       ...(this.allowed('Revoke') && !!c.state.verification && !c.state.revoked_at ? (['revoke'] as const) : []),
     ];
   });
+  /** A3 (25 Dec 2026): the box is over the page, so what went wrong is said in it, never behind it. */
+  readonly takingOut = computed(() => !!this.takeOut() && !!this.contact());
   openTakeOut() {
     const kinds = this.takeOutKinds();
     if (!kinds.length || this.dirty()) return;
+    // Nothing is said in it yet: an older message is not about it.
+    this.error.set('');
+    this.refused.set(null);
     this.reason.set('');
     this.takeOut.set({ kind: kinds[0], why: TAKE_OUT_REASONS[0], other: '' });
   }

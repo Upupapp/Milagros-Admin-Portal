@@ -16,14 +16,14 @@
 </header>
 @if(busy()&&!contact()&&id!=='new'){
 <p role="status" class="muted">Loading…</p>
-}@if(error()&&!refused()){
+}@if(error()&&!refused()&&!takingOut()){
 <p class="note bad" role="alert" data-reveal>{{error()}}</p>
 }@if(notice()){
 <p [appDidNote]="notice()" role="status">{{notice()}}</p>
 } @if(conflict()){
-<section class="note warn">
+<section class="note warn" data-reveal tabindex="-1">
   <h2>Someone saved a newer version</h2>
-  <p>What you typed is kept. Compare the two, then keep yours or use theirs.</p>
+  <p>Nothing was saved. What you typed is kept. Compare the two, then keep yours or use theirs.</p>
   <button class="btn" [disabled]="busy()" (click)="compare()">Compare with their version</button>@if(latest();as c){
   <details open>
     <summary>Their version</summary>
@@ -549,7 +549,9 @@
     @if(t.why==='Other'){<label class="field"
       >Say why<span class="req-mark" aria-hidden="true">*</span
       ><input name="why-other" [attr.maxlength]="max.reason" aria-required="true" [ngModel]="t.other" (ngModelChange)="setTakeOut({other:$event})" /></label
-    >}
+    >}@if(error()){
+    <p class="note bad" role="alert" data-reveal>{{error()}}</p>
+    }
     <div class="tft">
       <button type="button" class="btn" (click)="closeTakeOut()">Cancel</button
       ><button type="button" class="btn danger solid" [disabled]="busy()||!takeOutReason()" (click)="confirmTakeOut()">

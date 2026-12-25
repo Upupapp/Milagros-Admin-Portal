@@ -168,6 +168,24 @@ describe('S02 versioned workflow boundaries', () => {
     expect(page.dirtyChecks()).toBe(false);
     expect(page.typed.dirty()).toBe(true);
   });
+  it('A3 (25 Dec 2026): a save stopped by someone else’s takes the reader to its card, which says nothing was saved', async () => {
+    const api = {
+      get: vi.fn().mockResolvedValue(bundle()),
+      history: noHistory(),
+      identity: signedInAs(null),
+      save: vi.fn().mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'changed')),
+    };
+    const { h, page } = await setup(api);
+    page.draft.update((d) => ({ ...d!, gaps: 'No boat at the hall' }));
+    page.typed.touch();
+    await page.save('evidence');
+    h.detectChanges();
+    expect(page.conflict()).toBe(true);
+    const card = document.activeElement!;
+    expect(card.querySelector('h2')?.textContent).toBe('Someone saved a newer version');
+    expect(card.textContent).toContain('Nothing was saved.');
+    expect(page.draft()!.gaps).toBe('No boat at the hall');
+  });
   it('does not silently discard the other edited form while saving evidence', async () => {
     const api = { get: vi.fn().mockResolvedValue(bundle()), history: noHistory(), identity: signedInAs(null), save: vi.fn() };
     const { page } = await setup(api);

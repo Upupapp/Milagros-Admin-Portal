@@ -1421,6 +1421,19 @@ describe('Edge case N28 (25 Dec 2026): the profile box asks before typed changes
     expect(page.draft().name).toBe('Sample center');
     expect(page.typed.dirty()).toBe(false);
   });
+  it('A3 (25 Dec 2026): a save stopped by someone else’s takes the reader to its card, which says nothing was saved', async () => {
+    const { page, api, dlg, type, fixture } = await box();
+    api.edit.mockRejectedValueOnce(new ApiError(409, 'VERSION_CONFLICT', 'changed'));
+    type('Sample center B');
+    button(dlg()!, 'Save privately').click();
+    await until(() => page.conflict() && !page.busy());
+    fixture.detectChanges();
+    const card = document.activeElement!;
+    expect(dlg()!.contains(card)).toBe(true);
+    expect(card.querySelector('h2')?.textContent).toBe('Someone saved a newer version');
+    expect(card.textContent).toContain('Nothing was saved.');
+    expect(page.draft().name).toBe('Sample center B');
+  });
   it('leaving the page asks too, and a save leaves nothing to ask about', async () => {
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { page, api, type } = await box();

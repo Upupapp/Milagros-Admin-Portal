@@ -482,6 +482,52 @@ describe('Section 33: the contact on one page', () => {
     await settle(() => !el.querySelector('[role=dialog]'));
   });
 
+  it('A3 (25 Dec 2026): a take-out stopped by someone else’s save says nothing was saved, where the reader is taken', async () => {
+    const { el, page, api, settle } = await setup('verify', { get: () => Promise.resolve(live()) });
+    api.suppress.mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'server words'));
+    await settle(() => !!el.querySelector('.outlink'));
+    el.querySelector<HTMLButtonElement>('.outlink')!.click();
+    await settle(() => !!el.querySelector('[role=dialog] .btn.danger'));
+    el.querySelector<HTMLButtonElement>('[role=dialog] .btn.danger')!.click();
+    await settle(() => page.conflict() && !page.busy() && !el.querySelector('[role=dialog]'));
+    // The box is gone, so the card has to be in front of the reader: it is the only thing that says the number is still there.
+    const card = document.activeElement!;
+    expect(card.querySelector('h2')?.textContent).toBe('Someone saved a newer version');
+    expect(card.textContent).toContain('Nothing was saved.');
+    expect(el.textContent).not.toContain('server words');
+  });
+
+  it('A3: Save changes stopped by someone else’s save takes the reader to the same card', async () => {
+    const { el, page, api, button, settle } = await setup('verify');
+    api.edit.mockRejectedValue(new ApiError(409, 'VERSION_CONFLICT', 'server words'));
+    await settle(() => !!button('Save changes'));
+    page.setField('name', 'Front desk');
+    button('Save changes')!.click();
+    await settle(() => page.conflict() && !page.busy());
+    expect(document.activeElement!.querySelector('h2')?.textContent).toBe('Someone saved a newer version');
+  });
+
+  it('A3: a take-out the line stopped keeps its box and says why inside it, once, above the buttons', async () => {
+    const { el, page, api, settle } = await setup('verify', { get: () => Promise.resolve(live()) });
+    api.suppress.mockRejectedValue(new ApiError(0, 'NETWORK', 'server words'));
+    await settle(() => !!el.querySelector('.outlink'));
+    page.error.set('An older message.');
+    el.querySelector<HTMLButtonElement>('.outlink')!.click();
+    await settle(() => !!el.querySelector('[role=dialog] .btn.danger'));
+    // The box opens with nothing said in it: the older message was not about it.
+    expect(el.querySelectorAll('[role=alert]').length).toBe(0);
+    el.querySelector<HTMLButtonElement>('[role=dialog] .btn.danger')!.click();
+    await settle(() => !!page.error() && !page.busy());
+    const said = Array.from(el.querySelectorAll<HTMLElement>('[role=alert]'));
+    expect(said.map((x) => x.textContent!.trim())).toEqual([page.error()]);
+    expect(said[0].closest('[role=dialog]')).not.toBeNull();
+    expect(said[0].nextElementSibling!.classList.contains('tft')).toBe(true);
+    expect(document.activeElement).toBe(said[0]);
+    // The reason he chose is still there to send again.
+    expect(page.takeOut()).not.toBeNull();
+    expect(el.querySelector<HTMLButtonElement>('[role=dialog] .btn.danger')!.disabled).toBe(false);
+  });
+
   it('says View only once to someone who can only read it; every control is locked and nothing can be saved', async () => {
     const { el, text, settle } = await setup('verify', { actions: ['View', 'View coordination private'] });
     await settle(() => text().includes('Tawad'));

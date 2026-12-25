@@ -640,7 +640,8 @@ export class LiveCentreProfiles {
   private pending: { fingerprint: string; uuid: string } | null = null;
   private leaseTimer?: ReturnType<typeof setTimeout>;
   constructor() {
-    revealRefusals(() => (this.nameTaken() ? '' : this.error()));
+    // A3 (25 Dec 2026): a clash is said by its card, high above the button that was pressed, so it is brought into view too.
+    revealRefusals(() => (this.nameTaken() ? '' : this.error() || (this.conflict() ? 'clash' : '')));
     effect(() => {
       const key = this.streetKey();
       untracked(() => this.street.set(loadPref<boolean>(key, true) !== false));
