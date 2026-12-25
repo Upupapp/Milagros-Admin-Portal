@@ -284,6 +284,8 @@ describe('Reports & executive: Overview (API mode)', () => {
 
   describe('D2 (25 Dec 2026): stock and releases are counted from the person’s own warehouses', () => {
     const OWN = 'Only the warehouses assigned to you are counted.';
+    /** Finding 11: a sheet is read by others, so it never says "you" or "your". */
+    const PRINTED = 'Only the warehouses assigned to the person who printed this page are counted.';
     /** What the server answers while another office's warehouses are giving: 200, and zeros. */
     const nothing = {
       ...REPORT,
@@ -326,14 +328,16 @@ describe('Reports & executive: Overview (API mode)', () => {
       await t.settle(() => !t.main().querySelector('app-report-pop'));
       button(t.main(), 'Print this page')!.click();
       const [low, given] = parts().slice(4);
-      expect(low).toContain(OWN);
-      expect(low).toContain('No stock yet in your warehouses.');
-      expect(given).toContain(OWN);
-      expect(given).toContain('No relief was released from your warehouses in this period.');
+      expect(low).toContain(PRINTED);
+      expect(low).toContain('No stock yet in those warehouses.');
+      expect(given).toContain(PRINTED);
+      expect(given).toContain('No relief was released from those warehouses in this period.');
+      expect(sheet()!.textContent).not.toMatch(/\byour?\b/i);
       button(t.card('rb-r'), 'Print')!.click();
       expect(sheet()!.querySelector('h1')!.textContent).toBe('Relief distribution');
-      expect(sheet()!.textContent).toContain(OWN);
-      expect(sheet()!.textContent).toContain('No relief was released from your warehouses in this period.');
+      expect(sheet()!.textContent).toContain(PRINTED);
+      expect(sheet()!.textContent).toContain('No relief was released from those warehouses in this period.');
+      expect(sheet()!.textContent).not.toMatch(/\byour?\b/i);
     });
 
     it('the Super Admin, sent every warehouse, still reads that there is none', async () => {
@@ -343,7 +347,7 @@ describe('Reports & executive: Overview (API mode)', () => {
       expect(words(t.card('rb-s'))).toContain('No stock yet');
       button(t.main(), 'Print this page')!.click();
       expect(parts()[5]).toContain('No relief was released in this period.');
-      expect(sheet()!.textContent).not.toContain(OWN);
+      expect(sheet()!.textContent).not.toContain(PRINTED);
     });
   });
 
@@ -436,7 +440,7 @@ describe('Reports & executive: Overview (API mode)', () => {
       'Low relief stock',
       'Relief given',
     ]);
-    expect(Array.from(sheet()!.querySelectorAll('.ps-head .ps-line')).map((p) => p.textContent)).toContain('Every barangay in your access');
+    expect(Array.from(sheet()!.querySelectorAll('.ps-head .ps-line')).map((p) => p.textContent)).toContain('Every barangay');
     const relief = sheet()!.querySelectorAll('.ps-section')[5];
     expect(
       Array.from(relief.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent)),

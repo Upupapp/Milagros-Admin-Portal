@@ -54,6 +54,15 @@ const DASH = '–';
 const STOCK_NOTE = 'Stock counts are not final until the LGU confirms them.';
 /** For anyone but the Super Admin: the relief figures leave out every other warehouse (see `ownRelief`). */
 const OWN_NOTE = 'Only the warehouses assigned to you are counted.';
+/** Finding 11 (25 Dec 2026): others read the sheets (the Mayor, government offices), so there "you" is whoever printed them. */
+const PRINTER = 'the person who printed this page';
+const OWN_NOTE_PRINTED = 'Only the warehouses assigned to ' + PRINTER + ' are counted.';
+/** The page's other words that say "you", as its sheets say them. */
+const printed = (s: string) =>
+  s
+    .replace('your warehouses', 'those warehouses')
+    .replace('your access', 'the access of ' + PRINTER)
+    .replace('assigned to you', 'assigned to ' + PRINTER);
 const DAY = 86400_000;
 const show = (v: number | null | undefined) => (v === null || v === undefined ? DASH : num(v));
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -827,7 +836,7 @@ export class ReportsBoard {
           st
             ? st.low_stock_lots + ' of ' + st.lots + (st.lots === 1 ? ' batch' : ' batches') + ' low'
             : this.state(this.sum()?.stock, 'sum'),
-          st && this.ownRelief() ? OWN_NOTE : '',
+          st && this.ownRelief() ? OWN_NOTE_PRINTED : '',
           st ? STOCK_NOTE : '',
         ],
         heads: ['Item', 'Where', 'Left', 'Low below'],
@@ -845,7 +854,7 @@ export class ReportsBoard {
           rel
             ? plural(rel.totals.releases, 'release', 'releases') + ' · ' + plural(rel.totals.families, 'family', 'families') + ' reached'
             : this.reliefSay() || 'Not shown.',
-          rel && this.ownRelief() ? OWN_NOTE : '',
+          rel && this.ownRelief() ? OWN_NOTE_PRINTED : '',
           this.leftOut(),
         ],
         heads: ['Barangay', 'Releases', 'Families'],
@@ -855,19 +864,21 @@ export class ReportsBoard {
     ];
     printSheet({
       title: 'Sakuna report',
-      lines: [
-        this.rangeWords(),
-        this.disasterLine(),
-        this.barangay() ? 'Barangay: ' + this.names().join(', ') : 'Every barangay in your access',
-      ],
+      lines: [this.rangeWords(), this.disasterLine(), this.placeLine()],
       heads: [],
       rows: [],
       empty: '',
       by: this.access.current().role,
-      sections,
+      sections: sections.map((s) => ({ ...s, lines: s.lines?.map(printed), empty: printed(s.empty) })),
     });
   }
 
+  /** Which barangays a sheet covers. */
+  private placeLine() {
+    if (this.barangay()) return 'Barangay: ' + this.names().join(', ');
+    const all = visibleBarangays(this.access.current(), tabByKey('sakuna')!) === null;
+    return 'Every barangay' + (all ? '' : ' in the access of ' + PRINTER);
+  }
   private noneReleased() {
     return this.ownRelief() ? 'No relief was released from your warehouses in this period.' : 'No relief was released in this period.';
   }
@@ -881,18 +892,18 @@ export class ReportsBoard {
       lines: [
         rangeText(d.range.from, d.range.to),
         this.disasterLine(),
-        this.barangay() ? 'Barangay: ' + this.names().join(', ') : 'Every barangay in your access',
+        this.placeLine(),
         plural(d.totals.releases, 'release', 'releases') + ' · ' + plural(d.totals.families, 'family', 'families') + ' reached',
-        this.ownRelief() ? OWN_NOTE : '',
+        this.ownRelief() ? OWN_NOTE_PRINTED : '',
         STOCK_NOTE,
-        this.leftOut(),
+        printed(this.leftOut()),
       ],
       heads: ['Barangay', 'Item', 'Quantity', 'Releases', 'Families'],
       rows: d.by_barangay.flatMap((b): (string | number)[][] => [
         ...b.items.map((i) => [b.barangay, i.item, stockAmount(i.quantity) + ' ' + stockUnit(i.unit, i.quantity), i.releases, '']),
         [b.barangay, 'All items', '', b.releases, b.families],
       ]),
-      empty: this.noneReleased(),
+      empty: printed(this.noneReleased()),
       by: this.access.current().role,
     });
   }
