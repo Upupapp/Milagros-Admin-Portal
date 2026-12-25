@@ -99,7 +99,7 @@ const LIST_PAGES = 5;
             } @else if (waiting() === 'listed') {
               <!-- Someone with no relief program assigned sees only that (the list below says it), not this. -->
               <div class="rnote warn racts" role="status">
-                <span>{{ ownOnly() ? 'No program you can see is giving relief now.' : 'No program is giving relief now.' }} Open an operation first.</span><span class="sp"></span>
+                <span>{{ ownOnly() ? 'No program you can see is giving relief now. Another office’s may be: check Operations.' : 'No program is giving relief now. Open an operation first.' }}</span><span class="sp"></span>
                 <a class="btn small" routerLink="/sakuna/relief-and-logistics/operations">Operations</a>
               </div>
             }

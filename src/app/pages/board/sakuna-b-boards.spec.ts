@@ -627,7 +627,7 @@ describe('FE-01 Damage & needs board', () => {
     const { el, settle } = await summary(async () => withNeeds(), rows, both);
     await settle(() => !!el.querySelector('a[href*="next-round"]'));
     expect(el.querySelector('a[href*="next-round"]')!.getAttribute('href')).toBe(
-      '/sakuna/relief-and-logistics/next-round?kind=disaster&event=ev',
+      '/sakuna/relief-and-logistics/next-round?kind=disaster&event=ev&plan=1',
     );
     expect(el.querySelector('a[href*="next-round"]')!.textContent!.trim()).toBe('Plan relief for these needs');
   });

@@ -6,16 +6,24 @@ import { ManilaPipe, dateTime, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { ReliefStockSelector } from './relief-stock-selector';
 import type { StockSelectionIntent } from './relief-stock-selector';
-import { firstExpiryFirst, stockChoiceReservable } from '../core/relief-stock-selection';
+import { batchExpired, firstExpiryFirst, stockChoiceReservable } from '../core/relief-stock-selection';
 import type { PhysicalStockSelectionView } from '../core/relief-stock-selection';
 import { exactDecimalValid } from '../core/relief-stock-api';
 import { reliefLocalTime, reliefTimeFromPHT } from '../core/relief-time';
-import { stepLatest, stepStart } from '../core/relief-step-time';
+import { serverNow, stepLatest, stepStart } from '../core/relief-step-time';
 import { sameOperationValue } from '../core/relief-operation-checks';
 import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { PhysicalFields } from '../core/relief-physical-api';
 import type * as T from '../core/relief-physical-extension';
-import { handOverBlockers, physicalBasis, physicalBasisChanges, physicalStockBasis } from '../core/relief-physical-model';
+import {
+  HELD_BATCH_EXPIRED,
+  anotherPersonFor,
+  handOverBlockers,
+  physicalBasis,
+  physicalBasisChanges,
+  physicalPermissions,
+  physicalStockBasis,
+} from '../core/relief-physical-model';
 import type { HandOverAt } from '../core/relief-physical-model';
 import { reasonText } from '../core/relief-reason-text';
 import { typedPart } from '../core/typed-work';
@@ -46,16 +54,6 @@ export const physicalRecordLabels: Record<T.B2Kind, string> = {
   deliver: 'Delivered',
   receive: 'Received by the family',
   resolve_variance: 'Damaged or missing items resolved',
-};
-/** The portal permission each step needs, so a missing-permission reason can name it. */
-const physicalPermissions: Record<T.B2Kind, string> = {
-  reserve: 'Approve relief',
-  cancel: 'Approve relief',
-  expire: 'Approve relief',
-  release: 'Release relief',
-  deliver: 'Distribute relief',
-  receive: 'Receive relief',
-  resolve_variance: 'Approve relief',
 };
 const textValid = (value: string, required = true) => value.length <= 2000 && (!required || !!value.trim());
 const ref = (value: { id: string; version: number }) => ({ id: value.id, version: value.version });
@@ -126,9 +124,14 @@ export class ReliefPhysicalEditor {
   readonly closedKinds = computed(() => this.formKinds.filter((k) => !this.context().capabilities[k].allowed));
   /** Inside the request page the next step has its own button in the progress list, so only the others are listed here. */
   readonly otherKinds = computed(() => this.openKinds().filter((k) => !this.embedded() || k !== this.nextKind()));
+  /** When this computer got the record on screen, by its own clock, and the time now by the server's (25 Dec 2026). */
+  private since = Date.now();
+  private now() {
+    return serverNow(this.context(), this.since);
+  }
   /** Fills "When it happened" with the time now, in Philippine time, to the second (never before the step it follows). */
   useNow() {
-    this.update('occurredAt', reliefLocalTime(new Date(stepLatest(this.context())).toISOString()));
+    this.update('occurredAt', reliefLocalTime(new Date(stepLatest(this.context(), this.now())).toISOString()));
   }
   /** A server reason in plain words, chosen by its code. */
   readonly text = reasonText;
@@ -162,6 +165,11 @@ export class ReliefPhysicalEditor {
           binding: physicalStockBasis(p),
         }
       : null;
+  });
+  /** The batch held for the family is past its date (25 Dec 2026): it can't be released, and the page says what can be done. */
+  readonly heldExpired = computed(() => {
+    const c = this.context();
+    return c.reservation?.state === 'active' && batchExpired(c.reservation.lot, c.server_time);
   });
   readonly receiptValid = computed(() => {
     const c = this.context(),
@@ -210,7 +218,7 @@ export class ReliefPhysicalEditor {
     if (!this.physicalEvent() || !typed) return '';
     const at = reliefTimeFromPHT(typed);
     if (!at) return 'Enter the whole date and time in When it happened.';
-    if (Date.parse(at) > stepLatest(c)) return "When it happened can't be in the future. Press Now if it happened just now.";
+    if (Date.parse(at) > stepLatest(c, this.now())) return "When it happened can't be in the future. Press Now if it happened just now.";
     const prior =
       k === 'release'
         ? c.reservation?.created_at
@@ -231,8 +239,8 @@ export class ReliefPhysicalEditor {
       return !c.release && !!c.reservation && c.reservation.state === 'active' && c.reservation.due && textValid(this.source());
     if (k === 'resolve_variance') return !!c.receipt && c.variance?.state === 'follow_up_pending' && textValid(this.source());
     const at = reliefTimeFromPHT(this.occurredAt());
-    if (!this.physical() || !textValid(this.source()) || !at || Date.parse(at) > stepLatest(c) || this.timeProblem()) return false;
-    if (k === 'release') return !!c.reservation && c.reservation.state === 'active' && !c.reservation.due;
+    if (!this.physical() || !textValid(this.source()) || !at || this.timeProblem()) return false;
+    if (k === 'release') return !!c.reservation && c.reservation.state === 'active' && !c.reservation.due && !this.heldExpired();
     if (k === 'deliver') return !!c.release;
     return (
       !!c.release &&
@@ -256,6 +264,7 @@ export class ReliefPhysicalEditor {
         identity = JSON.stringify([c.actor, c.intake.id]),
         stamp = physicalBasis(c);
       untracked(() => {
+        this.since = Date.now();
         if (identity !== this.identity) {
           this.identity = identity;
           this.clear();
@@ -325,13 +334,18 @@ export class ReliefPhysicalEditor {
   readonly handSource = signal('');
   readonly handSeen = signal(false);
   readonly handBlockers = computed(() => handOverBlockers(this.context()));
+  /** Said before anything is held (25 Dec 2026): why "Hand over now" is not offered here, and what to do. */
+  readonly handWhy = computed(() => {
+    const c = this.context();
+    return !c.reservation && c.capabilities.reserve.allowed ? this.handBlockers().join(' ') : '';
+  });
   /**
    * The batches that can cover the approved amount, the one that expires first at the top (first expiry, first out,
    * 19 Dec 2026). Batches that do not expire come after the dated ones; equal dates keep the server's order.
    */
   readonly handRows = computed(() => {
     const s = this.stock();
-    return s ? firstExpiryFirst(s.options.filter((r) => stockChoiceReservable(r, s.claim))) : [];
+    return s ? firstExpiryFirst(s.options.filter((r) => stockChoiceReservable(r, s.claim, s.checked_at))) : [];
   });
   private readonly handRow = computed(() => {
     const key = (r: { lot_id: string; warehouse: { id: string } }) => r.lot_id + '|' + r.warehouse.id;
@@ -451,13 +465,32 @@ export class ReliefPhysicalEditor {
    */
   protected readonly oneGo = computed(() => !this.handBlockers().length && !this.stepwise());
   protected readonly appWord = reliefAppWord;
+  /** Stock is held for the family, or already left with it. A hold that ended and was freed holds nothing. */
+  readonly held = computed(() => {
+    const c = this.context();
+    return !!c.reservation && (c.reservation.state === 'active' || !!c.release);
+  });
   readonly nextKind = computed<T.B2Kind | null>(() => {
     const c = this.context();
     if (c.cancellation || c.receipt) return null;
-    if (!c.reservation) return 'reserve';
+    if (!this.held()) return 'reserve';
     if (!c.release) return 'release';
     if (!c.delivery && c.approved.policy.delivery.distinct_record_required) return 'deliver';
     return 'receive';
+  });
+  /**
+   * Why the next step's button is grey (25 Dec 2026); '' when it can be pressed. Inside the request page and the QR desk the
+   * list of closed steps is not shown, so nobody was told that another person must release. A closed hold says why below.
+   */
+  readonly nextWhy = computed(() => {
+    const c = this.context(),
+      k = this.nextKind();
+    if (!k || k === 'reserve') return '';
+    if (k === 'release' && this.heldExpired()) return HELD_BATCH_EXPIRED;
+    if (c.capabilities[k].allowed) return '';
+    if (k === 'release' && c.reservation?.due) return 'This hold has ended. Free the stock, or cancel the relief.';
+    const reasons = c.capabilities[k].reasons.map((r) => reasonText(r.code, physicalPermissions[k]));
+    return anotherPersonFor(c, k) || [...new Set(reasons)].join(' ') || reasonText('PHYSICAL_ACTION_UNAVAILABLE');
   });
   /** Reserve stock: show the batches that can cover the approved amount, under "Stock held for this family". */
   goReserve() {
@@ -481,7 +514,7 @@ export class ReliefPhysicalEditor {
     // Owner (17 Dec 2026, "fill in what can be"): the time starts at now, the only family member is chosen, and a
     // receipt starts as everything released, usable. Staff change only what differs, then tick the checks.
     if (['release', 'deliver', 'receive'].includes(kind))
-      this.occurredAt.set(reliefLocalTime(new Date(stepStart(this.context())).toISOString()));
+      this.occurredAt.set(reliefLocalTime(new Date(stepStart(this.context(), this.now())).toISOString()));
     const people = this.context().recipients,
       prefer = people.find((r) => r.member_id === this.preferRecipient());
     if (prefer) this.recipient.set(prefer.member_id);
@@ -538,7 +571,7 @@ export class ReliefPhysicalEditor {
       !sameOperationValue(p.actor, c.actor) ||
       !row ||
       !claim ||
-      !stockChoiceReservable(row, claim) ||
+      !stockChoiceReservable(row, claim, p.server_time) ||
       f.expected_intake_version !== c.intake.version ||
       f.expected_operation_version !== c.operation.version ||
       f.claim_id !== c.current_claim.id ||

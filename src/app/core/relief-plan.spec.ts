@@ -7,6 +7,7 @@ import {
   planError,
   planKey,
   planProblem,
+  siteDays,
   toSites,
   toUnits,
   type PlanLook,
@@ -120,6 +121,17 @@ describe('relief plan (stage C, 21 Dec 2026)', () => {
     );
   });
 
+  it('R6 (25 Dec 2026): on a running operation, packs that already left need no stock any more', () => {
+    const free = new Map([[planKey(W_A, ITEM), 50n]]),
+      done = row({ planned_quantity: '150' }),
+      next = row({ barangay_id: BARA, planned_quantity: '50' });
+    expect(planProblem([done, next], free, look)).toContain('the plan asks for 200');
+    expect(planProblem([done, next], free, look, new Map([[done.id, 150n]]))).toBe('');
+    expect(planProblem([done, { ...next, planned_quantity: '60' }], free, look, new Map([[done.id, 160n]]))).toContain(
+      'has 50 packs of Family food pack free to give, and the plan still needs 60.',
+    );
+  });
+
   it('sends hand-out days as Manila day bounds and reads them back as the same days', () => {
     const [site] = toSites([row({ planned_quantity: ' 20 ', from: '2026-12-22', to: '2026-12-23' })]);
     expect(site).toMatchObject({ planned_quantity: '20', starts_at: '2026-12-21T16:00:00.000Z', ends_at: '2026-12-23T15:59:00.000Z' });
@@ -127,6 +139,14 @@ describe('relief plan (stage C, 21 Dec 2026)', () => {
     expect(toSites([row()])[0]).toMatchObject({ starts_at: null, ends_at: null });
   });
 
+  it('F3 (25 Dec 2026): says a barangay’s hand-out days in words, and nothing when none are set', () => {
+    const says = (from: string, to: string) => siteDays(toSites([row({ from, to })])[0]!);
+    expect(says('2026-12-28', '2026-12-30')).toBe('Hand out 28 Dec 2026 to 30 Dec 2026');
+    expect(says('2026-12-28', '2026-12-28')).toBe('Hand out on 28 Dec 2026');
+    expect(says('2026-12-28', '')).toBe('Hand out from 28 Dec 2026');
+    expect(says('', '2026-12-30')).toBe('Hand out until 30 Dec 2026');
+    expect(says('', '')).toBe('');
+  });
   it('words the server plan codes with the warehouse and item names', () => {
     const short = new ApiError(409, 'RELIEF_SITE_SHORT', 'x', {
       warehouse_id: W_B,

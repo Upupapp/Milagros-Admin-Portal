@@ -129,6 +129,68 @@ describe('normal physical action presentation boundaries', () => {
     expect(page.context().current_claim.state).toBe('reserved');
     expect(page.context().reservation?.lot.balance?.on_hand).toBe('5.000');
   });
+  it('says why held stock that has expired can’t be released, and what frees it (25 Dec 2026)', async () => {
+    const c = physicalFixture('reserved');
+    c.reservation!.lot = { ...c.reservation!.lot, expiry_kind: 'known', expires_on: '2026-12-25' };
+    c.server_time = '2026-12-25T22:30:00.000Z';
+    const { fixture, page } = await setup(c),
+      host = fixture.nativeElement as HTMLElement,
+      release = () => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Record the release')!;
+    // An older server would still take the release at 6:30 in the morning; the page doesn't offer it.
+    expect(c.capabilities.release.allowed).toBe(true);
+    expect(release().disabled).toBe(true);
+    expect(host.querySelector('#handout-progress')?.textContent).toContain(
+      "The batch held for this family has expired, so it can't be released. Don't hand it out. Cancel this relief, then make a new request for the family.",
+    );
+    // On its last day it can still be given out.
+    fixture.componentRef.setInput('context', { ...c, server_time: '2026-12-25T15:59:00.000Z' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.heldExpired()).toBe(false);
+    expect(release().disabled).toBe(false);
+    expect(host.textContent).not.toContain('has expired');
+  });
+  it('names the next step’s reason under its grey button, inside the request page too (25 Dec 2026)', async () => {
+    const mine = physicalFixture('reserved');
+    mine.manual_decision.actor = physicalClone(mine.actor);
+    // Both servers close the release to the approver with their one general reason.
+    mine.capabilities.release = { allowed: false, reasons: [{ code: 'PHYSICAL_RELEASE_UNAVAILABLE', detail: 'SYNTHETIC' }] };
+    const { fixture, page } = await setup(mine),
+      host = fixture.nativeElement as HTMLElement,
+      show = async (c: typeof mine) => {
+        fixture.componentRef.setInput('embedded', true);
+        fixture.componentRef.setInput('context', c);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        return host.querySelector('#handout-progress')!.textContent!;
+      };
+    expect(await show(mine)).toContain(
+      'You approved this relief, and this program needs a different person to release it. Ask another staff member to open this request and record the release.',
+    );
+    // Someone else, without the permission.
+    const other = physicalFixture('reserved');
+    other.capabilities.release = { allowed: false, reasons: [{ code: 'MISSING_ACTION', detail: 'SYNTHETIC' }] };
+    expect(await show(other)).toContain('You need the Release relief permission for this step. Ask the Super Admin.');
+    // The person who released it, where someone else records the receipt.
+    const issued = physicalFixture('released');
+    issued.release!.actor = physicalClone(issued.actor);
+    issued.capabilities.receive = { allowed: false, reasons: [{ code: 'PHYSICAL_RECEIVE_UNAVAILABLE', detail: 'SYNTHETIC' }] };
+    expect(await show(issued)).toContain('You released this relief, and this program needs a different person to record the receipt.');
+    expect(await show(physicalFixture('due'))).toContain('This hold has ended. Free the stock, or cancel the relief.');
+    // Nothing to explain while the next step is open.
+    await show(physicalFixture('reserved'));
+    expect(page.nextWhy()).toBe('');
+  });
+  it('offers to hold stock again once an ended hold was freed', async () => {
+    const c = physicalFixture();
+    c.reservation = { ...physicalFixture('reserved').reservation!, state: 'expired' };
+    const { fixture, page } = await setup(c),
+      step = (fixture.nativeElement as HTMLElement).querySelector('#handout-progress li')!;
+    expect(page.nextKind()).toBe('reserve');
+    expect(step.classList.contains('ok')).toBe(false);
+    expect(step.textContent).toContain('The hold ended and the stock was freed');
+    expect(step.querySelector('button')?.textContent?.trim()).toBe('Hold stock');
+  });
   it('does not infer a due hold from browser time when the server has not reported it', async () => {
     const c = physicalFixture('reserved');
     c.reservation!.expires_at = new Date(Date.now() - 60000).toISOString();
@@ -446,7 +508,7 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
       expires_on,
       selection_binding: 'SYNTHETIC selection ' + n,
     });
-    p.items = [base, dated(20, '2027-03-01'), dated(21, '2027-01-15')];
+    p.items = [base, dated(20, '2099-03-01'), dated(21, '2099-01-15')];
     const { fixture, page } = await setup(c);
     fixture.componentRef.setInput('options', p);
     fixture.detectChanges();
@@ -457,7 +519,7 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
     const options = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('select[name=handLot] option')).map(
       (o) => o.textContent,
     );
-    expect(options[1]).toContain('expires 15 Jan 2027');
+    expect(options[1]).toContain('expires 15 Jan 2099');
     expect(options[3]).toContain('does not expire');
     const sections = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('section'));
     expect(sections.findIndex((x) => x.classList.contains('handover'))).toBeLessThan(
@@ -477,7 +539,7 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
       lot_id: physicalId(30),
       lot_label: 'SYNTHETIC lot 30',
       expiry_kind: 'known' as const,
-      expires_on: '2027-06-01',
+      expires_on: '2099-06-01',
       selection_binding: 'SYNTHETIC selection 30',
       warehouse: { ...base.warehouse, id: physicalId(31) },
     };
@@ -486,7 +548,7 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
       lot_id: physicalId(32),
       lot_label: 'SYNTHETIC lot 32',
       expiry_kind: 'known' as const,
-      expires_on: '2027-01-15',
+      expires_on: '2099-01-15',
       selection_binding: 'SYNTHETIC selection 32',
     };
     p.items = [sooner, planned];
@@ -498,9 +560,52 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
     expect(page.handLot()).toBe(physicalId(30) + '|' + physicalId(31));
   });
 
-  it('is not offered where the program needs a different staff member to record the receipt', async () => {
-    const { fixture } = await setup(physicalFixture());
-    expect(fixture.nativeElement.querySelector('section.handover')).toBeNull();
+  it('never starts on a batch that expired yesterday, on a server that still goes by the day in UTC (25 Dec 2026)', async () => {
+    const c = physicalFixture();
+    c.approved.policy.actors.separate_issuer_receiver = false;
+    const p = physicalStockFixture(c),
+      base = p.items[0],
+      dated = (n: number, expires_on: string) => ({
+        ...physicalClone(base),
+        lot_id: physicalId(n),
+        expiry_kind: 'known' as const,
+        expires_on,
+      });
+    // 6:30 in the morning of 26 December in Milagros: still 25 December in UTC, so this server allows both.
+    p.server_time = '2026-12-25T22:30:00.000Z';
+    p.items = [dated(20, '2026-12-25'), dated(21, '2026-12-26')];
+    const { fixture, page } = await setup(c);
+    fixture.componentRef.setInput('options', p);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.handRows().map((r) => r.lot_id)).toEqual([physicalId(21)]);
+    expect(page.handLot()).toBe(physicalId(21) + '|' + base.warehouse.id);
+    // Only the expired one left: nothing is chosen, and the card doesn't say the packs ran out.
+    fixture.componentRef.setInput('options', { ...p, items: [p.items[0]] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(page.handRows()).toEqual([]);
+    expect(page.canHandOver()).toBe(false);
+    expect((fixture.nativeElement as HTMLElement).querySelector('section.handover')?.textContent).toContain(
+      'No batch that can be given out has 1 kg free. Check Inventory.',
+    );
+  });
+
+  it('is not offered where the program needs a different staff member to record the receipt, and the page says so', async () => {
+    const { fixture } = await setup(physicalFixture()),
+      host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('section.handover')).toBeNull();
+    expect(host.textContent).toContain('This program needs a different staff member to record the receipt, so use the steps below.');
+  });
+
+  it('tells the approver, before the hold, that another person must hand it out (25 Dec 2026)', async () => {
+    const c = physicalFixture();
+    c.approved.policy.actors.separate_issuer_receiver = false;
+    c.manual_decision.actor = physicalClone(c.actor);
+    const { fixture } = await setup(c),
+      host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('section.handover')).toBeNull();
+    expect(host.textContent).toContain('You approved this relief, and this program needs a different person to hand it out.');
   });
 });
 
@@ -588,14 +693,32 @@ describe('Flow 3 (14 Dec 2026): the hand-out page reads as steps', () => {
     expect(why.textContent).toContain('Record release from the warehouse:');
   });
 
-  it('fills "When it happened" with the time now, in Philippine time, to the second', async () => {
-    const { page } = await setup();
-    const before = Date.now();
-    page.useNow();
-    const at = Date.parse(page.occurredAt() + '+08:00');
-    expect(page.occurredAt()).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
-    expect(at).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
-    expect(at).toBeLessThanOrEqual(Date.now());
+  it.each([
+    ['right', 0],
+    ['a minute ahead', 60_000],
+    ['a minute behind', -60_000],
+  ])('dates a step by the server’s clock, in Philippine time, to the second, on a computer whose clock is %s', async (_, off) => {
+    const c = physicalFixture('released'),
+      server = Date.parse('2026-12-25T01:00:00.000Z'),
+      clock = vi.spyOn(Date, 'now').mockReturnValue(server + off);
+    try {
+      c.server_time = new Date(server).toISOString();
+      c.release!.occurred_at = c.release!.recorded_at = '2026-12-25T00:50:00.000Z';
+      c.reservation!.created_at = '2026-12-25T00:40:00.000Z';
+      const { page } = await setup(c);
+      // The form is opened ten seconds after the record came, and Now is pressed five seconds later.
+      clock.mockReturnValue(server + off + 10_000);
+      page.choose('receive');
+      expect(page.occurredAt()).toBe('2026-12-25T09:00:09');
+      clock.mockReturnValue(server + off + 15_000);
+      page.useNow();
+      expect(page.occurredAt()).toBe('2026-12-25T09:00:15');
+      expect(page.timeProblem()).toBe('');
+      page.update('occurredAt', '2026-12-25T09:01:00');
+      expect(page.timeProblem()).toContain("can't be in the future");
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('names the reserved batch by its warehouse and tells the two proofs apart', async () => {
@@ -632,7 +755,7 @@ describe('Flow 3 (16 Dec 2026): hand-out progress comes first and names the one 
     expect(el.querySelector('section.card:nth-of-type(2)')?.id).toBe('handout-progress');
     expect(Array.from(progress.querySelectorAll('.appw')).map((a) => a.textContent)).toEqual([
       'app: Ready to collect',
-      'app: On the way',
+      'app: Being handed out',
       'app: Collected',
     ]);
     expect(page.nextKind()).toBe('receive');
@@ -659,6 +782,23 @@ describe('E2E 22 Dec 2026: no "could not confirm" box while a hand-out step is b
     fixture.detectChanges();
     await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('We could not confirm your last step');
+  });
+
+  it('a lost answer shows that card alone, and a dropped line never says that the records changed (25 Dec 2026)', async () => {
+    const { fixture } = await setup(),
+      cards = () => [...(fixture.nativeElement as HTMLElement).querySelectorAll('section h2')].map((h) => h.textContent);
+    fixture.componentRef.setInput('conflict', true);
+    fixture.componentRef.setInput('uncertain', physicalId(91));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(cards()).toContain('We could not confirm your last step');
+    expect(cards()).not.toContain('The records need to be loaded again');
+    // The line dropped before anything was sent: nothing to check, the records are read again.
+    fixture.componentRef.setInput('uncertain', '');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(cards()).toContain('The records need to be loaded again');
+    expect(fixture.nativeElement.textContent).not.toContain('The records changed');
   });
 });
 describe('Walkthrough 23 Dec 2026: the form does not jump while it works', () => {

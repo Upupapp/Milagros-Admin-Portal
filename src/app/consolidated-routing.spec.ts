@@ -61,6 +61,7 @@ describe('consolidated connected navigation boundaries', () => {
       'sakuna/advisories-and-alerts/review/:id',
       'sakuna/advisories-and-alerts/coverage/:id',
       'sakuna/advisories-and-alerts/audiences',
+      'sakuna/relief-and-logistics/operations/:id',
       'sakuna/relief-and-logistics/stock-move',
       'sakuna/relief-and-logistics/stock-adjust',
       'sakuna/relief-and-logistics/batch-create',

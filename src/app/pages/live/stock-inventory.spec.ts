@@ -325,7 +325,7 @@ describe('Inventory as a plain stock tally (Ella, 22 Dec 2026)', () => {
   it('tells someone with no warehouse assigned to ask for one, not that there are no warehouses (staging, 22 Dec 2026)', async () => {
     const x = await render(['View', 'Receive stock', 'Manage relief catalogue'], {}, {}, { warehouses: [], unassigned: true, wait: false });
     expect(x.text()).toContain('You aren’t assigned to a warehouse yet');
-    expect(x.text()).toContain('Ask your office head or the Super Admin.');
+    expect(x.text()).toContain('Ask the Super Admin.');
     expect(x.text()).not.toContain('No warehouses yet');
     expect(x.text()).not.toContain('Add one to start');
     // Receive stock would lead only to the same message, so the banner leaves it out.

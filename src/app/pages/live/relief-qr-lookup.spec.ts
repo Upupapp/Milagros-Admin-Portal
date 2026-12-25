@@ -238,6 +238,9 @@ describe('ReliefQrLookupPage', () => {
       () => x.render().includes('No program you can see is giving relief now.'),
       () => x.render(),
     );
+    // Another office may be giving relief, and not everyone here can open an operation (25 Dec 2026).
+    expect(x.render()).toContain('Another office’s may be: check Operations.');
+    expect(x.render()).not.toContain('Open an operation first.');
     expect(x.page.noPrograms()).toBe(true);
     const start = [...x.el().querySelectorAll('button')].find((b) => b.textContent?.includes('Start camera')) as HTMLButtonElement;
     expect(start.disabled).toBe(true);
@@ -264,7 +267,7 @@ describe('ReliefQrLookupPage', () => {
       () => x.render(),
     );
     const text = x.render();
-    expect(text).toContain('You aren’t assigned to a relief program yet. Ask your office head or the Super Admin.');
+    expect(text).toContain('You aren’t assigned to a relief program yet. Ask the Super Admin.');
     expect(text).not.toContain('giving relief now');
     expect(text).not.toContain('Choose a program you are assigned to');
     expect(x.el().querySelector('app-relief-handout-waiting button.btn.small')).toBeNull();

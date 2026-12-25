@@ -385,7 +385,7 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
         () => card('rs-h').textContent!.includes('You aren’t assigned to a warehouse yet'),
         () => f.detectChanges(),
       );
-      expect(card('rs-h').textContent).toContain('Ask your office head or the Super Admin.');
+      expect(card('rs-h').textContent).toContain('Ask the Super Admin.');
       expect(kpi(el, 'Batches low')).toMatch(/Batches low ?– ?You aren’t assigned to a warehouse yet/);
       expect(kpi(el, 'Handed out this week')).toMatch(/Handed out this week ?– ?You aren’t assigned to a warehouse yet/);
       for (const id of ['rb-h', 'ri-h'])
@@ -409,6 +409,8 @@ describe('Relief & logistics: releases by barangay and by item (board 5)', () =>
       expect(card('ri-h').textContent).toContain('Nothing was handed out from your warehouses this week.');
       expect(kpi(el, 'Handed out this week')).toContain('Times relief was given, from your warehouses');
       expect(el.querySelector('.path')!.textContent).toContain('None in your warehouses');
+      // On a phone these words are wider than their step: they wrap, they aren't cut off.
+      expect(getComputedStyle(el.querySelector('.path small')!).whiteSpace).not.toBe('nowrap');
     });
 
     it('the Super Admin, who is sent every warehouse, still reads that there is none', async () => {

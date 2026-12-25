@@ -1,11 +1,11 @@
 import { batchName } from '../core/relief-batch-name';
 import { plainQty, qtyUnit, unitFor } from '../core/relief-qty';
 import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
-import { ManilaPipe } from '../core/dates';
+import { ManilaPipe, fmtDate } from '../core/dates';
 import { FormsModule } from '@angular/forms';
 import { reasonDetailTexts, reasonText } from '../core/relief-reason-text';
-import { stockChoiceReservable } from '../core/relief-stock-selection';
-import type { PhysicalStockSelectionView } from '../core/relief-stock-selection';
+import { batchExpired, stockChoiceReservable } from '../core/relief-stock-selection';
+import type { PhysicalStockChoice, PhysicalStockSelectionView } from '../core/relief-stock-selection';
 export type StockSelectionIntent =
   | { kind: 'load_more' | 'refresh' | 'compare' }
   | {
@@ -59,7 +59,9 @@ export class ReliefStockSelector {
   readonly locked = computed(
     () => this.busy() || !!this.uncertain() || this.blocked() || this.conflict() || this.changed() || !this.context().reserve.allowed,
   );
-  readonly selectedUsable = computed(() => stockChoiceReservable(this.selected(), this.context().claim));
+  readonly selectedUsable = computed(() => stockChoiceReservable(this.selected(), this.context().claim, this.context().checked_at));
+  readonly expired = (row: PhysicalStockChoice) => batchExpired(row, this.context().checked_at);
+  readonly day = fmtDate;
   readonly valid = computed(
     () =>
       !this.locked() &&

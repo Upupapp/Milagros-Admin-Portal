@@ -31,9 +31,9 @@ const seen = (c: T.B2Context) => ({ physical_confirmed: true as const, occurred_
 /**
  * The server on a distribution day: several desks hand out from one batch, which is read live and moved by every hold and
  * every release. As the real one, it takes a step only with the exact numbers of that moment, and refuses anything else
- * with the proof that nothing was saved.
+ * with the proof that nothing was saved. `day` is the day it goes by for an expiry: Manila's, or UTC's on an older one.
  */
-function server(free: number, expires: string | null = null) {
+function server(free: number, expires: string | null = null, day: (at: string) => string = manilaDay) {
   const now = physicalFixture(),
     lot = { version: 2, onHand: free, held: 0, aside: 0 },
     saved: T.B2Kind[] = [],
@@ -46,7 +46,7 @@ function server(free: number, expires: string | null = null) {
       available: kg(lot.onHand - lot.held - lot.aside),
     }),
     expiry = { expiry_kind: expires ? ('known' as const) : ('not_applicable' as const), expires_on: expires },
-    expired = () => !!expires && expires < manilaDay(now.server_time);
+    expired = () => !!expires && expires < day(now.server_time);
   now.approved.policy.actors.separate_issuer_receiver = false;
   const context = (): T.B2Context => {
     const c = clone(now);
@@ -67,8 +67,8 @@ function server(free: number, expires: string | null = null) {
       recorded_available: kg(free),
       selection_binding: 'SYNTHETIC selection ' + lot.version,
       physical_operation:
-        free < 1
-          ? { allowed: false, reasons: [{ code: 'PHYSICAL_STOCK_UNAVAILABLE', detail: 'STOCK_INSUFFICIENT' }] }
+        free < 1 || expired()
+          ? { allowed: false, reasons: [{ code: 'PHYSICAL_STOCK_UNAVAILABLE', detail: expired() ? 'LOT_EXPIRED' : 'STOCK_INSUFFICIENT' }] }
           : { allowed: true, reasons: [] },
     };
     return p;
@@ -219,11 +219,15 @@ async function desk(free = 480, expires: string | null = null, s: ReturnType<typ
       setItem: (k: string, v: string) => void rows.set(k, v),
       removeItem: (k: string) => void rows.delete(k),
     };
-  /** What the other desks do just before this one's records are read, or while its step is on the way. */
-  const meanwhile: { read: () => void; send: (kind: T.B2Kind) => unknown; lost: T.B2Kind | null } = {
+  /**
+   * What the other desks do just before this one's records are read, or while its step is on the way; the step whose answer
+   * is `lost`, and the one that never reaches the server (`dropped`).
+   */
+  const meanwhile: { read: () => void; send: (kind: T.B2Kind) => unknown; lost: T.B2Kind | null; dropped: T.B2Kind | null } = {
     read: () => {},
     send: () => {},
     lost: null,
+    dropped: null,
   };
   const api = {
     actor: vi.fn<ReliefPhysicalApi['actor']>(async () => ({
@@ -240,9 +244,14 @@ async function desk(free = 480, expires: string | null = null, s: ReturnType<typ
     stock: vi.fn<ReliefPhysicalApi['stock']>(async () => s.stock()),
     history: vi.fn<ReliefPhysicalApi['history']>(),
     command: vi.fn<ReliefPhysicalApi['command']>(),
-    original: vi.fn<ReliefPhysicalApi['original']>(async (uuid) => ({ original: clone(s.originals.get(uuid)!), current: s.context() })),
+    original: vi.fn<ReliefPhysicalApi['original']>(async (uuid) => {
+      const saved = s.originals.get(uuid);
+      if (!saved) throw new ApiError(404, 'PHYSICAL_COMMAND_UNRESOLVED', 'SYNTHETIC unknown step');
+      return { original: clone(saved), current: s.context() };
+    }),
   };
   api.command.mockImplementation(async (_, kind, body) => {
+    if (meanwhile.dropped === kind) throw new TypeError('Failed to fetch');
     await meanwhile.send(kind);
     const outcome = await s.save(kind, body as unknown as Sent);
     if (meanwhile.lost === kind) throw new TypeError('Failed to fetch');
@@ -323,11 +332,23 @@ describe('A1 (25 Dec 2026): several desks hand out from one batch at the same ti
     expect(x.lot.onHand).toBe(480 - 3 - 1);
   });
 
-  it('never sends a step a third time: it stops, nothing is saved and nothing stays pending', async () => {
+  it('gets through three saves of other desks that cross one step, as on a slow line at a busy counter', async () => {
+    const x = await desk();
+    let crossed = 0;
+    x.meanwhile.send = (kind) => {
+      if (kind === 'release' && crossed++ < 3) x.neighbour();
+    };
+    expect(await x.handOver()).toEqual(DONE);
+    expect(x.sent()).toEqual(['reserve', 'release', 'release', 'release', 'release', 'receive']);
+    expect(x.saved).toEqual(['reserve', 'release', 'receive']);
+    expect(x.lot.onHand).toBe(480 - 3 - 1);
+  });
+
+  it('never sends a step a fifth time: it stops, nothing is saved and nothing stays pending', async () => {
     const x = await desk();
     x.meanwhile.send = () => x.neighbour();
     expect(await x.handOver()).toEqual({ saved: [], stopped: 'reserve' });
-    expect(x.sent()).toEqual(['reserve', 'reserve']);
+    expect(x.sent()).toEqual(['reserve', 'reserve', 'reserve', 'reserve']);
     expect(x.saved).toEqual([]);
     expect(x.m.pending()).toBeNull();
     expect(x.m.conflict()).toBe(true);
@@ -455,6 +476,31 @@ describe('A1 (25 Dec 2026): several desks hand out from one batch at the same ti
     expect(x.m.error()).toContain("The batch held for this family has expired, so it can't be released.");
   });
 
+  // At 6:30 in the morning in Milagros it is still yesterday in UTC, the day the server on staging went by.
+  it.each<[string, (at: string) => string]>([
+    ['by the day in Manila', manilaDay],
+    ['by the day in UTC, as an older one does', (at) => at.slice(0, 10)],
+  ])('never holds or releases a batch the morning after its last day, on a server that goes %s', async (_, day) => {
+    const last = manilaDay(physicalFixture().server_time),
+      morningAfter = last + 'T22:30:00.000Z',
+      x = await desk(480, last, server(480, last, day));
+    // The list was read on the batch's last day; the press comes the next morning.
+    x.meanwhile.read = () => void (x.now.server_time = morningAfter);
+    expect(await x.handOver()).toEqual({ saved: [], stopped: 'reserve' });
+    expect(x.m.error()).toBe('Nothing was sent. This batch has expired. Choose another batch to go on. Your entries are kept.');
+    // Held on its last day, and released the next morning.
+    const y = await desk(480, last, server(480, last, day));
+    y.meanwhile.read = () => {
+      if (y.saved.length === 1) y.now.server_time = morningAfter;
+    };
+    expect(await y.handOver()).toEqual({ saved: ['reserve'], stopped: 'release' });
+    expect(y.m.error()).toContain(
+      "The batch held for this family has expired, so it can't be released. Don't hand it out. Cancel this relief, then make a new request for the family.",
+    );
+    expect(y.m.error()).not.toContain('Carry on');
+    expect([...x.sent(), ...y.sent()]).toEqual(['reserve']);
+  });
+
   it('gives nothing out twice after a lost answer: nothing more is sent until it is checked, and the receipt then goes', async () => {
     const x = await desk();
     x.meanwhile.lost = 'release';
@@ -462,6 +508,10 @@ describe('A1 (25 Dec 2026): several desks hand out from one batch at the same ti
     // The server saved the release; this desk can't know yet, so every other press sends nothing.
     expect(x.saved).toEqual(['reserve', 'release']);
     expect(x.m.pending()?.kind).toBe('release');
+    // It may be saved: it is never called "Not saved", and the check comes before the steps below.
+    expect(x.m.error()).toBe(
+      'Hand over stopped. Saved: stock held. Not confirmed yet: released from the warehouse. Press Check if it was saved before doing anything else.',
+    );
     x.neighbour();
     expect((await x.handOver()).saved).toEqual([]);
     expect(await x.m.command('release', x.body(1))).toBe(false);
@@ -488,5 +538,73 @@ describe('A1 (25 Dec 2026): several desks hand out from one batch at the same ti
     expect(await x.m.command('receive', receipt)).toBe(true);
     expect(x.saved).toEqual(['reserve', 'release', 'receive']);
     expect(x.lot.onHand).toBe(480 - 2 - 1);
+  });
+
+  it('says the hold is not confirmed yet when its own answer was lost', async () => {
+    const x = await desk();
+    x.meanwhile.lost = 'reserve';
+    expect(await x.handOver()).toEqual({ saved: [], stopped: 'reserve' });
+    expect(x.m.error()).toBe('Hand over stopped. Not confirmed yet: stock held. Press Check if it was saved before doing anything else.');
+    expect([x.m.pending()?.kind, x.m.locked()]).toEqual(['reserve', true]);
+    expect(x.sent()).toEqual(['reserve']);
+  });
+
+  it.each([
+    ['a minute ahead of', 60_000],
+    ['a minute behind', -60_000],
+  ])('hands over on a computer whose clock is %s the server’s: only the server says if a step is in time', async (_, off) => {
+    const x = await desk(),
+      server = Date.parse(x.now.server_time);
+    // As both servers give it: a step is good until the end of their current minute.
+    x.now.valid_until = new Date((Math.floor(server / 60_000) + 1) * 60_000).toISOString();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(server + off);
+    try {
+      expect(await x.handOver()).toEqual(DONE);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(x.m.error()).toBe('');
+    expect(x.sent()).toEqual(['reserve', 'release', 'receive']);
+  });
+
+  /** The release as the page sends it, from the record it shows. */
+  const releaseFrom = (c: T.B2Context): PhysicalFields<'release'> => ({
+    ...expected(c),
+    ...seen(c),
+    expected_reservation: { id: c.reservation!.id, version: c.reservation!.version },
+    expected_lot_version: c.reservation!.lot.lot_version,
+    unit: clone(c.reservation!.lot.unit),
+    quantity: c.reservation!.quantity,
+  });
+  /** A desk whose release was lost on the way, checked, and let go. */
+  async function letGo() {
+    const x = await desk();
+    x.meanwhile.dropped = 'release';
+    expect(await x.handOver()).toEqual({ saved: ['reserve'], stopped: 'release' });
+    x.meanwhile.dropped = null;
+    expect(await x.m.recover()).toBe(false);
+    expect(x.m.error()).toBe('It was not saved. You can do it again.');
+    expect([x.saved, x.m.pending(), x.m.locked()]).toEqual([['reserve'], null, false]);
+    return x;
+  }
+
+  it('lets go of a step that never reached the server, so the desk can go on', async () => {
+    const x = await letGo();
+    // Done again from the record as it is now, the family gets its one pack; the lost one is refused if it still comes in.
+    expect(await x.m.command('release', releaseFrom(x.m.context()!))).toBe(true);
+    await expect(x.save('release', x.body(1))).rejects.toMatchObject({ code: 'PHYSICAL_CHANGED' });
+    expect(x.saved).toEqual(['reserve', 'release']);
+    expect(x.lot.onHand).toBe(479);
+  });
+
+  it('gives nothing twice when the lost step comes in before the same one is done again', async () => {
+    const x = await letGo();
+    await x.save('release', x.body(1));
+    expect(await x.m.command('release', releaseFrom(x.m.context()!))).toBe(false);
+    expect(x.saved).toEqual(['reserve', 'release']);
+    expect(x.lot.onHand).toBe(479);
+    // The page read the record again and shows the release that is there.
+    expect(x.m.pending()).toBeNull();
+    expect(x.m.context()?.release).not.toBeNull();
   });
 });

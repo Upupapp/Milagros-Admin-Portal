@@ -607,7 +607,7 @@ describe('AC 1.3 office assignment hint on stock work', () => {
     const { fixture } = await render({ offices: 0, extra: 0 }, 0, true);
     const text = (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('You aren’t assigned to a warehouse yet');
-    expect(text).toContain('Ask your office head or the Super Admin.');
+    expect(text).toContain('Ask the Super Admin.');
     expect(text).not.toContain('No warehouses yet');
   });
   it('is not shown when warehouses are in scope', async () => {

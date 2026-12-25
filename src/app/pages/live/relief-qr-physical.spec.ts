@@ -107,13 +107,16 @@ describe('QR path around existing physical commands', () => {
     let told = 0;
     x.page.changed.subscribe(() => told++);
     const pending = { intake_id: x.context.intake.id, uuid: physicalId(77) } as never,
-      recover = vi.spyOn(x.page.model, 'recover').mockResolvedValue(undefined);
+      recover = vi.spyOn(x.page.model, 'recover').mockResolvedValue(false);
     // Still not known.
     x.page.model.pending.set(pending);
     await x.page.dispatch({ kind: 'recover' });
     expect(told).toBe(0);
     // The release was saved: the receipt comes next, and it tells the page around as usual.
-    recover.mockImplementation(async () => x.page.model.pending.set(null));
+    recover.mockImplementation(async () => {
+      x.page.model.pending.set(null);
+      return true;
+    });
     await x.page.dispatch({ kind: 'recover' });
     expect(told).toBe(0);
     // The receipt was saved: nothing comes after it.
@@ -121,6 +124,19 @@ describe('QR path around existing physical commands', () => {
     x.page.model.context.set({ ...physicalFixture('received'), intake: x.context.intake });
     await x.page.dispatch({ kind: 'recover' });
     expect(told).toBe(1);
+    // So is a cancellation: the page around said "The resident sees: Approved" until someone pressed Reload.
+    x.page.model.pending.set(pending);
+    x.page.model.context.set({ ...physicalFixture('cancelled'), intake: x.context.intake });
+    await x.page.dispatch({ kind: 'recover' });
+    expect(told).toBe(2);
+    // One that was never saved tells nobody: the step is still to do here.
+    recover.mockImplementation(async () => {
+      x.page.model.pending.set(null);
+      return false;
+    });
+    x.page.model.pending.set(pending);
+    await x.page.dispatch({ kind: 'recover' });
+    expect(told).toBe(2);
   });
   it('FI-13: reads the batches for the record on screen without reading the record again', async () => {
     const x = setup();

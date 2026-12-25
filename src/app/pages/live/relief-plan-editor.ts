@@ -1,6 +1,6 @@
 import { Component, computed, input, model } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { PLAN_MAX_ROWS, PlanStock, fromUnits, planKey, toUnits, type PlanRow } from '../../core/relief-plan';
+import { PLAN_MAX_ROWS, PlanStock, fromUnits, planKey, stillToGive, type PlanRow } from '../../core/relief-plan';
 import { qtyUnit } from '../../core/relief-qty';
 import { Icon } from '../../core/ui';
 import { RELIEF_STYLES } from './relief-kit';
@@ -17,7 +17,7 @@ import { RELIEF_STYLES } from './relief-kit';
   // The page draws the card and its heading (a step of app-page-parts is named by its own h2).
   imports: [FormsModule, Icon],
   template: `
-      <p class="rhint">For each barangay: the warehouse, the item, how many, and the hand-out dates.</p>
+      <p class="rhint">For each barangay: the warehouse, the item, how many, and the hand-out dates.{{ out().size ? ' A barangay that already got some keeps its row.' : '' }}</p>
       @if (stock().error()) {
         <div class="rnote bad" role="alert">
           <p>{{ stock().error() }}</p>
@@ -40,7 +40,7 @@ import { RELIEF_STYLES } from './relief-kit';
                   <th scope="col">Warehouse</th>
                   <th scope="col">Item</th>
                   <th scope="col" class="num">Free now</th>
-                  <th scope="col" class="num">In this plan</th>
+                  <th scope="col" class="num">{{ out().size ? 'Still to hand out' : 'In this plan' }}</th>
                   <th scope="col"><span class="sr-only">Use in a row</span></th>
                 </tr>
               </thead>
@@ -78,7 +78,7 @@ import { RELIEF_STYLES } from './relief-kit';
             </div>
             @for (r of rows(); track r.id; let i = $index) {
               <div class="prow" role="listitem">
-                <select [attr.name]="'plan-b-' + i" [attr.aria-label]="'Barangay, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.barangay_id" (ngModelChange)="set(i, 'barangay_id', $event)">
+                <select [attr.name]="'plan-b-' + i" [attr.aria-label]="'Barangay, row ' + (i + 1)" [disabled]="disabled() || out().has(r.id)" [ngModel]="r.barangay_id" (ngModelChange)="set(i, 'barangay_id', $event)">
                   <option value="">Choose</option>
                   @for (b of stock().barangays(); track b.id) {
                     <option [value]="b.id">{{ b.name }}</option>
@@ -90,7 +90,7 @@ import { RELIEF_STYLES } from './relief-kit';
                     <option [value]="w.id">{{ w.name }}</option>
                   }
                 </select>
-                <select [attr.name]="'plan-i-' + i" [attr.aria-label]="'Item, row ' + (i + 1)" [attr.title]="nameOf(stock().items(), r.item_id)" [disabled]="disabled()" [ngModel]="r.item_id" (ngModelChange)="set(i, 'item_id', $event)">
+                <select [attr.name]="'plan-i-' + i" [attr.aria-label]="'Item, row ' + (i + 1)" [attr.title]="nameOf(stock().items(), r.item_id)" [disabled]="disabled() || out().has(r.id)" [ngModel]="r.item_id" (ngModelChange)="set(i, 'item_id', $event)">
                   <option value="">Choose</option>
                   @for (it of stock().items(); track it.id) {
                     <option [value]="it.id">{{ it.name }}</option>
@@ -102,7 +102,11 @@ import { RELIEF_STYLES } from './relief-kit';
                   <label>Hand out from <input [attr.name]="'plan-f-' + i" type="date" [attr.aria-label]="'Hand out from, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.from" (ngModelChange)="set(i, 'from', $event)" /></label>
                   <label>to <input [attr.name]="'plan-t-' + i" type="date" [attr.aria-label]="'Hand out to, row ' + (i + 1)" [disabled]="disabled()" [ngModel]="r.to" (ngModelChange)="set(i, 'to', $event)" /></label>
                   <span class="sp"></span>
-                  <button type="button" class="btn small" [attr.aria-label]="'Remove row ' + (i + 1)" [disabled]="disabled()" (click)="remove(i)"><app-icon name="x" [size]="14" />Remove</button>
+                  @if (out().has(r.id)) {
+                    <span>{{ given(r) }}</span>
+                  } @else {
+                    <button type="button" class="btn small" [attr.aria-label]="'Remove row ' + (i + 1)" [disabled]="disabled()" (click)="remove(i)"><app-icon name="x" [size]="14" />Remove</button>
+                  }
                 </div>
               </div>
             }
@@ -160,10 +164,15 @@ export class ReliefPlanEditor {
   readonly office = input.required<string>();
   readonly rows = model<PlanRow[]>([]);
   readonly disabled = input(false);
+  /**
+   * R6 (25 Dec 2026), the plan of an operation that is running: what already left the warehouse, by row. Such a row keeps
+   * its barangay and item and can't be removed, or its hand-outs would leave the plan and the closing report.
+   */
+  readonly out = input<ReadonlyMap<string, bigint>>(new Map());
   protected readonly max = PLAN_MAX_ROWS;
   /** "200 packs", "1 pack": an amount and its unit as people read it. */
   protected readonly q = qtyUnit;
-  /** What the rows plan so far, per warehouse and item (planKey). */
+  /** What the rows take from each warehouse so far, per warehouse and item (planKey). */
   private readonly planned = computed(() => {
     const items = this.stock().items(),
       sums = new Map<string, bigint>();
@@ -171,7 +180,7 @@ export class ReliefPlanEditor {
       const item = items.find((i) => i.id === r.item_id);
       if (!r.warehouse_id || !item) continue;
       const k = planKey(r.warehouse_id, r.item_id);
-      sums.set(k, (sums.get(k) ?? 0n) + (toUnits(r.planned_quantity, item.precision) ?? 0n));
+      sums.set(k, (sums.get(k) ?? 0n) + stillToGive(r, item.precision, this.out()));
     }
     return sums;
   });
@@ -244,6 +253,16 @@ export class ReliefPlanEditor {
   /** The chosen warehouse's or item's whole name, shown on hover when a narrow window cuts it in its box. */
   nameOf(list: readonly { id: string; name: string }[], id: string): string | null {
     return list.find((x) => x.id === id)?.name ?? null;
+  }
+  /** "120 packs already handed out", in place of Remove. */
+  given(r: PlanRow) {
+    const item = this.stock()
+        .items()
+        .find((i) => i.id === r.item_id),
+      n = this.out().get(r.id) ?? 0n;
+    return item && n > 0n
+      ? qtyUnit(fromUnits(n, item.precision), item.unit_code) + ' already handed out'
+      : 'Already handed out to some families';
   }
   free(r: PlanRow) {
     const s = this.stock(),

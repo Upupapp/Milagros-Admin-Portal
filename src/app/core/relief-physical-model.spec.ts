@@ -293,7 +293,12 @@ describe('normal physical transport and recovery boundaries', () => {
     expect(reload.context()?.reservation?.lot.lot_version).toBe(4);
     expect(f.api.command).toHaveBeenCalledTimes(1);
   });
-  it('never treats unknown GET, denial or a mismatched receipt hash as non-commit proof', async () => {
+  /**
+   * Changed on 25 Dec 2026. A step the server doesn't know used to stay unconfirmed for good, so one that never reached the
+   * server locked the desk for every next family. That one answer, and only with the request read again, lets it go: a step
+   * is saved on the versions it was made from, so a late one and the one done again can't both be saved.
+   */
+  it('lets go of a step the server doesn’t know once the request is read again; a denial, no answer or a failed read keeps it', async () => {
     const c = physicalFixture(),
       f = fixture(c);
     f.api.command.mockImplementation(async (_, kind, b) => {
@@ -305,16 +310,50 @@ describe('normal physical transport and recovery boundaries', () => {
     await f.m.initialize(actor.person_id, c.intake.id);
     await f.m.loadStock();
     expect(await f.m.command('reserve', fields(c))).toBe(false);
-    expect(f.m.pending()).not.toBeNull();
-    f.api.original.mockRejectedValue(new ApiError(404, 'PHYSICAL_COMMAND_UNRESOLVED', 'Unknown original'));
-    await f.m.recover();
-    expect(f.m.pending()).not.toBeNull();
-    f.api.original.mockRejectedValue(new ApiError(403, 'DENIED', 'Denied'));
-    await f.m.recover();
+    const kept = () => [f.m.pending()?.kind ?? null, f.rows.size, f.m.locked()],
+      unknown = new ApiError(404, 'PHYSICAL_COMMAND_UNRESOLVED', 'Unknown original');
+    for (const error of [
+      new ApiError(0, 'NETWORK', 'Network error'),
+      new ApiError(502, 'UNCONFIRMED', 'Response unconfirmed'),
+      new ApiError(404, 'NOT_FOUND', 'Another 404'),
+      new ApiError(401, 'UNAUTHENTICATED', 'Signed out'),
+      new ApiError(403, 'DENIED', 'Denied'),
+    ]) {
+      f.api.original.mockRejectedValueOnce(error);
+      expect(await f.m.recover()).toBe(false);
+      expect(kept()).toEqual(['reserve', 1, true]);
+    }
     expect(f.m.context()).toBeNull();
     expect(f.m.options()).toBeNull();
-    expect(f.m.pending()).not.toBeNull();
+    // The server doesn't know the step, but the request can't be read again: nothing is let go yet.
+    f.api.original.mockRejectedValue(unknown);
+    f.api.context.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    expect(await f.m.recover()).toBe(false);
+    expect(kept()).toEqual(['reserve', 1, true]);
+    expect(f.m.error()).not.toContain('not saved');
+    expect(await f.m.recover()).toBe(false);
+    expect(kept()).toEqual([null, 0, false]);
+    expect(f.m.error()).toBe('It was not saved. You can do it again.');
+    expect(f.m.context()?.intake.stage).toBe('approved');
     expect(f.api.command).toHaveBeenCalledTimes(1);
+  });
+  it('finds a step that came in between the server’s "unknown" and the request read again (25 Dec 2026)', async () => {
+    const c = physicalFixture(),
+      f = fixture(c);
+    let late: T.B2Outcome;
+    f.api.command.mockImplementation(async (_, __, b) => {
+      late = await reserveOutcome(c, b as T.B2Reserve);
+      throw new TypeError('Failed to fetch');
+    });
+    await f.m.initialize(actor.person_id, c.intake.id);
+    await f.m.loadStock();
+    expect(await f.m.command('reserve', fields(c))).toBe(false);
+    f.api.original.mockRejectedValueOnce(new ApiError(404, 'PHYSICAL_COMMAND_UNRESOLVED', 'Unknown original'));
+    f.api.original.mockImplementation(async () => clone(late));
+    f.api.context.mockImplementation(async () => clone(late.current));
+    expect(await f.m.recover()).toBe(true);
+    expect([f.m.pending(), f.rows.size, f.m.locked(), f.m.error()]).toEqual([null, 0, false, '']);
+    expect(f.m.context()?.intake.stage).toBe('reserved');
   });
   it('clears a rejected invocation only on the exact first-dispatch actor/target/body proof', async () => {
     const c = physicalFixture(),
@@ -486,7 +525,7 @@ describe('Final-QA F-3b: human-paced physical records', () => {
     expect(f.m.pending()).toBeNull();
     expect(f.m.context()?.current_claim.state).toBe('reserved');
   });
-  it('retries a QR-linked release once, with a new command and the same reference, only on the no-commit proof', async () => {
+  it('sends a QR-linked release again with a new command and the same reference, only on the no-commit proof', async () => {
     const c = physicalFixture('reserved'),
       f = fixture(c),
       reference = 'MLG-RD1.00000000-0000-4000-8000-000000000099';
@@ -510,7 +549,7 @@ describe('Final-QA F-3b: human-paced physical records', () => {
     expect(await f.m.command('release', release(c, reference))).toBe(false);
     expect(f.api.command).toHaveBeenCalledTimes(2);
   });
-  it('does not retry without end: a second renewal in flight is shown and nothing stays pending', async () => {
+  it('does not retry without end: a fourth renewal in flight is shown and nothing stays pending', async () => {
     const c = physicalFixture('released'),
       f = fixture(c);
     await f.m.initialize(actor.person_id, c.intake.id);
@@ -535,7 +574,7 @@ describe('Final-QA F-3b: human-paced physical records', () => {
       source: 'Synthetic delivery',
     };
     expect(await f.m.command('deliver', b)).toBe(false);
-    expect(f.api.command).toHaveBeenCalledTimes(2);
+    expect(f.api.command).toHaveBeenCalledTimes(4);
     expect(f.m.pending()).toBeNull();
     expect(f.m.conflict()).toBe(true);
   });
@@ -626,14 +665,44 @@ describe('Improvements (14 Dec 2026): Hand over now at the counter', () => {
 
   it('is offered only for a family at the counter, before any step, where the program allows it', () => {
     expect(handOverBlockers(counter())).toEqual([]);
-    expect(handOverBlockers(physicalFixture())).toEqual(['This program needs a different staff member to record the receipt.']);
+    expect(handOverBlockers(physicalFixture())).toEqual([
+      'This program needs a different staff member to record the receipt, so use the steps below.',
+    ]);
     expect(handOverBlockers(counter('reserved'))).toContain('A hand-out step is already saved.');
     const delivery = counter();
     delivery.approved.policy.delivery.distinct_record_required = true;
-    expect(handOverBlockers(delivery)).toEqual(['This program needs a separate delivery record.']);
+    expect(handOverBlockers(delivery)).toEqual(['This program needs a separate delivery record, so use the steps below.']);
     const closed = counter();
     closed.capabilities.reserve.allowed = false;
     expect(handOverBlockers(closed)).toEqual(['Holding stock is not open to you for this request.']);
+  });
+
+  it('stops before anything is held when this person can’t release it too, and says who can (25 Dec 2026)', async () => {
+    const mine = counter();
+    mine.manual_decision.actor = clone(mine.actor);
+    expect(handOverBlockers(mine)).toEqual([
+      'You approved this relief, and this program needs a different person to hand it out. Ask another staff member to open this request and press Hand over now.',
+    ]);
+    const { m } = fixture(mine);
+    await m.initialize(actor.person_id, mine.intake.id);
+    expect(m.error()).toBe('');
+    const command = vi.spyOn(m, 'command');
+    expect(await m.handOver(fields(mine), at(mine))).toEqual({ saved: [], stopped: 'reserve' });
+    expect(command).not.toHaveBeenCalled();
+    // A program that lets the approver hand it out stops nobody.
+    mine.approved.policy.actors.separate_approver_issuer = false;
+    expect(handOverBlockers(mine)).toEqual([]);
+    // Someone who may approve relief, but not give it out.
+    const office = counter(),
+      closed = { allowed: false, reasons: [{ code: 'MISSING_ACTION', detail: 'SYNTHETIC' }] };
+    office.capabilities.release = closed;
+    expect(handOverBlockers(office)).toEqual([
+      'Handing out needs the Release relief permission. Ask a colleague who has it, or the Super Admin.',
+    ]);
+    office.capabilities.receive = closed;
+    expect(handOverBlockers(office)).toEqual([
+      'Handing out needs the Release relief and Receive relief permissions. Ask a colleague who has them, or the Super Admin.',
+    ]);
   });
 
   it('saves reserve, release and the full receipt in order, each from the record the step before it saved', async () => {

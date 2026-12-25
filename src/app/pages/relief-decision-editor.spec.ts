@@ -468,6 +468,49 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     expect(intents[0]!.fields!.evaluation_binding).toBe('make-up');
     expect(intents[0]!.fields!.make_up).toEqual({ reason_code: 'other', note: 'SYNTHETIC: the pack got wet' });
   });
+  it('F3 (25 Dec 2026): an approval has a message to the family, with what to write in it; a decline keeps its reason', async () => {
+    const { fixture, page } = await setup(),
+      el = fixture.nativeElement as HTMLElement,
+      choose = (decision: string) => {
+        page.update('decision', decision);
+        fixture.detectChanges();
+        const box = [...el.querySelectorAll('label.field')].find((l) => /Reason shown|Message to/.test(l.textContent!))!,
+          how = box.querySelector('textarea')!.getAttribute('aria-describedby');
+        return { label: box.textContent!.trim(), how: how ? el.querySelector('#' + how)!.textContent!.trim() : '' };
+      };
+    expect(choose('approve')).toEqual({
+      label: 'Message to the family (Optional)',
+      how: 'Say when and where to collect, and to bring the relief QR. They read it in the app.',
+    });
+    // The family can read it while the make-up pack still waits for its second approval.
+    const makeUp = choose('make_up');
+    expect(makeUp.label).toBe('Message to the family (Optional)');
+    expect(makeUp.how).toContain('before the second approval, so ask them to come once the app says Approved');
+    expect(choose('decline')).toEqual({ label: 'Reason shown to resident*', how: '' });
+    expect(el.textContent).not.toContain('Say when and where to collect');
+  });
+  it('F3 (25 Dec 2026): the saved words carry the same name', async () => {
+    const { fixture } = await setup(),
+      c = context(),
+      labels = () => [...(fixture.nativeElement as HTMLElement).querySelectorAll('.saved-decision dt')].map((d) => d.textContent!.trim());
+    fixture.componentRef.setInput('context', {
+      ...c,
+      intake: { ...c.intake, stage: 'approved' },
+      manual_decision: {
+        ...declined,
+        kind: 'approve',
+        citizen_reason: 'SYNTHETIC: Saturday at the barangay hall, bring the relief QR',
+        line: { item_id: id(7), unit, quantity: '1.000' },
+      },
+    });
+    fixture.detectChanges();
+    expect(labels()).toContain('Message to the family');
+    expect(labels()).not.toContain('Reason shown to resident');
+    fixture.componentRef.setInput('context', { ...c, intake: { ...c.intake, stage: 'declined' }, manual_decision: declined });
+    fixture.detectChanges();
+    expect(labels()).toContain('Reason shown to resident');
+    expect(labels()).not.toContain('Message to the family');
+  });
   it('shows the appeal and decides it again: Approve on appeal or Keep the decline', async () => {
     const { fixture } = await setup();
     const c = context();

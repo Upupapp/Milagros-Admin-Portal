@@ -199,10 +199,19 @@ export class ReliefPhysicalPage {
         await this.model.loadHistory();
         break;
       case 'recover': {
-        const asked = this.model.pending();
-        await this.model.recover();
-        // It was saved, and it was the last one: no later step brings the page around up to date.
-        if (asked && !this.model.pending() && this.model.context()?.receipt) this.changed.emit();
+        const asked = this.model.pending(),
+          saved = await this.model.recover();
+        if (!asked || asked.intake_id !== this.id()) break;
+        // Not known yet, or it was not saved: what was typed stays, and the message above says what to do.
+        if (!saved) {
+          revealAlert(this.host, this.injector);
+          break;
+        }
+        // It was saved: its form closes, instead of saying that the records changed and nothing was sent.
+        this.editor?.acknowledgeRecorded();
+        // A receipt or a cancellation is the last one: no later step brings the page around up to date.
+        const now = this.model.context();
+        if (now?.receipt || now?.cancellation) this.changed.emit();
         break;
       }
     }

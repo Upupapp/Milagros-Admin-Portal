@@ -41,7 +41,8 @@ export const RELIEF_STEP_APP: Record<ReliefStep, string> = {
 };
 /**
  * The app's words for a request stage, as the app shows them (Milagros-Mobile `stageLabel` and `reliefIntakeLabel`,
- * 19 Dec 2026): Sent, Under review, Approved, Ready to collect, On the way, Collected.
+ * 19 Dec 2026): Sent, Under review, Approved, Ready to collect, Being handed out, Collected. A released pack is one the
+ * family fetches, so it is never "On the way" (25 Dec 2026).
  */
 export function reliefAppWord(stage: string | null | undefined): string {
   switch (stage) {
@@ -62,7 +63,7 @@ export function reliefAppWord(stage: string | null | undefined): string {
       return 'Ready to collect';
     case 'released':
     case 'in_transit':
-      return 'On the way';
+      return 'Being handed out';
     case 'delivery_recorded':
       return 'Delivery update';
     case 'received':

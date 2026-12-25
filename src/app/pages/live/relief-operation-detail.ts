@@ -1,6 +1,6 @@
-import { Component, DestroyRef, afterRenderEffect, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, afterRenderEffect, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Pager, pageOf } from '../pager';
-import { fromUnits, planKey, toUnits } from '../../core/relief-plan';
+import { fromUnits, planKey, siteDays, toUnits } from '../../core/relief-plan';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
@@ -20,9 +20,20 @@ import { DisastersApi, canReadDisasters } from '../../core/disasters-api';
 import { Icon } from '../../core/ui';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
+import { revealPart } from '../reveal-alert';
 import { RELIEF_STYLES, ReliefRulePending, ReliefTabs } from './relief-kit';
 import { ReliefUnfinished } from './relief-unfinished-note';
-import { archiveError, countHandedOut, handedOutText, operationDates, operationStatus, type HandedOut } from './relief-operations';
+import { ReliefPlanChange } from './relief-plan-change';
+import {
+  archiveError,
+  countHandedOut,
+  handedOutText,
+  operationDates,
+  operationStatus,
+  takesPlan,
+  type HandedOut,
+} from './relief-operations';
+import { TypedParts, typedWork } from '../../core/typed-work';
 import { barangaysText } from '../../core/barangays';
 import { qtyUnit } from '../../core/relief-qty';
 import { CloseReportInput, closeReport, closeReportSheet } from '../../core/relief-close-report';
@@ -37,7 +48,8 @@ import { printSheet } from '../../core/print';
  */
 @Component({
   selector: 'app-relief-operation-detail',
-  imports: [RouterLink, ReliefTabs, ReliefRulePending, ReliefUnfinished, Icon, BackLink, Pager, NotHere],
+  imports: [RouterLink, ReliefTabs, ReliefRulePending, ReliefUnfinished, ReliefPlanChange, Icon, BackLink, Pager, NotHere],
+  providers: [TypedParts],
   template: `
     <app-relief-tabs scope="none" active="operations" />
     @if (!allowed()) {
@@ -133,9 +145,12 @@ import { printSheet } from '../../core/print';
                     </li>
                   }
                 </ul>
-              } @else {
+              } @else if (!programsFailed()) {
                 <!-- D2 (25 Dec 2026): only the Super Admin is sent every program, so only they read that there is none. -->
                 <p class="rhint">{{ ownOnly() ? (open() ? 'No program you can see gives relief in it yet.' : 'None you can see.') : open() ? 'No program gives relief in it yet.' : 'None now.' }}</p>
+              }
+              @if (programsFailed()) {
+                <p class="rnote warn" role="status">The relief programs could not all be read, so this can’t show everything families get. <button type="button" class="rlink" (click)="readPrograms()">Try again</button></p>
               }
             } @else {
               <p class="rhint" role="status">Reading what families get…</p>
@@ -224,10 +239,26 @@ import { printSheet } from '../../core/print';
             }
           </section>
         }
-        @if (c.sites?.length) {
+        @if (c.sites?.length || mayPlan()) {
           <section class="rcard" aria-labelledby="op-plan">
-            <div class="rtitle"><h2 id="op-plan">Where goods come from</h2><span class="sp"></span><span class="rhint">{{ c.sites!.length }} {{ c.sites!.length === 1 ? 'barangay row' : 'barangay rows' }}</span></div>
-            @if (planRows(); as list) {
+            <div class="rtitle">
+              <h2 id="op-plan">Where goods come from</h2><span class="sp"></span>
+              @if (c.sites?.length) {
+                <span class="rhint">{{ c.sites!.length }} {{ c.sites!.length === 1 ? 'barangay row' : 'barangay rows' }}</span>
+              }
+              <!-- R6 (25 Dec 2026): needs that come in once it runs go into its plan, not into a second operation. -->
+              @if (mayPlan() && planReady() && !planning()) {
+                <button type="button" class="btn small" (click)="openPlan()">{{ c.sites?.length ? 'Change the plan' : 'Plan by barangay' }}</button>
+              }
+            </div>
+            @if (planDone()) {
+              <p class="rnote" role="status">{{ planDone() }}</p>
+            }
+            @if (planning() && mayPlan()) {
+              <app-relief-plan-change [op]="c" [plan]="plan()" (saved)="planSaved($event)" (cancelled)="closePlan()" (again)="planAgain()" />
+            } @else if (!c.sites?.length) {
+              <p class="rhint">No plan yet, so staff choose the warehouse on hand-out day. Plan by barangay when you know which ones need relief.</p>
+            } @else if (planRows(); as list) {
               <div class="scroll-x">
                 <!-- FI-57 (24 Dec 2026): below 60rem each row is a short card (styles.css, table.as-cards.wide). -->
                 <table class="ptable as-cards wide">
@@ -242,7 +273,8 @@ import { printSheet } from '../../core/print';
                   <tbody>
                     @for (r of shownPlan(); track r.id) {
                       <tr>
-                        <td>{{ r.barangay }}</td><td data-label="From warehouse">{{ r.warehouse }}</td><td data-label="Item">{{ r.item }}</td>
+                        <!-- F3 (25 Dec 2026): the days set for the barangay were shown only while the plan was made. -->
+                        <td>{{ r.barangay }}@if (r.days) { <small>{{ r.days }}</small> }</td><td data-label="From warehouse">{{ r.warehouse }}</td><td data-label="Item">{{ r.item }}</td>
                         <td class="num" data-label="To give">{{ r.planned }}</td>
                         <td class="num" data-label="Free to give" [class.short]="r.short">{{ r.free }}@if (r.short) { <span class="sr-only"> (less than planned)</span> }</td>
                         <td class="num" data-label="Approved">{{ r.waiting }}</td><td class="num" data-label="Handed out">{{ r.handed }}</td>
@@ -302,6 +334,9 @@ import { printSheet } from '../../core/print';
       .report .figs dd.txt { font-size: var(--fs-sm); font-weight: 500; }
       .ptable th { text-align: left; font-weight: 500; color: var(--muted); padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
       .ptable td { padding: var(--s-2); border-bottom: 1px solid var(--line); color: var(--ink); }
+      /* The hand-out days sit under the barangay's name, on a phone's card too (its cells are flex rows there). */
+      .ptable td:first-child { flex-wrap: wrap; }
+      .ptable td small { display: block; flex: 1 0 100%; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
       .ptable .num { white-space: nowrap; } .ptable td.short { color: var(--rose); font-weight: 500; }
       .figs > div { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--paper); }
       .figs dt { font-size: var(--fs-sm); color: var(--text); }
@@ -349,7 +384,9 @@ export class ReliefOperationDetailPage {
   readonly planRows = computed(() => {
     const p = this.plan(),
       inv = this.stockNames(),
-      names = this.barangayNames();
+      names = this.barangayNames(),
+      // The plan's answer has no days; the operation's own rows carry them.
+      days = new Map((this.op()?.sites ?? []).map((s) => [s.id, siteDays(s)]));
     if (!p) return null;
     const planned = new Map<string, bigint>(),
       prec = (item: string) => inv?.items.find((i) => i.id === item)?.precision ?? 0;
@@ -363,6 +400,7 @@ export class ReliefOperationDetailPage {
       return {
         id: s.id,
         barangay: names.get(s.barangay_id) ?? 'A barangay',
+        days: days.get(s.id) ?? '',
         warehouse: inv?.warehouses.find((w) => w.id === s.warehouse_id)?.name ?? 'A warehouse',
         warehouseId: s.warehouse_id,
         item: inv?.items.find((i) => i.id === s.item_id)?.name ?? 'An item',
@@ -381,6 +419,52 @@ export class ReliefOperationDetailPage {
     });
   });
   readonly shownPlan = computed(() => pageOf(this.planRows() ?? [], this.planPage()).rows);
+  /** R6 (25 Dec 2026): the plan of an operation that is running is made or changed here. */
+  readonly mayPlan = computed(() => {
+    const c = this.op();
+    return !!c && this.catalogue() && takesPlan(c);
+  });
+  /** The plan was read, so the rows whose packs already left the warehouse are known. */
+  protected readonly planReady = computed(() => !this.op()?.sites?.length || !!this.plan());
+  readonly planning = signal(false);
+  /** What Save the plan just did, in words. */
+  readonly planDone = signal('');
+  /** The address came from a disaster's needs (`?plan=1`): the plan opens by itself, once. */
+  private readonly planAsked = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('plan') === '1');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly parts = inject(TypedParts);
+  /** A changed plan that is not saved is asked about before the page is left. */
+  readonly typed = typedWork({
+    read: () => ({ plan: this.parts.read() }),
+    ask: 'The plan isn’t saved yet. Leave this page and discard your changes?',
+  });
+  openPlan() {
+    this.planDone.set('');
+    this.planning.set(true);
+    revealPart(this.host, this.injector, '#op-plan');
+  }
+  protected closePlan() {
+    this.planning.set(false);
+    this.typed.settled();
+    void this.load();
+    revealPart(this.host, this.injector, '#op-plan');
+  }
+  protected planSaved(c: ReliefCycle) {
+    this.op.set(c);
+    this.plan.set(null);
+    this.planPage.set(0);
+    this.planDone.set(c.sites?.length ? 'The plan is saved.' : 'Saved without a plan: staff choose the warehouse on hand-out day.');
+    this.closePlan();
+  }
+  /** Someone else changed the operation meanwhile: it is read again, and its plan opens as it is now. */
+  protected async planAgain() {
+    this.planning.set(false);
+    this.typed.settled();
+    this.plan.set(null);
+    await this.load();
+    this.planAsked.set(true);
+  }
   /** Stock is held on hand-out day, so a plan can come to need more than is free; said once per warehouse and item. */
   readonly shortNote = computed(() => {
     const seen = new Set<string>(),
@@ -404,6 +488,11 @@ export class ReliefOperationDetailPage {
   readonly gets = computed(() =>
     this.current.rows() ? (getsByOperation(this.current.rows(), this.current.summaries()).get(this.id) ?? []) : null,
   );
+  /** The relief programs, or one of them, could not be read: an empty list doesn't mean that nothing is given here. */
+  readonly programsFailed = computed(() => !!this.current.rows() && !this.current.complete());
+  protected readPrograms() {
+    void this.current.load(true);
+  }
   /** A program can be given an allowance in an open, started operation (a draft takes none; a closed one takes no requests). */
   readonly addable = computed(() => {
     const c = this.op();
@@ -480,6 +569,13 @@ export class ReliefOperationDetailPage {
 
   constructor() {
     if (this.allowed()) void this.load();
+    effect(() => {
+      if (!this.planAsked() || !this.mayPlan() || !this.planReady()) return;
+      untracked(() => {
+        this.planAsked.set(false);
+        this.openPlan();
+      });
+    });
     let shown = false;
     afterRenderEffect(() => {
       if (!this.toReport || shown || !this.report()) return;

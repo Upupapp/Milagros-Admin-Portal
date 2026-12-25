@@ -116,6 +116,8 @@ export class ReliefDecisionEditor {
           : 'Needs checking first';
   }
   protected readonly appealing = computed(() => this.context().intake.stage === 'appeal_under_review');
+  /** F3 (25 Dec 2026): with an approval the family reads these words as a message (when and where to collect), not a reason. */
+  protected readonly messageBox = computed(() => ['approve', 'make_up'].includes(this.form().decision));
   /** Every reason behind a refused Approve or Decline, with the codes its detail names (matrix G G2.8, G2.9). */
   protected readonly blockCodes = computed(() => {
     const caps = this.context().capabilities,

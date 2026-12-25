@@ -598,6 +598,82 @@ describe('ReliefIntakesPage', () => {
     expect(x.init).toHaveBeenLastCalledWith('staff-person', 'i2');
   });
 
+  describe('A6 (25 Dec 2026): what the hand-out step finds out reaches the page around it', () => {
+    /** The hand-out step's own copy of request i2, at a stage. */
+    const own = (stage: 'approved' | 'reserved' | 'released') => {
+      const c = physicalFixture(stage);
+      return { ...c, intake: { ...c.intake, id: 'i2' } };
+    };
+    /** Request i2 as this page read it (approved), with its hand-out step open at `stage`. */
+    async function handOut(stage: 'approved' | 'reserved') {
+      vi.spyOn(ReliefPhysicalModel.prototype, 'initialize').mockImplementation(async function (this: ReliefPhysicalModel) {
+        this.context.set(own(stage));
+      });
+      vi.spyOn(ReliefPhysicalModel.prototype, 'loadStock').mockResolvedValue(undefined);
+      const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i2' });
+      x.page.list.context.set({ assignments: [], capabilities: { view_queue: { allowed: true, reasons: [] } } } as never);
+      x.page.model.detail.set({
+        intake: { id: 'i2', stage: 'approved', history: [], need: 'Sample need', dependency: { reasons: [], status: 'available' } },
+        family: { family_name: 'Sample family', members: [] },
+        assessment: null,
+        capabilities: { start_assessment: { allowed: false, reasons: [] } },
+      } as never);
+      const part = <T>(type: Type<T>) => x.harness.routeDebugElement!.query(By.directive(type))?.componentInstance as T;
+      await until(
+        () => !!part(ReliefPhysicalPage)?.model.context() && !!part(ReliefPhysicalEditor),
+        () => x.render(),
+      );
+      return { ...x, step: part(ReliefPhysicalPage), editor: part(ReliefPhysicalEditor), part };
+    }
+
+    it('says how far the hand-out is after a stop, and does not offer the next request before it is finished', async () => {
+      const x = await handOut('approved');
+      expect(x.render()).toContain('The resident sees: Approved');
+      expect(x.page.decidedCard()?.title).toBe('Approved');
+      // Hand over now held the stock, then stopped: this page is not read again, so that the reason stays.
+      x.step.model.context.set(own('reserved'));
+      const text = x.render();
+      expect(text).toContain('The resident sees: Ready to collect');
+      expect(text).toContain('Stock is held. Next: release it from the warehouse.');
+      expect(x.page.decidedCard()).toBeNull();
+      expect(text).not.toContain("The family's app shows Approved.");
+      // The same step stays open, with what it says.
+      expect(x.part(ReliefPhysicalPage)).toBe(x.step);
+      x.step.model.context.set(own('released'));
+      expect(x.render()).toContain('The resident sees: Being handed out');
+    });
+
+    it('closes the form of a step that Check if it was saved finds saved, and never says that nothing was sent', async () => {
+      const x = await handOut('reserved'),
+        pending = { intake_id: 'i2', uuid: '00000000-0000-4000-8000-000000000077' } as never;
+      x.editor.choose('release');
+      x.editor.update('source', 'Sample logbook page 4');
+      x.step.model.pending.set(pending);
+      x.render();
+      // It never reached the server: the form stays as it was typed, to be sent again.
+      const recover = vi.spyOn(x.step.model, 'recover').mockImplementation(async () => {
+        x.step.model.pending.set(null);
+        return false;
+      });
+      await x.step.dispatch({ kind: 'recover' });
+      x.render();
+      expect([x.editor.kind(), x.editor.source(), x.editor.changed()]).toEqual(['release', 'Sample logbook page 4', false]);
+      // It was saved.
+      x.step.model.pending.set(pending);
+      x.render();
+      recover.mockImplementation(async () => {
+        x.step.model.pending.set(null);
+        x.step.model.context.set(own('released'));
+        return true;
+      });
+      await x.step.dispatch({ kind: 'recover' });
+      const text = x.render();
+      expect(x.editor.kind()).toBe('');
+      expect(x.editor.changed()).toBe(false);
+      expect(text).not.toContain('Nothing was sent');
+    });
+  });
+
   it('FI-13: opened from Hand out, a family handed out ends on Next ready family and Back to Hand out', async () => {
     const x = await setup({ url: '/sakuna/relief-and-logistics/needs/i2?stage=approved&from=handout' });
     expect(x.init).toHaveBeenCalledWith('staff-person', undefined, { stage: 'approved' });

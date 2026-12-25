@@ -44,6 +44,13 @@ export function operationStatus(c: Pick<ReliefCycle, 'active' | 'closed_at' | 's
           ? { label: 'Open', tone: 'tone-green' }
           : { label: 'Closed', tone: 'tone-slate' };
 }
+/**
+ * R6 (25 Dec 2026): the operation is running (or starts later), so its plan by barangay can be made or changed. A draft's
+ * plan is a step of New operation, and an older server (no `draft`) keeps no plan.
+ */
+export function takesPlan(c: Pick<ReliefCycle, 'active' | 'closed_at' | 'status' | 'archived_at' | 'draft'>): boolean {
+  return c.draft === false && c.active && !c.closed_at && operationStatus(c).label !== 'Closed';
+}
 /** Archived operations (22 Dec 2026): the server's refusals in plain words; anything else is described as usual. */
 export function archiveError(e: unknown): string | null {
   const code = e instanceof ApiError ? e.code : '';
@@ -176,6 +183,11 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
         @if (done()) {
           <p class="rnote" role="status">{{ done() }}</p>
         }
+        @if (programsFailed()) {
+          <!-- 25 Dec 2026: after a failed read every row said "None now" and New operation was gone without a word. -->
+          <p class="rnote warn" role="status">The relief programs could not all be read, so this list can’t show everything families get.{{ catalogue() && !mayStart() ? ' A new operation can’t be started yet.' : '' }}
+            <button type="button" class="rlink" (click)="readPrograms()">Try again</button></p>
+        }
         @if (rows(); as list) {
           @if (listed().length) {
             <div class="scroll-x fit">
@@ -206,7 +218,7 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                         @for (g of gets().get(c.id) ?? []; track g.key) {
                           <span class="g"><b>{{ g.program }}</b>{{ g.summary ? ': ' + g.summary : '' }}</span>
                         } @empty {
-                          <span class="none">{{ ownOnly() ? 'None you can see' : 'None now' }}</span>
+                          <span class="none">{{ noneText() }}</span>
                         }
                       </td>
                       @if (archiveOn()) {
@@ -374,7 +386,15 @@ export class ReliefOperationsPage {
     canStartRound(this.catalogue(), this.current.rows(), this.current.complete(), !this.ownOnly() || this.current.summaries().length > 0),
   );
   /** Who may start one is known only once the programs are read: until then the empty list doesn't say "ask". */
-  readonly startKnown = computed(() => Array.isArray(this.current.rows()));
+  readonly startKnown = computed(() => this.current.complete());
+  /** The relief programs, or one of them, could not be read: a row without one doesn't say that there is none. */
+  readonly programsFailed = computed(() => !!this.current.rows() && !this.current.complete());
+  protected readonly noneText = computed(() =>
+    !this.current.rows() ? 'Reading…' : this.programsFailed() ? 'Could not be read' : this.ownOnly() ? 'None you can see' : 'None now',
+  );
+  protected readPrograms() {
+    void this.current.load(true);
+  }
   /** Anyone but the Super Admin is sent only their own relief office's operations and their own programs (D2). */
   readonly ownOnly = computed(() => !seesAllRelief(this.access));
   /**

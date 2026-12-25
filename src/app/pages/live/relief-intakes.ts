@@ -401,6 +401,18 @@ export class ReliefIntakesPage {
     const d = this.model.detail() ?? this.lastDetail();
     return d && d.intake.id === this.id() ? d : null;
   });
+  /** The hand-out step, while it is open: it reads the request for itself. */
+  private readonly handout = viewChild(ReliefPhysicalPage);
+  /**
+   * How far the request is. A hand-over that stopped half way (25 Dec 2026) keeps why on the hand-out step, so this page
+   * is not read again; the step's own copy counts while it is as new or newer.
+   */
+  readonly stageNow = computed(() => {
+    const own = this.detail()?.intake,
+      step = this.handout()?.model.context()?.intake;
+    if (!own) return null;
+    return step && step.id === own.id && !(own.version > step.version) ? step.stage : own.stage;
+  });
   /** The decision read: the program, past relief and decision of the open request, for the finished steps' lines. */
   readonly decision = signal<DecisionDetailR2 | null>(null);
   /** The request whose decision read has finished, found or not. */
@@ -416,8 +428,11 @@ export class ReliefIntakesPage {
   readonly steps = computed(() => {
     const d = this.detail();
     if (!d || !this.ready()) return [];
-    const decision = this.decision();
-    return requestSteps(d, decision && decision.intake.id === d.intake.id ? decision : null);
+    const decision = this.decision(),
+      stage = this.stageNow(),
+      // Only while the hand-out goes on: once it has ended, the step stays open until this page is read again.
+      at = stage && stage !== d.intake.stage && HANDING_OUT.includes(stage) ? { ...d, intake: { ...d.intake, stage } } : d;
+    return requestSteps(at, decision && decision.intake.id === d.intake.id ? decision : null);
   });
   /** The step that is open: the one named in the address when it is done or due, else the step to do now. */
   readonly open = computed<RequestStep | null>(() => {
@@ -452,7 +467,7 @@ export class ReliefIntakesPage {
   readonly decidedCard = computed<{ title: string; line: string } | null>(() => {
     const d = this.detail();
     if (!d || !this.ready() || this.finished() || !this.model.detail()) return null;
-    const stage: string = d.intake.stage;
+    const stage: string = this.stageNow() ?? '';
     if (stage === 'approved')
       return { title: 'Approved', line: "The family's app shows Approved. On hand-out day, scan their relief QR on Hand out." };
     if (stage === 'waiting') {
