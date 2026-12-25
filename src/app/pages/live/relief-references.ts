@@ -36,6 +36,7 @@ import { Toasts } from '../../core/toast';
 import { typedWork } from '../../core/typed-work';
 import { dateTime } from '../../core/dates';
 import { Icon } from '../../core/ui';
+import { ServerClock } from '../../core/server-clock';
 import { revealAlert } from '../reveal-alert';
 import { ConfirmDialog } from './live-bits';
 import { RELIEF_STYLES, officeShortName } from './relief-kit';
@@ -381,6 +382,7 @@ export class ReliefReferencesPanel {
   private readonly stock = inject(ReliefStockApi);
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private config = inject(API_CONFIG);
@@ -514,7 +516,7 @@ export class ReliefReferencesPanel {
    */
   recheckDue(): string {
     const e = this.editing();
-    return e && Date.parse(this.draft().expires_at) <= Date.now() ? dateTime(this.draft().expires_at) : '';
+    return e && Date.parse(this.draft().expires_at) <= this.serverClock.now() ? dateTime(this.draft().expires_at) : '';
   }
   /** N3 (25 Dec 2026): due within 60 days. Upkeep sends people here before the day comes, so it can be said early too. */
   recheckSoon(): string {
@@ -532,7 +534,8 @@ export class ReliefReferencesPanel {
   /** The person says the details are still right: checked now, and again in a year, as a new record starts. */
   stillRight() {
     if (this.formLocked()) return;
-    this.draft.update((d) => ({ ...d, checked_at: reliefNowToMinute(), expires_at: reliefNowToMinute(365) }));
+    const now = this.serverClock.now();
+    this.draft.update((d) => ({ ...d, checked_at: reliefNowToMinute(0, now), expires_at: reliefNowToMinute(365, now) }));
     this.error.set('');
     this.invalid.update((all) => all.filter((f) => f !== 'checked_at' && f !== 'expires_at'));
   }
@@ -754,13 +757,14 @@ export class ReliefReferencesPanel {
   private fillCommon() {
     const offices = this.offices(),
       office = offices.length === 1 ? offices[0]!.id : '',
-      name = this.access.signedIn()?.name || this.access.current().name;
+      name = this.access.signedIn()?.name || this.access.current().name,
+      now = this.serverClock.now();
     this.draft.update((d) => ({
       ...d,
       office_id: d.office_id || office,
       source: d.source || 'Entered in the admin portal by ' + name,
-      checked_at: d.checked_at || reliefNowToMinute(),
-      expires_at: d.expires_at || reliefNowToMinute(365),
+      checked_at: d.checked_at || reliefNowToMinute(0, now),
+      expires_at: d.expires_at || reliefNowToMinute(365, now),
     }));
     this.typed.settled();
   }
@@ -812,7 +816,7 @@ export class ReliefReferencesPanel {
     this.asking.set(null);
     const kind = this.kind(),
       editing = this.editing(),
-      checked = referenceData(kind, this.draft(), Date.now(), editing?.record);
+      checked = referenceData(kind, this.draft(), this.serverClock.now(), editing?.record);
     if ('problem' in checked) {
       const due = checked.fields.includes('expires_at') && this.recheckDue();
       this.fail(

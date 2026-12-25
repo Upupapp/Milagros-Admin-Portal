@@ -289,6 +289,8 @@ export class NormalArrivalModel {
     private api: NormalArrivalApi,
     private storage: NAStorage,
     readonly environment: string,
+    /** Now by the server's clock: the in-person check lasts two minutes, and a computer's clock can be further off. */
+    private readonly serverNow: () => number = () => Date.now(),
   ) {}
   private key() {
     return (
@@ -745,7 +747,7 @@ export class NormalArrivalModel {
       !idsSame(d.member_ids, this.selected()) ||
       !same(d.placement, this.placement()) ||
       !Number.isFinite(Date.parse(f.expires_at)) ||
-      Date.parse(f.expires_at) <= Date.now()
+      Date.parse(f.expires_at) <= this.serverNow()
     )
       return;
     await this.command(

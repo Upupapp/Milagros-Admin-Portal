@@ -27,6 +27,7 @@ import { withWarehousesInUse } from '../../core/relief-warehouse-remove';
 import { Icon } from '../../core/ui';
 import { revealAlert, revealRefusals } from '../reveal-alert';
 import { plainQty, qtyUnit, unitFor } from '../../core/relief-qty';
+import { ServerClock } from '../../core/server-clock';
 import { BackLink } from '../back-link';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { StockHistory } from './stock-history';
@@ -145,6 +146,7 @@ export class StockCorrectionPage {
   private readonly toasts = inject(Toasts);
   readonly api = inject(StockCorrectionApi);
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute, { optional: true });
   readonly context = signal<InventoryContext | null>(null);
@@ -230,7 +232,7 @@ export class StockCorrectionPage {
     if (s) return s.kept ? 'Choose an answer above' : 'Count again first';
     if (!d.occurred) return 'Enter when you counted';
     if (!Number.isFinite(Date.parse(d.occurred))) return 'Check when you counted';
-    if (Date.parse(d.occurred) > Date.now()) return 'When you counted can’t be later than now';
+    if (Date.parse(d.occurred) > this.serverClock.now()) return 'When you counted can’t be later than now';
     if (!d.source.trim()) return 'Enter who counted';
     if (!d.reason.trim()) return 'Choose why the count is different';
     if (this.why().why === 'Other' && !this.why().note.trim()) return 'Say what happened in the note';
@@ -247,7 +249,7 @@ export class StockCorrectionPage {
       !(this.why().why === 'Other' && !this.why().note.trim()) &&
       !!d.occurred &&
       Number.isFinite(Date.parse(d.occurred)) &&
-      Date.parse(d.occurred) <= Date.now()
+      Date.parse(d.occurred) <= this.serverClock.now()
     );
   });
   readonly canSubmit = computed(
@@ -458,7 +460,7 @@ export class StockCorrectionPage {
       if (epoch === this.epoch) {
         if (l.lot_id !== id) throw new ApiError(409, 'TARGET_MISMATCH', 'Returned batch differs');
         this.selected.set(l);
-        this.soundFrom = reliefNowToMinute();
+        this.soundFrom = reliefNowToMinute(0, this.serverClock.now());
         // As on Receive stock: the count time starts at now, and can be changed.
         if (!this.input().occurred) this.input.update((d) => ({ ...d, occurred: this.soundFrom }));
         // Who counted starts as this person; they add how, or change it.
@@ -561,7 +563,7 @@ export class StockCorrectionPage {
       if (epoch !== this.epoch) return;
       if (now.lot_id !== l.lot_id) throw new ApiError(409, 'TARGET_MISMATCH', 'Returned batch differs');
       this.selected.set(now);
-      this.soundFrom = reliefNowToMinute();
+      this.soundFrom = reliefNowToMinute(0, this.serverClock.now());
       const m = movedSince(entries, now, d.occurred);
       if (!m) return cannot();
       if (m.counted) return say('This batch has a newer count, from ' + clockOf(m.counted) + '. Count it again now.');
@@ -597,7 +599,7 @@ export class StockCorrectionPage {
   /** Takes the number for now: what was counted, less what went out and plus what came in after it. */
   useSince(s = this.since()) {
     if (!s?.now || this.locked()) return;
-    this.input.update((d) => ({ ...d, count: s.now, occurred: reliefNowToMinute() }));
+    this.input.update((d) => ({ ...d, count: s.now, occurred: reliefNowToMinute(0, this.serverClock.now()) }));
     this.since.set(null);
     this.worked.set(s.worked);
     this.error.set('');
@@ -616,7 +618,7 @@ export class StockCorrectionPage {
   countAgain() {
     if (this.locked()) return;
     this.set('count', '');
-    this.set('occurred', reliefNowToMinute());
+    this.set('occurred', reliefNowToMinute(0, this.serverClock.now()));
     this.host.nativeElement.querySelector<HTMLInputElement>('input[name="counted-total"]')?.focus();
   }
   private forgetSince() {
@@ -657,7 +659,7 @@ export class StockCorrectionPage {
     const l = this.selected(),
       d = this.input();
     if (!l || !this.canSubmit()) return;
-    if (!Number.isFinite(Date.parse(d.occurred)) || Date.parse(d.occurred) > Date.now()) {
+    if (!Number.isFinite(Date.parse(d.occurred)) || Date.parse(d.occurred) > this.serverClock.now()) {
       this.review.set(false);
       this.error.set('Count time is in the future or invalid. Review the actual observed time before submitting.');
       return;
@@ -879,7 +881,7 @@ export class StockCorrectionPage {
     // A count typed in later goes back to the number and time as typed: Review count looks again at what moved since.
     const paper = this.worked() ? this.told : null;
     this.forgetSince();
-    this.soundFrom = reliefNowToMinute();
+    this.soundFrom = reliefNowToMinute(0, this.serverClock.now());
     this.input.update((d) => ({ ...d, count: paper?.count ?? '', occurred: paper?.at ?? '' }));
     this.notice.set(
       paper

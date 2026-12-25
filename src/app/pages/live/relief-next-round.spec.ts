@@ -8,6 +8,7 @@ import { ApiError } from '../../core/api-client';
 import { DamageApi, type DamageEvent } from '../../core/damage-api';
 import { DisastersApi, PinnedDisasters } from '../../core/disasters-api';
 import { Clock } from '../../core/clock';
+import { ServerClock } from '../../core/server-clock';
 import { manilaDay } from '../../core/dates';
 import type { ReliefContext, ReliefCycle } from '../../core/relief-api';
 import { ReliefStockApi, type StockLot } from '../../core/relief-stock-api';
@@ -627,6 +628,18 @@ describe('New relief operation for a disaster (19 Dec 2026)', () => {
     typhoon.page.setNewEvent({ ...typhoon.page.newEvent(), name: 'Sample typhoon', hazard: 'typhoon' });
     await typhoon.page.start();
     expect(typhoon.api.createCycle.mock.calls[0]![0].data).toMatchObject({ code: stem('TYPHOON') + '1' });
+  });
+
+  it('starts on a computer five minutes fast: its times are the server’s, which takes none later than its own (25 Dec 2026)', async () => {
+    const { page, api } = await setup({ who: recorder() });
+    await vi.waitFor(() => expect(page.office()).toBe(office));
+    const server = Date.now() - 300_000;
+    TestBed.inject(ServerClock).learn({ server_time: new Date(server).toISOString() }, Date.now());
+    page.choose('regular');
+    await page.start();
+    const sent = api.createCycle.mock.calls[0]![0].data as unknown as { opens_at: string; provenance: { checked_at: string } };
+    expect(Date.parse(sent.provenance.checked_at)).toBeLessThanOrEqual(server);
+    expect(Date.parse(sent.opens_at)).toBeLessThanOrEqual(server);
   });
 
   it('keeps a regular operation as before: kind regular, no disaster, nothing read from Damage & needs', async () => {

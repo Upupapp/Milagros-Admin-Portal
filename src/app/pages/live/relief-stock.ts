@@ -44,6 +44,7 @@ const LAST_WAREHOUSE = 'relief-last-warehouse:';
 /** Matrix G G-DATA-9: the usual sources of relief goods, offered as suggestions in Supplier or donor. */
 export const DONOR_SUGGESTIONS = ['LGU fund (MDRRM Fund)', 'DSWD', 'Province of Masbate', 'NGO: ', 'Private donor: ', 'Other: '] as const;
 import { Icon } from '../../core/ui';
+import { ServerClock } from '../../core/server-clock';
 import { RELIEF_STYLES, ReliefTabs } from './relief-kit';
 import { BackLink } from '../back-link';
 
@@ -161,6 +162,7 @@ export class ReliefStockPage {
   protected readonly donors = DONOR_SUGGESTIONS;
   private readonly toasts = inject(Toasts);
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private config = inject(API_CONFIG);
   private route = inject(ActivatedRoute);
   readonly context = signal<InventoryContext | null>(null);
@@ -525,7 +527,12 @@ export class ReliefStockPage {
       const l = this.selected();
       if (epoch === this.epoch && l?.lot_id === made.id && l.opening.state === 'unknown' && this.context()?.capabilities.declare_opening) {
         this.changeMode('opening');
-        this.input.set({ ...blank(), quantity: '0', reason: 'New batch, made empty just now', occurred_at: reliefNowToMinute() });
+        this.input.set({
+          ...blank(),
+          quantity: '0',
+          reason: 'New batch, made empty just now',
+          occurred_at: reliefNowToMinute(0, this.serverClock.now()),
+        });
         this.typed.settled();
       }
     } catch (e) {
@@ -584,7 +591,7 @@ export class ReliefStockPage {
     this.outcome.set(null);
     this.batchChoice.set(id);
     // Owner (17 Dec 2026): the time it arrived starts at now; staff change it only for an earlier delivery.
-    this.input.set({ ...blank(), occurred_at: reliefNowToMinute() });
+    this.input.set({ ...blank(), occurred_at: reliefNowToMinute(0, this.serverClock.now()) });
     this.typed.settled();
     this.error.set('');
     const epoch = this.epoch;
@@ -617,7 +624,7 @@ export class ReliefStockPage {
         `${opening ? 'Starting count' : 'Quantity received'} (${lot.unit.unit_code}): ${d.quantity} is more than ${STOCK_ENTRY_MAX.toLocaleString('en-PH')} at once. Check the number; record a bigger delivery in parts.`,
       );
     if (!d.occurred_at || !Number.isFinite(time)) out.push(`${opening ? 'When it was counted' : 'When it arrived'}: fill this in.`);
-    else if (time > Date.now()) out.push(`${opening ? 'When it was counted' : 'When it arrived'}: it cannot be in the future.`);
+    else if (time > this.serverClock.now()) out.push(`${opening ? 'When it was counted' : 'When it arrived'}: it cannot be in the future.`);
     if (!d.source.trim()) out.push('Delivery proof: fill this in.');
     if (!opening && !d.provider.trim()) out.push('Supplier or donor: fill this in.');
     if (opening && !d.reason.trim()) out.push('Why you are entering the starting count: fill this in.');

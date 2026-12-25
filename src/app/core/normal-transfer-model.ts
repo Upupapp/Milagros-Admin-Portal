@@ -146,7 +146,7 @@ export class NormalTransferModel {
   readonly canAttest = computed(() => this.canSave() && this.exactDraft());
   readonly draftMatchesReview = computed(() => this.exactDraft());
   readonly canExecute = computed(
-    () => this.canAttest() && !!this.confirmation() && Date.parse(this.confirmation()!.expires_at) > Date.now(),
+    () => this.canAttest() && !!this.confirmation() && Date.parse(this.confirmation()!.expires_at) > this.serverNow(),
   );
   private actor: T.Actor | null = null;
   private aggregate = '';
@@ -158,6 +158,8 @@ export class NormalTransferModel {
     private readonly storage: TransferStorage,
     readonly environment: string,
     private readonly ownerBinding: () => string | null = () => 'standalone',
+    /** Now by the server's clock: the in-person check lasts two minutes, and a computer's clock can be further off. */
+    private readonly serverNow: () => number = () => Date.now(),
   ) {}
 
   private key() {
@@ -468,7 +470,7 @@ export class NormalTransferModel {
       !this.canExecute() ||
       !draft ||
       !confirmation ||
-      Date.parse(confirmation.expires_at) <= Date.now() ||
+      Date.parse(confirmation.expires_at) <= this.serverNow() ||
       (phase !== 'depart' && phase !== 'receive')
     )
       return;
@@ -708,7 +710,8 @@ export class NormalTransferModel {
         this.storage.getItem(this.key()) === serialized &&
         this.allowed() &&
         this.reviewed() &&
-        (!['depart', 'receive'].includes(kind) || (!!this.confirmation() && Date.parse(this.confirmation()!.expires_at) > Date.now()));
+        (!['depart', 'receive'].includes(kind) ||
+          (!!this.confirmation() && Date.parse(this.confirmation()!.expires_at) > this.serverNow()));
       try {
         dispatched = true;
         outcome = await send(body, guard);

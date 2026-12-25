@@ -89,6 +89,7 @@ import { DISASTER_SUBS, DisastersApi, PINNED_LIMIT, PinnedDisasters, canReadDisa
 import { destinationUrl, mapPoint, viewportTiles } from '../../core/centre-map';
 import { load as loadPref, save as savePref } from '../../core/persist';
 import { fmtDate } from '../../core/dates';
+import { ServerClock } from '../../core/server-clock';
 import { PhoneFrame } from '../board/phone-frame';
 import { NotHere } from '../not-here';
 import { ConfirmDialog } from './live-bits';
@@ -528,6 +529,7 @@ export class LiveCentreProfiles {
     return v ? (fromManilaInput(v) ?? '') : '';
   }
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   private readonly toasts = inject(Toasts);
   private readonly clock = inject(Clock);
   private api = inject(CentreProfilesApi);
@@ -733,7 +735,7 @@ export class LiveCentreProfiles {
     this.shareRefused.set(null);
     this.shareEvidence.set('');
     // "Source checked at" starts at now, to the minute.
-    this.checked.set(this.fromLocal(this.local(new Date().toISOString())));
+    this.checked.set(this.fromLocal(this.local(new Date(this.serverClock.now()).toISOString())));
     this.expires.set('');
     this.attested.set(false);
   }
@@ -1271,7 +1273,7 @@ export class LiveCentreProfiles {
    * limits. An older server answered all three with one line, "The source for these details has expired".
    */
   private readonly shareWrong = computed(() => {
-    const now = this.clock.now(),
+    const now = this.serverClock.now(this.clock.now()),
       checked = Date.parse(this.checked()),
       until = Date.parse(this.expires());
     const all: [string, string, boolean][] = [
@@ -1293,7 +1295,7 @@ export class LiveCentreProfiles {
   });
   /** What the two pickers allow: checked up to now, shared from now to the last day the server takes. */
   protected readonly shareLimits = computed(() => {
-    const now = this.clock.now(),
+    const now = this.serverClock.now(this.clock.now()),
       last = new Date(now + SHARE_MAX_DAYS * 86_400_000).toISOString();
     return { now: this.local(new Date(now).toISOString()), last: this.local(last), lastWords: dateTime(last), days: SHARE_MAX_DAYS };
   });

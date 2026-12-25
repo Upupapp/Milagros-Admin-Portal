@@ -148,7 +148,7 @@ function outcome(b: NADraftBody): NAOutcome {
     current: c,
   };
 }
-async function setup() {
+async function setup(serverNow?: () => number) {
   const data = new Map<string, string>(),
     storage = {
       getItem: (k: string) => data.get(k) ?? null,
@@ -178,7 +178,7 @@ async function setup() {
       arrive: vi.fn(),
       receipt: vi.fn(),
     };
-  const model = new NormalArrivalModel(api as unknown as NormalArrivalApi, storage, 'env');
+  const model = new NormalArrivalModel(api as unknown as NormalArrivalApi, storage, 'env', serverNow);
   await model.connect(actor, 'aggregate');
   return { api, model, storage, data };
 }
@@ -409,6 +409,32 @@ describe('normal arrival frozen contract state', () => {
     });
     expect(model.context()?.members[0].state).toBe('present');
     expect(model.receipt()?.kind).toBe('arrive');
+  });
+  it('counts the two minutes by the server’s clock: a computer five minutes fast still records the arrival (25 Dec 2026)', async () => {
+    const { model, api } = await setup(() => Date.now() - 300_000);
+    await choose(model);
+    await model.save();
+    const body = api.draft.mock.calls[0][1] as NADraftBody;
+    api.confirm.mockImplementation(async (_id: string, b: { client_uuid: string; attempt_id: string }) => {
+      const o = outcome(body);
+      o.original = {
+        ...o.original,
+        kind: 'confirm',
+        client_uuid: b.client_uuid,
+        attempt_id: b.attempt_id,
+        confirmation_id: 'token',
+        draft_version: 2,
+      };
+      o.current.drafts[0].version = 2;
+      // Two minutes from now there, and already three minutes ago by this computer.
+      o.current.drafts[0].confirmation = { token_id: 'token', expires_at: new Date(Date.now() - 180_000).toISOString() };
+      return o;
+    });
+    await model.attest('Seen at the door');
+    expect(model.confirmation()).not.toBeNull();
+    api.arrive.mockRejectedValue(new Error('offline'));
+    await model.arrive().catch(() => undefined);
+    expect(api.arrive).toHaveBeenCalledTimes(1);
   });
   it('does not remove changed stored marker after receipt, and ignores late actor outcomes', async () => {
     const { model, api, data } = await setup();

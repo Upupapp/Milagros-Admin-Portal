@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { API_CONFIG } from './api-config';
 import { serverCopy } from './error-copy';
+import { ServerClock } from './server-clock';
 
 /**
  * The backend's one error shape, `{error: {code, message, details}}`, as a thrown value.
@@ -321,6 +322,7 @@ export interface RequestOptions {
 @Injectable({ providedIn: 'root' })
 export class ApiClient {
   private readonly config = inject(API_CONFIG);
+  private readonly serverClock = inject(ServerClock);
 
   /** Supplied by the session owner (AccessService). */
   token: () => string | null = () => null;
@@ -432,6 +434,7 @@ export class ApiClient {
       throw new DOMException('Request context changed', 'AbortError');
 
     let res: Response;
+    const sent = Date.now();
     try {
       res = await fetch(this.url(path, opts.query), { method, headers, body, signal: opts.signal });
     } catch (e) {
@@ -439,13 +442,17 @@ export class ApiClient {
       if ((e as Error)?.name === 'AbortError') throw e;
       throw new ApiError(0, 'NETWORK', 'Network error');
     }
+    const got = Date.now();
 
     if (res.ok) {
       if (res.status === 204 || res.status === 304) return undefined as T;
       if (opts.responseType === 'blob') return (await res.blob()) as unknown as T;
       if (opts.responseType === 'download') return { blob: await res.blob(), headers: res.headers } as unknown as T;
       const text = await res.text();
-      return (text ? JSON.parse(text) : undefined) as T;
+      const answer = (text ? JSON.parse(text) : undefined) as T;
+      // Only a fresh read: a save sent a second time gets its first answer back, with the server's time of then.
+      if (method === 'GET') this.serverClock.learn(answer, sent, got);
+      return answer;
     }
 
     const err = await toApiError(res);

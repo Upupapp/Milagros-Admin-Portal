@@ -60,6 +60,7 @@ import { CentreReadinessApi, RView, approvalEndsNote } from '../../core/centre-r
 import { LiveConfigurationSummary } from './configuration-summary';
 import { dateTime, fmtDate, fromManilaInput, manilaDay, manilaInput, timeOfDay } from '../../core/dates';
 import { Icon } from '../../core/ui';
+import { ServerClock } from '../../core/server-clock';
 import { InfoTip } from '../info-tip';
 type CommandKind = 'create' | 'inventory' | 'policy' | 'evidence' | 'submit' | 'withdraw' | 'rebind';
 type Pending = { uuid: string; kind: CommandKind | 'lookup'; centre_id: string };
@@ -149,6 +150,7 @@ export class LiveCentreConfiguration {
     return e.private?.subject || plainKey(e.kind) + ' evidence';
   }
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   readonly api = inject(CentreConfigurationApi);
   private originals = inject(CentreOriginalsApi);
   private unfinished = inject(UnfinishedUpload);
@@ -650,7 +652,7 @@ export class LiveCentreConfiguration {
   blankEvidence() {
     const kind = this.view();
     this.fields = emptyOE(['capacity', 'assessment', 'service'].includes(kind) ? (kind as OEFields['kind']) : 'capacity');
-    this.fields.effective = new Date().toISOString();
+    this.fields.effective = new Date(this.serverClock.now()).toISOString();
     this.editing = null;
     this.ticks = {};
     this.note = '';

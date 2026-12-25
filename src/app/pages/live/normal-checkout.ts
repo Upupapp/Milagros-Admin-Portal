@@ -14,6 +14,7 @@ import { typedWork } from '../../core/typed-work';
 import { NavHistory } from '../../core/nav-history';
 import { Toasts } from '../../core/toast';
 import { Icon } from '../../core/ui';
+import { ServerClock } from '../../core/server-clock';
 import { revealRefusals } from '../reveal-alert';
 import { BackLink } from '../back-link';
 import { NotHere } from '../not-here';
@@ -31,6 +32,7 @@ export class NormalCheckoutPage {
   readonly when = dateTime;
   readonly time = timeOfDay;
   readonly access = inject(AccessService);
+  private readonly serverClock = inject(ServerClock);
   readonly api = inject(NormalCheckoutApi);
   private config = inject(API_CONFIG);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -48,6 +50,7 @@ export class NormalCheckoutPage {
       removeItem: (k) => sessionStorage.removeItem(k),
     },
     this.config.baseUrl ?? 'none',
+    () => this.serverClock.now(),
   );
   readonly enabled = this.config.mode === 'api' && !!this.config.baseUrl;
   readonly starting = signal(false);
@@ -74,7 +77,8 @@ export class NormalCheckoutPage {
    */
   readonly changed = signal<{ title: string; text: string; retry: boolean } | null>(null);
   private refused: { version: number; members: string[] } | null = null;
-  readonly now = signal(Date.now());
+  /** By the server's clock, as the check's end is. */
+  readonly now = signal(this.serverClock.now());
   readonly aggregateId = computed(() => this.params()?.get('id') ?? '');
   readonly actual = computed(
     () => !!this.access.signedIn() && this.access.signedIn()?.id === this.access.current().id && !this.access.viewingAs(),
@@ -355,7 +359,7 @@ export class NormalCheckoutPage {
       const s = this.model.options()?.source;
       if (s) untracked(() => this.learn(s));
     });
-    const timer = setInterval(() => this.now.set(Date.now()), 1000);
+    const timer = setInterval(() => this.now.set(this.serverClock.now()), 1000);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer);
       clearTimeout(this.readTimer);
