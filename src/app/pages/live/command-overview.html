@@ -20,7 +20,7 @@
   <section class="card src" aria-labelledby="centres-title">
     <header><h2 id="centres-title"><app-icon name="building" [size]="16" />Evacuation centers</h2></header>
     <div class="smeta"><p class="source-state" [attr.data-state]="centres()?.status" role="status">{{state(centres())}}</p>@if(centres();as s){<p class="source-meta">{{scope(s)}} · {{time(s.checked_at)}}</p>}@else{<p class="source-meta">Not checked yet.</p>}</div>
-    @for(reason of reasons(centres());track $index){<p class="note warn">{{reason}}</p>}
+    @for(reason of reasons(centres(),centreReason);track $index){<p class="note warn">{{reason}}</p>}
     @if(centres()?.data;as d){
       <dl class="metrics"><div><dt>Approved</dt><dd>{{d.current_approved_centres}}</dd></div><div><dt>Open now</dt><dd>{{d.reported_open_centres}}</dd></div><div><dt>People checked in</dt><dd [class.nr]="!known(d.recorded_present_people)">{{fig(d.recorded_present_people)}}@if(!known(d.recorded_present_people)){<small>Not reported yet</small>}</dd></div><div><dt>Places left</dt><dd [class.nr]="!known(d.capacity_residual_people)">{{fig(d.capacity_residual_people)}}@if(!known(d.capacity_residual_people)){<small>Not reported yet</small>}</dd></div></dl>
       <p class="snote">{{d.evaluated_centres}} of {{d.assigned_centres}} centers checked · {{d.unknown_centres}} unknown.</p>

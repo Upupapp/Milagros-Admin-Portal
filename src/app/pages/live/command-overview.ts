@@ -1,4 +1,5 @@
-import { commandOverviewReason } from '../../core/command-overview-reasons';
+import { SOURCE_REASON_WORDS, commandOverviewReason } from '../../core/command-overview-reasons';
+import { readinessReasonLabel } from '../../core/centre-readiness-copy';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../../core/ui';
@@ -105,6 +106,12 @@ const SCOPE_WORDS: Record<string, string> = {
   scoped_warehouse_inventory: 'Warehouses in your area',
   visible_canonical_communities: 'Communities you can see',
 };
+/**
+ * Why a center is left out (25 Dec 2026: one over its limit, or whose approval lapsed, read "could not be checked", once
+ * per code). What this page has no words for is said as Center readiness says it; the disaster report does the same.
+ */
+const centreReason = (code: string) =>
+  Object.hasOwn(SOURCE_REASON_WORDS, code) ? commandOverviewReason(code) : readinessReasonLabel(code);
 const advisoryData = (d: AdvisoryCoverage) =>
   !!d &&
   [
@@ -160,8 +167,10 @@ export class CommandOverviewPanel {
   /** UI review FE-06: times as the rest of the portal writes them, without the time zone. */
   readonly time = dateTime;
   readonly reasonText = commandOverviewReason;
+  readonly centreReason = centreReason;
+  /** A left-out center's reasons in Details, each sentence once. */
   reasonList(reasons: string[]) {
-    return reasons.map(commandOverviewReason).join(' ');
+    return [...new Set(reasons.map(centreReason))].join(' ');
   }
   readonly labels = { available: 'Up to date', partial: 'Partly available', denied: 'Access required', unavailable: 'Unavailable' };
   value(v: number | string | null | undefined) {
@@ -181,16 +190,18 @@ export class CommandOverviewPanel {
     const k = s?.scope?.kind;
     return k ? (SCOPE_WORDS[k] ?? k.replaceAll('_', ' ').replace(/\bcanonical /, '')) : 'Area not known';
   }
-  reasons(s: Source<unknown> | null) {
-    if (s?.status === 'denied') return [commandOverviewReason('NO_ACCESS')];
-    return s?.reasons.map(commandOverviewReason) ?? ['These figures can’t be read now. Refresh the page to try again.'];
+  /** A card's yellow notes, each sentence once. */
+  reasons(s: Source<unknown> | null, words: (code: string) => string = commandOverviewReason) {
+    if (!s) return ['These figures can’t be read now. Refresh the page to try again.'];
+    if (s.status === 'denied') return [commandOverviewReason('NO_ACCESS')];
+    return [...new Set(s.reasons.map((code) => words(code)))];
   }
   /** What the server could not add up. It says one thing here today, in technical words: the resources' totals. */
   readonly notCounted = computed(() => [
     ...new Set(
       this.overview().dependencies.map((d) =>
         d.startsWith('Resource aggregate unavailable')
-          ? 'Teams, vehicles and equipment can’t be added up: no office is assigned to you in Command & response, or there are too many. Open Resources to see them.'
+          ? 'Teams, vehicles and equipment can’t be added up: no office is assigned to you in Command & response, or there are too many. Open Resources to see them. If it is empty, ask an administrator to assign an office to you.'
           : commandOverviewReason(d),
       ),
     ),
