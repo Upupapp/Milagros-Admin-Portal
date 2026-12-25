@@ -1012,6 +1012,8 @@ export class ReliefReferencesPanel {
   /** Opens a record for editing from its current server copy. */
   async edit(kind: ReliefReferenceKind, id: string) {
     if (this.sample || !this.canManage() || this.busy() || this.formLocked()) return;
+    // A8 (25 Dec 2026): Edit on another row replaces the open form, so it asks first, as Cancel does.
+    if (!this.typed.leave()) return;
     const epoch = this.epoch;
     this.busy.set(true);
     this.error.set('');
