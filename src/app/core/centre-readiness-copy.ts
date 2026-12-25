@@ -29,7 +29,7 @@ const reasons: Record<string, string> = {
   READINESS_ACTUAL_ACTOR: 'Sign in as yourself to do this. It can’t be done while viewing the portal as someone else.',
   READINESS_PREPARER_CHANGED: 'The person who prepared this no longer has the access to send it. Review it, save it and send it again.',
   READINESS_SUBMISSION_CHANGED: 'What was sent has changed. Read the current submission before deciding.',
-  READINESS_RESUBMISSION_REQUIRED: 'Change something and save it, check it, then send it again.',
+  READINESS_RESUBMISSION_REQUIRED: 'Save it again, check it, then send it.',
   READINESS_OPENING_EXISTS:
     'An opening count is already on record, so “Set the first opening count” can’t be used again. In Opening counts, choose “Keep the opening count on record” or “Approve a new, checked opening count”, then save and send it again.',
   READINESS_OPENING_UNKNOWN: 'No opening count is on record yet. In Opening counts, choose “Set the first opening count”.',

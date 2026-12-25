@@ -295,7 +295,7 @@ describe('normal center readiness boundaries', () => {
     expect(page.draft().source).toBe('');
     await page.open(id);
     expect(page.draft().source).toBe('Typed source');
-    expect(page.notice()).toBe('What you typed before is back. Check it, then review it again.');
+    expect(page.notice()).toBe('What you typed before is back. Check it before you save or send it.');
     expect(page.typed.dirty()).toBe(true);
     // The newest details replace it only when the person asks for them, and then it still counts as typed.
     page.latest.set(view());
@@ -663,7 +663,9 @@ describe('normal center readiness boundaries', () => {
     expect(page.conflict()).toBe(true);
     expect(page.draft().source).toBe('Private generated source');
     expect(page.error()).toContain('The family records changed');
-    expect(page.notice()).toBe('Nothing was saved. What you entered is kept: compare the latest center details, then review it again.');
+    expect(page.notice()).toBe(
+      'Nothing was saved. What you entered is kept: compare the latest center details, then press Check what will be sent again.',
+    );
     await page.save();
     expect(api.save).toHaveBeenCalledTimes(1);
     const latest = view();
@@ -838,6 +840,8 @@ describe('normal center readiness boundaries', () => {
     expect(page.currentSubmission()).toBe(true);
     await page.decide('approved');
     expect(api.decide).toHaveBeenCalledTimes(1);
+    // The approver has no "Check what will be sent" to go back to.
+    expect(page.notice()).toBe('Nothing was saved. What you entered is kept: compare the latest center details, then decide again.');
   });
   it('lists only what stops a submission as its blockers', () => {
     expect(
@@ -1083,6 +1087,15 @@ describe('center readiness summary and tabs', () => {
     expect(el.querySelector('.rmain .asked')).not.toBeNull();
     page.detail.update((v) => ({ ...v!, declaration: { ...v!.declaration!, state: 'submitted' } }));
     expect(page.askedChanges(page.detail()!)).toBeNull();
+    // Words review (25 Dec 2026): the fix can be in Setup, so nothing has to be changed here before it is sent again.
+    page.detail.set(d);
+    page.review();
+    expect(page.submitBlock(d)).toBe('Save the draft again first, then send it.');
+    page.step.set('decision');
+    fixture.detectChanges();
+    expect(el.querySelector('.rmain')!.textContent).toContain(
+      'Fix what the MDRRMO asked for, here or in Setup. Then check it, save it and send it again.',
+    );
   });
   it('offers only the opening plans that fit, and says why (D3.0)', async () => {
     const { fixture, el } = await render(opened(saved()));
