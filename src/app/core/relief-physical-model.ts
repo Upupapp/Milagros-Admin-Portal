@@ -177,12 +177,6 @@ const handOverWords: Record<'reserve' | 'release' | 'receive', string> = {
   receive: 'received by the family',
 };
 
-/**
- * A step carries the server's one-minute stamp (its binding covers `valid_until`), so once that minute is over the server
- * refuses it, however late it comes in. Two minutes after it was sent, with time to spare for one still being saved, a step
- * the server doesn't know was not saved and never will be.
- */
-const NEVER_SAVED_AFTER = 120_000;
 /** How many times one step may go out, each time after the server's proof that the last one saved nothing. */
 const SENDS = 4;
 
@@ -241,18 +235,13 @@ export class ReliefPhysicalModel {
   }
   private fail(error: unknown) {
     this.error.set(
-      error instanceof ApiError && error.code === 'PHYSICAL_COMMAND_UNRESOLVED'
-        ? "We can't tell yet if it was saved. Wait two minutes, then press Check if it was saved again."
-        : error instanceof ApiError && error.code.startsWith('RELIEF_QR_')
-          ? reliefQrReason(error.code)
-          : error instanceof ApiError
-            ? describeError(error)
-            : 'The physical records could not be verified. Refresh and review before another action.',
+      error instanceof ApiError && error.code.startsWith('RELIEF_QR_')
+        ? reliefQrReason(error.code)
+        : error instanceof ApiError
+          ? describeError(error)
+          : 'The physical records could not be verified. Refresh and review before another action.',
     );
-    if (
-      error instanceof ApiError &&
-      ([401, 403].includes(error.status) || (error.status === 404 && error.code !== 'PHYSICAL_COMMAND_UNRESOLVED'))
-    ) {
+    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
       this.context.set(null);
       this.options.set(null);
       this.history.set(null);
@@ -753,7 +742,6 @@ export class ReliefPhysicalModel {
         uuid,
         attempt_id: attempt,
         request_hash: hash,
-        sent_at: new Date(Date.now()).toISOString(),
       };
       requireOperation(this.storage.getItem(this.key()) === null);
       this.storage.setItem(this.key(), JSON.stringify(p));
@@ -958,52 +946,49 @@ export class ReliefPhysicalModel {
     this.error.set('');
     this.earlier();
   }
-  /** The kept step with its time of sending. One kept without it, or under a clock that was set back since, counts from now. */
-  private timed(p: PhysicalPending): PhysicalPending {
-    if (p.sent_at && Date.parse(p.sent_at) <= Date.now()) return p;
-    const now = { ...p, sent_at: new Date(Date.now()).toISOString() };
-    this.storage.setItem(this.key(), JSON.stringify(now));
-    this.pending.set(now);
-    return now;
+  /** The kept step as the server saved it; null when the server doesn't know it. No answer, or any other one, is thrown. */
+  private async find(p: PhysicalPending): Promise<T.B2Outcome | null> {
+    try {
+      return await this.api.original(p.uuid, this.controller.signal);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404 && error.code === 'PHYSICAL_COMMAND_UNRESOLVED') return null;
+      throw error;
+    }
   }
   /**
    * "Check if it was saved": true when it was. A step that never reached the server used to stay unconfirmed for good, and
-   * locked the desk for every next family; once it can't be saved any more it is let go, and can be done again (25 Dec 2026).
+   * locked the desk for every next family (25 Dec 2026). One the server doesn't know is let go once the request was read
+   * again, and can be done again. If it still comes in late, nothing is given twice: both servers save a step only on the
+   * versions it was made from, so of the late one and the one done again they take the first and refuse the other.
    */
   async recover(): Promise<boolean> {
-    const kept = this.pending();
-    if (this.busy() || !kept || kept.intake_id !== this.id || !sameOperationValue(kept.actor, this.actor)) return false;
+    const p = this.pending();
+    if (this.busy() || !p || p.intake_id !== this.id || !sameOperationValue(p.actor, this.actor)) return false;
     const epoch = this.epoch;
-    let late = false;
     this.busy.set(true);
     this.error.set('');
     try {
-      const p = this.timed(kept);
-      late = Date.now() - Date.parse(p.sent_at!) >= NEVER_SAVED_AFTER;
-      const result = await this.api.original(p.uuid, this.controller.signal);
+      let saved = await this.find(p);
       if (epoch !== this.epoch) return false;
-      this.accept(result, p);
-      return true;
+      if (!saved) {
+        const before = this.context()?.physical.version;
+        await this.read(epoch);
+        // The records moved since: the step may have come in between the two answers.
+        if (epoch === this.epoch && this.context()?.physical.version !== before) saved = await this.find(p);
+        if (epoch !== this.epoch) return false;
+      }
+      if (saved) {
+        this.accept(saved, p);
+        return true;
+      }
+      this.remove(p);
+      this.error.set('It was not saved. You can do it again.');
+      return false;
     } catch (error) {
-      if (epoch !== this.epoch) return false;
-      if (late && error instanceof ApiError && error.code === 'PHYSICAL_COMMAND_UNRESOLVED') await this.letGo(epoch);
-      else this.fail(error);
+      if (epoch === this.epoch) this.fail(error);
       return false;
     } finally {
       if (epoch === this.epoch) this.busy.set(false);
     }
-  }
-  /** The kept step was not saved and can't be any more: it is dropped, and the request is read again. */
-  private async letGo(epoch: number) {
-    let why = 'You can do it again.';
-    try {
-      this.remove(this.pending()!);
-      await this.read(epoch);
-    } catch (error) {
-      if (epoch !== this.epoch) return;
-      this.fail(error);
-      why = this.error();
-    }
-    if (epoch === this.epoch) this.error.set('It was not saved. ' + why);
   }
 }

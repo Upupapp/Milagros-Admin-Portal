@@ -564,37 +564,44 @@ describe('A1 (25 Dec 2026): several desks hand out from one batch at the same ti
     expect(x.sent()).toEqual(['reserve', 'release', 'receive']);
   });
 
-  it('lets go of a step that never reached the server two minutes after it was sent, so the desk can go on', async () => {
+  /** The release as the page sends it, from the record it shows. */
+  const releaseFrom = (c: T.B2Context): PhysicalFields<'release'> => ({
+    ...expected(c),
+    ...seen(c),
+    expected_reservation: { id: c.reservation!.id, version: c.reservation!.version },
+    expected_lot_version: c.reservation!.lot.lot_version,
+    unit: clone(c.reservation!.lot.unit),
+    quantity: c.reservation!.quantity,
+  });
+  /** A desk whose release was lost on the way, checked, and let go. */
+  async function letGo() {
     const x = await desk();
     x.meanwhile.dropped = 'release';
     expect(await x.handOver()).toEqual({ saved: ['reserve'], stopped: 'release' });
-    expect(x.saved).toEqual(['reserve']);
     x.meanwhile.dropped = null;
-    // Asked at once, it could still be on its way: nothing else goes out.
     expect(await x.m.recover()).toBe(false);
-    expect([x.m.pending()?.kind, x.m.locked()]).toEqual(['release', true]);
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(x.m.pending()!.sent_at!) + 120_000);
-    try {
-      expect(await x.m.recover()).toBe(false);
-    } finally {
-      clock.mockRestore();
-    }
     expect(x.m.error()).toBe('It was not saved. You can do it again.');
-    expect([x.m.pending(), x.m.locked()]).toEqual([null, false]);
-    // Done again from the record as it is now, the family gets its one pack.
-    const c = x.m.context()!,
-      held = c.reservation!;
-    expect(
-      await x.m.command('release', {
-        ...expected(c),
-        ...seen(c),
-        expected_reservation: { id: held.id, version: held.version },
-        expected_lot_version: held.lot.lot_version,
-        unit: clone(held.lot.unit),
-        quantity: held.quantity,
-      }),
-    ).toBe(true);
+    expect([x.saved, x.m.pending(), x.m.locked()]).toEqual([['reserve'], null, false]);
+    return x;
+  }
+
+  it('lets go of a step that never reached the server, so the desk can go on', async () => {
+    const x = await letGo();
+    // Done again from the record as it is now, the family gets its one pack; the lost one is refused if it still comes in.
+    expect(await x.m.command('release', releaseFrom(x.m.context()!))).toBe(true);
+    await expect(x.save('release', x.body(1))).rejects.toMatchObject({ code: 'PHYSICAL_CHANGED' });
     expect(x.saved).toEqual(['reserve', 'release']);
     expect(x.lot.onHand).toBe(479);
+  });
+
+  it('gives nothing twice when the lost step comes in before the same one is done again', async () => {
+    const x = await letGo();
+    await x.save('release', x.body(1));
+    expect(await x.m.command('release', releaseFrom(x.m.context()!))).toBe(false);
+    expect(x.saved).toEqual(['reserve', 'release']);
+    expect(x.lot.onHand).toBe(479);
+    // The page read the record again and shows the release that is there.
+    expect(x.m.pending()).toBeNull();
+    expect(x.m.context()?.release).not.toBeNull();
   });
 });

@@ -295,10 +295,10 @@ describe('normal physical transport and recovery boundaries', () => {
   });
   /**
    * Changed on 25 Dec 2026. A step the server doesn't know used to stay unconfirmed for good, so one that never reached the
-   * server locked the desk for every next family. Both servers refuse a step once the minute in its binding is over; two
-   * minutes after it was sent, "unknown" does mean that it was not saved and never will be.
+   * server locked the desk for every next family. That one answer, and only with the request read again, lets it go: a step
+   * is saved on the versions it was made from, so a late one and the one done again can't both be saved.
    */
-  it('takes an unknown step as not saved only two minutes after it was sent, and a denial or a mismatched receipt never', async () => {
+  it('lets go of a step the server doesn’t know once the request is read again; a denial, no answer or a failed read keeps it', async () => {
     const c = physicalFixture(),
       f = fixture(c);
     f.api.command.mockImplementation(async (_, kind, b) => {
@@ -310,63 +310,50 @@ describe('normal physical transport and recovery boundaries', () => {
     await f.m.initialize(actor.person_id, c.intake.id);
     await f.m.loadStock();
     expect(await f.m.command('reserve', fields(c))).toBe(false);
-    expect(f.m.pending()).not.toBeNull();
-    const unknown = new ApiError(404, 'PHYSICAL_COMMAND_UNRESOLVED', 'Unknown original'),
-      sent = Date.parse(f.m.pending()!.sent_at!),
-      clock = vi.spyOn(Date, 'now');
-    try {
-      f.api.original.mockRejectedValue(unknown);
-      clock.mockReturnValue(sent + 119_000);
+    const kept = () => [f.m.pending()?.kind ?? null, f.rows.size, f.m.locked()],
+      unknown = new ApiError(404, 'PHYSICAL_COMMAND_UNRESOLVED', 'Unknown original');
+    for (const error of [
+      new ApiError(0, 'NETWORK', 'Network error'),
+      new ApiError(502, 'UNCONFIRMED', 'Response unconfirmed'),
+      new ApiError(404, 'NOT_FOUND', 'Another 404'),
+      new ApiError(401, 'UNAUTHENTICATED', 'Signed out'),
+      new ApiError(403, 'DENIED', 'Denied'),
+    ]) {
+      f.api.original.mockRejectedValueOnce(error);
       expect(await f.m.recover()).toBe(false);
-      expect(f.m.pending()).not.toBeNull();
-      expect(f.m.locked()).toBe(true);
-      expect(f.m.error()).toBe("We can't tell yet if it was saved. Wait two minutes, then press Check if it was saved again.");
-      clock.mockReturnValue(sent + 3_600_000);
-      f.api.original.mockRejectedValue(new ApiError(403, 'DENIED', 'Denied'));
-      expect(await f.m.recover()).toBe(false);
-      expect(f.m.context()).toBeNull();
-      expect(f.m.options()).toBeNull();
-      expect(f.m.pending()).not.toBeNull();
-      // Nobody asked before two minutes were over, and the server doesn't know the step: it is let go, and nothing is locked.
-      f.api.original.mockRejectedValue(unknown);
-      expect(await f.m.recover()).toBe(false);
-    } finally {
-      clock.mockRestore();
+      expect(kept()).toEqual(['reserve', 1, true]);
     }
-    expect(f.m.pending()).toBeNull();
-    expect(f.rows.size).toBe(0);
+    expect(f.m.context()).toBeNull();
+    expect(f.m.options()).toBeNull();
+    // The server doesn't know the step, but the request can't be read again: nothing is let go yet.
+    f.api.original.mockRejectedValue(unknown);
+    f.api.context.mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Network error'));
+    expect(await f.m.recover()).toBe(false);
+    expect(kept()).toEqual(['reserve', 1, true]);
+    expect(f.m.error()).not.toContain('not saved');
+    expect(await f.m.recover()).toBe(false);
+    expect(kept()).toEqual([null, 0, false]);
     expect(f.m.error()).toBe('It was not saved. You can do it again.');
     expect(f.m.context()?.intake.stage).toBe('approved');
-    expect([f.m.conflict(), f.m.locked()]).toEqual([false, false]);
     expect(f.api.command).toHaveBeenCalledTimes(1);
   });
-  it('counts a step kept without its time, or under a clock set back since, from the first check (25 Dec 2026)', async () => {
+  it('finds a step that came in between the server’s "unknown" and the request read again (25 Dec 2026)', async () => {
     const c = physicalFixture(),
       f = fixture(c);
-    f.api.command.mockRejectedValue(new TypeError('Failed to fetch'));
-    f.api.original.mockRejectedValue(new ApiError(404, 'PHYSICAL_COMMAND_UNRESOLVED', 'Unknown original'));
+    let late: T.B2Outcome;
+    f.api.command.mockImplementation(async (_, __, b) => {
+      late = await reserveOutcome(c, b as T.B2Reserve);
+      throw new TypeError('Failed to fetch');
+    });
     await f.m.initialize(actor.person_id, c.intake.id);
     await f.m.loadStock();
-    await f.m.command('reserve', fields(c));
-    const [key, raw] = [...f.rows][0],
-      now = Date.now();
-    for (const sent_at of [undefined, new Date(now + 3_600_000).toISOString()]) {
-      f.rows.set(key, JSON.stringify({ ...JSON.parse(raw), sent_at }));
-      const reload = new ReliefPhysicalModel(f.api, f.store, 'physical-test'),
-        clock = vi.spyOn(Date, 'now').mockReturnValue(now);
-      try {
-        await reload.initialize(actor.person_id, c.intake.id);
-        expect(reload.storageError()).toBe(false);
-        await reload.recover();
-        expect(reload.pending()?.sent_at).toBe(new Date(now).toISOString());
-        clock.mockReturnValue(now + 120_000);
-        await reload.recover();
-      } finally {
-        clock.mockRestore();
-      }
-      expect(reload.pending()).toBeNull();
-      expect(f.rows.size).toBe(0);
-    }
+    expect(await f.m.command('reserve', fields(c))).toBe(false);
+    f.api.original.mockRejectedValueOnce(new ApiError(404, 'PHYSICAL_COMMAND_UNRESOLVED', 'Unknown original'));
+    f.api.original.mockImplementation(async () => clone(late));
+    f.api.context.mockImplementation(async () => clone(late.current));
+    expect(await f.m.recover()).toBe(true);
+    expect([f.m.pending(), f.rows.size, f.m.locked(), f.m.error()]).toEqual([null, 0, false, '']);
+    expect(f.m.context()?.intake.stage).toBe('reserved');
   });
   it('clears a rejected invocation only on the exact first-dispatch actor/target/body proof', async () => {
     const c = physicalFixture(),
