@@ -931,7 +931,7 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
         (view === 'review' ? !!el.querySelector('.rvside') : !!el.querySelector('app-page-parts')),
       () => fixture.detectChanges(),
     );
-    return { fixture, el, page: fixture.componentInstance };
+    return { fixture, el, page: fixture.componentInstance, api };
   }
   const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const fold = (el: HTMLElement, id: string) => {
@@ -1044,10 +1044,102 @@ describe('Owner’s pick (14 Dec 2026): an advisory on one screen', () => {
       'Reviewed. Someone else approves what you wrote: another person with the Approve advisory permission.',
     );
     TestBed.resetTestingModule();
-    // An older server sends no written_by_me: Approve shows as before, and a refusal is worded (error-copy.ts).
+    // An older server sends no written_by_me: with nobody named as the writer, Approve shows as before.
     const old = await render();
     expect(text(old.el.querySelector('.rvside .rvbtn'))).toBe('Approve');
     expect(old.el.querySelector('#signoff-mine')).toBeNull();
+  });
+
+  describe('a server that does not say who wrote it (25 Dec 2026): the history does, so nobody approves their own advisory', () => {
+    const button = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('.rvside .rvbtn')!;
+    /** One history entry: what was done, by whom, and which wording it left. */
+    const entry = (action: string, by: string, content_revision = 1) => ({
+      id: action + '-' + by + '-' + content_revision,
+      action,
+      reason: '',
+      acting_person_id: by,
+      recorded_at: new Date().toISOString(),
+      snapshot: { content_revision, content: emptyAlertContent() },
+    });
+
+    it('whoever wrote it can review it and never approve it, also once it is reviewed', async () => {
+      const { el, page, fixture } = await render({}, undefined, {}, { action: 'create', acting_person_id: 'staff' });
+      expect(text(button(el))).toBe('Mark reviewed');
+      expect(text(el.querySelector('#signoff-mine'))).toContain('Someone else approves what you wrote.');
+      page.confirm(true);
+      fixture.detectChanges();
+      expect(button(el).disabled).toBe(false);
+      const calls: boolean[] = [];
+      vi.spyOn(page, 'review').mockImplementation(async (approve = false) => {
+        calls.push(approve);
+        page.bundle.update((b) => ({ ...b!, advisory: { ...b!.advisory, state: 'In_review', review: review(Date.now()) as never } }));
+      });
+      await page.signOff();
+      fixture.detectChanges();
+      expect(calls).toEqual([false]);
+      expect(button(el)).toBeNull();
+      expect(text(el.querySelector('#signoff-reason'))).toContain('Someone else approves what you wrote');
+    });
+
+    it('the edit that made the current wording counts, also on a later page; an edit of an earlier wording doesn’t', async () => {
+      const { el, page, fixture, api } = await render({ content_revision: 2 });
+      expect(text(button(el))).toBe('Approve');
+      api.history.mockImplementation(async (_id: string, cursor?: string) =>
+        cursor
+          ? { items: [entry('edit', 'staff', 2)], next_cursor: null, withheld_scopes: false }
+          : { items: [entry('create', 'other')], next_cursor: 'later', withheld_scopes: false },
+      );
+      await page.supporting();
+      fixture.detectChanges();
+      expect(page.history()).toHaveLength(2);
+      expect(text(button(el))).toBe('Mark reviewed');
+      api.history.mockResolvedValue({
+        items: [entry('create', 'other'), entry('edit', 'staff', 1), entry('edit', 'other', 2)],
+        next_cursor: null,
+        withheld_scopes: false,
+      });
+      await page.supporting();
+      fixture.detectChanges();
+      expect(text(button(el))).toBe('Approve');
+      expect(page.signOffReason()).toBe('');
+    });
+
+    it('back after a dropped connection, Approve waits for the history; one that can’t be read never leaves the advisory stuck', async () => {
+      const { el, page, fixture, api } = await render();
+      page.confirm(true);
+      let answer!: (r: unknown) => void, refuse!: (e: unknown) => void;
+      const drop = async () => {
+        api.history.mockImplementation(() => new Promise((yes, no) => ((answer = yes), (refuse = no))));
+        const asked = api.history.mock.calls.length;
+        window.dispatchEvent(new Event('offline'));
+        window.dispatchEvent(new Event('online'));
+        await until(
+          () => !!page.bundle() && api.history.mock.calls.length > asked,
+          () => fixture.detectChanges(),
+        );
+        fixture.detectChanges();
+      };
+      await drop();
+      expect(text(el.querySelector('#signoff-reason'))).toBe('Checking who wrote this advisory…');
+      expect(button(el).disabled).toBe(true);
+      const sent = vi.spyOn(page, 'review');
+      await page.signOff();
+      expect(sent).not.toHaveBeenCalled();
+      answer({ items: [entry('create', 'staff')], next_cursor: null, withheld_scopes: false });
+      await until(
+        () => !page.signOffReason(),
+        () => fixture.detectChanges(),
+      );
+      expect(text(button(el))).toBe('Mark reviewed');
+      await drop();
+      refuse(new ApiError(0, 'NETWORK', 'offline'));
+      await until(
+        () => !page.signOffReason(),
+        () => fixture.detectChanges(),
+      );
+      expect(text(button(el))).toBe('Approve');
+      expect(button(el).disabled).toBe(false);
+    });
   });
 
   it('once approved, Publish is one button with no reason to type, and asks first', async () => {
