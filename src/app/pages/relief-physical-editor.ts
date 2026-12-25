@@ -16,6 +16,7 @@ import { distributionPhaseLabel } from '../core/relief-distribution-view';
 import type { PhysicalFields } from '../core/relief-physical-api';
 import type * as T from '../core/relief-physical-extension';
 import {
+  HELD_BATCH_EXPIRED,
   anotherPersonFor,
   handOverBlockers,
   physicalBasis,
@@ -485,8 +486,7 @@ export class ReliefPhysicalEditor {
     const c = this.context(),
       k = this.nextKind();
     if (!k || k === 'reserve') return '';
-    if (k === 'release' && this.heldExpired())
-      return "The batch held for this family has expired, so it can't be released. Cancel the approved relief to free the stock; the family then needs a new request.";
+    if (k === 'release' && this.heldExpired()) return HELD_BATCH_EXPIRED;
     if (c.capabilities[k].allowed) return '';
     if (k === 'release' && c.reservation?.due) return 'This hold has ended. Free the stock, or cancel the relief.';
     const reasons = c.capabilities[k].reasons.map((r) => reasonText(r.code, physicalPermissions[k]));

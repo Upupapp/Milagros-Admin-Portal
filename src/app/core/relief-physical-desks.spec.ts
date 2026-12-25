@@ -494,7 +494,10 @@ describe('A1 (25 Dec 2026): several desks hand out from one batch at the same ti
       if (y.saved.length === 1) y.now.server_time = morningAfter;
     };
     expect(await y.handOver()).toEqual({ saved: ['reserve'], stopped: 'release' });
-    expect(y.m.error()).toContain("The batch held for this family has expired, so it can't be released. Cancel the approved relief");
+    expect(y.m.error()).toContain(
+      "The batch held for this family has expired, so it can't be released. Don't hand it out. Cancel this relief, then make a new request for the family.",
+    );
+    expect(y.m.error()).not.toContain('Carry on');
     expect([...x.sent(), ...y.sent()]).toEqual(['reserve']);
   });
 

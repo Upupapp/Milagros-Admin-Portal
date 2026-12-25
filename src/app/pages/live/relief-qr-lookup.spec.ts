@@ -238,6 +238,9 @@ describe('ReliefQrLookupPage', () => {
       () => x.render().includes('No program you can see is giving relief now.'),
       () => x.render(),
     );
+    // Another office may be giving relief, and not everyone here can open an operation (25 Dec 2026).
+    expect(x.render()).toContain('Another office’s may be: check Operations.');
+    expect(x.render()).not.toContain('Open an operation first.');
     expect(x.page.noPrograms()).toBe(true);
     const start = [...x.el().querySelectorAll('button')].find((b) => b.textContent?.includes('Start camera')) as HTMLButtonElement;
     expect(start.disabled).toBe(true);

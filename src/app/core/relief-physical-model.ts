@@ -74,6 +74,9 @@ function batchGone(row: StockRow | undefined, readAt: string): string {
   if (expired) why.add(reasonText('LOT_EXPIRED'));
   return ([...why].join(' ') || "This batch can't be used right now.") + ' Choose another batch to go on.';
 }
+/** The batch held for the family has expired. A cancelled relief can't be held again, so the family needs a new request. */
+export const HELD_BATCH_EXPIRED =
+  "The batch held for this family has expired, so it can't be released. Don't hand it out. Cancel this relief, then make a new request for the family.";
 /**
  * Why the batch held for the family can't be released as it was reviewed, in plain words (A1); '' when the batch is not the
  * reason, or not the only one, so everything that changed is named.
@@ -83,8 +86,7 @@ function heldBatchGone(before: T.B2Context, now: T.B2Context, changes: string[])
     lot = now.reservation?.lot;
   if (!was || !lot || now.reservation?.state !== 'active') return '';
   if (changes.some((part) => part !== 'the physical records' && part !== 'what you may record')) return '';
-  if (batchExpired(lot, now.server_time))
-    return "The batch held for this family has expired, so it can't be released. Cancel the approved relief to free the stock; the family then needs a new request.";
+  if (batchExpired(lot, now.server_time)) return HELD_BATCH_EXPIRED;
   // Stock put back to Free is named with the rest: nothing was taken off then.
   const aside = (l: T.B2Lot) => (l.balance ? physicalAtoms(l.balance.quarantined, l.unit.precision) : 0n);
   if (aside(lot) > aside(was))
@@ -624,7 +626,7 @@ export class ReliefPhysicalModel {
           );
         else if (saved.length)
           this.error.set(
-            `Hand over stopped.${done} Not saved: ${handOverWords[kind]}.${why ? ' ' + why : ''} Carry on with the steps below; what is saved stays saved.`,
+            `Hand over stopped.${done} Not saved: ${handOverWords[kind]}.${why ? ' ' + why : ''}${why === HELD_BATCH_EXPIRED ? '' : ' Carry on with the steps below; what is saved stays saved.'}`,
           );
       }
       return { saved, stopped: kind };

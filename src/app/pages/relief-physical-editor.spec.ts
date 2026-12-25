@@ -140,7 +140,7 @@ describe('normal physical action presentation boundaries', () => {
     expect(c.capabilities.release.allowed).toBe(true);
     expect(release().disabled).toBe(true);
     expect(host.querySelector('#handout-progress')?.textContent).toContain(
-      "The batch held for this family has expired, so it can't be released. Cancel the approved relief to free the stock; the family then needs a new request.",
+      "The batch held for this family has expired, so it can't be released. Don't hand it out. Cancel this relief, then make a new request for the family.",
     );
     // On its last day it can still be given out.
     fixture.componentRef.setInput('context', { ...c, server_time: '2026-12-25T15:59:00.000Z' });
