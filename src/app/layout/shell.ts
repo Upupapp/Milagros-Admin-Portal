@@ -25,8 +25,9 @@ import { MENU_LINK, fromMenu, openAfresh } from '../core/menu-link';
 import { feesInServices, hiddenInNav } from '../core/guards';
 import { Hit } from '../core/search';
 import { SearchService } from '../core/search-service';
-import { Icon, initials } from '../core/ui';
+import { Icon } from '../core/ui';
 import { describeError } from '../core/api-client';
+import { AccountMenu } from './account-menu';
 import { NotificationBell } from './notification-bell';
 import { ToastHost } from './toasts';
 import { BoxLimits } from '../core/box-limit';
@@ -36,7 +37,7 @@ import { Toasts } from '../core/toast';
 @Component({
   selector: 'app-shell',
   host: { '(document:keydown)': 'shortcut($event)' },
-  imports: [RouterOutlet, RouterLink, Icon, NotificationBell, ToastHost],
+  imports: [RouterOutlet, RouterLink, Icon, NotificationBell, AccountMenu, ToastHost],
   template: `
     <a class="skip" href="#main">Skip to content</a>
     <div class="shell">
@@ -114,8 +115,8 @@ import { Toasts } from '../core/toast';
               <app-icon name="chat" />@if (chatUnread()) { <span>{{ chatUnread() }}</span> }
             </a>
           }
-          <!-- Owner (17 Dec 2026): no "view the portal as" dropdown on the account pill; everyone sees their own name and role. -->
-          <div class="me" [title]="access.current().name + ' · ' + access.current().role"><span class="avatar tone-brand">{{ myInitials() }}</span><div class="who"><b>{{ access.current().name }}</b>@if (access.current().role !== access.current().name) { <small>{{ access.current().role }}</small> }</div></div>
+          <!-- W11: who is signed in, with Change password behind it. -->
+          <app-account-menu />
           <button type="button" class="btn small" (click)="signOut()">Sign out</button>
         </header>
         @if (access.viewingAs()) {
@@ -163,7 +164,6 @@ import { Toasts } from '../core/toast';
     .suggest app-icon { position: static; color: var(--brand); } .suggest b { display: block; font-size: var(--fs-sm); font-weight: 500; } .suggest small { font-size: var(--fs-xs); color: var(--muted); } .suggest .all { font-size: var(--fs-sm); color: var(--brand); }
     .bell { position: relative; width: var(--ctl); height: var(--ctl); border-radius: 50%; border: 1px solid var(--line); background: var(--white); box-shadow: var(--shadow-sm); color: var(--ink); display: flex; align-items: center; justify-content: center; }
     .bell span { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 var(--s-1); border-radius: var(--r-pill); background: var(--gold); color: var(--ink); font-size: var(--fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
-    .me { display: flex; align-items: center; gap: var(--s-2); } .me b { display: block; font-size: var(--fs-sm); font-weight: 500; } .me small { font-size: var(--fs-xs); color: var(--muted); }
     .viewing { padding: var(--s-2) var(--s-5); background: var(--gold-50); color: var(--gold-800); font-size: var(--fs-sm); } .viewing button { min-height: var(--ctl-sm); border: 0; background: transparent; color: var(--brand-700); font-size: var(--fs-sm); text-decoration: underline; cursor: pointer; }
 
     .skip { position: absolute; left: -9999px; } .skip:focus { left: 12px; top: 12px; z-index: 10; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--white); }
@@ -197,9 +197,6 @@ import { Toasts } from '../core/toast';
     .field { display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-md); border: 1px solid var(--brand); background: var(--brand-50); color: var(--brand-700); }
     .field select { padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font-size: var(--fs-sm); font-weight: 500; min-height: var(--ctl); max-width: 210px; cursor: pointer; text-overflow: ellipsis; --chev: var(--brand-700); --chev-x: var(--s-0); }
     .menu { display: none; min-height: var(--ctl); padding: 0 var(--s-3); border-radius: var(--r-pill); border: 1px solid #e2e8f0; background: var(--white); color: var(--ink); font-size: var(--fs-md); align-items: center; gap: var(--s-2); cursor: pointer; }
-    @media (max-width: 1099px) {
-      .me .who { display: none; }
-    }
     @media (max-width: 760px) {
       .side { display: none; max-width: none; flex-basis: 100%; }
       .side.open { display: flex; }
@@ -208,6 +205,8 @@ import { Toasts } from '../core/toast';
       .field select { max-width: 200px; }
       main { padding: var(--s-3) var(--s-3) var(--s-6); }
     }
+    /* When the bar wraps, the account stays at the right, so its menu opens inside the window. */
+    @media (min-width: 601px) { .top > app-account-menu { margin-left: auto; } }
     /* Phones: the banner carries the page title, so the top bar keeps two rows: menu and account, then scope and search. */
     @media (max-width: 600px) {
       .grow { display: none; }
@@ -390,7 +389,6 @@ export class Shell {
     const n = this.barangays().length;
     return n === BARANGAYS.length ? 'Whole LGU · 27 barangays' : 'My ' + n + (n === 1 ? ' barangay' : ' barangays');
   });
-  protected readonly myInitials = computed(() => initials(this.access.current().name));
 
   protected toggle(label: string) {
     this.shut.update((s) => ({ ...s, [label]: !s[label] }));

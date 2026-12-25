@@ -196,7 +196,7 @@ interface Form {
         }
 
         @if (post(); as x) {
-          @if (status() === 'Published') { <section class="card" aria-label="Comments"><app-post-comments [postId]="x.id" [canModerate]="canPublish()" /></section> }
+          @if (status() === 'Published') { <section class="card" aria-label="Comments"><app-post-comments [postId]="x.id" [canModerate]="canPublish()" [source]="sourceOf(x)" /></section> }
           @if (history().length) {
             <section class="card" aria-labelledby="c-hi"><h2 id="c-hi">History</h2>
               <ul class="hist">@for (h of history(); track $index) { <li>{{ h }}</li> }</ul></section>
@@ -705,6 +705,10 @@ export class BalitaCompose {
       (a.notify_on === 1 ? '1 resident gets a notification.' : num(a.notify_on) + ' residents get a notification.')
     );
   });
+  /** The published post's name as its replies carry it (the server's rule), for the reply box under its comments. */
+  protected sourceOf(x: ContentItem) {
+    return String(x['official'] ?? '').trim() || LGU_SOURCE;
+  }
   protected readonly history = computed(() => {
     const h = this.post()?.['history'];
     return Array.isArray(h)

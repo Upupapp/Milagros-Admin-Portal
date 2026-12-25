@@ -1,6 +1,7 @@
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { describeError } from '../../core/api-client';
 import { ContentApi } from '../../core/content-api';
+import { CommentReply, type StaffCommentReply } from './comment-reply';
 import { ConfirmDialog } from './live-bits';
 import { fmtDate } from '../../core/dates';
 
@@ -16,16 +17,21 @@ export interface StaffComment {
   moderated_by: string | null;
   moderated_at: string | null;
   moderation_reason: string | null;
+  /** Sent with a reply or its removal. Missing on an older server, which takes no replies. */
+  version?: number;
+  reply?: StaffCommentReply | null;
+  /** Sent in lists only, not after a change. A comment under a post that is not Published takes no reply. */
+  post_status?: string | null;
 }
 
 /**
  * Residents' comments on one Balita post, in the post's panel (API mode). Staff with Publish on Balita posts can
- * hide a comment (with a reason, kept in the audit log) or restore it; hidden comments leave the app. Everyone who
- * can open the post can read them.
+ * hide a comment (with a reason, kept in the audit log) or restore it (hidden comments leave the app), and reply to
+ * it as the LGU. Everyone who can open the post can read them.
  */
 @Component({
   selector: 'app-post-comments',
-  imports: [ConfirmDialog],
+  imports: [CommentReply, ConfirmDialog],
   template: `
     <h3>Comments ({{ items().length }})</h3>
     @if (error(); as e) {
@@ -43,9 +49,9 @@ export interface StaffComment {
             @if (c.status === 'Hidden') {
               <span class="muted">Hidden from the app by {{ c.moderated_by || 'staff' }}@if (c.moderation_reason) { : {{ c.moderation_reason }} }</span>
             }
-            @if (canModerate()) {
-              <button type="button" class="btn sm" [disabled]="busy()" (click)="c.status === 'Hidden' ? restore(c) : ask(c)">{{ c.status === 'Hidden' ? 'Restore' : 'Hide' }}<span class="sr-only"> the comment by {{ c.author }}</span></button>
-            }
+            <app-comment-reply [comment]="c" [canPublish]="canModerate()" [source]="source()" (changed)="put($event)">
+              <button type="button" class="btn small" [disabled]="busy()" (click)="c.status === 'Hidden' ? restore(c) : ask(c)">{{ c.status === 'Hidden' ? 'Restore' : 'Hide' }}<span class="sr-only"> the comment by {{ c.author }}</span></button>
+            </app-comment-reply>
           </li>
         }
       </ol>
@@ -65,7 +71,6 @@ export interface StaffComment {
     .cmts li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); }
     .cmts li.hidden .body { color: var(--muted); text-decoration: line-through; }
     .who { font-weight: 600; } .body { overflow-wrap: anywhere; white-space: pre-line; }
-    .btn.sm { min-height: var(--ctl-sm); }
     .btn.link { background: none; border: 0; padding: 0; color: var(--brand); text-decoration: underline; min-height: 0; }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .field textarea { width: 100%; box-sizing: border-box; padding: var(--s-1) var(--s-2); border-radius: var(--r-md); border: 1px solid var(--muted); font: inherit; resize: vertical; }
@@ -75,6 +80,8 @@ export class PostComments {
   private readonly api = inject(ContentApi);
   readonly postId = input.required<string>();
   readonly canModerate = input(false);
+  /** The post's source as residents read it, for the reply box. */
+  readonly source = input('');
   protected readonly items = signal<StaffComment[]>([]);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -107,6 +114,11 @@ export class PostComments {
     }
   }
 
+  /** The server's copy of one comment, put in place. */
+  protected put(saved: StaffComment) {
+    this.items.update((all) => all.map((x) => (x.id === saved.id ? { ...x, ...saved } : x)));
+  }
+
   protected ask(c: StaffComment) {
     this.reason.set('');
     this.hiding.set(c);
@@ -125,7 +137,7 @@ export class PostComments {
     this.busy.set(true);
     try {
       const saved = (await this.api.act('/staff/comments', c.id, 'moderate', body)) as unknown as StaffComment;
-      this.items.update((all) => all.map((x) => (x.id === c.id ? { ...x, ...saved } : x)));
+      this.put(saved);
     } catch (e) {
       this.error.set('That did not save: ' + describeError(e));
     } finally {

@@ -10,6 +10,7 @@ export type ServerCopy = string | { template: string; else: string };
 
 export const SERVER_COPY: Record<string, ServerCopy> = {
   ACCOUNT_BLOCKED: "This resident account is blocked or turned off, so this can't go ahead.",
+  ACCOUNT_CLOSED: 'This account is already closed.',
   ACCOUNT_EXISTS: 'An account with this email or mobile number already exists. Use a different one, or open the existing account.',
   ACCOUNT_NOT_VERIFIED: 'This needs a verified account. The resident must finish verification first.',
   ACTUAL_FOLLOWUP_ACTOR_REQUIRED: 'A follow-up is completed under your own account. Stop viewing as someone else, then complete it.',
@@ -135,6 +136,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   COMMAND_OFFICE_UNASSIGNED: 'No Command & response office is assigned to you. Ask the Super Admin to assign you one.',
   COMMAND_SCOPE_REQUIRED: 'This incident is in a barangay outside your access.',
   COMMAND_UPLOAD_FORBIDDEN: 'Adding photos or files needs Edit, Respond or Close access and an assigned office. Ask the Super Admin.',
+  COMMENT_HIDDEN: 'Restore the comment before you reply.',
   COMMUNITY_OFFICE_MISMATCH: 'Every audience you choose must belong to the office issuing this advisory.',
   CONFIG_ACTUAL_ACTOR:
     "Changes to an evacuation centre's setup are saved under your own account. Stop viewing as someone else, then try again.",
@@ -172,6 +174,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
     "This family has recorded assistance, so you can't mark it as having none. Match the recorded assistance instead.",
   COVERAGE_SOURCE_UNAVAILABLE: 'The source record you chose is no longer current. Reload the page and choose it again.',
   COVERAGE_STAGE_REQUIRED: 'Coverage can be recorded only while the request is Under review.',
+  CURRENT_PASSWORD_WRONG: 'The current password is not right.',
   CURRENT_REPORT_SOURCE_REVOKED:
     "Your access to part of this report has changed, so it can't be shown. Reload the page; if it still fails, ask the Super Admin about your offices and barangays.",
   CURRENT_SOURCE_SCOPE_DENIED:
@@ -378,7 +381,9 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   NOT_SUPPORTED: "This isn't available on this server yet. Ask the Super Admin.",
   NOT_YOURS: 'You can only delete your own comment.',
   NO_DRAFT: 'There are no unpublished changes to discard. Reload the page to see the latest version.',
+  NO_REPLY: 'This comment has no reply any more. Reload the page.',
   NO_RESIDENT_REPORTER: "This report has no resident account to contact. The reporter's details are on the case.",
+  OFFICER_DETAILS_REQUIRED: "Fill in the officer's name, e-mail and phone first.",
   OFFICE_OUT_OF_SCOPE:
     'This belongs to an office you are not assigned to. Choose one of your own offices, or ask the Super Admin to assign you.',
   ONBOARDING_UNAVAILABLE: 'Registration is not open for this account on this test server. Use one of the allowed test accounts.',
@@ -401,6 +406,7 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   OVERVIEW_CAPACITY_INCONSISTENT:
     "The evacuation centre capacity and headcount don't agree, so these figures can't be shown. Try again shortly, or ask the Super Admin.",
   OVERVIEW_COUNT_OUT_OF_RANGE: 'The evacuation centre totals are too large to add up exactly. Choose fewer centres.',
+  PASSWORD_SAME: 'Choose a password that is different from the current one.',
   PHYSICAL_ACTION_UNAVAILABLE: "This step can't be done on this relief request now. Reload the request to see what is still needed.",
   PHYSICAL_ACTUAL_ACTOR: 'Do this as yourself, not while viewing as someone else.',
   PHYSICAL_APPROVAL_LINEAGE: "The approval history of this request can't be confirmed, so this is paused. Ask the Super Admin to check it.",
@@ -442,6 +448,8 @@ export const SERVER_COPY: Record<string, ServerCopy> = {
   POLICY_PENDING: "The reporter's contact details stay hidden until the LGU decides its data privacy rules for them.",
   // Live test D5.6 (24 Dec 2026): transfers said "Canonical placement index needs reconciliation".
   POPULATION_RECONCILIATION_REQUIRED: "The family's placement records don't match yet. Ask an administrator to check them, then try again.",
+  POST_NOT_PUBLISHED: "This post is not in the app, so its comments can't be answered.",
+  PRIVACY_REQUEST_OPEN: 'This resident already has an open request of this kind.',
   PRIVATE_RESPONSE_EVIDENCE: "This photo or file is private to the person who sent it, so it can't be opened or attached here.",
   PROFILING_EMPTY: 'No one in your barangays is recorded as present at this evacuation centre, so there is nothing to export.',
   PROFILING_SCOPE_INCOMPLETE: {

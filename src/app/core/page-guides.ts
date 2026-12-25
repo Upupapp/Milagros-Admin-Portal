@@ -1188,6 +1188,10 @@ export const PAGE_GUIDES: Record<string, GuideStep[]> = {
       target: 'app-live-content-board section.card',
       body: "Open a request. First record how the resident's identity was checked, then Complete it with what was done, or Decline it with a reason. The resident is told in the app.",
     },
+    {
+      title: 'Record a request',
+      body: 'Use Record a request when a resident asks by e-mail or at the counter. It then follows the same steps.',
+    },
   ],
 
   // Access control and Settings.
