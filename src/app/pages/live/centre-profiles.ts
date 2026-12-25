@@ -857,8 +857,28 @@ export class LiveCentreProfiles {
   }
   /** X1: the name typed belongs to another center; the box is red, with the reason under it, until it is changed. */
   readonly nameTaken = signal(false);
+  /** 26 Dec 2026: the center that has the name already, one press away; null while it isn't found in this person's list. */
+  readonly twin = signal<{ id: string; name: string } | null>(null);
+  private async findTwin(name: string) {
+    const g = this.generation,
+      same = (x: string) => x.trim().toLowerCase() === name.trim().toLowerCase();
+    try {
+      for (let cursor: string | undefined, i = 0; i < 10; i++) {
+        const p = await this.api.list(cursor, this.controller?.signal);
+        if (g !== this.generation || !this.nameTaken()) return;
+        const c = p.items.find((x) => x.id !== this.id && same(x.state.profile.name));
+        if (c) return this.twin.set({ id: c.id, name: c.state.profile.name });
+        if (!p.next_cursor) return;
+        cursor = p.next_cursor;
+      }
+    } catch {
+      // The message says what to do without the link too.
+    }
+  }
   private refuseName() {
     this.nameTaken.set(true);
+    this.twin.set(null);
+    void this.findTwin(this.draft().name);
     afterNextRender(
       () => {
         const box = this.host.nativeElement.querySelector<HTMLElement>('.cform input[name="name"]');

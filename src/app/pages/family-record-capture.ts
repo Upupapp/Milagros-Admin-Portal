@@ -24,7 +24,7 @@ import { QrReader, scannerNotLoaded } from '../core/qr-reader';
   <div class="actions"><button type="button" class="btn" [disabled]="disabled()||working()||active()" (click)="start()">Start camera</button>
   <button type="button" class="btn" [disabled]="!active()&&!working()" (click)="stop()">Stop camera</button></div>
   <label class="field">Or read a QR image on this device<input type="file" accept="image/png,image/jpeg,image/webp" [disabled]="disabled()||working()||active()" (change)="readImage($event)" /></label>
-  <p class="muted">The image is decoded on this device. It is not uploaded. You can also enter the readable reference below.</p>
+  <p class="muted">The picture is read on this device and isn’t sent anywhere. You can also type a name in Find the family.</p>
   @if(active()){<p role="status">{{working()?'Getting the scanner ready…':'Point the camera at one QR. It will stop after a code is read.'}}</p>}
   @if(working()&&!active()){<p role="status">Opening camera or reading image…</p>}
   @if(message()){<p role="status" aria-live="polite">{{message()}}</p>}

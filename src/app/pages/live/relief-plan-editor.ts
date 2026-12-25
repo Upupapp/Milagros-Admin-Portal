@@ -8,6 +8,7 @@ import {
   notAssigned,
   planKey,
   stillToGive,
+  toUnits,
   type PlanRow,
   type PlanSoFar,
 } from '../../core/relief-plan';
@@ -122,6 +123,7 @@ import { RELIEF_STYLES } from './relief-kit';
                     <span>This row stays as it is. The Super Admin can change it.</span>
                   } @else if (stays(r)) {
                     <span>{{ given(r) }}</span>
+                    @if (tooFew(r); as why) {<span class="few" role="status">{{ why }}</span>}
                   } @else {
                     <button type="button" class="btn small" [attr.aria-label]="'Remove row ' + (i + 1)" [disabled]="disabled()" (click)="remove(i)"><app-icon name="x" [size]="14" />Remove</button>
                   }
@@ -165,6 +167,7 @@ import { RELIEF_STYLES } from './relief-kit';
     .pdates label{display:inline-flex;align-items:center;gap:var(--s-2);white-space:nowrap}
     .pdates input{width:auto}
     .pdates .sp{flex:1 1 auto}
+    .pdates .few{flex:1 1 100%;color:var(--gold-800)}
     .prow .qbox{display:contents}
     /* On a phone the row of titles is gone, so the figure and the quantity carry their own. */
     @container (max-width: 30rem){.phead{display:none}.prow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
@@ -319,6 +322,16 @@ export class ReliefPlanEditor {
       ...say(this.soFar().out.get(r.id), 'already handed out', 'Already handed out to some families'),
       ...say(this.soFar().holds.get(r.id), 'on hold for its families', 'On hold for some families'),
     ].join(' · ');
+  }
+  /** 26 Dec 2026: fewer planned than this barangay got or has on hold was saved without a word. Save still takes it. */
+  tooFew(r: PlanRow) {
+    const item = this.stock()
+        .items()
+        .find((i) => i.id === r.item_id),
+      done = (this.soFar().out.get(r.id) ?? 0n) + (this.soFar().holds.get(r.id) ?? 0n),
+      planned = item ? toUnits(r.planned_quantity, item.precision) : null;
+    if (!item || planned === null || planned >= done) return '';
+    return `The quantity is lower than that. To keep the plan right, enter at least ${fromUnits(done, item.precision)}.`;
   }
   free(r: PlanRow) {
     const s = this.stock(),

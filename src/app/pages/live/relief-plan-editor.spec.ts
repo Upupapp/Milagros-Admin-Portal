@@ -189,6 +189,26 @@ describe('Free to give now, at the top of the distribution plan (Ella, 22 Dec 20
     expect(editor.rows()[0]).toEqual(served);
   });
 
+  it('26 Dec 2026: fewer planned than already given or on hold is said beside the row, with the least to enter', async () => {
+    const served = row({ planned_quantity: '25' }),
+      { editor, el, fixture } = await setup([served]);
+    fixture.componentRef.setInput('soFar', {
+      out: new Map([[served.id, 20n]]),
+      held: new Map(),
+      holds: new Map([[served.id, 4n]]),
+    });
+    fixture.detectChanges();
+    expect(editor.tooFew(served)).toBe('');
+    editor.set(0, 'planned_quantity', '23');
+    fixture.detectChanges();
+    expect(el.querySelector('.pdates .few')!.textContent).toBe(
+      'The quantity is lower than that. To keep the plan right, enter at least 24.',
+    );
+    editor.set(0, 'planned_quantity', '');
+    fixture.detectChanges();
+    expect(el.querySelector('.pdates .few')).toBeNull();
+  });
+
   it('Use also fills a row that still names a removed warehouse', async () => {
     const { editor } = await setup([row({ warehouse_id: W_GONE })]);
     editor.use(W_A, FOOD);

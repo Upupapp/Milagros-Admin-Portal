@@ -533,10 +533,19 @@ describe('S05-A1 connected center screens', () => {
     page.dialog.set('profile');
     page.setText('name', 'Taken name');
     page.setText('manager', 'Typed manager');
+    // The center that has the name already, on the second page of the list, is one press away (26 Dec 2026).
+    const other = { ...centre(), id: 'other', state: { ...centre().state, profile: { ...centre().state.profile, name: 'TAKEN name ' } } };
+    Object.assign(api, {
+      list: vi
+        .fn()
+        .mockResolvedValueOnce({ items: [centre()], next_cursor: 'more' })
+        .mockResolvedValue({ items: [other], next_cursor: null }),
+    });
     api.edit.mockRejectedValueOnce(new ApiError(409, 'CENTRE_DUPLICATE', 'may already exist'));
     page.save();
-    await until(() => page.nameTaken() && !page.busy());
+    await until(() => page.nameTaken() && !page.busy() && !!page.twin());
     fixture.detectChanges();
+    expect(el.querySelector('#cp-name-taken a')!.getAttribute('href')).toBe('/sakuna/centre-profiles/profile/other');
     expect(page.conflict()).toBe(false);
     const name = Array.from(el.querySelectorAll('label'))
       .find((l) => l.textContent!.trim().startsWith('Center name'))!

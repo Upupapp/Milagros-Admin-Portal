@@ -1393,10 +1393,19 @@ export class CheckInPage {
       this.problem.set(said(e));
       if (this.pending()) return;
       await this.readAgain(people);
-      if (mine() && this.allIn()) this.problem.set(ALL_IN);
+      if (mine() && this.allIn()) this.problem.set(this.allInWords());
     } finally {
       if (mine()) this.recording.set(false);
     }
+  }
+  /** Two desks at two centers (26 Dec 2026): the late one is told which center has them, and what to do if they are here. */
+  private allInWords() {
+    const inside = this.members().filter((m) => m.state === 'present' && m.centre_id);
+    if (inside.every((m) => m.centre_id === this.centreId())) return ALL_IN;
+    const name = (m: (typeof inside)[number]) =>
+        m.centre_name ?? this.centres().find((c) => c.id === m.centre_id)?.name ?? 'another center',
+      where = nameList([...new Set(inside.map(name))]);
+    return `They are checked in already, at ${where}, so nothing was recorded twice. If they are here now, press Open family and record the move.`;
   }
   private stopOnError() {
     if (this.model.conflict()) throw Error(CHANGED);
@@ -1478,7 +1487,7 @@ export class CheckInPage {
     await this.readAgain(people);
     this.problem.set(
       this.allIn()
-        ? ALL_IN
+        ? this.allInWords()
         : people.some((p) => !this.picked().includes(p))
           ? CHANGED
           : (saved ? '' : 'It was not saved. ') +

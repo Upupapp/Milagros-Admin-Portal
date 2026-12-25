@@ -100,6 +100,7 @@
         } @else {
         <form class="card" (ngSubmit)="record()" aria-labelledby="ci-family">
           <div class="row"><div class="t grow"><h2 id="ci-family" tabindex="-1">{{ familyTitle() }}</h2><span>@if (canArrive()) { Tick who is here.<span class="req-mark" aria-hidden="true">*</span> Anyone left out can be checked in later. } @else { Everyone in this family is checked in already. }</span></div>
+          @if (!canArrive() && aggregateId(); as id) { <a class="btn small" [routerLink]="['/sakuna/evacuee-monitoring/family', id]">Open family</a> }
           @if (canSearch()) { <button type="button" class="linkish" [disabled]="recording()" (click)="searchAgain()">Search again</button> }</div>
           @if (!canManage()) { <p class="note">You can look, but recording an arrival needs Manage evacuation.</p> }
           <fieldset class="list" [disabled]="recording() || !canManage() || !!pending()">

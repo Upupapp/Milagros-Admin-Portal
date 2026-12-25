@@ -52,6 +52,8 @@ function server() {
   const s = {
     version: 1,
     inside: [] as string[],
+    /** The center where the people inside are. */
+    place: 'centre-1',
     needs: new Map<string, Record<string, { status: string; help: string }>>(
       people.map((p) => [p.member_id, { medical: unknown, mobility: none, assisted: none }]),
     ),
@@ -116,7 +118,7 @@ function server() {
           member_id,
           family_id: 'family-1',
           state: 'present',
-          placement: { centre_id: 'centre-1', room_id: 'room-1' },
+          placement: { centre_id: s.place, room_id: 'room-1' },
         })),
         transfers: [],
       },
@@ -879,6 +881,32 @@ describe('check-in page (Kim, 16 Dec 2026)', () => {
     expect(button(/^Record arrival/)).toBeUndefined();
     expect(api.arrivals.draft).not.toHaveBeenCalled();
     expect(api.arrivals.arrive).not.toHaveBeenCalled();
+  });
+
+  it('a desk at another center was first (26 Dec 2026): it is named, with the way to record the move if they are here', async () => {
+    await openFamily();
+    page.tick('juan', true);
+    page.tick('ana', true);
+    await ready();
+    page.noneNeeds.set(true);
+    page.chooseCheck('Barangay ID shown');
+    page.inPerson.set(true);
+    const open = () => Array.from(el().querySelectorAll('a')).find((a) => a.textContent === 'Open family');
+    expect(open()).toBeUndefined();
+    page.centres.set([{ id: 'centre-2', name: 'Sample gym' }]);
+    api.s.place = 'centre-2';
+    api.s.inside.push('juan', 'ana');
+    api.s.version++;
+    api.s.roomReasons = ['EVAC_ALREADY_ACTIVE'];
+    await page.record();
+    await shows('Everyone in this family is checked in already.');
+    expect(el().querySelector('.note.bad')!.textContent).toBe(
+      'They are checked in already, at Sample gym, so nothing was recorded twice. If they are here now, press Open family and record the move.',
+    );
+    expect(open()!.getAttribute('href')).toBe('/sakuna/evacuee-monitoring/family/reg-1');
+    // A center this person's lists don't name.
+    page.centres.set([]);
+    expect((page as unknown as { allInWords(): string }).allInWords()).toContain('checked in already, at another center, so');
   });
 
   it('live run L2.18 (25 Dec 2026): what was ticked and chosen for a family is asked about before it is lost', async () => {
