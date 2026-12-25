@@ -82,7 +82,9 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     sessionStorage.clear();
   });
 
-  async function open(url: string, barangays = [{ id: 'b-tawad', name: 'Tawad' }]) {
+  /** `over` replaces a center's readiness record; null refuses it, as when a family inside is outside the reader's access. */
+  async function open(url: string, barangays = [{ id: 'b-tawad', name: 'Tawad' }], over: Record<string, unknown> = {}) {
+    const served: Record<string, unknown> = { ...records, ...over };
     api.on((c: Call) => {
       if (c.path === '/staff/centre-profiles')
         return {
@@ -107,10 +109,11 @@ describe('FI-50 Centers board: which centers can take people now', () => {
           },
         };
       const m = /^\/staff\/centre-readiness\/(c\d)$/.exec(c.path);
+      if (m && served[m[1]] === null) return { status: 403, body: { error: { code: 'READINESS_MEMBER_SCOPE', message: 'x' } } };
       if (m)
         return {
           status: 200,
-          body: { centre: { id: m[1], name: m[1], profile_revision: 1, configuration_id: null }, ...(records[m[1]] as object) },
+          body: { centre: { id: m[1], name: m[1], profile_revision: 1, configuration_id: null }, ...(served[m[1]] as object) },
         };
       // c3 has no setup yet; the others have a room each.
       if (c.path === '/staff/centre-configuration-centres')
@@ -195,6 +198,23 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     expect(sent('someone-else', 'other-account')).toBe('review');
   });
 
+  it('EC-3 (25 Dec 2026): a center that changed after it was sent says so, and its manager can send it again', () => {
+    const changed = (send: boolean, approve: boolean) =>
+      ({
+        actor: { user_id: 'my-account', person_id: 'me', viewing_as: false },
+        declaration: { state: 'submitted', submission: { preparer_person_id: 'someone-else', basis_hash: 'then' } },
+        counter: { generation: 1 },
+        basis: { basis_hash: 'now' },
+        applicability: { available: false, reasons: ['EXPLICIT_MDRRMO_APPROVAL_REQUIRED'] },
+        capabilities: { prepare: send, submit: send, approve },
+      }) as never;
+    expect(lapseReason(changed(true, false))).toBe('The center changed after it was sent, so it has to be sent again.');
+    expect(reapproval(changed(true, false))).toBe('send');
+    // Its approver reviews it: whoever sends it can't approve it.
+    expect(reapproval(changed(true, true))).toBe('review');
+    expect(reapproval(changed(false, false))).toBe('');
+  });
+
   it('opens filtered from the URL: Can take people now leaves out lapsed, not set up and full centers', async () => {
     const t = await open('/sakuna/evacuation-centres?status=can-take');
     await t.settle(() => t.names().length > 0 && !t.body.querySelector('main [aria-busy="true"]') && t.select().value === 'can-take');
@@ -256,5 +276,32 @@ describe('FI-50 Centers board: which centers can take people now', () => {
     t.select().value = 'in-use';
     t.select().dispatchEvent(new Event('change'));
     await t.settle(() => t.names().length === 3 && !t.names().includes('TEST Center Three'));
+  });
+
+  it('EC-2 (25 Dec 2026): people inside are counted from the saved count when the list can’t be read; an unread record says so', async () => {
+    const t = await open('/sakuna/evacuation-centres?status=in-use', undefined, {
+      // Its profile was changed with 60 people inside: the server withholds the list and still sends the saved count.
+      c2: {
+        ...(records['c2'] as object),
+        basis: null,
+        counter: { counts: { ...counts(60), present_families: 14 }, updated_at: iso(0) },
+        applicability: { available: false, reasons: ['READINESS_SOURCE_CHANGED'] },
+      },
+      c4: null,
+    });
+    const card = (name: string) =>
+      Array.from(t.body.querySelectorAll('main .ccard')).find((c) => c.querySelector('h2')!.textContent!.includes(name))!;
+    await t.settle(() => t.names().join() === 'TEST Center Two,TEST Center One');
+    const two = card('Two').textContent!.replace(/\s+/g, ' ');
+    expect(two).toContain('60of 100 · 60%');
+    expect(two).toContain('14 families · 0 places held for arrivals');
+    expect(card('Two').querySelector('a.inlink')!.textContent!.trim()).toBe('People inside (60)');
+    expect(t.body.textContent).toContain('1 center has no readiness count, so it is left out of the places used.');
+    // Center Four was refused: nothing is known about who is inside. Center Three was read and never had anyone.
+    t.select().value = '';
+    t.select().dispatchEvent(new Event('change'));
+    await t.settle(() => t.names().length === 4);
+    expect(card('Four').textContent).toContain('People inside not shown');
+    expect(card('Four').textContent).not.toContain('No one checked in on record');
   });
 });

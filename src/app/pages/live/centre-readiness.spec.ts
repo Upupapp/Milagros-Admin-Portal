@@ -7,6 +7,7 @@ import { BehaviorSubject, of } from 'rxjs';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiError } from '../../core/api-client';
+import { Toasts } from '../../core/toast';
 import { CentreReadinessApi, RBasis, RCounter, RDecision, RMaterial, ROutcome, RView } from '../../core/centre-readiness-api';
 import {
   LiveCentreReadiness,
@@ -580,6 +581,33 @@ describe('normal center readiness boundaries', () => {
     await second.saving;
     expect(marks()).toEqual([]);
   });
+  it('a refusal that comes after its page was closed is told in a message, and frees the center opened since', async () => {
+    await mount();
+    complete();
+    page.review();
+    let no!: (e: unknown) => void;
+    api.save.mockReturnValueOnce(new Promise<ROutcome>((_, reject) => (no = reject)));
+    const saving = page.save();
+    expect(marks()).toHaveLength(1);
+    // The list and a center are two pages: the center opened next is a new page, which finds the mark of that save.
+    fixture.destroy();
+    await mount();
+    await until(
+      () => !!page.detail() && !page.busy(),
+      () => fixture.detectChanges(),
+    );
+    expect(page.locked()).toBe(true);
+    no(new ApiError(409, 'READINESS_BASIS_CHANGED', 'Changed'));
+    await saving;
+    expect(page.pending()).toBeNull();
+    expect(page.locked()).toBe(false);
+    expect(marks()).toEqual([]);
+    const said = TestBed.inject(Toasts)
+      .list()
+      .map((t) => t.text)
+      .join(' ');
+    expect(said).toContain('Nothing was saved for ' + view().centre.name + ': your last save was refused.');
+  });
   it('retains only a minimal marker through unknown delivery, reload, missing and denied recovery without another write', async () => {
     await mount();
     complete();
@@ -793,6 +821,23 @@ describe('normal center readiness boundaries', () => {
     page.decisionReviewed.set(true);
     await page.decide('approved');
     expect(api.decide).not.toHaveBeenCalled();
+  });
+  it('EC-3: compares what was sent with the center as it is now, unless the server says whether it still holds', async () => {
+    const sentThen = (over: Partial<RView>): RView => {
+      const d = submitted('sender-user', 'sender-person');
+      d.declaration!.submission!.basis_hash = 'basis-before';
+      return { ...d, ...over };
+    };
+    api.decide.mockRejectedValue(new ApiError(409, 'READINESS_PREPARER_CHANGED', 'Refused'));
+    await mountReviewed(sentThen({}));
+    expect(page.currentSubmission()).toBe(false);
+    await page.decide('approved');
+    expect(api.decide).not.toHaveBeenCalled();
+    fixture.destroy();
+    await mountReviewed(sentThen({ submission_current: true }));
+    expect(page.currentSubmission()).toBe(true);
+    await page.decide('approved');
+    expect(api.decide).toHaveBeenCalledTimes(1);
   });
   it('lists only what stops a submission as its blockers', () => {
     expect(

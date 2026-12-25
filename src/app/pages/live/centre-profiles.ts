@@ -66,6 +66,7 @@ import {
   RView,
   approvalEndsNote,
   sentByThisPerson,
+  sentChanged,
 } from '../../core/centre-readiness-api';
 import { CentreConfigurationApi, OHistory, OView, SETUP_PART_COUNT, resultOf, setupParts } from '../../core/centre-configuration-api';
 import { LiveCentreConfiguration } from './centre-configuration';
@@ -78,6 +79,7 @@ import {
   openingPlanFor,
   openingPlanProblem,
   readinessActionLabel,
+  readinessReasonLabel,
 } from '../../core/centre-readiness-copy';
 import { DISASTER_SUBS, DisastersApi, PINNED_LIMIT, PinnedDisasters, canReadDisasters } from '../../core/disasters-api';
 import { destinationUrl, mapPoint, viewportTiles } from '../../core/centre-map';
@@ -1155,6 +1157,11 @@ export class LiveCentreProfiles {
       ['View', 'View evacuee needs', 'Register evacuees', 'Manage evacuation'].every((a) => can(p, 'sakuna', 'Evacuee monitoring', a))
     );
   }
+  /** EC-2 (25 Dec 2026): Evacuees lists the families inside by name when this page can't. */
+  canOpenEvacuees() {
+    const p = this.access.current();
+    return canOpenSub(p, 'sakuna', 'evacuee-monitoring') && can(p, 'sakuna', 'Evacuee monitoring', 'View');
+  }
   canCheckOut() {
     const p = this.access.current();
     return (
@@ -1809,7 +1816,8 @@ export class LiveCentreProfiles {
   });
   readyTone() {
     const s = this.readyState();
-    return s === 'approved' ? 'ok' : s === 'submitted' || (s === 'new' && !this.sendBlockers().length) ? 'info' : 'warn';
+    if (s === 'approved') return 'ok';
+    return (s === 'submitted' && !this.sentIsOld()) || (s === 'new' && !this.sendBlockers().length) ? 'info' : 'warn';
   }
   readyHead() {
     const d = this.readiness()?.declaration;
@@ -1841,6 +1849,7 @@ export class LiveCentreProfiles {
       return d?.material?.expires ? 'Until ' + this.dateOnly(d.material.expires) + ', when its evidence ends' : 'No end date';
     if (s === 'submitted') {
       const approves = this.readiness()?.capabilities.approve;
+      if (this.sentIsOld()) return this.sentOldLine();
       if (this.ownSubmission()) return 'You sent this, so another approver decides it.' + (approves ? ' ' + ONLY_APPROVER_NOTE : '');
       return approves ? 'Review it to approve or ask for changes.' : 'Waiting for the center’s approver (see Manager and approver).';
     }
@@ -1854,7 +1863,10 @@ export class LiveCentreProfiles {
     const s = this.readyState(),
       r = this.readiness();
     if (!r) return null;
-    if (s === 'submitted') return r.capabilities.approve ? { label: 'Review', primary: true, run: () => this.openReview() } : null;
+    if (s === 'submitted') {
+      if (this.sendsAgain()) return { label: 'Send again', primary: true, run: () => this.openSend() };
+      return r.capabilities.approve ? { label: 'Review', primary: true, run: () => this.openReview() } : null;
+    }
     if (!this.canSend()) return null;
     return s === 'approved'
       ? { label: 'Send again', primary: false, run: () => this.openSend() }
@@ -1970,11 +1982,45 @@ export class LiveCentreProfiles {
     this.sendReasons.set([]);
     this.openBox('review');
   }
+  /**
+   * EC-3 (25 Dec 2026): the center changed after it was sent (people keep leaving, needs are saved), so nobody can approve
+   * it as it is. The approver learned that from the server's own English after pressing Approve, and the sender read
+   * "Sent for approval" with no way on, while check-in stayed stopped.
+   */
+  readonly sentIsOld = computed(() => sentChanged(this.readiness()));
+  /** Whoever may send it then sends it again. Its approver asks for changes instead: a sender can't approve it any more. */
+  readonly sendsAgain = computed(() => this.sentIsOld() && this.canSend() && !this.reviews());
+  /** This person decides what was sent: its approver, unless they sent it themselves. */
+  private reviews() {
+    return !!this.readiness()?.capabilities.approve && !this.ownSubmission();
+  }
+  /** What comes next for a center that changed after it was sent, for the person looking. */
+  private sentOldLine(): string {
+    const profile = !!this.readiness()?.applicability.reasons.includes('READINESS_SOURCE_CHANGED');
+    if (this.sendsAgain())
+      return (
+        (profile
+          ? 'The center’s profile changed after this was sent'
+          : 'The center changed after this was sent (someone left, or a need or its setup was saved)') +
+        ', so it can’t be approved as sent. ' +
+        (this.sendBlockers().length ? 'Fix these, then send it again:' : 'Send it again.')
+      );
+    if (profile)
+      return 'The center’s profile changed after this was sent. Its Setup has to be linked to the new profile, then it has to be sent again.';
+    return this.reviews()
+      ? 'The center changed after this was sent, so it can’t be approved as it is. Ask for changes, so its manager sends it again.'
+      : 'The center changed after this was sent. Waiting for its manager to send it again.';
+  }
   /** Why Approve can't be used for what was sent, or '' (FI-26: the approver learned it only from a refusal, D3.0). */
   reviewApproveBlock(): string {
     const r = this.readiness(),
       intent = r?.declaration?.material?.opening?.intent;
-    if (!r || !openingPlanProblem(intent, r)) return '';
+    if (!r) return '';
+    if (this.sentIsOld()) return this.sentOldLine();
+    // While the center's records can't be read, nothing can be decided; the server's reason says why.
+    const unread = r.applicability.reasons.find((x) => x !== 'READINESS_PRIVATE_REQUIRED') ?? '';
+    if (!r.basis) return readinessReasonLabel(unread, 'submitted');
+    if (!openingPlanProblem(intent, r)) return '';
     return (
       'This can’t be approved: ' +
       (intent === 'establish'

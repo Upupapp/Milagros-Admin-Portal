@@ -243,6 +243,61 @@ describe('who is inside a center', () => {
       'The list of people inside needs center readiness access with private details.',
     );
   });
+  it('EC-2 (25 Dec 2026): with people inside and no list of names, says how many and where they are listed, never "No one is inside"', () => {
+    const show = (view: unknown, inputs: Record<string, unknown> = {}) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ imports: [CentreInside], providers: [provideRouter([])] });
+      const f = TestBed.createComponent(CentreInside);
+      f.componentRef.setInput('view', view as never);
+      f.componentRef.setInput('centre', 'c1');
+      for (const [k, v] of Object.entries(inputs)) f.componentRef.setInput(k, v);
+      f.detectChanges();
+      const el = f.nativeElement as HTMLElement;
+      return {
+        f,
+        el,
+        head: el.querySelector('h2')!.textContent!.replace(/\s+/g, ' ').trim(),
+        box: el.querySelector('.empty')!.textContent!,
+      };
+    };
+    const unread = (reason: string, present: number | null, families = 1) => ({
+      basis: null,
+      families_inside: [],
+      counter: present === null ? null : { counts: { present, present_families: families, reserved: 0, reserved_families: 0, rooms: [] } },
+      applicability: { available: false, reasons: [reason] },
+    });
+    // The profile was changed: 60 people are still inside, and Setup has to be linked before their names show again.
+    const all = show(unread('READINESS_SOURCE_CHANGED', 60, 14), { canOpenList: true, canOpenSetup: true });
+    expect(all.head).toBe('Who is inside · 14 families, 60 people');
+    expect(all.box).toContain(
+      '60 people are inside, by the saved count. Their names show here again once Setup is linked to the new profile.',
+    );
+    expect(all.box).not.toContain('No one is inside');
+    expect(all.el.querySelector('.empty a')!.getAttribute('href')).toBe('/sakuna/evacuee-monitoring?center=c1&status=inside');
+    let opened = 0;
+    all.f.componentInstance.openSetup.subscribe(() => opened++);
+    all.el.querySelector<HTMLButtonElement>('.empty button')!.click();
+    expect(opened).toBe(1);
+    // Without the access for them, neither way is offered.
+    const none = show(unread('READINESS_SOURCE_CHANGED', 1));
+    expect(none.box).toContain('1 person is inside, by the saved count. The name shows here again');
+    expect(none.el.querySelector('.empty a, .empty button')).toBeNull();
+    // A room taken out of use with people in it is named, with the way to put it right.
+    const room = show(unread('READINESS_ROOM_UNAVAILABLE', 5, 2), { canOpenSetup: true });
+    expect(room.box).toContain('a room that was taken out of use. Put that room back in use in Setup, or check them out in Evacuees.');
+    expect(room.el.querySelector('.empty button')!.textContent!.trim()).toBe('Open Setup');
+    // Nothing known: no "0 people" and no "No one is inside"; Setup is not the way there.
+    const records = show(unread('READINESS_INDEX_INCONSISTENT', null), { canOpenSetup: true });
+    expect([records.head, records.box]).toEqual([
+      'Who is inside',
+      'Who is inside can’t be shown just now: some records of this center have to be checked first.',
+    ]);
+    expect(show(unread('READINESS_PRIVATE_REQUIRED', null)).head).toBe('Who is inside');
+    const loading = show(null);
+    expect([loading.head, loading.box]).toEqual(['Who is inside', 'Loading…']);
+    // Everyone left before the profile was changed: that is no one inside.
+    expect(show(unread('READINESS_SOURCE_CHANGED', 0, 0)).box).toContain('No one is inside.');
+  });
   it('words names', () => {
     expect(givenName('Juan Sample', 'Sample family')).toBe('Juan');
     expect(givenName('Juan Other', 'Sample')).toBe('Juan Other');
