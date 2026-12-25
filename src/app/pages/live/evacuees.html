@@ -17,13 +17,13 @@
       <label class="fl"><span>Status</span><select (change)="setFilter('status',$any($event.target).value)"><option value="" [selected]="!filter().status">Any status</option>@for(o of statuses;track o.key){<option [value]="o.key" [selected]="filter().status===o.key">{{o.label}}</option>}</select></label>
       @if(filtering()){<button type="button" class="btn small" (click)="clearFilters()">Clear filters</button>}
     </div>}
-    @if(rows().length&&!shownRows().length){<p class="bempty" role="status">@if(query().trim()){No family or member named “{{query().trim()}}”@if(filtering()){ within these filters}}@else{No family matches these filters} among the {{rows().length}} loaded.@if(next()){ Show more families to look further.}</p>}@if(shownRows().length){<div class="scroll-x"><table class="blist"><caption class="sr-only">Registered identities</caption>
+    @if(rows().length&&!shownRows().length){<p class="bempty" role="status">@if(query().trim()){No family or member named “{{query().trim()}}”@if(filtering()){ within these filters}}@else{No family matches these filters} among the {{rows().length}} loaded.@if(next()){ Show more families to look further.}</p>}@if(shownRows().length){<div class="scroll-x fit"><table class="blist as-cards"><caption class="sr-only">Registered identities</caption>
       <thead><tr><th>Family</th><th>Status</th><th class="r">Last checked</th></tr></thead>
       <tbody>@for(c of shownRows();track c.aggregate.id){
         <tr [class.on]="picked()?.aggregate?.id===c.aggregate.id" (click)="pickedId.set(c.aggregate.id)">
           <td><button type="button" class="rowpick" [attr.aria-pressed]="picked()?.aggregate?.id===c.aggregate.id" (click)="pickedId.set(c.aggregate.id);$event.stopPropagation()"><span class="t">{{c.display.family_name}}</span></button><span class="s">{{c.office.name}}</span></td>
-          <td><span [class]="'tag dot tone-'+(c.identity_current?'green':'gold')">{{c.identity_current?'Family details current':'Family details changed'}}</span><span class="s">{{stateText(c)}}</span></td>
-          <td class="r">{{when(c.server_time)}}</td>
+          <td data-label="Status"><span [class]="'tag dot tone-'+(c.identity_current?'green':'gold')">{{c.identity_current?'Family details current':'Family details changed'}}</span><span class="s">{{stateText(c)}}</span></td>
+          <td class="r" data-label="Last checked">{{when(c.server_time)}}</td>
         </tr>}</tbody>
     </table></div>}@else if(listed()&&!rows().length){<p>No families registered in your area yet.</p><app-office-assignment-hint domain="evacuation" />}@else if(listing()){<p class="muted" role="status">Loading families…</p>}
     @if(next()){<div class="bfoot"><button type="button" class="btn" [disabled]="busy()" (click)="refreshRegistry(true)">Show more families</button></div>}

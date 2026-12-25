@@ -214,6 +214,13 @@ function arrivable(c: EvacBundle) {
   styles: [
     'pre{white-space:pre-wrap;overflow-wrap:anywhere}.stack{min-width:0}.reference{overflow-wrap:anywhere} input,textarea,select{max-width:100%}.btn{white-space:normal;overflow-wrap:anywhere;min-width:0}',
     BOARD_STYLES + SAKUNA_BOARD_STYLES + OPS_BOARD_STYLES + '.fam .btn{min-height:var(--ctl)}',
+    // On a phone a family is a short card: its name, then its status and when it was last checked.
+    `@container fit (max-width: 520px) {
+      .blist.as-cards { min-width: 0; } .blist.as-cards tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); padding: var(--s-2); }
+      .blist.as-cards td:first-child { flex-direction: column; gap: var(--s-0); } .blist.as-cards td:nth-child(2) { flex-direction: column; align-items: flex-end; justify-content: flex-start; gap: var(--s-0); }
+      .blist.as-cards td:nth-child(2)::before { content: none; } .blist.as-cards td:nth-child(3) { grid-column: 1 / -1; justify-content: flex-start; } .blist.as-cards td:nth-child(3)::before { margin-right: 0; }
+    }
+    .evf .fl { max-width: 100%; min-width: 0; } .evf .fl select { flex: 0 1 auto; min-width: 0; }`,
     // FI-51: the families list's filters, one row under its heading.
     ROW_FILTER_CSS + '.evf { padding-bottom: var(--s-3); } .evf .btn.small { min-height: var(--ctl-sm); }',
     // Registry (Kim, 16 Dec 2026): the family stays in view beside a long list. Its card is as tall as what it says (live

@@ -176,8 +176,8 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
         }
         @if (rows(); as list) {
           @if (listed().length) {
-            <div class="scroll-x">
-              <table class="ops">
+            <div class="scroll-x fit">
+              <table class="ops as-cards">
                 <caption class="sr-only">Relief operations</caption>
                 <thead>
                   <tr>
@@ -194,8 +194,13 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                       <td class="name">
                         <a class="oplink" [routerLink]="['/sakuna/relief-and-logistics/operations', c.id]">{{ c.name }}</a>
                         <small class="sub">{{ c.kind === 'disaster' || c.event_id ? 'Disaster' : 'Regular' }} · <span class="one">{{ dates(c) }}</span></small>
+                        <!-- 25 Dec 2026: a closed operation's reason reads under its name, the widest column. Under the
+                             status it ran nine short lines beside an empty row. -->
+                        @if (!isOpen(c) && c.close_reason) {
+                          <small class="sub">Why it closed: {{ c.close_reason }}</small>
+                        }
                       </td>
-                      <td class="gets">
+                      <td class="gets" data-label="What families get">
                         @for (g of gets().get(c.id) ?? []; track g.key) {
                           <span class="g"><b>{{ g.program }}</b>{{ g.summary ? ': ' + g.summary : '' }}</span>
                         } @empty {
@@ -203,16 +208,11 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
                         }
                       </td>
                       @if (archiveOn()) {
-                        <td class="num one">{{ handedText(c.id) }}</td>
+                        <td class="num one" data-label="Handed out">{{ handedText(c.id) }}</td>
                       }
-                      <!-- Review run 3 (19 Dec 2026): a closed operation's reason sits, labelled, under its status, so it
-                           no longer widens the actions column and squeezes the names. -->
-                      <td>
+                      <td data-label="Status">
                         @let st = statusOf(c);
                         <span class="pill {{ st.tone }}">{{ st.label }}</span>
-                        @if (!isOpen(c) && c.close_reason) {
-                          <small class="why">Reason: {{ c.close_reason }}</small>
-                        }
                       </td>
                       <td class="act">
                         <!-- Relief stage C (21 Dec 2026): a draft is finished in New operation, where it is started. -->
@@ -335,11 +335,13 @@ export function operationDates(c: Pick<ReliefCycle, 'opens_at' | 'closes_at' | '
     .ops td.act{text-align:right;white-space:nowrap;vertical-align:middle}
     .ops td.name{min-width:14rem;text-wrap:balance}.ops .one{white-space:nowrap}.ops .sub{display:block;margin-top:var(--s-0);color:var(--muted);font-size:var(--fs-xs)}
     .ops td.gets{min-width:9rem}.ops .g{display:block}.ops .g+.g{margin-top:var(--s-1)}.ops .none{color:var(--muted)}
-    .ops .why{display:block;margin-top:var(--s-1);min-width:5rem;max-width:10rem;color:var(--muted);font-size:var(--fs-xs)}
     .facts{margin:0;padding-left:var(--s-4);display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.facts b{font-weight:500;color:var(--ink)}
     .req{color:var(--rose);margin-left:var(--s-0)}
     .stuck{display:grid;gap:var(--s-1);font-size:var(--fs-sm)}.stuck p,.stuck ul{margin:0}.stuck ul{padding-left:var(--s-4)}
-    .rcheck{display:flex;align-items:center;gap:var(--s-2)}.warnline{font-size:var(--fs-sm);color:var(--gold-800)}`,
+    .rcheck{display:flex;align-items:center;gap:var(--s-2)}.warnline{font-size:var(--fs-sm);color:var(--gold-800)}
+    /* On a phone an operation is a short card, not a table to scroll sideways (25 Dec 2026). */
+    @container fit (max-width: 520px){.ops tbody tr{padding:var(--s-3) 0;border-top:1px solid var(--line)}.ops tbody td{padding:0;border-top:0}
+      .ops td.name{flex-direction:column;gap:0;min-width:0}.ops td.gets{flex-wrap:wrap;min-width:0}}`,
   ],
 })
 export class ReliefOperationsPage {
