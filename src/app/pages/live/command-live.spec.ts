@@ -2285,6 +2285,26 @@ describe('Sakuna step 6: link a report to a disaster from its detail page', () =
       expect(page.stepLine('response')).toContain('The team is out.');
     });
   });
+  it('CMD-7 (25 Dec 2026): a duplicate links the report it repeats, on Validate, its finished card and the approval', async () => {
+    const closure = { outcome: 'resolved', summary: 'Sample', people: 0, evidence_ids: [], proposed_at: '2026-11-09T00:00:00Z' };
+    const links = async (phase: string, view: string, ready: string, triage: object) => {
+      TestBed.resetTestingModule();
+      const start = { ...caseAt(phase, null), triage, closure: phase === 'closure_review' ? closure : null } as unknown as CommandCase,
+        s = await render(['View', 'Verify', 'Close'], start, view, ready);
+      // The other report is never read for this: that would mark it as seen.
+      expect(s.api.get.mock.calls.every(([id]) => id === 'a')).toBe(true);
+      return Array.from(s.el.querySelectorAll('a[target="_blank"]'))
+        .filter((a) => a.textContent === 'Open it')
+        .map((a) => a.getAttribute('href'));
+    };
+    const duplicate = { decision: 'duplicate', duplicate_of: 'first', severity: 'unknown', requirements: [], notes: '' },
+      other = ['/sakuna/command-and-response/incident/first'];
+    expect(await links('received', 'validate', '#cl-disaster-now', duplicate)).toEqual(other);
+    expect(await links('closure_review', 'validate', 'section.stepdone', duplicate)).toEqual(other);
+    expect(await links('closure_review', 'closure-review', 'section.crev dl.ctiles', duplicate)).toEqual(other);
+    const none = { ...duplicate, decision: 'not_actionable', duplicate_of: null };
+    expect(await links('closure_review', 'closure-review', 'section.crev dl.ctiles', none)).toEqual([]);
+  });
   it('E2E (11 Dec 2026): a report reviewed as not actionable shows what the resident’s app says now', async () => {
     const reviewed = {
       ...caseAt('received', null),

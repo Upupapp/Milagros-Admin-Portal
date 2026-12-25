@@ -1013,6 +1013,14 @@ export class LiveCommandPage {
    * A closure's outcome in words. E2E round 9 (11 Dec 2026): a report reviewed as not actionable or a duplicate is closed
    * without a response, whatever outcome its form carried ("Resolved" by default), so it says that.
    */
+  /**
+   * CMD-7 (25 Dec 2026): the report this one was recorded to repeat, so whoever approves can look at it. Only a link: reading
+   * a received report marks it as seen for its resident.
+   */
+  readonly duplicateOf = computed(() => {
+    const t = this.bundle()?.incident.triage;
+    return t?.decision === 'duplicate' ? t.duplicate_of : null;
+  });
   closureOutcome(outcome: string) {
     const word = this.noTeamWord(this.bundle()?.incident.triage?.decision);
     if (!word) return outcomeWord(outcome);
