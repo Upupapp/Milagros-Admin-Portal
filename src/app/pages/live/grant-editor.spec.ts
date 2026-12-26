@@ -28,7 +28,9 @@ function editor(tabs: Tabs, inputs: Record<string, unknown> = {}) {
       target.click();
       fixture.detectChanges();
     },
-    box = (name: string) => el.querySelector<HTMLInputElement>(`input[type="checkbox"][aria-label="${name}"]`),
+    // Compared as it stands: this test browser finds nothing for a selector with an "&" in it.
+    box = (name: string) =>
+      [...el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((b) => b.getAttribute('aria-label') === name) ?? null,
     row = (name: string) => [...el.querySelectorAll<HTMLButtonElement>('.pick')].find((b) => b.querySelector('.nm')?.textContent === name),
     button = (words: string) => [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === words);
   return {

@@ -139,7 +139,7 @@ describe('Roles (API mode)', () => {
     await p.settle(() => p.names().length === 3);
     p.put('app-roles-list input[type=search]', 'medical');
     await p.settle(() => p.names().join() === 'Health staff');
-    expect(p.text()).toContain('Medical AICS');
+    expect(p.text()).toContain('Medical Assistance (AICS)');
   });
 
   it('leaving a role with something typed asks first; staying keeps it and the address (R2)', async () => {
@@ -318,7 +318,7 @@ describe('Roles (API mode)', () => {
     p.body.querySelector<HTMLButtonElement>('#ch-open')!.click();
     await p.settle(() => !!p.body.querySelector('app-role-changes .cols'));
     expect(p.body.querySelector('app-role-changes')!.textContent).toContain('Added');
-    expect(p.body.querySelector('app-role-changes')!.textContent).toContain('Medical AICS');
+    expect(p.body.querySelector('app-role-changes')!.textContent).toContain('Medical Assistance (AICS)');
     p.press('Put back to how it came');
     await p.settle(() => !!p.button('Put it back'));
     expect(calls('/staff/roles/health-staff/reset', 'POST').length).toBe(0);

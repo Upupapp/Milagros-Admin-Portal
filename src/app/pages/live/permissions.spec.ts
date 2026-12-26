@@ -234,8 +234,10 @@ describe("one staff member's page", () => {
         Array.from(body.querySelectorAll<HTMLLabelElement>('app-tick-list label'))
           .find((l) => l.textContent!.trim() === label)!
           .querySelector('input')!,
+      /** Compared as it stands: this test browser finds nothing for a selector with an "&" in it. */
+      list = (label: string) => [...body.querySelectorAll('select')].find((x) => x.getAttribute('aria-label') === label),
       choose = (label: string, value: string) => {
-        const s = body.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+        const s = list(label)!;
         s.value = value;
         s.dispatchEvent(new Event('change', { bubbles: true }));
         harness.detectChanges();
@@ -243,7 +245,7 @@ describe("one staff member's page", () => {
       bar = () => text('[aria-label="Not saved yet"]'),
       said = vi.spyOn(TestBed.inject(Toasts), 'success'),
       ready = () => settle(() => !!body.querySelector('button.pick'));
-    return { harness, router, body, settle, text, press, section, page, tick, box, choose, bar, said, ready };
+    return { harness, router, body, settle, text, press, section, page, tick, box, list, choose, bar, said, ready };
   }
   const puts = (path: string) => api.calls.filter((c) => c.method === 'PUT' && c.path === path).map((c) => c.body);
   const reads = (path: string) => api.calls.filter((c) => c.method === 'GET' && c.path === path).length;
@@ -265,8 +267,8 @@ describe("one staff member's page", () => {
     expect(bar()).toBe('');
     // Nothing is missing and nothing differs from the role, so nothing else stands above the list.
     expect(body.querySelector('.needs')).toBeNull();
-    // One person is read, not everybody; the audit log never.
-    expect(reads('/staff/users')).toBe(0);
+    // One person is read, not everybody (signing in asks for the first hundred, for the search at the top); the audit log never.
+    expect(api.calls.filter((c) => c.path === '/staff/users' && !c.search.includes('limit=100'))).toEqual([]);
     expect(api.calls.some((c) => c.path.includes('audit'))).toBe(false);
   });
 
@@ -418,7 +420,7 @@ describe("one staff member's page", () => {
 
   it('asks before it is left with a tick, an office or an emergency contact that is not saved', async () => {
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    const { ready, section, page, tick, press, router, settle, choose, body } = await open();
+    const { ready, section, page, tick, press, router, settle, choose, body, list } = await open();
     await ready();
     const leave = () => router.navigateByUrl('/access/audit-log');
     section('Sakuna');
@@ -428,7 +430,7 @@ describe("one staff member's page", () => {
     press('Discard');
 
     press('Offices', 'app-person-tabs a');
-    await settle(() => !!body.querySelector('select[aria-label="Offices for Relief & logistics"]'));
+    await settle(() => !!list('Offices for Relief & logistics'));
     choose('Offices for Relief & logistics', 'all');
     expect(await leave()).toBe(false);
     expect(ask).toHaveBeenLastCalledWith(expect.stringContaining('offices for Relief & logistics'));

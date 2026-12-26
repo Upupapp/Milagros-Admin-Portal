@@ -545,9 +545,13 @@ describe('Audit log page: days, pages, the way there and back', () => {
     await s.settle(() => s.text().includes('From'));
     s.choose('From', '2026-12-20');
     await s.settle(() => asked(get).at(-1)!['from'] === '2026-12-20');
+    // The reading that is stopped may still be the last to ask here: this server knows nothing of a stop, as the real one does.
+    const forEveryone = () => asked(get).filter((q) => q['actor_person_id'] === undefined);
+    expect(forEveryone()).toEqual([]);
     s.button('Clear')!.click();
-    await s.settle(() => s.url() === '/access/audit-log' && asked(get).at(-1)!['from'] === undefined);
-    expect(asked(get).at(-1)).toMatchObject({ from: undefined, to: undefined, actor_person_id: undefined });
+    await s.settle(() => s.url() === '/access/audit-log' && forEveryone().length > 0);
+    expect(forEveryone()[0]).toMatchObject({ from: undefined, to: undefined });
+    await s.settle(() => s.rows().length === 3);
   });
 
   it('shows who opened personal files with one press (L13)', async () => {

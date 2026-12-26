@@ -420,7 +420,7 @@ describe('Admin users: one person (API mode)', () => {
     expect(x.words(x.panel())).not.toContain('Different from the role');
     // Only the Super Admin can give back what somebody else started.
     x.press(x.button('Turn the account off'));
-    expect(x.words(x.box())).toContain('The Super Admin can give them back to the list.');
+    expect(x.words(x.box())).toContain('If a request they started stays in their name, the Super Admin can give it back to the list.');
   });
 
   it('nobody changes their own account; their offices can be seen, not changed (live test, 19 Dec 2026)', async () => {
