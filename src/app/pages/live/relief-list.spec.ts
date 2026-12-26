@@ -229,9 +229,15 @@ describe('a relief list and its counter', () => {
 
   it('who can’t approve reads who does it, and has no Approve button', async () => {
     const s = await open(
-      page([family()], { stopped: 'NOT_APPROVED', can: { make: true, approve: false, hand_out: true } }, { status: 'draft' }),
+      page(
+        [family()],
+        { stopped: 'NOT_APPROVED', can: { make: true, approve: false, approve_needs: 'ASSIGNMENT', hand_out: true } },
+        { status: 'draft' },
+      ),
     );
-    expect(s.text()).toContain('Whoever approves relief for the whole municipality was told about this list.');
+    expect(s.text()).toMatch(
+      /You may approve relief, but you aren’t assigned to .+\. Ask the Super Admin to assign you to it\. Nothing is handed out/,
+    );
     expect(s.button('Approve the list')).toBeUndefined();
     expect(s.button('Take the list away')).toBeTruthy();
   });

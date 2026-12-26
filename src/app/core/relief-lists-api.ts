@@ -85,7 +85,8 @@ export interface ReliefListBatch {
 export type ListStopped = 'NOT_APPROVED' | 'OPERATION_NOT_OPEN' | 'PROGRAM_NOT_PUBLISHED' | 'RELIEF_STOPPED';
 export interface ReliefListPage {
   list: ReliefList;
-  can: ReliefListRights;
+  /** `approve_needs`: why somebody with Approve relief can't approve this list. */
+  can: ReliefListRights & { approve_needs?: 'WHOLE_TOWN' | 'ASSIGNMENT' | null };
   /** Why nothing can be handed out from it now. */
   stopped: ListStopped | null;
   batches: ReliefListBatch[];

@@ -107,7 +107,14 @@ type Box = 'give' | 'approve' | 'discard' | 'off' | 'undo';
             } @else if (d.can.approve) {
               <p>Check the {{ families(d.list.families) }} below. After you approve the list, staff hand out without a request from each family.</p>
             } @else {
-              <p>Whoever approves relief for the whole municipality was told about this list. Nothing is handed out from it before that.</p>
+              <p>
+                @switch (d.can.approve_needs) {
+                  @case ('ASSIGNMENT') { You may approve relief, but you aren’t assigned to {{ d.list.program.label }}. Ask the Super Admin to assign you to it. }
+                  @case ('WHOLE_TOWN') { Only staff who cover the whole municipality can approve a list. }
+                  @default { It waits for somebody who approves {{ d.list.program.label }} for the whole municipality. }
+                }
+                Nothing is handed out from it before that.
+              </p>
             }
             <div class="racts">
               @if (d.can.approve && d.list.families) {
