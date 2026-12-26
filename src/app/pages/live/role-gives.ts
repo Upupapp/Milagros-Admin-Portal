@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import type { TabGrant } from '../../core/access';
 import { contactActionWords, contactActions } from '../../core/contacts-access';
+import { givesEveryContact } from '../../core/office-fill';
 import { moneyWords, opensSections, plainNote } from '../../core/role-rules';
 import type { RoleContacts, RoleOffices } from '../../core/roles-api';
 import { roleOfficesText } from './role-parts';
@@ -46,9 +47,11 @@ export function roleContactsText(r: RoleGivesRole, names: ReadonlyMap<string, st
             : ', every barangay')
     : keep
       ? 'the contacts they see now stay: ' + keep
-      : r.office
-        ? 'the contacts of ' + r.office
-        : 'none yet: the role has no office';
+      : givesEveryContact(r)
+        ? 'all contacts'
+        : r.office
+          ? 'the contacts of ' + r.office
+          : 'none yet: the role has no office';
   return contactActionWords(acts) + '; ' + which + '.';
 }
 

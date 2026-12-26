@@ -19,6 +19,7 @@ import {
   scopeShort,
   sectionText,
   undidTheOneBefore,
+  withoutRefused,
   type SectionOffices,
   type StaffAccount,
   type StaffRole,
@@ -210,6 +211,24 @@ describe('a staff account in words (core/staff-accounts.ts)', () => {
   });
 
   describe('Put back', () => {
+    it('leaves out only what the server refuses, so the rest can be given back', () => {
+      const had = {
+        tulong: { subs: ['applications', 'old-page'], items: { 'Food AICS': ['View', 'Approve'], 'Typhoon Relief': ['View'] } },
+        dokyu: { subs: ['request-queue'], items: {} },
+      };
+      expect(withoutRefused(had, { tab: 'tulong', item: 'Typhoon Relief' })).toEqual({
+        ...had,
+        tulong: { subs: ['applications', 'old-page'], items: { 'Food AICS': ['View', 'Approve'] } },
+      });
+      expect(withoutRefused(had, { tab: 'tulong', item: 'Food AICS', action: 'Approve' })!['tulong'].items['Food AICS']).toEqual(['View']);
+      expect(withoutRefused(had, { tab: 'tulong', sub: 'old-page' })!['tulong'].subs).toEqual(['applications']);
+      expect(Object.keys(withoutRefused(had, { tab: 'dokyu' })!)).toEqual(['tulong']);
+      // Nothing to leave out: the save isn't sent again for nothing.
+      expect(withoutRefused(had, { tab: 'tulong', item: 'Medical AICS' })).toBeNull();
+      expect(withoutRefused(had, { tab: 'sakuna' })).toBeNull();
+      expect(withoutRefused(had, undefined)).toBeNull();
+    });
+
     const clerk = person({ role: 'Desk clerk', role_key: 'desk-clerk' });
     const old = { roleKey: 'mswdo-staff', role: 'MSWDO staff', scope: ['Tawad'], tabs: HOTLINES };
     const now = { roleKey: 'desk-clerk', role: 'Desk clerk', scope: ['Tawad'], tabs: {} };

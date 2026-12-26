@@ -11,6 +11,7 @@ import { noAnswer } from '../../core/lost-answer';
 import { fromMenu } from '../../core/menu-link';
 import { tabByKey } from '../../core/nav';
 import { OfficeAccessApi } from '../../core/office-access-api';
+import { givesEveryContact } from '../../core/office-fill';
 import type { GrantDraft } from '../../core/permission-draft';
 import { type Holder, RoleBehind } from '../../core/role-behind';
 import { type GiveTo, RoleGiving } from '../../core/role-give';
@@ -162,7 +163,7 @@ const canScroll = () => typeof window !== 'undefined' && !/jsdom/i.test(navigato
             }
             @case ('contacts') {
               <section class="card part" aria-label="Emergency contacts">
-                <app-role-contacts [draft]="draft.ticks()" (draftChange)="draft.ticks.set($event)" [area]="draft.area()" (areaChange)="draft.area.set($event)" [barangayRole]="draft.details().scope === 'barangay'" [roleOffice]="draft.details().office" [canToggle]="toggleCheck" [locked]="!editable() || saving()" [areaLocked]="!mayChange()" [superAdminOnly]="!isSuperAdmin()" />
+                <app-role-contacts [draft]="draft.ticks()" (draftChange)="draft.ticks.set($event)" [area]="draft.area()" (areaChange)="draft.area.set($event)" [barangayRole]="draft.details().scope === 'barangay'" [roleOffice]="draft.details().office" [everyContact]="everyContact()" [canToggle]="toggleCheck" [locked]="!editable() || saving()" [areaLocked]="!mayChange()" [superAdminOnly]="!isSuperAdmin()" />
               </section>
             }
             @case ('people') {
@@ -638,10 +639,11 @@ export class RolesLive {
   private readonly contactsText = computed(() => {
     const d = this.draft.details();
     return roleContactsText(
-      { office: d.office, scope: d.scope, grant: this.draft.ticks().tabs, contacts: this.draft.area() },
+      { key: this.openKey(), office: d.office, scope: d.scope, grant: this.draft.ticks().tabs, contacts: this.draft.area() },
       this.placeNames(),
     );
   });
+  protected readonly everyContact = computed(() => givesEveryContact({ key: this.openKey() }));
   protected readonly money = computed(() => moneyWords({ key: this.openKey(), grant: this.draft.ticks().tabs }, this.roles()));
   /** What the role gives, each line leading to its tab (W41). */
   protected readonly inShort = computed<{ tab: RoleTab; label: string; text: string }[]>(() => {

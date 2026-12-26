@@ -58,6 +58,27 @@ export function roleGives(role: RoleSetup, d: DomainSpec, offices: readonly Ref[
   return own ? [own.id] : null;
 }
 
+/**
+ * The offices someone has once a role is given, in a section that role opens: the role's own choice (`asRole`), or the ones
+ * chosen for this person, which stay. One rule for the save and for the box that says it before (26 Dec 2026: Change role
+ * promised the new role's office where one chosen for the person stays).
+ */
+export function officesAfter(
+  role: RoleSetup,
+  from: RoleSetup | null | undefined,
+  d: DomainSpec,
+  offices: readonly Ref[],
+  had: readonly string[],
+  { onlyEmpty = false, remembered = false }: { onlyEmpty?: boolean; remembered?: boolean } = {},
+): { ids: string[]; asRole: boolean; chosen: string[] } {
+  const gives = roleGives(role, d, offices),
+    gave = from ? (roleGives(from, d, offices) ?? []) : [],
+    // Chosen for this person: what the role before gave is not (it goes with that role).
+    chosen = had.filter((id) => !gave.includes(id) || (remembered && !!gives?.includes(id))),
+    set = !!role.offices?.[d.key as RoleOfficeKey];
+  return gives && (!chosen.length || (set && !onlyEmpty)) ? { ids: gives, asRole: true, chosen } : { ids: chosen, asRole: false, chosen };
+}
+
 /** One section's offices (and warehouses, centers or disasters) as they were before this change. */
 export interface OfficesBefore extends AssignmentDraft {
   key: OfficeDomain;
@@ -165,14 +186,13 @@ export async function fillOfficesFromRole(
       const h = holdings.get(who.personId) ?? noHolding(who.personId, d),
         open = opens.has(d.key),
         gives = roleGives(role, d, offices),
-        gave = from ? (roleGives(from, d, offices) ?? []) : [],
         known = remembered?.find((x) => x.key === d.key),
         had = known ?? h,
-        // Chosen for this person: what the role before gave is not (it goes with that role).
-        chosen = had.office_ids.filter((id) => !gave.includes(id) || (!!known && !!gives?.includes(id))),
+        after = officesAfter(role, from, d, offices, had.office_ids, { onlyEmpty, remembered: !!known }),
+        chosen = after.chosen,
         set = !!role.offices?.[d.key as RoleOfficeKey],
-        asRole = open && !!gives && (!chosen.length || (set && !onlyEmpty));
-      let want: string[] = asRole && gives ? gives : open ? chosen : [];
+        asRole = open && after.asRole;
+      let want: string[] = open ? after.ids : [];
       let extra = had.extra;
       if (open && !gives && (set || !chosen.length)) out.noOffice = true;
 
@@ -270,6 +290,10 @@ const idsOf = (scope: Scope, all: readonly { id: string; name: string }[]) =>
     (b) => b.id,
   );
 
+/** The role gives every emergency contact: chosen so on the role, or one of the MDRRMO's two, which bring them on the server. */
+export const givesEveryContact = (role: RoleSetup): boolean =>
+  !!role.contacts?.lgu || (!role.contacts && BRINGS_OFFICE.has(role.key ?? ''));
+
 /** Which contacts a role gives someone with these barangays; null when its office isn't in the list. */
 function contactsOf(
   role: RoleSetup,
@@ -278,7 +302,7 @@ function contactsOf(
   barangays: readonly { id: string; name: string }[],
 ): Omit<CoordinationScope, 'event_ids' | 'centre_ids'> | null {
   const c = role.contacts;
-  if (c?.lgu || (!c && BRINGS_OFFICE.has(role.key ?? ''))) return { lgu: true, office_ids: [], barangay_ids: [] };
+  if (givesEveryContact(role)) return { lgu: true, office_ids: [], barangay_ids: [] };
   // A barangay role with no barangays of its own keeps the person's barangays.
   if (c)
     return {
@@ -292,6 +316,21 @@ function contactsOf(
 
 const sameArea = (a: CoordinationScope | null, b: CoordinationScope | null) =>
   !!a && !!b && a.lgu === b.lgu && (['office_ids', 'barangay_ids', 'event_ids', 'centre_ids'] as const).every((k) => sameIds(a[k], b[k]));
+
+/**
+ * A role gives someone with these barangays exactly the contacts they see now. True for the role they had: the contacts came
+ * with it and go with it. False: they were chosen for this person, and stay. Asked by the save and by the box before it.
+ */
+export function givesContacts(
+  role: RoleSetup,
+  scope: Scope,
+  offices: readonly Ref[],
+  barangays: readonly { id: string; name: string }[],
+  now: CoordinationScope | null,
+): boolean {
+  const gives = contactsOf(role, scope, offices, barangays);
+  return !!gives && sameArea({ ...gives, event_ids: [], centre_ids: [] }, now);
+}
 
 interface ContactsResult {
   done: string;
@@ -337,11 +376,14 @@ async function contactsFromRole(
       coord.barangays(),
     ]),
     all = offices?.length ? offices : (ctx?.choices?.offices ?? []);
-  if (a.scope && !replaced && !remembered) {
-    const had = contactsOf(from!, from!.scope ?? who.scope, all, brgys.items);
+  if (a.scope && !replaced && !remembered && !givesContacts(from!, from!.scope ?? who.scope, all, brgys.items, a.scope)) {
     // Chosen for this person: it stays, unless it only stood at barangays they no longer have.
-    if (!had || !sameArea({ ...had, event_ids: [], centre_ids: [] }, a.scope))
-      return areaFollows(coord, who, from!.scope ?? who.scope, actorIsSuperAdmin, a, brgys.items);
+    const r = await areaFollows(coord, who, from!.scope ?? who.scope, actorIsSuperAdmin, a, brgys.items);
+    if (r.done || r.left || !from!.tabs || contactActions(from!.tabs).includes('View')) return r;
+    // They couldn't open contacts until now, so nobody saw that those of an earlier role are still set for them.
+    if (givesContacts(role, who.scope, all, brgys.items, a.scope)) return r;
+    const left = 'They see the emergency contacts that were set for them earlier. Check those under Emergency contacts.';
+    return { done: '', left: actorIsSuperAdmin ? left : ASK_CONTACTS };
   }
   const want = remembered ?? contactsOf(role, who.scope, all, brgys.items),
     next = want && { event_ids: [], centre_ids: [], ...want };
