@@ -158,6 +158,8 @@ export interface BannerFigure {
        ones were out of sight and nothing showed it. */
     @media (max-width: 600px) {
       .board .btext p:not(.asks), .banner .stack > p { display: none; }
+      /* Without a button in it, the row kept for one was an empty strip under the title (26 Dec 2026). */
+      .board.steady .bact:empty { display: none; }
       /* The title stands beside its icon here too; the icon had a line of its own on every phone. */
       .banner { --title: 12rem; }
       .bfigs { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
