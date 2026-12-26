@@ -223,7 +223,7 @@ interface Row extends BarangayFacts {
       .ppl { display: none; }
     }
     .scrim { position: fixed; inset: 0; z-index: 40; background: var(--brand-veil); }
-    .panel { position: fixed; z-index: 41; top: 0; right: 0; bottom: 0; box-sizing: border-box; width: min(27.5rem, 100vw); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-5); background: var(--white); box-shadow: var(--shadow-lift); font-size: var(--fs-sm); color: var(--slate); }
+    .panel { position: fixed; z-index: 41; top: 0; right: 0; bottom: 0; box-sizing: border-box; width: min(27.5rem, 100%); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-5); background: var(--white); box-shadow: var(--shadow-lift); font-size: var(--fs-sm); color: var(--slate); }
     .panel > * { flex-shrink: 0; }
     .panel p { margin: 0; }
     .panel b { font-weight: 500; color: var(--ink); }

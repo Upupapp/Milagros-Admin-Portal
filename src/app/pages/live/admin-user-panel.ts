@@ -274,7 +274,7 @@ const emptyLists = (needs: readonly DomainSpec[]) =>
     `
     :host { display: contents; }
     .scrim { position: fixed; inset: 0; z-index: 39; background: rgb(15 23 42 / 0.28); }
-    .panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; display: flex; flex-direction: column; width: min(440px, 100vw); background: var(--white); box-shadow: var(--shadow-lift); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+    .panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; display: flex; flex-direction: column; width: min(440px, 100%); background: var(--white); box-shadow: var(--shadow-lift); font-size: var(--fs-sm); overflow-wrap: anywhere; }
     .top { flex: none; display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-bottom: 1px solid var(--line); }
     .who { display: flex; align-items: flex-start; gap: var(--s-3); }
     .av { flex: none; width: var(--ctl-lg); height: var(--ctl-lg); border-radius: 50%; display: grid; place-items: center; background: var(--brand-100); color: var(--brand-700); font-size: var(--fs-md); font-weight: 600; }

@@ -1052,14 +1052,14 @@ label.field > .req-mark {
 /* FE-01 board banners: the second action is an outline on the green ("Export", "Receive stock"). */
 .banner .btn.ghost {
   border-color: var(--on-brand-line);
-  background: var(--on-brand-soft);
+  background: var(--brand-700);
   color: var(--white);
   font-weight: 500;
 }
 @media (hover: hover) and (pointer: fine) {
   .banner .btn.ghost:hover {
     border-color: var(--on-brand-edge);
-    background: var(--on-brand-chip);
+    background: var(--brand-800);
     box-shadow: none;
   }
 }
