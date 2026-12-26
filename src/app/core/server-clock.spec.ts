@@ -91,6 +91,32 @@ describe('now, by the server’s clock', () => {
       expect(clock.today()).toBe('2026-12-27');
     });
 
+    // Practice run, 26 Dec 2026: two days fast, "Last 7 days" ended on 28 Dec, and use-first stock went by that day too.
+    it('about now, for the last 7 days and what has expired, is the server’s too, also when only the Date header says it', () => {
+      const wrong = at('2026-12-28T02:00:00Z'),
+        right = at('2026-12-26T02:00:00Z');
+      vi.setSystemTime(wrong);
+      const clock = new ServerClock();
+      expect(clock.near()).toBe(wrong);
+      clock.learn({ items: [] }, wrong, wrong, 'Sat, 26 Dec 2026 02:00:00 GMT');
+      expect(clock.near()).toBe(right);
+      expect(clock.near(wrong - 60_000)).toBe(right - 60_000);
+      // A time that is sent still waits for an answer that gives one.
+      expect(clock.now()).toBe(wrong);
+      clock.learn(says('2026-12-26T02:00:00Z'), wrong, wrong);
+      expect([clock.near(), clock.now()]).toEqual([right, right]);
+    });
+
+    it('a list worked out with it is not worked out again each time an answer comes in', () => {
+      const clock = new ServerClock();
+      let times = 0;
+      const list = computed(() => ++times && clock.near());
+      list();
+      clock.learn(says('2026-12-24T10:05:00Z'), here);
+      list();
+      expect(times).toBe(1);
+    });
+
     it('takes it from the Date header of a signed-in read when the answer gives no time; the time that is sent does not go by it', async () => {
       const wrong = at('2026-12-24T02:00:00Z');
       vi.setSystemTime(wrong);
