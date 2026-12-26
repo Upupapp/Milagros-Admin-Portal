@@ -169,14 +169,12 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
               <span class="lrow">Title<span class="req-mark" aria-hidden="true">*</span><span class="count">{{ title().length }}/120</span></span>
               <input type="text" aria-required="true" maxlength="120" placeholder="Such as: Water interruption on Friday" [value]="title()" (input)="title.set($any($event.target).value)" />
             </label>
-            <label class="field grow">
+            <label class="field">
               <span class="lrow">Message<span class="req-mark" aria-hidden="true">*</span><span class="count">{{ body().length }}/1000</span></span>
-              <textarea rows="8" aria-required="true" maxlength="1000" placeholder="What residents need to know, and what to do." [value]="body()" (input)="body.set($any($event.target).value)"></textarea>
+              <textarea rows="4" aria-required="true" maxlength="1000" placeholder="What residents need to know, and what to do." [value]="body()" (input)="body.set($any($event.target).value)"></textarea>
             </label>
             <p class="muted small">The phone alert shows the title and message as written here. An active template for this kind of notice can change the wording.</p>
-          </div>
-          <div class="col">
-            <h3 class="ph"><span class="pn">2</span>Where it shows in the app</h3>
+            <h3 class="ph sep"><span class="pn">2</span>Where it shows in the app</h3>
             <div class="tiles" role="group" aria-label="Shown under">
               @for (c of tiles; track c.key) {
                 <button type="button" class="tile" [class.on]="cat() === c.key" [attr.aria-pressed]="cat() === c.key" (click)="cat.set(c.key)">
@@ -192,18 +190,19 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
                 <button type="button" class="warn" [class.on]="level() === 'warning'" [attr.aria-pressed]="level() === 'warning'" (click)="level.set('warning')">Warning</button>
               </div>
             </div>
-            <h3 class="ph sep"><span class="pn">3</span>Who and when</h3>
-            <div class="segbar fill" role="group" aria-label="Who gets it">
-              <button type="button" [class.on]="whole()" [attr.aria-pressed]="whole()" (click)="whole.set(true)">Whole LGU</button>
-              <button type="button" [class.on]="!whole()" [attr.aria-pressed]="!whole()" (click)="whole.set(false)">Choose barangays</button>
+          </div>
+          <div class="col">
+            <h3 class="ph"><span class="pn">3</span>Who and when</h3>
+            <span class="kl" id="who-l">Who gets it</span>
+            <div class="chips" role="group" aria-labelledby="who-l">
+              <button type="button" class="bchip all" [class.on]="whole()" [attr.aria-pressed]="whole()" (click)="everyone()">Whole LGU</button>
+              @for (b of barangays; track b) {
+                <button type="button" class="bchip" [class.on]="!whole() && chosen().includes(b)" [attr.aria-pressed]="!whole() && chosen().includes(b)" (click)="pick(b)">{{ b }}</button>
+              }
             </div>
-            @if (!whole()) {
-              <div class="chips" role="group" aria-label="Barangays">
-                @for (b of barangays; track b) { <button type="button" class="bchip" [class.on]="chosen().includes(b)" [attr.aria-pressed]="chosen().includes(b)" (click)="flip(b)">{{ b }}</button> }
-              </div>
-              <span class="muted small">{{ chosen().length ? chosen().length + ' of ' + barangays.length + ' barangays chosen' : 'Tap the barangays that should get it.' }}</span>
-            }
-            <div class="segbar fill" role="group" aria-label="When">
+            <span class="muted small">{{ whole() ? 'All ' + barangays.length + ' barangays. Tap barangays to send to only those.' : chosen().length ? chosen().length + ' of ' + barangays.length + ' barangays chosen' : 'Tap the barangays that should get it, or Whole LGU.' }}</span>
+            <span class="kl" id="when-l">When</span>
+            <div class="segbar fill" role="group" aria-labelledby="when-l">
               <button type="button" [class.on]="now()" [attr.aria-pressed]="now()" (click)="now.set(true)">Send now</button>
               <button type="button" [class.on]="!now()" [attr.aria-pressed]="!now()" (click)="now.set(false)">Set a time</button>
             </div>
@@ -277,7 +276,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     .ph.sep { margin-top: var(--s-1); padding-top: var(--s-3); border-top: 1px dashed var(--line); }
     .pn { display: grid; place-items: center; width: var(--s-6); height: var(--s-6); border-radius: 50%; background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-xs); font-weight: 600; }
     .lrow { display: flex; align-items: baseline; gap: var(--s-0); } .count { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); }
-    .field.grow { flex: 1 1 auto; } .field.grow textarea { flex: 1 1 auto; min-height: 12rem; }
+    .field textarea { min-height: 6rem; }
     .tiles { display: flex; flex-direction: column; gap: var(--s-1); }
     .tile { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--white); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
     .tile:hover { border-color: var(--brand-300); }
@@ -288,9 +287,10 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     .kind { display: flex; align-items: center; gap: var(--s-3); } .kl { font-size: var(--fs-sm); font-weight: 500; }
     .segbar.fill { display: flex; flex-wrap: nowrap; } .segbar.fill > button { flex: 1 1 0; justify-content: center; }
     .segbar > button.warn.on { background: var(--gold); border-color: var(--gold); color: var(--ink); }
-    .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); max-height: 9rem; overflow: auto; }
+    .chips { display: flex; flex-wrap: wrap; gap: var(--s-1); }
     .bchip { min-height: var(--ctl-sm); padding: 0 var(--s-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
     .bchip.on { background: var(--brand); border-color: var(--brand); color: var(--white); }
+    .bchip.all { font-weight: 500; }
     .send { margin-top: auto; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-50); }
     .send p { margin: 0; } .send .btn { justify-content: center; }
     .sum { display: flex; align-items: flex-start; gap: var(--s-2); color: var(--brand-700); font-weight: 500; } .sum app-icon { flex: none; margin-top: var(--s-0); }
@@ -472,6 +472,18 @@ export class LiveBroadcasts {
     if (ph === 'Sent') return 100;
     if (ph === 'Sending') return Math.max(2, b.progress?.percent ?? 0);
     return 0;
+  }
+  /** Whole LGU: every barangay, and any barangays picked are cleared. */
+  protected everyone() {
+    this.whole.set(true);
+    this.chosen.set([]);
+  }
+  /** A barangay chip: from Whole LGU it starts a list of only that barangay; otherwise it adds or removes it. */
+  protected pick(b: string) {
+    if (this.whole()) {
+      this.whole.set(false);
+      this.chosen.set([b]);
+    } else this.flip(b);
   }
   protected flip(b: string) {
     this.chosen.update((all) => (all.includes(b) ? all.filter((x) => x !== b) : [...all, b]));
