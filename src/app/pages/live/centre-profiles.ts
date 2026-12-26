@@ -78,11 +78,13 @@ import { plural } from '../../core/overview';
 import {
   ONLY_APPROVER_NOTE,
   OPENING_PLANS,
+  centreAttentionText,
   centreStopText,
   openingPlanFor,
   openingPlanProblem,
   readinessActionLabel,
   readinessReasonLabel,
+  sendNotes,
   sendProblems,
   shutReasons,
 } from '../../core/centre-readiness-copy';
@@ -2151,9 +2153,13 @@ export class LiveCentreProfiles {
    * EC-4: what the server would refuse this for, by name, as the ticks are now. Sending saves a draft first, which ends the
    * approval the center has, so a refusal then left it with none.
    */
-  readonly sendStops = computed(() =>
-    sendProblems(this.readiness()?.basis, { centre_limit: this.sendLimit()?.limit ?? null, rooms: this.sendFacts() }),
-  );
+  readonly sendStops = computed(() => sendProblems(this.readiness()?.basis, this.sendCentre(), !this.needsAreNotes()));
+  /** S6 (26 Dec 2026): people inside who need another room no longer stop the sending; they are named all the same. */
+  readonly sendPeople = computed(() => (this.needsAreNotes() ? sendNotes(this.readiness()?.basis, this.sendCentre()) : []));
+  private readonly needsAreNotes = computed(() => Array.isArray(this.readiness()?.applicability?.attention));
+  private readonly sendCentre = computed(() => ({ centre_limit: this.sendLimit()?.limit ?? null, rooms: this.sendFacts() }));
+  /** Who inside to move or ask, while check-in stays open. */
+  readonly attention = computed(() => centreAttentionText(this.readiness()));
   /** The rooms as they are sent: limits and access from Setup, and the two ticks. */
   private readonly sendFacts = computed(() =>
     this.sendRooms().map((x) => ({

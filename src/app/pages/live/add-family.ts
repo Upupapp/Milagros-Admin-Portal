@@ -167,8 +167,12 @@ export class AddFamily {
       all = BARANGAYS.map((b) => b.name).sort((a, b) => a.localeCompare(b));
     return scope === 'lgu' ? all : all.filter((b) => (scope as string[]).includes(b));
   })();
-  /** A member is added to the household record, under that page's own access. */
-  readonly canAddOthers = computed(() => can(this.access.current(), 'residents', 'Households', 'Edit'));
+  /** Whoever works the check-in desk adds the whole family (S2, decided 26 Dec 2026); so does whoever edits Households. */
+  readonly canAddOthers = computed(() => {
+    const p = this.access.current(),
+      desk = ['Register evacuees', 'Manage evacuation', 'View evacuee needs'].every((a) => can(p, 'sakuna', 'Evacuee monitoring', a));
+    return desk || can(p, 'residents', 'Households', 'Edit');
+  });
   private readonly typed = signal<Partial<Person>>({});
   readonly head = computed<Person>(() => {
     const q = this.searched().trim(),

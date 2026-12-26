@@ -205,12 +205,9 @@ function needsNotRecorded(the: 'the' | 'The', unmet: readonly UnmetNeed[]): stri
   const names = [...new Set(unmet.filter((u) => u.need === 'unknown').flatMap((u) => u.names))];
   return the + ' medical, walking or help needs of ' + (someOf(names) || 'someone inside') + ' are not recorded.';
 }
-/** What stops check-in at an approved center, who it is about and what opens it again; '' when nothing does. */
-export function centreStopText(v: Seen): string {
-  if (!centreStop(v)) return '';
-  const why = shutReasons(v),
-    facts = v?.declaration?.material,
-    unmet = unmetNeeds(v?.basis, facts),
+/** Who inside needs a room that can help, or has needs to record, and what to do about it, named from the codes in `why`. */
+function needsLines(v: Seen, why: readonly string[]): string[] {
+  const unmet = unmetNeeds(v?.basis, v?.declaration?.material),
     say: string[] = [];
   if (why.some((r) => STOPS[r] === 'support')) {
     // Someone from an office this person can't see is never named (ROOM_SUPPORT_REVIEW_REQUIRED).
@@ -226,6 +223,24 @@ export function centreStopText(v: Seen): string {
     );
   }
   if (why.includes('PERSON_NEEDS_UNKNOWN')) say.push(needsNotRecorded('the', unmet) + ' Record them in Household vulnerability.');
+  return say;
+}
+/**
+ * S6 (decided 26 Dec 2026): one person's need no longer closes the door for every next family. The center stays open, and
+ * whoever looks at it is told whom to move; '' when nobody needs it, or from an older server.
+ */
+export function centreAttentionText(v: Seen): string {
+  if (v?.declaration?.state !== 'approved') return '';
+  const say = needsLines(v, v.applicability?.attention ?? []);
+  if (!say.length) return '';
+  return (v.applicability?.available ? 'Check-in stays open, but ' : 'Someone inside needs attention: ') + say.join(' Also: ');
+}
+/** What stops check-in at an approved center, who it is about and what opens it again; '' when nothing does. */
+export function centreStopText(v: Seen): string {
+  if (!centreStop(v)) return '';
+  const why = shutReasons(v),
+    facts = v?.declaration?.material,
+    say = needsLines(v, why);
   if (why.some((r) => STOPS[r] === 'limit')) {
     const over = overLimits(v?.basis, facts).join(' ') || 'more people are inside than a limit allows.';
     say.push(over + ' Move some of them to another center.');
@@ -234,9 +249,17 @@ export function centreStopText(v: Seen): string {
 }
 /**
  * EC-4: what the server would refuse a center for, seen before it is sent: sending saves a draft first, which ends the
- * approval the center has. `facts` is what is about to be sent.
+ * approval the center has. `facts` is what is about to be sent. What people inside need is a refusal only from an older server
+ * (S6, 26 Dec 2026): with `needsStop` false it isn't listed here but in `sendNotes`.
  */
-export function sendProblems(basis: RBasis | null | undefined, facts: CentreFacts): string[] {
+export function sendProblems(basis: RBasis | null | undefined, facts: CentreFacts, needsStop = true): string[] {
+  return [
+    ...(needsStop ? sendNotes(basis, facts) : []),
+    ...overLimits(basis, facts).map((x) => x + ' Move some of them, or correct the limit in Setup.'),
+  ];
+}
+/** Who inside needs help their room isn't ticked for, or has needs to record, as it is about to be sent. */
+export function sendNotes(basis: RBasis | null | undefined, facts: CentreFacts): string[] {
   const unmet = unmetNeeds(basis, facts);
   const lines = unmet
     .filter((u) => u.need !== 'unknown')
@@ -248,7 +271,7 @@ export function sendProblems(basis: RBasis | null | undefined, facts: CentreFact
     });
   if (unmet.some((u) => u.need === 'unknown'))
     lines.push(needsNotRecorded('The', unmet) + ' Record them in Household vulnerability first.');
-  return [...lines, ...overLimits(basis, facts).map((x) => x + ' Move some of them, or correct the limit in Setup.')];
+  return lines;
 }
 
 /** How a readiness declaration treats the opening count (the server's `opening.intent`). */

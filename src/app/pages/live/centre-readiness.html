@@ -26,7 +26,7 @@
 @if(d.actor.viewing_as){<p class="note" role="status">Viewing as another person: saving is off.</p>}
 <dl class="tiles"><div><dt>Declaration state</dt><dd>{{stateLabel(d.declaration?.state)}}</dd></div><div><dt>In effect now</dt><dd>{{d.applicability.available?'Yes':'No'}}</dd></div><div><dt>Opening count</dt><dd>{{openingCount(d)}}</dd></div></dl>
 <p class="warnbox">{{executionCopy(d.applicability.physical_execution,presentNow(d))}}</p>
-@if(d.applicability.reasons.length){<div><h3 class="why">Why</h3><ul class="whylist">@for(reason of d.applicability.reasons;track reason){<li>{{why(reason,d)}}</li>}</ul></div>}
+@if(d.applicability.reasons.length){<div><h3 class="why">Why</h3><ul class="whylist">@for(reason of d.applicability.reasons;track reason){<li>{{why(reason,d)}}</li>}</ul></div>}@if(attention();as a){<p class="note warn" role="status">{{a}}</p>}
 @if(receipt();as r){<p class="fine" role="status">Just recorded: {{actionLabel(r.kind)}} · {{when(r.recorded_at)}}</p>}
 <button class="btn" type="button" [disabled]="busy()||writing()||!!latest()" (click)="open(d.centre.id,true)" title="Your input is kept. Using the new details clears your checks.">Compare latest center details</button>
 @if(latest();as next){<p role="alert">Newer center details are on record.</p><button class="btn" type="button" [disabled]="writing()||!!pending()" (click)="adopt()">Use the current details and review again</button>}

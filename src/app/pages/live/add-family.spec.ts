@@ -7,17 +7,20 @@ import { ResidentsApi } from '../../core/residents-api';
 import { until } from '../../../testing/until';
 import { AddFamily, AddedFamily } from './add-family';
 
-const staff = (actions: string[], scope = ['Bacolod']): Person =>
+const staff = (actions: string[], scope = ['Bacolod'], desk: string[] = []): Person =>
   ({
     id: 'staff',
     name: 'Sample staff',
     role: 'Staff',
     superAdmin: false,
     scope,
-    tabs: { residents: { subs: ['households', 'resident-registry'], items: { Households: actions } } },
+    tabs: {
+      residents: { subs: ['households', 'resident-registry'], items: { Households: actions } },
+      sakuna: { subs: ['evacuee-monitoring'], items: { 'Evacuee monitoring': desk } },
+    },
   }) as Person;
 
-function open(actions = ['View', 'Edit'], scope?: string[], centre = '') {
+function open(actions = ['View', 'Edit'], scope?: string[], centre = '', desk: string[] = []) {
   const registry = { addResident: vi.fn(async (_: unknown) => ({ id: 'account', resident_no: 'MM-RES-2026-0031' })) },
     residents = {
       resident: vi.fn(async () => ({ householdId: 'household' })),
@@ -27,7 +30,7 @@ function open(actions = ['View', 'Edit'], scope?: string[], centre = '') {
   TestBed.configureTestingModule({
     imports: [AddFamily],
     providers: [
-      { provide: AccessService, useValue: { current: signal(staff(actions, scope)), mode: 'api' } },
+      { provide: AccessService, useValue: { current: signal(staff(actions, scope, desk)), mode: 'api' } },
       { provide: RegistryApi, useValue: registry },
       { provide: ResidentsApi, useValue: residents },
     ],
@@ -297,6 +300,12 @@ describe('Add family from the check-in page (Kim, 16 Dec 2026)', () => {
     registry.addResident.mockRejectedValueOnce(new ApiError(502, 'BAD_GATEWAY', 'x'));
     await page.save();
     expect(page.problem()).toContain('Ana Sample may have been added. Close this and search for them');
+  });
+
+  it('whoever works the check-in desk adds the whole family, without any right on Residents (26 Dec 2026)', () => {
+    const { el } = open([], undefined, '', ['View', 'Register evacuees', 'Manage evacuation', 'View evacuee needs']);
+    expect(el.textContent).toContain('Others with them');
+    expect(el.textContent).not.toContain('Your access adds the family head only.');
   });
 
   it('without Edit on Households it adds the head only, and says who adds the others', () => {

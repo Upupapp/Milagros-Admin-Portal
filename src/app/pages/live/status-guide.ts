@@ -184,7 +184,7 @@ export const STATUS_KINDS: StatusKind[] = [
       { when: 'If the account is closed', words: ['Blocked'] },
     ],
     know: [
-      'The app’s Menu says Unverified while staff still have to check an ID. Look in the verification queue before you ask for an ID again.',
+      'An app that isn’t updated yet says Unverified in the Menu while staff still have to check an ID. Look in the verification queue before you ask for an ID again.',
       'Asking for documents and assistance needs a verified account. Reporting an emergency does not.',
       'There is no appeal. The resident corrects what was wrong and sends the ID again.',
     ],
@@ -195,16 +195,16 @@ export const STATUS_KINDS: StatusKind[] = [
         'The resident',
         'sends a photo of an ID and of their face in the app.',
       ),
-      // The app's Menu knows only Verified, Rejected, Revoked and Unverified (milagros_masbate_drawer.dart).
+      // Until 26 Dec 2026 the app's Menu knew only Verified, Rejected, Revoked and Unverified (milagros_masbate_drawer.dart).
       row('Pending Review', 'They sent their ID for the first time.', 'Staff', 'check it in the verification queue.', {
-        app: 'Pending Review, but Unverified in the Menu',
+        app: 'Pending Review. An app that isn’t updated yet says Unverified in the Menu',
       }),
       // An account that waits for an answer is Rejected on the server (verification/service.ts); only the ID page says more.
       row('Info requested', 'Staff need something more before they decide.', 'The resident', 'answers in the app.', {
         app: 'More info needed. An app that isn’t updated yet says Rejected in the Menu, Profile and Settings',
       }),
       row('Resubmitted', 'They sent the ID again, or answered the question.', 'Staff', 'check it again.', {
-        app: 'Resubmitted, but Unverified in the Menu',
+        app: 'Resubmitted. An app that isn’t updated yet says Unverified in the Menu',
       }),
       row('Verified', 'The ID was accepted (Approved in the queue). They can ask for documents and assistance.', NOBODY, FINISHED),
       row('Rejected', 'The ID was not accepted. The app shows what to correct.', 'The resident', 'sends it again.'),

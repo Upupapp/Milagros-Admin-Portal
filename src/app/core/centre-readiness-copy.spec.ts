@@ -4,6 +4,8 @@ import {
   readinessActionLabel,
   readinessReasonLabel,
   readinessStateLabel,
+  centreAttentionText,
+  sendNotes,
   sendProblems,
 } from './centre-readiness-copy';
 /** EC-4 (25 Dec 2026): one person's need closed check-in for everyone, with "its approval has lapsed" as the reason. */
@@ -64,6 +66,21 @@ describe('what stops check-in while the approval still holds', () => {
     for (const hidden of [centre(['PERSON_SUPPORT_UNAVAILABLE'], [], { basis: null }), centre(['ROOM_SUPPORT_REVIEW_REQUIRED'], [rosa])])
       expect(centreStopText(hidden)).toContain(stopped + 'someone inside needs help their room can’t give. Move that person');
   });
+  // Decided 26 Dec 2026: one person's need no longer closes the door for every next family.
+  it('from a newer server: says whom to move while check-in stays open, and stops nothing', () => {
+    const rosa = someone('Rosa Sample', { medical: 'required' }),
+      open = (attention?: string[], over = {}) =>
+        centre([], [rosa], { applicability: { available: true, reasons: [], ...(attention && { attention }), ...over } });
+    const v = open(['PERSON_SUPPORT_UNAVAILABLE']);
+    expect(centreStop(v)).toBe('');
+    expect(centreAttentionText(v)).toBe(
+      'Check-in stays open, but Rosa Sample needs medical support, which Court floor doesn’t have. Move that person to a center that can help, or check them out and in again to a room here that can.',
+    );
+    expect(centreAttentionText(open([]))).toBe('');
+    expect(centreAttentionText(open())).toBe('');
+    const shut = open(['PERSON_SUPPORT_UNAVAILABLE'], { available: false, reasons: ['SOURCE_ENDED'] });
+    expect(centreAttentionText(shut)).toContain('Someone inside needs attention: Rosa Sample needs medical support');
+  });
   it('is no such stop when anything else ended the approval too, or when only private details are hidden', () => {
     expect(centreStop(centre(['PERSON_SUPPORT_UNAVAILABLE', 'APPROVED_MATERIAL_CHANGED']))).toBe('');
     expect(centreStopText(centre(['PERSON_SUPPORT_UNAVAILABLE', 'SOURCE_ENDED']))).toBe('');
@@ -88,6 +105,9 @@ describe('what stops check-in while the approval still holds', () => {
     const ready = { centre_limit: null, rooms: [{ ...facts.rooms[0], limit: 5, accessible: 'yes', medical: 'yes' }] } as const;
     expect(sendProblems(basisOf([people[0], people[1], people[3], people[4]]), ready)).toEqual([]);
     expect(sendProblems(null, facts)).toEqual([]);
+    // A newer server refuses it for the limits only; the people are named beside it.
+    expect(sendProblems(basisOf(people), facts, false).join(' ')).not.toContain('needs');
+    expect(sendNotes(basisOf(people), facts).length).toBeGreaterThan(0);
   });
 });
 describe('staff readiness guidance', () => {

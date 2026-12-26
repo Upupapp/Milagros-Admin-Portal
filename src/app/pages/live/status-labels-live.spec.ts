@@ -99,7 +99,7 @@ describe('What each status means', () => {
     expect(found('claim code')).toEqual(['dokyu Ready for pickup', 'tulong Ready for pickup']);
     expect([...new Set(findStatuses('under review').map((x) => x.kind.key))]).toEqual(['dokyu', 'tulong', 'relief', 'incidents']);
     expect(found('no such status')).toEqual([]);
-    // What a resident reads out on the phone (26 Dec 2026): the app's Menu says Unverified also while an ID waits for its check.
+    // What a resident reads out on the phone (26 Dec 2026): an app that isn't updated yet says Unverified also while an ID waits for its check.
     expect(found('unverified')).toEqual(['id Unverified', 'id Pending Review', 'id Resubmitted']);
     expect(found('more info needed')).toEqual(['id Info requested']);
     expect(found('handa nang kunin')).toEqual(['dokyu Ready for pickup', 'tulong Ready for pickup']);
@@ -189,7 +189,9 @@ describe('Settings › Status labels (API mode)', () => {
     expect(words(rows()[3])).toContain('Rejected In the app: Cancelled');
     press('ID checks');
     await settle(() => url().endsWith('?kind=id'));
-    expect(words(rows()[1])).toContain('Pending Review In the app: Pending Review, but Unverified in the Menu');
+    expect(words(rows()[1])).toContain(
+      'Pending Review In the app: Pending Review. An app that isn’t updated yet says Unverified in the Menu',
+    );
     expect(page()).toContain('Look in the verification queue before you ask for an ID again.');
   });
 
