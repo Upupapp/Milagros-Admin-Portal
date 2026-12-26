@@ -405,8 +405,6 @@ export class LivePermissionsPage {
   protected readonly note = signal('');
   /** No answer came to this part, and what is saved couldn't be read either: "Check now" looks again. */
   protected readonly lost = signal<SavePart | null>(null);
-  /** Nothing is changed while it is saved, nor while nobody knows whether it was: "Check now" may put what is saved in its place. */
-  protected readonly busy = computed(() => this.saving() || !!this.lost());
   protected readonly waits = computed(() =>
     [
       this.given().length ? this.given().length + ' to give' : '',
@@ -418,6 +416,11 @@ export class LivePermissionsPage {
       .filter(Boolean)
       .join(', '),
   );
+  /**
+   * Nothing is changed while it is saved, nor while nobody knows whether it was: "Check now" may put what is saved in its
+   * place. Only while there is a bar, as Check now stands in it.
+   */
+  protected readonly busy = computed(() => this.saving() || (!!this.lost() && !!this.waits()));
   /** Why the last save stopped; gone as soon as nothing waits any more. */
   protected readonly problem = linkedSignal({ source: () => !!this.waits(), computation: () => '' });
   protected readonly parts = computed<WaitingPart[]>(() =>

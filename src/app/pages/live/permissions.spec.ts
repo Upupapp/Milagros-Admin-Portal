@@ -734,6 +734,27 @@ describe("one staff member's page", () => {
     expect(puts(GRANTS)).toHaveLength(1);
   });
 
+  it('Offices: no answer for one section is one message with one button, and Check now finds that it was saved', async () => {
+    const { ready, section, page, tick, bar, press, settle, text, router } = await open();
+    await ready();
+    section('Sakuna');
+    tick(page('command-and-response'));
+    await settle(() => bar().includes('offices for Incident reports'));
+    first = (c) => {
+      if (!c.path.startsWith('/staff/command-office-access')) return undefined;
+      if (c.method === 'PUT') held.command = { version: 1, office_ids: [MDRRMO.id], extra: null };
+      return envelope(503, 'UNAVAILABLE');
+    };
+    press('Save');
+    await settle(() => bar().includes("we don't know if it was saved"));
+    expect(bar()).toContain('Saved: what they can do. Not known yet: the offices for Incident reports.');
+    expect(text()).not.toContain("couldn't be read");
+    first = null;
+    press('Check now');
+    await settle(() => router.url.startsWith('/access/admin-users'));
+    expect(puts('/staff/command-office-access/rosa')).toHaveLength(1);
+  });
+
   it('Emergency contacts: read when the tab opens, chosen by name, and saved with the page', async () => {
     gives({ sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View'] } } });
     held = {};

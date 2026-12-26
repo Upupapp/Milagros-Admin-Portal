@@ -425,7 +425,8 @@ export class PersonOffices {
         void this.readOne(key, true);
       },
       look: async () => {
-        const now = await this.readOne(key);
+        // Quietly: when it can't be read either, the page says so once, beside Check now, and not here with a second button.
+        const now = await this.readOne(key, true);
         if (now.state !== 'ok' || !now.held) throw now.error;
         if (sameIds(now.held.office_ids, sent.office_ids) && sameIds(now.held.extra, sent.extra)) {
           this.forget(key);
