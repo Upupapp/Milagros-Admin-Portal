@@ -428,6 +428,14 @@ export class ReliefPhysicalEditor {
       textValid(this.handSource()) &&
       this.handSeen(),
   );
+  /** What the grey "Hand over now" still waits for (26 Dec 2026). With no batch to give, the line at the batch says so. */
+  readonly handWaits = computed(() => {
+    if (this.locked() || this.canHandOver() || !this.handRows().length) return '';
+    if (!this.handRow()) return 'Choose the batch you are handing out.';
+    if (!this.context().recipients.some((r) => r.member_id === this.handRecipient())) return 'Choose the family member who receives it.';
+    if (!this.handSource().trim()) return 'Write the proof, such as a logbook page or form.';
+    return this.handSeen() ? '' : 'Tick the box to say the family is here and you checked who receives it.';
+  });
   /** A batch's expiry for the batch list: "expires 10 Jan 2027", "expiry not recorded" or "does not expire". */
   expiry(r: { expiry_kind: string; expires_on: string | null }) {
     if (r.expiry_kind === 'known' && r.expires_on) return 'expires ' + fmtDate(r.expires_on + 'T00:00:00+08:00');
