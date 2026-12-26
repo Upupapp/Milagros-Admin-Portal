@@ -352,7 +352,14 @@ export class ReliefDecisionEditor {
   readonly decideBlocker = computed(() => {
     const f = this.form();
     if (this.locked()) return '';
-    if (!f.decision) return 'Choose Approve or Decline.';
+    if (!f.decision) {
+      // Only what can be chosen now: it said "Choose Approve or Decline" under a grey Approve (26 Dec 2026).
+      const no = this.appealing() ? '“Keep the decline”' : 'Decline',
+        rest = [this.mayMakeUp() ? '“Make-up pack”' : '', this.mayDecline() ? no : ''].filter(Boolean).join(' or ');
+      if (this.waitingOffered()) return `Put it on the waiting list (the button above)${rest && ', or choose ' + rest}.`;
+      if (this.notYet()) return rest ? `Choose ${rest}.` : 'Nothing can be chosen yet. The reason stands above.';
+      return `Choose ${this.appealing() ? '“Approve on appeal”' : 'Approve'} or ${no}.`;
+    }
     if (f.decision === 'approve' && !this.mayApprove())
       return this.operationEnded()
         ? this.appealing() && this.mayDecline()

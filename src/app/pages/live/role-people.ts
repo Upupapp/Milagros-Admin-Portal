@@ -2,7 +2,7 @@ import { Component, computed, inject, input, linkedSignal, model, output } from 
 import { Router, RouterLink } from '@angular/router';
 import { type Holder, RoleBehind } from '../../core/role-behind';
 import { type GiveTo, RoleGiving } from '../../core/role-give';
-import { people } from '../../core/role-rules';
+import { people, someNames } from '../../core/role-rules';
 import type { RoleRecord } from '../../core/roles-api';
 import { Icon } from '../../core/ui';
 import { BOARD_STYLES } from '../board/board-kit';
@@ -37,7 +37,7 @@ const PAGE_SIZE = 10;
         @if (behind.unread() && mayName()) { <p class="note bad" role="status">Their offices or emergency contacts couldn't be read, so a difference there isn't shown here. <button type="button" class="btn small" (click)="behind.readSetup(role())">Try again</button></p> }
         @if (again().length && mayGive() && !giving.busy()) {
           <div class="strip">
-            <p>Whoever is ticked gets exactly what the role gives now: pages and actions, offices and emergency contacts. What is only theirs goes.</p>
+            <p>Whoever is ticked gets exactly what the role gives now: pages and actions, offices and emergency contacts. What is only theirs goes.@if (bare()) { <b>{{ bare() }}</b> }</p>
             <button type="button" class="btn primary" [disabled]="!ticked().length || unsaved() || behind.comparing()" (click)="giveAgain()">{{ againText() }}</button>
           </div>
         }
@@ -140,6 +140,13 @@ export class RolePeople {
   /** Everyone the role can be given to again. */
   protected readonly again = computed(() => this.holders().filter((h) => h.can));
   protected readonly ticked = computed(() => this.again().filter((h) => this.on(h)));
+  /** Said before, not only afterwards: who covers the whole LGU has no barangay with a role that goes by barangay (26 Dec 2026). */
+  protected readonly bare = computed(() => {
+    const none = this.ticked().filter((h) => h.noBarangay);
+    return none.length
+      ? `${someNames(none.map((h) => h.name))} would then have no barangay and see nothing. Choose their barangays first: press ${none.length === 1 ? 'their' : 'each'} name below.`
+      : '';
+  });
 
   protected readonly lead = computed(() => {
     const n = this.role().holders.length,

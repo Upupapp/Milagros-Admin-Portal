@@ -351,6 +351,8 @@ describe('relief plan 4.3 and 4.5: the allowance and the waiting list', () => {
     const wait = [...decision.querySelectorAll('button')].find((b) => b.textContent!.includes('Put on the waiting list'))!;
     wait.click();
     expect(intents).toEqual([{ kind: 'waiting' }]);
+    // The line under Save names what can be chosen, not the grey Approve (26 Dec 2026).
+    expect(fixture.componentInstance.decideBlocker()).toBe('Put it on the waiting list (the button above), or choose Decline.');
     // Practice run MU.5 (26 Dec 2026): why "Make-up pack" isn't among the choices, once the family had its one.
     const once = "This family already had its make-up pack for this period, so another one isn't open.";
     expect(decision.textContent).not.toContain(once);
@@ -521,6 +523,7 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     fixture.detectChanges();
     expect(pick('approve')!.disabled).toBe(true);
     expect(pick('make_up')).toBeNull();
+    expect(page.decideBlocker()).toBe('Choose “Keep the decline”.');
     expect(el.textContent).toContain(
       'Approve on appeal opens on 2 Jan 2027, this family’s next pack date. It already had its make-up pack for this period, so another one isn’t open.',
     );
@@ -535,6 +538,7 @@ describe('relief plan 4.6 and 4.8: make-up packs and appeals', () => {
     fixture.componentRef.setInput('context', appeal(true));
     fixture.detectChanges();
     expect(el.textContent).toContain('Can’t wait? Choose Make-up pack below.');
+    expect(page.decideBlocker()).toBe('Choose “Make-up pack” or “Keep the decline”.');
     expect(el.querySelector('.appeal')!.textContent).toContain(
       'send a make-up pack for a second approval, or keep the decline with a reason.',
     );
