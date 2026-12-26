@@ -66,9 +66,12 @@ describe('access refresh while signed in (API mode)', () => {
     await access.signInWithPassword('mswdo2@milagros-admin.test', 'demo');
     await harness.navigateByUrl('/tulong/applications');
     expect(router.url).toBe('/tulong/applications');
+    const went = vi.spyOn(router, 'navigate');
     served = withoutTulong();
     await access.refresh();
     await until(() => router.url === '/no-access');
+    // In place of the closed page: Back leads to the page before it, not here again.
+    expect(went).toHaveBeenCalledWith(['/no-access'], expect.objectContaining({ replaceUrl: true }));
     harness.detectChanges();
     const side = Array.from(harness.routeNativeElement!.ownerDocument.body.querySelectorAll('nav.side a.tab')).map((a) =>
       a.textContent!.trim(),

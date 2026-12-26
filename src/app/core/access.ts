@@ -1291,6 +1291,8 @@ export class AccessService {
     const open = isSub ? canOpenSub(this.current(), tab, sub) : canOpenTab(this.current(), tab);
     if (!open)
       void router.navigate(['/no-access'], {
+        // In place of the page that is closed now: Back leads to the one before it, not here again.
+        replaceUrl: true,
         state: refusalState({ tab, sub: isSub ? sub : undefined, url: router.url, changed: true }),
       });
   }

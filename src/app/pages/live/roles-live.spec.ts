@@ -5,6 +5,7 @@ import { routes } from '../../app.routes';
 import { AccessService } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import type { ContentItem } from '../../core/content-api';
+import { Toasts } from '../../core/toast';
 import { envelope, fakeBackend } from '../../../testing/fake-api';
 import { fakeAdmin } from '../../../testing/fake-admin';
 import { permissionCatalog } from '../../../testing/permission-catalog';
@@ -119,6 +120,11 @@ describe('Roles (API mode)', () => {
     return { body, settle, text, names, title, button, press, put };
   }
   const calls = (path: string, method = 'GET') => api.calls.filter((c) => c.path === path && c.method === method);
+  /** What stands in the corner now. */
+  const corner = () =>
+    TestBed.inject(Toasts)
+      .list()
+      .map((t) => t.text);
   const GROUP = 'input[name=role-group]';
 
   it('says nothing about the roles before they were read, and a failed read has Try again (R13)', async () => {
@@ -218,11 +224,57 @@ describe('Roles (API mode)', () => {
     await p.settle(() => p.text().includes('Not saved: Details. The person who holds it keeps what they have now.'));
     p.press('Save role');
     await p.settle(() => !!p.button('Give it to MSWDO Staff 2 now'));
+    // Said beside the button that comes next, never in the corner over it (practice run, 26 Dec 2026).
+    expect(p.body.querySelector('.offer')!.textContent).toContain(
+      'Saved. Whoever gets the role MSWDO staff from now on gets this. MSWDO Staff 2 still has what this role gave before.',
+    );
+    expect(corner()).toEqual([]);
     // Only saving the role gives nobody anything.
     expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(0);
     p.press('Give it to MSWDO Staff 2 now');
     await p.settle(() => p.text().includes('MSWDO Staff 2 has the role MSWDO staff now.'));
     expect(calls('/staff/users/mswdo2/apply-role', 'POST').map((c) => c.body)).toEqual([{ role_key: 'mswdo-staff', expected_version: 1 }]);
+  });
+
+  it('after a save it says that it looks up who still has what the role gave, and offers nothing before it knows (R19)', async () => {
+    // A role with an office of its own to look up: whose damage reports they see.
+    const opens = { sakuna: { subs: ['damage-and-needs'], items: { 'Damage & needs': ['View'] } } };
+    fa.db['roles'][0]['grant'] = structuredClone(opens);
+    holder['person'] = { tabs: structuredClone(opens) };
+    let known = () => {};
+    const read = new Promise<void>((done) => (known = done));
+    api.on(
+      (c) =>
+        c.path === '/staff/damage-office-access' && c.method === 'GET'
+          ? { status: 200, body: { items: [], offices: [], next_cursor: null }, after: read }
+          : undefined,
+      true,
+    );
+    const p = await open('/access/roles?id=mswdo-staff');
+    await p.settle(() => !!p.body.querySelector('select[name=role-scope]'));
+    p.put('select[name=role-scope]', 'lgu');
+    p.press('Save role');
+    await p.settle(() => p.text().includes('from now on gets this. Looking up who still has what it gave before…'));
+    expect(p.button('Choose who')).toBeUndefined();
+    expect(p.button('Give it to MSWDO Staff 2 now')).toBeUndefined();
+    known();
+    await p.settle(() => !!p.button('Give it to MSWDO Staff 2 now'));
+    expect(p.text()).not.toContain('Looking up who still has');
+    expect(corner()).toEqual([]);
+  });
+
+  it('nobody it can be given to after a save: they keep what they have, and there is only OK (R19)', async () => {
+    holder['disabled_at'] = '2026-12-20T02:00:00.000Z';
+    const p = await open('/access/roles?id=mswdo-staff');
+    await p.settle(() => !!p.body.querySelector('select[name=role-scope]'));
+    p.put('select[name=role-scope]', 'lgu');
+    p.press('Save role');
+    await p.settle(() => p.text().includes('from now on gets this. The person who holds it keeps what they have now.'));
+    expect(p.button('Choose who')).toBeUndefined();
+    expect(p.button('Not now')).toBeUndefined();
+    p.press('OK');
+    expect(p.body.querySelector('.offer')).toBeNull();
+    expect(corner()).toEqual([]);
   });
 
   it('someone who was given something by hand is named after a save, and never loses it in one press (R19)', async () => {
@@ -377,6 +429,35 @@ describe('Roles (API mode)', () => {
     p.press('Put it back');
     await p.settle(() => !p.body.querySelector('app-role-changes') && !p.text().includes('See what was changed'));
     expect(calls('/staff/roles/health-staff/reset', 'POST')[0].body).toEqual({ expected_version: 1 });
+    // Nobody holds it, so there is no offer to say it in.
+    expect(corner()).toEqual(['The role Health staff is back to how it came.']);
+  });
+
+  it('back to how it came with someone who holds it: said where they are offered it, not in the corner (R18, R19)', async () => {
+    const role = fa.db['roles'][0] as unknown as Record<string, unknown>;
+    const came = { ...role, scope: 'lgu' };
+    Object.assign(role, {
+      customized_at: '2026-12-12T02:00:00.000Z',
+      shipped: Object.fromEntries(
+        ['title', 'office', 'group', 'level', 'basis', 'listed', 'scope', 'note', 'grant'].map((k) => [k, came[k as keyof typeof came]]),
+      ),
+    });
+    holder['person'] = { tabs: structuredClone(role['grant']) as object };
+    api.on((c) => {
+      if (c.path !== '/staff/roles/mswdo-staff/reset') return undefined;
+      Object.assign(role, { ...(role['shipped'] as object), customized_at: null, shipped: null, version: 2 });
+      return { status: 200, body: role };
+    }, true);
+    const p = await open('/access/roles?id=mswdo-staff');
+    await p.settle(() => p.text().includes('See what was changed'));
+    p.body.querySelector<HTMLButtonElement>('#ch-open')!.click();
+    await p.settle(() => !!p.button('Put back to how it came'));
+    p.press('Put back to how it came');
+    await p.settle(() => !!p.button('Put it back'));
+    p.press('Put it back');
+    await p.settle(() => p.body.querySelector('.offer')?.textContent?.includes('still has what this role gave before') === true);
+    expect(p.body.querySelector('.offer')!.textContent).toContain('The role MSWDO staff is back to how it came. MSWDO Staff 2 still has');
+    expect(corner()).toEqual([]);
   });
 
   it('a link to a role that is not there says so, with the way to all roles (R29)', async () => {
