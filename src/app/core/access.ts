@@ -966,7 +966,8 @@ export class AccessService {
     try {
       await this.loadSelf();
     } catch (e) {
-      this.clear();
+      // A one-time password (26 Dec 2026): this sign-in is good for one thing, choosing their own (`pages/sign-in.ts`).
+      if (!(e instanceof ApiError && e.code === 'PASSWORD_CHANGE_REQUIRED')) this.clear();
       throw e;
     }
     this.endedReason.set(null);
