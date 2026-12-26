@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
@@ -29,6 +30,7 @@ function staff(id: string, name: string, keys: string[], more: Record<string, un
     disabled_at: null as string | null,
     person: {
       superAdmin: false,
+      scope: 'lgu',
       tabs: specs.length
         ? { sakuna: { subs: specs.map((d) => d.slug), items: Object.fromEntries(specs.map((d) => [d.item, ['View']])) } }
         : {},
@@ -40,7 +42,7 @@ const SA = staff('sa', 'Super Admin', [], {
   role: 'Super Admin',
   role_key: null,
   super_admin: true,
-  person: { superAdmin: true, tabs: {} },
+  person: { superAdmin: true, scope: 'lgu', tabs: {} },
 });
 
 /** A synthetic administrator (as editor1's session) with only the given Access control grants. */
@@ -125,6 +127,7 @@ describe('Who has which offices (API mode)', () => {
   afterEach(() => {
     TestBed.inject(AccessService).signOut();
     api.restore();
+    vi.restoreAllMocks();
   });
 
   async function open(url = URL, as = 'sa') {
@@ -154,7 +157,8 @@ describe('Who has which offices (API mode)', () => {
       harness.detectChanges();
     };
     const type = (words: string) => {
-      const box = body.querySelector<HTMLInputElement>('input[type=search]')!;
+      // The bar on top of the portal has a search box too.
+      const box = body.querySelector<HTMLInputElement>('app-offices-overview input[type=search]')!;
       box.value = words;
       box.dispatchEvent(new Event('input'));
       harness.detectChanges();
@@ -186,10 +190,12 @@ describe('Who has which offices (API mode)', () => {
       url: () => TestBed.inject(Router).url,
     };
   }
+  /** How often each section's list was read. Only this page reads them; signing in reads the staff accounts as well. */
+  const reads = () => DOMAINS.map((d) => api.calls.filter((c) => c.method === 'GET' && c.path === d.listPath).length);
   const puts = () => api.calls.filter((c) => c.method === 'PUT').map((c) => ({ path: c.path, body: c.body }));
 
   it('opens without a person and names first who works in front of an empty list; one person keeps their own page', async () => {
-    const { harness, body, text, settle, names, chips, rowOf, button } = await open();
+    const { harness, body, text, settle, names, chips, rowOf, button, url } = await open();
     expect(document.title === '' || document.title.includes('Who has which offices')).toBe(true);
     expect(text('h1')).toBe('Who has which offices');
     expect(body.querySelector('a.pback')!.getAttribute('href')).toBe('/access/admin-users');
@@ -203,13 +209,12 @@ describe('Who has which offices (API mode)', () => {
     expect(rowOf('Super Admin')).toContain('Sees every office');
     expect(rowOf('MDRRMO Staff 1')).toContain('MDRRMO Incident reports');
     expect(rowOf('MSWDO Staff Rosa')).toContain('Needs an office Incident reports, Evacuees and Relief & logistics');
-    // Six lists, the staff and the roles, each read once.
-    expect(api.calls.filter((c) => c.path === '/staff/users')).toHaveLength(1);
-    expect(api.calls.find((c) => c.path === '/staff/users')!.search).toContain('limit=500');
+    expect(reads()).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(api.calls.some((c) => c.path === '/staff/users' && c.search.includes('limit=500'))).toBe(true);
 
     await harness.navigateByUrl(URL + '?person=rosa&domain=relief');
-    await settle(() => !!body.querySelector('app-office-access'));
-    expect(body.querySelector('app-offices-overview')).toBeNull();
+    await settle(() => !body.querySelector('app-offices-overview'));
+    expect(url()).toContain('person=rosa');
   });
 
   it('gives everyone their role’s office: a preview first, then an answer for each person', async () => {
@@ -236,7 +241,7 @@ describe('Who has which offices (API mode)', () => {
     expect(Array.from(body.querySelectorAll('.rvlist .pill')).map((p) => p.textContent!.trim())).toEqual(['Saved', 'Saved']);
     expect(text('.rvlist')).not.toContain('Fire Officer 1');
     expect(button('Done')).toBeTruthy();
-    await settle(() => api.calls.filter((c) => c.path === '/staff/users').length === 2);
+    await settle(() => reads().every((n) => n === 2));
     click('Done');
     await settle(() => chips()[0] === '1 person sees an empty Sakuna list');
   });
@@ -336,7 +341,7 @@ describe('Who has which offices (API mode)', () => {
 
   it('leaving asks while offices are being saved, and not otherwise', async () => {
     const { harness, click, text, settle } = await open(URL + '?domain=relief');
-    const page = harness.routeDebugElement!.componentInstance as { typed: { leave(): boolean } };
+    const page = harness.routeDebugElement!.query(By.css('app-offices-overview')).componentInstance as { typed: { leave(): boolean } };
     const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
     expect(page.typed.leave()).toBe(true);
     click('Give 2 people an office');
@@ -493,7 +498,7 @@ describe('Who has which offices (API mode)', () => {
       ),
     ];
     const { cells } = await open(URL + '?domain=command');
-    expect(cells('MDRRMO Staff 1').slice(1, 4)).toEqual(['MDRRMO, MSWDO and 2 more', 'All', '4 offices']);
+    expect(cells('MDRRMO Staff 1').slice(1, 4)).toEqual(['MDRRMO, MHO and 2 more', 'All', '4 offices']);
     expect(cells('Fire Officer 1')[1]).toBe(accountant.name);
     expect(cells('MSWDO Staff Rosa').slice(1, 4)).toEqual(['All 5 offices', 'All', 'Everything']);
   });

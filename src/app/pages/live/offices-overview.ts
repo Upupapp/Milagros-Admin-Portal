@@ -257,12 +257,13 @@ export class OfficesOverviewPage {
   private epoch = 0;
   private controller: AbortController | null = null;
 
-  protected readonly here = computed(() => domainSpec(this.section()) ?? null);
+  /** The chosen section. Never call it `here`: the leave guard asks a page's `here` about an address (`core/typed-work.ts`). */
+  protected readonly chosen = computed(() => domainSpec(this.section()) ?? null);
   protected readonly ready = computed(() => this.staff() !== null);
   /** The list with its choices is on the page: not the preview, and not somebody who may not see it. */
   protected readonly lists = computed(() => this.gate() === 'ok' && this.ready() && !this.review());
   protected readonly heading = computed(
-    () => (this.view() === 'people' ? 'Staff' : 'Offices') + (this.here() ? ' in ' + this.here()!.label : ''),
+    () => (this.view() === 'people' ? 'Staff' : 'Offices') + (this.chosen() ? ' in ' + this.chosen()!.label : ''),
   );
   protected readonly offices = computed<Ref[]>(() => {
     const all = new Map<string, Ref>();
@@ -334,7 +335,7 @@ export class OfficesOverviewPage {
   /** All of them: said in place of the list, and why. */
   protected readonly cantRead = computed(() => {
     const all = this.unread();
-    return all.length ? (this.here()?.label ?? 'The offices') + " couldn't be read. " + (this.reads()[all[0].key]?.why ?? '') : '';
+    return all.length ? (this.chosen()?.label ?? 'The offices') + " couldn't be read. " + (this.reads()[all[0].key]?.why ?? '') : '';
   });
   /** What is on the page is older for these, because reading them again failed. */
   protected readonly old = computed(() => {
@@ -359,7 +360,7 @@ export class OfficesOverviewPage {
   });
   /** The quick choices with their numbers, the same ones in both views. Each lists exactly as many as it says. */
   protected readonly quick = computed<Quick[]>(() => {
-    const here = this.here(),
+    const here = this.chosen(),
       people = this.view() === 'people',
       office = this.officeOn(),
       count = (show: Show, of = '') => this.scoped().filter((p) => isShown(p, show, of)).length,
@@ -395,7 +396,7 @@ export class OfficesOverviewPage {
   /** In place of the first choice when nobody works in front of an empty list. Never said while a part couldn't be read. */
   protected readonly fine = computed(() => {
     if (!this.cols().length || this.unread().length || this.need().n) return '';
-    const here = this.here()?.label;
+    const here = this.chosen()?.label;
     return this.scoped().some((p) => p.cells.some((c) => c.state === 'has' || c.state === 'by-role'))
       ? 'Nobody needs an office' + (here ? ' in ' + here : '')
       : `Only the Super Admin can open ${here ?? 'these sections'} now`;
@@ -433,12 +434,12 @@ export class OfficesOverviewPage {
   protected readonly rest = computed(() => {
     const n = this.scoped().length - this.list().length;
     return n > 0 && !this.unread().length && this.show() === 'open' && !this.officeOn() && !this.q().trim()
-      ? `${n === 1 ? 'One other person' : `The other ${num(n)}`} can't open ${this.here()?.label ?? 'any of these sections'}. Search finds them too.`
+      ? `${n === 1 ? 'One other person' : `The other ${num(n)}`} can't open ${this.chosen()?.label ?? 'any of these sections'}. Search finds them too.`
       : '';
   });
   /** The rows of this page, in the words they are shown with. */
   protected readonly rows = computed(() => {
-    const here = this.here();
+    const here = this.chosen();
     return pageOf(this.list(), this.page(), PAGE).rows.map((p) => {
       const every = p.who.super_admin && !p.who.disabled_at;
       return {
@@ -459,7 +460,7 @@ export class OfficesOverviewPage {
   protected readonly acts = computed(() => this.rows().some((r) => r.give || r.me));
   /** What is set beside the offices in the chosen section: disasters, receiving centers or warehouses. */
   protected readonly beside = computed(() => {
-    const extra = this.here()?.extra;
+    const extra = this.chosen()?.extra;
     return extra ? BESIDE[extra] : '';
   });
 
@@ -490,7 +491,7 @@ export class OfficesOverviewPage {
             who: some,
             more: l.who.length - some.length,
             only: l.in.length === 1 ? l.in[0].key : '',
-            where: this.here() ? '' : this.sectionWords(l.in),
+            where: this.chosen() ? '' : this.sectionWords(l.in),
             tone: l.who.length ? '' : nobody ? 'need' : 'quiet',
           };
         }),
@@ -519,7 +520,7 @@ export class OfficesOverviewPage {
   );
   /** What an empty list says, and what to do next. */
   protected readonly nothing = computed(() => {
-    const here = this.here() ? ' in ' + this.here()!.label : '',
+    const here = this.chosen() ? ' in ' + this.chosen()!.label : '',
       office = this.officeOn();
     if (this.view() === 'offices')
       return !this.offices().length
@@ -550,7 +551,7 @@ export class OfficesOverviewPage {
   protected readonly saveCount = computed(() => peopleIn(this.toSave()));
   protected readonly reviewTitle = computed(() => {
     const all = this.review() ?? [],
-      here = this.here();
+      here = this.chosen();
     return 'Give ' + (all.length === 1 ? all[0].who.name : num(all.length) + ' people') + ' an office' + (here ? ' in ' + here.label : '');
   });
   /** Where more than an office is chosen, on each person's own page. */
@@ -736,15 +737,19 @@ export class OfficesOverviewPage {
   protected officeWords(ids: readonly string[]): string {
     const all = this.offices();
     if (this.everyOffice(ids)) return `All ${num(all.length)} offices`;
-    return ids.map((id) => all.find((o) => o.id === id)?.name ?? 'an office that is no longer listed').join(', ');
+    return ids
+      .map((id) => all.find((o) => o.id === id)?.name ?? 'an office that is no longer listed')
+      .sort((a, b) => a.localeCompare(b))
+      .join(', ');
   }
-  /** Offices as staff call them, at most three; of more the first two, with the one that is asked for in front. */
+  /** Offices as staff call them, from A to Z with the one that is asked for in front: up to three, of more the first two. */
   private shortWords(ids: readonly string[]): string {
     if (this.everyOffice(ids)) return this.officeWords(ids);
     const on = this.officeOn()?.id,
-      words = [...ids]
-        .sort((a, b) => Number(b === on) - Number(a === on))
-        .map((id) => this.shorts().get(id) ?? 'an office no longer listed');
+      words = ids
+        .map((id) => ({ id, name: this.shorts().get(id) ?? 'an office no longer listed' }))
+        .sort((a, b) => Number(b.id === on) - Number(a.id === on) || a.name.localeCompare(b.name))
+        .map((o) => o.name);
     return words.length > 3 ? `${words.slice(0, 2).join(', ')} and ${num(words.length - 2)} more` : words.join(', ');
   }
   protected sectionWords(sections: readonly DomainSpec[]) {
@@ -851,7 +856,7 @@ export class OfficesOverviewPage {
   /** A press anywhere on a person's row opens their own page, as their name does. */
   protected openRow(e: Event) {
     const to = rowDoubleClickTarget(e.target);
-    if (to && !window.getSelection?.()?.toString()) void this.router.navigateByUrl(to).catch(() => {});
+    if (to && !(window.getSelection?.()?.toString() ?? '').trim()) void this.router.navigateByUrl(to).catch(() => {});
   }
 
   /** The preview, for one person or for everybody in view who needs an office. */
