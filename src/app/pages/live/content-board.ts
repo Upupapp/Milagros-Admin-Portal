@@ -21,7 +21,7 @@ import { PostComments } from './post-comments';
 import { PrivacyTools } from './privacy-tools';
 import { TemplateHelp } from './template-help';
 import { Toasts } from '../../core/toast';
-import { dateTime, fmtDate } from '../../core/dates';
+import { dateTime, fmtDate, shownFrom } from '../../core/dates';
 import { phaseTone, toneOf } from '../../core/status';
 import { searchAsYouType } from '../../core/search-as-you-type';
 import { holdsAll, holdsAny, lineAround, markWords, queryWords, textHas } from '../../core/text-match';
@@ -57,7 +57,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
     <!-- Owner (17 Dec 2026, "tidy up this UI"): Roles has the same green banner as every other page, its New role
          button and count inside it, and the Access control tabs under it (drawn by the banner). -->
     <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [action]="canCreate() ? 'New ' + area.noun : ''" (act)="startNew()">
-      <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
+      @if (readAt()) { <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span> }
       @if (m.link; as l) { <a inBanner class="btn light" [routerLink]="l.to">{{ l.label }}</a> }
     </app-page-frame>
     @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
@@ -113,7 +113,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
               </div>
             }
             @if (locked(x).length) { <p class="muted">You can view this, but your access does not include: {{ locked(x).join(', ') }}.</p> }
-            @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">Nothing to do on this {{ area.noun }} right now.</p> }
+            @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">{{ nothingToDo() }}</p> }
             @if (m.foot) { <p class="muted mfoot">{{ m.foot }}</p> }
           </section>
         } @else if (levelRows().length) {
@@ -125,7 +125,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
     <app-page-frame [tab]="tab" [active]="area.sub" [title]="area.title" [desc]="desc" [live]="true" [pillAfter]="!!area.bannerPill" [action]="canCreate() ? 'New ' + area.noun : privacyTools()?.canRecord() ? 'Record a request' : ''" (act)="canCreate() ? startNew() : privacyTools()?.start()">
       @if (area.bannerPill) { <span inBanner class="pill plain on-brand">{{ area.bannerPill }}</span> }
       <!-- Owner (11 Dec 2026): with no tabs or search, the count goes in the banner instead of a row of its own. -->
-      @if (!area.statuses && !area.search) { <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span> }
+      @if (!area.statuses && !area.search && readAt()) { <span inBanner class="pill plain on-brand bcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span> }
     </app-page-frame>
     @if (notice()) { <div class="did-note" role="status">{{ notice() }}</div> }
     @if (problem()) { <div class="notice bad" role="alert">{{ problem() }}</div> }
@@ -147,7 +147,9 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
           @if (area.search) {
             <label class="search"><app-icon name="search" [size]="16" /><span class="sr-only">Search {{ area.title }}</span><input type="search" [value]="q()" (input)="search.typed($any($event.target).value)" (change)="search.now($any($event.target).value)" (keyup.enter)="search.now($any($event.target).value)" placeholder="Search" /></label>
           }
-          @if (area.localSearch && filtered()) {
+          @if (!readAt()) {
+            <!-- Nothing was read yet, or it could not be: no number, never "0". -->
+          } @else if (area.localSearch && filtered()) {
             <span class="muted tcount">{{ rows().length }} of {{ items().length }} {{ items().length === 1 ? area.noun : plural(area.noun) }}</span>
           } @else {
             <span class="muted tcount">{{ shownCount() }} {{ shownCount() === 1 ? area.noun : plural(area.noun) }}</span>
@@ -157,14 +159,14 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
         @if (area.note) { <p class="muted">{{ area.note }}</p> }
         <app-list-state [loading]="loading()" [error]="error()" [count]="rows().length" [what]="area.title.toLowerCase()" [empty]="filtered() ? 'Nothing matches these filters.' : area.empty" (retry)="load()" />
         @if (rows().length) {
-          <div class="scroll-x"><table style="min-width: 640px"><caption class="sr-only">{{ area.title }}</caption>
+          <div class="scroll-x fit"><table class="as-cards" [style.--thumb]="thumbWidth()"><caption class="sr-only">{{ area.title }}</caption>
             <thead><tr>@if (area.image) { <th class="pic-h">Picture</th> }@for (c of area.columns; track c.label) { <th>{{ c.label }}</th> }@if (hasStatus()) { <th>Status</th> }</tr></thead>
             <tbody>@for (r of rows(); track r.x.id) { @let x = r.x;
               <!-- QA (10 Dec 2026): the whole row opens the record; the name stays the keyboard's button. -->
-              <tr class="rowpick" [class.picked]="x.id === picked()?.id" (click)="pick(x)">
+              <tr class="rowpick" [class.pics]="!!area.image" [class.picked]="x.id === picked()?.id" (click)="pick(x)">
                 @if (area.image; as im) { <td class="pic" [style.width]="thumbWidth()"><app-content-thumb [fileId]="img(x)" [expiresAt]="exp(x)" (stale)="refetch(x)" [ratio]="im.ratio" [alt]="area.name(x)" [builtIn]="builtIn(x)" /></td> }
                 @for (c of area.columns; track c.label; let first = $first) {
-                  <td [class.nowrap]="c.nowrap" [class.main]="first">
+                  <td [class.nowrap]="c.nowrap" [class.main]="first" [attr.data-label]="first ? null : c.label">
                     @if (first) {
                       <button type="button" class="link" (click)="pick(x)" [attr.aria-pressed]="x.id === picked()?.id">@for (p of mark(c.value(x) || 'Untitled'); track $index) { @if (p.m) { <mark>{{ p.t }}</mark> } @else { <span>{{ p.t }}</span> } }</button>
                       @if (r.line) { <span class="hitline">{{ r.line.label }}: @for (p of mark(r.line.text); track $index) { @if (p.m) { <mark>{{ p.t }}</mark> } @else { <span>{{ p.t }}</span> } }</span> }
@@ -172,7 +174,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
                     @if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }
                   </td>
                 }
-                @if (hasStatus()) { <td>@if (statusOf(x)) { <span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span> }@if (isUpdated(x, ['status'])) { <span class="pill tone-gold upd">Updated</span> }</td> }
+                @if (hasStatus()) { <td data-label="Status">@if (statusOf(x)) { <span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span> }@if (isUpdated(x, ['status'])) { <span class="pill tone-gold upd">Updated</span> }</td> }
               </tr>
             }</tbody>
           </table></div>
@@ -196,7 +198,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
           }
           <div class="title"><h2 id="pk-h" tabindex="-1">{{ area.name(x) || 'Untitled' }}</h2>@if (statusOf(x)) { <span [class]="'pill tone-' + tone(x)">{{ statusOf(x) }}</span> }</div>
           <dl class="kv">
-            @for (c of factsOf(x); track c.label) { <div><dt>{{ c.label }}</dt><dd>{{ show(c, x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }</dd></div> }
+            @for (c of factsOf(x); track c.label) { <div><dt>{{ c.label }}</dt><dd>{{ show(c, x) }}@if (isUpdated(x, c.keys)) { <span class="pill tone-gold upd">Updated</span> }@if (c.link && mayOpen(c.link.tab, c.link.sub)) { <a class="lnk more" [routerLink]="['/', c.link.tab, c.link.sub]">{{ c.link.label }}</a> }</dd></div> }
           </dl>
           @if (area.thread; as t) {
             <h3>{{ t.label }}@if (isUpdated(x, t.keys)) { <span class="pill tone-gold upd">Updated</span> }</h3>
@@ -215,7 +217,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
               <button type="button" class="btn" [class.primary]="!!a.primary?.(x) && allowed(a) && !a.danger" [class.danger]="a.danger && !a.primary?.(x)" [class.off]="!allowed(a)" [disabled]="busy() || !allowed(a)" [attr.title]="allowed(a) ? null : 'Your access does not include ' + a.need" (click)="choose(x, a)">@if (!allowed(a)) { <app-icon name="lock" [size]="14" /> }{{ a.label }}</button>
             }
             @if (locked(x).length) { <p class="muted">You can view this, but your access does not include: {{ locked(x).join(', ') }}.</p> }
-            @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">Nothing to do on this {{ area.noun }} right now.</p> }
+            @if (!canEdit(x) && !actionsFor(x).length) { <p class="muted">{{ nothingToDo() }}</p> }
           </div>
         </section>
       }
@@ -301,7 +303,7 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
     .hist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); } .hist li { display: flex; flex-direction: column; gap: var(--s-0); }
     .hist .said { overflow-wrap: anywhere; white-space: pre-line; } dl.kv dd { white-space: pre-line; }
     h2[tabindex='-1']:focus { outline: none; } p.notice { margin: 0; }
-    tr.picked td { background: var(--brand-50); }
+    tr.picked, tr.picked td { background: var(--brand-50); }
     tr.rowpick { cursor: pointer; }
     @media (hover: hover) and (pointer: fine) { tr.rowpick:hover td { background: var(--slate-50); } tr.rowpick.picked:hover td { background: var(--brand-50); } }
     td.main .link { padding: 0; border: 0; background: none; color: var(--brand-700); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
@@ -309,6 +311,14 @@ const plainLabel = (f: Field) => f.label.replace(/ \(.*\)$/, '');
     td.main mark { padding: 0 var(--s-0); border-radius: 3px; background: var(--gold-50); color: inherit; font-weight: 600; }
     td.main .hitline { display: block; margin-top: var(--s-0); color: var(--muted); font-size: var(--fs-xs); line-height: 1.4; white-space: normal; }
     .upd { margin-left: var(--s-1); }
+    dd .more { display: block; margin-top: var(--s-1); }
+    /* In a narrow window a row is a card: its name on top, each fact with its label, and the picture at its left. */
+    @container fit (max-width: 520px) {
+      .as-cards td.main { display: block; } .as-cards td.main::before { content: none; }
+      .as-cards tbody tr.pics { display: grid; grid-template-columns: var(--thumb) minmax(0, 1fr); gap: 0 var(--s-3); }
+      .as-cards tr.pics td { grid-column: 2; padding-block: var(--s-0); }
+      .as-cards tr.pics td.pic { grid-area: 1 / 1 / span 9; width: var(--thumb) !important; }
+    }
     .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--fs-sm); color: var(--slate); }
     .field.check { flex-direction: row; align-items: center; gap: var(--s-2); color: var(--ink); }
     .field.check input[type=radio], .field.check input[type=checkbox] { flex-shrink: 0; margin: 0; accent-color: var(--brand); }
@@ -542,6 +552,14 @@ export class LiveContentBoard {
   }
 
   private listRead = 0;
+  /** When the rows on the screen were read; '' until a read worked, and again once the rows were taken away. */
+  protected readonly readAt = signal('');
+  /** What those rows are the answer to: whose list, the tab and the search. */
+  private asked = '';
+  private question() {
+    const here = !!this.area.localSearch;
+    return JSON.stringify([this.me().id, this.access.scopeFilter(), here ? '' : this.status(), here ? '' : this.q().trim()]);
+  }
 
   /** Roles: the holders' names (Admin users), when this person may read them; their IDs stay otherwise. */
   private holderNamesRead = false;
@@ -562,9 +580,15 @@ export class LiveContentBoard {
     setRoleHolderNames(names);
     this.items.update((all) => [...all]);
   }
-  async load(cursor: string | null = null, context?: () => boolean) {
+  /**
+   * Reads the list, or its next page; true when that worked. A read that fails takes nothing away (26 Dec 2026): the rows
+   * stay, with since when they are from. They go only when they answer another question (another person, tab or search) or
+   * when the server refuses them.
+   */
+  async load(cursor: string | null = null, context?: () => boolean): Promise<boolean> {
     const read = ++this.listRead;
     const current = () => read === this.listRead && (!context || context());
+    const question = this.question();
     this.loading.set(true);
     this.error.set('');
     try {
@@ -576,13 +600,15 @@ export class LiveContentBoard {
         limit: PAGE,
         cursor: cursor ?? undefined,
       });
-      if (!current()) return;
+      if (!current()) return false;
       if (this.area.key === 'roles' && !cursor) void this.readHolderNames();
       const k = this.area.idKey;
       const rows = k ? r.items.map((x) => ({ ...x, id: String(x[k]) })) : r.items;
       this.items.update((all) => (cursor ? [...all, ...rows.filter((x) => !all.some((y) => y.id === x.id))] : rows));
       this.next.set(r.next_cursor ?? null);
-      if (cursor) return;
+      if (cursor) return true;
+      this.asked = question;
+      this.readAt.set(new Date().toISOString());
       const served = r.counts ? this.countsOf(r.counts) : null;
       // Tabs the server sends no count for (advisories, privacy requests, FAQ drafts): counted when the full list is here.
       if (this.area.statuses && (this.area.localSearch || (this.status() === 'All' && !this.q().trim())) && !r.next_cursor) {
@@ -595,19 +621,21 @@ export class LiveContentBoard {
       const dl = this.deepLink;
       this.deepLink = null;
       if (dl?.create && this.canCreate()) this.startNew();
-      else if (dl?.id) {
-        const hit = rows.find((x) => x.id === dl.id) ?? (await this.api.fresh(this.area.path, dl.id).catch(() => null));
-        if (hit && current()) this.pick(hit);
-        else if (current() && this.snap.queryParamMap?.get('open')) this.problem.set(this.goneText());
-      } else if (this.area.master && !this.picked() && !this.editing() && rows.length) this.picked.set(rows[0]);
+      else if (dl?.id) await this.openRecord(dl.id, current);
+      else if (this.area.master && !this.picked() && !this.editing() && rows.length) this.picked.set(rows[0]);
+      return true;
     } catch (e) {
-      if (!current()) return;
-      if (!cursor) this.items.set([]);
-      if (context) {
+      if (!current()) return false;
+      if (question !== this.asked || (e instanceof ApiError && (e.status === 401 || e.status === 403))) {
+        this.asked = '';
+        this.readAt.set('');
+        this.items.set([]);
         this.counts.set({});
         this.next.set(null);
+        this.picked.set(null);
       }
-      this.error.set(describeError(e));
+      this.error.set(describeError(e) + shownFrom(this.readAt()));
+      return false;
     } finally {
       if (current()) this.loading.set(false);
     }
@@ -621,11 +649,22 @@ export class LiveContentBoard {
     await this.load();
     await this.openRecord(id);
   }
-  /** Opens one record by its id, from the loaded rows or the server. */
-  private async openRecord(id: string) {
-    const hit = this.items().find((x) => x.id === id) ?? (await this.api.fresh(this.area.path, id).catch(() => null));
-    if (hit) this.pick(hit);
-    else this.problem.set(this.goneText());
+  /** Opens one record by its id, from the loaded rows or the server. A link that opens nothing says why. */
+  private async openRecord(id: string, current = () => true) {
+    try {
+      const hit = this.items().find((x) => x.id === id) ?? (await this.api.fresh(this.area.path, id));
+      if (!current()) return;
+      if (hit) this.pick(hit);
+      else this.problem.set(this.goneText());
+    } catch (e) {
+      if (!current()) return;
+      const refused = e instanceof ApiError && e.status === 403;
+      this.problem.set(refused ? this.goneText() : `The ${this.area.noun} in this link couldn't be read. ${describeError(e)}`);
+    }
+  }
+  /** This record's row, as it is now. */
+  private putRow(x: ContentItem) {
+    this.items.update((all) => all.map((y) => (y.id === x.id ? { ...y, ...x } : y)));
   }
 
   /** Server counts keyed by status (lower or title case) → the filter labels, with All as the sum. */
@@ -730,7 +769,7 @@ export class LiveContentBoard {
     try {
       const fresh = await this.api.fresh(this.area.path, x.id);
       if (!fresh) return;
-      this.items.update((all) => all.map((y) => (y.id === fresh.id ? fresh : y)));
+      this.putRow(fresh);
       if (this.picked()?.id === fresh.id) this.picked.set(fresh);
     } catch {
       // The placeholder stays; the next list load brings new links.
@@ -897,6 +936,14 @@ export class LiveContentBoard {
   protected mayPublish() {
     return this.may('Publish');
   }
+  /** On a record without a button: this person may only look, or the record needs nothing now. */
+  protected nothingToDo() {
+    const { fields, editNeed, actions, noun } = this.area;
+    const needs = [...(fields && editNeed ? [editNeed] : []), ...actions.map((a) => a.need)];
+    return needs.length && !needs.some((n) => this.may(n))
+      ? 'You can look only. Ask the Super Admin if you need to change this.'
+      : `Nothing to do on this ${noun} right now.`;
+  }
   protected locked(x: ContentItem) {
     return this.actionsFor(x)
       .filter((a) => !this.allowed(a))
@@ -928,10 +975,7 @@ export class LiveContentBoard {
     const raw = this.area.body(this.vals(), !ed.id) as Record<string, unknown>;
     const body = this.area.image ? withImage(raw, this.newImage(), this.area.image.field) : raw;
     await this.write(ed, async () => {
-      const edit = () =>
-        this.area.editMethod === 'put'
-          ? this.api.put(this.area.path, ed.id, body, this.versionOf(ed))
-          : this.api.patch(this.area.path, ed.id, body, this.versionOf(ed));
+      const edit = () => this.api.patch(this.area.path, ed.id, body, this.versionOf(ed));
       const saved = ed.id
         ? await this.api.guarded(this.area.path, ed, edit, this.guardOpts())
         : await this.api.create(this.area.path, body);
@@ -967,7 +1011,8 @@ export class LiveContentBoard {
               : this.api.act(this.area.path, x.id, a.verb, a.body ? (a.body(x, v) as Record<string, unknown>) : undefined, ev);
         const saved = await this.api.guarded(this.area.path, x, go, this.guardOpts());
         this.acting.set(null);
-        return { saved: a.verb === 'delete' ? null : (saved as ContentItem), done: this.doneText(a, x) };
+        const gone = a.verb === 'delete';
+        return { saved: gone ? null : (saved as ContentItem), gone, done: this.doneText(a, x) };
       },
       Object.fromEntries((a.ask ?? []).map((f) => ['/' + f.key, f.label])),
     );
@@ -1062,14 +1107,22 @@ export class LiveContentBoard {
   }
 
   /** `labels`: the dialog's fields by the server's `details[]` path, so a VALIDATION_FAILED names the field. */
-  private async write(seen: ContentItem, run: () => Promise<{ saved: ContentItem | null; done: string }>, labels?: FieldLabels) {
+  private async write(
+    seen: ContentItem,
+    run: () => Promise<{ saved: ContentItem | null; gone?: boolean; done: string }>,
+    labels?: FieldLabels,
+  ) {
     this.busy.set(true);
     this.clearMessages();
     try {
-      const { saved: raw, done } = await run();
+      const { saved: raw, gone, done } = await run();
       const k = this.area.idKey;
       const saved = raw && k && raw[k] !== undefined ? { ...raw, id: String(raw[k]) } : raw; // rows keyed by `key` / `record`
-      await this.load();
+      // It is saved, whether or not the list can be read again: without that, its row shows what was saved.
+      if (!(await this.load())) {
+        if (gone) this.items.update((all) => all.filter((x) => x.id !== seen.id));
+        else if (saved) this.putRow(saved);
+      }
       this.picked.set(saved ? (this.items().find((x) => x.id === saved.id) ?? (saved.id ? saved : null)) : null);
       this.notice.set(done);
       this.toasts.success(done);
@@ -1077,8 +1130,15 @@ export class LiveContentBoard {
       this.acting.set(null);
       if (e instanceof StaleError || isConflict(e)) {
         this.editing.set(null);
-        await this.load();
+        const read = await this.load();
+        if (!read && !(e instanceof StaleError)) {
+          this.conflict.set(
+            `Someone else changed this ${this.area.noun} while you had it open, and it couldn't be read again. Read the list again first, then make your change again.`,
+          );
+          return;
+        }
         const fresh = e instanceof StaleError ? e.fresh : (this.items().find((x) => x.id === seen.id) ?? null);
+        if (!read && fresh) this.putRow(fresh);
         this.picked.set(fresh);
         if (fresh) {
           this.updated.set({ id: fresh.id, keys: e instanceof StaleError ? e.changed : new Set(['status']) });

@@ -7,7 +7,7 @@ import { STAFF_ME } from './staff-me.fixtures';
 const s = (v: unknown) => (typeof v === 'string' ? v : '');
 const T0 = '2026-09-20T01:00:00.000Z';
 
-/** Starting rows for the A5 lists, shaped like backend 1.1.5 replies (every editable row has a `version`; 0 = a retention rule never set). */
+/** Starting rows for the A5 lists, shaped like backend 1.1.5 replies (every editable row has a `version`). */
 export const ADMIN = (): Record<string, ContentItem[]> => ({
   offices: [
     {
@@ -62,19 +62,6 @@ export const ADMIN = (): Record<string, ContentItem[]> => ({
       version: 1,
     } as unknown as ContentItem,
   ], // keyed by `key`, no id
-  retention: [
-    {
-      record: 'audit_log',
-      label: 'Audit log',
-      keep_days: 1825,
-      action: 'archive',
-      basis: 'NPC Circular 2023-06',
-      status: 'Active',
-      set_at: null,
-      set_by: null,
-      version: 0,
-    } as unknown as ContentItem,
-  ], // keyed by `record`; 0 = never set
   privacy: [
     {
       id: 'pr1',
@@ -127,17 +114,14 @@ export const ADMIN = (): Record<string, ContentItem[]> => ({
       customized_at: T0,
     },
   ] as unknown as ContentItem[],
-  barangays: [{ id: 'bg1', name: 'Tawad', code: '054117026', population: 3121, status: 'Active' }],
 });
 
 const PATHS: Record<string, { col: string; tab: string; item: string; idKey?: string; one?: boolean; versioned?: boolean }> = {
   '/staff/directory/offices': { col: 'offices', tab: 'directory', item: 'Offices & heads', one: true, versioned: true },
   '/staff/faq': { col: 'faq', tab: 'support', item: 'Help & FAQ', versioned: true },
   '/staff/notification-templates': { col: 'templates', tab: 'notifications', item: 'Templates', idKey: 'key', versioned: true },
-  '/staff/settings/retention': { col: 'retention', tab: 'settings', item: 'Data retention', idKey: 'record', versioned: true },
   '/staff/privacy-requests': { col: 'privacy', tab: 'support', item: 'Privacy requests', one: true, versioned: true },
   '/staff/roles': { col: 'roles', tab: 'access', item: 'Roles', idKey: 'key', versioned: true },
-  '/staff/settings/barangays': { col: 'barangays', tab: 'settings', item: 'Barangays' },
 };
 
 /**

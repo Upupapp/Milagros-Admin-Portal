@@ -11,12 +11,12 @@ import { contactActionWords, contactActions } from '../../core/contacts-access';
 
 /**
  * A5 lists from the backend (API mode), on the same board as A4 content: Directory (offices, officials, barangay
- * halls), Support (Help & FAQ, problem reports, privacy requests), notification templates, and System settings
- * (data retention; barangays and status labels are read-only reference data).
+ * halls), Support (Help & FAQ, problem reports, privacy requests) and notification templates. Office hours and the pages of
+ * System settings have pages of their own (barangays, status labels and data retention since 26 Dec 2026).
  *
- * v1.1.5: every write sends `expected_version` (0 for a retention rule never set); a 409 VERSION_CONFLICT reloads the
- * record (single GET for offices, officials and halls; from the list for FAQ, templates and retention) and shows the
- * yellow warning with the changed fields tagged Updated.
+ * v1.1.5: every write sends `expected_version`; a 409 VERSION_CONFLICT reloads the record (single GET for offices,
+ * officials and halls; from the list for FAQ and templates) and shows the yellow warning with the changed fields tagged
+ * Updated.
  */
 /**
  * The offices whose head the app takes from Elected officials, by the same keys (Milagros-Mobile
@@ -38,7 +38,6 @@ const KIND_LABELS: Record<string, string> = {
   sb_member: 'Sangguniang Bayan member',
   ex_officio: 'Ex officio member',
 };
-const ACTION_LABELS: Record<string, string> = { archive: 'Archive', delete: 'Delete', keep: 'Keep' };
 /** dash-25: the words staff and residents see elsewhere, without the server's version tags. */
 const templateWords = (v: unknown) =>
   statusText(s(v))
@@ -780,7 +779,13 @@ export const A5_AREAS: Record<string, Area> = {
         showWhen: deletionDone,
       },
       { label: 'Removed', keys: ['erasure'], value: erasedText, showWhen: deletionDone },
-      { label: 'Kept, and why', keys: ['erasure'], value: keptText, showWhen: deletionDone },
+      {
+        label: 'Kept, and why',
+        keys: ['erasure'],
+        value: keptText,
+        showWhen: deletionDone,
+        link: { label: 'How long records are kept', tab: 'settings', sub: 'data-retention' },
+      },
     ],
     createNeed: null,
     actions: [
@@ -831,97 +836,5 @@ export const A5_AREAS: Record<string, Area> = {
       },
     ],
     empty: 'No privacy requests.',
-  },
-  retention: {
-    key: 'retention',
-    tab: 'settings',
-    sub: 'data-retention',
-    item: 'Data retention',
-    path: '/staff/settings/retention',
-    title: 'Data retention',
-    noun: 'rule',
-    listOnly: true,
-    idKey: 'record',
-    editMethod: 'put',
-    name: (x) => s(x['label']),
-    columns: [
-      { label: 'Record', keys: ['label'], value: (x) => s(x['label']) },
-      {
-        label: 'Kept for',
-        keys: ['keep_days'],
-        value: (x) => (x['keep_days'] === null || x['keep_days'] === undefined ? 'Always' : s(x['keep_days']) + ' days'),
-        nowrap: true,
-      },
-      { label: 'Then', keys: ['action'], value: (x) => ACTION_LABELS[s(x['action'])] ?? s(x['action']), nowrap: true },
-      {
-        label: 'Set',
-        keys: ['set_at', 'set_by'],
-        value: (x) => (x['set_at'] ? fmtDate(s(x['set_at'])) + (x['set_by'] ? ' by ' + s(x['set_by']) : '') : 'Default'),
-        nowrap: true,
-      },
-    ],
-    facts: [
-      { label: 'Basis', keys: ['basis'], value: (x) => orNot(x['basis']) },
-      { label: 'Status', keys: ['status'], value: (x) => s(x['status']) },
-    ],
-    fields: [
-      { key: 'keep_days', label: 'Keep for (days; blank keeps it always)', type: 'number', min: 1, max: 36500 },
-      { key: 'action', label: 'Then', type: 'select', options: ['archive', 'delete', 'keep'], optionLabel: (v) => ACTION_LABELS[v] ?? v },
-      { key: 'basis', label: 'Legal basis', type: 'text', max: 200, hint: 'For example the NPC circular or records schedule.' },
-    ],
-    createNeed: null,
-    editNeed: 'Edit',
-    values: (x) => ({ keep_days: x['keep_days'] ?? '', action: x['action'] ?? 'archive', basis: x['basis'] ?? '' }),
-    body: (v) => ({ keep_days: toNum(v['keep_days']) ?? null, action: v['action'] || 'archive', basis: nullIfBlank(v['basis']) }),
-    actions: [],
-    empty: 'No retention rules.',
-  },
-  barangays: {
-    key: 'barangays',
-    tab: 'settings',
-    sub: 'barangays',
-    item: 'Barangays',
-    path: '/staff/settings/barangays',
-    title: 'Barangays',
-    noun: 'barangay',
-    search: false,
-    name: (x) => s(x['name']),
-    columns: [
-      { label: 'Barangay', keys: ['name'], value: (x) => s(x['name']) + (x['alt_name'] ? ' (' + s(x['alt_name']) + ')' : '') },
-      {
-        label: 'Population (2020)',
-        keys: ['population_2020'],
-        value: (x) => num(Number(x['population_2020'] ?? 0)),
-        nowrap: true,
-      },
-      { label: 'Residents in the app', keys: ['residents'], value: (x) => s(x['residents'] ?? 0), nowrap: true },
-      { label: 'Staff working here', keys: ['scoped_staff'], value: (x) => s(x['scoped_staff'] ?? 0), nowrap: true },
-    ],
-    facts: [{ label: 'Code', keys: ['code'], value: (x) => s(x['code']) }],
-    createNeed: null,
-    actions: [],
-    empty: 'No barangays.',
-  },
-  'status-labels': {
-    key: 'status-labels',
-    tab: 'settings',
-    sub: 'status-labels',
-    item: 'Status labels',
-    path: '/staff/settings/status-labels',
-    title: 'Status labels',
-    noun: 'label',
-    idKey: 'key',
-    search: false,
-    name: (x) => s(x['label']),
-    columns: [
-      { label: 'Label', keys: ['label'], value: (x) => s(x['label']) },
-      { label: 'For', keys: ['kind'], value: (x) => s(x['kind']).replace(/^./, (c) => c.toUpperCase()), nowrap: true },
-      { label: 'Finished', keys: ['is_done'], value: (x) => yesNo(x['is_done']), nowrap: true },
-      { label: 'Resident can cancel', keys: ['allows_citizen_cancel'], value: (x) => yesNo(x['allows_citizen_cancel']), nowrap: true },
-    ],
-    facts: [{ label: 'Key', keys: ['key'], value: (x) => s(x['key']) }],
-    createNeed: null,
-    actions: [],
-    empty: 'No status labels.',
   },
 };

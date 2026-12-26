@@ -135,9 +135,6 @@ export class ContentApi {
       },
     );
   }
-  put(path: string, id: string, body: Record<string, unknown>, expectedVersion?: number): Promise<ContentItem> {
-    return this.api.put<ContentItem>(path + '/' + encodeURIComponent(id), withVersion(body, expectedVersion));
-  }
   remove(path: string, id: string, expectedVersion?: number): Promise<unknown> {
     return this.api.delete(
       path + '/' + encodeURIComponent(id),
