@@ -1,0 +1,359 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../../app.routes';
+import { AccessService } from '../../core/access';
+import { API_CONFIG } from '../../core/api-config';
+import type { ContentItem } from '../../core/content-api';
+import { envelope, fakeBackend } from '../../../testing/fake-api';
+import { fakeAdmin } from '../../../testing/fake-admin';
+import { permissionCatalog } from '../../../testing/permission-catalog';
+import { STAFF_ME } from '../../../testing/staff-me.fixtures';
+import { until } from '../../../testing/until';
+
+/**
+ * Roles: the list and one role (owner's polish of Administration, 26 Dec 2026). What the person sees, and what goes to the
+ * server: nothing typed is lost, a lost answer is looked up, and the people who hold a role can be given it from its page.
+ */
+describe('Roles (API mode)', () => {
+  let api: ReturnType<typeof fakeBackend>;
+  let fa: ReturnType<typeof fakeAdmin>;
+  /** The one person who holds MSWDO staff, as the server has them. */
+  let holder: Record<string, unknown> & { version: number };
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    api = fakeBackend();
+    fa = fakeAdmin(api);
+    fa.db['roles'][0]['holders'] = ['mswdo2'];
+    fa.db['roles'].push({
+      key: 'health-staff',
+      title: 'Health staff',
+      office: 'Municipal Health Office',
+      group: 'Health',
+      level: 'Staff',
+      basis: '',
+      listed: true,
+      scope: 'lgu',
+      note: 'Looks after the health records.',
+      grant: { tulong: { subs: ['applications'], items: { 'Medical AICS': ['View'] } } },
+      holders: [],
+      version: 1,
+      built_in: true,
+      customized_at: null,
+    } as unknown as ContentItem);
+    holder = {
+      id: 'u-m2',
+      person_id: 'mswdo2',
+      name: 'MSWDO Staff 2',
+      email: 'mswdo2@milagros-admin.test',
+      role: 'MSWDO staff',
+      role_key: 'mswdo-staff',
+      super_admin: false,
+      scope: ['Tawad'],
+      tab_count: 1,
+      disabled_at: null,
+      version: 1,
+      person: { tabs: { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View'] } } } },
+    };
+    const roleOf = (key: unknown) =>
+      fa.db['roles'].find((r) => (r as unknown as { key: string })['key'] === key)! as unknown as Record<string, unknown>;
+    api.on((c) => {
+      if (c.path === '/staff/access/catalog') return { status: 200, body: permissionCatalog() };
+      if (c.path === '/staff/users' && c.method === 'GET')
+        return { status: 200, body: { items: [structuredClone(holder)], next_cursor: null } };
+      if (c.path === '/staff/users/mswdo2' && c.method === 'GET') return { status: 200, body: structuredClone(holder) };
+      if (c.path === '/staff/users/mswdo2/apply-role' && c.method === 'POST') {
+        const b = c.body as { role_key: string; expected_version: number };
+        if (b.expected_version !== holder.version) return envelope(409, 'VERSION_CONFLICT');
+        const was = roleOf(holder['role_key']),
+          role = roleOf(b.role_key);
+        if (was) was['holders'] = [];
+        role['holders'] = ['mswdo2'];
+        Object.assign(holder, {
+          role_key: b.role_key,
+          role: role['title'],
+          scope: role['scope'] === 'lgu' ? 'lgu' : holder['scope'],
+          version: holder.version + 1,
+          person: { tabs: structuredClone(role['grant']) },
+        });
+        return { status: 200, body: structuredClone(holder) };
+      }
+      return undefined;
+    }, true);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    TestBed.inject(AccessService).signOut();
+    api.restore();
+  });
+
+  async function open(url: string, as = 'sa') {
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: api.base } }],
+    });
+    await TestBed.inject(AccessService).signInWithPassword(as + '@milagros-admin.test', 'demo');
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    const body = harness.routeNativeElement!.ownerDocument.body;
+    const settle = (ready: () => boolean) => until(ready, () => harness.detectChanges());
+    const text = () => body.textContent!.replace(/\s+/g, ' ');
+    const names = () => Array.from(body.querySelectorAll('app-roles-list tbody .t')).map((n) => n.textContent!.trim());
+    const title = () => body.querySelector('h1')?.textContent!.trim();
+    const button = (label: string, within = '') =>
+      Array.from(body.querySelectorAll<HTMLButtonElement>(within + ' button')).find((b) => b.textContent!.trim() === label);
+    const press = (label: string, within = '') => {
+      const b = button(label, within);
+      if (!b) throw new Error('No button ' + label);
+      b.click();
+      harness.detectChanges();
+    };
+    /** Typed or chosen by the person, so the page knows it is theirs. */
+    const put = (selector: string, value: string) => {
+      const el = body.querySelector<HTMLInputElement | HTMLSelectElement>(selector)!;
+      el.value = value;
+      el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+      harness.detectChanges();
+    };
+    return { body, settle, text, names, title, button, press, put };
+  }
+  const calls = (path: string, method = 'GET') => api.calls.filter((c) => c.path === path && c.method === method);
+  const GROUP = 'input[name=role-group]';
+
+  it('says nothing about the roles before they were read, and a failed read has Try again (R13)', async () => {
+    let down = true;
+    api.on((c) => (down && c.path === '/staff/roles' ? envelope(503, 'UNAVAILABLE') : undefined), true);
+    const p = await open('/access/roles');
+    await p.settle(() => p.text().includes("The roles couldn't be read."));
+    expect(p.text()).not.toContain('No roles match');
+    expect(p.text()).not.toContain('0 roles');
+    down = false;
+    p.press('Try again');
+    await p.settle(() => p.names().length === 3);
+    expect(p.text()).not.toContain("couldn't be read");
+  });
+
+  it('finds a role by what it opens, and says what was found (R27)', async () => {
+    const p = await open('/access/roles');
+    await p.settle(() => p.names().length === 3);
+    p.put('app-roles-list input[type=search]', 'medical');
+    await p.settle(() => p.names().join() === 'Health staff');
+    expect(p.text()).toContain('Medical AICS');
+  });
+
+  it('leaving a role with something typed asks first; staying keeps it and the address (R2)', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const p = await open('/access/roles?id=health-staff');
+    await p.settle(() => !!p.body.querySelector(GROUP));
+    p.put(GROUP, 'Health and sanitation');
+    await p.settle(() => !!p.body.querySelector('.bar'));
+    p.body.querySelector<HTMLAnchorElement>('a.pback')!.click();
+    await p.settle(() => ask.mock.calls.length === 1);
+    expect(String(ask.mock.calls[0][0])).toContain('What you changed on the role Health staff');
+    await p.settle(() => TestBed.inject(Router).url.includes('id=health-staff'));
+    expect(p.title()).toBe('Health staff');
+    expect(p.body.querySelector<HTMLInputElement>(GROUP)!.value).toBe('Health and sanitation');
+    ask.mockReturnValue(true);
+    p.body.querySelector<HTMLAnchorElement>('a.pback')!.click();
+    await p.settle(() => p.names().length === 3);
+    expect(p.title()).toBe('Roles');
+    // Opened again it is as it was saved.
+    p.body.querySelector<HTMLAnchorElement>('#role-health-staff')!.click();
+    await p.settle(() => p.body.querySelector<HTMLInputElement>(GROUP)?.value === 'Health');
+  });
+
+  it('a save whose answer got lost is looked up: it arrived, so it counts and is not sent twice (R3)', async () => {
+    const p = await open('/access/roles?id=health-staff');
+    await p.settle(() => !!p.body.querySelector(GROUP));
+    api.on((c) => {
+      if (c.method !== 'PATCH') return undefined;
+      const { expected_version, ...change } = c.body as Record<string, unknown>;
+      expect(expected_version).toBe(1);
+      fa.touch('roles', 'health-staff', change);
+      return envelope(504, 'TIMEOUT');
+    }, true);
+    p.put(GROUP, 'Sanitation');
+    p.press('Save role');
+    await p.settle(() => calls('/staff/roles/health-staff', 'PATCH').length === 1 && !p.body.querySelector('.bar'));
+    expect(p.body.querySelector<HTMLInputElement>(GROUP)!.value).toBe('Sanitation');
+    expect(p.text()).not.toContain('Someone else changed');
+  });
+
+  it('a save that never arrived says so and keeps every change, to be saved again (R1, R3)', async () => {
+    const p = await open('/access/roles?id=health-staff');
+    await p.settle(() => !!p.body.querySelector(GROUP));
+    let lost = true;
+    api.on((c) => {
+      if (c.method !== 'PATCH' || !lost) return undefined;
+      lost = false;
+      return envelope(503, 'UNAVAILABLE');
+    }, true);
+    p.put(GROUP, 'Sanitation');
+    p.press('Save role');
+    await p.settle(() => p.text().includes("This isn't saved yet: no answer came back."));
+    expect(p.body.querySelector<HTMLInputElement>(GROUP)!.value).toBe('Sanitation');
+    p.press('Save role');
+    await p.settle(() => !p.body.querySelector('.bar'));
+    expect(calls('/staff/roles/health-staff', 'PATCH').map((c) => c.body)).toEqual([
+      { group: 'Sanitation', expected_version: 1 },
+      { group: 'Sanitation', expected_version: 1 },
+    ]);
+  });
+
+  it('a title another role has is refused under the field, whatever its capitals and spaces (R12, R47)', async () => {
+    const p = await open('/access/roles?id=health-staff');
+    await p.settle(() => !!p.body.querySelector('input[name=role-title]'));
+    p.put('input[name=role-title]', ' mswdo  STAFF');
+    await p.settle(() => p.text().includes('There is already a role named “MSWDO staff”.'));
+    expect(p.button('Save role', '.bar')!.disabled).toBe(true);
+  });
+
+  it('says before saving that the person who holds it keeps what they have, and offers it to them afterwards (R19)', async () => {
+    const p = await open('/access/roles?id=mswdo-staff');
+    await p.settle(() => !!p.body.querySelector('select[name=role-scope]'));
+    p.put('select[name=role-scope]', 'lgu');
+    await p.settle(() => p.text().includes('Not saved: Details. The person who holds it keeps what they have now.'));
+    p.press('Save role');
+    await p.settle(() => !!p.button('Give it to MSWDO Staff 2 now'));
+    // Only saving the role gives nobody anything.
+    expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(0);
+    p.press('Give it to MSWDO Staff 2 now');
+    await p.settle(() => p.text().includes('MSWDO Staff 2 has the role MSWDO staff now.'));
+    expect(calls('/staff/users/mswdo2/apply-role', 'POST').map((c) => c.body)).toEqual([{ role_key: 'mswdo-staff', expected_version: 1 }]);
+  });
+
+  it('People says who has something else than the role gives now, and gives it again in one press (R5, R28)', async () => {
+    const p = await open('/access/roles?id=mswdo-staff&tab=people');
+    await p.settle(() => p.text().includes('Other pages or actions in Tulong'));
+    expect(p.text()).toContain('1 person holds it. They have something else than it gives now.');
+    p.press('Give it to MSWDO Staff 2 again');
+    await p.settle(() => p.text().includes('MSWDO Staff 2 has the role MSWDO staff now.') && p.text().includes('As the role'));
+    expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(1);
+  });
+
+  it('right after a role is made its People asks who gets it, and says what goes (R15)', async () => {
+    const p = await open('/access/roles?id=health-staff&tab=people&give=new');
+    await p.settle(() => !!p.body.querySelector('app-role-give-to .who input'));
+    expect(p.text()).toContain('Give this role to');
+    expect(p.text()).toContain('Choose someone first.');
+    p.body.querySelector<HTMLInputElement>('app-role-give-to .who input')!.click();
+    await p.settle(() => p.text().includes('They get the whole LGU.'));
+    p.press('Give it to MSWDO Staff 2');
+    await p.settle(() => p.text().includes('MSWDO Staff 2 has the role Health staff now.'));
+    expect(calls('/staff/users/mswdo2/apply-role', 'POST').map((c) => c.body)).toEqual([{ role_key: 'health-staff', expected_version: 1 }]);
+  });
+
+  it('deleting a role people hold: they get another one first, and the list says who has what now (R4)', async () => {
+    const p = await open('/access/roles?id=mswdo-staff');
+    await p.settle(() => !!p.body.querySelector('.del button'));
+    p.press('Delete this role');
+    await p.settle(() => p.text().includes('1 person holds it: MSWDO Staff 2.'));
+    expect(p.button('Move them and delete')!.disabled).toBe(true);
+    p.put('[role=alertdialog] select', 'health-staff');
+    // What the other role changes for them is said first.
+    await p.settle(() => p.text().includes('MSWDO Staff 2 gets the whole LGU with it, not only their own barangays.'));
+    p.press('Move them and delete');
+    await p.settle(() => p.text().includes('The role MSWDO staff is deleted'));
+    expect(p.text()).toContain('MSWDO Staff 2 has the role Health staff now.');
+    expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(1);
+    expect(calls('/staff/roles/mswdo-staff', 'DELETE').length).toBe(1);
+    expect(p.names()).not.toContain('MSWDO staff');
+  });
+
+  it('a deleted built-in role can be put back, and opens (R52)', async () => {
+    const gone = {
+      ...structuredClone(fa.db['roles'][2]),
+      key: 'tourism',
+      title: 'Tourism officer',
+      holders: [],
+      deleted_at: '2026-12-20T02:00:00.000Z',
+    };
+    let back = false;
+    api.on((c) => {
+      if (c.path === '/staff/roles' && c.method === 'GET' && c.search.includes('removed=true'))
+        return { status: 200, body: { items: back ? [] : [gone] } };
+      if (c.path === '/staff/roles/tourism/restore' && c.method === 'POST') {
+        back = true;
+        const role = { ...gone, deleted_at: null, version: 2 };
+        fa.db['roles'].push(role as unknown as ContentItem);
+        return { status: 200, body: role };
+      }
+      return undefined;
+    }, true);
+    const p = await open('/access/roles');
+    const chip = () =>
+      Array.from(p.body.querySelectorAll<HTMLButtonElement>('.views button')).find((b) => b.textContent!.includes('Deleted'));
+    await p.settle(() => !!chip());
+    chip()!.click();
+    await p.settle(() => p.names().join() === 'Tourism officer');
+    p.press('Put back');
+    await p.settle(() => p.title() === 'Tourism officer' && !!p.body.querySelector(GROUP));
+    expect(calls('/staff/roles/tourism/restore', 'POST').length).toBe(1);
+  });
+
+  it('a built-in role that was changed here shows what differs, and goes back to how it came (R18)', async () => {
+    const role = fa.db['roles'][2] as unknown as Record<string, unknown>;
+    Object.assign(role, {
+      customized_at: '2026-12-12T02:00:00.000Z',
+      shipped: {
+        title: 'Health staff',
+        office: 'Municipal Health Office',
+        group: 'Health',
+        level: 'Staff',
+        basis: '',
+        listed: true,
+        scope: 'lgu',
+        note: null,
+        grant: {},
+      },
+    });
+    api.on((c) => {
+      if (c.path !== '/staff/roles/health-staff/reset') return undefined;
+      Object.assign(role, { ...(role['shipped'] as object), customized_at: null, shipped: null, version: 2 });
+      return { status: 200, body: role };
+    }, true);
+    const p = await open('/access/roles?id=health-staff');
+    await p.settle(() => p.text().includes('See what was changed'));
+    p.body.querySelector<HTMLButtonElement>('#ch-open')!.click();
+    await p.settle(() => !!p.body.querySelector('app-role-changes .cols'));
+    expect(p.body.querySelector('app-role-changes')!.textContent).toContain('Added');
+    expect(p.body.querySelector('app-role-changes')!.textContent).toContain('Medical AICS');
+    p.press('Put back to how it came');
+    await p.settle(() => !!p.button('Put it back'));
+    expect(calls('/staff/roles/health-staff/reset', 'POST').length).toBe(0);
+    p.press('Put it back');
+    await p.settle(() => !p.body.querySelector('app-role-changes') && !p.text().includes('See what was changed'));
+    expect(calls('/staff/roles/health-staff/reset', 'POST')[0].body).toEqual({ expected_version: 1 });
+  });
+
+  it('a link to a role that is not there says so, with the way to all roles (R29)', async () => {
+    const p = await open('/access/roles?id=nobody-knows');
+    await p.settle(() => p.text().includes('That role is not here'));
+    expect(p.text()).toContain('See all roles');
+  });
+
+  it('someone who may only look is told once whom to ask, and sees no button that changes anything (R26)', async () => {
+    const entry = STAFF_ME.sa.sidebar.find((t) => t.key === 'access')!;
+    const subs = ['roles'];
+    const me = {
+      ...STAFF_ME.editor1,
+      person: { ...STAFF_ME.editor1.person, superAdmin: false, tabs: { access: { subs, items: { Roles: ['View'] } } } },
+      sidebar: [{ ...entry, subs: entry.subs.filter((x) => subs.includes(x.slug)) }],
+    };
+    api.on((c) => {
+      if (c.path === '/staff/me' && c.method === 'GET') return { status: 200, body: me };
+      if (c.path === '/staff/roles' && c.method === 'GET') return { status: 200, body: { items: fa.db['roles'] } };
+      if (c.path === '/staff/access/catalog' || c.path === '/staff/users') return envelope(403, 'NO_ACCESS');
+      return undefined;
+    }, true);
+    const p = await open('/access/roles?id=mswdo-staff', 'editor1');
+    await p.settle(() => p.text().includes('You can look only. Ask the Super Admin if you need to change this.'));
+    expect(p.body.querySelector('.del')).toBeNull();
+    expect(p.text()).not.toContain('Make a copy');
+    expect(p.text()).not.toMatch(/Needs the|Grant action/);
+    // Nobody's names are asked for, and how many hold it is still said.
+    expect(calls('/staff/users').length).toBe(0);
+    expect(p.text()).toContain('Held by 1 person');
+  });
+});
