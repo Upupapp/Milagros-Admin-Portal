@@ -1,7 +1,8 @@
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { describe, expect, it, vi } from 'vitest';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessService, Person } from '../../core/access';
 import { API_CONFIG } from '../../core/api-config';
 import { ApiClient, ApiError } from '../../core/api-client';
@@ -14,12 +15,12 @@ import {
   auditRecord,
   auditSentence,
   canReadContactHistory,
+  foldRepeats,
   isView,
-  withoutRepeats,
 } from '../../core/audit-labels';
 import { until } from '../../../testing/until';
 import { LiveAuditLog } from './audit-log';
-import { changedFields } from './record-history';
+import { changedFields } from './audit-values';
 
 const me: Person = {
   id: 'synthetic-auditor',
@@ -45,29 +46,72 @@ const entry = (id: string, action: string, entity: string, extra: Partial<AuditE
   ...extra,
 });
 
+@Component({ template: 'Another page' })
+class AnotherPage {}
+
+const providers = (get: ReturnType<typeof vi.fn>, person: Person) => [
+  provideRouter([
+    { path: 'access/audit-log', component: LiveAuditLog },
+    { path: '**', component: AnotherPage },
+  ]),
+  { provide: ApiClient, useValue: { get } },
+  { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL') } },
+  { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.synthetic/api/v1' } },
+];
+/** What a page on screen says and what can be pressed on it. */
+function screen(el: () => HTMLElement, detect: () => void) {
+  const words = (x: Element) => x.textContent!.replace(/\s+/g, ' ').trim();
+  return {
+    settle: (ready: () => boolean) => until(ready, detect),
+    text: () => words(el()),
+    rows: () => Array.from(el().querySelectorAll('.log > li')).map(words),
+    days: () => Array.from(el().querySelectorAll('.day')).map(words),
+    links: (at = '.log a.rec') => Array.from(el().querySelectorAll(at)).map((a) => a.getAttribute('href')),
+    button: (name: string) => Array.from(el().querySelectorAll('button')).find((b) => words(b) === name || b.title === name),
+    choose: (label: string, value: string) => {
+      const box = el().querySelector<HTMLSelectElement | HTMLInputElement>(`[aria-label="${label}"]`)!;
+      box.value = value;
+      box.dispatchEvent(new Event('change'));
+    },
+  };
+}
 function setup(get: ReturnType<typeof vi.fn>, person: Person = me) {
-  TestBed.configureTestingModule({
-    imports: [LiveAuditLog],
-    providers: [
-      provideRouter([]),
-      { provide: ApiClient, useValue: { get } },
-      { provide: AccessService, useValue: { current: signal(person), signedIn: signal(person), scopeFilter: signal('ALL') } },
-      { provide: API_CONFIG, useValue: { mode: 'api', baseUrl: 'http://api.synthetic/api/v1' } },
-    ],
-  });
+  TestBed.configureTestingModule({ imports: [LiveAuditLog], providers: providers(get, person) });
   const fixture = TestBed.createComponent(LiveAuditLog);
   const el = fixture.nativeElement as HTMLElement;
-  const settle = (ready: () => boolean) => until(ready, () => fixture.detectChanges());
-  const rows = () => Array.from(el.querySelectorAll('tbody tr')).map((r) => r.textContent!.replace(/\s+/g, ' ').trim());
-  return { fixture, el, settle, rows };
+  return {
+    fixture,
+    el,
+    ...screen(
+      () => el,
+      () => fixture.detectChanges(),
+    ),
+  };
 }
+/** The page at an address, so that what is chosen, Back and the pages around it can be seen. */
+async function visit(get: ReturnType<typeof vi.fn>, url: string, person: Person = me) {
+  TestBed.configureTestingModule({ providers: providers(get, person) });
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl(url);
+  return {
+    el: () => harness.routeNativeElement as HTMLElement,
+    go: (to: string) => harness.navigateByUrl(to),
+    url: () => TestBed.inject(Router).url,
+    ...screen(
+      () => harness.routeNativeElement as HTMLElement,
+      () => harness.detectChanges(),
+    ),
+  };
+}
+/** What was asked of the log itself. */
+const asked = (get: ReturnType<typeof vi.fn>) => get.mock.calls.filter((c) => c[0] === '/staff/audit-log').map((c) => c[1].query);
 
 describe('Audit log labels', () => {
   it('names actions in plain words, with a fallback for keys made at run time', () => {
     expect(actionLabel('staff_user.grants.update', 'staff_user')).toBe('Changed what a staff member can open and do');
-    expect(actionLabel('alert.publish', 'alert_advisory')).toBe('Published an alert');
+    expect(actionLabel('alert.publish', 'alert_advisory')).toBe('Published an advisory');
     expect(actionLabel('resident.read', 'resident')).toBe('Opened a resident');
-    expect(actionLabel('request_chat.list', 'request_chat')).toBe('Viewed the request chat list');
+    expect(actionLabel('request_chat.list', 'request_chat')).toBe('Looked at the request chats');
     expect(actionLabel('mystery.thing_done', 'mystery_box')).toBe('Mystery thing done');
     expect(isView('evacuation.identity_lookup')).toBe(true);
     expect(isView('relief_rules.publish')).toBe(false);
@@ -105,9 +149,9 @@ describe('Audit log sentences (Flow 4)', () => {
     const area = entry('s', 'coordination.scope_assign', 'coordination_access', { after: { person_id: 'editor1' } });
     expect(auditSentence(area, names)).toBe('Set which emergency contacts Content Editor 1 can see');
     const edit = entry('e', 'coordination.edit', 'coordination_contact', { entity_id: 'c-1' });
-    expect(auditSentence(edit, names)).toBe('Edited the emergency contact Tawad evacuation desk');
+    expect(auditSentence(edit, names)).toBe('Changed the emergency contact Tawad evacuation desk');
     expect(auditRecord(edit, names).link).toBe('/access/audit-log/operational');
-    expect(auditSentence(edit)).toBe('Edited an emergency contact');
+    expect(auditSentence(edit)).toBe('Changed an emergency contact');
   });
   it('says the new comment reply, privacy and password entries in words (B14, S1, W11)', () => {
     const said = (action: string, entity: string) => auditSentence(entry('x', action, entity));
@@ -169,15 +213,15 @@ describe('Audit log sentences (Flow 4)', () => {
       after: { disabled_at: null },
     });
     const b = { ...a, id: 'b', at: '2026-12-12T01:00:00Z', after: { disabled_at: '2026-12-12T01:00:00Z' } };
-    expect(withoutRepeats([a, b]).map((x) => x.id)).toEqual(['a', 'b']);
+    expect(foldRepeats([a, b]).map((x) => x.e.id)).toEqual(['a', 'b']);
   });
   it('names the account made or deleted, the sample reset and whose relief reviews changed (access audit parity)', () => {
     const made = entry('m', 'staff_user.create', 'staff_user', { entity_id: 'editor1', before: null, after: { name: 'Content Editor 1' } });
-    expect(auditSentence(made, names)).toBe('Made a portal account for Content Editor 1');
+    expect(auditSentence(made, names)).toBe('Made a staff account for Content Editor 1');
     expect(auditRecord(made, names).link).toBe('/access/admin-users');
     // A deleted account has no page: no link, the name it had stays.
     const gone = entry('x', 'staff_user.remove', 'staff_user', { entity_id: 'gone1', before: { name: 'MSWDO Staff 9' }, after: null });
-    expect(auditSentence(gone, names)).toBe("Deleted MSWDO Staff 9's portal account");
+    expect(auditSentence(gone, names)).toBe("Deleted MSWDO Staff 9's staff account");
     expect(auditRecord(gone, names)).toEqual({ text: 'MSWDO Staff 9', link: null, query: null });
     const reset = entry('z', 'access.reset', 'staff_user', { entity_id: null, after: { reset: ['editor1'] } });
     expect(auditSentence(reset, names)).toBe('Put the sample staff back to their starting access');
@@ -187,7 +231,7 @@ describe('Audit log sentences (Flow 4)', () => {
     expect(auditRecord(give, names)).toEqual({ text: 'Content Editor 1', link: '/access/admin-users', query: { person: 'editor1' } });
     const take = entry('t', 'relief_intake.revoke', 'relief_intake_assignment', { after: { kind: 'revoke', target_person_id: 'editor1' } });
     expect(auditSentence(take, names)).toBe('Stopped Content Editor 1 reviewing relief requests');
-    expect(auditSentence(take)).toBe('Took back a relief review assignment');
+    expect(auditSentence(take)).toBe('Stopped a staff member reviewing relief requests');
     // Roles are a record type of their own in the Record filter.
     expect(AUDIT_RECORDS['role']).toBe('Role');
     // SUP-14: the directory, office hours and the FAQ can be filtered too.
@@ -200,13 +244,13 @@ describe('Audit log sentences (Flow 4)', () => {
     expect(say('app_content.banner.publish', 'app_content', { live: { alt: 'Park Naton' } })).toBe(
       'Published the home banner “Park Naton”',
     );
-    expect(say('app_content.welcome.edit', 'app_content', { name: 'Welcome screen 2' })).toBe('Edited welcome screen 2');
+    expect(say('app_content.welcome.edit', 'app_content', { name: 'Welcome screen 2' })).toBe('Changed welcome screen 2');
     expect(say('app_content.banner.hide', 'app_content')).toBe('Hid a home banner');
-    expect(say('post.archive', 'post', { title: 'Coastal cleanup' })).toBe('Archived the news post “Coastal cleanup”');
+    expect(say('post.archive', 'post', { title: 'Coastal cleanup' })).toBe('Archived the Balita post “Coastal cleanup”');
     expect(say('event.archive', 'event')).toBe('Archived an event');
     expect(say('comment.hide', 'post_comment', { post_title: 'Coastal cleanup' })).toBe('Hid a comment on “Coastal cleanup”');
     expect(say('office_hours.update', 'office_hours')).toBe('Changed the office hours');
-    expect(say('faq.update', 'faq', { question: 'What is Dokyu?' })).toBe('Updated the FAQ question “What is Dokyu?”');
+    expect(say('faq.update', 'faq', { question: 'What is Dokyu?' })).toBe('Changed the FAQ question “What is Dokyu?”');
     expect(say('privacy_request.verify', 'privacy_request')).toBe('Checked the identity for a privacy request');
   });
   it("links to a staff member's page only while they still have an account, once every account is known", () => {
@@ -290,11 +334,14 @@ describe('Audit log sentences (Flow 4)', () => {
     expect(auditRecord(account(), names).link).toBe('/access/admin-users');
     expect(auditRecord(account(undefined, 'staff_user.remove'), names).link).toBeNull();
   });
-  it('shows a repeat of the same entry once', () => {
+  it('shows the same look again within two minutes as one line', () => {
     const a = entry('a', 'view_as.start', 'staff_user', { actor_user_id: 'u', entity_id: 'editor1', at: '2026-12-12T01:00:03Z' });
     const b = { ...a, id: 'b', at: '2026-12-12T01:00:00Z' };
     const c = { ...a, id: 'c', at: '2026-12-12T00:50:00Z' };
-    expect(withoutRepeats([a, b, c]).map((x) => x.id)).toEqual(['a', 'c']);
+    expect(foldRepeats([a, b, c]).map((x) => [x.e.id, x.times])).toEqual([
+      ['a', 2],
+      ['c', 1],
+    ]);
   });
 });
 
@@ -304,30 +351,31 @@ describe('Audit log page', () => {
     const get = vi
       .fn()
       .mockResolvedValueOnce({ items: [entry('a', 'relief_rules.publish', 'relief_rule'), ...views], next_cursor: 'c1' })
-      .mockResolvedValueOnce({ items: [entry('b', 'view_as.start', 'staff_user')], next_cursor: null });
+      .mockResolvedValueOnce({ items: [entry('b', 'staff_user.create', 'staff_user')], next_cursor: null });
     const s = setup(get);
     await s.settle(() => s.rows().length === 2);
-    expect(s.rows()[0]).toContain('Published a relief rule');
-    expect(s.rows()[0]).toContain('Relief rule');
-    expect(s.rows()[1]).toContain('Looked at the portal as another staff member');
+    expect(s.rows()[0]).toContain('Published a relief allowance');
+    expect(s.rows()[1]).toContain('Made a staff account for a new staff member');
     expect(get).toHaveBeenCalledTimes(2);
     expect(get.mock.calls[1][1].query.cursor).toBe('c1');
-    expect(s.el.textContent).not.toContain('Viewed the request chat list');
+    expect(s.el.textContent).not.toContain('Looked at the request chats');
   });
 
   it('shows views too when asked, and narrows by record type on the server', async () => {
     const get = vi.fn().mockResolvedValue({ items: [entry('v', 'resident.read', 'resident')], next_cursor: null });
     const s = setup(get);
-    await s.settle(() => !!s.el.querySelector('app-list-state') && get.mock.calls.length === 1);
-    const show = s.el.querySelector<HTMLSelectElement>('select[aria-label="Show"]')!;
-    show.value = 'all';
-    show.dispatchEvent(new Event('change'));
+    // Nothing changed, but somebody looked: the empty list says so and leads there (L10).
+    await s.settle(() => !!s.button('Show views too'));
+    expect(s.text()).toContain('No changes.');
+    s.button('Show views too')!.click();
     await s.settle(() => s.rows().length === 1);
     expect(s.rows()[0]).toContain('Opened a resident');
-    const select = s.el.querySelector<HTMLSelectElement>('select[aria-label="Record type"]')!;
-    select.value = 'staff_user';
-    select.dispatchEvent(new Event('change'));
-    await s.settle(() => get.mock.calls.at(-1)![1].query.entity === 'staff_user');
+    expect(s.button('Views too')!.getAttribute('aria-pressed')).toBe('true');
+    s.choose('Record type', 'staff_user');
+    await s.settle(() => asked(get).at(-1)!['entity'] === 'staff_user');
+    // The quick choice pressed again is off again.
+    s.button('Views too')!.click();
+    await s.settle(() => asked(get).at(-1)!['kind'] === 'changes');
   });
 
   it("shows a role's name without a link to someone who cannot open Roles", async () => {
@@ -344,13 +392,13 @@ describe('Audit log page', () => {
     const s = setup(get);
     await s.settle(() => s.rows().length === 1);
     expect(s.rows()[0]).toContain('Tourism Officer');
-    expect(s.el.querySelector('tbody a')).toBeNull();
+    expect(s.el.querySelector('.log a.rec')).toBeNull();
     // Without Roles, the list of roles is not asked for (the server would refuse it).
     expect(get.mock.calls.some((c) => c[0] === '/staff/roles')).toBe(false);
     TestBed.resetTestingModule();
     const t = setup(get, { ...me, tabs: { access: { subs: ['audit-log', 'roles'], items: { 'Audit log': ['View'], Roles: ['View'] } } } });
-    await t.settle(() => !!t.el.querySelector('tbody a'));
-    expect(t.el.querySelector('tbody a')!.getAttribute('href')).toBe('/access/roles?id=tourism');
+    await t.settle(() => !!t.el.querySelector('.log a.rec'));
+    expect(t.el.querySelector('.log a.rec')!.getAttribute('href')).toBe('/access/roles?id=tourism');
   });
 
   it('shows a role deleted since without a link, and sends a contact row without its audit to this log (live test, 19 Dec 2026)', async () => {
@@ -367,10 +415,10 @@ describe('Audit log page', () => {
       );
     const s = setup(get, { ...me, tabs: { access: { subs: ['audit-log', 'roles'], items: { 'Audit log': ['View'], Roles: ['View'] } } } });
     await s.settle(() => s.rows().length === 2 && get.mock.calls.some((c) => c[0] === '/staff/roles'));
-    await s.settle(() => !s.el.querySelector('tbody a'));
+    await s.settle(() => !s.el.querySelector('.log a.rec'));
     expect(s.rows()[0]).toContain('Changed what the role QA Test Role 1604 can do');
     // Neither row links: the role is gone, and the contact's own history needs the directory's audit.
-    expect(s.el.querySelectorAll('tbody a').length).toBe(0);
+    expect(s.links()).toEqual([]);
     const page = s.fixture.componentInstance;
     expect(page.history(edit)).toEqual({
       link: ['/access/audit-log/history'],
@@ -388,14 +436,14 @@ describe('Audit log page', () => {
     });
     const roles: Person = { ...me, tabs: { access: { subs: ['audit-log', 'roles'], items: { 'Audit log': ['View'] } } } };
     const s = setup(get, roles);
-    await s.settle(() => s.rows().length === 2 && !!s.el.querySelector('tbody a'));
-    expect(Array.from(s.el.querySelectorAll('tbody a')).map((a) => a.getAttribute('href'))).toEqual(['/access/roles?id=tourism']);
+    await s.settle(() => s.rows().length === 2 && !!s.el.querySelector('.log a.rec'));
+    expect(s.links()).toEqual(['/access/roles?id=tourism']);
     expect(s.rows()[1]).toContain('QA Test Role');
     // Still only for someone who can open Roles.
     TestBed.resetTestingModule();
     const t = setup(get);
     await t.settle(() => t.rows().length === 2);
-    expect(t.el.querySelector('tbody a')).toBeNull();
+    expect(t.el.querySelector('.log a.rec')).toBeNull();
   });
 
   it('lists every staff member in Who, reading all pages of the staff list', async () => {
@@ -407,10 +455,24 @@ describe('Audit log page', () => {
     });
     const s = setup(get, { ...me, tabs: { access: { subs: ['audit-log', 'admin-users'], items: { 'Audit log': ['View'] } } } });
     const who = () => Array.from(s.el.querySelectorAll('select[aria-label="Who"] option')).map((o) => o.textContent!.trim());
-    await s.settle(() => who().length === 3);
-    expect(who()).toEqual(['Everyone', 'MDRRMO Staff 1', 'MSWDO Staff 2']);
+    await s.settle(() => who().length === 5);
+    expect(who()).toEqual(['Everyone', 'Residents', 'The system', 'MDRRMO Staff 1', 'MSWDO Staff 2']);
     const reads = get.mock.calls.filter((c) => c[0] === '/staff/users');
     expect(reads.map((c) => c[1].query.limit)).toEqual([500, 500]);
+  });
+
+  it('offers people met in the log in Who, also when the staff list is closed to the reader (L16)', async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValue({ items: [entry('1', 'role.update', 'role', { actor_person_id: 'p-7', actor_name: 'Ana Cruz' })] });
+    const s = await visit(get, '/access/audit-log?who=p-9');
+    // Somebody named by the address who isn't known (yet) still stands there as the choice.
+    await s.settle(() => s.text().includes('One staff member') && s.text().includes('Ana Cruz'));
+    s.choose('Who', 'p-7');
+    await s.settle(() => asked(get).at(-1)!['actor_person_id'] === 'p-7');
+    s.choose('Who', 'resident');
+    await s.settle(() => asked(get).at(-1)!['actor'] === 'resident');
+    expect(asked(get).at(-1)!['actor_person_id']).toBeUndefined();
   });
 
   it('says plainly when the person lacks the Audit log', async () => {
@@ -418,5 +480,250 @@ describe('Audit log page', () => {
     const s = setup(get);
     await s.settle(() => (s.el.textContent ?? '').includes('Your access does not include the Audit log'));
     expect(s.rows()).toEqual([]);
+  });
+});
+
+describe('Audit log page: days, pages, the way there and back', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T02:00:00Z') }));
+  afterEach(() => void vi.useRealTimers());
+  /** The server of 26 Dec 2026, which sorts by day, kind and person itself. */
+  const filters = ['from', 'to', 'kind', 'actor', 'entities', 'related', 'number'];
+  const many = (n: number, from = 0) =>
+    Array.from({ length: n }, (_, i) => entry(String(from + i + 1), 'role.update', 'role', { after: { title: 'Role ' + (from + i + 1) } }));
+
+  it('stands under a heading for each day: the time, what happened, who, and the way to its history (W49, W51)', async () => {
+    const get = vi.fn().mockResolvedValue({
+      items: [
+        entry('a', 'role.update', 'role', {
+          at: '2026-12-25T19:23:00Z',
+          actor_name: 'Super Admin',
+          actor_role: 'Super Admin',
+          after: { title: 'Tourism Officer' },
+        }),
+        entry('b', 'staff_user.create', 'staff_user', {
+          at: '2026-12-25T03:00:00Z',
+          actor_name: 'Ana Cruz',
+          actor_role: 'MSWDO staff',
+          after: { name: 'Ben Diaz' },
+        }),
+        entry('c', 'resident.export', 'resident', { at: '2026-12-22T03:00:00Z', entity_id: null }),
+      ],
+      next_cursor: null,
+    });
+    const s = setup(get);
+    await s.settle(() => s.rows().length === 3);
+    expect(s.days()).toEqual(['Today, 26 Dec 2026', 'Yesterday, 25 Dec 2026', 'Tuesday, 22 Dec 2026']);
+    expect(s.rows()[0]).toMatch(/^3:23 AM ?Changed the role Tourism Officer ?Super Admin$/);
+    // A role beside a name, only when it says something the name doesn't.
+    expect(s.rows()[1]).toMatch(/^11:00 AM ?Made a staff account for Ben Diaz ?Ana Cruz ?MSWDO staff$/);
+    // One press anywhere on the line opens the history; a line without a record has none.
+    expect(s.links('.log a.go')).toEqual([
+      '/access/audit-log/history?entity=role&id=record-a',
+      '/access/audit-log/history?entity=staff_user&id=record-b',
+    ]);
+    expect(s.el.querySelector('.log a.go')!.getAttribute('aria-label')).toBe('History: Tourism Officer');
+  });
+
+  it('answers "what did they do yesterday" in two presses, also on an older server (L3)', async () => {
+    const day = (id: string, at: string) =>
+      entry(id, 'role.update', 'role', { at, actor_person_id: 'p-7', actor_name: 'Ana Cruz', after: { title: 'Role ' + id } });
+    const items = [day('today', '2026-12-26T01:00:00Z'), day('yesterday', '2026-12-25T01:00:00Z'), day('before', '2026-12-24T01:00:00Z')];
+    // It knows nothing of days: the same entries, and always more of them, which must not be asked for.
+    const get = vi.fn().mockImplementation(async (_path: string, o: { query: Record<string, unknown> }) => ({
+      items,
+      next_cursor: o.query['from'] ? 'c1' : null,
+    }));
+    const s = await visit(get, '/access/audit-log?who=p-7');
+    await s.settle(() => s.rows().length === 3);
+    s.button('Yesterday')!.click();
+    await s.settle(() => s.rows().length === 1);
+    expect(s.rows()[0]).toContain('Role yesterday');
+    expect(asked(get).slice(1)).toMatchObject([{ actor_person_id: 'p-7', from: '2026-12-25', to: '2026-12-25' }]);
+    await s.settle(() => s.url() === '/access/audit-log?who=p-7&from=2026-12-25&to=2026-12-25');
+    // Any other days are typed; a day that doesn't exist is no day.
+    s.button('Dates…')!.click();
+    await s.settle(() => s.text().includes('From'));
+    s.choose('From', '2026-12-20');
+    await s.settle(() => asked(get).at(-1)!['from'] === '2026-12-20');
+    s.button('Clear')!.click();
+    await s.settle(() => s.url() === '/access/audit-log');
+    expect(asked(get).at(-1)).toMatchObject({ from: undefined, to: undefined, actor_person_id: undefined });
+  });
+
+  it('shows who opened personal files with one press (L13)', async () => {
+    const get = vi.fn().mockResolvedValue({
+      items: [
+        entry('f', 'file.url_issue', 'file', {
+          after: { purpose: 'id_scan' },
+          resident: { id: 'r-1', number: 'MM-RES-2026-0001' },
+          record: { entity: 'verification_submission', id: 'v-1', label: null, exists: true },
+        }),
+      ],
+      next_cursor: null,
+      filters,
+    });
+    const s = await visit(get, '/access/audit-log');
+    await s.settle(() => s.rows().length === 1);
+    s.button('Personal files opened')!.click();
+    await s.settle(() => asked(get).at(-1)!['action'] === 'file.url_issue' && s.url().endsWith('?show=files'));
+    await s.settle(() => s.rows().length === 1);
+    expect(s.rows()[0]).toContain('Opened a resident’s ID photo');
+    expect(s.rows()[0]).toContain('Verification of MM-RES-2026-0001');
+    // Every one of these is about a file: the Record box would have nothing to choose.
+    expect(s.text()).not.toContain('Payment');
+  });
+
+  it('turns pages from what it has read, and a page that fails keeps the lines (L17, L25)', async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ items: many(20), next_cursor: 'c1' })
+      .mockRejectedValueOnce(new ApiError(503, 'UNAVAILABLE', 'no', undefined))
+      .mockResolvedValue({ items: many(3, 20), next_cursor: null });
+    const s = setup(get);
+    await s.settle(() => s.rows().length === 15);
+    expect(asked(get)).toHaveLength(1);
+    s.button('Next page')!.click();
+    await s.settle(() => !!s.el.querySelector('[role="alert"]'));
+    expect(s.rows()).toHaveLength(5);
+    expect(s.el.querySelector('[role="alert"]')!.textContent).toContain('What you see is from');
+    s.button('Try again')!.click();
+    await s.settle(() => s.rows().length === 8);
+    expect(asked(get).map((q) => q['cursor'])).toEqual([undefined, 'c1', 'c1']);
+    expect(s.button('Next page')!.disabled).toBe(true);
+    // Back a page needs no request.
+    s.button('Previous page')!.click();
+    await s.settle(() => s.rows().length === 15);
+    expect(asked(get)).toHaveLength(3);
+  });
+
+  it('never shows the lines of the choice before under a new one that failed', async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ items: many(2), next_cursor: null })
+      .mockRejectedValue(new ApiError(503, 'UNAVAILABLE', 'no', undefined));
+    const s = setup(get);
+    await s.settle(() => s.rows().length === 2);
+    s.choose('Who', 'resident');
+    await s.settle(() => !!s.el.querySelector('[role="alert"]'));
+    expect(s.rows()).toEqual([]);
+    expect(s.el.querySelector('[role="alert"]')!.textContent).not.toContain('What you see is from');
+  });
+
+  it('says for whom and which days nothing was found, and what to do (L10)', async () => {
+    const get = vi.fn().mockResolvedValue({ items: [], next_cursor: null });
+    const s = await visit(get, '/access/audit-log?who=resident&from=2026-12-25&to=2026-12-25');
+    await s.settle(() => s.text().includes('No changes for residents on 25 Dec 2026.'));
+    expect(s.text()).toContain('Choose other days, another person or another record, or press Clear.');
+  });
+
+  it('says how far an older server was read, and goes on from there', async () => {
+    let n = 0;
+    const get = vi
+      .fn()
+      .mockImplementation(async () => ({
+        items: [entry('v' + ++n, 'resident.read', 'resident', { at: '2026-12-20T02:00:00Z' })],
+        next_cursor: 'c' + n,
+      }));
+    const s = setup(get);
+    await s.settle(() => s.text().includes('Nothing found yet, looking back to 20 Dec 2026, 10:00 AM.'));
+    expect(asked(get)).toHaveLength(8);
+    s.button('Look further back')!.click();
+    await s.settle(() => asked(get).length === 16 && !!s.button('Look further back'));
+    expect(asked(get)[8]['cursor']).toBe('c8');
+  });
+
+  it('comes back from a history to the same choices, page and lines (L15)', async () => {
+    const get = vi.fn().mockResolvedValue({ items: many(20), next_cursor: null });
+    const s = await visit(get, '/access/audit-log?who=p-7');
+    await s.settle(() => s.rows().length === 15);
+    s.button('Next page')!.click();
+    await s.settle(() => s.rows().length === 5 && s.url() === '/access/audit-log?who=p-7&page=2');
+    await s.go('/access/audit-log/history?entity=role&id=record-16');
+    expect(s.text()).toBe('Another page');
+    await s.go('/access/audit-log?who=p-7&page=2');
+    await s.settle(() => s.rows().length === 5);
+    expect(s.rows()[0]).toContain('Role 16');
+    expect(asked(get)).toHaveLength(1);
+    // Opened from anywhere else it is read again, on the page the address names.
+    await s.go('/somewhere-else');
+    await s.go('/access/audit-log?who=p-7&page=2');
+    await s.settle(() => asked(get).length === 2 && s.rows().length === 5);
+  });
+
+  it('says when a link asks for a kind of record the log does not have (L33)', async () => {
+    const get = vi.fn().mockResolvedValue({ items: many(1), next_cursor: null });
+    const s = await visit(get, '/access/audit-log?record=no_such_thing');
+    await s.settle(() => s.rows().length === 1);
+    expect(s.text()).toContain('The link asked for a kind of record that the log does not have. You see all records.');
+    expect(asked(get)[0]['entity']).toBeUndefined();
+    s.choose('Record type', 'role');
+    await s.settle(() => !s.text().includes('The link asked for'));
+  });
+
+  it('finds a record by its number, only where the server can (L4)', async () => {
+    const get = vi.fn().mockResolvedValue({ items: many(1), next_cursor: null });
+    const old = setup(get);
+    await old.settle(() => old.rows().length === 1);
+    expect(old.el.querySelector('input[type="search"]')).toBeNull();
+    TestBed.resetTestingModule();
+    const s = await visit(vi.fn().mockResolvedValue({ items: many(1), next_cursor: null, filters }), '/access/audit-log');
+    await s.settle(() => s.rows().length === 1);
+    s.choose('Find a record by its number', ' MM-RES-2026-0001 ');
+    s.el()
+      .querySelector('form[role="search"]')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    await s.settle(() => s.url() === '/access/audit-log/history?number=MM-RES-2026-0001');
+  });
+
+  it('says how often the same look came, and how many steps a check-out had (W50)', async () => {
+    const look = (id: string, at: string) =>
+      entry(id, 'view_as.start', 'staff_user', { at, actor_user_id: 'u', entity_id: 'p-3', viewing_as_name: 'Content Editor' });
+    const desk = (id: string, action: string, at: string) =>
+      entry(id, 'evacuation.' + action, 'evacuation_family', { at, actor_user_id: 'u', entity_id: 'f-1' });
+    const get = vi.fn().mockResolvedValue({
+      items: [
+        desk('3', 'checkout', '2026-12-26T01:23:00Z'),
+        desk('2', 'physical_checkout_attested_manual', '2026-12-26T01:22:30Z'),
+        desk('1', 'draft_create', '2026-12-26T01:22:00Z'),
+        look('b', '2026-12-26T01:11:00Z'),
+        look('a', '2026-12-26T01:10:00Z'),
+      ],
+      next_cursor: null,
+    });
+    const s = await visit(get, '/access/audit-log?show=all');
+    await s.settle(() => s.rows().length === 2);
+    expect(s.rows()[0]).toMatch(/Checked out an evacuee family ?2 more steps/);
+    expect(s.rows()[1]).toMatch(/Looked at the portal as Content Editor ?2 times, 9:10–9:11 AM/);
+  });
+
+  it('reads the emergency contacts only when a line needs a name (L32)', async () => {
+    const edit = (label: string | null) =>
+      entry('e', 'coordination.edit', 'coordination_contact', {
+        entity_id: 'c-1',
+        record: { entity: 'coordination_contact', id: 'c-1', label, exists: true },
+      });
+    const reader: Person = {
+      ...me,
+      tabs: { ...me.tabs, sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View'] } } },
+    };
+    const answers = (label: string | null) =>
+      vi
+        .fn()
+        .mockImplementation(async (path: string) =>
+          path === '/staff/coordination-contacts'
+            ? { items: [{ id: 'c-1', state: { data: { name: 'Tawad evacuation desk' } } }] }
+            : { items: [edit(label)], next_cursor: null },
+        );
+    const contacts = (get: ReturnType<typeof vi.fn>) => get.mock.calls.filter((c) => c[0] === '/staff/coordination-contacts').length;
+    const known = answers('Tawad evacuation desk');
+    const s = setup(known, reader);
+    await s.settle(() => s.rows().length === 1);
+    expect(s.rows()[0]).toContain('Tawad evacuation desk');
+    expect(contacts(known)).toBe(0);
+    TestBed.resetTestingModule();
+    const unnamed = answers(null);
+    const t = setup(unnamed, reader);
+    await t.settle(() => t.rows()[0]?.includes('Tawad evacuation desk'));
+    expect(contacts(unnamed)).toBe(1);
   });
 });
