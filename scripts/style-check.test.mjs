@@ -53,6 +53,34 @@ test('the scale itself is defined once', () => {
     assert.equal(tokens.split(t + ':').length - 1 >= 1, true, t);
 });
 
+// B1 (26 Dec 2026): System settings › Branding says which colors the app and the portal have, so they must be the real ones.
+test('the brand sheet shows the colors the portal has', () => {
+  const sheet = [...readFileSync('src/app/pages/live/settings-live.ts', 'utf8').matchAll(/code: '(#[0-9A-F]{6})', token: '(--[\w-]+)'/g)];
+  assert.equal(sheet.length, 4);
+  for (const [, code, token] of sheet)
+    assert.equal(tokens.match(new RegExp(`^\\s*${token}: (#[0-9a-f]{6});`, 'm'))?.[1].toUpperCase(), code, token);
+});
+
+// W70 (26 Dec 2026): "Live data" and the counts in the green top were white on a pale ground, 4.1 at the light end of the green.
+test('the small white words in the green top can be read (1.4.3, 4.5:1)', () => {
+  const light = (hex) => {
+    const [r, g, b] = [1, 3, 5]
+      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ground = tokens.match(/\.banner \.pill\.on-brand \{\s*background: var\((--[\w-]+)\);/)?.[1];
+  // A solid color, so what lies under it doesn't count.
+  const hex = tokens.match(new RegExp(`^\\s*${ground}: (#[0-9a-f]{6});`, 'm'))?.[1];
+  assert.ok(hex, 'no solid ground: ' + ground);
+  assert.ok(1.05 / (light(hex) + 0.05) >= 4.5, ground);
+});
+
+// W3 (26 Dec 2026): Admin users, Roles and the like had an empty row between the green top and the page.
+test('an Access control page without tabs has no empty row under its green top', () => {
+  assert.match(tokens, /\.viewrow:has\(> app-access-tabs:only-child:empty\) \{\s*display: none;/);
+});
+
 // WCAG 2.2 AA (owner, 23 Nov 2026). The page CSS files count too (centre-configuration.css and the like).
 const cssFiles = [...files, ...walk('src/app').filter((f) => f.endsWith('.css') || f.endsWith('.html'))];
 /** Each `selector { body }` rule (innermost), with its file. */

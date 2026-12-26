@@ -796,6 +796,10 @@ label.field > .req-mark {
   gap: var(--s-2) var(--s-3);
   min-width: 0;
 }
+/* An Access control page without tabs or filters has no empty row under the green top (W3, 26 Dec 2026). */
+.viewrow:has(> app-access-tabs:only-child:empty) {
+  display: none;
+}
 .viewrow > .vfields {
   display: flex;
   flex-wrap: nowrap;
@@ -1311,8 +1315,9 @@ svg.icon {
   background: var(--on-brand-soft);
   color: var(--white);
 }
+/* A solid dark ground: on the pale one its small white words had a contrast of 4.1 at the light end of the green (W70, 26 Dec 2026). */
 .banner .pill.on-brand {
-  background: var(--on-brand-soft);
+  background: var(--brand-800);
   color: var(--white);
   font-weight: 400;
 }
