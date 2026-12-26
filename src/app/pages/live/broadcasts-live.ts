@@ -299,7 +299,7 @@ export const manilaToIso = (local: string) => new Date(local + ':00+08:00').toIS
     .kind { display: flex; align-items: center; gap: var(--s-3); } .kl { font-size: var(--fs-sm); font-weight: 500; }
     .segbar.fill { display: flex; flex-wrap: nowrap; } .segbar.fill > button { flex: 1 1 0; justify-content: center; }
     .segbar > button.warn.on { background: var(--gold); border-color: var(--gold); color: var(--ink); }
-    .send { margin-top: auto; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-50); }
+    .send { margin-top: var(--s-2); display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--brand-50); }
     .send p { margin: 0; } .send .btn { justify-content: center; }
     .sum { display: flex; align-items: flex-start; gap: var(--s-2); color: var(--brand-700); font-weight: 500; } .sum app-icon { flex: none; margin-top: var(--s-0); }
     .head .acts { margin-left: auto; display: flex; align-items: center; gap: var(--s-2); }
