@@ -16,7 +16,6 @@ import {
 import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { auditActor, auditVerb, contactValue, editChanges } from '../../core/coordination-words';
-import { OfficeAccessApi } from '../../core/office-access-api';
 import { Toasts } from '../../core/toast';
 import { until } from '../../../testing/until';
 
@@ -82,9 +81,7 @@ async function setup(
     get?: () => Promise<unknown>;
     context?: object;
     list?: () => Promise<unknown>;
-    officeAccess?: object;
     catalogue?: object;
-    assignment?: object;
     query?: Record<string, string>;
     mode?: 'api' | 'local';
   } = {},
@@ -104,8 +101,6 @@ async function setup(
     get: vi.fn(opts.get ?? (() => Promise.resolve(contact()))),
     list: vi.fn(opts.list ?? (() => Promise.resolve({ items: [], next_cursor: null }))),
     catalogue: vi.fn().mockResolvedValue(opts.catalogue ?? { tabs: [], bindings: [] }),
-    assignment: vi.fn().mockResolvedValue(opts.assignment ?? { person_id: 'ed', version: 0, scope: null }),
-    assign: vi.fn((person: string, body: object) => Promise.resolve({ person_id: person, version: 2, scope: body })),
     barangays: vi.fn().mockResolvedValue({ items: [{ id: 'bg1', name: 'Tawad' }] }),
     audit: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
     history: vi.fn().mockResolvedValue({ items: [], next_cursor: null }),
@@ -130,7 +125,6 @@ async function setup(
       // Signed in as the person whose access applies (nobody is viewing as someone else here).
       { provide: AccessService, useValue: { current, signedIn: current, viewingAs: signal(false), mode: opts.mode } },
       { provide: CoordinationApi, useValue: api },
-      ...(opts.officeAccess ? [{ provide: OfficeAccessApi, useValue: opts.officeAccess }] : []),
     ],
   });
   const fixture = TestBed.createComponent(LiveCoordinationPage);
@@ -927,89 +921,6 @@ describe('Designer 15 Dec 2026: coordination and access without typed IDs', () =
     expect(form.textContent).not.toContain('comma-separated');
   });
 
-  it('Flow 4 (16 Dec 2026): Directory access says the role, what it allows in the directory, and which contacts', async () => {
-    const editor = {
-      superAdmin: false,
-      tabs: { sakuna: { subs: ['coordination-directory'], items: { 'Coordination directory': ['View'] } } },
-    };
-    const mdrrmo = {
-      superAdmin: false,
-      tabs: {
-        sakuna: {
-          subs: ['coordination-directory'],
-          items: { 'Coordination directory': ['View', 'Edit coordination contacts', 'View coordination private'] },
-        },
-      },
-    };
-    const officeAccess = {
-      staff: vi.fn().mockResolvedValue([
-        { person_id: 'ed', name: 'Content Editor 1', role: 'Content editor', super_admin: false, disabled_at: null, person: editor },
-        { person_id: 'md', name: 'MDRRMO Staff 1', role: 'MDRRMO staff', super_admin: false, disabled_at: null, person: mdrrmo },
-      ]),
-      references: vi.fn().mockResolvedValue({ offices: [{ id: 'off-1', name: 'MDRRMO' }], events: [] }),
-    };
-    const x = await setup('matrix', {
-      officeAccess,
-      assignment: {
-        person_id: 'ed',
-        version: 1,
-        scope: { lgu: false, office_ids: ['off-1'], barangay_ids: ['bg1'], event_ids: [], centre_ids: [] },
-      },
-    });
-    await x.settle(() => !!x.el.querySelector('select[name=person]'));
-    x.page.choosePerson('ed');
-    await x.settle(() => !!x.el.querySelector('.sum'));
-    // Flow 4 (17 Dec 2026): the person, then what their role lets them do beside which contacts (set on this page).
-    expect(x.el.querySelector('.sumhead')!.textContent).toContain('Content editor');
-    const dd = Array.from(x.el.querySelectorAll('.sumrows dd')).map((d) => d.textContent!.replace(/\s+/g, ' ').trim());
-    expect(dd).toEqual(['See contacts only (view only).', 'Barangay Tawad and MDRRMO']);
-    expect(x.page.canDoText({ opens: true, actions: mdrrmo.tabs.sakuna.items['Coordination directory'] })).toBe(
-      'See contacts, add and change contacts and see staff-only details.',
-    );
-    expect(x.page.canDoText({ opens: false, actions: [] })).toContain("Can't open emergency contacts");
-  });
-
-  it('Directory access: choose a staff member by name, read their access in words, tick and save', async () => {
-    const officeAccess = {
-      staff: vi.fn().mockResolvedValue([
-        { person_id: 'ed', name: 'Content Editor 2', role: 'Content editor', super_admin: false, disabled_at: null },
-        { person_id: 'sa', name: 'Super Admin', role: 'Super Admin', super_admin: true, disabled_at: null },
-      ]),
-      references: vi
-        .fn()
-        .mockResolvedValue({ offices: [{ id: 'off-1', name: 'MDRRMO' }], events: [{ id: 'ev1', name: 'Sample typhoon' }] }),
-    };
-    const x = await setup('matrix', {
-      officeAccess,
-      assignment: {
-        person_id: 'ed',
-        version: 1,
-        scope: { lgu: false, office_ids: ['off-1'], barangay_ids: ['bg1'], event_ids: [], centre_ids: [] },
-      },
-    });
-    await x.settle(() => !!x.el.querySelector('select[name=person]'));
-    const people = Array.from(x.el.querySelector<HTMLSelectElement>('select[name=person]')!.options).map((o) => o.textContent);
-    expect(people).toEqual(['Choose a staff member', 'Content Editor 2 · Content editor']);
-    expect(x.text()).not.toContain('Staff person ID');
-    x.page.choosePerson('ed');
-    await x.settle(() => (x.el.querySelector('.sumrows')?.textContent ?? '').includes('Barangay Tawad and MDRRMO'));
-    expect(x.el.querySelector('.sumrows')!.textContent).toContain('Set by their role.');
-    expect(tick(x.el, 'Offices', 'MDRRMO').checked).toBe(true);
-    expect(tick(x.el, 'Barangays', 'Tawad').checked).toBe(true);
-    tick(x.el, 'Disaster events', 'Sample typhoon').click();
-    x.button('Save contacts area')!.click();
-    await x.settle(() => x.api.assign.mock.calls.length === 1);
-    expect(x.api.assign).toHaveBeenCalledWith('ed', {
-      lgu: false,
-      office_ids: ['off-1'],
-      barangay_ids: ['bg1'],
-      event_ids: ['ev1'],
-      centre_ids: [],
-      expected_version: 1,
-    });
-    expect(x.text()).not.toContain('comma-separated');
-  });
-
   it('Contact history: choose a contact from the list and read its history; a pasted link works without the list', async () => {
     const x = await setup('audit', { list: () => Promise.resolve({ items: [contact('c1')], next_cursor: null }) });
     await x.settle(() => !!x.button('Show history'));
@@ -1029,68 +940,6 @@ describe('Designer 15 Dec 2026: coordination and access without typed IDs', () =
     y.page.openTyped();
     await y.settle(() => y.api.audit.mock.calls.length === 1);
     expect(y.api.audit.mock.calls[0][0]).toBe(id);
-  });
-
-  it('One person page (owner, 18 Dec 2026): opened from a person in Admin users, no staff list and no repeats', async () => {
-    const officeAccess = {
-      staff: vi
-        .fn()
-        .mockResolvedValue([{ person_id: 'ed', name: 'Content Editor 1', role: 'Content editor', super_admin: false, disabled_at: null }]),
-      references: vi.fn().mockResolvedValue({ offices: [{ id: 'off-1', name: 'MDRRMO' }], events: [] }),
-    };
-    const x = await setup('matrix', {
-      mode: 'api',
-      query: { person: 'ed' },
-      officeAccess,
-      assignment: {
-        person_id: 'ed',
-        version: 1,
-        scope: { lgu: false, office_ids: ['off-1'], barangay_ids: ['bg1'], event_ids: [], centre_ids: [] },
-      },
-    });
-    await x.settle(() => !!x.el.querySelector('p.now'));
-    // The person is never chosen again: no staff list, the way back to them above the page.
-    expect(x.el.querySelector('select[name=person]')).toBeNull();
-    expect(x.el.querySelector('a.pback')!.textContent!.trim()).toBe('Content Editor 1');
-    expect(x.el.querySelector('a.pback')!.getAttribute('href')).toBe('/access/admin-users?person=ed');
-    // The role, extra access and seeing the portal as them are on their page in Admin users, not repeated here.
-    expect(x.text()).not.toContain('Change the role');
-    expect(x.text()).not.toContain('See the directory as');
-    expect(x.text()).not.toContain('Let them see contacts');
-    expect(x.button('Save contacts area')).toBeTruthy();
-  });
-
-  it('only the Super Admin changes a contacts area: anyone else reads it, with no ticks and no Save (server: SUPER_ADMIN_ONLY)', async () => {
-    const admin = {
-      id: 'adm',
-      name: 'Synthetic administrator',
-      role: 'Administrator',
-      superAdmin: false,
-      scope: { kind: 'lgu' },
-      tabs: { access: { subs: ['admin-users', 'permissions'], items: { Permissions: ['View', 'Grant', 'Revoke'] } } },
-    };
-    const officeAccess = {
-      staff: vi
-        .fn()
-        .mockResolvedValue([{ person_id: 'ed', name: 'Content Editor 1', role: 'Content editor', super_admin: false, disabled_at: null }]),
-      references: vi.fn().mockResolvedValue({ offices: [{ id: 'off-1', name: 'MDRRMO' }], events: [] }),
-    };
-    const x = await setup('matrix', {
-      mode: 'api',
-      person: admin,
-      query: { person: 'ed' },
-      officeAccess,
-      assignment: {
-        person_id: 'ed',
-        version: 1,
-        scope: { lgu: false, office_ids: ['off-1'], barangay_ids: ['bg1'], event_ids: [], centre_ids: [] },
-      },
-    });
-    await x.settle(() => x.text().includes('Which contacts they see:'));
-    expect(x.text()).toContain('Only the Super Admin, signed in as themselves, can change which contacts someone sees.');
-    expect(x.button('Save contacts area')).toBeFalsy();
-    expect(x.el.querySelector('input[name=mode]')).toBeNull();
-    expect(x.api.assign).not.toHaveBeenCalled();
   });
 
   it('Contact history: Open the contact only for someone who can open the Coordination directory', async () => {

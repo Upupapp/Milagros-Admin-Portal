@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { LiveCoordinationPage } from './coordination-live';
-import { CoordinationApi, emptyCoordinationData, emptyCoordinationScope } from '../../core/coordination-api';
+import { CoordinationApi, emptyCoordinationData } from '../../core/coordination-api';
 import { AccessService } from '../../core/access';
 import { ApiError } from '../../core/api-client';
 import { OfficeAccessApi } from '../../core/office-access-api';
@@ -56,8 +56,6 @@ async function setup(
     edit: vi.fn(),
     verify: vi.fn(),
     publish: vi.fn(),
-    assignment: vi.fn(),
-    assign: vi.fn(),
     audit: vi.fn(),
     ...opts.api,
   };
@@ -260,53 +258,6 @@ describe('S10 connected screen boundaries', () => {
     await fixture.whenStable();
     await vi.waitFor(() => expect(page.busy()).toBe(false));
     expect(page.rows()).toEqual([]);
-  });
-  it('does not display an old person assignment after a changed person ID', async () => {
-    const { page, api, fixture } = await setup('matrix');
-    let resolve!: (value: unknown) => void;
-    api.assignment.mockImplementation(() => new Promise((r) => (resolve = r)));
-    page.person.set('old');
-    page.loadAssignment();
-    page.person.set('new');
-    resolve({ person_id: 'old', version: 1, scope: emptyCoordinationScope() });
-    await fixture.whenStable();
-    await vi.waitFor(() => expect(page.busy()).toBe(false));
-    expect(page.assignment()).toBeNull();
-  });
-  it('Directory access asks a Permissions-only person only for what the server lets them read (live test, 19 Dec 2026)', async () => {
-    const officeApi = {
-      staff: vi.fn().mockResolvedValue([]),
-      references: vi.fn().mockResolvedValue({
-        offices: [{ id: 'o1', name: 'Office 1' }],
-        events: [],
-        centres: [],
-        warehouses: [],
-        missing: ['events', 'receiving centers', 'warehouses'],
-        partial: [],
-      }),
-    };
-    TestBed.configureTestingModule({ providers: [{ provide: OfficeAccessApi, useValue: officeApi }] });
-    const { page, api, current, fixture } = await setup('matrix');
-    // The Super Admin: the staff list and the contacts context are read, as before.
-    await vi.waitFor(() => expect(officeApi.staff).toHaveBeenCalledTimes(1));
-    expect(api.context).toHaveBeenCalled();
-    officeApi.staff.mockClear();
-    officeApi.references.mockClear();
-    api.context.mockClear();
-    // Permissions only: no Admin users (the staff list) and no Sakuna › Coordination directory (the context).
-    const clerk = { id: 'clerk', superAdmin: false, tabs: { access: { subs: ['permissions'], items: { Permissions: ['View'] } } } };
-    current.set(clerk);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    await vi.waitFor(() => expect(officeApi.references).toHaveBeenCalledTimes(1));
-    expect(officeApi.references.mock.calls[0][1]).toBe(clerk);
-    expect(officeApi.staff).not.toHaveBeenCalled();
-    expect(api.context).not.toHaveBeenCalled();
-    // What the page shows when the staff list can't be read: the person's ID is typed; office names still come.
-    expect(page.staffList()).toBeNull();
-    expect(page.offices()).toEqual([{ id: 'o1', name: 'Office 1' }]);
-    fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Staff person ID');
   });
   it.each([401, 403])('clears protected contact data on denied current read after a successful command (%s)', async (status) => {
     const { page, api, fixture } = await setup();

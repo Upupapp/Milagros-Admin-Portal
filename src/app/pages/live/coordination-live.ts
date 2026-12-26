@@ -18,7 +18,6 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
-import { opensFromPerson } from '../../core/guards';
 import { ApiError, badRecordId, describeError, isStaleWrite } from '../../core/api-client';
 import { keepTyped } from '../../core/keep-typed';
 import { tabByKey } from '../../core/nav';
@@ -29,8 +28,6 @@ import {
   CoordinationContact,
   CoordinationContext,
   CoordinationCatalogue,
-  CoordinationAssignment,
-  CoordinationScope,
   CoordinationData,
   CoordinationReceipt,
   CoordinationAudit,
@@ -38,11 +35,9 @@ import {
   CoordinationPage,
   CoordinationAvailability,
   CoordinationChoice,
-  emptyCoordinationScope,
   emptyCoordinationData,
   noDirectoryScope,
   directoryScopeLine,
-  scopeWords,
   NO_DIRECTORY_SCOPE,
   disasterChoices,
   disasterCounts,
@@ -77,12 +72,12 @@ import {
   sourceRoom,
 } from '../../core/coordination-words';
 import { BackLink } from '../back-link';
-import { OfficeAccessApi, readsDirectory, readsSakuna } from '../../core/office-access-api';
-import { contactActionWords } from '../../core/contacts-access';
+import { OfficeAccessApi, readsDirectory } from '../../core/office-access-api';
 import { textHas } from '../../core/text-match';
 import { ServerClock } from '../../core/server-clock';
 import { PageFrame } from '../page-frame';
 import { Pager, pageOf } from '../pager';
+import { PERSON_PATH } from './person-tabs';
 import { BoardTabs } from '../board/board-kit';
 import { groupChips } from '../board/sakuna-chips';
 import { PhoneFrame } from '../board/phone-frame';
@@ -169,9 +164,6 @@ export class LiveCoordinationPage {
   readonly latest = signal<CoordinationContact | null>(null);
   readonly draft = signal<CoordinationData>(emptyCoordinationData());
   readonly catalogue = signal<CoordinationCatalogue | null>(null);
-  readonly assignment = signal<CoordinationAssignment | null>(null);
-  readonly latestAssignment = signal<CoordinationAssignment | null>(null);
-  readonly scope = signal<CoordinationScope>(emptyCoordinationScope());
   readonly audit = signal<CoordinationAudit[]>([]);
   readonly auditNext = signal<string | null>(null);
   readonly receipt = signal<CoordinationReceipt | null>(null);
@@ -193,13 +185,11 @@ export class LiveCoordinationPage {
       if (!this.listAt() || this.search().trim() !== this.searched()) void this.refresh();
     },
   );
-  readonly person = signal('');
   readonly auditId = signal('');
   /** "I checked this number against its source today": Verify again needs it, and any change to the contact clears it. */
   readonly attested = signal(false);
   /** The reason sent when the contact is taken out of the app or loses Verified. */
   readonly reason = signal('');
-  readonly scopeKeys = ['office_ids', 'barangay_ids', 'event_ids', 'centre_ids'] as const;
   /** FE-40: a person with directory actions but no directory scope sees no contact and cannot add one (the server's DIRECTORY_OBJECT_SCOPE), so the page says why instead of "No contacts match". */
   readonly noScope = computed(() => noDirectoryScope(this.context()));
   readonly noScopeNote = NO_DIRECTORY_SCOPE;
@@ -233,7 +223,7 @@ export class LiveCoordinationPage {
   readonly names = signal<ReadonlyMap<string, string>>(new Map());
   /**
    * Offices and disaster events by name (designer, 15 Dec 2026: nobody types an ID). From the context's `choices`;
-   * a server without them leaves these empty, and Directory access then reads them from the office-access lists.
+   * a server without them leaves these empty.
    */
   readonly offices = signal<CoordinationChoice[]>([]);
   readonly events = signal<CoordinationChoice[]>([]);
@@ -251,10 +241,6 @@ export class LiveCoordinationPage {
     () => new Map<string, string>([...this.names(), ...[...this.offices(), ...this.events()].map((o) => [o.id, o.name] as const)]),
   );
   private readonly injector = inject(Injector);
-  /** Directory access: the staff to choose from (Admin users), or null when that list can't be read (type the ID). */
-  readonly staffList = signal<{ id: string; userId?: string; name: string; role: string; opens?: boolean; actions?: string[] }[] | null>(
-    null,
-  );
   /** Contact history: the contacts found to choose from, the one chosen, and whether only a typed ID works here. */
   readonly contactSearch = signal('');
   protected readonly contactBox = searchWhenIdle(
@@ -344,9 +330,6 @@ export class LiveCoordinationPage {
     this.contact.set(null);
     this.latest.set(null);
     this.catalogue.set(null);
-    this.assignment.set(null);
-    this.latestAssignment.set(null);
-    this.scope.set(emptyCoordinationScope());
     this.audit.set([]);
     this.receipt.set(null);
     this.draft.set(emptyCoordinationData());
@@ -358,12 +341,10 @@ export class LiveCoordinationPage {
     this.next.set(null);
     this.auditNext.set(null);
     this.search.set('');
-    this.person.set('');
     this.auditId.set('');
     this.offices.set([]);
     this.events.set([]);
     this.namesTried.set(false);
-    this.staffList.set(null);
     this.contactResults.set([]);
     this.auditContact.set(null);
     this.typedAudit.set(false);
@@ -405,9 +386,7 @@ export class LiveCoordinationPage {
           this.whole = null;
           this.audit.set([]);
           this.context.set(null);
-          this.assignment.set(null);
           this.latest.set(null);
-          this.latestAssignment.set(null);
           this.draft.set(emptyCoordinationData());
           this.history.set([]);
           this.clearActionInputs();
@@ -418,8 +397,14 @@ export class LiveCoordinationPage {
     }
   }
   private async initial() {
+    // The old address of one person's emergency contacts leads on to their page (26 Dec 2026: one person, one page, one Save).
+    if (this.view === 'matrix') {
+      const person = this.route.snapshot.queryParamMap?.get('person') ?? '';
+      void this.router.navigate([PERSON_PATH], { queryParams: { person, tab: 'contacts' }, replaceUrl: true });
+      return;
+    }
     await this.run(async (g) => {
-      if (this.view === 'matrix' || this.view === 'audit') return;
+      if (this.view === 'audit') return;
       const context = await this.api.context(this.controller?.signal);
       if (g !== this.generation) return;
       this.context.set(context);
@@ -437,11 +422,6 @@ export class LiveCoordinationPage {
       this.readDone.set(true);
       void this.readNames();
       if (this.id === 'new') this.defaultOffice();
-    }
-    if (this.view === 'matrix') {
-      void this.readNames();
-      void this.readChoices();
-      void this.readStaff();
     }
     if (this.view === 'audit') {
       void this.readNames();
@@ -495,126 +475,8 @@ export class LiveCoordinationPage {
     this.formFromDraft();
     this.newBaseline = JSON.stringify(this.draft());
   }
-  /**
-   * Directory access: office and event names from the context's choices (every one, for the Super Admin), else from
-   * the office-access lists that anyone with View on Permissions can read. A list that can't be read stays typed.
-   */
-  private async readChoices() {
-    const g = this.generation;
-    const me = this.access.current();
-    // Live test (19 Dec 2026): a read the server would refuse this person is not sent. The context needs Sakuna ›
-    // Coordination directory with View; without it the names come from the office-access lists, as on a refusal.
-    const context = readsSakuna(me, 'Coordination directory', 'coordination-directory')
-      ? await Promise.resolve()
-          .then(() => this.api.context(this.controller?.signal))
-          .catch(() => null)
-      : null;
-    if (g !== this.generation) return;
-    if (context?.choices) {
-      this.offices.set(context.choices.offices);
-      this.events.set(context.choices.events);
-      return;
-    }
-    const refs = await Promise.resolve()
-      .then(() => this.injector.get(OfficeAccessApi).references(this.controller?.signal, me))
-      .catch(() => null);
-    if (g !== this.generation || !refs) return;
-    this.offices.set(refs.offices.map((o) => ({ id: o.id, name: o.name })));
-    this.events.set(refs.events.map((o) => ({ id: o.id, name: o.name })));
-  }
-  /** Directory access: the staff to choose from. A Super Admin's own access is not set here, so they are left out. */
-  private async readStaff() {
-    const g = this.generation;
-    // The staff list is Access control › Admin users (the server checks that sub function): without it, the person's ID
-    // is typed, as when the list is refused, and the list is not asked for (live test, 19 Dec 2026).
-    const rows = canOpenSub(this.access.current(), 'access', 'admin-users')
-      ? await Promise.resolve()
-          .then(() => this.injector.get(OfficeAccessApi).staff(this.controller?.signal))
-          .catch(() => null)
-      : null;
-    if (g !== this.generation) return;
-    this.staffList.set(
-      rows
-        ? rows
-            .filter((r) => !r.super_admin && !r.disabled_at)
-            .map((r) => ({
-              id: r.person_id,
-              userId: r.id,
-              name: r.name,
-              role: r.role,
-              opens: r.person ? !!r.person.tabs['sakuna']?.subs.includes('coordination-directory') : undefined,
-              actions: r.person ? (r.person.tabs['sakuna']?.items['Coordination directory'] ?? []) : undefined,
-            }))
-            .sort((a, b) => a.name.localeCompare(b.name))
-        : null,
-    );
-    // New-user walk (16 Dec 2026): opened from a person in Admin users (?person=), that person is chosen already.
-    const wanted = this.route.snapshot.queryParamMap?.get('person');
-    if (wanted && !this.person() && this.staffList()?.some((p) => p.id === wanted)) this.choosePerson(wanted);
-  }
-  /**
-   * Flow 4 (16 Dec 2026): Directory access shows, beside where the chosen person can work, their role and what that role
-   * lets them do in the directory, so "View only" is never a mystery: the role decides what, this page decides which.
-   */
-  readonly chosenStaff = computed(() => this.staffList()?.find((p) => p.id === this.person()) ?? null);
-  /** One person page (owner, 18 Dec 2026): opened from a person in Admin users, that person is never chosen again here. */
-  readonly fromPerson = opensFromPerson(this.access, this.route.snapshot.queryParamMap?.get('person'));
-  /**
-   * Who sets a contacts area: the server takes it only from the Super Admin signed in as themselves (PUT
-   * /staff/coordination-access, 403 SUPER_ADMIN_ONLY). Anyone else with View on Permissions sees the area, read only.
-   */
-  readonly mayAssign = computed(() => !!this.access.signedIn()?.superAdmin && !this.access.viewingAs());
   /** The contact's own page, where this person can open it (Sakuna › Coordination directory). */
   readonly canOpenContact = computed(() => canOpenSub(this.access.current(), 'sakuna', 'coordination-directory'));
-  /** The way back to the person in Admin users, above the page. */
-  readonly personBack = computed(() => {
-    const p = this.chosenStaff();
-    return this.fromPerson && p ? { label: p.name, link: '/access/admin-users', query: { person: p.id } } : null;
-  });
-  canDoText(p: { opens?: boolean; actions?: string[] }) {
-    if (!p.actions) return '';
-    if (!p.opens || !p.actions.includes('View')) return "Can't open emergency contacts: their role doesn't include it.";
-    return contactActionWords(p.actions) + '.';
-  }
-  /** "CE" for Content Editor 1. */
-  initials(name: string) {
-    return (
-      name
-        .split(/\s+/)
-        .filter((w) => /^[A-Za-z]/.test(w))
-        .slice(0, 2)
-        .map((w) => w[0].toUpperCase())
-        .join('') || '·'
-    );
-  }
-  /** The saved contacts area in words: "All contacts (whole LGU)", "Barangay Tawad and …", or none yet. */
-  savedAreaText(a: CoordinationAssignment) {
-    const s = a.scope;
-    if (!s) return 'None yet, so they see no contacts';
-    const ticks = s.office_ids.length + s.barangay_ids.length + s.event_ids.length + s.centre_ids.length;
-    if (s.lgu && !ticks) return 'All contacts (whole LGU)';
-    const w = scopeWords({ ...s, lgu: false }, this.names(), this.allNames());
-    return w ? w.charAt(0).toUpperCase() + w.slice(1) : 'None yet, so they see no contacts';
-  }
-  /** "Only the offices and barangays I tick" is chosen: not the whole LGU with nothing ticked. */
-  readonly someMode = computed(() => {
-    const s = this.scope();
-    return !s.lgu || !!(s.office_ids.length + s.barangay_ids.length + s.event_ids.length + s.centre_ids.length);
-  });
-  setMode(mode: 'all' | 'some') {
-    if (mode === 'all') this.scope.set({ ...emptyCoordinationScope(), lgu: true });
-    else this.scope.update((s) => ({ ...s, lgu: false }));
-  }
-  /** Only some contacts needs at least one office (the server refuses a limited area without one). */
-  readonly scopeReady = computed(() => !this.someMode() || this.scope().lgu || this.scope().office_ids.length > 0);
-  choosePerson(id: string) {
-    this.person.set(id);
-    this.assignment.set(null);
-    this.latestAssignment.set(null);
-    this.conflict.set(false);
-    this.notice.set('');
-    if (id) this.loadAssignment();
-  }
   /** The offices a contact may have: the person's assigned ones, else every office named; the saved one stays listed. */
   readonly officeOptions = computed(() => {
     const c = this.context(),
@@ -647,17 +509,6 @@ export class LiveCoordinationPage {
     this.draft.update((d) => ({ ...d, [key]: on ? [...new Set([...d[key], id])] : d[key].filter((v) => v !== id) }));
     this.attested.set(false);
   }
-  toggleScope(key: 'office_ids' | 'barangay_ids' | 'event_ids', id: string, on: boolean) {
-    this.scope.update((s) => ({ ...s, [key]: on ? [...new Set([...s[key], id])] : s[key].filter((v) => v !== id) }));
-  }
-  /** Directory access in words: "the whole LGU", "Barangay Tawad and MDRRMO". */
-  scopeText(s: { lgu: boolean; office_ids: string[]; barangay_ids: string[]; event_ids: string[]; centre_ids: string[] } | null) {
-    return (s && scopeWords(s, this.names(), this.allNames())) || 'nothing yet, so they see no contacts';
-  }
-  /** Every barangay, by name, for Directory access. */
-  readonly allBarangays = computed(() =>
-    [...this.names()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
-  );
   /** Contact history: the first contacts, newest first, so one can be chosen without typing; a person who can't list them types the ID. */
   private async listForAudit() {
     const g = this.generation,
@@ -1323,12 +1174,6 @@ export class LiveCoordinationPage {
   setArray(key: (typeof this.arrayFields)[number], value: string) {
     this.change({ [key]: this.ids(value) } as Partial<CoordinationData>);
   }
-  setScope(key: (typeof this.scopeKeys)[number], value: string) {
-    this.scope.update((s) => ({ ...s, [key]: this.ids(value) }));
-  }
-  setLgu(value: boolean) {
-    this.scope.update((s) => ({ ...s, lgu: value }));
-  }
   private ids(value: string) {
     return value
       .split(',')
@@ -1580,47 +1425,6 @@ export class LiveCoordinationPage {
         ? 'What you typed is kept on the latest saved contact. Check it, then press Save changes.'
         : 'This is the latest saved contact. Nothing was saved.',
     );
-  }
-  loadAssignment(compare = false) {
-    const person = this.person().trim();
-    if (!person) return;
-    void this.run(async (g) => {
-      const a = await this.api.assignment(person, this.controller?.signal);
-      if (g === this.generation && person === this.person().trim()) {
-        if (compare) this.latestAssignment.set(a);
-        else {
-          this.assignment.set(a);
-          this.scope.set(structuredClone(a.scope ?? emptyCoordinationScope()));
-          this.latestAssignment.set(null);
-          this.conflict.set(false);
-        }
-      }
-    });
-  }
-  adoptAssignment() {
-    const a = this.latestAssignment();
-    if (a) {
-      this.assignment.set(a);
-      this.scope.set(structuredClone(a.scope ?? emptyCoordinationScope()));
-      this.latestAssignment.set(null);
-      this.conflict.set(false);
-    }
-  }
-  saveAssignment() {
-    const a = this.assignment();
-    if (!a || this.conflict() || a.person_id !== this.person().trim()) return;
-    const body = { ...structuredClone(this.scope()), expected_version: a.version };
-    void this.run(async (g) => {
-      const saved = await this.api.assign(a.person_id, body);
-      if (g === this.generation && a.person_id === this.person().trim()) {
-        this.assignment.set(saved);
-        this.scope.set(structuredClone(saved.scope ?? emptyCoordinationScope()));
-        this.notice.set(
-          'Contacts area saved. What they can do with those contacts comes from their role and What they can do on their page.',
-        );
-        this.toasts.success('Contacts area saved.');
-      }
-    });
   }
   loadAudit(more = false) {
     const id = this.auditContact()?.id ?? this.auditId().trim();

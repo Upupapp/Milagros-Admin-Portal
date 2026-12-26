@@ -11,6 +11,11 @@ export interface PermissionCatalogTab {
   subs: { slug: string; label: string }[];
   actions: string[];
   item_groups: { group: string; items: string[] }[];
+  /**
+   * The name an item has now, where it isn't the one its access is kept under: a program made here that was renamed, or
+   * one that is archived ("… (archived)"). Older servers send only a few names of their own here.
+   */
+  item_labels?: Record<string, string>;
 }
 export interface PermissionCatalog {
   schema_version: 1;
