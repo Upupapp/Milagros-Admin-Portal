@@ -299,6 +299,26 @@ describe('Roles (API mode)', () => {
     expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(0);
   });
 
+  it('a role that goes by barangay from now on: who covers the whole LGU needs their barangays first, and is told where (R19)', async () => {
+    // Nothing of their own: only the whole LGU, which the role itself gave.
+    fa.db['roles'][0]['scope'] = 'lgu';
+    Object.assign(holder, { scope: 'lgu', person: { tabs: { tulong: { subs: ['applications'], items: {} } } } });
+    const p = await open('/access/roles?id=mswdo-staff');
+    await p.settle(() => !!p.body.querySelector('select[name=role-scope]'));
+    p.put('select[name=role-scope]', 'barangay');
+    p.press('Save role');
+    await p.settle(() => p.text().includes('MSWDO Staff 2 still has what this role gave before, and would have no barangay if you give'));
+    expect(p.text()).toContain('Choose their barangays first: press their name under People.');
+    expect(p.text()).not.toContain('something of their own');
+    expect(p.button('Give it to MSWDO Staff 2 now')).toBeUndefined();
+    p.press('Choose who');
+    // Nor are they ticked there; the name leads to their page, the only place where barangays are set.
+    await p.settle(() => !!p.button('Tick someone first'));
+    expect(p.text()).toContain('Covers the whole LGU');
+    expect(p.body.querySelector('.folk a.rowpick')!.getAttribute('href')).toBe('/access/admin-users?person=mswdo2');
+    expect(calls('/staff/users/mswdo2/apply-role', 'POST').length).toBe(0);
+  });
+
   it('what was taken off for one person never comes back in one press after a save: it is said first (R19)', async () => {
     // The role approves burial help; for this person Approve was taken off by hand.
     fa.db['roles'][0]['grant'] = { tulong: { subs: ['applications'], items: { 'Burial AICS': ['View', 'Approve'] } } };
