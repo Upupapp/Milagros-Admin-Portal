@@ -218,8 +218,8 @@ export class LivePermissionsPage {
   protected readonly contacts = new PersonContacts({ who: () => this.target(), ticked: () => this.draft().tabs });
   protected readonly reviews = new PersonReviews();
 
-  // The green top.
-  protected readonly title = computed(() => this.target()?.name ?? 'What they can do');
+  // The green top. Until the name is read it says what all the tabs are about, not the first one (26 Dec 2026).
+  protected readonly title = computed(() => this.target()?.name ?? 'Staff member');
   /** "MSWDO Staff · Whole LGU". */
   protected readonly about = computed(() => {
     const t = this.target();
