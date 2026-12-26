@@ -203,25 +203,26 @@ describe('ReliefIntakesPage', () => {
       box.dispatchEvent(new Event('input', { bubbles: true }));
       x.render();
     };
-    for (const words of ['S', 'Sa', 'Sample']) type(words);
+    // A name no sample row has: other test files leave theirs in this browser's storage.
+    for (const words of ['Q', 'Qu', 'Quilantang']) type(words);
     await until(
       () => asked.length > 0,
       () => x.render(),
     );
-    expect(asked).toEqual(['Sample']);
+    expect(asked).toEqual(['Quilantang']);
     // The box stays open while the list is read, and what is typed meanwhile is asked next.
     x.page.list.busy.set(true);
     x.render();
     expect(box.disabled).toBe(false);
-    type('Sample two');
+    type('Quilantang two');
     x.page.list.busy.set(false);
     await until(
       () => asked.length > 1,
       () => x.render(),
     );
-    expect(asked).toEqual(['Sample', 'Sample two']);
-    expect(TestBed.inject(Router).url).not.toContain('Sample');
-    expect(JSON.stringify([Object.entries(sessionStorage), Object.entries(localStorage)])).not.toContain('Sample');
+    expect(asked).toEqual(['Quilantang', 'Quilantang two']);
+    expect(TestBed.inject(Router).url).not.toContain('Quilantang');
+    expect(JSON.stringify([Object.entries(sessionStorage), Object.entries(localStorage)])).not.toContain('Quilantang');
   });
 
   /** One of the request's own steps, open on the page: the real editor, with no more than what the server sent. */
