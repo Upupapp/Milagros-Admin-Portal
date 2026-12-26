@@ -533,6 +533,31 @@ describe('Improvements (14 Dec 2026): Hand over now card', () => {
     });
   });
 
+  it('names what the grey Hand over now still waits for, in the order of the card (26 Dec 2026)', async () => {
+    const c = physicalFixture();
+    c.approved.policy.actors.separate_issuer_receiver = false;
+    const { fixture, page } = await setup(c);
+    fixture.componentRef.setInput('options', physicalStockFixture(c));
+    const waits = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return (fixture.nativeElement as HTMLElement).querySelector('section.handover p[role="status"]')?.textContent ?? '';
+    };
+    await waits();
+    page.setHand('lot', '');
+    expect(await waits()).toBe('Not ready to save: Choose the batch you are handing out.');
+    page.setHand('lot', page.handRows()[0].lot_id + '|' + page.handRows()[0].warehouse.id);
+    page.setHand('recipient', '');
+    expect(await waits()).toBe('Not ready to save: Choose the family member who receives it.');
+    page.setHand('recipient', c.recipients[0].member_id);
+    expect(await waits()).toBe('Not ready to save: Write the proof, such as a logbook page or form.');
+    page.setHand('source', 'SYNTHETIC counter logbook page 4');
+    expect(await waits()).toBe('Not ready to save: Tick the box to say the family is here and you checked who receives it.');
+    page.handSeen.set(true);
+    expect(await waits()).toBe('');
+    expect(page.canHandOver()).toBe(true);
+  });
+
   it('starts with the batch that expires first, lists batches that do not expire last, and comes first in the step', async () => {
     const c = physicalFixture();
     c.approved.policy.actors.separate_issuer_receiver = false;

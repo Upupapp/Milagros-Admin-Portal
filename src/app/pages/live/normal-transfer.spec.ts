@@ -10,7 +10,7 @@ import { recentAdmissions } from '../../core/command-admission-api';
 import { NormalTransferApi } from '../../core/normal-transfer-api';
 import { NormalTransferPage } from './normal-transfer';
 import type { Context } from '../../core/normal-transfer-types';
-import { transferReasonText } from '../../core/normal-transfer-presentation';
+import { arrivalByOthersText, transferReasonText } from '../../core/normal-transfer-presentation';
 const actor = { user_id: '00000000-0000-4000-8000-000000000080', person_id: 'generated-staff' };
 const person = (actions: string[]): Person => ({
   id: actor.person_id,
@@ -329,6 +329,45 @@ describe('normal transfer conflict card and reasons', () => {
     fixture.detectChanges();
     expect(el.textContent).toContain('Compare with the latest records');
     expect(el.textContent).toContain('Compare current records');
+  });
+  it('says at the choice of a destination, before anything is reserved, that somebody else records the arrival there (26 Dec 2026)', async () => {
+    const { fixture, page, el } = await render(),
+      cap = { allowed: true, reasons: [] },
+      choose = (centre: string) => {
+        page.model.selection.set({
+          source: { centre_id: 'centre-A', centre_label: 'Sample center A (test only)', room_label: 'Room A' },
+          destination: { centre_id: 'centre-' + centre, centre_label: `Sample center ${centre} (test only)`, room_label: 'Room 1' },
+          member_ids: [],
+        } as never);
+      },
+      note = (phase: 'reserve' | 'depart' | 'receive') => {
+        page.model.phase.set(phase);
+        fixture.detectChanges();
+        const all = Array.from(el.querySelectorAll('p.notice[role="status"]')).map((x) => x.textContent!);
+        return all.filter((x) => x.includes('record their arrival')).join(' | ');
+      };
+    page.model.context.set({
+      receiving_centre_ids: ['centre-C'],
+      receiving_centres: [{ id: 'centre-C', label: 'Sample center C (test only)' }],
+      capabilities: { view: cap, reserve: cap, depart: cap, receive: cap, cancel: cap },
+    } as never);
+    expect(note('reserve')).toBe('');
+    choose('B');
+    const says = note('reserve');
+    expect(says).toContain('You can’t record their arrival at Sample center B (test only): it isn’t among your receiving centers.');
+    expect(says).toContain('Before they leave, make sure someone who receives families there will record it.');
+    expect(says).toContain('Access control › Admin users › your name › Offices › Evacuees');
+    // Reserved earlier, or by a colleague: the same words before the departure. The arrival itself has the server's own reason.
+    expect(note('depart')).toBe(says);
+    expect(note('receive')).toBe('');
+    // A center of their own: they record the arrival themselves, so nothing is said.
+    choose('C');
+    expect(note('reserve')).toBe('');
+    // The center is not what is missing: their access is.
+    expect(arrivalByOthersText('Sample center B', false)).toBe(
+      'You can’t record their arrival at Sample center B: that needs “Receive evacuation” in your access. ' +
+        'Before they leave, make sure someone who receives families there will record it. Nobody yet? Ask the Super Admin.',
+    );
   });
   it('an in-person check that ran out is not called valid as well (25 Dec 2026)', async () => {
     const { fixture, page, el } = await render();

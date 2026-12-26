@@ -70,6 +70,19 @@ export class ReliefStockSelector {
       this.reference().length <= 2000 &&
       (!this.context().reference_required || !!this.reference().trim()),
   );
+  /**
+   * What the grey "Hold the approved amount" still waits for, in the form's order (practice run, 26 Dec 2026: with the batch
+   * chosen and the box ticked it stayed grey for the empty note, and nothing said so). A batch that can't be used says why itself.
+   */
+  readonly holdBlocker = computed(() => {
+    if (this.locked() || this.valid()) return '';
+    if (!this.warehouses().length) return 'No warehouse you can use has a batch of this item. Check Inventory.';
+    if (!this.warehouse()) return 'Choose a warehouse.';
+    if (!this.selected()) return 'Choose a batch.';
+    if (!this.selectedUsable()) return '';
+    if (this.context().reference_required && !this.reference().trim()) return 'Write the note, such as the hand-out list or logbook page.';
+    return this.reviewed() ? '' : 'Tick the box to say you checked the quantity, the warehouse and the batch.';
+  });
   private stamp() {
     const c = this.context(),
       selected = c.options.find((x) => x.lot_id === this.lot());
