@@ -343,8 +343,10 @@ export class AuditPlace {
  * history; the record's own name is a link of its own on top of it.
  */
 export const AUDIT_ROWS = `
-  .rows { container: log / inline-size; display: flex; flex-direction: column; min-width: 0; }
-  .rows.wait { opacity: .55; }
+  .rows { container: log / inline-size; position: relative; display: flex; flex-direction: column; min-width: 0; }
+  .rows.wait > :not(.reading) { opacity: .55; }
+  /* Said at the right end of the first day's line, where nothing stands, so the list doesn't move for it. */
+  .reading { position: absolute; top: 0; right: 0; margin: 0; font-size: var(--fs-sm); color: var(--slate); }
   .day { margin: 0; padding: var(--s-4) 0 var(--s-2); font-size: var(--fs-md); font-weight: 600; letter-spacing: 0; color: var(--ink); }
   .day:first-child { padding-top: 0; }
   .log { list-style: none; margin: 0; padding: 0; }

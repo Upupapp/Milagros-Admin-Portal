@@ -185,6 +185,8 @@ type Wanted = Pick<RetentionRule, 'action' | 'keep_days' | 'basis'>;
     .card p, .panel p { margin: 0; }
     .rules { display: flex; flex-direction: column; gap: var(--s-2); }
     .head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); font-size: var(--fs-sm); color: var(--slate); }
+    /* The head of the list, as in the other lists. */
+    th { background: var(--paper); border-bottom: 1px solid var(--line); font-size: var(--fs-2xs); font-weight: 500; letter-spacing: .04em; text-transform: uppercase; line-height: 1.3; }
     td { vertical-align: middle; color: var(--slate); }
     td > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-0); min-width: 0; }
     td b { font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }

@@ -613,6 +613,24 @@ describe('Audit log page: days, pages, the way there and back', () => {
     expect(s.el.querySelector('[role="alert"]')!.textContent).not.toContain('What you see is from');
   });
 
+  it('says that it reads while the lines of the choice before still stand there, pale (26 Dec 2026)', async () => {
+    let times = 0,
+      answer = (_: unknown) => {};
+    const get = vi.fn().mockImplementation((path: string) => {
+      if (path !== '/staff/audit-log') return Promise.reject(new ApiError(503, 'UNAVAILABLE', 'no', undefined));
+      return times++ ? new Promise((ok) => (answer = ok)) : Promise.resolve({ items: many(2), next_cursor: null });
+    });
+    const s = setup(get);
+    const says = () => s.el.querySelector('.reading')?.textContent?.trim();
+    await s.settle(() => s.rows().length === 2 && says() === '');
+    s.choose('Who', 'resident');
+    await s.settle(() => says() === 'Reading…');
+    expect(s.rows()).toHaveLength(2);
+    answer({ items: many(1), next_cursor: null });
+    await s.settle(() => s.rows().length === 1);
+    expect(says()).toBe('');
+  });
+
   it('says for whom and which days nothing was found, and what to do (L10)', async () => {
     const get = vi.fn().mockResolvedValue({ items: [], next_cursor: null });
     const s = await visit(get, '/access/audit-log?who=resident&from=2026-12-25&to=2026-12-25');

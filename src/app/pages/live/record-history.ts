@@ -194,6 +194,7 @@ const asEntry = (r: AuditRef): AuditEntry => ({
               }
             </ol>
           }
+          <p class="reading" role="status">{{ log.loading() ? 'Reading…' : '' }}</p>
         </div>
       }
       @if (log.page() || log.hasNext() || (log.paused() && !log.error())) {
@@ -202,7 +203,6 @@ const asEntry = (r: AuditRef): AuditEntry => ({
           <app-cursor-pager [page]="log.page()" [hasNext]="log.hasNext()" [total]="null" [size]="log.size" [busy]="log.loading()" label="Pages of the history" (prev)="log.prev()" (next)="log.next()" />
         </div>
       }
-      <span class="sr-only" role="status">{{ log.loading() && items().length ? 'Reading…' : '' }}</span>
     </section>
   `,
   styles:

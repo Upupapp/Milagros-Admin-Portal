@@ -361,7 +361,7 @@ export function roleOfficeSections(tabs: Record<string, TabGrant>): { key: RoleO
         }
       </fieldset>
       @if (superAdminOnly() && onlySuperAdmin(); as who) { <p class="hint">Only the Super Admin can set {{ who }} for someone. Ask them to give this role, or to check the person afterwards.</p> }
-      <p class="hint">Warehouses, receiving centers and disasters someone works stay on their own page.</p>
+      <p class="hint">Warehouses, receiving centers and disasters are set on each person's own page, not here.</p>
     }
   `,
   styles: [

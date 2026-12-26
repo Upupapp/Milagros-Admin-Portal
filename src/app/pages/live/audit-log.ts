@@ -148,6 +148,7 @@ interface Row {
               }
             </ol>
           }
+          <p class="reading" role="status">{{ log.loading() ? 'Reading…' : '' }}</p>
         </div>
         @if (log.page() || log.hasNext() || log.paused()) {
           <div class="foot">
@@ -161,7 +162,6 @@ interface Row {
           @if (looksToo()) { <button type="button" class="btn small" (click)="setShow('all')">Show views too</button> }
         </div>
       }
-      <span class="sr-only" role="status">{{ log.loading() && rows().length ? 'Reading…' : '' }}</span>
     </section>
   `,
   styles:
