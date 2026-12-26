@@ -1,367 +1,471 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { AccessService, canOpenSub } from '../../core/access';
 import { keepInAddress } from '../../core/address-filters';
-import { ApiClient, describeError } from '../../core/api-client';
+import { ApiClient } from '../../core/api-client';
+import { listed } from '../../core/audit-fields';
 import {
   AuditEntry,
+  AuditLine,
   AuditNames,
+  AuditRef,
   actorLabel,
+  actorName,
+  actorSmall,
   auditLinkOpens,
   auditRecord,
   auditSentence,
+  entryRecord,
+  foldRepeats,
+  historyOf,
+  isNamed,
   isView,
+  recordInside,
+  recordKind,
   recordLabel,
 } from '../../core/audit-labels';
-import { fmtDate, manilaDay, timeOfDay } from '../../core/dates';
-import { peso } from '../../core/money';
-import { TABS, tabByKey } from '../../core/nav';
-import { plainKey } from '../../core/plain-words';
-import { Icon } from '../../core/ui';
+import { Clock } from '../../core/clock';
+import { manilaDay, timeOfDay } from '../../core/dates';
+import { BarangayIds } from '../../core/incident-register-api';
+import { tabByKey } from '../../core/nav';
 import { PageFrame } from '../page-frame';
-import { APP_SCREENS } from './content-areas';
+import { AUDIT_ROWS, AuditAsk, AuditPlace, AuditReader, byDay, pageBefore } from './audit-read';
+import { Change, NONE, entryLines } from './audit-values';
 import { timeRange } from './contact-timeline';
-import { readRoleKeys, readStaffNames } from './live-bits';
+import { AsOf, CursorPager, LIST_STYLES, ListState, readRoleKeys, readStaffNames } from './live-bits';
 
-interface Change {
-  label: string;
-  /** Said instead of before → after when the two read the same. */
-  note?: string;
-  before: string;
-  after: string;
-}
-type Item = { kind: 'entry'; e: AuditEntry; changes: Change[] } | { kind: 'views'; key: string; entries: AuditEntry[] };
-interface Day {
-  day: string;
-  label: string;
-  items: Item[];
-}
+/** Lines on a page: a change can have several lines of its own under it. */
+const PAGE = 10;
+/** Under one entry before "Show all": this many details, and this many names in a detail. */
+const FEW = 6;
 
-/** Bookkeeping fields that change on every save and say nothing to a reader. */
-const QUIET = new Set([
-  'customized_at',
-  'customizedAt',
-  'id',
-  'version',
-  'created_at',
-  'updated_at',
-  'revision',
-  'etag',
-  'person_id',
-  'profile_id',
-  'key',
-  'schema',
-  // Codes behind a name the entry already says in words ("Gave … the role MDRRMO staff").
-  'role_key',
-  'roleKey',
-  'actor_user_id',
-  'request_id',
-]);
-/** Field names as the portal says them elsewhere (Admin users, Roles). */
-const LABELS: Record<string, string> = {
-  tabs: 'What they can do',
-  grant: 'What this role can do',
-  scope: 'Barangays',
-  role: 'Role',
-  office_access: 'Offices',
-  officeAccess: 'Offices',
-  disabled_at: 'Turned off',
-  email: 'Email',
-  name: 'Name',
-  refunded_centavos: 'Refunded',
-  refund_ref: 'Refund no.',
-  or_number: 'Official Receipt no.',
-  ref: 'Payment no.',
-  alt: 'Description',
-  line_a: 'First line',
-  line_b: 'Second line',
-  link: 'When tapped',
-  tab: 'App tab',
-  audience: 'Shown to',
-  sort: 'Order',
-  shown: 'Shown in the app',
-  hours_note: 'Hours note',
-  post_title: 'Post',
-};
-/** Pictures are kept by an ID that says nothing: the change says only that one was added, changed or taken off. */
-const PICTURE = /(^|_)(photo|image)_file_id$/;
-const obj = (v: unknown): Record<string, unknown> =>
-  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+/** A line of the history: a change, or who only looked between two changes of one day. */
+export type HistoryItem = { kind: 'entry'; at: string; line: AuditLine } | { kind: 'views'; at: string; key: string; lines: AuditLine[] };
 
-/** A saved value in words: lists joined, yes/no, dates as dates, a whole object as how many entries it has. */
-export function valueWords(key: string, v: unknown): string {
-  if (v === null || v === undefined || v === '') return '—';
-  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
-  if (typeof v === 'number') return key.endsWith('_centavos') ? peso(v) : String(v);
-  if (key === 'scope' && v === 'lgu') return 'Whole LGU';
-  // Where a banner goes: the app screen's name, as the banner's own page says it.
-  if (key === 'link' && typeof v === 'string' && APP_SCREENS[v]) return APP_SCREENS[v];
-  if (typeof v === 'string') return /^\d{4}-\d{2}-\d{2}T/.test(v) ? fmtDate(v) + ', ' + timeOfDay(v) : v;
-  if (Array.isArray(v)) {
-    if (!v.length) return '—';
-    if (key === 'office_access' || key === 'officeAccess')
-      return v.length === 1 ? 'Set in 1 Sakuna section' : `Set in ${v.length} Sakuna sections`;
-    if (v.some((x) => x && typeof x === 'object')) return v.length === 1 ? '1 item' : v.length + ' items';
-    return v.map(String).join(', ');
+/** The same look by the same person in one stretch is one line, however long the pauses: "7 times, 7:07–7:13 PM" (W54). */
+function sameLooks(lines: readonly AuditLine[]): AuditLine[] {
+  const looks = new Map<string, AuditLine>();
+  for (const l of lines) {
+    const { action, entity, entity_id, actor_user_id, actor_name, viewing_as_person_id, after } = l.e;
+    const key = JSON.stringify([action, entity, entity_id, actor_user_id, actor_name, viewing_as_person_id, after ?? null]),
+      same = looks.get(key);
+    looks.set(key, same ? { ...same, times: same.times + l.times, since: l.since } : l);
   }
-  // Access trees (sections → pages) read as their section names.
-  if (key === 'tabs' || key === 'grant') {
-    // In the sidebar's order, so the same sections never read as a change (owner, 19 Dec 2026).
-    const order = (t: string) => TABS.findIndex((x) => x.key === t);
-    const names = Object.keys(obj(v))
-      .sort((x, y) => order(x) - order(y))
-      .map((t) => tabByKey(t)?.label ?? t);
-    return names.length ? names.join(', ') : 'Nothing';
+  return [...looks.values()];
+}
+/** Every change by itself; the looks between two changes of one day fold into one line while views are hidden. */
+export function historyItems(rows: readonly AuditEntry[], hideViews: boolean): HistoryItem[] {
+  const out: HistoryItem[] = [];
+  let views: AuditLine[] = [];
+  const flush = () => {
+    const lines = sameLooks(views);
+    if (hideViews && lines.length) out.push({ kind: 'views', at: views[0].e.at, key: views[0].e.id, lines });
+    else out.push(...lines.map((line) => ({ kind: 'entry' as const, at: line.e.at, line })));
+    views = [];
+  };
+  for (const line of foldRepeats(rows)) {
+    const look = isView(line.e.action);
+    if (views.length && (!look || manilaDay(views[0].e.at) !== manilaDay(line.e.at))) flush();
+    if (look) views.push(line);
+    else out.push({ kind: 'entry', at: line.e.at, line });
   }
-  const n = Object.keys(obj(v)).length;
-  return n === 1 ? '1 detail' : n + ' details';
-}
-
-/** A value as JSON with every object's keys sorted, so the same value saved in another order is not a change. */
-function canonical(v: unknown): string {
-  const sort = (x: unknown): unknown =>
-    Array.isArray(x)
-      ? x.map(sort)
-      : x && typeof x === 'object'
-        ? Object.fromEntries(
-            Object.keys(x as object)
-              .sort()
-              .map((k) => [k, sort((x as Record<string, unknown>)[k])]),
-          )
-        : x;
-  return JSON.stringify(sort(v));
-}
-
-/**
- * App content keeps its words in `live` and `draft` copies: a change to one is told field by field (content-21). Where
- * the entry did not keep the copy before it, each field says only what it became.
- */
-function copyChanges(k: 'live' | 'draft', before: unknown, after: unknown): Change[] {
-  const a = obj(after);
-  if (!Object.keys(a).length)
-    return k === 'draft' && Object.keys(obj(before)).length
-      ? [{ label: 'Unpublished changes', before: '', after: '', note: 'Discarded' }]
-      : [];
-  if (Object.keys(obj(before)).length) return changedFields({ before, after });
-  return changedFields({ before: Object.fromEntries(Object.keys(a).map((x) => [x, null])), after }).map((c) => ({
-    ...c,
-    note: c.note ?? c.after,
-  }));
-}
-
-/** What a change did, field by field: the top-level fields whose value differs before and after. */
-export function changedFields(e: Pick<AuditEntry, 'before' | 'after'>): Change[] {
-  const b = obj(e.before),
-    a = obj(e.after);
-  if (!Object.keys(b).length || !Object.keys(a).length) return [];
-  const out: Change[] = [];
-  for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) {
-    if (QUIET.has(k) || canonical(b[k] ?? null) === canonical(a[k] ?? null)) continue;
-    if (k === 'live' || k === 'draft') {
-      out.push(...copyChanges(k, b[k], a[k]));
-      continue;
-    }
-    const label = LABELS[k] ?? plainKey(k.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase());
-    if (PICTURE.test(k)) {
-      out.push({ label: 'Picture', before: '', after: '', note: !a[k] ? 'Taken off' : b[k] ? 'Changed' : 'Added' });
-      continue;
-    }
-    // The server counts a banner's place from 0; the portal's Order starts at 1.
-    const place = k === 'sort' && ('live' in a || 'alt' in a) ? 1 : 0;
-    const said = (v: unknown) => valueWords(k, place && typeof v === 'number' ? v + place : v);
-    const before = said(b[k]),
-      after = said(a[k]);
-    // The same sections before and after: say which sections had pages or actions changed, not the same list twice.
-    const note =
-      before === after && (k === 'tabs' || k === 'grant')
-        ? 'Pages or actions changed in ' +
-          Object.keys({ ...obj(b[k]), ...obj(a[k]) })
-            .filter((t) => canonical(obj(b[k])[t] ?? null) !== canonical(obj(a[k])[t] ?? null))
-            .map((t) => tabByKey(t)?.label ?? t)
-            .join(', ')
-        : undefined;
-    out.push({ label: label.charAt(0).toUpperCase() + label.slice(1), before, after, note });
-  }
+  flush();
   return out;
 }
 
+/** A detail of a change as the page shows it. */
+interface Detail {
+  label: string;
+  sign: string;
+  /** What it was, when that is known; `text` is what it is now. */
+  was: string;
+  text: string;
+}
+interface Row {
+  kind: 'entry';
+  key: string;
+  at: string;
+  time: string;
+  look: boolean;
+  says: string;
+  times: string;
+  /** Another record than the one of this page: a request of this resident. */
+  record: { text: string; kind: string; link: string | null; query: Record<string, string> | null } | null;
+  who: string;
+  small: string;
+  details: Detail[];
+  /** How many details "Show all" adds; 0 when all of it is there. */
+  more: number;
+  open: boolean;
+}
+interface Fold {
+  kind: 'views';
+  key: string;
+  at: string;
+  time: string;
+  text: string;
+  range: string;
+  who: string;
+  open: boolean;
+}
+/** The record itself as an entry, so its name and its page come from the same words as in the rows. */
+const asEntry = (r: AuditRef): AuditEntry => ({
+  id: '',
+  at: '',
+  actor_user_id: null,
+  actor_person_id: null,
+  actor_name: null,
+  viewing_as_person_id: null,
+  viewing_as_name: null,
+  actor_label: null,
+  action: '',
+  entity: r.entity,
+  entity_id: r.id,
+  request_id: null,
+  entity_deleted: !r.exists,
+  record: r,
+});
+
 /**
- * Access control › Audit log › double-click a row (owner, 18 Dec 2026): the history of that one record, newest first,
- * day by day, like an emergency contact's history: what happened, who did it, when, and each changed field old → new.
- * Views fold into one line ("3 views hidden") that Show opens. Read only.
+ * Access control › Audit log › a line (owner, 18 Dec 2026): the history of that one record, newest first, day by day, in
+ * the same rows as the log: what happened, who did it, when, and under it only what is different now. Views fold into one
+ * line ("3 views hidden") that Show opens. From the server of 26 Dec 2026 on it holds everything about the record: a
+ * resident's address, who opened their ID photo, their requests. Read only.
+ *
+ * `?entity=…&id=…` opens it from a line or from the record's own page, `?number=…` from the number typed in the log.
  */
 @Component({
   selector: 'app-record-history',
-  imports: [PageFrame, RouterLink, Icon],
+  imports: [PageFrame, ListState, AsOf, CursorPager, RouterLink],
   template: `
-    <app-page-frame [tab]="tab" active="audit-log" title="History" [live]="true" [backTo]="{ label: 'Audit log', link: '/access/audit-log' }"
-      [desc]="name() + ': every change, who made it, when, and what changed.'" />
-    <section class="card stack" [attr.aria-busy]="loading()">
-      <div class="bhead">
-        <h2>{{ name() }}</h2>
-        <span class="sp"></span>
-        <label class="switch"><input type="checkbox" role="switch" [checked]="hideViews()" (change)="hideViews.set($any($event.target).checked)" /><span class="track" aria-hidden="true"></span>Hide views</label>
-        @if (open(); as o) { <a class="btn" [routerLink]="o.link" [queryParams]="o.query">{{ entity === 'staff_user' ? 'Open their page' : entity === 'role' ? 'Open the role' : 'Open the record' }}</a> }
+    <app-page-frame [tab]="tab" active="audit-log" [title]="title()" [live]="true" desc="Every change, who made it and when, newest first." [backTo]="back">
+      <div besideTabs class="vfields">
+        <label class="switch"><input type="checkbox" role="switch" [checked]="hideViews()" (change)="setHide($any($event.target).checked)" /><span class="track" aria-hidden="true"></span>Hide views</label>
+        @if (open(); as o) { <a class="btn small" [routerLink]="o.link" [queryParams]="o.query">{{ o.label }}</a> }
+        <app-as-of [at]="log.readAt()" [busy]="log.loading()" label="Refresh the history" (again)="refresh()" />
       </div>
-      @if (error()) { <p class="note bad" role="alert">{{ error() }}</p> }
-      @if (!days().length) { <p class="muted">{{ loading() ? 'Reading the history…' : 'Nothing recorded yet.' }}</p> }
-      @for (d of days(); track d.day) {
-        <h3 class="day">{{ d.label }}</h3>
-        <ol class="tl">
-          @for (it of d.items; track it.kind === 'entry' ? it.e.id : it.key) {
-            @if (it.kind === 'views') {
-              <li class="ev fold">
-                <span class="dot" aria-hidden="true"><app-icon name="eye" [size]="14" /></span>
-                <div class="body row"><span class="muted">{{ foldText(it.entries) }}</span><button type="button" class="lnk" (click)="show(it.key)">Show</button></div>
-              </li>
-            } @else {
-              <li class="ev">
-                <span class="dot" [class.view]="view(it.e)" aria-hidden="true"><app-icon [name]="view(it.e) ? 'eye' : 'edit'" [size]="14" /></span>
-                <div class="body">
-                  <div class="row"><b>{{ sentence(it.e) }}</b><span class="muted when">{{ time(it.e.at) }}</span></div>
-                  <p class="muted by">by {{ who(it.e) }}</p>
-                  @if (it.changes.length) {
-                    <dl class="changes">@for (c of it.changes; track c.label) { <div><dt>{{ c.label }}</dt><dd>@if (c.note) { {{ c.note }} } @else { <s>{{ c.before }}</s> → {{ c.after }} }</dd></div> }</dl>
-                  }
-                </div>
-              </li>
-            }
-          }
-        </ol>
+    </app-page-frame>
+    <section class="card stack" style="gap: var(--s-2)" aria-label="What was done" [attr.aria-busy]="log.loading()">
+      @if (!asked()) {
+        <p class="note" role="status">Open a record from the Audit log to see its history.</p>
+      } @else if (log.denied()) {
+        <p class="note warn" role="status">{{ log.denied() }}</p>
+      } @else {
+        <app-list-state [loading]="log.loading()" [error]="log.failure()" [count]="items().length" what="the history" [empty]="nothing()" [hint]="nothingHint()" [icon]="number() ? 'search' : 'inbox'" (retry)="again()" />
       }
-      @if (next()) { <div class="wrap"><button type="button" class="btn" [disabled]="loading()" (click)="load(true)">{{ loading() ? 'Reading…' : 'Show older' }}</button></div> }
+      @if (items().length) {
+        <div class="rows">
+          @for (d of days(); track d.day) {
+            <h2 class="day">{{ d.label }}</h2>
+            <ol class="log hist">
+              @for (x of d.rows; track x.kind + x.key) {
+                @if (x.kind === 'views') {
+                  <li class="look">
+                    <span class="at">{{ x.time }}</span>
+                    <div class="what"><span class="said">{{ x.text }}</span><span class="small">{{ x.range }}</span><button type="button" class="lnk" [attr.aria-expanded]="x.open" (click)="toggle(x.key)">{{ x.open ? 'Hide' : 'Show' }}</button></div>
+                    <div class="who">{{ x.who }}</div>
+                  </li>
+                } @else {
+                  <li [class.look]="x.look" [class.told]="x.details.length > 0">
+                    <span class="at">{{ x.time }}</span>
+                    <div class="what">
+                      <span class="said">{{ x.says }}</span>
+                      @if (x.times) { <span class="small">{{ x.times }}</span> }
+                      @if (x.record; as r) {
+                        @if (r.link) { <a class="rec" [routerLink]="r.link" [queryParams]="r.query">{{ r.text }}</a> } @else { <span class="rec">{{ r.text }}</span> }
+                        @if (r.kind) { <span class="small">{{ r.kind }}</span> }
+                      }
+                    </div>
+                    <div class="who"><span>{{ x.who }}</span>@if (x.small) { <span class="small">{{ x.small }}</span> }</div>
+                    @if (x.details.length) {
+                      <div class="more">
+                        <dl>
+                          @for (c of x.details; track $index) {
+                            <div [class.add]="c.sign === '+'" [class.gone]="c.sign === '-'"><dt>{{ c.label }}</dt><dd>@if (c.was) {<span class="was">{{ c.was }}</span><span class="to" aria-hidden="true">→</span><span class="sr-only">, now </span>}{{ c.text }}</dd></div>
+                          }
+                        </dl>
+                        @if (x.more) { <button type="button" class="lnk" (click)="toggle(x.key)">Show all</button> } @else if (x.open) { <button type="button" class="lnk" (click)="toggle(x.key)">Show less</button> }
+                      </div>
+                    }
+                  </li>
+                }
+              }
+            </ol>
+          }
+        </div>
+      }
+      @if (log.page() || log.hasNext() || (log.paused() && !log.error())) {
+        <div class="foot">
+          @if (log.paused() && !log.loading()) { @if (items().length) {<span class="small">Looked back to {{ log.lookedTo() }}.</span>}<button type="button" class="btn small" (click)="log.further()">Look further back</button> }
+          <app-cursor-pager [page]="log.page()" [hasNext]="log.hasNext()" [total]="null" [size]="log.size" [busy]="log.loading()" label="Pages of the history" (prev)="log.prev()" (next)="log.next()" />
+        </div>
+      }
+      <span class="sr-only" role="status">{{ log.loading() && items().length ? 'Reading…' : '' }}</span>
     </section>
   `,
-  styles: [
-    `:host{display:flex;flex-direction:column;gap:var(--s-3);min-width:0}
-    .bhead{display:flex;align-items:center;gap:var(--s-3);flex-wrap:wrap}.bhead h2{margin:0}.sp{flex:1}
-    .day{margin:var(--s-2) 0 0;font-size:var(--fs-sm);font-weight:500;color:var(--muted)}
-    ol.tl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s-2)}
-    .ev{display:flex;gap:var(--s-3);align-items:flex-start}
-    .dot{flex:none;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--brand-wash);color:var(--brand-700)}
-    .dot.view,.fold .dot{background:var(--slate-50);color:var(--muted)}
-    .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--s-1)}
-    .row{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s-3)}
-    .by{margin:0;font-size:var(--fs-sm)}.when{white-space:nowrap;font-size:var(--fs-sm)}
-    dl.changes{margin:var(--s-1) 0 0;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--slate-50);display:flex;flex-direction:column;gap:var(--s-1)}
-    dl.changes div{display:grid;grid-template-columns:minmax(120px,180px) 1fr;gap:var(--s-3)}
-    dl.changes dt{color:var(--muted)}dl.changes dd{margin:0;overflow-wrap:anywhere}dl.changes s{color:var(--muted)}
-    .lnk{border:0;background:none;padding:0;color:var(--brand-700);font-weight:500;cursor:pointer}
-    .wrap{display:flex;justify-content:center}`,
-  ],
+  styles:
+    LIST_STYLES +
+    AUDIT_ROWS +
+    `.note { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--brand-50); color: var(--brand-700); font-size: var(--fs-sm); } .note.warn { background: var(--gold-50); color: var(--gold-800); }
+    app-list-state:empty { display: none; }
+    .hist > li { grid-template: 'at what who' auto 'at more more' auto / 4rem minmax(0, 1fr) minmax(0, 12rem); }
+    .hist > li.told { padding-block: var(--s-2); }
+    .more { grid-area: more; min-width: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--slate-50); }
+    .more dl { display: flex; flex-direction: column; gap: var(--s-1); margin: 0; }
+    .more dl > div { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: var(--s-0) var(--s-3); }
+    .more dt { color: var(--slate); } .more dd { margin: 0; color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+    .add dt::before, .gone dt::before { display: inline-block; width: var(--s-4); font-weight: 600; }
+    .add dt::before { content: '+'; color: var(--brand-700); } .gone dt::before { content: '−'; color: var(--rose); }
+    .was { color: var(--slate); font-weight: 400; } .to { margin: 0 var(--s-2); color: var(--muted); font-weight: 400; }
+    .lnk { padding: 0; border: 0; background: none; color: var(--brand-700); font: inherit; font-weight: 500; cursor: pointer; } .lnk:hover { text-decoration: underline; }
+    .more .lnk { margin-top: var(--s-1); }
+    @media (pointer: coarse) { .lnk { min-height: var(--ctl); } }
+    @container log (max-width: 52rem) { .hist > li { grid-template: 'at what' auto 'at who' auto 'at more' auto / 4rem minmax(0, 1fr); } }
+    @container log (max-width: 34rem) {
+      .hist > li { grid-template: 'what what' auto 'at who' auto 'more more' auto / max-content minmax(0, 1fr); }
+      .more dl { gap: var(--s-2); } .more dl > div { grid-template-columns: minmax(0, 1fr); }
+    }`,
 })
 export class RecordHistoryPage {
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(ApiClient);
   private readonly access = inject(AccessService);
+  private readonly place = inject(AuditPlace);
+  private readonly barangays = inject(BarangayIds);
+  private readonly today = inject(Clock).today;
   readonly tab = tabByKey('access')!;
-  readonly entity = this.route.snapshot.queryParamMap.get('entity') ?? '';
-  readonly id = this.route.snapshot.queryParamMap.get('id') ?? '';
-  private readonly given = this.route.snapshot.queryParamMap.get('name') ?? '';
-  readonly entries = signal<AuditEntry[]>([]);
-  readonly next = signal<string | null>(null);
-  readonly loading = signal(false);
-  readonly error = signal('');
-  readonly hideViews = signal(true);
-  readonly shown = signal(new Set<string>());
-  private readonly names = signal<AuditNames>({ people: new Map(), contacts: new Map() });
-  private readonly abort = new AbortController();
+  /** Back to the log as it was left, its choices with it, when this page was opened from it. */
+  readonly back = {
+    label: 'Audit log',
+    link: '/access/audit-log',
+    query: /^\/access\/audit-log(?:[?#]|$)/.test(pageBefore(inject(Router))) ? this.place.query : undefined,
+  };
 
+  // ---- Whose history ----
+  private readonly entity = signal('');
+  private readonly id = signal('');
+  readonly number = signal('');
+  /** An older link named the record in its address. */
+  private readonly given = signal('');
+  readonly asked = computed(() => !!this.number() || (!!this.entity() && !!this.id()));
+  private readonly ask = computed<AuditAsk>(
+    () => ({
+      show: 'all',
+      who: '',
+      kinds: [],
+      from: '',
+      to: '',
+      about: this.number() ? { number: this.number() } : { entity: this.entity(), id: this.id() },
+    }),
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+
+  // ---- What was read ----
+  readonly hideViews = signal(true);
+  protected readonly log = new AuditReader<HistoryItem>(this.api, this.place, PAGE, (rows) => historyItems(rows, this.hideViews()));
+  /** Lines that were opened: all details of a change, or the views in between. */
+  private readonly opened = signal<ReadonlySet<string>>(new Set());
+  private readonly names = signal<AuditNames>({ people: new Map(), contacts: new Map() });
+
+  /** The record as the server knows it now, else as the address asks for it. */
+  private readonly of = computed(() => {
+    const about = this.log.read()?.about;
+    return about ? { entity: about.entity, id: about.id } : { entity: this.entity(), id: this.id() };
+  });
+  /** What can name and open the record: the server's word on it, then its entries, the newest first. */
+  private readonly sources = computed(() => {
+    const r = this.log.read(),
+      of = this.of();
+    const own = (r?.rows ?? []).filter((e) => {
+      const h = historyOf(e);
+      return h?.entity === of.entity && h.id === of.id;
+    });
+    return [...(r?.about ? [asEntry(r.about)] : []), ...own];
+  });
   /** From the newest change that names it: a change to a person's sections doesn't carry their name. */
-  readonly name = computed(() => {
-    const kind = recordLabel(this.entity);
-    return (
-      this.given ||
-      (this.entries()
+  readonly title = computed(() => {
+    const { entity } = this.of();
+    if (!entity) return 'History';
+    const kind = recordLabel(entity),
+      named = this.sources()
         .map((e) => auditRecord(e, this.names()).text)
-        .find((text) => text !== kind) ??
-        kind)
-    );
+        .find((text) => text !== kind);
+    const name = named ?? this.given();
+    if (!name) return `History of this ${recordInside(entity)}`;
+    return 'History of ' + (name.startsWith(kind + ' of ') ? `the ${recordInside(entity)}${name.slice(kind.length)}` : name);
   });
-  /** The record itself, where this person can open it. */
+  /** The record itself, where this person can open it and it is still there. */
   readonly open = computed(() => {
-    const first = this.entries()[0];
-    const r = first ? auditRecord(first, this.names()) : null;
-    if (!r?.link) return null;
-    if (!auditLinkOpens(this.access.current(), r.link)) return null;
-    return { link: r.link, query: r.query };
+    const me = this.access.current(),
+      sources = this.sources();
+    if (!sources.length || (sources[0].entity_deleted ?? entryRecord(sources[0]).gone)) return null;
+    const where = sources.map((e) => auditRecord(e, this.names())).find((r) => r.link && auditLinkOpens(me, r.link));
+    const { entity } = this.of();
+    const label = entity === 'staff_user' ? 'Open their page' : entity === 'role' ? 'Open the role' : 'Open the record';
+    return where?.link ? { link: where.link, query: where.query, label } : null;
   });
-  readonly days = computed<Day[]>(() => {
-    const out: Day[] = [];
-    let views: AuditEntry[] = [];
-    let day: Day | null = null;
-    const flush = () => {
-      if (!views.length || !day) return;
-      const key = views[0].id;
-      if (this.shown().has(key)) for (const e of views) day.items.push({ kind: 'entry', e, changes: [] });
-      else day.items.push({ kind: 'views', key, entries: views });
-      views = [];
-    };
-    for (const e of this.entries()) {
-      const d = manilaDay(e.at);
-      if (!day || day.day !== d) {
-        flush();
-        day = { day: d, label: fmtDate(e.at), items: [] };
-        out.push(day);
-      }
-      if (this.hideViews() && isView(e.action)) {
-        views.push(e);
-        continue;
-      }
-      flush();
-      day.items.push({ kind: 'entry', e, changes: changedFields(e) });
-    }
-    flush();
-    return out;
+
+  readonly items = computed<(Row | Fold)[]>(() => {
+    const opened = this.opened();
+    return this.log.shown().flatMap((x): (Row | Fold)[] => {
+      if (x.kind === 'entry') return [this.row(x.line, opened)];
+      const open = opened.has(x.key);
+      return [this.fold(x.lines, x.key, open), ...(open ? x.lines.map((l) => this.row(l, opened)) : [])];
+    });
   });
-  readonly view = (e: AuditEntry) => isView(e.action);
-  readonly who = actorLabel;
-  readonly time = (at: string) => timeOfDay(at);
-  readonly sentence = (e: AuditEntry) => auditSentence(e, this.names());
-  show(key: string) {
-    this.shown.update((s) => new Set([...s, key]));
-  }
-  foldText(entries: AuditEntry[]) {
-    const n = entries.length,
-      people = [...new Set(entries.map((e) => actorLabel(e)))].join(', ');
-    return `${n} ${n === 1 ? 'view' : 'views'} hidden · ${people} · ${timeRange(entries.at(-1)!.at, entries[0].at)}`;
-  }
+  readonly days = computed(() => byDay(this.items(), (x) => x.at, this.today()));
+  /** Asked for by a number the server doesn't look for yet. */
+  private readonly tooEarly = computed(() => !!this.number() && !!this.log.read() && !this.log.read()!.known?.has('number'));
+  protected readonly nothing = computed(() => {
+    if (this.tooEarly()) return 'Records can’t be found by their number yet.';
+    if (this.number() && this.log.read()?.about === null) return `No record has the number ${this.number()}.`;
+    return this.log.paused() ? `Nothing found yet, looking back to ${this.log.lookedTo()}.` : 'Nothing recorded yet.';
+  });
+  protected readonly nothingHint = computed(() =>
+    this.tooEarly()
+      ? 'Open the record from the Audit log.'
+      : this.number() && this.log.read()?.about === null
+        ? 'Check the number, or look for the record in the Audit log.'
+        : '',
+  );
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.abort.abort());
+    const route = inject(ActivatedRoute);
+    this.take(route.snapshot.queryParamMap);
     // An older link named the record in its address: a name doesn't stay there.
-    keepInAddress(() => ({ name: null }));
-    void this.readNames();
-    void this.load();
-  }
-  private async readNames() {
-    const me = this.access.current();
-    // A role's history offers "Open the role" only while the role is still there (live test, 19 Dec 2026).
-    const [people, roles] = await Promise.all([
-      canOpenSub(me, 'access', 'admin-users') ? readStaffNames(this.api, this.abort.signal) : null,
-      this.entity === 'role' ? readRoleKeys(this.api, me, this.abort.signal) : undefined,
-    ]);
-    if (!people && !roles) return;
-    this.names.set({ people: people?.people ?? new Map(), staffComplete: people?.complete ?? false, contacts: new Map(), roles });
-  }
-  async load(more = false) {
-    if (!this.entity || !this.id) {
-      this.error.set('Open a record from the Audit log to see its history.');
-      return;
-    }
-    this.loading.set(true);
-    this.error.set('');
-    try {
-      const r = await this.api.get<{ items: AuditEntry[]; next_cursor: string | null }>('/staff/audit-log', {
-        query: { entity: this.entity, entity_id: this.id, limit: 50, cursor: more ? (this.next() ?? undefined) : undefined },
-        signal: this.abort.signal,
+    keepInAddress(
+      () => ({ name: null }),
+      (q) => this.take(q),
+    );
+    const person = computed(() => this.access.current().id);
+    effect(() => {
+      this.ask();
+      person();
+      untracked(() => {
+        this.opened.set(new Set());
+        if (this.asked()) this.refresh();
+        else this.log.stop();
       });
-      this.entries.set(more ? [...this.entries(), ...r.items] : r.items);
-      this.next.set(r.next_cursor);
-    } catch (e) {
-      if (!this.abort.signal.aborted) this.error.set(describeError(e));
-    } finally {
-      this.loading.set(false);
-    }
+    });
+    // A role's history offers "Open the role" only while the role is still there (live test, 19 Dec 2026).
+    const role = computed(() => this.of().entity === 'role');
+    effect(() => {
+      person();
+      const ofRole = role();
+      untracked(() => void this.readNames(ofRole));
+    });
+    effect(() => {
+      // Some entries hold a barangay's id only: the names are read once such an entry is on screen.
+      if (
+        this.log
+          .shown()
+          .some((x) => x.kind === 'entry' && /"barangay_ids?":\s*(?:"|\[\s*")/.test(JSON.stringify([x.line.e.before, x.line.e.after])))
+      )
+        untracked(() => void this.readBarangays());
+    });
+    inject(DestroyRef).onDestroy(() => this.log.stop());
+  }
+  private take(q: ParamMap) {
+    this.number.set((q.get('number') ?? '').trim());
+    this.entity.set(q.get('entity') ?? '');
+    this.id.set(q.get('id') ?? '');
+    this.given.set(q.get('name') ?? '');
+  }
+  protected setHide(hide: boolean) {
+    this.hideViews.set(hide);
+    this.log.relist();
+  }
+  refresh() {
+    this.log.refresh(this.ask());
+  }
+  again() {
+    this.log.again(this.ask());
+  }
+  protected toggle(key: string) {
+    this.opened.update((s) => {
+      const next = new Set(s);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }
+
+  private async readNames(role: boolean) {
+    const me = this.access.current();
+    const [people, roles] = await Promise.all([
+      canOpenSub(me, 'access', 'admin-users') ? readStaffNames(this.api) : null,
+      role ? readRoleKeys(this.api, me) : undefined,
+    ]);
+    if (me.id !== this.access.current().id) return;
+    this.names.update((n) => ({
+      ...n,
+      people: people?.people ?? n.people,
+      staffComplete: people?.complete ?? n.staffComplete,
+      roles: roles ?? n.roles,
+    }));
+  }
+  private async readBarangays() {
+    if (this.names().barangays) return;
+    const ids = await this.barangays.byName().catch(() => null);
+    if (ids) this.names.update((n) => ({ ...n, barangays: new Map([...ids].map(([name, id]) => [id, name] as const)) }));
+  }
+
+  private fold(lines: AuditLine[], key: string, open: boolean): Fold {
+    const count = (of: AuditLine[]) => of.reduce((n, l) => n + l.times, 0),
+      n = count(lines),
+      files = count(lines.filter((l) => l.e.action === 'file.url_issue')),
+      first = lines.map((l) => l.since).sort()[0],
+      people = [...new Set(lines.map((l) => actorLabel(l.e)))];
+    return {
+      kind: 'views',
+      key,
+      at: lines[0].e.at,
+      time: timeOfDay(lines[0].e.at),
+      // Who opened a personal file is asked for by the mayor's office: the folded line says that there are some.
+      text: `${n} ${n === 1 ? 'view' : 'views'}${open ? '' : ' hidden'}${files ? `, ${files} of a personal file` : ''}`,
+      range: n > 1 ? timeRange(first, lines[0].e.at) : '',
+      who: listed(people, 2),
+      open,
+    };
+  }
+  private row({ e, times, since, steps }: AuditLine, opened: ReadonlySet<string>): Row {
+    const names = this.names(),
+      says = auditSentence(e, names),
+      open = opened.has(e.id),
+      all = entryLines(e, names, says),
+      shown = open ? all : all.slice(0, FEW),
+      cut = !open && (all.length > FEW || shown.some((c) => (c.names?.length ?? 0) > FEW));
+    return {
+      kind: 'entry',
+      key: e.id,
+      at: e.at,
+      time: timeOfDay(e.at),
+      look: isView(e.action),
+      says,
+      times:
+        times > 1
+          ? `${times} times, ${timeRange(since, e.at)}`
+          : steps.length
+            ? `${steps.length} more ${steps.length === 1 ? 'step' : 'steps'}`
+            : '',
+      record: this.other(e, names, says),
+      who: actorName(e),
+      small: actorSmall(e),
+      details: shown.map((c) => this.detail(c, open)),
+      more: cut ? all.length - shown.length || 1 : 0,
+      open: open && (all.length > FEW || all.some((c) => (c.names?.length ?? 0) > FEW)),
+    };
+  }
+  private detail(c: Change, open: boolean): Detail {
+    const text = c.note ?? (c.names ? listed(c.names, open ? c.names.length : FEW) : c.after === NONE ? 'Removed' : c.after);
+    return { label: c.label, sign: c.sign ?? '', was: c.note || c.names || c.before === NONE ? '' : c.before, text };
+  }
+  /** Which record a line is about, when it isn't the one of this page. */
+  private other(e: AuditEntry, names: AuditNames, says: string): Row['record'] {
+    const of = this.of(),
+      h = historyOf(e);
+    if (!h || (h.entity === of.entity && h.id === of.id)) return null;
+    const r = auditRecord(e, names),
+      link = r.link && auditLinkOpens(this.access.current(), r.link) ? r.link : null,
+      kind = recordKind(e, r.text);
+    return link || (isNamed(e, r.text) && !says.includes(r.text)) ? { text: r.text, kind, link, query: r.query } : null;
   }
 }
