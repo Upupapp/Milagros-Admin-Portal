@@ -250,9 +250,13 @@ describe('Final-QA F-3: entries survive a renewed evaluation', () => {
   });
   it('names both answers of an appeal under Save while both can be chosen (26 Dec 2026)', async () => {
     const { fixture, page } = await setup();
-    const appeal = eligible();
-    appeal.intake.stage = 'appeal_under_review' as never;
-    await show(fixture, appeal);
+    const c = eligible();
+    c.intake.stage = 'appeal_under_review' as never;
+    await show(fixture, {
+      ...c,
+      manual_decision: declinedFixture(),
+      appeal: { reason: 'SYNTHETIC: the pack got wet', sent_at: time, declined_at: time },
+    });
     expect(page.decideBlocker()).toBe('Choose “Approve on appeal” or “Keep the decline”.');
   });
   it('FI-12: an appeal is decided again from nothing chosen', async () => {
